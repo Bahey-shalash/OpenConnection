@@ -82,6 +82,7 @@ public struct AppPorts {
     public let destinationsScreen: DestinationsScreenModel
     public let appsScreen: AppsScreenModel
     public let home: HomeModel
+    private let spokenNews: SpokenNews
 
     public init(ports: AppPorts) {
         clock = ports.clock
@@ -119,6 +120,7 @@ public struct AppPorts {
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
         home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
+        spokenNews = SpokenNews { [alerts, home] in [alerts.queue.spoken, SpokenNews.Item(key: home.headline, text: home.headline)] }
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
             hotKeys: hotKeys, navigator: navigator, controls: controls, dnsSettings: dnsSettings)
@@ -132,6 +134,7 @@ public struct AppPorts {
     /// `atLogin`: macOS opened the app when the person logged in, so no window is shown.
     public func launch(environment: [String: String] = ProcessInfo.processInfo.environment, atLogin: Bool = false) {
         lifecycle.launch(environment: environment, atLogin: atLogin) { Task { await Demo.populate(self) } }
+        spokenNews.start()
     }
 
     private func wireConfiguration() {

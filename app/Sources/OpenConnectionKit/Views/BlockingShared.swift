@@ -64,6 +64,18 @@ import PolicyCore
     }
 }
 
+/// "Nothing was blocked", once that is known.
+struct NothingBlockedRow: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    var body: some View {
+        if let problem = monitor.feed.statisticsProblem {
+            ProblemText(problem)
+        } else {
+            EmptyRow(monitor.feed.hasData ? "Nothing was blocked in the last 24 hours." : "Waiting for the first numbers…")
+        }
+    }
+}
+
 extension View {
     /// The light behind a row that was just put there.
     func highlighted(_ on: Bool) -> some View {

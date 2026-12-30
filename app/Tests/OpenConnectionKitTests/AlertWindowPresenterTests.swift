@@ -54,4 +54,34 @@ import Testing
         let corner = AlertWindowPlacement.topLeft(of: CGSize(width: 480, height: 450), on: CGRect(x: 100, y: 0, width: 640, height: 480))
         #expect(corner.x == 100 + AlertWindowPlacement.sideMargin)
     }
+
+    @MainActor @Observable final class Headline { var text = "Starting up" }
+
+    @Test("a change is said once, and what was so at the start is not")
+    func changeIsSaidOnce() async {
+        let source = Headline()
+        var said: [String] = []
+        let news = SpokenNews(news: { [SpokenNews.Item(key: source.text, text: source.text)] }, say: { said.append($0) })
+        news.start()
+        news.start()
+        source.text = "Your Mac is protected"
+        await until("the first change is said") { said.count == 1 }
+        source.text = "Protection is off"
+        await until("the second change is said") { said.count == 2 }
+        #expect(said == ["Your Mac is protected", "Protection is off"])
+    }
+
+    @Test("the question in front is news, and its badge is not", .shippedCatalogue())
+    func questionInFrontIsNews() async {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        #expect(graph.alerts.queue.spoken.text == nil)
+        let request = sampleRequest()
+        graph.alerts.enqueue(request)
+        let shown = graph.alerts.queue.spoken
+        #expect(shown.text == AlertRuleBuilder.summary(for: request))
+        graph.alerts.enqueue(sampleRequest(host: "b.example.org"))
+        #expect(graph.alerts.queue.spoken == shown, "one that waits behind it is not said yet")
+        graph.alerts.queue.minimize()
+        #expect(graph.alerts.queue.spoken.text == nil)
+    }
 }

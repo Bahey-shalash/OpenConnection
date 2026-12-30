@@ -36,7 +36,7 @@ struct AppsView: View {
             if let first = shown.first { selection = first.path }
             listFocused = true
         }
-        .background { Button("Search") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
+        .findShortcut($searching)
         .fileImporter(isPresented: $addingApp, allowedContentTypes: [.applicationBundle]) { result in
             if case .success(let url) = result { add(url.path) }
         }

@@ -36,6 +36,8 @@ struct RulesEmptyView: View {
             } actions: {
                 Button("Show All Entries") { change { $0.entryFilter = .all } }
             }
+        } else if let title = screen.hiddenChangesTitle(item) {
+            hiddenChanges(title)
         } else {
             emptyList
         }
@@ -44,6 +46,19 @@ struct RulesEmptyView: View {
         var query = screen.query(item)
         edit(&query)
         screen.setQuery(query, for: item)
+    }
+    private func hiddenChanges(_ title: String) -> some View {
+        ContentUnavailableView {
+            Label {
+                Text(verbatim: title)
+            } icon: {
+                Image(systemName: item.symbol)
+            }
+        } description: {
+            Text("Choose All above to see every change.")
+        } actions: {
+            Button("Show All Changes") { screen.changeKind = .all }
+        }
     }
     private var noRules: some View {
         ContentUnavailableView {

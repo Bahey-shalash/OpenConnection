@@ -122,4 +122,24 @@ import Testing
         #expect(ListImportPlan(now: long + 1, inFile: 1, new: 0, missing: long + 1).undoWarning == tr("Replacing cannot be undone."))
         #expect(ListImportPlan(now: 1, inFile: long + 1, new: long + 1, missing: 1).undoWarning == tr("Neither choice can be undone."))
     }
+
+    @Test("a file goes where it was meant to, although the chooser closes before it hands the file over")
+    func chosenFileKeepsItsPurpose() {
+        var errand = FileErrand<String>()
+        errand.changed(to: "ads")
+        errand.changed(to: nil)
+        #expect(errand.finish() == "ads")
+        #expect(errand.finish() == nil, "one file for each wish")
+    }
+
+    @Test("a list that came without a name can be given one, and taken back")
+    func listWithoutANameCanBeNamed() throws {
+        let id = try repository.addGroup(name: "Ads", isBlocklist: true).id
+        repository.groupMetadata.removeValue(forKey: id)
+        #expect(repository.groupName(id) == tr("Unnamed List"))
+        try history.perform("Rename List") { try repository.renameGroup(id, name: "Trackers", details: "") }
+        #expect(repository.groupName(id) == "Trackers")
+        history.undo()
+        #expect(repository.groupName(id) == tr("Unnamed List"))
+    }
 }

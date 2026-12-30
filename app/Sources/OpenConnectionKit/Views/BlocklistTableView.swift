@@ -68,8 +68,13 @@ private struct BlocklistEntrySwitch: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Circle().fill(row.meta.approved ? .clear : .blue).frame(width: 7, height: 7).help("New")
-            Toggle("Enabled", isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) })).labelsHidden().toggleStyle(.checkbox).disabled(locked)
+            if row.meta.approved {
+                Color.clear.frame(width: 7, height: 7)
+            } else {
+                Circle().fill(.blue).frame(width: 7, height: 7).help("New").accessibilityLabel("New")
+            }
+            Toggle(row.endpoint, isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) })).labelsHidden().toggleStyle(.checkbox).disabled(
+                locked)
         }
     }
 }

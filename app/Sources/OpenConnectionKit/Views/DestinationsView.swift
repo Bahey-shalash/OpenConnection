@@ -10,6 +10,7 @@ struct DestinationsView: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @State private var pointerOnList = false
+    @FocusState private var searching: Bool
     @State private var confirmClear = false
     @State private var columns = TableColumnCustomization<DestinationRow>()
 
@@ -46,6 +47,7 @@ struct DestinationsView: View {
         .onChange(of: holding, initial: true) { _, holds in screen.state.hold(holds ? rows : nil) }
         .onChange(of: state.arrangement) { if holding { screen.state.hold(state.visible(all, now: repository.now)) } }
         .searchable(text: $screen.state.search, placement: .toolbar, prompt: Text("Search apps, places and countries"))
+        .searchFocused($searching).findShortcut($searching)
         .toolbar { toolbar }
         .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .confirmationDialog("Clear the list of places?", isPresented: $confirmClear, titleVisibility: .visible) {

@@ -5,6 +5,7 @@ import SwiftUI
 struct DNSLogView: View {
     @Environment(DNSDashboardModel.self) private var dns
     @State private var problem: String?
+    @FocusState private var searching: Bool
 
     var body: some View {
         let rows = dns.logRows
@@ -16,6 +17,7 @@ struct DNSLogView: View {
             DNSLogFooter()
         }
         .searchable(text: Bindable(dns).filterText, prompt: Text("Search site, app or DNS server"))
+        .searchFocused($searching).findShortcut($searching)
         .navigationTitle("DNS")
         .frame(minWidth: 780, minHeight: 420)
         .errorAlert($problem)

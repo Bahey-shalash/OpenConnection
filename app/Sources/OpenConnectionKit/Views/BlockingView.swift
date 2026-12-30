@@ -67,7 +67,7 @@ struct BlockingView: View {
         let on = settingsStore.settings.dns.dnsBlocking
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: headline).font(.title2.weight(.bold)).contentTransition(.numericText()).motion(.quick, value: monitor.feed.daily.denied)
+                Text(verbatim: headline).font(.title2.weight(.bold)).contentTransition(.numericText()).motion(.quick, value: headline)
                     .accessibilityAddTraits(.isHeader)
                 Text("Ads, trackers and sites on these lists are blocked for every app on this Mac.").foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -85,5 +85,7 @@ struct BlockingView: View {
         }
         .padding(Theme.Spacing.pt20).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
     }
-    private var headline: String { tr("%lld connections blocked in the last 24 hours", count: monitor.feed.daily.denied) }
+    private var headline: String {
+        monitor.feed.hasData ? tr("%lld connections blocked in the last 24 hours", count: monitor.feed.daily.denied) : tr("Blocking")
+    }
 }

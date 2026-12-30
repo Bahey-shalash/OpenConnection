@@ -88,4 +88,11 @@ import Testing
         #expect(TourPage.turned(0, by: 1, count: 3) == 1)
         #expect(TourPage.turned(2, by: 1, count: 3) == 2)
     }
+
+    @Test("only a drag that goes sideways turns the tour's page")
+    func tourTurnsOnlySideways() {
+        #expect(TourPage.step(forDrag: CGSize(width: -60, height: 10)) == 1)
+        #expect(TourPage.step(forDrag: CGSize(width: 60, height: -10)) == -1)
+        #expect(TourPage.step(forDrag: CGSize(width: -20, height: 60)) == 0)
+    }
 }

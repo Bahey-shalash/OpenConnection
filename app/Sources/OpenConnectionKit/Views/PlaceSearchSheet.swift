@@ -11,6 +11,8 @@ struct PlaceSearchSheet: View {
     @State private var problem: String?
     /// The words that the results belong to. Return then takes the first result instead of searching again.
     @State private var searched: String?
+    /// The words of the newest search. An older one that answers later is not shown.
+    @State private var asked: String?
     @State private var picked: MKMapItem?
     @FocusState private var typing: Bool
     var body: some View {
@@ -54,17 +56,22 @@ struct PlaceSearchSheet: View {
     }
     private var words: String { query.trimmingCharacters(in: .whitespaces) }
     private func search() async {
+        // The field may say something else by the time the answer comes.
+        let asking = words
+        asked = asking
         let request = MKLocalSearch.Request()
-        request.naturalLanguageQuery = words
+        request.naturalLanguageQuery = asking
         request.resultTypes = [.address, .pointOfInterest]
+        var found: [MKMapItem] = []
+        var trouble: String?
         do {
-            results = Array(try await MKLocalSearch(request: request).start().mapItems.prefix(12))
-            problem = results.isEmpty ? tr("No places found.") : nil
-        } catch {
-            results = []
-            problem = tr("The search did not work. Check the connection, or set My Location to the map centre instead.")
-        }
-        searched = words
+            found = Array(try await MKLocalSearch(request: request).start().mapItems.prefix(12))
+            if found.isEmpty { trouble = tr("No places found.") }
+        } catch { trouble = tr("The search did not work. Check the connection, or set My Location to the map centre instead.") }
+        guard asked == asking else { return }
+        results = found
+        problem = trouble
+        searched = asking
         picked = results.first
     }
     private func pick(_ item: MKMapItem) {

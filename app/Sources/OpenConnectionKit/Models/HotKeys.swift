@@ -132,8 +132,19 @@ public enum HotKeyPress: Equatable, Sendable {
 
 /// Keeps registrations in step with the saved shortcuts and reports problems per action.
 @MainActor @Observable public final class HotKeyCoordinator {
-    /// The shortcut being recorded, so that only one row listens at a time.
-    public var recording: HotKeyAction?
+    /// The shortcut being recorded, so that only one row listens at a time. Meanwhile no shortcut works: the keys belong to the recording, and one
+    /// that is in use would open its window instead.
+    public var recording: HotKeyAction? {
+        didSet {
+            if recording == nil {
+                if oldValue != nil, let saved { apply(saved) }
+            } else {
+                HotKeyAction.allCases.forEach(registrar.unregister)
+            }
+        }
+    }
+    /// The shortcuts that were asked for last.
+    @ObservationIgnored private var saved: AppSettings.HotKeys?
     /// Not tracked: the shortcut rows read it when the stored shortcut changes.
     @ObservationIgnored public private(set) var errors: [HotKeyAction: HotKeyValidation] = [:]
     @ObservationIgnored private let registrar: any HotKeyRegistering
@@ -141,6 +152,8 @@ public enum HotKeyPress: Equatable, Sendable {
     public init(registrar: any HotKeyRegistering) { self.registrar = registrar }
 
     public func apply(_ settings: AppSettings.HotKeys) {
+        saved = settings
+        guard recording == nil else { return }
         errors = [:]
         let wanted: [HotKeyAction: HotKeyCombo] = [.controlCenter: settings.controlCenter, .monitor: settings.monitor].compactMapValues { $0 }
         for action in HotKeyAction.allCases {

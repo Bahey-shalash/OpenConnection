@@ -7,6 +7,7 @@ struct MonitorLogPane: View {
     @Environment(MonitorActions.self) private var actions
     @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow?
+    @State private var picked: Set<MonitorConnection.ID> = []
 
     var body: some View {
         let entries = monitor.logEntries(limitTo: row.map { Set($0.flowIDs) })
@@ -16,22 +17,12 @@ struct MonitorLogPane: View {
                 subtitle: String(format: tr("%d connections to %d sites"), entries.count, MonitorLog.domainCount(entries)))
             Divider()
             ScrollViewReader { proxy in
-                List {
+                List(selection: $picked) {
                     ForEach(MonitorLog.days(entries), id: \.day) { group in
                         Section {
                             ForEach(group.items) { c in
                                 LogRow(connection: c, showUser: monitor.userScope == .all).id(c.id)
                                     .rowCarries { .site(c.displayHost) }
-                                    .contextMenu {
-                                        Button("Copy Place") {
-                                            NSPasteboard.general.clearContents()
-                                            NSPasteboard.general.setString(c.place, forType: .string)
-                                        }
-                                        if c.outcome == .denied {
-                                            Button("Allow for 5 Minutes") { actions.allowTemporarily(c) }.disabled(settingsStore.editingLocked)
-                                        }
-                                        Button("Block for Every App") { actions.blockForEveryApp([c.displayHost]) }.disabled(settingsStore.editingLocked)
-                                    }
                             }
                         } header: {
                             Text(MonitorLog.dayTitle(group.day)).font(.headline).foregroundStyle(.primary)
@@ -39,6 +30,11 @@ struct MonitorLogPane: View {
                     }
                 }
                 .listStyle(.plain)
+                .contextMenu(forSelectionType: MonitorConnection.ID.self) { ids in
+                    let chosen = entries.filter { ids.contains($0.id) }
+                    if !chosen.isEmpty { menu(chosen) }
+                }
+                .onCopyCommand { picked.isEmpty ? [] : [NSItemProvider(object: Self.places(entries.filter { picked.contains($0.id) }) as NSString)] }
                 .overlay { if entries.isEmpty { Text("No connections to show.").font(.callout).foregroundStyle(.secondary) } }
                 .overlay(alignment: .bottomTrailing) {
                     if let first = entries.first {
@@ -53,6 +49,25 @@ struct MonitorLogPane: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
+    }
+    @ViewBuilder private func menu(_ chosen: [MonitorConnection]) -> some View {
+        Button("Copy Place") {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(Self.places(chosen), forType: .string)
+        }
+        if chosen.count == 1, chosen[0].outcome == .denied {
+            Button("Allow for 5 Minutes") { actions.allowTemporarily(chosen[0]) }.disabled(settingsStore.editingLocked)
+        }
+        Button("Block for Every App") { actions.blockForEveryApp(Self.sites(chosen)) }.disabled(settingsStore.editingLocked)
+    }
+    /// Each once, in the order of the list.
+    private static func sites(_ chosen: [MonitorConnection]) -> [String] {
+        var seen = Set<String>()
+        return chosen.map(\.displayHost).filter { seen.insert($0).inserted }
+    }
+    private static func places(_ chosen: [MonitorConnection]) -> String {
+        var seen = Set<String>()
+        return chosen.map(\.place).filter { seen.insert($0).inserted }.joined(separator: "\n")
     }
 }
 

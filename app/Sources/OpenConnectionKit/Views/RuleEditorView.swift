@@ -179,7 +179,9 @@ struct RuleEditorView: View {
                         error = nil
                     }.disabled(!changed).help("Go back to the saved rule")
                     // Return stays with the list, where it opens the editor.
-                    Button("Save", action: save).buttonStyle(.borderedProminent).keyboardShortcut("s", modifiers: .command).disabled(!maySave)
+                    // Switched off, it would keep a wash of the accent colour and look as if there was something to save.
+                    Button("Save", action: save).buttonStyle(.borderedProminent).keyboardShortcut("s", modifiers: .command)
+                        .tint(maySave ? nil : .gray).disabled(!maySave)
                 }
             }.padding(Theme.Spacing.pt10)
         }

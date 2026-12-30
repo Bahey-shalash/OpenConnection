@@ -13,6 +13,10 @@ struct BlockingListRow: View {
     let imported: (list: String?, outcome: CommandOutcome)?
     @Binding var importingInto: String?
     private let changes: BlockingChanges
+    @State private var isRenaming = false
+    @State private var newName = ""
+    @State private var isRemoving = false
+    @FocusState private var nameFocused: Bool
 
     init(
         changes: BlockingChanges, group: RuleGroup, open: @escaping (MainDestination) -> Void, commands: SubscriptionCommands,
@@ -43,10 +47,19 @@ struct BlockingListRow: View {
         .contentShape(Rectangle())
         .contextMenu { actions }
         .accessibilityElement(children: .contain)
+        .confirmationDialog(Text(verbatim: tr("Remove %@?", shortName)), isPresented: $isRemoving, titleVisibility: .visible) {
+            removal
+        } message: {
+            Text(verbatim: sub != nil ? tr("The list stops updating. You choose whether its entries stay.") : tr("Undo cannot bring this list back."))
+        }
     }
     private var names: some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(verbatim: shortName).fontWeight(.medium).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1).help(shortName)
+            if isRenaming {
+                nameField
+            } else {
+                Text(verbatim: shortName).fontWeight(.medium).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1).help(shortName)
+            }
             if let problem = sub?.lastError {
                 Text(verbatim: tr("Could not update: %@", problem)).font(.callout).foregroundStyle(Theme.deny).lineLimit(2)
             } else {
@@ -84,6 +97,13 @@ struct BlockingListRow: View {
         } else if repository.groupMetadata[g.id]?.builtInID == nil {
             Button("Import List File…") { importingInto = g.id }.disabled(locked)
         }
+        if repository.groupMetadata[g.id]?.builtInID == nil {
+            Button("Rename") {
+                newName = shortName
+                isRenaming = true
+            }.disabled(locked)
+        }
+        Button(needsAsking ? tr("Remove…") : tr("Remove"), role: .destructive) { if needsAsking { isRemoving = true } else { remove() } }.disabled(locked)
         if !repository.profiles.isEmpty {
             Section("Applies In") {
                 ForEach(repository.profiles, id: \.id) { p in
@@ -95,6 +115,43 @@ struct BlockingListRow: View {
                 }
             }
         }
+    }
+    /// The name, changed in its place: Return and leaving the field keep it, Escape does not.
+    private var nameField: some View {
+        TextField("Name", text: $newName).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 260).focused($nameFocused)
+            .onSubmit(rename).onExitCommand { isRenaming = false }
+            .onChange(of: nameFocused) { _, focused in if !focused { rename() } }
+            .onAppear { nameFocused = true }
+    }
+    private func rename() {
+        guard isRenaming else { return }
+        isRenaming = false
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name != shortName else { return }
+        let details = repository.groupMetadata[g.id]?.details ?? ""
+        changes.act(tr("Rename List")) { try repository.renameGroup(g.id, name: name, details: details) }
+    }
+
+    // MARK: removing
+
+    /// A list from the web may leave its entries behind, and one that Undo cannot bring back whole goes only after a question.
+    private var needsAsking: Bool {
+        sub != nil || BlocklistChanges.noWayBack(entries: repository.rules(inGroup: g.id).count, notLoaded: mirror.partialBlocklists[g.id]) != nil
+    }
+    @ViewBuilder private var removal: some View {
+        if let sub {
+            Button("Remove and Delete \(sub.ruleCount) Rules", role: .destructive) { remove(sub, deleteRules: true) }
+            Button("Remove, Keep Rules as Ordinary Rules") { remove(sub, deleteRules: false) }
+        } else {
+            Button("Remove Blocklist", role: .destructive, action: remove)
+        }
+        Button("Cancel", role: .cancel) {}
+    }
+    private func remove() {
+        changes.act(tr("Remove Blocklist"), saying: tr("%@ removed", shortName)) { try repository.deleteGroup(g.id, deleteRules: true) }
+    }
+    private func remove(_ sub: SubscriptionInfo, deleteRules: Bool) {
+        Task { await commands.run(sub.descriptor.id) { try await mirror.removeSubscription(sub, deleteRules: deleteRules) } }
     }
     private func update(_ sub: SubscriptionInfo) {
         Task { await commands.update(sub.descriptor.id) { try await mirror.updateSubscription(sub, force: false) } }

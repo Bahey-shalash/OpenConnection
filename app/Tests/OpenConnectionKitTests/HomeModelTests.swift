@@ -76,4 +76,13 @@ import Testing
                 ProgramActivityRow(process: $0.0, kind: $0.1, firstSeen: 1, usualPerDay: 0, newServerCount: 1, newServers: [], updates: [])
             }, programCount: programs.count)
     }
+
+    @Test("before the service has answered, Home gives no number of blocked connections", .shippedCatalogue())
+    func blockedIsNoNumberBeforeTheServiceAnswers() async {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        #expect(!graph.home.daySummary.contains("blocked"))
+        graph.monitor.feed.trafficSource = FakeTraffic()
+        await graph.monitor.refresh()
+        #expect(graph.home.daySummary.contains("blocked"))
+    }
 }

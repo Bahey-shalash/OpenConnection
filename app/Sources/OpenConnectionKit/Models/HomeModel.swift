@@ -130,10 +130,11 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         let recent = log.records.filter { $0.lastSeen >= cutoff }
         return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
     }
-    /// "14 apps, 212 places, 37 blocked", the caption under the map.
+    /// "14 apps, 212 places, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers.
     public var daySummary: String {
         let day = lastDay
-        let parts = [tr("%lld apps", count: day.apps), tr("%lld places", count: day.places), tr("%lld blocked", count: monitor.feed.daily.denied)]
+        var parts = [tr("%lld apps", count: day.apps), tr("%lld places", count: day.places)]
+        if monitor.feed.hasData { parts.append(tr("%lld blocked", count: monitor.feed.daily.denied)) }
         return tr("Last 24 hours: %@", parts.joined(separator: " · "))
     }
     /// "Show All" under Blocked Lately: the map's list, with everything blocked in the last day. Returns where to go.

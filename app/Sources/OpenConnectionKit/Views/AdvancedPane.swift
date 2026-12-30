@@ -148,12 +148,15 @@ struct AdvancedPane: View {
     }
     /// A file from the Finder goes where its kind belongs.
     private func take(_ files: [URL]) {
-        guard let url = files.first, let data = try? Data(contentsOf: url) else { return }
-        switch DroppedFile(data) {
-        case .rulesAndSettings: load(url)
-        case .policy: droppedPolicy = DroppedURL(url: url)
-        case .backup: droppedBackup = DroppedURL(url: url)
-        }
+        guard let url = files.first else { return }
+        loadProblem = nil
+        do {
+            switch DroppedFile(try Data(contentsOf: url)) {
+            case .rulesAndSettings: load(url)
+            case .policy: droppedPolicy = DroppedURL(url: url)
+            case .backup: droppedBackup = DroppedURL(url: url)
+            }
+        } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
     }
 }
 

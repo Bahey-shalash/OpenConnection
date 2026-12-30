@@ -23,7 +23,7 @@ struct StoppedSitesCard: View {
         let blocked = home.blockedLately(limit: 6)
         let allowedNames = Set(repository.allowedSites.map(\.name))
         return PageCard("Blocked Lately") {
-            if top.isEmpty && blocked.isEmpty { EmptyRow("Nothing was blocked in the last 24 hours.") }
+            if top.isEmpty && blocked.isEmpty { NothingBlockedRow() }
             ForEach(blocked) { c in
                 HStack(spacing: 8) {
                     AppAndPlace(path: c.processPath, place: c.displayHost)

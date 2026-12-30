@@ -64,6 +64,8 @@ struct TourModeChoice: Equatable {
 
 /// The step that arrows and swiping lead to: they stop at the first and the last, and never finish the tour.
 enum TourPage {
+    /// The step a drag asks for: one on to the left, one back to the right, none when it goes up or down more than sideways.
+    static func step(forDrag way: CGSize) -> Int { abs(way.width) > abs(way.height) ? (way.width < 0 ? 1 : -1) : 0 }
     static func turned(_ page: Int, by step: Int, count: Int) -> Int { min(max(page + step, 0), count - 1) }
 }
 
@@ -95,7 +97,7 @@ struct WelcomeTourView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
             // Swiping: a drag to the left brings the next step.
             .contentShape(Rectangle())
-            .gesture(DragGesture(minimumDistance: 40).onEnded { turn($0.translation.width < 0 ? 1 : -1) })
+            .gesture(DragGesture(minimumDistance: 40).onEnded { turn(TourPage.step(forDrag: $0.translation)) })
             .background(arrowKeys)
             Divider()
             HStack(spacing: 10) {
@@ -139,6 +141,7 @@ struct WelcomeTourView: View {
         HStack(spacing: 0) {
             Button("") { turn(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { turn(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+            Button("", action: leave).keyboardShortcut(.cancelAction)
             if page == 2 {
                 Button("") { Motion.run(.standard) { modeChoice.pick(.silentAllow) } }.keyboardShortcut(.upArrow, modifiers: [])
                 Button("") { Motion.run(.standard) { modeChoice.pick(.interactive) } }.keyboardShortcut(.downArrow, modifiers: [])
@@ -155,6 +158,10 @@ struct WelcomeTourView: View {
     }
     private func finish() {
         modeChoice.apply(to: controls)
+        leave()
+    }
+    /// Escape: the tour does not come back by itself, and what was ticked in it does not count.
+    private func leave() {
         settingsStore.settings.general.welcomeShown = true
         dismiss()
     }

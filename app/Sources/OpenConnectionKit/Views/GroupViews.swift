@@ -80,15 +80,12 @@ struct GroupInspector: View {
         .onChange(of: typing) { if !typing { commit() } }
         .onDisappear(perform: commit)
         .onChange(of: repository.groupMetadata[groupID]) { load() }
-        .fileImporter(isPresented: Binding(get: { importStrategy != nil }, set: { if !$0 { importStrategy = nil } }), allowedContentTypes: [.json]) { result in
-            guard let strategy = importStrategy else { return }
-            importStrategy = nil
-            guard case .success(let url) = result else { return }
-            guard let rules = RuleFile.rules(at: url) else {
-                error = tr("This file holds no rules.")
-                return
-            }
+        .choosesFile(for: $importStrategy, allowedContentTypes: [.json]) { strategy, result in
             do {
+                guard let rules = RuleFile.rules(at: try result.get()) else {
+                    error = tr("This file holds no rules.")
+                    return
+                }
                 try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
                     _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy)
                 }

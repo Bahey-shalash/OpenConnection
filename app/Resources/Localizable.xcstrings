@@ -1752,6 +1752,17 @@
         }
       }
     },
+    "changed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "geändert"
+          }
+        }
+      }
+    },
     "Check": {
       "extractionState": "manual",
       "localizations": {
@@ -6696,6 +6707,17 @@
         }
       }
     },
+    "Rename List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste umbenennen"
+          }
+        }
+      }
+    },
     "Rename Profile": {
       "extractionState": "manual",
       "localizations": {
@@ -9726,6 +9748,17 @@
         }
       }
     },
+    "Undo cannot bring this list back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste lässt sich nicht mit „Rückgängig“ zurückholen."
+          }
+        }
+      }
+    },
     "Undone: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -10129,6 +10162,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle anzeigen"
+          }
+        }
+      }
+    },
+    "Show All Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Änderungen anzeigen"
           }
         }
       }
@@ -11152,6 +11196,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ auf Port %@"
+          }
+        }
+      }
+    },
+    "%@ removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ entfernt"
           }
         }
       }
@@ -15671,6 +15726,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Regel passt zu den Filtern"
+          }
+        }
+      }
+    },
+    "No rule was added this week": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche wurde keine Regel hinzugefügt"
+          }
+        }
+      }
+    },
+    "No rule was modified this week": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche wurde keine Regel geändert"
           }
         }
       }
@@ -23233,6 +23310,17 @@
         }
       }
     },
+    "Choose All above to see every change.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Oben „Alle“ wählen, um jede Änderung zu sehen."
+          }
+        }
+      }
+    },
     "Ends by itself": {
       "extractionState": "manual",
       "localizations": {
@@ -25671,6 +25759,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warten, bis macOS die Teile entfernt hat. Erlauben Sie es, falls macOS fragt …"
+          }
+        }
+      }
+    },
+    "Waiting for the first numbers…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf die ersten Zahlen …"
           }
         }
       }

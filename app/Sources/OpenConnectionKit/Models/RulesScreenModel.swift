@@ -109,6 +109,11 @@ extension RuleSidebarItem {
         !search.isEmpty || (!item.isBlocklist && query(item).filter.isActive) || (item.isBlocklist && query(item).entryFilter != .all)
             || (item == .recentChanges && changeKind != .all)
     }
+    /// What Recent Changes says while its picker hides every change there is; nothing when there is none to hide.
+    public func hiddenChangesTitle(_ item: RuleSidebarItem) -> String? {
+        guard item == .recentChanges, changeKind != .all, !RuleQuery.rules(in: repository, item: item).isEmpty else { return nil }
+        return changeKind == .added ? tr("No rule was added this week") : tr("No rule was modified this week")
+    }
     private func row(_ r: Rule) -> RuleRow {
         RuleRow(
             rule: r, meta: repository.metadata(for: r.id), active: repository.isActive(r), groupName: r.groupID.map(repository.groupName),

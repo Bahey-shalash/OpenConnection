@@ -10,6 +10,8 @@ struct AlertCardView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     let request: AlertRequest
+    /// Only the question's own window can shrink to the badge.
+    let isInWindow: Bool
     /// The tallest header seen while questions follow each other: a shorter one takes as much room, so that Block and Allow stay where they were.
     @Binding var headerRoom: CGFloat
     @FocusState private var scopesFocused: Bool
@@ -171,11 +173,13 @@ struct AlertCardView: View {
                 Button("Dismiss") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
             }
             Spacer()
-            Button {
-                Motion.run(.standard) { alerts.queue.minimize() }
-            } label: {
-                Image(systemName: "arrow.down.right.and.arrow.up.left")
-            }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
+            if isInWindow {
+                Button {
+                    Motion.run(.standard) { alerts.queue.minimize() }
+                } label: {
+                    Image(systemName: "arrow.down.right.and.arrow.up.left")
+                }.help(Text("Minimize to a corner badge (⌘M)")).accessibilityLabel(Text("Minimize")).keyboardShortcut("m", modifiers: .command)
+            }
         }.buttonStyle(.borderless).font(.callout).disabled(alerts.isSettling)
     }
     /// Keys without a modifier are typing while the notes field has focus.
@@ -229,14 +233,12 @@ struct AlertCardView: View {
                         GridRow {
                             Text("Developer team").foregroundStyle(.secondary)
                             Text(verbatim: subject.stored.teamIdentifier ?? "-")
-                            Text(verbatim: subject.current?.teamIdentifier ?? "-").foregroundStyle(
-                                subject.current?.teamIdentifier == subject.stored.teamIdentifier ? Color.primary : Theme.deny)
+                            NowValue(now: subject.current?.teamIdentifier, before: subject.stored.teamIdentifier)
                         }
                         GridRow {
                             Text("Identifier").foregroundStyle(.secondary)
                             Text(verbatim: subject.stored.identifier ?? "-").lineLimit(1).truncationMode(.middle)
-                            Text(verbatim: subject.current?.identifier ?? "-").lineLimit(1).truncationMode(.middle).foregroundStyle(
-                                subject.current?.identifier == subject.stored.identifier ? Color.primary : Theme.deny)
+                            NowValue(now: subject.current?.identifier, before: subject.stored.identifier)
                         }
                         GridRow {
                             Text("Fingerprint").foregroundStyle(.secondary)
@@ -257,6 +259,7 @@ struct AlertCardView: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
+                    .modifier(EscapeCancels(isOff: noteFieldFocused))
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature."))
                 Button("It Is Fine") { Task { await alerts.resolveIdentity(.acceptModification) } }.disabled(!change.subjects.allSatisfy(\.acceptable))
                     .help(Text("Remember the signature the app has now."))
@@ -275,7 +278,7 @@ struct AlertCardView: View {
             Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Cancel") { Task { await alerts.cancel(all: false) } }
+                Button("Cancel") { Task { await alerts.cancel(all: false) } }.modifier(EscapeCancels(isOff: noteFieldFocused))
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(
                     Text("Stop checking this app's signature. Rules made here match by path only."))
                 Spacer(minLength: 0)
@@ -285,6 +288,28 @@ struct AlertCardView: View {
                 .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
             }.disabled(alerts.isSettling)
         }
+    }
+}
+
+/// Escape presses this button, unless it was held since before the question, or leaves the notes field. Return does nothing here: nothing about a
+/// changed app should be answered by habit.
+private struct EscapeCancels: ViewModifier {
+    let isOff: Bool
+    func body(content: Content) -> some View { content.keyboardShortcut(isOff ? nil : .cancelAction).background(AlertHeldKeyGuard()) }
+}
+
+/// What a signature says now. A value that is not the one from before says so in a word, not in its colour alone.
+private struct NowValue: View {
+    let now: String?
+    let before: String?
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(verbatim: now ?? "-").lineLimit(1).truncationMode(.middle)
+            if now != before {
+                Label("changed", systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon).font(.caption.weight(.medium)).fixedSize()
+            }
+        }
+        .foregroundStyle(now == before ? Color.primary : Theme.deny).accessibilityElement(children: .combine)
     }
 }
 
@@ -400,6 +425,7 @@ struct NewNetworkAlertCard: View {
     @State private var choice: String = "none"  // "none", "deactivate", or a profile ID
     @State private var newName = ""
     @State private var error: String?
+    @FocusState private var choicesFocused: Bool
     var body: some View {
         let context = profiles.networkQuestion
         VStack(alignment: .leading, spacing: 12) {
@@ -415,6 +441,8 @@ struct NewNetworkAlertCard: View {
                 row("deactivate", "Turn the profile off")
                 ForEach(repository.profiles, id: \.id) { row($0.id, tr("Turn on “%@”", $0.name)) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+                // Up and Down pick the row above or below, as in the question about a connection.
+                .focusable().focused($choicesFocused).focusEffectDisabled().onMoveCommand(perform: move).onAppear { choicesFocused = true }
             HStack {
                 TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder).onSubmit(create)
                 Button("Create and Choose", action: create).disabled(isNameEmpty)
@@ -436,6 +464,12 @@ struct NewNetworkAlertCard: View {
         }.motion(.standard, value: error).padding(Theme.Spacing.pt18)
     }
     private var isNameEmpty: Bool { newName.trimmingCharacters(in: .whitespaces).isEmpty }
+    private func move(_ direction: MoveCommandDirection) {
+        guard direction == .up || direction == .down else { return }
+        let rows = ["none", "deactivate"] + repository.profiles.map(\.id)
+        let next = PanelSelection.moved(choice, by: direction == .up ? -1 : 1, in: rows)
+        if let next { Motion.run(.quick) { choice = next } }
+    }
     private func create() {
         guard !isNameEmpty else { return }
         do {
@@ -449,6 +483,7 @@ struct NewNetworkAlertCard: View {
         let selected = choice == id
         return Button {
             Motion.run(.quick) { choice = id }
+            choicesFocused = true
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
@@ -457,18 +492,6 @@ struct NewNetworkAlertCard: View {
             }.padding(.vertical, Theme.Spacing.pt4).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
                 .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
         }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
-    }
-}
-
-extension AlertQueue {
-    /// Changes when another question takes the place of this one, or the question shrinks to its badge.
-    var shownKey: String {
-        switch nextKind {
-        case .connection: isMinimized ? "badge" : "question:" + (current?.id.uuidString ?? "")
-        case .general: "message:" + (currentGeneral.map { "\($0.id)" } ?? "")
-        case .newNetwork: "network"
-        case nil: "none"
-        }
     }
 }
 
@@ -483,7 +506,7 @@ public struct AlertWindowView: View {
                     MinimizedAlertBadge()
                 } else if let request = alerts.queue.current {
                     VStack(spacing: 0) {
-                        AlertCardView(request: request, headerRoom: $headerRoom).id(request.id)
+                        AlertCardView(request: request, isInWindow: true, headerRoom: $headerRoom).id(request.id)
                         // Below the question, so that Block and Allow do not move.
                         if let receipt = alerts.receipt {
                             Divider()
@@ -529,7 +552,7 @@ struct AlertQueueView: View {
         switch alerts.queue.nextKind {
         case .connection:
             if let current = alerts.queue.current {
-                alertBox { AlertCardView(request: current, headerRoom: $headerRoom).id(current.id) }
+                alertBox { AlertCardView(request: current, isInWindow: false, headerRoom: $headerRoom).id(current.id) }
                 receiptLine
             }
         case .general: if let g = alerts.queue.currentGeneral { alertBox { GeneralAlertCard(alert: g).id(g.id) } }

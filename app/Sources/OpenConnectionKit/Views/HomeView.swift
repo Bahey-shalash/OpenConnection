@@ -123,7 +123,7 @@ struct HomeView: View {
         return PageCard("Blocked Lately") {
             Button("Show All") { open(home.showBlocked()) }.buttonStyle(.link).help("Everything blocked in the last 24 hours, on the Map")
         } content: {
-            if blocked.isEmpty { EmptyRow("Nothing was blocked in the last 24 hours.") }
+            if blocked.isEmpty { NothingBlockedRow() }
             ForEach(blocked) { c in
                 HStack(spacing: 8) {
                     AppAndPlace(path: c.processPath, place: c.displayHost)

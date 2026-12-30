@@ -19,13 +19,11 @@ private struct ListImport: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .fileImporter(
-                isPresented: Binding(get: { groupID != nil && question == nil }, set: { if !$0 && question == nil { groupID = nil } }),
-                allowedContentTypes: [.plainText, .text, .data]
-            ) { result in
-                guard let id = groupID, case .success(let url) = result else { return }
-                groupID = nil
-                read(url, into: id)
+            .choosesFile(for: $groupID, allowedContentTypes: [.plainText, .text, .data]) { id, result in
+                switch result {
+                case .success(let url): read(url, into: id)
+                case .failure(let error): done(id, CommandOutcome(text: errorText(error), failed: true))
+                }
             }
             .confirmationDialog(
                 Text(verbatim: question.map { tr("Import into %@?", repository.groupName($0.id)) } ?? ""),
@@ -70,7 +68,41 @@ private struct ListImport: ViewModifier {
     }
 }
 
+/// What a file chooser was opened for. The chooser closes, and so clears the wish that opened it, before it hands over the file.
+struct FileErrand<Purpose> {
+    private var opened: Purpose?
+    mutating func changed(to purpose: Purpose?) { if let purpose { opened = purpose } }
+    /// The purpose of the file that arrived, once.
+    mutating func finish() -> Purpose? {
+        defer { opened = nil }
+        return opened
+    }
+}
+
+/// A file chooser that is asked for by saying what the file is for.
+private struct FileChooser<Purpose: Equatable>: ViewModifier {
+    @Binding var purpose: Purpose?
+    let types: [UTType]
+    let done: (Purpose, Result<URL, any Error>) -> Void
+    @State private var errand = FileErrand<Purpose>()
+
+    func body(content: Content) -> some View {
+        content
+            .onChange(of: purpose, initial: true) { errand.changed(to: purpose) }
+            .fileImporter(isPresented: Binding(get: { purpose != nil }, set: { if !$0 { purpose = nil } }), allowedContentTypes: types) { result in
+                guard let asked = errand.finish() else { return }
+                purpose = nil
+                done(asked, result)
+            }
+    }
+}
+
 extension View {
+    /// Asks for a file once `purpose` is set, and hands it over together with that purpose.
+    func choosesFile<Purpose: Equatable>(
+        for purpose: Binding<Purpose?>, allowedContentTypes: [UTType], done: @escaping (Purpose, Result<URL, any Error>) -> Void
+    ) -> some View { modifier(FileChooser(purpose: purpose, types: allowedContentTypes, done: done)) }
+
     /// Imports a file into the list `groupID` names, once it is set.
     func listImport(into groupID: Binding<String?>, done: @escaping (String, CommandOutcome) -> Void) -> some View {
         modifier(ListImport(groupID: groupID, done: done))

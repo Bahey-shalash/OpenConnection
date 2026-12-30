@@ -95,8 +95,11 @@ struct SubscriptionsView: View {
         .alive()
         .navigationTitle("Online Lists")
         .navigationSubtitle(subtitle)
-        .sheet(isPresented: $showAdd) { AddSubscriptionSheet(url: navigator.pendingSubscriptionURL?.absoluteString ?? "") }
-        .onAppear { if navigator.pendingSubscriptionURL != nil { showAdd = true } }
+        // An address from a link is offered once, also while the page is open already. A second link starts the sheet again.
+        .sheet(isPresented: $showAdd, onDismiss: { navigator.pendingSubscriptionURL = nil }) {
+            AddSubscriptionSheet(url: navigator.pendingSubscriptionURL?.absoluteString ?? "").id(navigator.pendingSubscriptionURL)
+        }
+        .onChange(of: navigator.pendingSubscriptionURL, initial: true) { if navigator.pendingSubscriptionURL != nil { showAdd = true } }
         .confirmationDialog(
             "Remove \(removing.map { repository.groupName($0.descriptor.groupID) } ?? "")?",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible
@@ -119,7 +122,6 @@ struct SubscriptionsView: View {
 }
 
 struct AddSubscriptionSheet: View {
-    @Environment(Navigator.self) private var navigator
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(\.dismiss) private var dismiss
     @State var url = ""
@@ -172,7 +174,6 @@ struct AddSubscriptionSheet: View {
         return (try? BlocklistParser.validateSubscriptionURL(address)) == nil ? tr("The address must use HTTPS and carry no credentials or fragment.") : nil
     }
     private func add() {
-        navigator.pendingSubscriptionURL = nil
         busy = true
         Task {
             defer { busy = false }

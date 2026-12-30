@@ -161,7 +161,7 @@ struct ProfilesPage: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text(verbatim: tr("More for %@", p.name)))
             MorphingText(active ? tr("On") : tr("Off")).font(.callout).foregroundStyle(active ? Color.accentColor : .secondary)
                 .frame(width: 34, alignment: .trailing)
-            Toggle("Active", isOn: Binding(get: { active }, set: { on in activate(on ? p : nil) })).toggleStyle(.switch).labelsHidden()
+            Toggle(p.name, isOn: Binding(get: { active }, set: { on in activate(on ? p : nil) })).toggleStyle(.switch).labelsHidden()
                 .disabled(!settingsStore.settings.security.allowProfileSwitching)
         }
     }

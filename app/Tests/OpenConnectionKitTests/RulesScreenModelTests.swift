@@ -67,6 +67,20 @@ import Testing
         #expect(screen.rows(item: .all, search: "", changeKind: .all, unusedPeriod: .month, query: query).map(\.id) == ["mine"])
     }
 
+    @Test("Recent Changes says when its picker hides the changes there are")
+    func recentChangesNamesWhatThePickerHides() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let screen = graph.rulesScreen
+        screen.changeKind = .modified
+        #expect(screen.hiddenChangesTitle(.recentChanges) == nil, "nothing changed at all")
+        try graph.store.repository.add(allow("new"), approved: true)
+        #expect(screen.list(.recentChanges).isEmpty)
+        #expect(screen.hiddenChangesTitle(.recentChanges) == "No rule was modified this week")
+        #expect(screen.hiddenChangesTitle(.all) == nil)
+        screen.changeKind = .all
+        #expect(screen.hiddenChangesTitle(.recentChanges) == nil)
+    }
+
     @Test("a list is titled by its group or profile")
     func listIsTitledByItsGroupOrProfile() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())

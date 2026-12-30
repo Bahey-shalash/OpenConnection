@@ -127,10 +127,15 @@ struct Banner: View {
             Image(systemName: kind == .news ? "info.circle" : "exclamationmark.triangle.fill").foregroundStyle(tint)
         }.font(.callout).padding(Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
             .background(tint.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(.enabled)
+            .spoken(kind == .problem ? tr(text) : nil)
     }
 }
 
 extension View {
+    /// Command-F goes to the search field.
+    func findShortcut(_ searching: FocusState<Bool>.Binding) -> some View {
+        background { Button("Search") { searching.wrappedValue = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
+    }
     /// Shows `message` in an alert when set.
     func errorAlert(_ message: Binding<String?>) -> some View {
         alert("Something went wrong", isPresented: Binding(get: { message.wrappedValue != nil }, set: { if !$0 { message.wrappedValue = nil } })) {

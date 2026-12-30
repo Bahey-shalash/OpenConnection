@@ -578,7 +578,7 @@ struct GeoMapView: View {
         }
         .onAppear { if !preview { MapScrollZoom.shared.start() } }
         .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
-        .overlay { if geo.placed.isEmpty { emptyNote } }
+        .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
         .accessibilityLabel("World map of connections")
     }
 

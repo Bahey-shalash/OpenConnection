@@ -44,8 +44,13 @@ struct ProblemText: View {
         } icon: {
             Image(systemName: "exclamationmark.triangle.fill")
         }
-        .font(.callout).foregroundStyle(Theme.deny).transition(.card)
+        .font(.callout).foregroundStyle(Theme.deny).transition(.card).spoken(text)
     }
+}
+
+extension View {
+    /// VoiceOver says `text` when this shows up and when it changes, wherever its cursor is.
+    func spoken(_ text: String?) -> some View { onChange(of: text, initial: true) { if let text { SpokenNews.say(text) } } }
 }
 
 /// A text field at the end of its row, as wide in every sheet.

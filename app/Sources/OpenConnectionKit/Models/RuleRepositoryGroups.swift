@@ -35,7 +35,9 @@ extension RuleRepository {
         try guardEditing()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the group.")) }
-        guard var meta = groupMetadata[id] else { throw StoreError.notFound }
+        // A list that came without a name has nothing written down about it yet.
+        guard groups.contains(where: { $0.id == id }) else { throw StoreError.notFound }
+        var meta = groupMetadata[id] ?? GroupMetadata(name: trimmed)
         if groupMetadata.contains(where: { $0.key != id && $0.value.name.caseInsensitiveCompare(trimmed) == .orderedSame }) {
             throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
         }
