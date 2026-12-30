@@ -12,7 +12,6 @@ import PolicyCore
     private let store: RuleStore
     private let alerts: AlertCoordinator
     private let updates: UpdateModel
-    private let destinations: DestinationLog
     private let service: ServiceConnection
     private let activation: ActivationModel
     private let hotKeys: HotKeyCoordinator
@@ -24,15 +23,10 @@ import PolicyCore
     /// The seconds between two rounds of housekeeping, and until the first look for an update.
     private static let interval: TimeInterval = 30, firstUpdateCheck: TimeInterval = 5
     private static let updateCheckInterval: TimeInterval = 900
-    /// Writing the destinations writes all of them. With no window to show the file from, that is done less often: what a crash would lose is
-    /// read again from the service.
-    private static let quietSaveInterval: TimeInterval = 300
-    /// One of the app's windows is open.
-    var hasWindow: () -> Bool = { true }
     private var started = false
 
     init(
-        clock: any WallClock, store: RuleStore, alerts: AlertCoordinator, updates: UpdateModel, destinations: DestinationLog, service: ServiceConnection,
+        clock: any WallClock, store: RuleStore, alerts: AlertCoordinator, updates: UpdateModel, service: ServiceConnection,
         activation: ActivationModel, hotKeys: HotKeyCoordinator, navigator: Navigator, controls: QuickControls,
         dnsSettings: DNSSettingsFollower
     ) {
@@ -40,7 +34,6 @@ import PolicyCore
         self.store = store
         self.alerts = alerts
         self.updates = updates
-        self.destinations = destinations
         self.service = service
         self.activation = activation
         self.hotKeys = hotKeys
@@ -117,31 +110,24 @@ import PolicyCore
         } catch { controls.notice = tr("The built-in telemetry blocklists could not be added: %@", errorText(error)) }
     }
 
-    /// The app is quitting: writes what the next round would have written.
-    /// After an uninstall that leaves nothing behind it writes nothing, and what the app wrote since then goes too.
+    /// The app is quitting. After an uninstall that leaves nothing behind, what the app kept goes too. The app keeps nothing else on disk.
     public func willTerminate() {
-        if activation.eraser?.hasErased == true { activation.eraser?.eraseTraces() } else { destinations.saveIfNeeded() }
+        if activation.eraser?.hasErased == true { activation.eraser?.eraseTraces() }
     }
 
     /// True once the housekeeping runs.
     public var backgroundTasksRunning: Bool { housekeeping != nil }
-    /// Expired temporary rules, the destinations file and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
+    /// Expired temporary rules and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
     private func startHousekeeping() {
         guard housekeeping == nil else { return }
         housekeeping = Task { [weak self, clock] in
             try? await clock.sleep(for: Self.firstUpdateCheck)
             await self?.updates.checkIfDue()
             var sinceCheck: TimeInterval = 0
-            var sinceSave: TimeInterval = 0
             while !Task.isCancelled {
                 try? await clock.sleep(for: Self.interval)
                 guard let self else { return }
                 _ = try? self.store.removeExpiredRules()
-                sinceSave += Self.interval
-                if self.hasWindow() || sinceSave >= Self.quietSaveInterval {
-                    sinceSave = 0
-                    self.destinations.saveIfNeeded()
-                }
                 sinceCheck += Self.interval
                 if sinceCheck >= Self.updateCheckInterval {
                     sinceCheck = 0

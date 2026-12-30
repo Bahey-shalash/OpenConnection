@@ -52,7 +52,7 @@ struct DestinationsScreenModelTests {
         #expect(screen.subtitle(servers: 1, programs: 3).hasPrefix(String(format: tr("1 place, %d apps"), 3)))
         #expect(screen.subtitle(servers: 3, programs: 1).hasPrefix(String(format: tr("%d places, 1 app"), 3)))
         #expect(screen.subtitle(servers: 2, programs: 2) == String(format: tr("%d places, %d apps"), 2, 2), "no file name while recording")
-        graph.store.settings.monitor.recordDestinations = false
+        graph.store.settings.monitor.recordHistory = false
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
     }
 
@@ -126,7 +126,7 @@ struct DestinationsScreenModelTests {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = graph.destinationsScreen
         var seen = Set([screen.statusToken])
-        graph.destinations.merge([connection("1", "a.example.com")])
+        graph.destinations.show([record("a.example.com",path:"/Applications/App.app/Contents/MacOS/App")])
         #expect(seen.insert(screen.statusToken).inserted, "a new row")
         try graph.store.repository.add(Rule(id: "r", action: .deny), approved: true)
         #expect(seen.insert(screen.statusToken).inserted, "a new rule")
@@ -143,7 +143,7 @@ struct DestinationsScreenModelTests {
     func statusesAreDeliveredAtOnceThenEveryTenSecondsUntilCancelled() async {
         let clock = ManualClock()
         let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
-        graph.destinations.merge([connection("1", "a.example.com")])
+        graph.destinations.show([record("a.example.com", path: "/Applications/App.app/Contents/MacOS/App")])
         var deliveries = 0
         let task = Task { await graph.destinationsScreen.keepStatusesFresh { _ in deliveries += 1 } }
         await clock.waitForSleepers()  // it sleeps only after a delivery
@@ -162,7 +162,7 @@ struct DestinationsScreenModelTests {
     @Test("statuses are worked out from today's rules")
     func statusesAreWorkedOutFromTodaysRules() async throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
-        graph.destinations.merge([connection("1", "tracker.example.com")])
+        graph.destinations.show([record("tracker.example.com", path: "/Applications/App.app/Contents/MacOS/App")])
         try graph.store.repository.blockEverywhere(destination: "tracker.example.com")
         let statuses = await graph.destinationsScreen.evaluateStatuses()
         #expect(statuses[graph.destinations.records[0].key]?.kind == .blocked)
@@ -211,14 +211,6 @@ struct DestinationsScreenModelTests {
         #expect(refreshes() == 0)
     }
 
-    @Test("clearing forgets the rows")
-    func clearingForgetsTheRows() {
-        let graph = AppGraph.testing(notifier: RecordingNotifier())
-        graph.destinations.merge([connection("1", "a.example.com")])
-        #expect(graph.destinationsScreen.clear() == .done(tr("The list of places was cleared.")))
-        #expect(graph.destinations.records.isEmpty)
-    }
-
     @Test("an export says how many rows it saved and a failure comes back in words")
     func exportSaysHowManyRowsAndAFailureComesBackInWords() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
@@ -230,14 +222,6 @@ struct DestinationsScreenModelTests {
             Issue.record("a missing folder fails")
             return
         }
-    }
-
-    @Test("Finder is only asked for a file that exists")
-    func finderIsOnlyAskedForAFileThatExists() {
-        let graph = AppGraph.testing(notifier: RecordingNotifier())
-        #expect(
-            graph.destinationsScreen.showInFinder()
-                == .failed(tr("There is no file yet. It is written after the first recorded connection.")))
     }
 
     @Test("showing a row in the Monitor searches for the server and opens the window")

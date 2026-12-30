@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import PolicyCore
 
-/// Every place programs connected to (`DestinationLog`, written to destinations.csv): review it, then block a server for every
+/// Every place programs connected to (`DestinationLog`, read from the service's list): review it, then block a server for every
 /// program, block it for one program, or allow it in a profile. Whether a row is blocked is worked out from today's rules
 /// (`DestinationsScreenModel`, which also keeps what is typed and picked). The view renders rows.
 struct DestinationsView: View {
@@ -11,7 +11,6 @@ struct DestinationsView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @State private var pointerOnList = false
     @FocusState private var searching: Bool
-    @State private var confirmClear = false
     @State private var columns = TableColumnCustomization<DestinationRow>()
 
     private var log: DestinationLog { screen.log }
@@ -50,19 +49,6 @@ struct DestinationsView: View {
         .searchFocused($searching).findShortcut($searching)
         .toolbar { toolbar }
         .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
-        .confirmationDialog("Clear the list of places?", isPresented: $confirmClear, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) {
-                take(screen.clear())
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                """
-                This empties the list and its file. New connections are recorded from now on, and recent ones that the Map still remembers can \
-                come back. Your rules stay.
-                """
-            )
-        }
         .errorAlert($screen.state.error)
         .task(id: screen.statusToken) { await screen.keepStatusesFresh { if screen.state.isNews($0) { screen.state.receive(statuses: $0) } } }
     }
@@ -218,7 +204,7 @@ struct DestinationsView: View {
         ContentUnavailableView {
             Label("No places recorded yet", systemImage: "list.bullet.rectangle")
         } description: {
-            let recording = settingsStore.settings.monitor.recordsDestinations
+            let recording = settingsStore.settings.monitor.recordHistory
             Text(
                 verbatim: tr(
                     """
@@ -228,10 +214,8 @@ struct DestinationsView: View {
                 )
                     + (recording ? "" : "\n\n" + tr("Recording is off right now.")))
         } actions: {
-            if !settingsStore.settings.monitor.recordDestinations {
-                Button("Turn On Recording") { settingsStore.settings.monitor.recordDestinations = true }
-            } else if log.fileExists {
-                Button("Show CSV in Finder") { showInFinder() }
+            if !settingsStore.settings.monitor.recordHistory {
+                Button("Turn On Recording") { settingsStore.settings.monitor.recordHistory = true }
             }
         }
     }
@@ -241,20 +225,10 @@ struct DestinationsView: View {
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
             Button {
-                showInFinder()
-            } label: {
-                Label("Show CSV in Finder", systemImage: "folder")
-            }.help("Show the list as a file in Finder")
-            Button {
                 exportCopy()
             } label: {
                 Label("Export Copy…", systemImage: "square.and.arrow.up")
             }.disabled(log.records.isEmpty).help("Save a copy of the rows shown as a CSV file")
-            Button(role: .destructive) {
-                confirmClear = true
-            } label: {
-                Label("Clear List…", systemImage: "trash")
-            }.disabled(log.records.isEmpty).help("Forget every place")
             Button {
                 Motion.run(.standard) { screen.showsInspector.toggle() }
             } label: {
@@ -262,7 +236,6 @@ struct DestinationsView: View {
             }.help("Show or hide the inspector")
         }
     }
-    private func showInFinder() { if let failed = screen.showInFinder() { screen.state.receive(failed) } }
     private func exportCopy() {
         let rows = listedRows.map(\.record)
         let panel = NSSavePanel()

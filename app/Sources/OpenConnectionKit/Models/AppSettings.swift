@@ -310,14 +310,14 @@ public struct AppSettings: Codable, Equatable, Sendable {
         /// The connection log instead of the map in the middle of the Activity window.
         public var showLog = false
         public var userScope: MonitorUserScope = .own
-        /// Keep `destinations.csv` (one row per program and server, see `DestinationLog`). On by default. It needs `recordHistory`.
+        /// No longer used: the list of places is the service's, and `recordHistory` governs it. Kept so that settings files still decode.
         public var recordDestinations = true
         /// The service records the connection history (`settings.monitor.recordHistory`, history-store-design.md section 3). Off: nothing
-        /// that names a program or a server is written to disk, `destinations.csv` included; the totals and the rule usage go on and the
+        /// that names a program or a server is written to disk, the list of places included; the totals and the rule usage go on and the
         /// monitor shows live connections from memory. On by default.
         public var recordHistory = true
-        /// Whether `destinations.csv` is written: it names programs and servers, so the history switch governs it too (owner answer 5).
-        public var recordsDestinations: Bool { recordDestinations && recordHistory }
+        /// Whether the service keeps the list of places (program and server pairs). It names programs and servers, so `recordHistory` governs it.
+        public var recordsDestinations: Bool { recordHistory }
         /// Where the map's arcs start when set by hand ("Set Manually"); nil works it out from the time zone.
         public var myLocation: ManualLocation?
         public init() {}

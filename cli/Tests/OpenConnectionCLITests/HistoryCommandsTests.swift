@@ -1,6 +1,7 @@
 import AgentClient
 import Foundation
 import PolicyCore
+import Synchronization
 import PolicyService
 import PolicyWire
 import SharedTestSupport
@@ -217,5 +218,70 @@ struct HistoryCommandsTests {
         let help = await invoke(["erase-history", "--help"], service: s)
         #expect(help.status == 0)
         #expect(help.out.contains("--yes") && help.out.contains("--include-rule-usage") && help.out.contains("administrator"), "\(help.out)")
+    }
+
+    // MARK: the file an older version left
+
+    @Test("erase-history also removes the destinations file an older version left, and says so")
+    func eraseHistoryAlsoRemovesTheDestinationsFileAnOlderVersionLeft() async throws {
+        let s = service()
+        s.eraseResult = erased()
+        let calls = Mutex(0)
+        let out = BufferSink()
+        let err = BufferSink()
+        var env = makeEnvironment(s, files: MemoryFiles(), now: now, out: out, err: err)
+        env.removeLeftoverDestinations = {
+            calls.withLock { $0 += 1 }
+            return ["destinations.csv", "destinations.state.json"]
+        }
+        let status = await CLI.run(["erase-history", "--yes"], env: env)
+        #expect(status == 0, "\(err.text)")
+        #expect(calls.withLock { $0 } == 1)
+        #expect(out.text.contains("Removed an older destinations file: destinations.csv, destinations.state.json."), "\(out.text)")
+    }
+
+    @Test("a refused erase still removes the leftover file, and the refusal is reported")
+    func aRefusedEraseStillRemovesTheLeftoverFile() async throws {
+        let s = FakeService(configuration: sampleConfiguration())
+        let calls = Mutex(0)
+        let err = BufferSink()
+        var env = makeEnvironment(s, files: MemoryFiles(), now: now, err: err)
+        env.removeLeftoverDestinations = {
+            calls.withLock { $0 += 1 }
+            return []
+        }
+        let status = await CLI.run(["erase-history", "--yes"], env: env)
+        #expect(status == 3, "the service has no erase call")
+        #expect(calls.withLock { $0 } == 1)
+        #expect(err.text.contains("not supported"), "\(err.text)")
+    }
+
+    @Test("a dry run removes nothing")
+    func aDryRunRemovesNothing() async throws {
+        let s = service()
+        let calls = Mutex(0)
+        var env = makeEnvironment(s, files: MemoryFiles(), now: now)
+        env.removeLeftoverDestinations = {
+            calls.withLock { $0 += 1 }
+            return []
+        }
+        _ = await CLI.run(["erase-history", "--dry-run"], env: env)
+        #expect(calls.withLock { $0 } == 0)
+    }
+
+    @Test("only the two leftover files are removed from their folder; other files and links stay")
+    func theLeftoverFilesAreRemovedFromTheirFolderAndNothingElse() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oc-leftovers-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        try Data("process,process_path\n".utf8).write(to: folder.appendingPathComponent("destinations.csv"))
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("destinations.state.json"))
+        try Data("keep".utf8).write(to: folder.appendingPathComponent("rules.json"))
+        // A link that leads nowhere is removed itself, and nothing it points to is made.
+        try FileManager.default.createSymbolicLink(
+            at: folder.appendingPathComponent("destinations.csv.bak"), withDestinationURL: folder.appendingPathComponent("missing"))
+        #expect(try LeftoverDestinations.remove(in: folder) == ["destinations.csv", "destinations.state.json"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == ["destinations.csv.bak", "rules.json"])
+        #expect(try LeftoverDestinations.remove(in: folder) == [], "a second run finds nothing")
     }
 }

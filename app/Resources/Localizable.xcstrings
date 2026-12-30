@@ -273,6 +273,17 @@
         }
       }
     },
+    "The list of places could not be read from the service. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste der Orte konnte nicht vom Dienst gelesen werden. %@"
+          }
+        }
+      }
+    },
     "These domains, with everything under them, are looked up without encryption, for example names inside a company network.": {
       "extractionState": "manual",
       "localizations": {

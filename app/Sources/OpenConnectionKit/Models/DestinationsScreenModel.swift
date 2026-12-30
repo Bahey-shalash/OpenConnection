@@ -183,7 +183,10 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     // MARK: while the screen shows
 
     /// The monitor's feed keeps recording while the screen shows.
-    public func screenAppeared() { monitor.feed.watch() }
+    public func screenAppeared() {
+        monitor.feed.watch()
+        Task { await log.refreshIfDue() }
+    }
     public func screenDisappeared() { monitor.feed.unwatch() }
 
     // MARK: statuses
@@ -314,13 +317,6 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             for r in records { try repository.allow(r, inProfile: profile?.id) }
         }
     }
-    public func clear() -> DestinationActionOutcome {
-        log.clearAndSave()
-        selection = []
-        let done = tr("The list of places was cleared.")
-        history.say(done)
-        return .done(done)
-    }
     public func export(_ records: [DestinationRecord], to url: URL) -> DestinationActionOutcome {
         do {
             try log.export(records, to: url)
@@ -328,10 +324,6 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             history.say(done)
             return .done(done)
         } catch { return .failed(errorText(error)) }
-    }
-    /// nil when Finder showed the file.
-    public func showInFinder() -> DestinationActionOutcome? {
-        log.showInFinder() ? nil : .failed(tr("There is no file yet. It is written after the first recorded connection."))
     }
     public func showInMonitor(_ r: DestinationRecord) {
         monitor.search = r.destination

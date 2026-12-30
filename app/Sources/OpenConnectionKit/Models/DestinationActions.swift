@@ -262,46 +262,11 @@ extension RuleRepository {
     }
 }
 
-// MARK: the CSV file
+// MARK: the CSV export
 
 extension DestinationLog {
-    public var fileExists: Bool { fileURL.map { FileManager.default.fileExists(atPath: $0.path) } ?? false }
-    /// The path with `~` for the home folder, for display.
-    public var displayPath: String { fileURL.map { ($0.path as NSString).abbreviatingWithTildeInPath } ?? tr("Not saved to a file") }
-    /// Numbers, when it is installed. The Open button names it; otherwise the file opens in the default app for CSV files.
-    public static var spreadsheetURL: URL? { NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.iWork.Numbers") }
-
-    /// Writes pending rows, then shows the file in Finder (the folder when the file is not there yet). Returns false when there is nothing to show.
-    @discardableResult public func showInFinder() -> Bool {
-        saveIfNeeded()
-        guard let fileURL else { return false }
-        if fileExists {
-            NSWorkspace.shared.activateFileViewerSelecting([fileURL])
-            return true
-        }
-        let folder = fileURL.deletingLastPathComponent()
-        guard FileManager.default.fileExists(atPath: folder.path) else { return false }
-        NSWorkspace.shared.open(folder)
-        return true
-    }
-    /// Opens the CSV in Numbers when installed, else in the default app. Returns false when there is no file yet.
-    @discardableResult public func openInSpreadsheet() -> Bool {
-        saveIfNeeded()
-        guard let fileURL, fileExists else { return false }
-        if let numbers = Self.spreadsheetURL {
-            NSWorkspace.shared.open([fileURL], withApplicationAt: numbers, configuration: NSWorkspace.OpenConfiguration())
-        } else {
-            NSWorkspace.shared.open(fileURL)
-        }
-        return true
-    }
-    /// Saves a copy of these rows (all of them by default) as a CSV file anywhere. The log's own file is untouched.
+    /// Saves a copy of these rows (all of them by default) as a CSV file the person chose. Nothing else is written.
     public func export(_ rows: [DestinationRecord]? = nil, to url: URL) throws {
         try Data(Self.csv(rows ?? records).utf8).write(to: url, options: .atomic)
-    }
-    /// Forgets every row and writes the empty file at once, so the CSV on disk matches.
-    public func clearAndSave() {
-        clear()
-        saveIfNeeded()
     }
 }

@@ -91,9 +91,10 @@ import Testing
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let now = graph.monitor.feed.moment
         func see(_ id: String) {
-            graph.destinations.merge([
-                MonitorConnection(id: id, processPath: "/bin/" + id, host: id + ".example.com", remoteAddress: "192.0.2.1", firstSeen: now)
-            ])
+            var place = DestinationsScreenFakes.record(id + ".example.com", path: "/bin/" + id)
+            place.firstSeen = now
+            place.lastSeen = now
+            graph.destinations.show(graph.destinations.records + [place])
         }
         func read() { for _ in 0..<4 { _ = (graph.home.needs, graph.home.daySummary, graph.home.blockedLately(limit: 5), graph.home.blockedLately(limit: 3)) } }
         see("a")

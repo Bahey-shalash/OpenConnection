@@ -29,6 +29,7 @@ extension CLIEnvironment {
             listFileExists: { name, folder in try inWords { try FolderFiles.exists(name, in: folder) } },
             publicSuffixTest: { enclosingApp().flatMap { try? PublicSuffixList.load(from: $0) }.map { list in { list.isPublicSuffix($0) } } })
         env.installedService = ownTeam().map(ConnectionOptions.installed(team:))
+        env.removeLeftoverDestinations = { try LeftoverDestinations.remove(in: LeftoverDestinations.folder) }
         return env
     }
 
