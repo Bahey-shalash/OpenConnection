@@ -54,8 +54,12 @@ enum BlocklistFile {
             let lines = bytes.count { $0 == newline }
             // A line of a list has 18 bytes besides the value.
             assembly.reserve(lines, bytes: max(0, bytes.count - 18 * lines))
-            for line in bytes.split(separator: newline) {
-                guard let mark = line.first else { throw ConfigurationStoreError.malformedEnvelope }
+            // Line by line: an array of all of them would take megabytes that the list itself does not need.
+            var rest = bytes[...]
+            while !rest.isEmpty {
+                let line = rest.prefix { $0 != newline }
+                rest = rest[line.endIndex...].dropFirst()
+                guard let mark = line.first else { continue }
                 let body = line.dropFirst()
                 if mark == UInt8(ascii: "{") {
                     assembly.add(try decoder.decode(Rule.self, from: Data(body)))
