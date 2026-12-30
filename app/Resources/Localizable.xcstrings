@@ -13496,17 +13496,6 @@
         }
       }
     },
-    "Boot identifier": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kennung des Systemstarts"
-          }
-        }
-      }
-    },
     "Lists that come with OpenConnection are already on this Mac. You find them on the Blocking page.": {
       "extractionState": "manual",
       "localizations": {
@@ -15344,17 +15333,6 @@
         }
       }
     },
-    "Login session identifier": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kennung der Anmeldesitzung"
-          }
-        }
-      }
-    },
     "Looks up a domain with the servers above and shows the result.": {
       "extractionState": "manual",
       "localizations": {
@@ -16462,17 +16440,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Art der App"
-          }
-        }
-      }
-    },
-    "Identifier of the running app": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kennung der laufenden App"
           }
         }
       }

@@ -97,15 +97,8 @@ struct RuleEditorView: View {
     private var locked: Bool { settingsStore.editingLocked }
     private var changed: Bool { rule.map { screen.hasDraft($0.id) } ?? true }
     private var maySave: Bool { changed && !locked && !draft.hasErrors }
-    /// New rules offer the vendor's menu lifetimes plus a date. A rule that already has Until Login still shows it.
-    private static func tokenLabel(_ binding: LifetimeTokenBinding) -> LocalizedStringKey {
-        switch binding {
-        case .processInstance: "Identifier of the running app"
-        case .loginSession: "Login session identifier"
-        case .boot: "Boot identifier"
-        }
-    }
-    private var lifetimeKinds: [LifetimeKind] { RuleDraft.offeredLifetimeKinds(current: draft.lifetimeKind) }
+    /// Those of the rule as it is saved: whoever tries another one can go back to it.
+    private var lifetimeKinds: [LifetimeKind] { RuleDraft.offeredLifetimeKinds(current: rule?.lifetime?.kind ?? .forever) }
 
     var body: some View {
         let form = form
@@ -229,7 +222,6 @@ struct RuleEditorView: View {
             ForEach(lifetimeKinds, id: \.self) { Text($0.title).tag($0) }
         }
         if draft.lifetimeKind == .untilDate { DatePicker("Ends", selection: form.deadline) }
-        if let binding = draft.lifetimeKind.tokenBinding { TextField(Self.tokenLabel(binding), text: form.lifetimeToken) }
         problems("Lifetime")
         Picker("Profile", selection: form.profileID) {
             Text("Every profile").tag(String?.none)

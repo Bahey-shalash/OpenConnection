@@ -371,8 +371,9 @@ extension RuleDraft {
         return used
     }
 
-    /// The lifetimes the editor offers: the vendor menu's plus a date. A rule that already has Until Login keeps showing it.
+    /// The lifetimes the editor offers for a rule that now has `current`. One that ends with an app, a login or a restart needs the identifier of the
+    /// very one it belongs to: a question knows it, the person at the editor does not. A rule that has such a lifetime keeps it.
     public static func offeredLifetimeKinds(current: LifetimeKind) -> [LifetimeKind] {
-        LifetimeKind.selectableKinds + (current == .untilLogin ? [.untilLogin] : [])
+        LifetimeKind.selectableKinds.filter { !$0.requiresToken } + (current.requiresToken ? [current] : [])
     }
 }

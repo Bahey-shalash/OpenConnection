@@ -211,10 +211,19 @@ struct RuleDraftTests {
         #expect(draft.validate(now: now).contains { $0.field == "Lifetime" && $0.severity == .error } == kind.requiresToken, "\(kind)")
     }
 
-    @Test("the rule editor offers no until-login lifetime for new rules")
-    func ruleEditorOffersNoUntilLoginForNewRules() {
-        #expect(RuleDraft.offeredLifetimeKinds(current: .forever) == [.forever, .untilProcessExit, .untilLogout, .untilRestart, .untilDate])
-        #expect(!RuleDraft.offeredLifetimeKinds(current: .untilDate).contains(.untilLogin))
-        #expect(RuleDraft.offeredLifetimeKinds(current: .untilLogin).contains(.untilLogin), "an existing rule still shows its lifetime")
+    @Test("the rule editor offers only lifetimes it can save, and an existing rule keeps its own")
+    func ruleEditorOffersOnlyLifetimesItCanSave() throws {
+        #expect(RuleDraft.offeredLifetimeKinds(current: .untilDate) == [.forever, .untilDate])
+        for kind in RuleDraft.offeredLifetimeKinds(current: .forever) {
+            var draft = RuleDraft(now: now)
+            draft.lifetimeKind = kind
+            #expect(!draft.hasErrors, "\(kind) asks for something the person cannot know")
+        }
+        for kind in [LifetimeKind.untilProcessExit, .untilLogin, .untilLogout, .untilRestart] {
+            #expect(RuleDraft.offeredLifetimeKinds(current: kind) == [.forever, .untilDate, kind])
+            var rule = Rule(id: "r", action: .deny)
+            rule.lifetime = Lifetime(kind, token: "known")
+            #expect(try RuleDraft(rule: rule, now: now).makeRule().lifetime == rule.lifetime)
+        }
     }
 }
