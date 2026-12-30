@@ -176,9 +176,19 @@ extension DeploymentController {
 @MainActor final class ServiceManagementDaemon: DaemonRegistration {
     private var service: SMAppService { SMAppService.daemon(plistName: ServiceNames.launchdPlistName) }
 
-    var step: DeploymentStep? { DeploymentStep.registration(service.status) }
+    /// The preference with the description the job was last registered from.
+    private static let registeredJob = "registeredServiceJob"
+    private var job: Data? {
+        try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchDaemons/" + ServiceNames.launchdPlistName))
+    }
 
-    func register() throws { try service.register() }
+    var step: DeploymentStep? { DeploymentStep.registration(service.status) }
+    var isOutdated: Bool { job.map { $0 != UserDefaults.standard.data(forKey: Self.registeredJob) } ?? false }
+
+    func register() throws {
+        try service.register()
+        UserDefaults.standard.set(job, forKey: Self.registeredJob)
+    }
     func unregister() async throws { try await service.unregister() }
 }
 

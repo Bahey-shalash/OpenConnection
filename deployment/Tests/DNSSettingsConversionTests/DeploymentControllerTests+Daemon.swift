@@ -143,6 +143,30 @@ extension DeploymentControllerTests {
         #expect(controller.daemonStep == .failed(errorText(FakeFailure(message: "not yet"))))
     }
 
+    /// Found in the test VM: after an update launchd still waited 10 s between two starts, as the job of the first installation said.
+    @Test("a job that an earlier version of the app described is registered again, once")
+    func aJobOfAnEarlierVersionIsRegisteredAgain() async {
+        daemon.reportedStep = .completed
+        daemon.isOutdated = true
+        await controller.refreshInstalledState()
+        await controller.renewOutdatedDaemon()
+        await controller.renewOutdatedDaemon()
+        #expect(log.count(of: "daemon.unregister") == 1)
+        #expect(log.count(of: "daemon.register") == 1)
+        #expect(controller.daemonStep == .completed)
+    }
+
+    @Test(
+        "a current job is left alone, and so is one that is not installed or not approved",
+        arguments: [(.completed, false), (nil, true), (.awaitingApproval, true)] as [(DeploymentStep?, Bool)])
+    func aJobIsNotRegisteredAgainWithoutNeed(reported: DeploymentStep?, isOutdated: Bool) async {
+        daemon.reportedStep = reported
+        daemon.isOutdated = isOutdated
+        await controller.refreshInstalledState()
+        await controller.renewOutdatedDaemon()
+        #expect(!log.contains("daemon.unregister") && !log.contains("daemon.register"))
+    }
+
     @Test("a filter that does not answer is switched off and on, which has macOS start it again")
     func restartingTheFilterSwitchesItOffAndOn() async {
         filter.isConfigured = true

@@ -266,6 +266,7 @@ public struct AppPorts {
 
     private func wireService() {
         dnsTest.source = { [dns] in dns.source }
+        service.onSilence = { [activation] in await activation.repairService() }
         service.onClient = { [weak self] client in
             guard let self else { return }
             self.router.setService(client)

@@ -72,4 +72,9 @@ import Testing
         #expect(connection.pause(afterTries: ServiceConnection.quickRetries) == 3)
         #expect(connection.pause(afterTries: ServiceConnection.quickRetries + 1) == 10)
     }
+
+    @Test("a service that stays away is started again after a minute, and then every half hour")
+    func aServiceThatStaysAwayIsStartedAgain() {
+        #expect((1...400).filter(ServiceConnection.isSilence) == [20, 200, 380])
+    }
 }

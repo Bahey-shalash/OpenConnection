@@ -5,8 +5,8 @@ import Foundation
 import OpenConnectionKit
 import PolicyWire
 
-/// Explicit user-action entry points. At application startup only `refreshInstalledState()`, which reads, and `replaceOutdatedFilter()`, which
-/// replaces a filter the user has already approved by the newer one of this app, are invoked.
+/// Explicit user-action entry points. At application startup only `refreshInstalledState()`, which reads, and `renewOutdatedDaemon()` and
+/// `replaceOutdatedFilter()`, which bring a service and a filter the user has already approved up to this app, are invoked.
 /// The existing app UI must wire these actions only after reviewing installed product identities.
 /// One system extension carries both the content-filter and the DNS-proxy provider, so a single
 /// activation request enables both; each provider then has its own manager configuration.
@@ -30,6 +30,7 @@ import PolicyWire
     private var endpointSecurityActivation: SystemExtensionRequest?
     /// The replacement of an installed filter by the newer one in this app. It is asked for once per launch, and the saved configurations stay.
     private var filterUpdate: SystemExtensionRequest?
+    private var hasRenewedDaemon = false
     /// Deactivation requests in flight (uninstall); their delegate callbacks must not run the activation follow-ups.
     private var deactivations: [SystemExtensionRequest] = []
     /// The same requests by identity: uninstall waits on this until every one has completed or failed.
@@ -135,6 +136,13 @@ import PolicyWire
         }
     }
     private static let registrationAttempts = 5
+    /// Registers an approved daemon again when this app describes its job in another way than the one it was registered from. The filter holds
+    /// new connections for the moment this takes. Once per launch: a Mac that refuses is not asked over and over.
+    func renewOutdatedDaemon() async {
+        guard !hasRenewedDaemon, daemonStep == .completed, (try? requireSigningMetadata()) != nil, daemon.isOutdated else { return }
+        hasRenewedDaemon = true
+        try? await restartPolicyDaemon()
+    }
     private func register(isNew: Bool) throws {
         var refusal: (any Error)?
         do { try daemon.register() } catch { refusal = error }

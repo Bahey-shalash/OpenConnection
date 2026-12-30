@@ -108,6 +108,9 @@ struct DNSProxyConfiguration {
     func register() throws
     /// What the system reports about the registration now, or nil when it reports the daemon as not registered or not found.
     var step: DeploymentStep? { get }
+    /// Whether the job was registered from another description than the one in this app. macOS reads the description when the daemon is
+    /// registered and never again, so an update of the app does not bring a new one into force.
+    var isOutdated: Bool { get }
     func unregister() async throws
 }
 

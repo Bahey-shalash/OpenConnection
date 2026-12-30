@@ -47,4 +47,23 @@ import Testing
         #expect(s.status.contains("Trying again"), "\(s.status)")
         s.disconnect()
     }
+
+    @Test("a service that stays away for a minute is reported once, and the tries go on")
+    func aServiceThatStaysAwayIsReported() async {
+        let clock = ManualClock()
+        let s = ServiceConnection(clock: clock)
+        s.useInstalledService(team: "ABCDE12345")
+        s.serviceName = "local.openconnection.test.missing-\(UUID().uuidString.prefix(8))"
+        s.privilegedService = false
+        var reports: [TimeInterval] = []
+        s.onSilence = { reports.append(clock.uptime()) }
+        s.connect()
+        for _ in 0..<22 {
+            await clock.waitForSleepers()
+            clock.advance(by: 3)
+        }
+        await clock.waitForSleepers()
+        #expect(reports == [57])
+        s.disconnect()
+    }
 }

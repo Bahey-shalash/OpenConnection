@@ -128,6 +128,18 @@ import Testing
         #expect(m.state(.policyDaemon) == .failed("refused"))
     }
 
+    @Test("a silent service is started again only while macOS lists it as on")
+    func silentServiceIsStartedAgainOnlyWhileListed() async {
+        let listed = Listed()
+        let m = ActivationModel(activator: listed)
+        await m.repairService()
+        #expect(listed.restarts == [.policyDaemon])
+        listed.listed = .awaitingUserApproval
+        m.refresh()
+        await m.repairService()
+        #expect(listed.restarts == [.policyDaemon])
+    }
+
     @Test("a part turned off while its restart waits for an answer is not shown as on")
     func partTurnedOffDuringItsRestartIsNotShownAsOn() async {
         let listed = Listed()

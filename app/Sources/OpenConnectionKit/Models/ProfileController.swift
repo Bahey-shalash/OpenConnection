@@ -200,6 +200,12 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         states[c] = s
         log.append(tr("%@: %@", c.title, s.title))
     }
+    /// Starts the background service again when it does not answer although macOS lists it as on: launchd can have lost it. A service that is
+    /// turned off, not approved or being removed is left as it is.
+    func repairService() async {
+        guard !uninstalling, state(.policyDaemon).isActive else { return }
+        await restart(.policyDaemon)
+    }
     /// A part that was just turned on is not called silent before it had the time to answer.
     private func letSettle(_ c: ActivationComponent) {
         guard let waitForAnswer else { return }

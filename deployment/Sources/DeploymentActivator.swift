@@ -183,6 +183,7 @@ import ServiceManagement
     func setOpensAtLogin(_ opens: Bool) async throws { try await controller.setOpensAtLogin(opens) }
     func refreshState() async {
         await controller.refreshInstalledState()
+        await controller.renewOutdatedDaemon()
         await controller.replaceOutdatedFilter()
     }
     func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {

@@ -153,6 +153,7 @@ struct FakeFailure: LocalizedError, Equatable {
     private let log: DeploymentCallLog
     /// What the system reports about the registration (`nil`: not registered).
     var reportedStep: DeploymentStep?
+    var isOutdated = false
     /// What the system reports after `register()`, when that changes it.
     var registering: DeploymentStep?
     var registerFailure: FakeFailure?

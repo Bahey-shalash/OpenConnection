@@ -40,6 +40,9 @@ import PolicyWire
     /// A service that stays away is tried less often after the first tries. Still well within the half minute a question waits.
     static let quickRetries = 20, slowRetryDelay: TimeInterval = 10
     private var retries = 0
+    /// Called when the installed service has stayed away for a minute, and every half hour from then on.
+    @ObservationIgnored var onSilence: (() async -> Void)?
+    static func isSilence(afterTries tries: Int) -> Bool { tries >= quickRetries && (tries - quickRetries) % 180 == 0 }
     func pause(afterTries tries: Int) -> TimeInterval { tries > Self.quickRetries ? max(retryDelay, Self.slowRetryDelay) : retryDelay }
     private let clock: any WallClock
 
@@ -135,6 +138,8 @@ import PolicyWire
                             ? tr("Lost the background service; reconnecting…")
                             : tr("%@ Trying again…", errorText(error))
                         self.retries += 1
+                        // On its own: the service answers only if the tries go on.
+                        if Self.isSilence(afterTries: self.retries), let onSilence = self.onSilence { Task { await onSilence() } }
                         do { try await clock.sleep(for: self.pause(afterTries: self.retries)) } catch { return }
                         guard self.generation == activeGeneration else { return }
                         self.tearDown()
