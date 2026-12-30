@@ -115,6 +115,8 @@ private final class EndingWaiter: Sendable {
         watch.start { endings.end(.replaced) }
         var environment = environment
         environment.starts = starts
+        // Not `exit`: a crash report says what was stuck, and nothing that waits for the stuck part can hold it up.
+        environment.onHang = { abort() }
         do {
             try await starts.prepare(settingsFile: settingsURL)
             try await setUpIfNeeded(settingsFile: settingsURL, programFolder: programFolder, fileSystem: fileSystem, codeSigning: environment.codeSigning)
@@ -162,6 +164,10 @@ private final class EndingWaiter: Sendable {
         try await runtime.start()
         started()
         print("OpenConnection policy host started with explicit pinned peers. Network filtering activation is separate.")
+        #if OPENCONNECTION_DEVELOPMENT
+            let hang = hangOnRequest(runtime)
+            defer { hang.cancel() }
+        #endif
         let ending = await endings.first()
         // Asked before the stop, which can take longer than the order holds.
         let endsForGood = ending == .signal && runtime.removesDataNow
@@ -175,6 +181,16 @@ private final class EndingWaiter: Sendable {
         if ending == .replaced { exit(status(after: ending)) }
         return endsForGood
     }
+    #if OPENCONNECTION_DEVELOPMENT
+        /// `sudo kill -USR1` makes the coordinator hang for good, to try the replacement of a stuck service (`HangWatch`) in a test VM.
+        private static func hangOnRequest(_ runtime: DaemonRuntime) -> any DispatchSourceSignal {
+            signal(SIGUSR1, SIG_IGN)
+            let source = DispatchSource.makeSignalSource(signal: SIGUSR1, queue: .global())
+            source.setEventHandler { Task { await runtime.policy.hangForGood() } }
+            source.resume()
+            return source
+        }
+    #endif
     /// Nothing but the installed service's own folder: a daemon started with other settings deletes nothing.
     private static func removeData(settingsFile: URL, startedWith settings: DaemonSettings, fileSystem: any FileSystem) {
         guard settingsFile.path == FirstRunSetup.settingsFile.path else { return }

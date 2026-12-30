@@ -93,6 +93,8 @@ public struct HostEnvironment: Sendable {
     public var geoPolicy: GeoUpdatePolicy?
     /// What the starts before this one ended with, and so how carefully the host loads its files. nil: an ordinary start.
     public var starts: StartGuard?
+    /// Called on a thread of its own when the coordinator does not answer any more (`HangWatch`). nil: nobody watches.
+    public var onHang: (@Sendable () -> Void)?
     public init(
         clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
         groupMembership: any GroupMembership, fetcher: (any SubscriptionFetching)? = nil,

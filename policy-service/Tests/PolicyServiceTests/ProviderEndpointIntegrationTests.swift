@@ -67,8 +67,10 @@ struct ProviderEndpointIntegrationTests {
         defer { try? FileManager.default.removeItem(at: directory) }
         let hub = try TrafficStatsHub(directory: directory, key: SymmetricKey(data: Data(repeating: 4, count: 32)), durable: false)
         let policy = try PolicyCoordinator(policy: Policy(rules: []), observer: hub)
+        let requests = LockedBox(0)
         let providerServer = AuthenticatedProviderListener(
-            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, flowResolver: .ownProcess, traffic: hub)
+            listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, flowResolver: .ownProcess, traffic: hub,
+            onRequest: { requests.value += 1 })
         let agentServer = AuthenticatedAgentListener(
             listener: NSXPCListener.anonymous(), pin: pin, coordinator: policy, traffic: hub, writers: .listed([]))
         providerServer.activate()
@@ -104,6 +106,7 @@ struct ProviderEndpointIntegrationTests {
         await #expect(throws: (any Error).self, "Other connection read flow") {
             _ = try await provider(second) { $0.poll(flowID: envelope.id.uuidString, withReply: $1) }
         }
+        #expect(requests.value == 2, "each flow asked about is heard by the one who watches for a hang, a poll is not")
         let promptData = try await agent(user) { $0.prompts(withReply: $1) }
         let prompts = try WireCoding.decoder.decode([Prompt].self, from: promptData)
         #expect(prompts.count == 1)

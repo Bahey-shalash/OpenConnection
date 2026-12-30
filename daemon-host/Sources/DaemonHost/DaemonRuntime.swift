@@ -17,6 +17,7 @@ public actor DaemonRuntime {
     private let environment: HostEnvironment
     private var phase = HostPhase.prepared
     private var listeners: HostListeners?
+    private let hangWatch: HangWatch?
 
     /// The live policy coordinator, for in-process composition and tests.
     public nonisolated var policy: PolicyCoordinator { core.coordinator }
@@ -43,6 +44,17 @@ public actor DaemonRuntime {
         core = parts.core
         services = parts.services
         self.environment = environment
+        let coordinator = parts.core.coordinator
+        hangWatch = environment.onHang.map { onHang in
+            HangWatch(
+                timer: QueueHangTimer(), uptime: { [clock = environment.clock] in clock.uptime() },
+                ask: { answered in
+                    Task {
+                        await coordinator.answer()
+                        answered()
+                    }
+                }, onHang: onHang)
+        }
     }
 
     /// The three stages, then the host: preflight validates and loads, the feature decisions are a pure value of the settings, and wiring
@@ -71,8 +83,10 @@ public actor DaemonRuntime {
     /// Activates the listeners, then every registered service. A host starts once, and never after a stop.
     public func start(listeners override: ListenerOverride? = nil) async throws {
         guard case .prepared = phase else { throw DaemonHostError.lifecycle("Daemon already started or stopped") }
+        let onRequest: (@Sendable () -> Void)? = if let hangWatch { { hangWatch.requestCame() } } else { nil }
         listeners = try HostListeners.activate(
-            settings: settings, override: override, core: core, subscriptions: subscriptionManager, environment: environment)
+            settings: settings, override: override, core: core, subscriptions: subscriptionManager, environment: environment,
+            onRequest: onRequest)
         phase = .running
         await services.startAll()
     }
@@ -103,6 +117,7 @@ public actor DaemonRuntime {
 
     private func completeShutdown() async throws {
         Log.notice(.ipc, "Shutting down listeners")
+        hangWatch?.stop()
         // Services first (the ticker and the schedulers) so nothing starts a new update or expiry while the listeners drain.
         await services.stopAll()
         await listeners?.stop()
@@ -113,4 +128,13 @@ public actor DaemonRuntime {
         core.accessLog.saveAll()
         phase = .stopped
     }
+}
+
+extension PolicyCoordinator {
+    /// Returns once the coordinator has a turn free: its sign of life for `HangWatch`.
+    func answer() {}
+    #if OPENCONNECTION_DEVELOPMENT
+        /// Blocks the coordinator and the thread it is on. For a test in a VM.
+        public func hangForGood() { while true { sleep(3600) } }
+    #endif
 }

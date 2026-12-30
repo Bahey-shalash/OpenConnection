@@ -11,11 +11,15 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
     let dns: ProviderDNSHandler
     let binding: ConnectionBinding
     let presence: ProviderPresence?
-    init(session: ProviderFlowSession, dns: ProviderDNSHandler, binding: ConnectionBinding, presence: ProviderPresence?) {
+    let onRequest: (@Sendable () -> Void)?
+    init(
+        session: ProviderFlowSession, dns: ProviderDNSHandler, binding: ConnectionBinding, presence: ProviderPresence?, onRequest: (@Sendable () -> Void)?
+    ) {
         self.session = session
         self.dns = dns
         self.binding = binding
         self.presence = presence
+        self.onRequest = onRequest
     }
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void) { reply(binding.holdsForCurrentMessage()) }
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
@@ -41,6 +45,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             return
         }
         presence?.saw(.filter, on: session.owner)
+        onRequest?()
         Task {
             do { reply(try WireCoding.encoder.encode(await session.evaluate(envelope)), nil) } catch {
                 Log.info(.filter, "Provider flow rejected")
@@ -108,6 +113,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             return
         }
         presence?.saw(.filter, on: session.owner)
+        onRequest?()
         Task {
             do { reply(try WireCoding.encoder.encode(await session.filterAvailability(report)), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
@@ -131,6 +137,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             return
         }
         presence?.saw(.dnsProxy, on: session.owner)
+        onRequest?()
         Task {
             do { reply(try WireCoding.encoder.encode(await dns.dnsBlockDecisions(request)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))
@@ -200,12 +207,14 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     private let protection: (@Sendable () async -> FilterProtection)?
     private let damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)?
     private let dnsServices: ProviderDNSHandler.Services
+    private let onRequest: (@Sendable () -> Void)?
     private let connections: PinnedConnections<ProviderFlowSession>
     /// - Parameter verifier: pass `ConfigurationService.filterVerifier` so the filter-verification setting takes effect.
     /// - Parameter proxySettings: the DNS proxy's stored settings (`ConfigurationService.dnsProxySettings`), served to the proxy at start.
     /// - Parameter dnsBlockingEnabled: the `dnsBlocking` setting (`{ await configuration.enforcedSettings().dnsBlocking }`); nil means on.
     /// - Parameter failMode: the `filterFailMode` setting (`{ await configuration.enforcedSettings().filterFailMode }`) the filter fetches
     ///   with `filterAvailability`; nil means `allow`.
+    /// - Parameter onRequest: runs on the connection's own queue for every question that someone waits for (a flow, a name, the availability).
     /// - Parameter flowResolver, dns, processResolver, queryIdentity: who is behind a flow, a DNS observation and a DNS query. The
     ///   defaults are the live adapters on the system clock, for the client packages' tests; the daemon passes every one of them.
     public init(
@@ -218,7 +227,8 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         failMode: (@Sendable () async -> FilterFailMode)? = nil,
         protection: (@Sendable () async -> FilterProtection)? = nil,
         damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)? = nil,
-        queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
+        queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock()),
+        onRequest: (@Sendable () -> Void)? = nil
     ) {
         self.reference = XPCListenerReference(listener: listener)
         self.connections = PinnedConnections(role: .provider, pin: pin)
@@ -231,6 +241,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         self.failMode = failMode
         self.protection = protection
         self.damagedStateDefault = damagedStateDefault
+        self.onRequest = onRequest
         self.dnsServices = ProviderDNSHandler.Services(
             policy: coordinator, attribution: dns, telemetry: dnsTelemetry, traffic: traffic, bootID: bootID, processResolver: processResolver,
             queryIdentity: queryIdentity, proxySettings: proxySettings, dnsBlockingEnabled: dnsBlockingEnabled)
@@ -254,7 +265,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
             dnsNews: dnsServices.telemetry?.proxyNews)
         let endpoint = ProviderEndpoint(
             session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate, owner: session.owner), binding: ConnectionBinding(connection),
-            presence: verifier?.presence)
+            presence: verifier?.presence, onRequest: onRequest)
         return connections.accept(
             connection, exported: endpoint, entry: session, invalidated: { [presence = verifier?.presence] in presence?.ended(session.owner) },
             ended: { await session.close() })

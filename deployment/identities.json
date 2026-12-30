@@ -55,6 +55,7 @@
     "local.openconnection.doh.sessions",
     "local.openconnection.network-path",
     "local.openconnection.network-services",
+    "local.openconnection.policy.hang-watch",
     "local.openconnection.policy.stop-limit",
     "local.openconnection.provider-xpc-client"
   ]

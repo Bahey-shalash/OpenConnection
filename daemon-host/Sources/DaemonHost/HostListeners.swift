@@ -9,16 +9,18 @@ struct HostListeners {
     let agent: AuthenticatedAgentListener
     let lifecycle: AuthenticatedLifecycleListener?
 
-    /// Builds the roles from the settings (or from `override`, which replaces the Mach services and the pins) and activates them.
+    /// Builds the roles from the settings (or from `override`, which replaces the Mach services and the pins) and activates them. `onRequest` runs
+    /// for every question of the filter and the DNS proxy that someone waits for.
     static func activate(
-        settings: DaemonSettings, override: ListenerOverride?, core: HostCore, subscriptions: SubscriptionManager?, environment: HostEnvironment
+        settings: DaemonSettings, override: ListenerOverride?, core: HostCore, subscriptions: SubscriptionManager?, environment: HostEnvironment,
+        onRequest: (@Sendable () -> Void)?
     ) throws -> HostListeners {
         let providerPin = try override?.providerPin ?? .developer(team: settings.providerTeam, bundleIdentifier: settings.providerBundleIdentifier)
         let agentPin = try override?.agentPin ?? .developer(team: settings.agentTeam, bundleIdentifiers: settings.agentBundleIdentifiers)
         let lifecycle = try makeLifecycle(settings: settings, override: override, core: core)
         let provider = makeProvider(
             listener: override?.provider ?? NSXPCListener(machServiceName: settings.providerMachService), pin: providerPin, core: core,
-            environment: environment)
+            environment: environment, onRequest: onRequest)
         let agent = try makeAgent(
             listener: override?.agent ?? NSXPCListener(machServiceName: settings.agentMachService), pin: agentPin, settings: settings, core: core,
             subscriptions: subscriptions, environment: environment)
@@ -37,7 +39,7 @@ struct HostListeners {
     }
 
     private static func makeProvider(
-        listener: NSXPCListener, pin: PeerCodePin, core: HostCore, environment: HostEnvironment
+        listener: NSXPCListener, pin: PeerCodePin, core: HostCore, environment: HostEnvironment, onRequest: (@Sendable () -> Void)?
     ) -> AuthenticatedProviderListener {
         let clock = environment.clock
         let configuration = core.configuration
@@ -51,7 +53,7 @@ struct HostListeners {
             failMode: { [configuration] in await configuration.enforcedSettings().filterFailMode },
             protection: { [configuration] in await configuration.filterProtection() },
             damagedStateDefault: { [configuration] in await configuration.enforcedSettings().filterDamagedStateDefault },
-            queryIdentity: TrustedDNSQueryIdentityResolver(resolver: core.flowResolver, clock: clock))
+            queryIdentity: TrustedDNSQueryIdentityResolver(resolver: core.flowResolver, clock: clock), onRequest: onRequest)
     }
 
     private static func makeAgent(
