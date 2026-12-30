@@ -128,7 +128,9 @@ actor ProviderFlowSession {
             if resolved.flow.verifiedHostnames == nil, resolved.flow.assertedHostname == nil, [.udp, .tcp].contains(resolved.flow.transport),
                 resolved.flow.direction == .outgoing
             {
-                let suspected = await dns.suspectedHostnames(forAddress: resolved.flow.remoteAddress)
+                let suspected = await dns.suspectedHostnames(
+                    forAddress: resolved.flow.remoteAddress, processInstanceID: resolved.flow.process.instanceID,
+                    helperInstanceID: resolved.flow.helper?.instanceID, transport: resolved.flow.transport)
                 resolved.flow.suspectedHostnames = suspected.isEmpty ? nil : suspected
             }
         }

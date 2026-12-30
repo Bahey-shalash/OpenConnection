@@ -232,8 +232,12 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         defer { busy.remove(c) }
         log.append(tr("Requested a restart of %@", c.title))
         states[c] = .requested
-        let s = await realActivator().restart(c)
-        if s.isActive { await waitForAnswer?(c) }
+        var s = await realActivator().restart(c)
+        if s.isActive {
+            await waitForAnswer?(c)
+            // It can have been turned off in System Settings meanwhile.
+            s = activator.state(of: c)
+        }
         states[c] = s
         log.append(tr("%@: %@", c.title, s.title))
     }

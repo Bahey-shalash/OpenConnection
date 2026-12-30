@@ -30,6 +30,8 @@ struct FlowLedger {
             if flow.direction == .incoming { flow.remotePort = nil } else { flow.localPort = nil }
             if flow.connectName != nil || flow.verifiedHostnames?.isEmpty == false { flow.remoteAddress = "" }
             if flow.remotePort == 443, flow.transport == .udp { flow.transport = .tcp }
+            // Guesses that change with every lookup. What they decide is in the evidence.
+            flow.suspectedHostnames = nil
             attempt = try FlowLedger.fingerprint(of: flow)
             ruleID = evidence.ruleID
             hideFromMonitor = evidence.hideFromMonitor

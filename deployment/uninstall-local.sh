@@ -23,4 +23,10 @@ security delete-generic-password -s "$SERVICE" -a "$ACCOUNT" /Library/Keychains/
 rm -rf "$DIR"
 echo "Removed the OpenConnection daemon data and key."
 PLACES="$(eval echo "~${SUDO_USER:-root}")/Library/Application Support/OpenConnection"
-[[ ! -d "$PLACES" ]] || echo "The app's own files, with the list of places your apps connected to, are still in: $PLACES"
+if [[ -d "$PLACES" ]]; then
+  echo "The app's own files are still in: $PLACES"
+  # The first line only names the columns.
+  if (( $(wc -l 2>/dev/null < "$PLACES/destinations.csv" || echo 0) > 1 )); then
+    echo "They include destinations.csv, the list of places your apps connected to."
+  fi
+fi

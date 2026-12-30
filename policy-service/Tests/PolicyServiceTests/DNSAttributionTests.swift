@@ -87,18 +87,26 @@ struct DNSAttributionTests {
             await dns.verifiedHostnames(
                 forAddress: address, processInstanceID: "audit-token:terminal", helperInstanceID: helper, userID: 501, assertedName: asserted)
         }
+        func suspected(_ transport: Transport = .tcp, helper: String? = "audit-token:curl") async -> [String] {
+            await dns.suspectedHostnames(
+                forAddress: "192.0.2.9", processInstanceID: "audit-token:terminal", helperInstanceID: helper, transport: transport)
+        }
         #expect(await names(nil) == nil, "it has used no name yet")
         #expect(await names("a.example") == ["a.example"])
         clock.advance(by: 3_600)
-        #expect(await names(nil) == ["a.example"], "not the other site at this address, which it never used")
-        #expect(await names(nil, "192.0.2.10") == ["a.example"], "the site's other address as well")
+        #expect(await names(nil) == nil, "it may mean the other site at this address")
+        #expect(await suspected() == ["a.example"], "not the other site, which it never used")
+        #expect(await Set(suspected(.udp)) == ["a.example", "b.example"], "one UDP socket serves many servers")
+        #expect(await Set(suspected(helper: "audit-token:git")) == ["a.example", "b.example"], "another tool of the same terminal")
+        #expect(await names(nil, "192.0.2.10") == ["a.example"], "the site has its other address for itself")
         #expect(await names(nil, "192.0.2.11") == nil, "nobody saw the site lead there")
         #expect(await names("claimed.example") == nil, "what macOS says now goes first")
-        #expect(await names(nil, helper: "audit-token:git") == nil, "another tool of the same terminal")
+        #expect(await names(nil, "192.0.2.10", helper: "audit-token:git") == nil, "another tool of the same terminal")
         #expect(await names("b.example") == ["b.example"])
-        #expect(await names(nil) == ["a.example", "b.example"], "both were used here, so neither can be told apart")
+        #expect(await suspected() == ["a.example", "b.example"], "both were used here, so neither can be told apart")
         await dns.flush()
-        #expect(await names(nil) == nil)
+        #expect(await names(nil, "192.0.2.10") == nil)
+        #expect(await suspected().isEmpty)
     }
 
     /// Found in the test VM with www.iana.org: the resolver answered with the alias alone, macOS asked for the name behind it, and the

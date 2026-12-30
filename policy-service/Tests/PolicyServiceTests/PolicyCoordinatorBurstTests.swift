@@ -70,9 +70,12 @@ struct PolicyCoordinatorBurstTests {
         var asserted = flow("asserted")
         asserted.assertedHostname = "x.example"
         #expect(isPending(try await c.evaluate(asserted, principal: me)))
+        var guessed = flow("guessed")
+        guessed.suspectedHostnames = ["y.example", "x.example"]
+        #expect(isPending(try await c.evaluate(guessed, principal: me)))
         let prompts = await c.outstandingPrompts(for: me)
         #expect(Set(prompts.map(\.flow.id)) == ["a", "port", "address", "process", "name", "asserted"])
-        #expect(prompts.first { $0.flow.id == "a" }?.attempts == 2)
+        #expect(prompts.first { $0.flow.id == "a" }?.attempts == 3, "a guess at the site is no other question")
         #expect(prompts.first { $0.flow.id == "name" }?.attempts == 2, "one server with two addresses")
         #expect(prompts.first { $0.flow.id == "port" }?.attempts == nil)
     }

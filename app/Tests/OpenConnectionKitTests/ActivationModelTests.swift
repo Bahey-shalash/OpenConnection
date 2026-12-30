@@ -66,7 +66,8 @@ import Testing
     private final class Listed: SystemExtensionActivating {
         var restarts: [ActivationComponent] = []
         var afterRestart = ActivationState.active
-        func state(of c: ActivationComponent) -> ActivationState { .active }
+        var listed = ActivationState.active
+        func state(of c: ActivationComponent) -> ActivationState { listed }
         func activate(_ c: ActivationComponent) async -> ActivationState { .active }
         func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func restart(_ c: ActivationComponent) async -> ActivationState {
@@ -125,5 +126,14 @@ import Testing
         await m.restart(.policyDaemon)
         #expect(seen.count == 1, "nothing to wait for")
         #expect(m.state(.policyDaemon) == .failed("refused"))
+    }
+
+    @Test("a part turned off while its restart waits for an answer is not shown as on")
+    func partTurnedOffDuringItsRestartIsNotShownAsOn() async {
+        let listed = Listed()
+        let m = ActivationModel(activator: listed)
+        m.waitForAnswer = { _ in listed.listed = .notInstalled }
+        await m.restart(.filterExtension)
+        #expect(m.state(.filterExtension) == .notInstalled)
     }
 }

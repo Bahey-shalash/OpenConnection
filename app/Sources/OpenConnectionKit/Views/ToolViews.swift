@@ -66,7 +66,8 @@ struct ActivationView: View {
                     if activation.refreshing { ProgressView().controlSize(.small) }
                     Spacer()
                     if activation.uninstalling { ProgressView().controlSize(.small) }
-                    Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }.disabled(activation.uninstalling)
+                    Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }
+                        .disabled(activation.uninstalling || !activation.busy.isEmpty)
                 }
                 if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news) }
                 if !activation.log.isEmpty {

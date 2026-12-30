@@ -239,4 +239,35 @@ struct DNSAttributionIntegrationTests {
         #expect(try await action(tool) == .deny, "the tool looked up which of the two sites at this address it wants")
         #expect(try await action(terminal) == .allow, "the terminal itself looked nothing up, so it may mean the other site")
     }
+
+    /// A program that had used an allowed site could reach every other site on the same server a minute after its lookup, unasked.
+    @Test("a site a program used before opens its own address only, and a blocked one stays blocked at a shared address")
+    func aNameUsedBeforeDoesNotOpenAnotherSiteAtItsAddress() async throws {
+        let clock = ManualClock()
+        let signing = FakeCodeSigning()
+        let program = try scriptedToken(pid: 5_000)
+        let browser = try scriptedToken(pid: 5_002)
+        signing.register(.developer(identifier: "org.example.program", team: "TEAM123456"), auditToken: program)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: browser)
+        let identity = ProcessIdentityResolver(inspector: signing, clock: clock)
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: identity, clock: clock)
+        let site = [DNSPacketFixture.a("site.example", [192, 0, 2, 9]), DNSPacketFixture.a("site.example", [192, 0, 2, 10])]
+        _ = try await dns.record(envelope(browser, host: "site.example", answers: site))
+        _ = try await dns.record(envelope(browser, host: "other.example"))
+        func action(_ rule: Action, _ mode: OperationMode, _ address: String, name: String? = nil) async throws -> Action? {
+            let rules = [Rule(id: "site", action: rule, destination: Destination(.host, "site.example"))]
+            let session = ProviderFlowSession(
+                admission: try PolicyCoordinator(policy: Policy(rules: rules, mode: mode), clock: clock),
+                flowResolver: TrustedFlowResolver(identity: identity, responsible: ResponsibleAttribution { _ in nil }), dns: dns)
+            let flow = ProviderFlowEnvelope(
+                id: UUID(), sourceAppAuditToken: program, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443,
+                assertedHostname: name, observedAt: clock.now())
+            return try await session.evaluate(flow).decision?.action
+        }
+        #expect(try await action(.allow, .silentDeny, "192.0.2.9", name: "site.example") == .allow)
+        clock.advance(by: 3_600)
+        #expect(try await action(.allow, .silentDeny, "192.0.2.10") == .allow, "no other site is known there")
+        #expect(try await action(.allow, .silentDeny, "192.0.2.9") == .deny, "it may mean the other site")
+        #expect(try await action(.deny, .silentAllow, "192.0.2.9") == .deny, "the blocked site is the one it used")
+    }
 }
