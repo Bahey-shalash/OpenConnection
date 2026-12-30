@@ -429,10 +429,11 @@ struct NewNetworkAlertCard: View {
     @State private var error: String?
     @FocusState private var choicesFocused: Bool
     var body: some View {
-        let ssid = network.question?.ssid
+        let joined = network.question
         VStack(alignment: .leading, spacing: 12) {
-            AlertHeading(symbol: "wifi", tint: .blue, title: SettingsText.networkName(ssid: ssid), caption: "A New Network")
-            if ssid == nil {
+            AlertHeading(
+                symbol: SettingsText.networkSymbol(joined?.interfaceKind), tint: .blue, title: SettingsText.networkTitle(joined), caption: "A New Network")
+            if joined?.ssid == nil, joined?.interfaceKind == .wifi {
                 Banner(text: "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it.", kind: .news)
             }
             Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
@@ -524,6 +525,7 @@ public struct AlertWindowView: View {
         .onChange(of: alerts.queue.current == nil) { _, none in if none { headerRoom = 0 } }
         .transition(.opacity).motion(.standard, value: alerts.queue.shownKey)
         .frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
+        .navigationTitle(alerts.queue.nextKind == .newNetwork || alerts.queue.nextKind == .general ? tr("Questions") : tr("Connection Alert"))
     }
 }
 

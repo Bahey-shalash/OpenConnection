@@ -75,6 +75,22 @@ enum SettingsText {
         }
     }
     static func networkName(ssid: String?) -> String { ssid.map { tr("“%@”", $0) } ?? tr("A network without a name") }
+    /// The network in the question about it: its name, or else what kind it is. Only a Wi-Fi network has a name to miss.
+    static func networkTitle(_ snapshot: NetworkSnapshot?) -> String {
+        switch (snapshot?.ssid, snapshot?.interfaceKind) {
+        case (nil, .wired?): tr("Cable network")
+        case (nil, .cellular?): tr("Mobile network")
+        case (let ssid, _): networkName(ssid: ssid)
+        }
+    }
+    static func networkSymbol(_ kind: NetworkInterfaceKind?) -> String {
+        switch kind {
+        case .wifi: "wifi"
+        case .wired: "cable.connector"
+        case .cellular: "antenna.radiowaves.left.and.right"
+        case .loopback, .other, .unknown, nil: "network"
+        }
+    }
     /// The question about a network the app does not know. `remembers`: this Mac can tell the network from others at the next join.
     static func networkQuestion(remembers: Bool) -> String {
         remembers
@@ -145,12 +161,17 @@ enum SettingsText {
         profileName ?? (profileID == nil ? tr("All profiles") : tr("Unknown profile"))
     }
 
-    /// A network a profile applies in: its Wi-Fi name, VPN, interface and fingerprint, as far as they are set ("Wi-Fi Home, Interface en0").
+    /// A network a profile applies in: its Wi-Fi name, VPN, interface and router, as far as they are set ("Wi-Fi Home, Interface en0").
     static func networkMatchLine(_ match: NetworkMatch) -> String {
         [
             match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map { tr("VPN %@", $0) },
-            match.interfaceName.map { tr("Interface %@", $0) }, match.networkFingerprint.map { tr("Network %@…", String($0.prefix(8))) }
+            match.interfaceName.map { tr("Interface %@", $0) }, match.networkFingerprint.map(networkMark)
         ].compactMap { $0 }.joined(separator: ", ")
+    }
+    /// The service marks a network by its router's address (`NetworkSnapshot.context`). Another mark, from an imported backup, means nothing to
+    /// a person, so its start is enough to tell two apart.
+    private static func networkMark(_ fingerprint: String) -> String {
+        fingerprint.hasPrefix("gw:") ? tr("Router %@", String(fingerprint.dropFirst(3))) : tr("Network %@…", String(fingerprint.prefix(8)))
     }
 
     /// The line under the destination file's location: the problem, when it was last written, or that nothing was written yet.

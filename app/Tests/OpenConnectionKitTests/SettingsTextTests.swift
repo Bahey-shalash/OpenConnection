@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -67,6 +68,20 @@ struct SettingsTextTests {
         #expect(SettingsText.networkOutcome(.offline, profileID: nil) == "No usable connection")
     }
 
+    @Test("a network without a Wi-Fi name is called by its kind, and only Wi-Fi is said to miss a name", .shippedCatalogue())
+    func aNetworkIsCalledByItsKind() {
+        func title(_ kind: NetworkInterfaceKind?, ssid: String? = nil) -> String {
+            SettingsText.networkTitle(NetworkSnapshot(satisfied: true, interfaceKind: kind, ssid: ssid, observedAt: .distantPast))
+        }
+        #expect(title(.wired) == "Cable network")
+        #expect(title(.cellular) == "Mobile network")
+        #expect(title(.wifi) == "A network without a name")
+        #expect(title(.wifi, ssid: "Cafe") == "“Cafe”")
+        #expect(title(nil) == "A network without a name")
+        let symbols = [NetworkInterfaceKind.wifi, .wired, .cellular, .other].map { SettingsText.networkSymbol($0) }
+        #expect(symbols.allSatisfy { NSImage(systemSymbolName: $0, accessibilityDescription: nil) != nil })
+    }
+
     @Test("the unknown-network question and a network match read in words", .shippedCatalogue())
     func unknownNetworkQuestionAndANetworkMatchReadInWords() {
         #expect(SettingsText.networkName(ssid: "Cafe") == "“Cafe”")
@@ -77,6 +92,7 @@ struct SettingsTextTests {
         #expect(SettingsText.rememberedAction(.nothing) == "Do Nothing")
         let match = NetworkMatch(interfaceName: "en0", networkFingerprint: "0123456789abcdef", wifiSSID: "Home", vpnRemoteHostname: "vpn.example")
         #expect(SettingsText.networkMatchLine(match) == "Wi-Fi Home, VPN vpn.example, Interface en0, Network 01234567…")
+        #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1")) == "Router 10.211.55.1")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")
     }
 

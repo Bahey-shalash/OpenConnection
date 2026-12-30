@@ -1554,6 +1554,17 @@
         }
       }
     },
+    "Cable network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kabelnetzwerk"
+          }
+        }
+      }
+    },
     "Calendar": {
       "extractionState": "manual",
       "localizations": {
@@ -7030,6 +7041,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regelgruppe"
+          }
+        }
+      }
+    },
+    "Router %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Router %@"
           }
         }
       }
