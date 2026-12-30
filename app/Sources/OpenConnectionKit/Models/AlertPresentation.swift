@@ -31,7 +31,8 @@ public enum AlertPresentation {
 
     /// The line between the program and the server: what the program asks for.
     static func requestText(for request: AlertRequest) -> String {
-        request.direction == .incoming ? tr("wants to accept a connection from") : tr("wants to connect to")
+        if request.isLate { return request.direction == .incoming ? tr("wanted to accept a connection from") : tr("wanted to connect to") }
+        return request.direction == .incoming ? tr("wants to accept a connection from") : tr("wants to connect to")
     }
     /// The small line under the server: its address when a name stands above, the port and protocol, and whether it is in the local network.
     static func destinationDetail(for request: AlertRequest) -> String {
@@ -80,6 +81,7 @@ public enum AlertPresentation {
     /// The Warnings tab: one sentence for each thing that makes this alert unusual.
     static func warnings(for request: AlertRequest) -> [String] {
         var warnings: [String] = []
+        if request.isLate { warnings.append(tr("macOS could not wait longer, so this connection was blocked. Your answer counts from the next try on.")) }
         if request.evidenceUnresolved {
             warnings.append(
                 tr("Your rules give no clear answer for this connection, so OpenConnection asks you.") + " "

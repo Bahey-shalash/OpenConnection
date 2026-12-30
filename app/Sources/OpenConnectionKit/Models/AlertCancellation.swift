@@ -23,7 +23,8 @@ import PolicyWire
     /// Called when the OS reports that a process exited (instance identifier when known, else its path).
     public func processDidTerminate(_ identifier: String) { terminated.insert(identifier) }
     /// True when the service says the process ended, or the app was told so locally.
-    public func isTerminated(_ r: AlertRequest) -> Bool { r.processEnded == true || (r.processEnded == nil && terminated.contains(key(r))) }
+    /// Never for a late question: its answer is about the next time the program runs.
+    public func isTerminated(_ r: AlertRequest) -> Bool { !r.isLate && (r.processEnded == true || (r.processEnded == nil && terminated.contains(key(r)))) }
     public var hasEnded: Bool { queue.pending.contains { isTerminated($0) } }
     /// Other pending attempts from the same (terminated) process.
     public func siblings(of r: AlertRequest) -> [AlertRequest] { queue.pending.filter { $0.id != r.id && key($0) == key(r) } }

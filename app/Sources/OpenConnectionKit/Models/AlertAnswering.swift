@@ -50,6 +50,10 @@ struct AlertAnswer: Equatable {
         } catch {
             return .kept(tr("%@ Choose another duration, or change what your answer counts for.", errorText(error)))
         }
+        return request.isLate ? sendLate(answer, for: request, rule: rule) : await sendNow(answer, for: request, rule: rule, pathOnly: pathOnly)
+    }
+    /// The program waits: the answer goes to the service, with the rule when it keeps rules itself.
+    private func sendNow(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, pathOnly: Bool) async -> Outcome {
         let source = context.source
         let serviceStores = await source?.storesRules(for: request) ?? false
         var outcome = PromptOutcome()
@@ -61,6 +65,7 @@ struct AlertAnswer: Equatable {
             }
         } catch {
             if case AgentClientError.service(.stalePrompt) = error {
+                if queue.turnLate(request.id) { return .kept(tr("Your answer came a moment too late. Answer again, and it counts from the next try on.")) }
                 queue.remove([request.id])
                 return .stale(tr("That connection was already answered or has expired."))
             }
@@ -78,6 +83,21 @@ struct AlertAnswer: Equatable {
             storedID = kept.ruleID
         }
         return .answered(message, rule: rule, storedID: storedID)
+    }
+    /// Nobody waits for this answer any more, so all it can be is a rule.
+    private func sendLate(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?) -> Outcome {
+        guard let rule, let authoring = context.authoring else { return .kept(tr("The app gave up waiting. Choose how long your answer should last.")) }
+        let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
+        do {
+            var saved: Rule?
+            try context.recording(tr("Answer")) { saved = try authoring.add(rule, approved: approved) }
+            queue.remove([request.id])
+            let text =
+                answer.action == .allow
+                ? tr("%@ can connect to %@ from its next try on.", request.processName, request.displayHost)
+                : tr("%@ stays blocked from connecting to %@.", request.processName, request.displayHost)
+            return .answered(text, rule: rule, storedID: saved?.id)
+        } catch { return .kept(tr("The rule was not saved: %@", errorText(error))) }
     }
     /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text, and the saved rule's ID.
     private func keep(_ rule: Rule, of answer: AlertAnswer, serviceStores: Bool, outcome: PromptOutcome) -> (text: String, ruleID: String?) {

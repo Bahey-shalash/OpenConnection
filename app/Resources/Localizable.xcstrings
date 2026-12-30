@@ -26795,7 +26795,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hält den Countdown an. Wenn Sie gar nicht antworten, gibt macOS nach einer Weile auf und die Verbindung wird blockiert."
+            "value": "Hält den Countdown an. macOS wartet nicht unbegrenzt: Nach einer Weile wird die Verbindung blockiert."
           }
         }
       }
@@ -26836,6 +26836,96 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schalten Sie den DNS-Proxy auf der Seite „System“ ein. Danach erscheinen hier die Abfragen."
+          }
+        }
+      }
+    },
+    "wanted to connect to": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wollte sich verbinden mit"
+          }
+        }
+      }
+    },
+    "wanted to accept a connection from": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "wollte eine Verbindung annehmen von"
+          }
+        }
+      }
+    },
+    "macOS could not wait longer, so this connection was blocked. Your answer counts from the next try on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS konnte nicht länger warten, daher wurde diese Verbindung blockiert. Ihre Antwort gilt ab dem nächsten Versuch."
+          }
+        }
+      }
+    },
+    "The app gave up waiting. Choose how long your answer should last.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App wartet nicht mehr. Wählen Sie, wie lange Ihre Antwort gelten soll."
+          }
+        }
+      }
+    },
+    "%@ can connect to %@ from its next try on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kann sich ab dem nächsten Versuch mit %@ verbinden."
+          }
+        }
+      }
+    },
+    "%@ stays blocked from connecting to %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bleibt für Verbindungen mit %@ blockiert."
+          }
+        }
+      }
+    },
+    "The rule was not saved: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regel wurde nicht gespeichert: %@"
+          }
+        }
+      }
+    },
+    "Closed the question about %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Frage zu %@ wurde geschlossen."
+          }
+        }
+      }
+    },
+    "Your answer came a moment too late. Answer again, and it counts from the next try on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Antwort kam einen Moment zu spät. Antworten Sie noch einmal, dann gilt sie ab dem nächsten Versuch."
           }
         }
       }

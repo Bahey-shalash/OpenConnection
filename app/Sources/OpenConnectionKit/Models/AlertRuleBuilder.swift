@@ -127,7 +127,9 @@ public enum AlertRuleBuilder {
         LifetimeOption.alertGroups.map { group in
             group.filter { option in
                 switch option {
-                case .untilQuit: request.serviceFillsTokens || request.processInstanceID != nil
+                case .once: !request.isLate
+                // A program that gave up has often quit already, and such a rule would never count.
+                case .untilQuit: !request.isLate && (request.serviceFillsTokens || request.processInstanceID != nil)
                 case .untilLogout: request.serviceFillsTokens || request.loginSessionID != nil
                 case .untilRestart: request.serviceFillsTokens || request.bootID != nil
                 default: true
@@ -136,6 +138,8 @@ public enum AlertRuleBuilder {
         }.filter { !$0.isEmpty }
     }
     public static func lifetimes(for request: AlertRequest) -> [LifetimeOption] { lifetimeGroups(for: request).flatMap { $0 } }
+    /// What an answer lasts when the wanted time is not on offer: this connection only, or an hour when nobody waits for it any more.
+    static func fallbackLifetime(for request: AlertRequest) -> LifetimeOption { request.isLate ? .duration(3600) : .once }
     /// Why an item of the pop-up is greyed out, or nil when it can be chosen. Forever needs permission to edit rules and a
     /// process of the user's own; Until Quit needs a running process.
     public static func disabledReason(_ option: LifetimeOption, for request: AlertRequest, rulesEditable: Bool, sessionUserID: UInt32?) -> String? {

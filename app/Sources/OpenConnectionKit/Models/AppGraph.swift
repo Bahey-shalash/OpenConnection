@@ -175,7 +175,10 @@ public struct AppPorts {
         activation.historyEraser = HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns)
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
-        history.onChange = { [simulation] in simulation.refresh() }
+        history.onChange = { [simulation, alerts] in
+            simulation.refresh()
+            alerts.rulesChanged()
+        }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
         simulation.onDecision = { [ruleActions] flow, decision in
             guard let id = decision.ruleID else { return }
@@ -206,9 +209,14 @@ public struct AppPorts {
         alerts.context.activeProfileID = { [store] in store.activeProfileID }
         alerts.context.sessionUserID = { [service] in service.userID ?? getuid() }
         alerts.context.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }
-        alerts.onAnswered = { [simulation, store] request, action, _ in
+        alerts.context.stillAsked = { [store] in store.stillAsked($0) }
+        alerts.onAnswered = { [simulation, store, alerts] request, action, _ in
             simulation.recordAnswer(request: request, action: action)
-            if store.isRemote { Task { await store.poll() } }
+            guard store.isRemote else { return }
+            Task {
+                await store.poll()
+                alerts.rulesChanged()
+            }
         }
     }
 

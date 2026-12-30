@@ -21,7 +21,7 @@ import PolicyCore
     /// Starts to count for `request`, which may have waited behind others already.
     func restart(for request: AlertRequest, settings: AppSettings.Alert, now: Date) {
         failures = 0
-        if settings.timeoutEnabled || request.signatureIssue != nil {
+        if !request.isLate, settings.timeoutEnabled || request.signatureIssue != nil {
             // An identity problem is always answered by the timer with a denial, whatever the setting says.
             let waited = request.createdAt == .distantPast ? 0 : max(0, now.timeIntervalSince(request.createdAt))
             let left = Double(Self.longest(for: request.transport)) - waited

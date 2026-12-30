@@ -210,7 +210,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public let limitations: [String]
     public let askRuleID: String?
     /// True for prompts from the service: it fills lifetime tokens (process instance, session, boot) itself.
-    public let serviceFillsTokens: Bool
+    public private(set) var serviceFillsTokens: Bool
     /// Set when the process failed its identity check. The alert then offers the signature panel instead of plain Allow and Deny.
     public let signatureIssue: SignatureIssue?
     /// The service's own judgment that the connecting process has exited. nil when it cannot tell.
@@ -223,6 +223,23 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public var attempts: Int? = nil
     /// Names lookups by any program led to the address, latest first, when the connection itself carries none. To read, never to allow by.
     public var suspectedHostnames: [String] = []
+    /// The connection as the service described it, to judge it again when the rules change. nil for a question made here.
+    var flow: Flow?
+    /// macOS gave the connection up before an answer came. The question stays, and the answer makes a rule for the next try.
+    public private(set) var isLate = false
+    /// This question once nobody waits for its answer any more. A rule then has to name the copy of the program itself.
+    func turnedLate() -> AlertRequest {
+        var late = self
+        late.isLate = true
+        late.serviceFillsTokens = false
+        late.attempts = nil
+        return late
+    }
+    /// Whether the program asks for the same as in `other`, on another try.
+    func repeats(_ other: AlertRequest) -> Bool {
+        processPath == other.processPath && helperPath == other.helperPath && displayHost == other.displayHost && remotePort == other.remotePort
+            && transport == other.transport && direction == other.direction && userID == other.userID && signatureIssue == other.signatureIssue
+    }
     static func issue(from change: IdentityChange) -> SignatureIssue {
         let reasons = Array(Set(change.subjects.flatMap(\.issues))).sorted { $0.rawValue < $1.rawValue }.map(IdentityText.issue)
         return SignatureIssue(kind: change.severity == .suspicious ? .suspicious : .modified, detail: reasons.joined(separator: " "))
@@ -286,6 +303,7 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
         ancestry = prompt.ancestry
         attempts = prompt.attempts
         suspectedHostnames = f.suspectedHostnames ?? []
+        flow = f
     }
 }
 

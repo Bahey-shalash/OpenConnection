@@ -30,7 +30,7 @@ public enum PresentationKind: String, Codable, Sendable { case hideFromMonitor, 
 public enum NotificationCondition: String, Codable, Sendable { case always, allowedOnly, deniedOnly }
 
 /// Trusted adapters must supply identity and network facts; claimed names are kept separate.
-public struct ProcessIdentity: Codable, Sendable {
+public struct ProcessIdentity: Codable, Equatable, Sendable {
     public var path: String
     public var codeIdentifier: String?
     public var teamIdentifier: String?
@@ -50,7 +50,7 @@ public struct ProcessIdentity: Codable, Sendable {
     }
 }
 
-public struct Flow: Codable, Sendable {
+public struct Flow: Codable, Equatable, Sendable {
     public var id: String
     public var process: ProcessIdentity
     public var helper: ProcessIdentity?

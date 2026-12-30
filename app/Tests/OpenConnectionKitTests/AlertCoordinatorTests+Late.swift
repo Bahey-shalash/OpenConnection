@@ -1,0 +1,130 @@
+import AgentClient
+import Foundation
+import PolicyCore
+import PolicyWire
+import Testing
+
+@testable import OpenConnectionKit
+
+/// Questions nobody answered in time. macOS gives a waiting connection up after 29 seconds, some after 7. The question used to vanish with it.
+extension AlertCoordinatorTests {
+    private struct Rig {
+        let alerts: AlertCoordinator
+        let source: FakeSource
+        let store: RuleStore
+    }
+    private func question(_ host: String = "mail.example.com", at date: Date = .distantPast) -> AlertRequest {
+        let flow = Flow(
+            id: UUID().uuidString, process: ProcessIdentity(path: "/Applications/Mail.app/Contents/MacOS/Mail", instanceID: "one"), userID: 501,
+            direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.7", remotePort: 443, verifiedHostnames: [host], timestamp: date)
+        return AlertRequest(
+            prompt: Prompt(token: UUID(), flow: flow, principal: AgentPrincipal(userID: 501, sessionID: "s"), ruleID: nil, hideFromMonitor: false))
+    }
+    /// The app with a service that asks about everything no rule covers.
+    private func rig(_ requests: [AlertRequest]) async throws -> Rig {
+        let backend = FakeBackend()
+        await backend.setPush(false)
+        let store = makeStore()
+        await store.attach(backend)
+        store.mode = .interactive
+        let source = FakeSource(requests)
+        let alerts = AlertCoordinator()
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.stillAsked = { store.stillAsked($0) }
+        await alerts.refresh()
+        return Rig(alerts: alerts, source: source, store: store)
+    }
+
+    @Test("a question macOS gave up on stays, and its answer is a rule for the next try")
+    func lateQuestionStaysAndItsAnswerIsARule() async throws {
+        let r = try await rig([question()])
+        r.alerts.queue.choice.lifetime = .once
+        await r.source.setRequests([])
+        await r.alerts.refresh()
+        let late = try #require(r.alerts.queue.current)
+        #expect(late.isLate)
+        #expect(r.alerts.queue.choice.lifetime == .duration(3600), "there is no connection left to answer once")
+        #expect(!AlertRuleBuilder.lifetimes(for: late).contains { $0 == .once || $0 == .untilQuit })
+        await r.alerts.submit(.allow)
+        #expect(await r.source.answers.isEmpty, "nobody waits for it at the service")
+        #expect(r.store.rules.first?.destination == Destination(.host, "mail.example.com"))
+        #expect(r.store.rules.first?.action == .allow)
+        #expect(r.alerts.queue.pending.isEmpty)
+    }
+
+    @Test("a late question goes when a rule answers it, when nothing is asked any more, and when it is closed")
+    func lateQuestionGoesWhenItIsSettled() async throws {
+        let r = try await rig([question("a.example.com"), question("b.example.com"), question("c.example.com")])
+        await r.source.setRequests([])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.count == 3)
+        try r.store.add(domainRule(.deny, "a.example.com", id: "a"))
+        r.alerts.rulesChanged()
+        #expect(r.alerts.queue.pending.map(\.displayHost) == ["b.example.com", "c.example.com"])
+        r.alerts.dismissCurrent()
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.displayHost) == ["c.example.com"])
+        r.store.settings.general.blockAllTraffic = true
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.isEmpty)
+    }
+
+    @Test("the next try takes the place of the late question, with what was picked for it")
+    func nextTryTakesThePlaceOfTheLateQuestion() async throws {
+        let r = try await rig([question("a.example.com"), question("b.example.com")])
+        await r.source.setRequests([])
+        await r.alerts.refresh()
+        r.alerts.queue.choice.lifetime = .forever
+        let again = question("a.example.com")
+        await r.source.setRequests([again])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.displayHost) == ["a.example.com", "b.example.com"])
+        #expect(r.alerts.queue.current?.id == again.id)
+        #expect(r.alerts.queue.current?.isLate == false)
+        #expect(r.alerts.queue.choice.lifetime == .forever)
+        await r.alerts.submit(.deny)
+        #expect(await r.source.answers.map(\.0) == [again.id], "somebody waits again")
+    }
+
+    @Test("an answer that comes a moment too late is asked for again instead of being lost")
+    func answerAMomentTooLateIsAskedForAgain() async throws {
+        let r = try await rig([question()])
+        r.alerts.context.source = GoneSource()
+        await r.alerts.submit(.allow)
+        #expect(r.alerts.queue.current?.isLate == true)
+        #expect(r.alerts.problem != nil)
+        #expect(r.store.rules.isEmpty)
+        await r.alerts.submit(.allow)
+        #expect(r.store.rules.count == 1)
+    }
+
+    @Test("at most twenty late questions are kept, the newest ones")
+    func atMostTwentyLateQuestionsAreKept() async throws {
+        let r = try await rig((1...23).map { question("site\($0).example.com") })
+        await r.source.setRequests([])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.count == AlertQueue.lateLimit)
+        #expect(r.alerts.queue.current?.displayHost == "site4.example.com")
+    }
+
+    @Test("a dismissed question does not come back while the service still waits")
+    func dismissedQuestionDoesNotComeBack() async {
+        let first = sampleRequest()
+        let c = AlertCoordinator()
+        let source = FakeSource([first, sampleRequest()])
+        c.context.source = source
+        await c.refresh()
+        c.dismissCurrent()
+        await c.refresh()
+        #expect(!c.queue.pending.contains { $0.id == first.id })
+        #expect(c.queue.pending.count == 1)
+    }
+}
+
+/// A service whose question ended before the answer arrived.
+private struct GoneSource: PromptSource {
+    func fetchRequests() async throws -> [AlertRequest] { [] }
+    func respond(to request: AlertRequest, action: Action) async throws { throw AgentClientError.service(.stalePrompt) }
+}

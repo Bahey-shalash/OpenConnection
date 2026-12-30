@@ -58,6 +58,11 @@ import PolicyWire
         queue.announce(request)
         syncFront()
     }
+    /// The rules changed: late questions they answer by now go.
+    func rulesChanged() {
+        queue.dropSettled()
+        syncFront()
+    }
     private func syncFront() {
         switch queue.syncFront() {
         case .unchanged: break
@@ -126,6 +131,7 @@ import PolicyWire
             status = message
         case .answered(let message, let rule, let storedID):
             status = message
+            queue.dropSettled()
             frontLeft()
             receipt = AlertReceipt(
                 app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
@@ -137,7 +143,10 @@ import PolicyWire
     public func dismissCurrent() {
         guard let request = queue.current else { return }
         queue.remove([request.id])
-        status = tr("Dismissed %@ without an answer. The service decides when it expires.", request.processName)
+        status =
+            request.isLate
+            ? tr("Closed the question about %@.", request.processName)
+            : tr("Dismissed %@ without an answer. The service decides when it expires.", request.processName)
         frontLeft()
     }
 

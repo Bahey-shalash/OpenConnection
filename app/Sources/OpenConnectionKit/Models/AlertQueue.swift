@@ -36,6 +36,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public var appIsActive: () -> Bool = { false }
     /// Supplied by the network follower: whether an unknown network is waiting for a decision.
     public var newNetworkPending: () -> Bool = { false }
+    /// Which of these connections would lead to a question under the rules in force now, by `Flow.id`.
+    public var stillAsked: ([Flow]) -> Set<String> = { _ in [] }
     public init(clock: any WallClock) { self.clock = clock }
 }
 
@@ -55,6 +57,10 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     static let remembersPick: TimeInterval = 600
     @ObservationIgnored private var picked: (lifetime: LifetimeOption, at: Date)?
     private var lastCurrent: UUID?
+    /// Questions that left here while the service may still name them: answered a moment ago, or dismissed.
+    private var gone: Set<UUID> = []
+    /// So many questions that came too late are kept; the oldest go first.
+    static let lateLimit = 20
     private let context: AlertContext
 
     public init(context: AlertContext) { self.context = context }
@@ -72,19 +78,55 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Takes what the source says is pending: requests it no longer has go, new ones join at the back. Returns the new ones. A waiting
     /// request takes the news about its own connection (its process ended), but never becomes another connection under the person's eyes. When
     /// the attempt it shows closed and the service names another one of the same question, only the count of attempts is news.
+    ///
+    /// A question macOS gave up on stays, as long as the rules still ask. When the program tries again, the new question takes its place.
     func merge(_ fetched: [AlertRequest]) -> [AlertRequest] {
-        let known = Set(pending.map(\.id))
+        gone.formIntersection(fetched.map(\.id))
         let latest = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let added = fetched.filter { !known.contains($0.id) }
+        let known = Set(pending.map(\.id))
+        let open = openOnes(among: pending.filter { latest[$0.id] == nil })
+        var added = fetched.filter { !known.contains($0.id) && !gone.contains($0.id) }
         pending =
             pending.compactMap { old in
-                guard let new = latest[old.id] else { return nil }
+                guard let new = latest[old.id] else {
+                    guard open.contains(old.id) else { return nil }
+                    guard let again = added.firstIndex(where: { $0.repeats(old) }) else { return old.isLate ? old : old.turnedLate() }
+                    if lastCurrent == old.id { lastCurrent = added[again].id }
+                    return added.remove(at: again)
+                }
                 if new.flowID == old.flowID { return new }
                 var kept = old
                 kept.attempts = new.attempts
                 return kept
             } + added
+        let late = pending.filter(\.isLate).map(\.id)
+        remove(late.prefix(max(0, late.count - Self.lateLimit)))
+        offerWhatHolds()
         return added
+    }
+    /// The questions nobody waits for any more that are still worth an answer. A failed identity check is not: it is about that one connection.
+    private func openOnes(among requests: [AlertRequest]) -> Set<UUID> {
+        let flows = requests.filter { $0.signatureIssue == nil }.compactMap(\.flow)
+        guard !flows.isEmpty else { return [] }
+        let asked = context.stillAsked(flows)
+        return Set(requests.filter { $0.flow.map { asked.contains($0.id) } == true }.map(\.id))
+    }
+    /// Drops the late questions that the rules answer by now.
+    func dropSettled() {
+        let late = pending.filter(\.isLate)
+        remove(Set(late.map(\.id)).subtracting(openOnes(among: late)))
+    }
+    /// The service said that nobody waits for this question any more. False when it is not worth keeping.
+    func turnLate(_ id: UUID) -> Bool {
+        guard let i = pending.firstIndex(where: { $0.id == id }), openOnes(among: [pending[i]]).contains(id) else { return false }
+        pending[i] = pending[i].turnedLate()
+        offerWhatHolds()
+        return true
+    }
+    /// A late answer cannot count for the one connection only.
+    private func offerWhatHolds() {
+        guard let current, current.id == lastCurrent, current.isLate, !AlertRuleBuilder.lifetimes(for: current).contains(choice.lifetime) else { return }
+        choice.lifetime = AlertRuleBuilder.fallbackLifetime(for: current)
     }
     func add(_ request: AlertRequest) -> Bool {
         guard !pending.contains(where: { $0.id == request.id }) else { return false }
@@ -93,6 +135,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     }
     func remove(_ ids: some Sequence<UUID>) {
         let drop = Set(ids)
+        gone.formUnion(drop)
         pending.removeAll { drop.contains($0.id) }
     }
     func replace(_ id: UUID, with next: AlertRequest) -> Bool {
@@ -130,7 +173,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         if let picked, context.clock.now().timeIntervalSince(picked.at) < Self.remembersPick, offered.contains(picked.lifetime) {
             next.lifetime = picked.lifetime
         }
-        if !offered.contains(next.lifetime) { next.lifetime = .once }
+        if !offered.contains(next.lifetime) { next.lifetime = AlertRuleBuilder.fallbackLifetime(for: current) }
         choice = next
         return .shown(current)
     }
