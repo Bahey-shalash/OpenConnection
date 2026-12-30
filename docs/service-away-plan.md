@@ -1,62 +1,67 @@
-# Making the "service away" case rare: plan
+# When the background service is away
 
-Status: plan only, written after the F-02 work (commits `756bfbc`, `098aaa4`, `4057c86`). Nothing here is built yet.
-Scope rule from the owner: no large new system on this branch. Each option below is small, and the ranking says which to do first.
+Decided on 30 December 2026. The filter asks a root service about every new connection. While the service is away, connections pass unchecked or, in
+Block mode, not at all. Neither should happen in practice, so every way to lose the service has an answer that ends the outage within seconds.
 
-## What already exists
+## Measured (test VM, macOS 27.3.1)
 
-| Piece | Where | What it does today |
+- Killed after it had run for a while: launchd starts the next service within 0.01 s, and it listens after about 0.3 s.
+- Killed again 2 s after its start: launchd waited until 10 s had passed, its default.
+- After the service listened again, the filter let connections through without a decision for at least 2 s.
+- A service that lives but is stuck made every new connection wait 29 s.
+
+## What was decided
+
+| Cause | Answer | Where |
 |---|---|---|
-| Restart after a crash | `deployment/generate.py:312` (`KeepAlive` `{SuccessfulExit: false}`), `:316` (`ExitTimeOut` 60), `LaunchdJobTests` | launchd starts the root service again after any unsuccessful exit. `ThrottleInterval` is not set, so launchd's default applies. |
-| Saved protection | this branch: `filter-platform/SavedFailMode.swift` | The filter keeps `open`, `ask` or `closed` on disk. A saved `closed` denies with the service away. |
-| Filter's view of the service | `XPCDecisionBridge.swift` (`askForAvailability`, `phase`, `invalidation`) | The bridge notices a lost service; the provider connects again at once and holds connections for up to 3 s meanwhile (invariants.md F09). It asks the service for the availability answer when it connects and then at most every few seconds while flows arrive. |
-| Service state on disk | `daemon-host`, settings file under `/Library/Application Support/OpenConnection/` | Settings and rules are saved and read back when the service starts. |
+| A crash | The filter connects again at once and holds new connections for up to 3 s per outage. | `filter-platform` |
+| A second crash soon after | `ThrottleInterval` 2: the next start comes 2 s after the last one, not 10. | `deployment/generate.py` |
+| A stuck service | A request of the filter asks the coordinator for a sign of life. After 15 s without one the service aborts and launchd starts another. | `HangWatch` |
+| A crash at every start | Two crashes take the last change to the rules and settings back, if it is newer than the last start that lasted. Three leave the long blocklists out of memory. | `StartGuard` |
+| A damaged file | The version before it is in force. This now holds for the service's own `settings.json` and for rules that can be read but are not valid. | `PreviousVersion`, `DaemonSettings+LastGood` |
+| A loop that never ends | From the fifth start on the service waits before it loads anything: 10 s, then twice as long each time, up to 5 minutes. | `StartGuard` |
 
-## 1. Does launchd restart the service on a crash, and how fast?
+**The hang watch costs nothing while the service works.** The answer comes at once and takes the timer back. It asks at most every 5 s, and only
+when a request came. A connection that waits for a person does not hold the coordinator up, so it is no hang. The clock stands still while the Mac
+sleeps, and a look that comes late, because the Mac swaps, starts the count again.
 
-- **Yes for crashes and non-zero exits.** `KeepAlive` with `SuccessfulExit: false` restarts it. A clean exit (for example after an update that asks it to stop) is not restarted, so an update must start the service itself. Check that path before relying on this.
-- **How fast:** launchd waits its throttle interval before starting a job again. The plist does not set `ThrottleInterval`, so the launchd default applies. Under the launchd manual this default is 10 seconds. That number has not been measured on a Mac here.
-- **Start-up** is covered the same way: a Mac restart starts the job, and the filter's saved state covers the gap before the service answers.
-- **Verify on a normal Mac:** kill the service process with `kill -9`, time until `launchctl print system/local.openconnection.policy` shows it running again, and check the filter's log during that time.
+**A careful start never opens the Mac.** The step back is skipped for a file whose current version has Block Everything, Block mode or the
+protection switched on and whose earlier version has not. Rules stay when the lists are left out. The lists stay on the disk and in the saved
+configuration. They are back at the next start, or when a person updates them. The file taken out of force stays as `<file>.damaged`, one copy.
+The app tells what is not in force (Rules, and the page of the service), and so does `openconnection status`.
 
-## 2. Can the filter keep a last-known rule snapshot on disk?
+**What counts as a crash.** A start is written down when it begins (`service-starts.json`) and forgotten after 60 s of running. A signal
+(`launchctl kickstart -k`, shutdown, uninstall) and an update take the start back. Another boot or another program starts the count afresh. A start
+that is refused with an error counts for the wait and for the service's own settings file, but takes no rule back: while the Keychain is not ready,
+that would lose a change for nothing.
 
-- The filter already keeps the protection and fail mode (done). A **rule** snapshot would let the filter decide with the rules that were in force, not only with "closed or not".
-- **Cost to build:** large. The decision engine lives in `policy-core` and the service. The filter would need a copy of the rules, a format and version for it, an update on every rule change, and tests that the snapshot and the service agree. This is the "large new system" the owner ruled out for this branch.
-- **Disk:** a write on every rule change, size grows with the rule count (not measured).
-- **Recommendation:** do not build it now. The protection state already covers the case that matters most (a blocked Mac stays blocked). Revisit only if the measured restart gap in option 1 is longer than a user would accept.
+**An old change is not the cause.** The same file keeps which versions of the rules and settings the last lasting start has read. A file that is
+still the same stays, so two times Force Quit do not cost a person a rule that worked. If both are the same, the long blocklists are left out right
+after two crashes.
 
-## 3. A cheap health check
+## A clean end
 
-Three ways to notice the service is gone or not answering:
+`KeepAlive {SuccessfulExit: false}` starts the service again only after a crash or an exit with an error. After SIGTERM it exits with 0. From
+`launchd.plist(5)`: "If launchd finds no reason to restart the job, it falls back on demand based invocation". The three `MachServices` are that
+demand. launchd keeps their ports while no service runs, and the first message to one of them starts it. `ResetAtClose` is not set, so the ports
+survive the end of the process. A connection that only exists does not count: something has to be sent. The filter sends a message for the next new
+connection, and the app does when it reconnects. `launchctl kickstart -k` starts the service itself, whatever its exit status.
 
-| Check | Wakeups while idle | Cost to build | Verdict |
-|---|---|---|---|
-| A. Rely on what exists: XPC invalidation and interruption handlers, and the bridge's availability polling | none added | none | **Use this.** It already detects loss, and the gap is bounded by option 1. |
-| B. Check the service on each new flow (only when flows arrive) | none while idle | small (a flag and a timestamp in the bridge) | Good as an addition to A: no timer, only work when there is traffic. |
-| C. A heartbeat timer (for example every 30 s) | 2 per minute, always | small | **Do not use.** The roadmap item R-30 removes idle timers, and the idle CPU target is 0.1% of one core. |
+To check in the VM: `sudo kill -TERM <pid>`, then one new connection, and the service has to be there again with the connection decided.
 
-## 4. Resident cost against the audit budgets
+## Rejected
 
-Budgets as the docs state them: idle CPU target 0.1% of one core (the audit says idle CPU is about three times the target today; `EXECUTIVE_SUMMARY.md:46`). Idle memory: total below 30 MB (`DEVELOPMENT_ROADMAP.md`, R-31). The service and the filter have no separate memory budget in the docs; one should be set.
+- **A standby copy of the service.** It would take 11 MB all the time. The files and the Mach names have one owner, so it could not take over
+  without being started anyway. It would die of the same bad file. launchd is back in 0.3 s.
+- **A copy of the rules or of recent decisions in the filter.** That is a second engine, which can disagree with the first. To be looked at again only
+  if long outages in Block mode turn out to happen.
+- **A heartbeat.** It wakes the Mac all day to find what the next request finds anyway.
 
-| Option | Idle CPU | Idle memory | Disk | Build | Test |
-|---|---|---|---|---|---|
-| 1. launchd KeepAlive, as is | 0 | 0 | 0 | none; optionally set `ThrottleInterval` to a small value (about 1 s, to be measured) | `LaunchdJobTests` already checks `KeepAlive`; add an assertion for `ThrottleInterval`. Live time-to-restart needs a normal Mac. |
-| 2. Rule snapshot in the filter | 0 | the rule copy (size not measured) | a write per rule change | large: format, versioning, sync, tests | snapshot equals service rules after each change; restart uses it; an old snapshot is refused |
-| 3A. XPC invalidation and polling (exists) | 0 | 0 | 0 | none | existing bridge tests (`XPCDecisionBridgeIntegrationTests+FailureHandler`) |
-| 3B. Check on new flows | 0 while idle | a timestamp | 0 | small | a fake service that goes away; the next flow asks again |
-| 3C. Heartbeat timer | 2 wakeups a minute | a timer | 0 | small | idle run of 30 minutes with a test clock (R-30 test) |
+## Known limits
 
-## Ranking
-
-1. **Measure option 1 on a normal Mac** (time from crash to running again, and whether the filter's gap is covered). Cost: a measurement, no code. If the gap is a few seconds, stop here.
-2. **Option 3B** together with the existing 3A. Cost: a small change in the bridge, one test. No idle cost.
-3. **Option 1 tuning**: set `ThrottleInterval` if the measurement says the 10-second default is too long. Cost: one plist key and one test.
-4. **Option 2**, rule snapshot. Only if 1 shows that a restart is slow enough to matter. Cost: large.
-5. **Option 3C**, heartbeat timer. Not recommended: it conflicts with the idle budget and R-30.
-
-## Open questions for the owner
-
-- Is 10 seconds of restart gap acceptable once the protection is saved? (It decides whether option 2 is ever needed.)
-- Set a memory budget for the service and the filter separately, so option 2 can be judged against it.
+- The last change is often the update of an online list and not something a person did. That goes back too, and returns with the list's next update.
+- A service that crashes more than a minute after each start is started again at once each time, and never takes the careful way.
+- A hang that no request of the filter or the DNS proxy meets is not noticed. Nobody waits then, except the app.
+- Blocklists below 1,000 entries are part of the configuration file, so they are not left out.
+- The state (active profile, last network) and the remembered signatures are not taken back: a person does not edit them, and an earlier version
+  could turn another profile on or trust another program.

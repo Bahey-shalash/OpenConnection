@@ -62,7 +62,7 @@ every wave must keep passing are in [invariants.md](invariants.md).
 | [glossary.md](glossary.md) | The modules (folder, package, products), the domain terms and the UI words that differ for one thing (CC-ARCH-02, CC-ACT-13) |
 | [size-review.md](size-review.md) | The size-review register read by `deployment/size-report.py` |
 | [testing.md](testing.md) | The test standard: Swift Testing conventions, the integration tag, shared helpers, the census guard |
-| [invariants.md](invariants.md) | 270 rows of behaviour and data every change must preserve: persisted data and identifiers, the XPC contract, filter and DNS decisions, import paths, what the owner relies on, defects not to carry over |
+| [invariants.md](invariants.md) | 282 rows of behaviour and data every change must preserve: persisted data and identifiers, the XPC contract, filter and DNS decisions, import paths, what the owner relies on, defects not to carry over |
 
 Per-principle syntheses, which group every finding of one principle into systemic patterns and end in numbered
 rewrite rules, each with how it is enforced:
