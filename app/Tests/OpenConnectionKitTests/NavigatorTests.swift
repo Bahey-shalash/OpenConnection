@@ -54,17 +54,30 @@ import Testing
         #expect(order == ["told", "main", "told", "settings"])
     }
 
-    @Test("the menu bar panel hears of every window that opens over it, and not of itself")
-    func thePanelHearsOfEveryWindowThatOpens() {
+    @Test("the menu bar panel closes before the app comes forward with a window", arguments: [false, true])
+    func thePanelClosesBeforeTheAppComesForward(settings: Bool) async {
         let navigator = AppGraph.testing().navigator
-        navigator.windowOpener = { _ in }
-        navigator.open(.controlCenter)
-        #expect(navigator.timesOpened == 0)
+        var order: [String] = []
+        navigator.windowOpener = { order.append($0) }
+        navigator.settingsOpener = { order.append("settings") }
+        navigator.activator = { order.append("in front") }
+        navigator.panelCloser = { order.append("closed") }
+        if settings { navigator.showSettings(.dns) } else { navigator.open(.main) }
+        #expect(order == ["closed"], "macOS first puts the app back that was in front before the panel")
+        for _ in 0..<100 where order.count < 3 { await Task.yield() }
+        #expect(order == ["closed", "in front", settings ? "settings" : "main"])
         navigator.open(.main)
-        navigator.showSettings(.dns)
-        navigator.openSettings()
-        #expect(navigator.timesOpened == 3)
-        #expect(navigator.settingsPane == .dns, "Settings opens on the pane it showed last")
+        #expect(order.count == 4, "without the panel a window opens at once")
+    }
+
+    @Test("the panel in a window of its own leaves the one in the menu bar alone")
+    func thePanelsOwnWindowClosesNothing() {
+        let navigator = AppGraph.testing().navigator
+        var order: [String] = []
+        navigator.windowOpener = { order.append($0) }
+        navigator.panelCloser = { order.append("closed") }
+        navigator.open(.controlCenter)
+        #expect(order == ["controlcenter"])
     }
 
     @Test("opening the app from the menu bar keeps the page it was left on")

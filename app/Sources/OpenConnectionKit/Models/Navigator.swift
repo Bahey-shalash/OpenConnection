@@ -9,8 +9,10 @@ import Observation
     public var settingsPane: SettingsPane = .general
     /// Where the main window was last. It starts there when its content is built again. Not observed: only a window that is built reads it.
     @ObservationIgnored var leftAt: MainLocation?
-    /// How often one of the app's windows was asked for. The menu bar panel closes when this changes: it would stay in front of the window.
-    public private(set) var timesOpened = 0
+    /// Closes the menu bar panel. Set while the panel shows.
+    @ObservationIgnored var panelCloser: (() -> Void)?
+    /// Brings the app in front of the others.
+    @ObservationIgnored var activator: () -> Void = {}
     /// Told that a window is about to open.
     @ObservationIgnored var onOpen: () -> Void = {}
     /// Asks the host to open a window by id. Set when the scenes hand over their window actions.
@@ -50,8 +52,19 @@ import Observation
             return
         }
         onOpen()
-        if window != .controlCenter { timesOpened += 1 }
-        windowOpener(window.id)
+        if window == .controlCenter { windowOpener(window.id) } else { inPlaceOfThePanel { windowOpener(window.id) } }
+    }
+
+    /// Closes the menu bar panel, which would stay in front of the window, and opens the window a turn later. macOS puts the app that was in
+    /// front before the panel back there as the panel closes. A window opened before that would stay behind that app.
+    private func inPlaceOfThePanel(_ open: @escaping () -> Void) {
+        guard let panelCloser else { return open() }
+        self.panelCloser = nil
+        panelCloser()
+        Task {
+            activator()
+            open()
+        }
     }
 
     public func dismissLinkMessage() { linkMessage = nil }
@@ -77,8 +90,7 @@ import Observation
     /// Opens the settings window on the pane it showed last.
     public func openSettings() {
         onOpen()
-        timesOpened += 1
-        settingsOpener?()
+        inPlaceOfThePanel { [settingsOpener] in settingsOpener?() }
     }
 
     /// The main window takes the request and clears it, so it is not applied twice.

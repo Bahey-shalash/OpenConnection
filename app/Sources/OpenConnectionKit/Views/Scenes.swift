@@ -26,6 +26,7 @@ public struct OpenConnectionScenes: Scene {
             .onChange(of: ObjectIdentifier(graph), initial: true) {
                 [open = openWindow, dismiss = dismissWindow, settings = openSettings, navigator = graph.navigator] _, _ in
                 navigator.settingsOpener = { settings() }
+                navigator.activator = { NSApp.activate(ignoringOtherApps: true) }
                 navigator.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
             }
     }

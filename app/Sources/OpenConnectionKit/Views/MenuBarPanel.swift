@@ -42,11 +42,14 @@ public struct MenuBarContent: View {
         .onAppear {
             focused = true
             selected = nil
+            navigator.panelCloser = { dismiss() }
             monitor.feed.watch()
             Task { await monitor.refresh() }
         }
-        .onDisappear { monitor.feed.unwatch() }
-        .onChange(of: navigator.timesOpened) { dismiss() }
+        .onDisappear {
+            navigator.panelCloser = nil
+            monitor.feed.unwatch()
+        }
     }
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
