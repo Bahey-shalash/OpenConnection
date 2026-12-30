@@ -95,25 +95,24 @@ public struct MainWindowView: View {
     /// Five places for every day, and below them the four for people who want to see how it works.
     private var sidebar: some View {
         List(selection: sidebarSelection) {
-            Section {
-                Label("Home", systemImage: "house").tag(MainSection.home)
-                // The row stays while its page is open, also after the last answer.
-                if !alerts.queue.pending.isEmpty || location.section == .alerts {
-                    Label("Questions", systemImage: "questionmark.bubble").badge(alerts.queue.pending.count).tag(MainSection.alerts)
-                        .help("Apps that wait for your answer")
-                }
-                Label("Map", systemImage: "globe.europe.africa").tag(MainSection.activity).help("Where apps connect right now")
-                Label("Apps", systemImage: "square.grid.2x2").tag(MainSection.apps).help("What each app may do, and where it goes")
-                    .opensUnderDrag(for: [.app], open: { location.go(.page(.apps)) }, takes: [.app]) { items in
-                        if let app = items.compactMap(\.app).first { location.go(.apps(app)) }
-                    }
-                Label("Blocking", systemImage: "hand.raised").tag(MainSection.blocklists).help("Lists and sites that are blocked for every app")
-                    .opensUnderDrag(for: [.file], open: { location.go(.blocklists) }, takes: [.site, .app], isOff: settingsStore.editingLocked) { items in
-                        actions.block(items)
-                    }
-                Label("Profiles", systemImage: "person.crop.square").tag(MainSection.profiles).help("Different rules for home, work and travel")
-                    .opensUnderDrag(for: [.rules], open: { location.go(.profiles) })
+            // Not in a group of their own: one without a title gets an empty row above it, which VoiceOver counts.
+            Label("Home", systemImage: "house").tag(MainSection.home)
+            // The row stays while its page is open, also after the last answer.
+            if !alerts.queue.pending.isEmpty || location.section == .alerts {
+                Label("Questions", systemImage: "questionmark.bubble").badge(alerts.queue.pending.count).tag(MainSection.alerts)
+                    .help("Apps that wait for your answer")
             }
+            Label("Map", systemImage: "globe.europe.africa").tag(MainSection.activity).help("Where apps connect right now")
+            Label("Apps", systemImage: "square.grid.2x2").tag(MainSection.apps).help("What each app may do, and where it goes")
+                .opensUnderDrag(for: [.app], open: { location.go(.page(.apps)) }, takes: [.app]) { items in
+                    if let app = items.compactMap(\.app).first { location.go(.apps(app)) }
+                }
+            Label("Blocking", systemImage: "hand.raised").tag(MainSection.blocklists).help("Lists and sites that are blocked for every app")
+                .opensUnderDrag(for: [.file], open: { location.go(.blocklists) }, takes: [.site, .app], isOff: settingsStore.editingLocked) { items in
+                    actions.block(items)
+                }
+            Label("Profiles", systemImage: "person.crop.square").tag(MainSection.profiles).help("Different rules for home, work and travel")
+                .opensUnderDrag(for: [.rules], open: { location.go(.profiles) })
             Section("Advanced") {
                 Label("Rules", systemImage: "checklist").tag(MainSection.rules).help("Every rule, one by one")
                     .opensUnderDrag(for: Set(Carried.Kind.allCases), open: { location.go(.page(.rules)) })

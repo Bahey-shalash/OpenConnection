@@ -52,6 +52,24 @@ import Testing
         for page in pages { draw(MainWindowView(start: page).appParts(graph)) }
     }
 
+    /// A group without a title gets an empty row 0 points high above it. Nobody sees it, but VoiceOver counts it: Home was "Row 2 of 11".
+    @Test("the sidebar has no row that cannot be seen")
+    func sidebarHasNoRowThatCannotBeSeen() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.store.settings.general.welcomeShown = true
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentViewController = NSHostingController(rootView: MainWindowView().appParts(graph))
+        window.setContentSize(NSSize(width: 1200, height: 800))
+        window.layoutIfNeeded()
+        let sidebar = try #require(window.contentView.flatMap { outlines(in: $0).first })
+        let heights = (0..<sidebar.numberOfRows).map { sidebar.rect(ofRow: $0).height }
+        #expect(heights.count == 10, "nine pages and the title Advanced")
+        #expect(heights.allSatisfy { $0 > 0 })
+    }
+    private func outlines(in view: NSView) -> [NSOutlineView] { (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlines) }
+
     @Test("the Monitor window draws")
     func monitorWindowDraws() {
         draw(MonitorWindowView().appParts(AppGraph.testing(notifier: RecordingNotifier())))
