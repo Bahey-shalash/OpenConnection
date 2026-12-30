@@ -303,6 +303,10 @@ struct ProtectionCard: View {
                 }
                 .motion(.word, value: home.headline)
                 Spacer(minLength: 16)
+                if controls.isHeldClosed {
+                    Button("Let Everything Through") { Task { await controls.letEverythingThrough() } }.controlSize(.large)
+                        .help("Turns the filter off, so this Mac is online again without protection")
+                }
                 if controls.protection.isBroken { Button("Fix It…", action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
                 Toggle("Protection", isOn: $controls.filterEnabled).toggleStyle(.switch).controlSize(.large).labelsHidden()
                     .help("Turn all checking on or off")

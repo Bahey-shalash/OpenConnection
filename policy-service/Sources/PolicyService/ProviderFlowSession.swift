@@ -20,6 +20,7 @@ actor ProviderFlowSession {
     let bootID: String?
     let verifier: FilterVerifier?
     let failMode: (@Sendable () async -> FilterFailMode)?
+    let protection: (@Sendable () async -> FilterProtection)?
     let gate: ListenerOperationGate
     /// This connection generation: the lease every admitted flow is bound to.
     let owner = UUID()
@@ -37,10 +38,12 @@ actor ProviderFlowSession {
     private var closing: Task<Void, Never>?
 
     /// - Parameter failMode: the `filterFailMode` setting the filter fetches with `filterAvailability`; nil means `allow`.
+    /// - Parameter protection: the protection the filter keeps while the service is away; nil sends none (the filter keeps what it saved).
     init(
         admission: any FlowAdmission, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
         traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil,
-        failMode: (@Sendable () async -> FilterFailMode)? = nil, gate: ListenerOperationGate = ListenerOperationGate()
+        failMode: (@Sendable () async -> FilterFailMode)? = nil, protection: (@Sendable () async -> FilterProtection)? = nil,
+        gate: ListenerOperationGate = ListenerOperationGate()
     ) {
         self.admission = admission
         self.flowResolver = flowResolver
@@ -49,6 +52,7 @@ actor ProviderFlowSession {
         self.bootID = bootID
         self.verifier = verifier
         self.failMode = failMode
+        self.protection = protection
         self.gate = gate
     }
 
@@ -224,8 +228,9 @@ actor ProviderFlowSession {
         guard gate.begin() else { throw ServiceError.stopped }
         defer { gate.end() }
         let mode = await failMode?() ?? .allow
+        let protection = await protection?()
         verifier?.recordAvailability(report, failMode: mode, at: admission.currentTime)
-        return FilterAvailabilityReply(failMode: mode)
+        return FilterAvailabilityReply(failMode: mode, protection: protection)
     }
 
     // MARK: running connections

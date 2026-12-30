@@ -37,6 +37,21 @@ import PolicyCore
             filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
             needsDNSProxy: dns.enabled || listsNeedNames, isStarting: isStarting)
     }
+    /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left. The switches
+    /// here cannot change that, because the service carries them out.
+    public var isHeldClosed: Bool {
+        protection == .noService && filterRuns() && (blockAllTraffic || filterEnabled && operationMode == .silentDeny)
+    }
+    /// What is wrong with the protection, or what it does.
+    public var protectionDetail: String {
+        isHeldClosed ? tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") : protection.detail
+    }
+    /// macOS lists the filter as switched on. Set by the graph.
+    @ObservationIgnored var filterRuns: () -> Bool = { false }
+    /// Switches the filter off at macOS. Set by the graph.
+    @ObservationIgnored var switchFilterOff: () async -> Void = {}
+    /// The way back online when the service does not answer. The filter is switched on again under System.
+    public func letEverythingThrough() async { await switchFilterOff() }
     /// The app or the service has just started.
     func beginStart() {
         isStarting = true

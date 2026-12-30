@@ -48,8 +48,11 @@ enum NoDecision: String, CaseIterable, Sendable {
 }
 
 /// The filter's one policy for flows without a decision (owner decision 1, 29 October 2026): each `NoDecision` gets allow or deny
-/// from the `settings.general.filterFailMode` setting.
+/// from the `settings.general.filterFailMode` setting, and from the protection the service last reported (F-02).
 ///
+/// - `closed` (Block Everything or Silent Deny in force): every situation denies, except that a provider that is not started or is
+///   stopping has been turned off, so the framework owns its flows and nothing is enforced. A closed state is never allowed by a setting.
+/// - `open` and `ask` (Silent Allow, or the interactive mode, which cannot ask while the service is away) follow the setting below.
 /// - `allow` (the default, and the mode until the filter learned one): every situation allows, as since the 27 October 2026 outage,
 ///   when failing closed blocked every connection on the machine while the service was down.
 /// - `denyOnOverload`: only `pendingFull` and `trackedFull` deny, so opening connections faster than they are decided no longer lets
@@ -60,14 +63,20 @@ enum NoDecision: String, CaseIterable, Sendable {
 /// - A mode this build does not know (`FilterFailMode.unknown`) is `allow`.
 struct FailMode: Equatable, Sendable {
     let setting: FilterFailMode
-    init(_ setting: FilterFailMode) { self.setting = setting }
+    let protection: FilterProtection
+    init(_ setting: FilterFailMode, protection: FilterProtection = .open) {
+        self.setting = setting
+        self.protection = protection
+    }
     static let allowAlways = FailMode(.allow)
 
     func verdict(for situation: NoDecision) -> BridgeVerdict {
-        switch (setting, situation) {
-        case (_, .notASocketFlow), (_, .providerStopped): .allow
-        case (.denyAll, _): .deny
-        case (.denyOnOverload, .pendingFull), (.denyOnOverload, .trackedFull): .deny
+        switch (protection, setting, situation) {
+        case (_, _, .providerStopped): .allow
+        case (.closed, _, _): .deny
+        case (_, _, .notASocketFlow): .allow
+        case (_, .denyAll, _): .deny
+        case (_, .denyOnOverload, .pendingFull), (_, .denyOnOverload, .trackedFull): .deny
         default: .allow
         }
     }
@@ -90,25 +99,27 @@ final class FailModeState: Sendable {
 
     init(saved: SavedFailMode? = nil) {
         self.saved = saved
-        guard let mode = saved?.load() else { return }
-        state.withLock { $0.mode = FailMode(mode) }
-        Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(mode.rawValue)")
+        guard let record = saved?.load() else { return }
+        state.withLock { $0.mode = FailMode(record.setting, protection: record.protection) }
+        Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(record.setting.rawValue), protection \(record.protection.rawValue)")
     }
 
     var current: FailMode { state.withLock { $0.mode } }
     /// The counts not yet acknowledged by the service.
     var counts: FilterAvailabilityReport { state.withLock { $0.unreported } }
 
-    /// The setting the service answered. A change is logged and kept for the next start.
-    func learn(_ setting: FilterFailMode) {
-        let changed = state.withLock { state -> Bool in
-            guard state.mode.setting != setting else { return false }
-            state.mode = FailMode(setting)
-            return true
+    /// The setting and protection the service answered. A nil protection (an answer that carries none) keeps the one in force. A change is
+    /// logged and kept for the next start.
+    func learn(_ setting: FilterFailMode, protection: FilterProtection? = nil) {
+        let changed = state.withLock { state -> FailMode? in
+            let next = FailMode(setting, protection: protection ?? state.mode.protection)
+            guard state.mode != next else { return nil }
+            state.mode = next
+            return next
         }
-        guard changed else { return }
-        Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue)")
-        saved?.save(setting)
+        guard let changed else { return }
+        Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue), protection \(changed.protection.rawValue)")
+        saved?.save(SavedFailMode.Record(protection: changed.protection, setting: setting))
     }
 
     /// The verdict for one flow that ends in `situation`, counted for the next report and logged at the 1st, 2nd, 4th, 8th, ... such flow, so

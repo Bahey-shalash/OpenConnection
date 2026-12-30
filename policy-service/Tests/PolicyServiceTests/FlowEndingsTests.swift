@@ -22,6 +22,19 @@ struct FlowEndingsTests {
         #expect(await withCheckedContinuation { endings.answer($0, for: owner) } == ["c", "d"])
     }
 
+    @Test("waking answers the open call with nothing and keeps endings that wait")
+    func wakingAnswersTheOpenCall() async {
+        var endings = FlowEndings()
+        let woken = await withCheckedContinuation { call in
+            endings.answer(call, for: owner)
+            endings.wake()
+        }
+        #expect(woken.isEmpty)
+        endings.add(["a"], for: owner)
+        endings.wake()
+        #expect(await withCheckedContinuation { endings.answer($0, for: owner) } == ["a"])
+    }
+
     @Test("a large ending goes over in batches")
     func aLargeEndingGoesOverInBatches() async {
         var endings = FlowEndings()

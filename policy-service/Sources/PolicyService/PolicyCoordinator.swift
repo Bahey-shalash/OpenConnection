@@ -220,6 +220,7 @@ public actor PolicyCoordinator {
             if case .decided(let decided, _) = verdict { _ = finish(flow: prompt.flow, source: .policyChanged, now: now) { _ in decided } }
         }
         endForbiddenConnections(at: now)
+        endings.wake()
         Log.notice(
             .policy,
             "Traffic controls: filter \(new.filterEnabled ? "on" : "off"), allow Apple programs \(new.allowApplePrograms ? "on" : "off"), "
@@ -395,6 +396,7 @@ public actor PolicyCoordinator {
         engine = replacement
         dnsBlocker = DNSBlockMatcher(engine: replacement)
         endForbiddenConnections(at: now)
+        endings.wake()
         Log.notice(.policy, "Policy replaced (\(policy.policy.rules.count) rules)")
     }
 

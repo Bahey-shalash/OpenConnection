@@ -91,4 +91,36 @@ struct FailModeTests {
         #expect(state.count(.trackedFull).line == "flow denied without a policy decision: trackedFull (2 overloaded so far)")
         #expect(state.count(.noEnvelope).line == nil)
     }
+
+    /// F-02: a saved Block Everything or Silent Deny (`closed`) never allows a flow without a decision, in any setting, except the one case the
+    /// framework owns (a provider that is stopped), so a saved block cannot turn into an allow by default.
+    @Test("a closed protection never allows a flow without a decision, whatever the setting")
+    func aClosedProtectionNeverAllows() {
+        let settings: [FilterFailMode] = [.allow, .denyOnOverload, .denyAll, .unknown("laterMode")]
+        for setting in settings {
+            for situation in NoDecision.allCases {
+                let verdict = FailMode(setting, protection: .closed).verdict(for: situation)
+                if situation == .providerStopped {
+                    #expect(verdict == .allow, "\(situation) in \(setting.rawValue) is the framework's")
+                } else {
+                    #expect(verdict == .deny, "\(situation) in \(setting.rawValue) must deny while closed")
+                }
+            }
+        }
+    }
+
+    /// `ask` has no one to ask while the service is away, so it follows the chosen setting, as `open` does.
+    @Test("ask follows the setting while the service is away")
+    func askFollowsTheSetting() {
+        for situation in NoDecision.allCases {
+            #expect(FailMode(.allow, protection: .ask).verdict(for: situation) == FailMode(.allow).verdict(for: situation), "\(situation)")
+            #expect(FailMode(.denyAll, protection: .ask).verdict(for: situation) == FailMode(.denyAll).verdict(for: situation), "\(situation)")
+        }
+    }
+
+    @Test("the default never has a closed protection, and a closed one is never the default")
+    func theDefaultIsOpen() {
+        #expect(FailMode.allowAlways.protection == .open)
+        #expect(FailModeState().current.protection == .open)
+    }
 }

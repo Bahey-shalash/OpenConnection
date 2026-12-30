@@ -48,6 +48,7 @@ struct SecurityPane: View {
                         }
                         Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        Text("Block mode and Block Everything stay in force either way.").font(.callout).foregroundStyle(.secondary)
                     }
                 }
                 CardSection("Privacy and Verification") {

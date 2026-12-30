@@ -182,6 +182,30 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("the acknowledged counts are gone") { modeState.counts.withoutDecision == 1 }
     }
 
+    /// The person switches Block Everything on or off while no connection opens, and the service may leave right after.
+    @Test("the bridge learns a changed protection without a new connection, also right after its last request")
+    func theBridgeLearnsAChangeWithoutAConnection() async throws {
+        let service = ScriptedProviderService()
+        service.availability = try reply(.allow)
+        let clock = ManualClock()
+        let modeState = FailModeState()
+        let bridge = try modeBridge(service.endpoint, modeState, interval: 5, clock: clock)
+        defer { bridge.stop() }
+        try await start(bridge)
+        await until("the first request") { service.availabilityReports.count == 1 }
+        service.availability = .reply(try WireCoding.encoder.encode(FilterAvailabilityReply(failMode: .allow, protection: .closed)), nil)
+        try await service.end([])
+        await until("the timers are set") { clock.sleeperCount >= 2 }
+        #expect(service.availabilityReports.count == 1, "not twice within the interval")
+        clock.advance(by: 5)
+        await until("the change is learned") { modeState.current.protection == .closed }
+        clock.advance(by: 5)
+        service.availability = .reply(Data(#"{"failMode":"allow","protection":"later"}"#.utf8), nil)
+        try await service.end([])
+        await until("the next request") { service.availabilityReports.count == 3 }
+        #expect(modeState.current == FailMode(.allow, protection: .closed), "an unknown protection keeps the one in force")
+    }
+
     /// Pins the path from the service: the real provider listener serves the mode its host wires in, and `allow` without one.
     @Test(
         "the real service hands the filter its mode, and allow without a setting",

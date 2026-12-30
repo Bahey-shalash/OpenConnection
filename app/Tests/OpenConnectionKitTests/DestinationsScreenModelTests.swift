@@ -126,7 +126,7 @@ struct DestinationsScreenModelTests {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = graph.destinationsScreen
         var seen = Set([screen.statusToken])
-        graph.destinations.show([record("a.example.com",path:"/Applications/App.app/Contents/MacOS/App")])
+        graph.destinations.show([record("a.example.com", path: "/Applications/App.app/Contents/MacOS/App")])
         #expect(seen.insert(screen.statusToken).inserted, "a new row")
         try graph.store.repository.add(Rule(id: "r", action: .deny), approved: true)
         #expect(seen.insert(screen.statusToken).inserted, "a new rule")

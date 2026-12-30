@@ -171,6 +171,9 @@ import ServiceManagement
         case .dnsProxy:
             controller.disableDNSProxy()
             return controller.extensionStep == .completed ? .turnedOff : .notInstalled
+        case .filterExtension:
+            await controller.disableFilter()
+            return state(of: component)
         default: return .failed(tr("Use Uninstall OpenConnection below. It removes the parts in a safe order."))
         }
     }

@@ -49,6 +49,7 @@ struct HostListeners {
             proxySettings: { [configuration] in await configuration.dnsProxySettings() },
             dnsBlockingEnabled: { [configuration] in await configuration.enforcedSettings().blocksNames },
             failMode: { [configuration] in await configuration.enforcedSettings().filterFailMode },
+            protection: { [configuration] in await configuration.filterProtection() },
             queryIdentity: TrustedDNSQueryIdentityResolver(resolver: core.flowResolver, clock: clock))
     }
 

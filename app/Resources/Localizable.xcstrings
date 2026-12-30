@@ -10485,6 +10485,50 @@
         }
       }
     },
+    "The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst antwortet nicht. Bis er wieder da ist, bleiben neue Verbindungen blockiert, wie Sie es gewählt haben."
+          }
+        }
+      }
+    },
+    "Let Everything Through": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles durchlassen"
+          }
+        }
+      }
+    },
+    "Turns the filter off, so this Mac is online again without protection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet den Filter aus, sodass dieser Mac ohne Schutz wieder online ist"
+          }
+        }
+      }
+    },
+    "Block mode and Block Everything stay in force either way.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Blockiermodus und „Alles blockieren“ gelten in jedem Fall weiter."
+          }
+        }
+      }
+    },
     "The background service is not answering, so your rules are not applied.": {
       "extractionState": "manual",
       "localizations": {

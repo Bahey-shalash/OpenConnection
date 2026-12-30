@@ -181,6 +181,8 @@ public struct AppPorts {
         }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
+        controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
+        controls.switchFilterOff = { [activation] in await activation.deactivate(.filterExtension) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [simulation, alerts] in
             simulation.refresh()

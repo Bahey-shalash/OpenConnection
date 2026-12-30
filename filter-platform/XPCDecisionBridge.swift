@@ -77,6 +77,8 @@ final class XPCDecisionBridge: DecisionBridge {
     /// The request in flight: its counts go back into `failMode` when it fails, and a new one waits for it (or for four intervals).
     private var availabilityRequest: (sentAt: TimeInterval, report: FilterAvailabilityReport)?
     private var availabilityAskedAt: TimeInterval?
+    /// A request that waits until the interval since the last one is over.
+    private var laterAvailability: ClockTimer?
 
     init(
         serviceName: String, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25, udpDuration: TimeInterval = 7,
@@ -279,6 +281,16 @@ final class XPCDecisionBridge: DecisionBridge {
             self?.queue.async { [weak self] in self?.receiveAvailability(data, error: error, sentAt: now) }
         }
     }
+    /// The same now, or as soon as the interval since the last request allows: a change must not wait for the next connection.
+    private func askForAvailabilitySoon() {
+        let wait = (availabilityAskedAt ?? -.infinity) + availabilityInterval - clock.uptime()
+        guard wait > 0 else { return askForAvailability() }
+        guard laterAvailability == nil else { return }
+        laterAvailability = ClockTimer(after: wait, clock: clock, queue: queue) { [weak self] in
+            self?.laterAvailability = nil
+            self?.askForAvailability()
+        }
+    }
     private func receiveAvailability(_ data: Data?, error: String?, sentAt: TimeInterval) {
         guard let request = availabilityRequest, request.sentAt == sentAt else { return }
         availabilityRequest = nil
@@ -286,7 +298,7 @@ final class XPCDecisionBridge: DecisionBridge {
             failMode.restore(request.report)
             return
         }
-        failMode.learn(reply.failMode)
+        failMode.learn(reply.failMode, protection: reply.protection)
     }
     func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void) { queue.async { self.endHandler = handler } }
     /// `ProviderRPC.flowsToEnd`: leaves one call open with the service, which answers it when running flows must end. Runs on the bridge queue.
@@ -298,8 +310,10 @@ final class XPCDecisionBridge: DecisionBridge {
     }
     private func receiveFlowsToEnd(_ data: Data?) {
         guard phase == .running else { return }
+        // An answer means that the rules or switches changed, and with them maybe what holds while the service is away.
+        askForAvailabilitySoon()
         guard let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FlowsToEndReply.self, from: data), !reply.flowIDs.isEmpty else {
-            // Nothing to end is no answer the service gives a connection in use; ask again later rather than in a loop.
+            // The switches changed and no connection has to end, or the call failed: ask again later rather than in a loop.
             _ = ClockTimer(after: availabilityInterval, clock: clock, queue: queue) { [weak self] in self?.askForFlowsToEnd() }
             return
         }

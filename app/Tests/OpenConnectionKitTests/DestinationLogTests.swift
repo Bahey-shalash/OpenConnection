@@ -171,8 +171,10 @@ import Testing
         odd.lastOutcome = .allowed
         let text = DestinationLog.csv([odd])
         let expected = [
-            "process,process_path,destination,addresses,ports,first_seen,last_seen,connections,denied,bytes_sent,bytes_received,last_verdict,country,city,rule_id",
-            "\"'=cmd, \"\"odd\"\"\",\"/usr/local/bin/=cmd, \"\"odd\"\"\",x.example.net,198.51.100.1,80,2027-01-15T08:00:05Z,2027-01-15T08:00:06Z,1,0,1,2,allowed,,,",
+            "process,process_path,destination,addresses,ports,first_seen,last_seen,connections,denied,bytes_sent,bytes_received,"
+                + "last_verdict,country,city,rule_id",
+            "\"'=cmd, \"\"odd\"\"\",\"/usr/local/bin/=cmd, \"\"odd\"\"\","
+                + "x.example.net,198.51.100.1,80,2027-01-15T08:00:05Z,2027-01-15T08:00:06Z,1,0,1,2,allowed,,,",
             ""
         ].joined(separator: "\n")
         #expect(text == expected, "\(text)")
