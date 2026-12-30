@@ -23825,6 +23825,50 @@
           }
         }
       }
+    },
+    "Allowed, because it is part of macOS.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt, weil es zu macOS gehört."
+          }
+        }
+      }
+    },
+    "Allowed, because it is OpenConnection's own connection.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt, weil es eine Verbindung von OpenConnection selbst ist."
+          }
+        }
+      }
+    },
+    "Allowed, because macOS looks up names for your apps with it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt, weil macOS damit Namen für Ihre Apps nachschlägt."
+          }
+        }
+      }
+    },
+    "Allowed, because protection is off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubt, weil der Schutz ausgeschaltet ist."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

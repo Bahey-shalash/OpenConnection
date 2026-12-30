@@ -128,6 +128,8 @@ public struct CLIEnvironment: Sendable {
     public var clientOrigin: @Sendable () -> ClientOrigin
     /// The program at a path as the filter would name it (`explain --app`).
     public var programIdentity: @Sendable (String) throws -> ProcessIdentity
+    /// Whether the program at a path is signed by Apple itself (`explain --app`).
+    public var isAppleProgram: @Sendable (String) -> Bool
     /// Reads a file below a folder, and never through a link (`policy-file`): its path in the folder, then the folder.
     public var readListFile: @Sendable (String, String) throws -> Data
     /// Writes a file below a folder, which is made if it is not there: the bytes, its path in the folder, the folder. A file that is there is
@@ -146,7 +148,8 @@ public struct CLIEnvironment: Sendable {
         writeFile: @escaping @Sendable (String, Data, Bool) throws -> Void, now: @escaping @Sendable () -> Date,
         sleep: @escaping @Sendable (Double) async throws -> Void, timeZone: TimeZone, environment: [String: String],
         currentUserID: UInt32, userIDForName: @escaping @Sendable (String) -> UInt32?, clientOrigin: @escaping @Sendable () -> ClientOrigin,
-        programIdentity: @escaping @Sendable (String) throws -> ProcessIdentity, readListFile: @escaping @Sendable (String, String) throws -> Data,
+        programIdentity: @escaping @Sendable (String) throws -> ProcessIdentity, isAppleProgram: @escaping @Sendable (String) -> Bool,
+        readListFile: @escaping @Sendable (String, String) throws -> Data,
         writeListFile: @escaping @Sendable (Data, String, String, Bool) throws -> Void, listFileExists: @escaping @Sendable (String, String) throws -> Bool,
         publicSuffixTest: @escaping @Sendable () -> (@Sendable (String) -> Bool)?
     ) {
@@ -164,6 +167,7 @@ public struct CLIEnvironment: Sendable {
         self.userIDForName = userIDForName
         self.clientOrigin = clientOrigin
         self.programIdentity = programIdentity
+        self.isAppleProgram = isAppleProgram
         self.readListFile = readListFile
         self.writeListFile = writeListFile
         self.listFileExists = listFileExists

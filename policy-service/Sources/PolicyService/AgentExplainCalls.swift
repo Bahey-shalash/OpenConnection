@@ -19,11 +19,13 @@ struct AgentExplainCalls: Sendable {
             transport: request.transport, remoteAddress: request.address ?? "", remotePort: request.port, verifiedHostnames: request.host.map { [$0] },
             timestamp: coordinator.currentTime)
         if flow.direction == .incoming { flow.localPort = request.port }
+        // No process runs, but the stages that let macOS's programs through judge a process instance.
+        flow.process.instanceID = "explain"
         flow.loginSessionID = authority.principal.sessionID
         flow.bootID = BootIdentity.current()
         // The state before the answer names the revision; a change in between makes the answer newer than it says, never older.
         let state = await configuration.explainedState()
-        let answer = await coordinator.explain(flow, dnsBlockingEnabled: state.blocksNames)
+        let answer = await coordinator.explain(flow, isAppleProgram: request.isAppleProgram ?? false, dnsBlockingEnabled: state.blocksNames)
         return try AgentPayload.encode(
             ExplainReply(
                 revision: state.revision, activeProfileID: state.activeProfileID, mode: state.mode, lookup: answer.lookup, connection: answer.connection,

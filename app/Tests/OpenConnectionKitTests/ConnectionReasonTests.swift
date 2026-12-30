@@ -8,10 +8,10 @@ import Testing
 /// "Why?" in words, from what the service answers.
 @MainActor struct ConnectionReasonTests {
     private let entry = ExplainedRule(ruleID: "e", action: .deny, groupID: "ads", isBlocklist: true, destination: "ads.example.com")
-    private func names(blocksEverything: Bool = false) -> ConnectionReason.Names {
+    private func names() -> ConnectionReason.Names {
         ConnectionReason.Names(
             list: { ["ads": "Ads", "more": "More"][$0] }, profile: { ["home": "Home"][$0] },
-            rule: { $0 == "mine" ? Rule(id: "mine", action: .deny, destination: Destination(.host, "x.example")) : nil }, blocksEverything: blocksEverything)
+            rule: { $0 == "mine" ? Rule(id: "mine", action: .deny, destination: Destination(.host, "x.example")) : nil })
     }
     private func reply(
         _ verdict: ExplainedVerdict, otherwise: ExplainedVerdict? = nil, lookup: ExplainedLookup? = nil, exceptions: [ExplainedException] = [],
@@ -59,11 +59,18 @@ import Testing
         #expect(reason.details.prefix(2) == ["This site points to x.ads.example.com.", "Entry in the list: ads.example.com"])
     }
 
-    @Test("Block Everything is named only while it is on")
-    func blockEverythingIsNamed() {
-        let blocked = reply(ExplainedVerdict(action: .deny, reason: ""))
-        #expect(ConnectionReason(blocked, names: names(blocksEverything: true)).title == "Blocked, because “Block Everything” is on.")
-        #expect(ConnectionReason(blocked, names: names()).title == "Blocked, because no rule allows it.")
+    @Test("what decides without a rule is named, and only then")
+    func causeIsNamed() {
+        func title(_ action: Action, _ cause: ExplainedCause?) -> String {
+            ConnectionReason(reply(ExplainedVerdict(action: action, reason: "", cause: cause)), names: names()).title
+        }
+        #expect(title(.deny, .blockEverything) == "Blocked, because “Block Everything” is on.")
+        #expect(title(.deny, nil) == "Blocked, because no rule allows it.")
+        #expect(title(.allow, .appleProgram) == "Allowed, because it is part of macOS.")
+        #expect(title(.allow, .nameLookup) == "Allowed, because macOS looks up names for your apps with it.")
+        #expect(title(.allow, .ownTraffic) == "Allowed, because it is OpenConnection's own connection.")
+        #expect(title(.allow, .protectionOff) == "Allowed, because protection is off.")
+        #expect(title(.allow, nil) == "Allowed, because no rule blocks it.")
     }
 
     @Test("an exception that is in force is mentioned")

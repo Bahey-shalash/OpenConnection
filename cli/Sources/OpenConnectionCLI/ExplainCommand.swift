@@ -37,6 +37,7 @@ enum ExplainCommand {
             request.port = port
         }
         request.process = try args.value("app").map(ctx.env.programIdentity)
+        request.isAppleProgram = args.value("app").map(ctx.env.isAppleProgram)
         let service = try ctx.service()
         let reply = try named(try await service.explain(request), settings: try await service.settings().data)
         if args.flag("json") { return ctx.out(try Format.json(reply)) }

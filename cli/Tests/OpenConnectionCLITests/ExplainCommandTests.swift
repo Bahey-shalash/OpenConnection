@@ -150,5 +150,7 @@ struct ExplainCommandTests {
         #expect(app.path == "/System/Applications/Calculator.app/Contents/MacOS/Calculator")
         #expect(app.codeIdentifier == "com.apple.calculator")
         #expect(throws: CLIError.self) { try ProgramIdentity.read(path: "/no/such/program") }
+        #expect(ProgramIdentity.isApple(path: "/usr/bin/true") && ProgramIdentity.isApple(path: "/System/Applications/Calculator.app"))
+        #expect(!ProgramIdentity.isApple(path: "/no/such/program") && !ProgramIdentity.isApple(path: "/etc/hosts"))
     }
 }

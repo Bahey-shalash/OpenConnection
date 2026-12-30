@@ -24,4 +24,14 @@ enum ProgramIdentity {
             path: executable, codeIdentifier: information[kSecCodeInfoIdentifier as String] as? String,
             teamIdentifier: information[kSecCodeInfoTeamIdentifier as String] as? String)
     }
+
+    /// Whether Apple itself signed the program, which is how the service tells macOS's own programs. Anything it cannot check is not Apple's.
+    static func isApple(path: String) -> Bool {
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, SecCSFlags(), &code) == errSecSuccess, let code,
+            SecRequirementCreateWithString("anchor apple" as CFString, SecCSFlags(), &requirement) == errSecSuccess, let requirement
+        else { return false }
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources), requirement) == errSecSuccess
+    }
 }

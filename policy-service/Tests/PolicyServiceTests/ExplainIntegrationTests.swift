@@ -84,6 +84,37 @@ struct ExplainIntegrationTests {
         await h.shutdown()
     }
 
+    @Test("a program of macOS is let through without a rule, as a running one is, and a rule still comes first")
+    func aProgramOfMacOSIsLetThrough() async throws {
+        let h = try await harness(mode: .interactive)
+        let agent = h.connectAgent()
+        func verdict(_ path: String, host: String = "a.example", apple: Bool?, port: UInt16 = 443, _ transport: Transport = .tcp) async throws
+            -> ExplainedVerdict
+        {
+            let request = ExplainRequest(host: host, port: port, transport: transport, process: ProcessIdentity(path: path), isAppleProgram: apple)
+            return try await explain(request, h, agent).connection
+        }
+        let service = try await verdict("/usr/libexec/helpd", apple: true)
+        #expect(service.action == .allow && service.cause == .appleProgram)
+        #expect(try await verdict("/usr/libexec/helpd", apple: nil).action == .ask)
+        #expect(try await verdict("/usr/bin/curl", apple: true).action == .ask, "a tool that runs somebody else's script gets no free pass")
+        #expect(try await verdict("/usr/sbin/mDNSResponder", apple: true, port: 53, .udp).cause == .nameLookup)
+        let blocked = try await verdict("/usr/libexec/helpd", host: "ads.example", apple: true)
+        #expect(blocked.action == .deny && blocked.cause == nil)
+        await h.shutdown()
+    }
+
+    @Test("a switch that decides is named")
+    func aSwitchThatDecidesIsNamed() async throws {
+        let h = try await harness()
+        let agent = h.connectAgent()
+        await h.coordinator.setControls(TrafficControls(blockAllTraffic: true))
+        #expect(try await explain(ExplainRequest(host: "a.example"), h, agent).connection.cause == .blockEverything)
+        await h.coordinator.setControls(TrafficControls(filterEnabled: false))
+        #expect(try await explain(ExplainRequest(host: "a.example"), h, agent).connection.cause == .protectionOff)
+        await h.shutdown()
+    }
+
     @Test("a malformed request is refused")
     func aMalformedRequestIsRefused() async throws {
         let h = try await harness()

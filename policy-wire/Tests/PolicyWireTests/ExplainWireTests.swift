@@ -34,6 +34,14 @@ struct ExplainWireTests {
         #expect(try WireCoding.decoder.decode(ExplainedLookup.self, from: Data(#"{"blockingEnabled":true}"#.utf8)) == ExplainedLookup(blockingEnabled: true))
     }
 
+    @Test("what decided without a rule is optional, so an older service's verdict still reads")
+    func theCauseIsOptional() throws {
+        let verdict = ExplainedVerdict(action: .allow, reason: "Apple program allowed by setting", cause: .appleProgram)
+        try GoldenFile.expectCodable(verdict, topic, "ExplainedVerdictCause.json", encoder: WireCoding.encoder, decoder: WireCoding.decoder)
+        let older = try WireCoding.decoder.decode(ExplainedVerdict.self, from: Data(#"{"action":"ask","reason":"Mode"}"#.utf8))
+        #expect(older == ExplainedVerdict(action: .ask, reason: "Mode"))
+    }
+
     @Test("a request asks about TCP port 443 of the caller's own connections")
     func theDefaultsAndTheAuthority() throws {
         let request = ExplainRequest(host: "a.example")

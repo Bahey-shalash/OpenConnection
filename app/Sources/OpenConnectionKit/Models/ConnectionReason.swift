@@ -10,8 +10,6 @@ public struct ConnectionReason: Equatable, Sendable {
         var list: (String) -> String?
         var profile: (String) -> String?
         var rule: (String) -> Rule?
-        /// "Block Everything" is on: then no rule is behind a block.
-        var blocksEverything = false
     }
     public let access: AppAccess
     /// "Blocked by the list “Ads”."
@@ -25,13 +23,13 @@ public struct ConnectionReason: Equatable, Sendable {
             access = .block
             source = blocker
             let next = reply.lookup?.otherwiseBlockedBy.map { Self.sentence(.block, $0, names) }
-            other = next ?? Self.sentence(AppAccess(reply.connection.action), reply.connection.rule, names)
+            other = next ?? Self.sentence(reply.connection, names)
         } else {
             access = AppAccess(reply.connection.action)
             source = reply.connection.rule
-            other = reply.connectionOtherwise.map { Self.sentence(AppAccess($0.action), $0.rule, names) }
+            other = reply.connectionOtherwise.map { Self.sentence($0, names) }
         }
-        title = Self.sentence(access, source, names)
+        title = reply.lookup?.blockedBy == nil ? Self.sentence(reply.connection, names) : Self.sentence(access, source, names)
         var details: [String] = []
         if let alias = reply.lookup?.blockedAlias { details.append(tr("This site points to %@.", alias)) }
         if let source, source.isBlocklist, let entry = source.destination { details.append(tr("Entry in the list: %@", entry)) }
@@ -44,12 +42,22 @@ public struct ConnectionReason: Equatable, Sendable {
         self.details = details
     }
 
+    private static func sentence(_ verdict: ExplainedVerdict, _ names: Names) -> String {
+        switch verdict.cause {
+        case .blockEverything: tr("Blocked, because “Block Everything” is on.")
+        case .protectionOff: tr("Allowed, because protection is off.")
+        case .ownTraffic: tr("Allowed, because it is OpenConnection's own connection.")
+        case .nameLookup: tr("Allowed, because macOS looks up names for your apps with it.")
+        case .appleProgram: tr("Allowed, because it is part of macOS.")
+        case nil: sentence(AppAccess(verdict.action), verdict.rule, names)
+        }
+    }
     private static func sentence(_ access: AppAccess, _ rule: ExplainedRule?, _ names: Names) -> String {
         guard let rule else {
             switch access {
             case .allow: return tr("Allowed, because no rule blocks it.")
             case .ask: return tr("Asks, because no rule decides about it.")
-            case .block: return names.blocksEverything ? tr("Blocked, because “Block Everything” is on.") : tr("Blocked, because no rule allows it.")
+            case .block: return tr("Blocked, because no rule allows it.")
             }
         }
         if rule.isBlocklist, let id = rule.groupID { return tr("Blocked by the list “%@”.", names.list(id) ?? rule.groupName ?? id) }
@@ -66,15 +74,16 @@ extension ConfigurationMirror {
     /// Asks the service why a connection like this one is decided the way it is. It opens no connection and records nothing.
     public func reason(for c: MonitorConnection) async throws -> ConnectionReason {
         guard let backend else { throw StoreError.invalid(tr("Connect the background service first.")) }
-        let program = AppSubject(path: c.processPath, signature: await CodeSignatureInfo.load(path: c.processPath)).process
+        let signature = await CodeSignatureInfo.load(path: c.processPath)
+        let program = AppSubject(path: c.processPath, signature: signature).process
         let address = PolicyValidator.isValid(Destination(.ip, c.remoteAddress)) ? c.remoteAddress : nil
         let request = ExplainRequest(
             host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,
             transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, direction: c.direction == .incoming ? .incoming : nil,
-            process: program)
+            process: program, isAppleProgram: signature?.platformBinary)
         let names = ConnectionReason.Names(
             list: { [repository] in repository.groupMetadata[$0]?.name }, profile: { [repository] id in repository.profiles.first { $0.id == id }?.name },
-            rule: { [repository] in repository.rule($0) }, blocksEverything: repository.settings.general.blockAllTraffic)
+            rule: { [repository] in repository.rule($0) })
         return ConnectionReason(try await backend.explain(request), names: names)
     }
 }

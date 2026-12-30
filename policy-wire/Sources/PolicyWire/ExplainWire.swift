@@ -17,9 +17,12 @@ public struct ExplainRequest: Codable, Sendable {
     /// The program, as the filter identifies a running one: its executable and, when its signature is valid, its identifiers. Nil asks about
     /// a program no rule names.
     public var process: ProcessIdentity?
+    /// Whether the program's file carries Apple's own signature, as the asker found it. The service checks a running program itself; here there
+    /// is only a path, and the answer decides nothing. Nil from an older client.
+    public var isAppleProgram: Bool?
     public init(
         host: String? = nil, address: String? = nil, port: UInt16? = 443, transport: Transport = .tcp, direction: Direction? = nil,
-        process: ProcessIdentity? = nil
+        process: ProcessIdentity? = nil, isAppleProgram: Bool? = nil
     ) {
         self.host = host
         self.address = address
@@ -27,19 +30,27 @@ public struct ExplainRequest: Codable, Sendable {
         self.transport = transport
         self.direction = direction
         self.process = process
+        self.isAppleProgram = isAppleProgram
     }
 }
 
+/// What decides when no rule does and the mode is not asked either.
+public enum ExplainedCause: String, Codable, Sendable {
+    case blockEverything, protectionOff, ownTraffic, nameLookup, appleProgram
+}
 /// A verdict on the connection and what gave it.
 public struct ExplainedVerdict: Codable, Equatable, Sendable {
     public var action: Action
     /// The rule that decided; nil when the mode or a switch did.
     public var rule: ExplainedRule?
     public var reason: String
-    public init(action: Action, rule: ExplainedRule? = nil, reason: String) {
+    /// Nil when a rule or the mode decided, and from an older service.
+    public var cause: ExplainedCause?
+    public init(action: Action, rule: ExplainedRule? = nil, reason: String, cause: ExplainedCause? = nil) {
         self.action = action
         self.rule = rule
         self.reason = reason
+        self.cause = cause
     }
 }
 
