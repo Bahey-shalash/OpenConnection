@@ -30,10 +30,13 @@ extension DaemonRuntimeIntegrationTests {
         let host = try await host()
         let app = try connect(host)
         #expect(!host.runtime.removesDataNow)
-        let notice = try await agentCall(RemovalNotice.self, app) { $0.eraseEverythingOnRemoval?(withReply: $1) }
+        let notice = try await agentCall(RemovalNotice.self, app) { $0.setErasesOnRemoval?(true, withReply: $1) }
         #expect(notice.seconds == DataRemovalOrder.lasts)
         #expect(host.runtime.removesDataNow)
         #expect(FileManager.default.fileExists(atPath: host.settings.configurationPath))
+        let takenBack = try await agentCall(RemovalNotice.self, app) { $0.setErasesOnRemoval?(false, withReply: $1) }
+        #expect(takenBack.seconds == 0)
+        #expect(!host.runtime.removesDataNow)
         app.invalidate()
         try await host.runtime.stop()
     }

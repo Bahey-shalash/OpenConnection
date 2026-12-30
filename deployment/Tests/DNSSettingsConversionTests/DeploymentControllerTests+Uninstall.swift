@@ -314,8 +314,8 @@ extension DeploymentControllerTests {
         #expect(controller.uninstallStatus == expected)
     }
 
-    @Test("every problem is listed, the filter's, the DNS proxy's and the daemon's, and the daemon's step still goes idle")
-    func everyProblemIsListedAndTheDaemonStepGoesIdle() async throws {
+    @Test("every problem is listed, the filter's, the DNS proxy's and the daemon's, and a daemon that stays is not called gone")
+    func everyProblemIsListedAndADaemonThatStaysIsNotCalledGone() async throws {
         daemon.reportedStep = .completed
         try controller.registerPolicyDaemon()
         holdConfigurations()
@@ -333,7 +333,7 @@ extension DeploymentControllerTests {
                 Not everything was removed. Network filter: the settings could not be removed. no access \
                 DNS proxy: the settings could not be removed. denied Background service could not be removed. busy
                 """)
-        #expect(controller.daemonStep == .idle)
+        #expect(controller.daemonStep == .completed)
     }
 
     @Test("after a clean uninstall the daemon step is idle")

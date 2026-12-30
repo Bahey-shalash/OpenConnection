@@ -6,7 +6,8 @@ import Synchronization
 /// an uninstall, right before macOS stops the service for good, and the service acts on it as the last thing it does. Nothing is deleted
 /// while the service runs, and an uninstall that stops half way leaves everything as it was.
 ///
-/// It is kept in memory and holds for a minute only: a service that macOS stops later, for a restart or an update, keeps its data.
+/// It is kept in memory and holds for a minute only, and the app takes it back when the service stays after all: a service that macOS stops
+/// later, for a restart or an update, keeps its data.
 public final class DataRemovalOrder: Sendable {
     public static let lasts: TimeInterval = 60
     private let clock: any WallClock
@@ -15,6 +16,7 @@ public final class DataRemovalOrder: Sendable {
     public init(clock: any WallClock) { self.clock = clock }
 
     public func give() { until.withLock { $0 = clock.uptime() + Self.lasts } }
+    public func takeBack() { until.withLock { $0 = nil } }
     /// Whether the order was given and still holds.
     public var stands: Bool { until.withLock { $0.map { clock.uptime() < $0 } ?? false } }
 }

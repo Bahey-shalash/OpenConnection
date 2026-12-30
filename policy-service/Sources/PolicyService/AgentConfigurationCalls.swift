@@ -67,11 +67,11 @@ struct AgentAdministrationCalls: Sendable {
         return try AgentPayload.encode(log.entries)
     }
     /// Only takes the order: the host deletes the data once it has stopped (`InstalledData`).
-    func eraseEverythingOnRemoval() async throws -> Data {
+    func setErasesOnRemoval(_ erases: Bool) async throws -> Data {
         let removal = try available(removal)
-        try await authority.authorize(.eraseEverythingOnRemoval)
-        removal.give()
-        Log.notice(.config, "The data goes with the service when it is removed")
-        return try AgentPayload.encode(RemovalNotice(seconds: DataRemovalOrder.lasts))
+        try await authority.authorize(.setErasesOnRemoval)
+        if erases { removal.give() } else { removal.takeBack() }
+        Log.notice(.config, erases ? "The data goes with the service when it is removed" : "The data stays when the service is removed")
+        return try AgentPayload.encode(RemovalNotice(seconds: erases ? DataRemovalOrder.lasts : 0))
     }
 }

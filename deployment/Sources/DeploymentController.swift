@@ -395,7 +395,8 @@ import PolicyWire
         do { try await daemon.unregister() } catch {
             problems.append(tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error)))
         }
-        daemonStep = .idle
+        // One that could not be taken out is still there, and the app then keeps its files.
+        daemonStep = problems.isEmpty ? .idle : daemon.step ?? .idle
         if loginItem.step != nil {
             do { try await loginItem.unregister() } catch { problems.append(tr("OpenConnection still opens at login. %@", errorText(error))) }
         }

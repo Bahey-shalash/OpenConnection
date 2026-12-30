@@ -321,9 +321,9 @@ public final class AgentClient: @unchecked Sendable {
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus {
         try await call { proxy, reply in Self.optional(proxy.subscriptionStoreStatus?(withReply: reply), else: reply) }
     }
-    /// The service takes its data with it when macOS stops it within the time the answer names.
-    public func eraseEverythingOnRemoval() async throws -> RemovalNotice {
-        try await call { proxy, reply in Self.optional(proxy.eraseEverythingOnRemoval?(withReply: reply), else: reply) }
+    /// The service takes its data with it when macOS stops it within the time the answer names. `false` takes the word back.
+    public func setErasesOnRemoval(_ erases: Bool) async throws -> RemovalNotice {
+        try await call { proxy, reply in Self.optional(proxy.setErasesOnRemoval?(erases, withReply: reply), else: reply) }
     }
     public func eraseHistory(includeRuleUsage: Bool = false) async throws -> EraseHistoryResult {
         let payload = try WireCoding.encoder.encode(EraseHistoryRequest(includeRuleUsage: includeRuleUsage ? true : nil))

@@ -310,6 +310,9 @@ def launchd_job():
         },
         'ProcessType': 'Interactive',
         'KeepAlive': {'SuccessfulExit': False},
+        # The service writes what is left when it ends, and deletes its data after an uninstall that asked for it. launchd kills it after 20
+        # seconds otherwise.
+        'ExitTimeOut': 60,
     }
 
 

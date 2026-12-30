@@ -34,7 +34,7 @@ struct RequestAuthorizerTests {
         let noSwitching = ServiceSettings.with { $0.allowProfileSwitching = false }
         let writerOnly: Set<AgentOperation> = [
             .updateSettings, .recryptConfiguration, .logCategories, .setLogCategory, .eraseHistory, .acceptStatisticsRollback, .programAccessLog,
-            .eraseEverythingOnRemoval
+            .setErasesOnRemoval
         ]
         let globalEditing: Set<AgentOperation> = [
             .addSubscription, .removeSubscription, .setSubscriptionActive, .updateSubscription, .setSubscriptionSchedule, .removeCodeRequirement

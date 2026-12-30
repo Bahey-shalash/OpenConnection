@@ -30,8 +30,8 @@ public struct FirstRunSetup: Sendable {
         }
     }
 
-    /// Where the launchd job keeps the settings file (`paths.dataDirectory` of deployment/identities.json).
-    public static let dataFolder = URL(fileURLWithPath: "/Library/Application Support/OpenConnection", isDirectory: true)
+    /// Where the launchd job keeps the settings file.
+    public static let dataFolder = URL(fileURLWithPath: ServiceNames.dataFolder, isDirectory: true)
     /// The settings file the launchd job names, in a folder only root writes.
     public static let settingsFile = dataFolder.appendingPathComponent("settings.json")
 

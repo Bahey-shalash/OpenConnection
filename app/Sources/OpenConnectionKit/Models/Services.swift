@@ -452,7 +452,7 @@ public protocol ConfigurationBackend: Sendable {
     /// Deletes the service's recorded history of every user; the rule usage stays unless asked. A writer's call.
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
     /// The service takes its rules, settings, history and keys with it when macOS stops it within the time the answer names. A writer's call.
-    func eraseEverythingOnRemoval() async throws -> RemovalNotice
+    func setErasesOnRemoval(_ erases: Bool) async throws -> RemovalNotice
     func acceptStatisticsRollback() async throws -> TrafficStoreStatus
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
     /// Why a connection is allowed, blocked or asked about, by the rules in force now.
@@ -483,7 +483,7 @@ extension ConfigurationBackend {
     public func logCategories() async throws -> [LogCategoryInfo] { try unsupported() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try unsupported() }
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try unsupported() }
-    public func eraseEverythingOnRemoval() async throws -> RemovalNotice { try unsupported() }
+    public func setErasesOnRemoval(_ erases: Bool) async throws -> RemovalNotice { try unsupported() }
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try unsupported() }
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try unsupported() }
     public func explain(_ request: ExplainRequest) async throws -> ExplainReply { try unsupported() }

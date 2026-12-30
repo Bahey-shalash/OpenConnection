@@ -10397,6 +10397,17 @@
         }
       }
     },
+    "Some data could not be erased. It is still in: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Daten konnten nicht gelöscht werden. Sie befinden sich noch in: %@"
+          }
+        }
+      }
+    },
     "Nothing was removed, because the data could not be erased. %@": {
       "extractionState": "manual",
       "localizations": {

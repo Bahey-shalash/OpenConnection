@@ -17,4 +17,12 @@ struct DataRemovalOrderTests {
         order.give()
         #expect(order.stands, "a second uninstall can give it again")
     }
+
+    @Test("an order that was taken back deletes nothing")
+    func anOrderThatWasTakenBackDeletesNothing() {
+        let order = DataRemovalOrder(clock: ManualClock())
+        order.give()
+        order.takeBack()
+        #expect(!order.stands)
+    }
 }

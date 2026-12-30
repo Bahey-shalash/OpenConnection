@@ -11,9 +11,14 @@ extension ActivationModelTests {
         var meanwhile: (() -> Void)?
         /// Whether macOS removes the extensions, without which the service stays.
         var extensionsGo = true
+        /// Whether macOS takes the service out of its list when asked.
+        var serviceGoes = true
         private(set) var serviceIsThere = true
         func state(of c: ActivationComponent) -> ActivationState { c == .policyDaemon && serviceIsThere ? .active : .notInstalled }
-        func activate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
+        func activate(_ c: ActivationComponent) async -> ActivationState {
+            if c == .policyDaemon { serviceIsThere = true }
+            return state(of: c)
+        }
         func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
         func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
@@ -21,6 +26,7 @@ extension ActivationModelTests {
             meanwhile?()
             guard extensionsGo else { return "An extension stays." }
             if let reason = await beforeServiceLeaves?() { return reason }
+            guard serviceGoes else { return "The service could not be removed." }
             serviceIsThere = false
             return "Removed."
         }
@@ -33,6 +39,7 @@ extension ActivationModelTests {
         let files = InMemoryFileSystem()
         let folder = URL(fileURLWithPath: "/oc-test/app")
         let backup = URL(fileURLWithPath: "/oc-test/app/Backups/one.json")
+        let serviceFolder = URL(fileURLWithPath: "/oc-test/service")
         let places: DestinationLog
         let model: ActivationModel
 
@@ -46,7 +53,7 @@ extension ActivationModelTests {
             model = ActivationModel(activator: uninstaller)
             model.eraser = UninstallEraser(
                 history: HistoryEraser(mirror: store.mirror, destinations: places, dns: DNSDashboardModel(clock: ManualClock())),
-                traces: AppTraces(folders: [folder], preferences: nil, fileSystem: files))
+                traces: AppTraces(folders: [folder], preferences: nil, fileSystem: files), serviceFolder: serviceFolder)
             try visit("first")
         }
         func visit(_ id: String) throws {
@@ -75,8 +82,8 @@ extension ActivationModelTests {
         let app = try await Fixture()
         app.uninstaller.meanwhile = { try? app.visit("second") }
         await app.model.uninstallAll(erasingEverything: true)
-        #expect(await app.backend.erases == [false])
         #expect(await app.backend.removalOrders == 1)
+        #expect(!app.model.hasLeftovers)
         #expect(app.places.records.isEmpty, "not even what was seen while macOS asked about the removal")
         #expect(!app.files.exists(app.folder))
         #expect(app.model.uninstallResult == "Removed.")
@@ -86,7 +93,7 @@ extension ActivationModelTests {
     @Test("nothing is removed when the service cannot erase its data")
     func nothingIsRemovedWhenTheServiceCannotErase() async throws {
         let app = try await Fixture()
-        await app.backend.refuseErase("unauthorized")
+        await app.backend.refuseRemovalOrder("unauthorized", always: true)
         await app.model.uninstallAll(erasingEverything: true)
         #expect(app.uninstaller.uninstalls == 0)
         #expect(app.places.records.count == 1)
@@ -101,10 +108,42 @@ extension ActivationModelTests {
         if refuses { await app.backend.refuseRemovalOrder("unauthorized") } else { app.uninstaller.extensionsGo = false }
         await app.model.uninstallAll(erasingEverything: true)
         #expect(await app.backend.removalOrders == 0)
+        #expect(await app.backend.erases.isEmpty, "the history is still there too")
+        #expect(app.places.records.count == 1)
         #expect(app.files.exists(app.backup))
         #expect(app.model.eraser?.hasErased == false)
         let text = refuses ? "The background service stays, because its data could not be erased. Uninstall again." : "An extension stays."
         #expect(app.model.uninstallResult?.hasPrefix(text) == true)
+    }
+
+    @Test("a service that macOS could not remove is told to keep its data, and the app keeps its files")
+    func aServiceThatStaysKeepsItsData() async throws {
+        let app = try await Fixture()
+        app.uninstaller.serviceGoes = false
+        await app.model.uninstallAll(erasingEverything: true)
+        #expect(await app.backend.removalOrders == 1)
+        #expect(await !app.backend.erasesOnRemoval, "stopping it for a restart would delete every rule")
+        #expect(app.places.records.count == 1)
+        #expect(app.files.exists(app.backup))
+        #expect(app.model.eraser?.hasErased == false)
+        #expect(app.model.uninstallResult == "The service could not be removed.")
+    }
+
+    @Test("data that is still there after the uninstall is named")
+    func dataThatIsStillThereIsNamed() async throws {
+        let app = try await Fixture()
+        app.files.seed(app.serviceFolder.appendingPathComponent("configuration.enc"), Data([1]))
+        await app.model.uninstallAll(erasingEverything: true)
+        #expect(app.model.uninstallResult == "Removed. Some data could not be erased. It is still in: /oc-test/service")
+        #expect(app.model.hasLeftovers, "shown as a problem")
+    }
+
+    @Test("what the app writes after a new installation stays when it quits")
+    func whatIsWrittenAfterANewInstallationStays() async throws {
+        let app = try await Fixture()
+        await app.model.uninstallAll(erasingEverything: true)
+        await app.model.activate(.policyDaemon)
+        #expect(app.model.eraser?.hasErased == false)
     }
 
     @Test("after everything was erased the app writes nothing when it quits")

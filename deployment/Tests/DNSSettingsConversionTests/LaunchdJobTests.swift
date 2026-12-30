@@ -7,8 +7,8 @@ struct LaunchdJobTests {
         "local.openconnection.policy.provider", "local.openconnection.policy.agent", "local.openconnection.policy.lifecycle"
     ]
 
-    /// Pins invariants.md D56: the job's label, program, arguments, the three Mach services (true each), the interactive process type and
-    /// the restart-on-failure policy.
+    /// Pins invariants.md D56: the job's label, program, arguments, the three Mach services (true each), the interactive process type, the
+    /// restart-on-failure policy and the time to end.
     @Test("the launchd job has its label, program, arguments, three Mach services and restart policy")
     func launchdJobShape() throws {
         let job = try DeploymentFiles.plist("Config/local.openconnection.policy.plist")
@@ -22,6 +22,7 @@ struct LaunchdJobTests {
         #expect(services.values.allSatisfy { ($0 as? Bool) == true })
         #expect(job["ProcessType"] as? String == "Interactive")
         #expect((job["KeepAlive"] as? [String: Any])?["SuccessfulExit"] as? Bool == false)
+        #expect(job["ExitTimeOut"] as? Int == 60)
     }
 
     /// Pins invariants.md D56: the app registers the job by the file name the generator writes, and the verifier checks the same arguments.

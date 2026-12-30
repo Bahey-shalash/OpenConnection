@@ -198,8 +198,8 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func programAccessLog(withReply reply: @escaping Reply) {
         run(.programAccessLog, reply) { [administrationCalls] in try await administrationCalls.programAccessLog() }
     }
-    func eraseEverythingOnRemoval(withReply reply: @escaping Reply) {
-        run(.eraseEverythingOnRemoval, reply) { [administrationCalls] in try await administrationCalls.eraseEverythingOnRemoval() }
+    func setErasesOnRemoval(_ erases: Bool, withReply reply: @escaping Reply) {
+        run(.setErasesOnRemoval, reply) { [administrationCalls] in try await administrationCalls.setErasesOnRemoval(erases) }
     }
 
     // MARK: legacy calls: their own refusal strings, kept as they are on the wire

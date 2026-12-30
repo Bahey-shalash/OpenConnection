@@ -183,11 +183,19 @@ actor FakeBackend: ConfigurationBackend {
     /// How often the service was told to take its data with it, and what it answers when it refuses.
     private(set) var removalOrders = 0
     private var removalRefusal: String?
-    func refuseRemovalOrder(_ wire: String?) { removalRefusal = wire }
-    func eraseEverythingOnRemoval() async throws -> RemovalNotice {
-        if let removalRefusal { throw AgentClientError.service(ServiceReplyError(wire: removalRefusal)) }
-        removalOrders += 1
-        return RemovalNotice(seconds: 60)
+    /// Whether the word stands.
+    private(set) var erasesOnRemoval = false
+    private var refusesKeepingToo = false
+    /// `always`: also when it is told to keep its data, like a service that does not listen to this person at all.
+    func refuseRemovalOrder(_ wire: String?, always: Bool = false) {
+        removalRefusal = wire
+        refusesKeepingToo = always
+    }
+    func setErasesOnRemoval(_ erases: Bool) async throws -> RemovalNotice {
+        if let removalRefusal, erases || refusesKeepingToo { throw AgentClientError.service(ServiceReplyError(wire: removalRefusal)) }
+        erasesOnRemoval = erases
+        if erases { removalOrders += 1 }
+        return RemovalNotice(seconds: erases ? 60 : 0)
     }
     func logCategories() async throws -> [LogCategoryInfo] { logs }
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] {

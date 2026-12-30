@@ -127,11 +127,11 @@ extension ConfigurationMirror {
         }
     }
 
-    /// Has the service delete all it keeps when it is removed, which has to happen right after this. Returns why not, or nil.
-    func eraseEverythingOnRemoval() async -> String? {
+    /// Has the service delete all it keeps when it is removed, which has to happen right after this, or takes that back. Returns why not, or nil.
+    func setErasesOnRemoval(_ erases: Bool) async -> String? {
         guard let backend else { return tr("Connect the background service first.") }
         do {
-            _ = try await backend.eraseEverythingOnRemoval()
+            _ = try await backend.setErasesOnRemoval(erases)
             return nil
         } catch { return errorText(error) }
     }

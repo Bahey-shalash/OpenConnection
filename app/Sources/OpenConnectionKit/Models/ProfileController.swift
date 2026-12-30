@@ -174,6 +174,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         busy.insert(c)
         defer { busy.remove(c) }
         log.append(tr("Requested activation of %@", c.title))
+        await eraser?.startOver()
         let s = await realActivator().activate(c)
         states[c] = s
         if s.isActive { letSettle(c) }
@@ -186,6 +187,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         defer { busy.remove(c) }
         log.append(tr("Requested a restart of %@", c.title))
         states[c] = .requested
+        await eraser?.startOver()
         var s = await realActivator().restart(c)
         if s.isActive {
             await waitForAnswer?(c)
@@ -218,6 +220,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         busy.insert(c)
         defer { busy.remove(c) }
         log.append(tr("Requested removal of %@", c.title))
+        await eraser?.takeBackOrder()
         let s = await realActivator().deactivate(c)
         states[c] = s
         log.append(tr("%@: %@", c.title, s.title))
@@ -228,13 +231,14 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     /// What erases everything when an uninstall is to leave nothing behind. Set by the graph.
     var eraser: UninstallEraser?
     /// Removes every component, including ones this app session did not install (state is not remembered across launches).
-    /// `erasingEverything`: the history goes first, which also shows that the service answers. When it does not, nothing is removed, because
-    /// only the running service can erase its own files.
+    /// `erasingEverything`: when the service does not answer nothing is removed, because only the running service can erase its own files.
     public func uninstallAll(erasingEverything: Bool = false) async {
         guard !uninstalling else { return }
         uninstalling = true
         uninstallResult = nil
+        dataStayed = false
         defer { uninstalling = false }
+        await eraser?.takeBackOrder()
         let eraser = erasingEverything ? eraser : nil
         if let eraser, let problem = await eraser.begin() {
             log.append(problem)
@@ -243,14 +247,19 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         }
         log.append(tr("Requested uninstall of OpenConnection"))
         let order: (@MainActor () async -> String?)? = if let eraser { { await eraser.orderFromService() } } else { nil }
-        let result = await realActivator().uninstallAll(beforeServiceLeaves: order)
+        var result = await realActivator().uninstallAll(beforeServiceLeaves: order)
         readStates()
-        if let eraser { eraser.finish(serviceIsGone: state(.policyDaemon) == .notInstalled) }
+        if let left = await eraser?.finish(serviceIsGone: state(.policyDaemon) == .notInstalled) {
+            dataStayed = true
+            result += " " + left
+        }
         log.append(result)
         uninstallResult = result
     }
-    /// Whether a needed part is still on this Mac, so an uninstall did not finish.
-    var hasLeftovers: Bool { ActivationComponent.allCases.contains { $0.required && state($0) != .notInstalled } }
+    /// Everything was to be erased and something could not be.
+    private var dataStayed = false
+    /// Whether a needed part, or data that was to be erased, is still on this Mac, so an uninstall did not finish.
+    var hasLeftovers: Bool { dataStayed || ActivationComponent.allCases.contains { $0.required && state($0) != .notInstalled } }
     func openApprovalSettings() { activator.openApprovalSettings() }
     /// What the activator says now. A component a request is running for keeps its own state until the request returns.
     private func readStates() {

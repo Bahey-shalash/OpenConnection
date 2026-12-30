@@ -173,11 +173,11 @@ public struct PeerCodePin: Sendable {
     // Added 30 December 2026, optional for the same reason.
 
     /// -> `RemovalNotice`. When macOS stops the service within the time the notice names, the service deletes its folder and its keys as it
-    /// ends. Until then nothing changes. For writers, and for the app only.
-    @objc optional func eraseEverythingOnRemoval(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// ends. Until then nothing changes, and `false` takes the word back. For writers, and for the app only.
+    @objc optional func setErasesOnRemoval(_ erases: Bool, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
-/// How long the service remembers that its data is to go with it.
+/// How long the service remembers that its data is to go with it. 0 when it is not to.
 public struct RemovalNotice: Codable, Equatable, Sendable {
     public var seconds: Double
     public init(seconds: Double) { self.seconds = seconds }

@@ -25,6 +25,9 @@ public enum ServiceNames {
     public static let daemonBundleIdentifier = "local.openconnection.daemon"
     public static let commandLineBundleIdentifier = "local.openconnection.cli"
 
+    /// The folder of the service, which holds everything it keeps on disk (`paths.dataDirectory` of deployment/identities.json).
+    public static let dataFolder = "/Library/Application Support/OpenConnection"
+
     /// Unified-log subsystem of the service, the daemon and the extensions (`ServiceLog`).
     public static let logSubsystem = "local.openconnection"
 }

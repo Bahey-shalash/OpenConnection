@@ -55,7 +55,7 @@ struct InstalledLayoutTests {
         let identities = try DeploymentFiles.json("identities.json")
         let folder = try #require((identities["paths"] as? [String: String])?["dataDirectory"])
         #expect(folder == "/Library/Application Support/OpenConnection")
-        #expect(try DeploymentFiles.repository("daemon-host/Sources/DaemonHost/FirstRunSetup.swift").contains("\"\(folder)\""))
+        #expect(try DeploymentFiles.repository("policy-wire/Sources/PolicyWire/ServiceNames.swift").contains("\"\(folder)\""))
         #expect(try DeploymentFiles.repository("cli/Sources/OpenConnectionCLI/LiveEnvironment.swift").contains(".app/Contents/Helpers/"))
     }
 
