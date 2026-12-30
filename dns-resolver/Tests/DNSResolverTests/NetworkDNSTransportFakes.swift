@@ -36,33 +36,51 @@ final class SilentUDPPort: @unchecked Sendable {
 
 final class LoopbackFixture: @unchecked Sendable {
     let queue = DispatchQueue(label: "local.openconnection.dns.test-server")
-    let tcp: NWListener
+    var tcp: NWListener
     var udp: NWListener?
     var connections: [NWConnection] = []
     var receivedUDP = 0, receivedTCP = 0
-    init() throws {
+    init() throws { tcp = try Self.tcpListener() }
+    private static func tcpListener() throws -> NWListener {
         let parameters = NWParameters.tcp
         parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: .any)
-        tcp = try NWListener(using: parameters)
+        return try NWListener(using: parameters)
     }
     /// Plain UDP server that ignores the first copy of each query and answers the next, like a lossy NAT resolver.
     var dropFirstUDP = false
     /// Plain UDP server that sends a datagram that is not the answer (another transaction ID) before the real answer.
     var strayFirstUDP = false
     func start(udpTruncation: Bool = false, lossyUDP: Bool = false, strayUDP: Bool = false) async throws -> UInt16 {
-        tcp.newConnectionHandler = { [weak self] connection in self?.serveTCP(connection) }
-        let port = try await ready(tcp)
         dropFirstUDP = lossyUDP
         strayFirstUDP = strayUDP
-        if udpTruncation || lossyUDP || strayUDP {
-            let parameters = NWParameters.udp
-            parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
-            let listener = try NWListener(using: parameters)
-            udp = listener
-            listener.newConnectionHandler = { [weak self] connection in self?.serveUDP(connection) }
-            _ = try await ready(listener)
+        guard udpTruncation || lossyUDP || strayUDP else { return try await startTCP() }
+        // The system picks a port that is free for TCP; another program may hold the same number for UDP. Then take another one.
+        for _ in 1..<Self.portAttempts {
+            let port = try await startTCP()
+            do {
+                try await startUDP(port: port)
+                return port
+            } catch NWError.posix(.EADDRINUSE) {
+                tcp.cancel()
+                tcp = try Self.tcpListener()
+            }
         }
+        let port = try await startTCP()
+        try await startUDP(port: port)
         return port
+    }
+    private static let portAttempts = 10
+    private func startTCP() async throws -> UInt16 {
+        tcp.newConnectionHandler = { [weak self] connection in self?.serveTCP(connection) }
+        return try await ready(tcp)
+    }
+    private func startUDP(port: UInt16) async throws {
+        let parameters = NWParameters.udp
+        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(.loopback), port: NWEndpoint.Port(rawValue: port)!)
+        let listener = try NWListener(using: parameters)
+        listener.newConnectionHandler = { [weak self] connection in self?.serveUDP(connection) }
+        udp = listener
+        _ = try await ready(listener)
     }
     func ready(_ listener: NWListener) async throws -> UInt16 {
         try await withCheckedThrowingContinuation { continuation in
