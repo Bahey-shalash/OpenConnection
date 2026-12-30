@@ -36,14 +36,17 @@ public final class DNSTelemetryReporter: Sendable {
     }
 
     /// One round: metrics, whose ack switches logging on or off and tells the blocker of a policy change, then the log records that piled
-    /// up. Returns the log records sent.
+    /// up. After a change the metrics go out once more at once, so that the service learns without delay that the new rules are in use.
+    /// Returns the log records sent.
     @discardableResult
     func tick() async -> Int {
         var report = collector.report()
         report.settingsFingerprint = settingsFingerprint
-        if let ack = await sink.sendMetrics(report) {
+        for _ in 0..<2 {
+            report.followedBlockingRevision = blocker?.followedRevision
+            guard let ack = await sink.sendMetrics(report) else { break }
             collector.setLoggingActive(ack.loggingActive)
-            blocker?.follow(revision: ack.blockingRevision)
+            guard blocker?.follow(revision: ack.blockingRevision) == true else { break }
         }
         var sent = 0
         while collector.loggingActive {

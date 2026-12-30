@@ -200,15 +200,19 @@ public struct DNSMetricsReport: Codable, Equatable, Sendable {
     /// The fingerprint of the settings the proxy runs with (`DNSProxySettings.fingerprint`), so nobody has to infer them from what was sent to
     /// it. nil from an older proxy.
     public var settingsFingerprint: String?
+    /// The last `DNSTelemetryAck.blockingRevision` the proxy acted on: from this report on it answers by that state of the rules. nil before the
+    /// first one and from an older proxy.
+    public var followedBlockingRevision: String?
     public init(
         summaryMetrics: DNSSummaryMetrics, primaryResolverMetrics: DNSResolverMetrics? = nil, secondaryResolverMetrics: DNSResolverMetrics? = nil,
-        exceptionResolverMetrics: DNSResolverMetrics? = nil, settingsFingerprint: String? = nil
+        exceptionResolverMetrics: DNSResolverMetrics? = nil, settingsFingerprint: String? = nil, followedBlockingRevision: String? = nil
     ) {
         self.summaryMetrics = summaryMetrics
         self.primaryResolverMetrics = primaryResolverMetrics
         self.secondaryResolverMetrics = secondaryResolverMetrics
         self.exceptionResolverMetrics = exceptionResolverMetrics
         self.settingsFingerprint = settingsFingerprint
+        self.followedBlockingRevision = followedBlockingRevision
     }
 }
 
@@ -309,7 +313,8 @@ public struct DNSTelemetryAck: Codable, Equatable, Sendable {
     public var loggingActive: Bool
     public var accepted: Int
     /// In the answer to metrics (added 29 December 2026): changes whenever the service may answer a block question differently than before,
-    /// also with a restart of the service. The proxy then forgets the answers it keeps. Nothing else is to be read from it.
+    /// also with a restart of the service. The proxy then forgets the answers it keeps and repeats the value
+    /// in its next report (`followedBlockingRevision`). Nothing else is to be read from it.
     public var blockingRevision: String?
     public init(loggingActive: Bool, accepted: Int, blockingRevision: String? = nil) {
         self.loggingActive = loggingActive

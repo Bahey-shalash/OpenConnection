@@ -53,6 +53,19 @@ struct DNSTelemetryReporterTests {
         #expect(r.checker.queries.count == 2, "asked at first and again after the change")
     }
 
+    /// The service empties macOS's name cache on this, which helps only once the proxy no longer answers by the old rules.
+    @Test("a tick confirms changed rules at once, and only after it took them over")
+    func aTickConfirmsChangedRulesAtOnce() async {
+        let r = blockingRig()
+        let sink = FakeSink()
+        let reporter = DNSTelemetryReporter(collector: DNSTelemetryCollector(), sink: sink, blocker: r.gate)
+        for revision in ["one", "one", "two"] {
+            sink.blockingRevision = revision
+            await reporter.tick()
+        }
+        #expect(sink.metrics.map(\.followedBlockingRevision) == [nil, "one", "one", "one", "two"])
+    }
+
     @Test("every report names the settings the proxy runs with")
     func everyReportNamesTheSettings() async {
         let sink = FakeSink()

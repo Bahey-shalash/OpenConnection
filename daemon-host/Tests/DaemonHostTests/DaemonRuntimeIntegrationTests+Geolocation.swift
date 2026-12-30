@@ -21,7 +21,9 @@ struct GeoHost {
 }
 
 extension DaemonRuntimeIntegrationTests {
-    func geoHost(seed: Data? = nil, allow: [String] = [], extra: ((inout [String: Any]) -> Void)? = nil) async throws -> GeoHost {
+    func geoHost(
+        seed: Data? = nil, allow: [String] = [], forgetSystemNames: (@Sendable () -> Void)? = nil, extra: ((inout [String: Any]) -> Void)? = nil
+    ) async throws -> GeoHost {
         let folder = try scratch.privateDirectory()
         var json: [String: Any] = [
             "providerTeam": "A1B2C3D4E5", "providerBundleIdentifier": "local.openconnection.provider", "agentTeam": "A1B2C3D4E5",
@@ -49,6 +51,7 @@ extension DaemonRuntimeIntegrationTests {
         environment.generationCounter = InMemoryGenerationCounter()
         environment.originClassifier = FixedClientOrigin(.direct)
         environment.geoDownloader = downloader
+        environment.forgetSystemNames = forgetSystemNames
         environment.geoStartDelay = 10
         environment.geoCheckInterval = 3_600
         environment.geoPolicy = GeoFixture.lowFloors()

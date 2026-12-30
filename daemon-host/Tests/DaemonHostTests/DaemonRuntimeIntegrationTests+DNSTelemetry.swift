@@ -2,6 +2,7 @@ import Foundation
 import PolicyService
 import PolicyWire
 import ProcessIdentityBoundary
+import Synchronization
 import Testing
 
 @testable import DaemonHost
@@ -59,4 +60,25 @@ extension DaemonRuntimeIntegrationTests {
         let filesLeft = try FileManager.default.contentsOfDirectory(atPath: h.folder.path)
         #expect(!filesLeft.contains { $0.localizedCaseInsensitiveContains("dns") }, "\(filesLeft)")
     }
+
+    /// Without it an allowed site stays blocked for up to a minute, because macOS goes on giving out the proxy's old answer.
+    @Test("macOS's name cache is emptied when the DNS proxy comes on and when it says that it took over changed rules")
+    func changedRulesEmptyTheSystemsNameCache() async throws {
+        let emptied = EmptiedCaches()
+        let h = try await geoHost(forgetSystemNames: { emptied.count.withLock { $0 += 1 } })
+        defer { Task { try? await h.runtime.stop() } }
+        let provider = connection(h.listeners.provider.endpoint, h.listeners.providerPin, ProviderRPC.self)
+        defer { provider.invalidate() }
+        for (revision, expected) in [(nil, 1), ("one", 1), ("two", 2), ("two", 2)] as [(String?, Int)] {
+            let report = DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: h.clock.now), followedBlockingRevision: revision)
+            let payload = try WireCoding.encoder.encode(report)
+            let answered: Bool = try await withCheckedThrowingContinuation { continuation in
+                let proxy = provider.remoteObjectProxyWithErrorHandler { continuation.resume(throwing: $0) } as? ProviderRPC
+                proxy?.sendDNSMetrics(payload: payload) { data, _ in continuation.resume(returning: data != nil) }
+            }
+            #expect(answered)
+            #expect(emptied.count.withLock { $0 } == expected, "after \(revision ?? "no revision")")
+        }
+    }
+    private final class EmptiedCaches: Sendable { let count = Mutex(0) }
 }

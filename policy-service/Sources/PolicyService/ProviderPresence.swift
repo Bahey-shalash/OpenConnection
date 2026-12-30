@@ -12,13 +12,17 @@ public final class ProviderPresence: Sendable {
         /// What each proxy connection runs with, in the order the connections first said so. While a proxy changes its settings the new engine's
         /// connection is there beside the old one, and the newest is the one that answers.
         var proxySettings: [(connection: UUID, fingerprint: String)] = []
+        /// The state of the rules a DNS proxy last said it answers by.
+        var followedRevision: String?
     }
     private let state = Mutex(State())
     private let changes: ServiceChangeHub?
-    private let dnsProxyConnected: (@Sendable () -> Void)?
-    init(changes: ServiceChangeHub?, dnsProxyConnected: (@Sendable () -> Void)? = nil) {
+    /// Runs when macOS may still hand out names that were looked up under other circumstances: after the proxy came on, and after it took
+    /// over changed rules.
+    private let systemNamesOutdated: (@Sendable () -> Void)?
+    init(changes: ServiceChangeHub?, systemNamesOutdated: (@Sendable () -> Void)? = nil) {
         self.changes = changes
-        self.dnsProxyConnected = dnsProxyConnected
+        self.systemNamesOutdated = systemNamesOutdated
     }
 
     public func isConnected(_ provider: Provider) -> Bool {
@@ -39,6 +43,17 @@ public final class ProviderPresence: Sendable {
             return before != state.proxySettings.last?.fingerprint
         }
         if changed { changes?.publish(.filterVerification) }
+    }
+    /// The proxy said which state of the rules it answers by (`DNSMetricsReport.followedBlockingRevision`). macOS keeps the answer for a blocked
+    /// name for up to a minute and gives it to every program, so a site allowed meanwhile would stay unreachable that long. It is told to
+    /// forget only now: while the proxy still went by the old rules, macOS would have asked again and kept the old answer once more.
+    func follows(blockingRevision revision: String?) {
+        guard let revision, revision.utf8.count <= 128 else { return }
+        let before = state.withLock { state in
+            defer { state.followedRevision = revision }
+            return state.followedRevision
+        }
+        if let before, before != revision { systemNamesOutdated?() }
     }
     /// The connection made a call only this provider makes. Runs for every call, so a known connection costs one lookup.
     func saw(_ provider: Provider, on connection: UUID) {
@@ -62,7 +77,7 @@ public final class ProviderPresence: Sendable {
         }
         guard changed else { return }
         Log.info(.filter, "Providers connected: filter \(isConnected(.filter)), DNS proxy \(isConnected(.dnsProxy))")
-        if proxyCame { dnsProxyConnected?() }
+        if proxyCame { systemNamesOutdated?() }
         changes?.publish(.filterVerification)
     }
 }

@@ -132,17 +132,22 @@ final class DNSBlockGate: Sendable {
         return nil
     }
 
-    /// Forgets every answer when `revision` is another than the last one. A service that names none leaves the cache to its lifetime.
-    func follow(revision: String?) {
-        guard let revision else { return }
-        state.withLock { state in
-            guard state.revision != revision else { return }
+    /// Forgets every answer when `revision` is another than the last one, and says whether it was. A service that names none leaves the cache
+    /// to its lifetime.
+    @discardableResult
+    func follow(revision: String?) -> Bool {
+        guard let revision else { return false }
+        return state.withLock { state in
+            guard state.revision != revision else { return false }
             state.revision = revision
             state.changes += 1
             state.cache.removeAll()
             state.inflight.removeAll()
+            return true
         }
     }
+    /// The revision the answers belong to now; nil before the service named one.
+    var followedRevision: String? { state.withLock { $0.revision } }
 
     private func complete(_ key: Key, _ result: DNSBlockCheckResult, askedAt changes: Int) {
         state.withLock { state in
