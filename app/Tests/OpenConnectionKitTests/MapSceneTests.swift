@@ -1,4 +1,5 @@
 import Foundation
+import MapKit
 import PolicyWire
 import Testing
 
@@ -52,5 +53,19 @@ struct MapSceneTests {
             #expect(r * 2 == (r * 2).rounded())
             #expect(abs(r - GeoMapModel.radius(bytes: bytes, maximum: 100, smallest: 7, largest: 14)) <= 0.25)
         }
+    }
+
+    /// "Unknown Location" lay under Apple's logo when this Mac was in the lower half of the map.
+    @Test("the last hanging pill ends above Apple's logo, and the pills do not touch", arguments: [0.1, 0.3, 0.5, 0.6, 0.7, 0.8, 0.95], [1, 2, 3])
+    func lastHangingPillEndsAboveTheLogo(share: Double, count: Int) {
+        let height = 480.0
+        let rect = MKMapRect(x: 0, y: 1_000, width: 9_000, height: 4_800)
+        let y = rect.minY + rect.height * share
+        let dock = PillDock(at: y, in: rect, count: count, height: height)
+        let step = dock.step / rect.height * height
+        #expect(step >= 34 - 0.001)
+        let last = share * height + (dock.isBelow ? 1 : -1) * step * Double(count)
+        if dock.isBelow { #expect(last + 28 <= height - 30 + 0.001) } else { #expect(last - 28 >= 0) }
+        #expect(dock.isBelow == (share < 0.65), "they go where there is room")
     }
 }

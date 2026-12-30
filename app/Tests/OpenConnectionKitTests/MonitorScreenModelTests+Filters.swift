@@ -66,6 +66,28 @@ extension MonitorScreenModelTests {
         #expect(model.geo.markers.count == 4, "Home's map knows no filter")
     }
 
+    /// The map said 76 connections of a place while the list beside it held 5: it only holds the newest of all.
+    @Test("a picked place says when the list holds only the newest of its connections")
+    func pickedPlaceSaysWhenTheListIsCut() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = MonitorScreenModel(clock: ManualClock(now: now))
+        let berlin: [String: Any] = ["kind": "located", "countryCode": "DE", "city": "Berlin", "latitude": 52.5, "longitude": 13.4]
+        let traffic = FakeTraffic()
+        traffic.rows = try (0..<MonitorFeed.mostConnections).map {
+            try FakeTraffic.row("c\($0)", process: "/bin/a", host: nil, domain: nil, lastSeen: Int64(now.timeIntervalSince1970), location: berlin)
+        }
+        traffic.geo = try GeoMapFakes.standard()
+        model.feed.trafficSource = traffic
+        model.geo.source = traffic
+        model.geo.visible = true
+        await model.refresh()
+        #expect(!model.placeListIsCut, "no place is picked")
+        model.geo.toggle("DE||Berlin")
+        #expect(model.placeListIsCut)
+        model.toggleFilter(.incoming)
+        #expect(!model.placeListIsCut, "with a filter the map counts the list's own connections")
+    }
+
     @Test("bars from single connections add up to them and carry what was blocked")
     func barsFromSingleConnections() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)

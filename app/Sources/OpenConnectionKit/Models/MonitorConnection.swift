@@ -157,6 +157,17 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
     public var total: UInt64 { sent + received }
 }
 
+extension MonitorRow {
+    /// What VoiceOver says of the row after its name. `outcome` is nil when some of its connections were allowed and some blocked.
+    func spokenFacts(outcome: Bool?, isOnMap: Bool, bits: Bool) -> String {
+        var facts = [outcome == true ? tr("Allowed") : outcome == false ? tr("Blocked") : tr("Mixed outcomes")]
+        if connections > 0 { facts.append(tr("%lld connections", count: connections)) }
+        if total > 0 { facts.append(tr("Sent %@, received %@", ByteFormat.string(sent, bits: bits), ByteFormat.string(received, bits: bits))) }
+        if isOnMap { facts.append(tr("Shown on the map")) }
+        return facts.joined(separator: ", ")
+    }
+}
+
 public struct ChartPoint: Identifiable, Equatable, Sendable {
     public let date: Date
     public let sent: UInt64

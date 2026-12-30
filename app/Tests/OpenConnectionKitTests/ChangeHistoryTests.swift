@@ -205,28 +205,76 @@ import Testing
         #expect(ids() == ["a", "b", "c"])
     }
 
+    /// Lets the strip look for the pointer `times` times, a second apart.
+    private func look(_ times: Int) async {
+        for _ in 0..<times {
+            await clock.waitForSleepers(1)
+            clock.advance(by: ChangeHistory.looks)
+            for _ in 0..<50 { await Task.yield() }
+        }
+    }
+    private static let looksAlone = Int(ChangeHistory.shows / ChangeHistory.looks)
+
     @Test("the strip leaves by itself, and a newer one stays its full time")
     func stripLeavesByItself() async throws {
         history.say("one")
-        await clock.waitForSleepers(1)
-        clock.advance(by: ChangeHistory.shows)
+        await look(Self.looksAlone - 1)
+        #expect(history.said?.text == "one")
+        history.say("two")
+        await look(Self.looksAlone - 1)
+        #expect(history.said?.text == "two")
+        await look(1)
         await until("the strip to leave") { history.said == nil }
         #expect(history.said == nil)
     }
 
-    @Test("the strip stays while the pointer is on it, and its time starts again afterwards")
+    /// A pointer that already lies where the strip comes up moves nowhere, and macOS reports nothing: the strip left from under the hand.
+    @Test("the strip stays while the pointer is on it, moved or not, and its time starts again afterwards")
     func stripStaysUnderThePointer() async throws {
+        var isUnderPointer = true
+        let here = NSObject()
+        let elsewhere = NSObject()
+        history.watch(ObjectIdentifier(here)) { isUnderPointer }
+        history.watch(ObjectIdentifier(elsewhere)) { false }
         history.say("one")
-        await clock.waitForSleepers(1)
-        history.hold(true)
-        clock.advance(by: ChangeHistory.shows * 2)
-        for _ in 0..<50 { await Task.yield() }
+        await look(Self.looksAlone * 2)
         #expect(history.said?.text == "one")
-        history.hold(false)
-        await clock.waitForSleepers(1)
-        clock.advance(by: ChangeHistory.shows)
+        isUnderPointer = false
+        await look(Self.looksAlone - 1)
+        #expect(history.said?.text == "one")
+        await look(1)
         await until("the strip to leave") { history.said == nil }
         #expect(history.said == nil)
+    }
+
+    @Test("a strip that is gone holds nothing")
+    func stripThatIsGoneHoldsNothing() async throws {
+        let window = NSObject()
+        history.watch(ObjectIdentifier(window)) { true }
+        history.watch(ObjectIdentifier(window), isUnderPointer: nil)
+        history.say("one")
+        await look(Self.looksAlone)
+        await until("the strip to leave") { history.said == nil }
+        #expect(history.said == nil)
+    }
+
+    @Test("what the strip shows is spoken once")
+    func stripIsSpokenOnce() throws {
+        var spoken: [String] = []
+        history.speak = { spoken.append($0) }
+        try history.perform("Delete Rule", saying: "Rule deleted") { try repository.delete(ruleIDs: ["b"]) }
+        history.undo()
+        #expect(spoken == ["Rule deleted", tr("Undone: %@", "Delete Rule")])
+    }
+
+    @Test("only a profile with rules leaves something to ask before it is deleted")
+    func onlyAProfileWithRulesAsks() throws {
+        let work = try ProfileController(store: graph.store).create(name: "Work")
+        #expect(!repository.hasRules(inProfile: work.id))
+        var rule = Rule(id: "w", action: .deny, destination: Destination(.host, "w.example"))
+        rule.profileID = work.id
+        try repository.add(rule)
+        #expect(repository.hasRules(inProfile: work.id))
     }
 
     @Test("the menu offers Undo while a text is changed, and not after it was left")

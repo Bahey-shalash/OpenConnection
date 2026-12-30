@@ -155,6 +155,8 @@ public enum MonitorCentre: Sendable { case map, log, none }
     var isNarrowed: Bool {
         filter != .all || onlyPrivateRelay || !includeLocalNetwork || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+    /// Places are picked, and the list holds only the newest of their connections while the map counts all of them.
+    var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && feed.isCut }
     /// The bars under the list.
     public var chart: [ChartPoint] {
         guard isNarrowed || geo.hasSelection else { return feed.chart }

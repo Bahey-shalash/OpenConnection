@@ -121,7 +121,7 @@ struct ProfilesPage: View {
             activate(active ? nil : p)
             return .handled
         }
-        .onDeleteCommand { if let p, !locked { deleting = p } }
+        .onDeleteCommand { if let p, !locked { askToDelete(p) } }
         .contextMenu { if let p { actions(p) } }
         .takes("Add to This Profile", accepting: [.rules], isOff: locked, cornerRadius: Theme.Radius.pt6) { items in
             add(items.compactMap(\.ruleIDs).flatMap { $0 }, to: p)
@@ -168,7 +168,7 @@ struct ProfilesPage: View {
     @ViewBuilder private func actions(_ p: Profile) -> some View {
         Button("Show Rules") { open(.rules(.profile(p.id))) }
         Button("Rename") { rename(p) }.disabled(locked)
-        Button("Delete Profile…", role: .destructive) { deleting = p }.disabled(locked)
+        Button(repository.hasRules(inProfile: p.id) ? "Delete Profile…" : "Delete Profile", role: .destructive) { askToDelete(p) }.disabled(locked)
     }
 
     // MARK: name
@@ -215,6 +215,10 @@ struct ProfilesPage: View {
                 offersUndo: true)
             Motion.run(.lively) { fresh = p?.id ?? Self.always }
         }
+    }
+    /// Only a profile with rules leaves something to choose. Without any it goes at once, and Undo brings it back.
+    private func askToDelete(_ p: Profile) {
+        if repository.hasRules(inProfile: p.id) { deleting = p } else { delete(p, rules: true) }
     }
     private func delete(_ p: Profile, rules: Bool) {
         let ids = repository.shownProfiles.map(\.id)

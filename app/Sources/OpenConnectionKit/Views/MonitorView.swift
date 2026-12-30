@@ -16,6 +16,11 @@ public struct MonitorWindowView: View {
     @FocusState private var focus: MonitorKeyboardFocus?
     /// Unknown until the map was measured once. Until then the inspector waits, or it would slide in and out again as the page opens.
     @State private var mapIsWide: Bool?
+    /// The list is too narrow for a name and the small traffic bars: the bars go, since a name cut to "M…ces" says nothing.
+    @State private var listIsNarrow = false
+    @State private var pageWidth: CGFloat = 0
+    /// Wider for a moment when the map takes the middle, see `giveListItsWidthBack`.
+    @State private var listMinimum = WindowLayout.monitorList
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
     /// Shown as the main window's Activity section rather than in its own window.
@@ -39,7 +44,7 @@ public struct MonitorWindowView: View {
             if centre == .none {
                 listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                listPane(rows, selected: selected).frame(minWidth: WindowLayout.monitorList, idealWidth: 380, maxWidth: 520, maxHeight: .infinity)
+                listPane(rows, selected: selected).frame(minWidth: listMinimum, idealWidth: WindowLayout.monitorListIdeal, maxWidth: 520, maxHeight: .infinity)
                 centrePane(selected).frame(
                     minWidth: centre == .map ? WindowLayout.monitorMap : WindowLayout.monitorLog, idealWidth: 900, maxWidth: .infinity,
                     maxHeight: .infinity)
@@ -49,6 +54,12 @@ public struct MonitorWindowView: View {
                     .background(.background.secondary)
             }
         }
+        .onGeometryChange(for: CGFloat.self) {
+            $0.size.width
+        } action: {
+            pageWidth = $0
+        }
+        .onChange(of: centre) { old, new in if old == .log, new == .map { giveListItsWidthBack() } }
         .navigationTitle(tr("Map"))
         .background {
             if !embedded { WindowLevelSetter(floating: settingsStore.settings.monitor.floatOnTop) }
@@ -89,6 +100,17 @@ public struct MonitorWindowView: View {
         .onChange(of: rows.count, initial: true) { _, _ in state.wrappedValue.list.selectPending(in: rows) }
         .frame(minWidth: WindowLayout.monitor, idealWidth: 1300, minHeight: 560, idealHeight: 800)
         .whileSeen({ monitor.feed.watch() }, stop: { monitor.feed.unwatch() })
+    }
+
+    /// The log and the inspector beside it squeeze the list. The split view does not widen it again when they leave, so the map got the room and
+    /// the list kept too little for its names. The minimum is raised for one layout and then let go, so the divider can still be dragged.
+    private func giveListItsWidthBack() {
+        guard WindowLayout.listHasRoomBesideMap(in: pageWidth) else { return }
+        listMinimum = WindowLayout.monitorListIdeal
+        Task {
+            try? await monitor.feed.clock.sleep(for: 0.1)
+            listMinimum = WindowLayout.monitorList
+        }
     }
 
     // MARK: toolbar
@@ -156,7 +178,8 @@ public struct MonitorWindowView: View {
             FilterBar(focus: $focus)
             VStack(spacing: 0) {
                 if monitor.geo.hasSelection { placeFilterChip.transition(.card) }
-                if monitor.onlyPrivateRelay { relayFilterChip.transition(.card) }
+                if monitor.placeListIsCut { CutListNote().transition(.card) }
+                if monitor.onlyPrivateRelay { RelayFilterChip { monitor.onlyPrivateRelay = false }.transition(.card) }
                 if let problem = monitor.feed.statisticsProblem {
                     Banner(text: problem, kind: .problem).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6).transition(.card)
                 }
@@ -190,7 +213,7 @@ public struct MonitorWindowView: View {
         .clipped()
     }
     /// What stands between the search field and the list. A change of it is seen moving; the list itself never moves (see `connectionList`).
-    private var notices: [Bool] { [monitor.geo.hasSelection, monitor.onlyPrivateRelay, monitor.feed.statisticsProblem != nil] }
+    private var notices: [Bool] { [monitor.geo.hasSelection, monitor.placeListIsCut, monitor.onlyPrivateRelay, monitor.feed.statisticsProblem != nil] }
 
     /// Says that the list is limited to the places clicked on the map, with a way back.
     private var placeFilterChip: some View {
@@ -208,18 +231,6 @@ public struct MonitorWindowView: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var relayFilterChip: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "lock.icloud.fill").foregroundStyle(Color.accentColor)
-            Text("Private Relay").font(.callout.weight(.medium))
-            Spacer(minLength: 4)
-            Button("Show All") { monitor.onlyPrivateRelay = false }.buttonStyle(.link).font(.callout)
-        }
-        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5).background(Color.accentColor.opacity(0.14), in: Capsule()).padding(
-            .horizontal, Theme.Spacing.pt12
-        ).padding(.bottom, Theme.Spacing.pt6)
-    }
-
     private func connectionList(_ rows: [MonitorRow], selected: MonitorRow?) -> some View {
         let peak = rows.flatMap { $0.activitySent + $0.activityReceived }.max() ?? 0
         let hidden = monitor.feed.hiddenTraffic
@@ -228,6 +239,11 @@ public struct MonitorWindowView: View {
             listItem(item, selected: selected, peak: peak)
         }
         .listStyle(.plain).focused($focus, equals: .list)
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width < WindowLayout.monitorListWithBars
+        } action: {
+            listIsNarrow = $0
+        }
         .onKeyPress(.rightArrow) {
             state.wrappedValue.list.stepIn(rows)
             return .handled
@@ -252,6 +268,7 @@ public struct MonitorWindowView: View {
         case .row(let r, let depth):
             ConnectionListRow(
                 row: r, depth: depth, expanded: list.expanded.contains(r.id), peak: peak, bits: bits,
+                showsBars: !listIsNarrow,
                 onMap: centre == .map && selected?.id == r.id,
                 given: actions.verdict(for: r),
                 toggle: { state.wrappedValue.list.toggle(r.id) },
@@ -533,6 +550,31 @@ struct EntityIcon: View {
     }
 }
 
+/// The map counts every connection of the range, the list holds the newest ones: without a word the numbers seem to disagree.
+private struct CutListNote: View {
+    var body: some View {
+        Text("Only the newest connections are listed here. The map counts all of them.").font(.caption).foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.Spacing.pt12).padding(.bottom, Theme.Spacing.pt6)
+    }
+}
+
+/// Says that the list shows Private Relay only, with a way back.
+private struct RelayFilterChip: View {
+    let showAll: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "lock.icloud.fill").foregroundStyle(Color.accentColor)
+            Text("Private Relay").font(.callout.weight(.medium))
+            Spacer(minLength: 4)
+            Button("Show All", action: showAll).buttonStyle(.link).font(.callout)
+        }
+        .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt5).background(Color.accentColor.opacity(0.14), in: Capsule()).padding(
+            .horizontal, Theme.Spacing.pt12
+        ).padding(.bottom, Theme.Spacing.pt6)
+    }
+}
+
 /// When a row was busy over the time range, as in the reference: one thin column per bucket, sent (purple) above the
 /// middle line and received (blue) below, on a logarithmic scale shared by every row.
 private struct ActivityStrip: View {
@@ -556,8 +598,6 @@ private struct ActivityStrip: View {
             }
         }
         .frame(width: 48, height: 16).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt3))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("Sent \(ByteFormat.string(totalSent, bits: bits)), received \(ByteFormat.string(totalReceived, bits: bits))"))
         .help("↑ \(ByteFormat.string(totalSent, bits: bits))  ↓ \(ByteFormat.string(totalReceived, bits: bits))")
     }
 }
@@ -569,6 +609,8 @@ private struct ConnectionListRow: View {
     let expanded: Bool
     let peak: UInt64
     let bits: Bool
+    /// Off in a narrow list, where the name needs the room.
+    var showsBars = true
     /// The map is following this row: a binoculars mark after the name, as in the reference.
     var onMap = false
     /// The verdict a person gave here a moment ago.
@@ -586,7 +628,7 @@ private struct ConnectionListRow: View {
                 Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(
                     width: 12, height: 20
                 ).contentShape(Rectangle())
-            }.buttonStyle(.plain).opacity(expandable ? 1 : 0).disabled(!expandable).accessibilityLabel(expanded ? "Collapse" : "Expand")
+            }.buttonStyle(.plain).opacity(expandable ? 1 : 0).disabled(!expandable)
             EntityIcon(level: row.level, path: row.subtitle, size: depth == 0 ? 20 : 16)
             HStack(spacing: 4) {
                 Text(row.title).font(.system(size: depth == 0 ? Theme.FontSize.pt13_5 : Theme.FontSize.pt12_5, weight: depth == 0 ? .semibold : .regular))
@@ -594,19 +636,26 @@ private struct ConnectionListRow: View {
                 if row.connections > 1 { Text("(\(row.connections))").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if onMap {
                     Image(systemName: "binoculars.fill").font(.caption).foregroundStyle(.secondary).help("The map shows where these connections went")
-                        .accessibilityLabel("Shown on the map")
                 }
             }
             Spacer(minLength: 6)
-            ActivityStrip(sent: row.activitySent, received: row.activityReceived, peak: peak, totalSent: row.sent, totalReceived: row.received, bits: bits)
+            if showsBars {
+                ActivityStrip(
+                    sent: row.activitySent, received: row.activityReceived, peak: peak, totalSent: row.sent, totalReceived: row.received, bits: bits)
+            }
             AllowDenyChip(allowed: allowed, onChange: verdict)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(allowed == true ? "Allowed" : allowed == false ? "Blocked" : "Mixed outcomes")
-                .accessibilityAction(named: "Allow Permanently") { verdict(true) }
-                .accessibilityAction(named: "Block Permanently") { verdict(false) }
                 .motion(.lively, value: allowed).help("Allow or block permanently")
         }
         .frame(height: 24)
+        // One element: read piece by piece, the row said its traffic twice and "Expand, button" between the name and the numbers.
+        .accessibilityElement(children: .ignore)
+        // All of it is the label: of a table cell VoiceOver does not say the value.
+        .accessibilityLabel(Text(verbatim: row.title + ", " + row.spokenFacts(outcome: allowed, isOnMap: onMap, bits: bits)))
+        .accessibilityActions {
+            if expandable { Button(expanded ? "Collapse" : "Expand", action: toggle) }
+            Button("Allow Permanently") { verdict(true) }
+            Button("Block Permanently") { verdict(false) }
+        }
     }
 }
 
@@ -636,10 +685,10 @@ struct PaneHeader: View {
     var padded = true
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt24, weight: .regular)).foregroundStyle(.secondary).frame(width: 36)
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt24, weight: .regular)).foregroundStyle(.quiet).frame(width: 36)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).font(.title2.weight(.bold)).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                Text(verbatim: subtitle).font(.callout).foregroundStyle(.quiet).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
@@ -653,7 +702,7 @@ private struct TrafficChart: View {
     let bits: Bool
     @Binding var hovered: Date?
     private var nothing: some View {
-        Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+        Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
     }
     private var summary: Text {

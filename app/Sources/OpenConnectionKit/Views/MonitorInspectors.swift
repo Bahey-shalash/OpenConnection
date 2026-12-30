@@ -78,7 +78,7 @@ private struct MonitorTopRow: View {
                 Text(row.title).font(.body).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: String(format: tr("%@ down, %@ up"), ByteFormat.string(row.received, bits: bits), ByteFormat.string(row.sent, bits: bits))).font(
                     .callout
-                ).foregroundStyle(.secondary).lineLimit(1)
+                ).foregroundStyle(.quiet).lineLimit(1)
             }
             Spacer(minLength: 0)
         }.accessibilityElement(children: .combine)
@@ -120,11 +120,11 @@ private struct MonitorSummaryInspector: View {
                 }
                 InspectorSection("Statistics", collapsed: $collapsed) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Busiest Apps").font(.callout).foregroundStyle(.secondary)
-                        if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
+                        Text("Busiest Apps").font(.callout).foregroundStyle(.quiet)
+                        if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet) }
                         ForEach(facts.topProcesses) { MonitorTopRow(row: $0, open: open) }
-                        Text("Busiest Sites").font(.callout).foregroundStyle(.secondary).padding(.top, Theme.Spacing.pt6)
-                        if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
+                        Text("Busiest Sites").font(.callout).foregroundStyle(.quiet).padding(.top, Theme.Spacing.pt6)
+                        if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet) }
                         ForEach(facts.topDomains) { MonitorTopRow(row: $0, open: open) }
                     }
                 }
@@ -134,7 +134,7 @@ private struct MonitorSummaryInspector: View {
 
     @ViewBuilder private func statLine(_ symbol: String, _ text: String, active: Bool, action: (() -> Void)?) -> some View {
         let content = HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.secondary).frame(width: 26)
+            Image(systemName: symbol).font(.title3).foregroundStyle(.quiet).frame(width: 26)
             Text(verbatim: text).font(.title3).monospacedDigit()
             Spacer(minLength: 0)
             if active { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor) }
@@ -182,7 +182,7 @@ private struct MonitorPlaceInspector: View {
                     }
                 }
                 InspectorSection("Busiest Apps", collapsed: $collapsed) {
-                    if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.secondary) }
+                    if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet) }
                     ForEach(facts.topProcesses) { MonitorTopRow(row: $0, open: open) }
                 }
                 InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
@@ -213,7 +213,7 @@ private struct MonitorRowInspector: View {
                     EntityIcon(level: row.level, path: row.subtitle, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.title).font(.title3.bold()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
-                        Text("\(row.connections) connections").font(.callout).foregroundStyle(.secondary)
+                        Text("\(row.connections) connections").font(.callout).foregroundStyle(.quiet)
                     }
                     Spacer(minLength: 0)
                 }
@@ -240,7 +240,8 @@ private struct MonitorRowInspector: View {
                     ForEach(Array(shown)) { r in
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                            Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(r.outcome == .denied ? Theme.deny : .secondary)
+                            Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
+                                r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
                             WhyButton(connection: r).buttonStyle(.link).font(.caption)
                             if r.host == nil, let a = r.assertedHostname {
                                 Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
@@ -248,22 +249,22 @@ private struct MonitorRowInspector: View {
                         }.padding(.top, Theme.Spacing.pt2)
                     }
                     if records.count > shown.count {
-                        Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.secondary)
+                        Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.quiet)
                     }
                 }
                 InspectorSection("Geographic Information", collapsed: $collapsed) {
-                    if facts.places.isEmpty { Text("No location is known for these places.").font(.caption).foregroundStyle(.secondary) }
+                    if facts.places.isEmpty { Text("No location is known for these places.").font(.caption).foregroundStyle(.quiet) }
                     ForEach(facts.places.prefix(MonitorRowFacts.shownPlaces), id: \.name) { place in
                         HStack {
                             Label(place.name, systemImage: "mappin").font(.callout).lineLimit(1)
                             Spacer(minLength: 4)
-                            Text("\(place.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                            Text("\(place.count)").font(.callout.monospacedDigit()).foregroundStyle(.quiet)
                         }
                     }
                 }
                 Divider()
                 Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
-                Text("Forgets the app and the places. Only the amount of data stays.").font(.caption).foregroundStyle(.secondary)
+                Text("Forgets the app and the places. Only the amount of data stays.").font(.caption).foregroundStyle(.quiet)
                 Button("Show Summary", action: showSummary).buttonStyle(.link)
             }.padding(Theme.Spacing.pt14)
         }.alive()
@@ -273,7 +274,7 @@ private struct MonitorRowInspector: View {
     /// allow and deny menus.
     @ViewBuilder private func rulesSection(_ facts: MonitorRowFacts) -> some View {
         let found = facts.rules(from: repository.rules)
-        if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.secondary) }
+        if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.quiet) }
         ForEach(found.rules.prefix(MonitorRowFacts.shownRules), id: \.id) { r in
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle().fill(r.action.tint).frame(width: 8, height: 8)
@@ -281,7 +282,7 @@ private struct MonitorRowInspector: View {
             }
         }
         if !found.missing.isEmpty {
-            Text(verbatim: tr("%lld rules that no longer exist", count: found.missing.count)).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: tr("%lld rules that no longer exist", count: found.missing.count)).font(.caption).foregroundStyle(.quiet)
         }
         HStack {
             Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
@@ -301,7 +302,7 @@ struct Fact: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             // A longer label, as in German, takes the room it needs.
-            Text(verbatim: tr(label) + ":").font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .trailing)
+            Text(verbatim: tr(label) + ":").font(.caption).foregroundStyle(.quiet).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .trailing)
             Text(verbatim: value).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(
                 maxWidth: .infinity, alignment: .leading)
         }
@@ -337,7 +338,7 @@ struct CodeSignatureFacts: View {
                 if let team = s.teamIdentifier { Fact("Team", team) }
                 if let id = s.identifier { Fact("Identifier", id) }
             } else if loaded {
-                Text("The app is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.secondary)
+                Text("The app is not on this Mac, so its signature cannot be read.").font(.caption).foregroundStyle(.quiet)
             }
         }
         .task(id: path) {

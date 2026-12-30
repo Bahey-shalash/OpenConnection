@@ -68,7 +68,7 @@ import PolicyWire
     private(set) var connectionsReadAt: Date?
     private var lastScheduled = Date.distantPast
     private static let pollSeconds: TimeInterval = 2
-    private static let mostConnections = 1000
+    static let mostConnections = 1000
     /// There are more connections in the range than were fetched.
     var isCut: Bool { trafficSource != nil && connections.count >= Self.mostConnections }
     private static let blockedPageSize = 1000

@@ -17,6 +17,8 @@ extension RuleRepository {
         try commit(policy, profiles: next)
         emit([.upsertProfile(profile)])
     }
+    /// Whether deleting the profile leaves something to decide: what becomes of its rules.
+    func hasRules(inProfile id: String) -> Bool { policy.rules.contains { $0.profileID == id } }
     public func deleteProfile(_ id: String, deleteRules: Bool) throws {
         try guardEditing()
         var candidate = policy

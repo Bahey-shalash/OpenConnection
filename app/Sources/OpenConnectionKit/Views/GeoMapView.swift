@@ -225,15 +225,11 @@ struct GeoMapView: View {
         let y = p.y + (dockBelow ? 1 : -1) * dockStep * Double(index + 1)
         return MKMapPoint(x: p.x, y: min(max(y, 0), MKMapRect.world.height)).coordinate
     }
-    /// Spaces the hanging pills for the rect the camera is about to show: below My Location when there is room, else above.
+    /// Spaces the hanging pills for the rect the camera is about to show.
     private func placeDock(in rect: MKMapRect) {
-        let p = MKMapPoint(me.coordinate)
-        let count = Double(max(dockItems.count, 1))
-        let roomBelow = rect.maxY - p.y
-        let roomAbove = p.y - rect.minY
-        dockBelow = roomBelow >= rect.height * 0.25 || roomBelow >= roomAbove
-        let room = max(dockBelow ? roomBelow : roomAbove, rect.height * 0.2)
-        dockStep = min(rect.height * 0.12, max(rect.height * 0.06, room * 0.85 / (count + 0.5)))
+        let dock = PillDock(at: MKMapPoint(me.coordinate).y, in: rect, count: dockItems.count, height: size.height)
+        dockBelow = dock.isBelow
+        dockStep = dock.step
     }
     /// Whether My Location is inside `region`, apart from the strip the inspector covers.
     private func shows(_ region: MKCoordinateRegion) -> Bool {
@@ -248,8 +244,10 @@ struct GeoMapView: View {
         let items = dockItems
         return VStack(alignment: .leading, spacing: 6) {
             if !items.isEmpty {
-                Text("Not on the map").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.8)).shadow(color: .black, radius: 2)
-                    .padding(.leading, Theme.Spacing.pt8)
+                // On the ground of the pills: the map's own names ran through it.
+                Text("Not on the map").font(.caption.weight(.medium)).foregroundStyle(.white).padding(.leading, Theme.Spacing.pt8)
+                    .padding(.trailing, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt3)
+                    .background(Theme.Map.pill, in: UnevenRoundedRectangle(bottomTrailingRadius: Theme.Radius.pt12, topTrailingRadius: Theme.Radius.pt12))
             }
             ForEach(items) { MapPill(pill: $0, rounded: false, bits: bits, monitor: monitor) }
         }
@@ -459,6 +457,8 @@ struct GeoMapView: View {
             }
             meOnScreen = shows(context.region)
             if !preview {
+                // MapKit does not always show the rect it was given: pills spaced for that one ended under its logo and the zoom buttons.
+                if !movedByHand, meOnScreen, !dockItems.isEmpty { placeDock(in: context.rect) }
                 let r = context.rect
                 monitor.camera = movedByHand ? MapCameraMemory(x: r.minX, y: r.minY, width: r.width, height: r.height) : nil
             }
@@ -599,22 +599,22 @@ struct GeoPlacesList: View {
     var body: some View {
         let markers = geo.markers
         VStack(alignment: .leading, spacing: 2) {
-            if markers.isEmpty { Text("Nothing in this range.").font(.callout).foregroundStyle(.secondary) }
+            if markers.isEmpty { Text("Nothing in this range.").font(.callout).foregroundStyle(.quiet) }
             ForEach(showAll ? markers : Array(markers.prefix(limit))) { m in
                 let selected = geo.selection.contains(m.id)
                 Button {
                     geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))
                 } label: {
                     HStack(spacing: 8) {
-                        Image(systemName: icon(m)).foregroundStyle(m.onlyDenied ? Theme.deny : .secondary).frame(width: 20)
+                        Image(systemName: icon(m)).foregroundStyle(m.onlyDenied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet)).frame(width: 20)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(m.title).lineLimit(1).truncationMode(.tail)
                             Text(verbatim: GeoPlaceText.rowDetail(m)).font(.caption2).foregroundStyle(
-                                m.denied > 0 ? Theme.deny : .secondary
+                                m.denied > 0 ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet)
                             ).lineLimit(1)
                         }
                         Spacer(minLength: 4)
-                        Text(ByteFormat.string(m.bytes, bits: bits)).font(.caption.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1)
+                        Text(ByteFormat.string(m.bytes, bits: bits)).font(.caption.monospacedDigit()).foregroundStyle(.quiet).lineLimit(1)
                     }
                     .padding(.horizontal, Theme.Spacing.pt6).padding(.vertical, Theme.Spacing.pt4).contentShape(Rectangle())
                     .background(selected ? Color.accentColor.opacity(0.25) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))

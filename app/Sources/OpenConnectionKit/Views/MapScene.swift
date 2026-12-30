@@ -225,6 +225,28 @@ private struct PlaceWords: ViewModifier {
     }
 }
 
+/// How the pills hang from My Location: below it when there is room, else above, and never so far that the last one ends under Apple's logo.
+struct PillDock: Equatable {
+    let isBelow: Bool
+    /// From one pill to the next, in map points.
+    let step: Double
+
+    private static let pill: Double = 28
+    private static let gap: Double = 6
+    /// The strip at the bottom of the map that holds Apple's logo and the legal link.
+    private static let logo: Double = 30
+
+    /// `y` is My Location, `rect` what the map shows on `height` points of the screen.
+    init(at y: Double, in rect: MKMapRect, count: Int, height: Double) {
+        let point = rect.height / max(height, 1)
+        let below = rect.maxY - y - (Self.pill + Self.logo) * point
+        let above = y - rect.minY - (Self.pill + Self.gap) * point
+        isBelow = below >= rect.height * 0.2 || below >= above
+        let widest = rect.height * 0.12
+        step = min(widest, max((Self.pill + Self.gap) * point, (isBelow ? below : above) / Double(max(count, 1))))
+    }
+}
+
 struct MapPill: View {
     let pill: MapScene.Pill
     let rounded: Bool

@@ -105,9 +105,12 @@ private struct HomeMapCard: View {
                 Button {
                     open(.activity)
                 } label: {
-                    Label("Open Map", systemImage: "arrow.up.left.and.arrow.down.right")
+                    Label("Open Map", systemImage: "arrow.up.left.and.arrow.down.right").font(.body.weight(.medium))
+                        .padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7).contentShape(Capsule())
                 }
-                .controlSize(.large).padding(Theme.Spacing.pt12)
+                // Its own ground, like the map's other controls: place names can lie right under it.
+                .buttonStyle(.plain).background(.regularMaterial, in: Capsule()).overlay(Capsule().strokeBorder(Color.white.opacity(0.12)))
+                .padding(Theme.Spacing.pt12)
                 // The map is dark in both appearances, so what lies on it is too.
                 .environment(\.colorScheme, .dark)
             }
@@ -134,7 +137,8 @@ private struct HomeBlockedCard: View {
     var body: some View {
         let blocked = home.blockedLately(limit: 5)
         return PageCard("Blocked Lately") {
-            Button("Show All") { open(home.showBlocked()) }.buttonStyle(.link).help("Everything blocked in the last 24 hours, on the Map")
+            Button("Show All") { open(home.showBlocked()) }.buttonStyle(.link).accessibilityLabel(Text(verbatim: tr("Show All") + ", " + tr("Blocked Lately")))
+                .help("Everything blocked in the last 24 hours, on the Map")
         } content: {
             if blocked.isEmpty { NothingBlockedRow() }
             ForEach(blocked) { c in
@@ -166,6 +170,7 @@ private struct HomeRecentCard: View {
         let list = new.isEmpty ? Array(apps.entries.prefix(5)) : new
         return PageCard(new.isEmpty ? "Active Apps" : "New Apps Today") {
             Button("Show All") { open(.apps()) }.buttonStyle(.link)
+                .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + (new.isEmpty ? tr("Active Apps") : tr("New Apps Today"))))
         } content: {
             if list.isEmpty { EmptyRow("Apps show up here as soon as they connect.") }
             ForEach(list) { e in
@@ -249,6 +254,7 @@ struct AllowMenu: View {
             }
         }
         .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked)
+        .accessibilityLabel(Text(verbatim: tr("Allow %@", connection.displayHost)))
         .help(Text(verbatim: tr("Let %@ connect to %@", AppName.of(connection.processPath), connection.displayHost)))
     }
     private func allow(_ duration: VerdictDuration) {

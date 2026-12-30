@@ -154,7 +154,7 @@ struct SectionBar: View {
                 Text(verbatim: tr(title)).font(.callout.weight(.medium))
                 Spacer()
             }
-            .foregroundStyle(.secondary).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt6)
+            .foregroundStyle(.quiet).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt6)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
             .contentShape(Rectangle())
         }
@@ -162,14 +162,33 @@ struct SectionBar: View {
     }
 }
 
+/// `.secondary` for what can also stand on a glass panel. macOS dims `.secondary` on glass to a contrast of 3.1, where small text needs 4.5.
+struct QuietText: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> AnyShapeStyle {
+        environment.standsOnGlass ? AnyShapeStyle(Color.primary.opacity(0.75)) : AnyShapeStyle(.secondary)
+    }
+}
+
+extension ShapeStyle where Self == QuietText {
+    static var quiet: QuietText { QuietText() }
+}
+
+extension EnvironmentValues {
+    /// Set by `glassPanel` for everything on it.
+    @Entry var standsOnGlass = false
+}
+
 extension View {
-    /// A floating panel over the map: Liquid Glass on macOS 26, a translucent material before.
+    /// A floating panel over the map: Liquid Glass on macOS 26, a translucent material before. The content brings the window's colour as its own
+    /// ground: on clear glass the map's land and sea shone through small gray text (contrast 2.8 in the dark look, where 4.5 is needed). A tint of
+    /// the glass is not enough, macOS drops it while the window is inactive. Small text on the panel uses `.quiet`.
     @ViewBuilder func glassPanel(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius)
         if #available(macOS 26, *) {
-            clipShape(RoundedRectangle(cornerRadius: cornerRadius)).glassEffect(.regular, in: RoundedRectangle(cornerRadius: cornerRadius))
+            background(Color(nsColor: .windowBackgroundColor).opacity(0.8)).clipShape(shape).glassEffect(.regular, in: shape).environment(\.standsOnGlass, true)
         } else {
-            background(.regularMaterial, in: RoundedRectangle(cornerRadius: cornerRadius))
-                .overlay(RoundedRectangle(cornerRadius: cornerRadius).strokeBorder(Color.white.opacity(0.12)))
+            background(.regularMaterial, in: shape)
+                .overlay(shape.strokeBorder(Color.white.opacity(0.12)))
                 .shadow(color: .black.opacity(0.3), radius: 8, y: 2)
         }
     }

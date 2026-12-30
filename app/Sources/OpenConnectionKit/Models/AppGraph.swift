@@ -128,6 +128,7 @@ public struct AppPorts {
         controls = QuickControls(store: store, simulation: simulation, profiles: profiles, clock: clock)
         dnsTest = DNSTestRunner(store: store, lookup: ports.nameLookup, clock: clock)
         history = ChangeHistory(repository: store.repository, clock: clock)
+        history.speak = { SpokenNews.say($0) }
         appsScreen = AppsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
         monitorActions = MonitorActions(

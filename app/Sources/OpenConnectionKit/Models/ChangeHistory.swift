@@ -17,8 +17,9 @@ import Observation
         let change: PolicyChange
     }
     public private(set) var said: Said?
-    /// How long the strip stays, and how many changes can be taken back.
+    /// How long the strip stays, how often it looks for the pointer meanwhile, and how many changes can be taken back.
     static let shows: TimeInterval = 8
+    static let looks: TimeInterval = 1
     static let steps = 50
     /// A list with more entries than this is downloaded or imported again instead: sending all of it back would hold up the service.
     static let largest = 5_000
@@ -30,9 +31,12 @@ import Observation
     @ObservationIgnored private var isPerforming = false
     @ObservationIgnored private var count = 0
     @ObservationIgnored private var fading: Task<Void, Never>?
-    @ObservationIgnored private var isHeld = false
+    /// The strips on screen, one for each open window: whether the pointer is on it.
+    @ObservationIgnored private var strips: [ObjectIdentifier: () -> Bool] = [:]
     /// Called after a change was taken back or made again.
     @ObservationIgnored var onChange: () -> Void = {}
+    /// Says for VoiceOver what the strip shows: once, however many windows show it.
+    @ObservationIgnored var speak: (String) -> Void = { _ in }
 
     init(repository: RuleRepository, clock: any WallClock) {
         self.repository = repository
@@ -113,26 +117,27 @@ import Observation
         count += 1
         let mine = count
         said = Said(id: mine, text: text, offersUndo: offersUndo)
+        speak(text)
         fade(mine)
     }
-    /// The pointer is on the strip: it stays, so that Undo does not leave from under the hand. Its time starts again once the pointer is gone.
-    func hold(_ held: Bool) {
-        guard held != isHeld else { return }
-        isHeld = held
-        if let said { fade(said.id) }
-    }
+    /// A strip came on screen (`isUnderPointer` tells whether the pointer is on it), or left it (nil).
+    func watch(_ strip: ObjectIdentifier, isUnderPointer: (() -> Bool)?) { strips[strip] = isUnderPointer }
+    /// While the pointer is on it the strip stays, so that Undo does not leave from under the hand. Its time starts again once the pointer is
+    /// gone. It asks where the pointer is instead of waiting to be told: macOS does not report a pointer that lies still where the strip came up.
     private func fade(_ mine: Int) {
         fading?.cancel()
-        guard !isHeld else { return }
         fading = Task { [weak self, clock] in
-            guard (try? await clock.sleep(for: Self.shows)) != nil, let self, self.count == mine, !self.isHeld else { return }
-            self.said = nil
+            var alone: TimeInterval = 0
+            while alone < Self.shows {
+                guard (try? await clock.sleep(for: Self.looks)) != nil, let self, self.count == mine else { return }
+                alone = self.strips.values.contains { $0() } ? 0 : alone + Self.looks
+            }
+            self?.said = nil
         }
     }
     /// Takes the strip away.
     public func hush() {
         fading?.cancel()
-        isHeld = false  // the pointer cannot leave a strip that is gone
         said = nil
     }
 }

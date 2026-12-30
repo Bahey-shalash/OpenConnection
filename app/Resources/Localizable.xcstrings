@@ -26929,6 +26929,17 @@
           }
         }
       }
+    },
+    "Only the newest connections are listed here. The map counts all of them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier stehen nur die neuesten Verbindungen. Die Karte zählt alle."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
