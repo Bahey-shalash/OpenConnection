@@ -18,9 +18,10 @@ enum BlocklistFacts {
     }
 
     /// The Details section: address or file, how many entries (and how many were not loaded), how many are off or unapproved, when the list
-    /// was last checked, how often its entries were used and when last. `notLoaded` is how many entries the service left out of a reply.
+    /// was last checked, how often its entries were used and when last. `notLoaded` is how many entries only the service has. `metadata` is what
+    /// is written down about rules: most entries of a long list have nothing, and those are not gone through.
     static func rows(
-        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, metadata: (String) -> RuleMetadata
+        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, metadata: [String: RuleMetadata]
     ) -> [(String, String)] {
         var out: [(String, String)] = []
         if let url = meta?.subscriptionURL { out.append((tr("URL"), url)) }
@@ -28,15 +29,16 @@ enum BlocklistFacts {
         out.append(
             (
                 tr("Total"),
-                notLoaded.map { tr("%lld entries (not loaded: the service reply was too large)", count: entries.count + $0) }
+                notLoaded.map { tr("%lld entries (not loaded)", count: entries.count + $0) }
                     ?? entriesText(entries.count)
             ))
-        out.append((tr("Disabled"), entriesText(entries.filter { $0.enabled == false }.count)))
-        out.append((tr("New"), entriesText(entries.filter { !metadata($0.id).approved }.count)))
+        out.append((tr("Disabled"), entriesText(entries.switchedOffIDs.count)))
+        let known = entries.rules(withIDs: Set(metadata.keys)).compactMap { metadata[$0.id] }
+        out.append((tr("New"), entriesText(known.count { !$0.approved })))
         out.append((tr("Checked"), meta?.lastChecked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
-        let used = entries.reduce(0) { $0 + metadata($1.id).useCount }
+        let used = known.reduce(0) { $0 + $1.useCount }
         out.append((tr("Used"), tr("%@×", used.formatted())))
-        if let last = entries.compactMap({ metadata($0.id).lastUsedAt }).max() {
+        if let last = known.compactMap(\.lastUsedAt).max() {
             out.append((tr("Last"), last.formatted(date: .abbreviated, time: .shortened)))
         }
         return out

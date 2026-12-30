@@ -11,7 +11,7 @@ public struct ClientService: ServiceAPI {
     public var principal: AgentPrincipal { client.principal }
     public func revisions() async throws -> ConfigurationRevisions { try await client.configurationRevisions() }
     public func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
-        try await client.configuration(includeBlocklistRules: includeBlocklistRules)
+        try await client.configuration(with: includeBlocklistRules ? .all : .upTo(0))
     }
     public func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await client.updateConfiguration(change) }
     public func settings() async throws -> SettingsSnapshot { try await client.settings() }

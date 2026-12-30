@@ -183,6 +183,9 @@ public struct PeerCodePin: Sendable {
     /// -> `[Prompt]`: the questions held during a Focus that nothing answers meanwhile, oldest first, and forgets them. Empty while the Focus
     /// still holds questions. Their connections were refused, so they are reviewed with a rule and never with `respond`.
     @objc optional func takeHeldQuestions(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// `BlocklistEntriesRequest` -> `BlocklistEntriesPage`. The entries that `configuration(includeBlocklistRules: false)` leaves out, list by
+    /// list and in pages, because a long list does not fit one reply. A read, like `configuration`.
+    @objc optional func blocklistEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 /// How long the service remembers that its data is to go with it. 0 when it is not to.

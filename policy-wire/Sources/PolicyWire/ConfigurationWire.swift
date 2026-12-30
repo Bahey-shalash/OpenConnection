@@ -196,7 +196,9 @@ public struct ConfigurationChangeResult: Codable, Sendable {
     public var revision: UInt64
     public var activeProfileID: String?
     public var effectiveMode: OperationMode
+    /// The IDs of the rules the change removed, at most `maximumRemovedIDs`: a client that wants to know about all of a long list reads again.
     public var removedRuleIDs: [String]
+    public static let maximumRemovedIDs = 10_000
     public init(revision: UInt64, activeProfileID: String? = nil, effectiveMode: OperationMode, removedRuleIDs: [String]) {
         self.revision = revision
         self.activeProfileID = activeProfileID

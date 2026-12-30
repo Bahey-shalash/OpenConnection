@@ -238,7 +238,7 @@ extension RuleStoreTests {
         #expect(String(describing: try #require(error)).contains("only part"))
         #expect(throws: (any Error).self) { try store.importBlocklist(Data("a.example.org\n".utf8), name: "bl", into: "bl") }
         let calls = await backend.snapshotCalls
-        #expect(calls == [true, false])
+        #expect(calls == [.all, .upTo(ConfigurationMirror.shortList)])
     }
 
     /// Pins invariants.md M19 and M20: refreshing a blocklist sends the entries that changed, not the whole list.

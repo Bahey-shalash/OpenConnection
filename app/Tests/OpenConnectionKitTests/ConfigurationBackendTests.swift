@@ -7,7 +7,7 @@ struct ConfigurationBackendTests {
     /// A backend that offers only what every service has.
     private struct NoCallsBackend: ConfigurationBackend {
         func revisions() async throws -> ConfigurationRevisions { throw StoreError.invalid("none") }
-        func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot { throw StoreError.invalid("none") }
+        func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot { throw StoreError.invalid("none") }
         func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { throw StoreError.invalid("none") }
         func settingsSnapshot() async throws -> SettingsSnapshot { throw StoreError.invalid("none") }
         func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { throw StoreError.invalid("none") }

@@ -17,8 +17,9 @@ actor FakeBackend: ConfigurationBackend {
     private var accessLog: [ProgramAccessEntry]?
     var usage: [RuleUsageEntry] = []
     private(set) var applied: [ConfigurationChange] = []
-    var failNextSnapshotWithOversize = false
-    var snapshotCalls: [Bool] = []
+    /// Like a service from before the lists came in pages: all of them at once are too large.
+    private var listsAreTooLarge = false
+    private(set) var snapshotCalls: [BlocklistChoice] = []
     // optional features
     var profileState = ActiveProfileState(profileID: nil, source: .startup, persisted: true)
     var refuseProfile: ServiceReplyError?
@@ -228,19 +229,16 @@ actor FakeBackend: ConfigurationBackend {
         ConfigurationRevisions(revision: revision, settingsRevision: settingsRevision, repairs: repairs)
     }
     func setRepairs(_ found: StorageRepairs?) { repairs = found }
-    func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
-        snapshotCalls.append(includeBlocklistRules)
-        if failNextSnapshotWithOversize && includeBlocklistRules {
-            failNextSnapshotWithOversize = false
-            throw AgentClientError.oversizedReply
-        }
+    func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot {
+        snapshotCalls.append(lists)
+        if listsAreTooLarge && lists == .all { throw AgentClientError.oversizedReply }
         var c = configuration
         var omitted: [String: Int] = [:]
-        if !includeBlocklistRules {
-            for g in c.policy.groups ?? [] where g.isBlocklist {
-                omitted[g.id] = c.policy.rules.filter { $0.groupID == g.id }.count
-                c.policy.rules.removeAll { $0.groupID == g.id }
-            }
+        for g in c.policy.groups ?? [] where g.isBlocklist {
+            let count = c.policy.rules.rules(inGroup: g.id).count
+            guard listsAreTooLarge || !lists.takes(count) else { continue }
+            omitted[g.id] = count
+            c.policy.rules.removeRules(inGroup: g.id)
         }
         let json: [String: Any] = [
             "revision": Int(revision), "settingsRevision": Int(settingsRevision),
@@ -349,7 +347,7 @@ extension FakeBackend {
         activeProfileID = nil
         return profileState
     }
-    func setFailOversize() { failNextSnapshotWithOversize = true }
+    func setFailOversize() { listsAreTooLarge = true }
     func setActiveProfileFromOutside(_ id: String?) {
         activeProfileID = id
         profileState = ActiveProfileState(profileID: id, source: .automatic, persisted: true)

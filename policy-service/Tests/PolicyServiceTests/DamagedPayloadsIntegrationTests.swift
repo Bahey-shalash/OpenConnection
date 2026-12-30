@@ -65,7 +65,10 @@ struct DamagedPayloadsIntegrationTests {
                     return filter
                 }
             ) { $0.dnsLog?(payload: $1, limit: 100, withReply: $2) },
-            Call("subscribeToDNS", { _ in DNSSubscription() }) { $0.subscribeToDNS?(payload: $1, withReply: $2) }
+            Call("subscribeToDNS", { _ in DNSSubscription() }) { $0.subscribeToDNS?(payload: $1, withReply: $2) },
+            Call("blocklistEntries", { BlocklistEntriesRequest(groupID: "names", revision: $0.revisions.revision, start: 0) }) {
+                $0.blocklistEntries?(payload: $1, withReply: $2)
+            }
         ]
     }
     private static var policyWrites: [Call] {
@@ -135,7 +138,8 @@ struct DamagedPayloadsIntegrationTests {
             let now = Now(revisions: await h.configuration.revisions(), prompt: (try? await h.prompts(agent))?.first?.token ?? UUID())
             let call = calls[round % calls.count]
             let sample = try call.sample(now)
-            let payload = round % 5 == 0 ? input.make(from: [sample], garbage: false) : input.message(from: sample)
+            // By turns through the calls, so that each gets both kinds however many there are.
+            let payload = round / calls.count % 5 == 0 ? input.make(from: [sample], garbage: false) : input.message(from: sample)
             let reply = await agentReply(agent) { call.send($0, payload, $1) }
             try #require(reply != nil, "\(call.name) got no answer in round \(round)")
             if reply?.data != nil { answered[call.name, default: 0] += 1 }

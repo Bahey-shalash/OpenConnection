@@ -65,6 +65,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func configuration(includeBlocklistRules: Bool, withReply reply: @escaping Reply) {
         run(.configuration, reply) { [configurationCalls] in try await configurationCalls.configuration(includeBlocklistRules: includeBlocklistRules) }
     }
+    func blocklistEntries(payload: Data, withReply reply: @escaping Reply) {
+        run(.blocklistEntries, reply, payload: payload) { [configurationCalls] in try await configurationCalls.blocklistEntries(payload) }
+    }
     func updateConfiguration(payload: Data, withReply reply: @escaping Reply) {
         run(.updateConfiguration, reply, payload: payload) { [configurationCalls] in try await configurationCalls.update(payload) }
     }

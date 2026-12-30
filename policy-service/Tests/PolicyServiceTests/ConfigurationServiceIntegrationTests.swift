@@ -112,6 +112,49 @@ struct ConfigurationServiceIntegrationTests {
         await h.shutdown()
     }
 
+    @Test("the entries left out of a read come in pages, each for the revision the client has")
+    func listEntriesComeInPages() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let agent = h.connectAgent()
+        let names = (0..<900).map { "n\($0).example" }
+        let change = ConfigurationChange(expectedRevision: 1, operations: [.replaceNameList(group: RuleGroup(id: "bl", isBlocklist: true), names: names)])
+        _ = try await h.agentCall(agent) { [payload = try WireCoding.encoder.encode(change)] in $0.updateConfiguration(payload: payload, withReply: $1) }
+        func page(_ group: String = "bl", revision: UInt64 = 2, start: Int) async throws -> BlocklistEntriesPage {
+            let payload = try WireCoding.encoder.encode(BlocklistEntriesRequest(groupID: group, revision: revision, start: start))
+            return try await h.agentDecode(BlocklistEntriesPage.self, agent) { $0.blocklistEntries?(payload: payload, withReply: $1) }
+        }
+        let expected = await h.configuration.currentPolicy().rules.rules(inGroup: "bl")
+        let all = try await page(start: 0)
+        #expect(all.runs.flatMap { Array($0.rules) } == Array(expected))
+        let rest = try await page(start: 850)
+        #expect(rest.runs.flatMap { Array($0.rules) } == Array(expected[850...]))
+        #expect(try await page(start: 900).runs.isEmpty)
+        #expect(try await page(start: .max).runs.isEmpty)
+        #expect(try await page("other", start: 0).runs.isEmpty)
+        await expectFailure(.revisionConflict(current: 2)) { _ = try await page(revision: 1, start: 0) }
+        await expectFailure(.invalid("Malformed request")) { _ = try await page(start: -1) }
+        await h.shutdown()
+    }
+
+    @Test("a page of entries with long notes has fewer of them")
+    func aPageStaysUnderItsSize() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let agent = h.connectAgent()
+        let rules = (0..<30).map { number in
+            var rule = Rule(id: "e\(number)", action: .deny, destination: Destination(.domain, "n\(number).example"))
+            rule.notes = String(repeating: "x", count: 250_000)
+            return rule
+        }
+        try await h.configuration.replaceGroupRules(groupID: "bl", rules: rules, creating: RuleGroup(id: "bl", isBlocklist: true))
+        let payload = try WireCoding.encoder.encode(BlocklistEntriesRequest(groupID: "bl", revision: 2, start: 0))
+        let data = try await h.agentCall(agent) { $0.blocklistEntries?(payload: payload, withReply: $1) }
+        #expect(data.count <= BlocklistEntriesPage.maximumBytes)
+        #expect(try WireCoding.decoder.decode(BlocklistEntriesPage.self, from: data).count == 15)
+        await h.shutdown()
+    }
+
     @Test("settings are versioned encrypted and opaque")
     func settingsAreVersionedEncryptedAndOpaque() async throws {
         let h = try await ServiceHarness.make()

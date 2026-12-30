@@ -56,6 +56,13 @@ extension RuleRepository {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         return try encoder.encode(snapshot())
     }
+    /// The same for `importBackup` of this very app, with long lists as text: what is kept to go back to stays small.
+    func compactBackup() throws -> Data {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        encoder.userInfo[RuleList.compactForm] = true
+        return try encoder.encode(snapshot())
+    }
     public func importBackup(_ data: Data) throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601

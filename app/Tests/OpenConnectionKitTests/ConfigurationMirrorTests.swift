@@ -177,7 +177,7 @@ import Testing
     func firstAttachThatFailsStaysLocalAndSaysSo() async throws {
         struct Failing: ConfigurationBackend {
             func revisions() async throws -> ConfigurationRevisions { throw StoreError.invalid("x") }
-            func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot { throw StoreError.invalid("gone") }
+            func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot { throw StoreError.invalid("gone") }
             func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { throw StoreError.invalid("x") }
             func settingsSnapshot() async throws -> SettingsSnapshot { throw StoreError.invalid("x") }
             func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { throw StoreError.invalid("x") }

@@ -62,6 +62,25 @@ extension AppGraphTests {
         #expect(model.monitor.rows.isEmpty && model.monitor.geo.markers.isEmpty)
     }
 
+    @Test("the entries of a long list go with the last window and come back with the next")
+    func longListsComeAndGoWithTheWindow() async throws {
+        let clock = ManualClock()
+        let model = AppGraph.testing(clock: clock)
+        let backend = FakeBackend(
+            rules: Array(BlocklistParser.rules(for: (0..<1_200).map { "n\($0).example" }, groupID: "long")), groups: [RuleGroup(id: "long", isBlocklist: true)])
+        await backend.setPush(false)
+        await model.store.attach(backend)
+        #expect(model.store.rules.count == 1_200)
+        model.rest.windowsChanged(open: false)
+        await clock.waitForSleepers()
+        clock.advance(by: BackgroundRest.release)
+        await until("the app rests") { model.rest.isResting }
+        #expect(model.store.rules.isEmpty && model.store.partialBlocklists == ["long": 1_200])
+        model.rest.windowsChanged(open: true)
+        await until("the list is back") { model.store.rules.count == 1_200 }
+        #expect(model.store.partialBlocklists.isEmpty)
+    }
+
     @Test("a window that is asked for finds its content already there")
     func aWindowThatIsAskedForFindsItsContent() async {
         let clock = ManualClock()

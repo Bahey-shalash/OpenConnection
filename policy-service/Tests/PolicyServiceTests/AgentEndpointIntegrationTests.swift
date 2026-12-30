@@ -90,6 +90,7 @@ struct AgentEndpointIntegrationTests {
         let connections = try WireCoding.encoder.encode(TrafficConnectionsQuery())
         let geo = try WireCoding.encoder.encode(TrafficGeoSummaryQuery())
         let filter = try WireCoding.encoder.encode(DNSLogFilter())
+        let entries = try WireCoding.encoder.encode(BlocklistEntriesRequest(groupID: "none", revision: 1, start: 0))
         let reads: [(String, (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void)] = [
             ("configurationRevisions", { $0.configurationRevisions(withReply: $1) }),
             ("configuration", { $0.configuration(includeBlocklistRules: false, withReply: $1) }), ("settings", { $0.settings(withReply: $1) }),
@@ -101,7 +102,7 @@ struct AgentEndpointIntegrationTests {
             ("activeProfile", { $0.activeProfile(withReply: $1) }), ("networkStatus", { $0.networkStatus(withReply: $1) }),
             ("filterVerification", { $0.filterVerification(withReply: $1) }), ("codeRequirements", { $0.codeRequirements(withReply: $1) }),
             ("dnsMetrics", { $0.dnsMetrics?(withReply: $1) }), ("dnsLog", { $0.dnsLog?(payload: filter, limit: 10, withReply: $1) }),
-            ("subscribeToChanges", { $0.subscribeToChanges(withReply: $1) })
+            ("subscribeToChanges", { $0.subscribeToChanges(withReply: $1) }), ("blocklistEntries", { $0.blocklistEntries?(payload: entries, withReply: $1) })
         ]
         for (name, send) in reads {
             do { _ = try await h.agentCall(agent, send) } catch { Issue.record("\(name): \(error)") }

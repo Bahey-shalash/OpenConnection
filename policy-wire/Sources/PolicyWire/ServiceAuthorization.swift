@@ -77,12 +77,13 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
     case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog, proposeRule
-    case setErasesOnRemoval, setFocus, focusStatus, takeHeldQuestions
+    case setErasesOnRemoval, setFocus, focusStatus, takeHeldQuestions, blocklistEntries
 
     public var authority: OperationAuthority {
         switch self {
         case .configurationRevisions, .configuration, .settings, .subscriptions, .activeProfile, .networkStatus, .filterVerification, .subscribeToChanges,
-            .unsubscribeFromChanges, .trafficStatus, .codeRequirements, .dnsMetrics, .unsubscribeFromDNS, .subscriptionStoreStatus, .explain:
+            .unsubscribeFromChanges, .trafficStatus, .codeRequirements, .dnsMetrics, .unsubscribeFromDNS, .subscriptionStoreStatus, .explain,
+            .blocklistEntries:
             OperationAuthority(.boundConnection)
         case .history, .trafficTop, .trafficSeries, .trafficConnections, .trafficOverview, .ruleUsage, .dnsLog, .trafficGeoSummary, .trafficDestinations,
             .trafficNewActivity:

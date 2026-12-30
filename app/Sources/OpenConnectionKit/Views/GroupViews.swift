@@ -206,6 +206,7 @@ struct BlocklistInspector: View {
 
     var body: some View {
         let entries = repository.rules(inGroup: groupID)
+        let count = entries.count + (mirror.partialBlocklists[groupID] ?? 0)
         Form {
             Section {
                 GroupInspectorTitle(
@@ -231,7 +232,7 @@ struct BlocklistInspector: View {
                         Text(enabled ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
                         Text(
                             enabled
-                                ? "\(entries.count.formatted()) entries are blocked in every profile, except those below that switch it off."
+                                ? "\(count.formatted()) entries are blocked in every profile, except those below that switch it off."
                                 : "No entry of this list is checked."
                         ).font(.caption).foregroundStyle(.secondary)
                     }
@@ -292,7 +293,7 @@ struct BlocklistInspector: View {
 
     private func facts(_ entries: RuleList) -> [(String, String)] {
         BlocklistFacts.rows(
-            entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID], metadata: { repository.metadata(for: $0) })
+            entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID], metadata: repository.ruleMetadata)
     }
 
     private func update() async {

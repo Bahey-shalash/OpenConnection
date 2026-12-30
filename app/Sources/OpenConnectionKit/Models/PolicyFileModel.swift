@@ -64,7 +64,7 @@ public struct PolicyFileReview: Sendable {
         await work { backend in
             try self.mirror.repository.guardEditing()
             await self.mirror.flushOperations()
-            let snapshot = try await backend.snapshot(includeBlocklistRules: true)
+            let snapshot = try await backend.snapshot(with: .all)
             let folder = try await Self.read(approved.url)
             let plan = try folder.plan(for: snapshot.configuration)
             guard try plan.approvalCode() == approved.code else {
@@ -97,7 +97,7 @@ public struct PolicyFileReview: Sendable {
     func export(_ lists: Set<String>, to folder: URL) async -> [String]? {
         var losses: [String]?
         await work { backend in
-            let snapshot = try await backend.snapshot(includeBlocklistRules: true)
+            let snapshot = try await backend.snapshot(with: .all)
             let export = try PolicyFile.exporting(
                 Array(lists), of: snapshot.configuration,
                 titles: Dictionary(uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupName($0)) }))
@@ -122,7 +122,7 @@ public struct PolicyFileReview: Sendable {
     }
 
     private func look(at url: URL, _ backend: any ConfigurationBackend) async throws {
-        let snapshot = try await backend.snapshot(includeBlocklistRules: true)
+        let snapshot = try await backend.snapshot(with: .all)
         let hosts = await recentHosts()
         review = try await Self.compare(url, with: snapshot, hosts: hosts, now: mirror.clock.now())
         agreesToUnblock = false

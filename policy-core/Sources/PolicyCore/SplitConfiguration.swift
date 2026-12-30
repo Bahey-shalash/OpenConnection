@@ -84,23 +84,17 @@ struct SplitConfiguration: Codable {
         guard listRules.count == lists.count, zip(lists, listRules).allSatisfy({ $0.count == $1.count }) else {
             throw ConfigurationStoreError.malformedEnvelope
         }
-        let runs = lists.enumerated().flatMap { slot, list in list.runs.map { (slot: slot, run: $0) } }.sorted { $0.run.start < $1.run.start }
-        var whole = configuration
-        var rules = RuleList()
-        let rest = configuration.policy.rules
-        var restRead = 0
-        var read = listRules.map { _ in 0 }
-        for (slot, run) in runs {
-            let gap = run.start - rules.count
-            guard gap >= 0, gap <= rest.count - restRead, run.count > 0, run.count <= listRules[slot].count - read[slot] else {
-                throw ConfigurationStoreError.malformedEnvelope
+        var runs: [RuleRun] = []
+        for (list, rules) in zip(lists, listRules) {
+            var read = 0
+            for run in list.runs {
+                guard run.count > 0, run.count <= rules.count - read else { throw ConfigurationStoreError.malformedEnvelope }
+                runs.append(RuleRun(start: run.start, rules: rules.part(read..<read + run.count)))
+                read += run.count
             }
-            rules.append(rest.part(restRead..<restRead + gap))
-            restRead += gap
-            rules.append(listRules[slot].part(read[slot]..<read[slot] + run.count))
-            read[slot] += run.count
         }
-        rules.append(rest.part(restRead..<rest.count))
+        guard let rules = configuration.policy.rules.weaving(runs) else { throw ConfigurationStoreError.malformedEnvelope }
+        var whole = configuration
         whole.policy.rules = rules
         return whole
     }

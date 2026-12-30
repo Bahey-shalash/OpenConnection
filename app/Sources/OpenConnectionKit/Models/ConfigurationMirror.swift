@@ -29,6 +29,8 @@ import PolicyWire
     @ObservationIgnored var showsUsage: () -> Bool = { true }
     /// Set by the host. Strict was chosen before there was a service, and the one that answers for the first time holds no decision yet.
     @ObservationIgnored var onStrictBeforeService: () -> Void = {}
+    /// Whether a window can show the entries of a long blocklist. Without one only the short lists are read.
+    @ObservationIgnored var showsLists: () -> Bool = { true }
     /// Set by the host so that a pushed prompt change makes the alert list refresh at once.
     public var onPromptsChanged: (() -> Void)?
 
@@ -104,10 +106,7 @@ import PolicyWire
         // After a drop the screen holds the service's copy, so the local copy to return to is the one taken at the first attach.
         let backup = serviceAway ? (localBackup ?? repository.snapshot()) : repository.snapshot()
         do {
-            let snap: ConfigurationSnapshot
-            do { snap = try await backend.snapshot(includeBlocklistRules: true) } catch AgentClientError.oversizedReply {
-                snap = try await backend.snapshot(includeBlocklistRules: false)
-            }
+            let snap = try await read(backend)
             let settings = try await backend.settingsSnapshot()
             localBackup = backup
             let isReturning = serviceAway
@@ -124,6 +123,8 @@ import PolicyWire
             await refreshStatus()
             status.repairs = (try? await backend.revisions())?.repairs
             await startPush()
+            // A window opened while this was read.
+            if showsLists() && !askedForLists { await loadLists() }
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
             // Seed the service only when it holds no settings at all, also none saved since we read them. Settings it holds but this build cannot
             // read stay untouched.
@@ -176,6 +177,36 @@ import PolicyWire
         repository.onReplaced()
     }
 
+    // MARK: lists
+
+    /// A list up to this long is always here. The one the person keeps themselves is, and an entry added to it is found at once.
+    static let shortList = 1_000
+
+    /// Whether the last reading asked for the long lists too.
+    @ObservationIgnored private var askedForLists = false
+    /// The service's rules with the lists that are wanted now, and without the long ones when they are too large to be sent.
+    private func read(_ backend: any ConfigurationBackend) async throws -> ConfigurationSnapshot {
+        askedForLists = showsLists()
+        guard askedForLists else { return try await backend.snapshot(with: .upTo(Self.shortList)) }
+        do { return try await backend.snapshot(with: .all) } catch AgentClientError.oversizedReply {
+            return try await backend.snapshot(with: .upTo(Self.shortList))
+        }
+    }
+    /// A window opened: the long lists are read again.
+    func loadLists() async { if holdsPartialBlocklists { await reloadConfiguration() } }
+    /// No window has been open for a while: the entries of the long lists go, and only how many there are stays. Edits that still wait to be sent
+    /// carry what they need.
+    func letGoOfLists() {
+        guard isRemote else { return }
+        let lists = Set(repository.blocklists.map(\.id))
+        let long = repository.policy.rules.countsByGroup.filter { lists.contains($0.key) && $0.value > Self.shortList }
+        guard !long.isEmpty else { return }
+        applying {
+            repository.policy.rules = repository.policy.rules.rules(outside: Set(long.keys))
+            partialBlocklists.merge(long) { $0 + $1 }
+        }
+    }
+
     func applyConfiguration(_ snap: ConfigurationSnapshot) {
         applying {
             repository.policy = snap.configuration.policy
@@ -191,10 +222,7 @@ import PolicyWire
     func reloadConfiguration(afterRefusal: Bool = false) async {
         guard let backend else { return }
         do {
-            let snap: ConfigurationSnapshot
-            do { snap = try await backend.snapshot(includeBlocklistRules: partialBlocklists.isEmpty) } catch AgentClientError.oversizedReply {
-                snap = try await backend.snapshot(includeBlocklistRules: false)
-            }
+            let snap = try await read(backend)
             // Two reloads can overlap and their answers change places. The service only counts up, so the older answer is dropped.
             guard snap.revision >= knownRevision else { return }
             // An edit made while we waited is not in this answer, and applying it would take the edit off the screen. Sending the edit

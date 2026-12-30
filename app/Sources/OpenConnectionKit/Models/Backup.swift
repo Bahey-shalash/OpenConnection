@@ -250,7 +250,7 @@ public struct LoadedRules: Equatable, Sendable {
 
     /// Replaces rules and settings with the file's. A copy of what is there is kept first, and nothing changes when that cannot be made.
     public func loadRules(_ data: Data, name: String) throws {
-        let state = try store.exportBackup()
+        let state = try store.repository.compactBackup()
         _ = try keepCopy()
         let before = store.settings
         let count = store.rules.count

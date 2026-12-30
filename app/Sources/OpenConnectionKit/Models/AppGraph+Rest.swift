@@ -5,10 +5,14 @@ extension AppGraph {
     func wireRest() {
         navigator.onOpen = { [rest] in rest.wake() }
         store.mirror.showsUsage = { [rest] in rest.hasWindow }
+        store.mirror.showsLists = { [rest] in rest.hasWindow }
         rest.onRest = { [weak self] in self?.letGoOfPages() }
         rest.onWindow = { [store, service] in
             service.pollSoon()
-            Task { await store.mirror.readUsage() }
+            Task {
+                await store.mirror.loadLists()
+                await store.mirror.readUsage()
+            }
         }
         rest.isBusy = { [weak self] in self?.hasUnfinishedWork ?? true }
         rest.handOver = { [weak self] note in await self?.prepareHandOver(&note) }
@@ -16,6 +20,7 @@ extension AppGraph {
 
     /// Everything fetched or worked out for a page goes. What the person typed and picked stays.
     private func letGoOfPages() {
+        store.mirror.letGoOfLists()
         monitor.feed.rest()
         monitor.geo.rest()
         dns.rest()

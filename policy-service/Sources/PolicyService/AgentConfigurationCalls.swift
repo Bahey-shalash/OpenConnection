@@ -12,6 +12,19 @@ struct AgentConfigurationCalls: Sendable {
     func configuration(includeBlocklistRules: Bool) async throws -> Data {
         try AgentPayload.encode(await service.snapshot(includeBlocklistRules: includeBlocklistRules, for: authority.principal.userID))
     }
+    func blocklistEntries(_ payload: Data) async throws -> Data {
+        let request = try AgentPayload.decode(BlocklistEntriesRequest.self, payload)
+        guard request.start >= 0 else { throw ServiceReplyError.invalid("Malformed request") }
+        let rules = try await service.rules(at: request.revision)
+        var limit = BlocklistEntriesPage.maximumEntries
+        while true {
+            let page = BlocklistEntriesPage(runs: rules.runs(inGroup: request.groupID, skipping: request.start, limit: limit))
+            let data = try WireCoding.compactEncoder.encode(page)
+            // Entries with long names or notes: fewer of them.
+            if data.count <= BlocklistEntriesPage.maximumBytes || page.count <= 1 { return data }
+            limit = page.count / 2
+        }
+    }
     func update(_ payload: Data) async throws -> Data {
         let change = try AgentPayload.decode(ConfigurationChange.self, payload)
         return try AgentPayload.encode(try await service.apply(change, as: authority.actor))

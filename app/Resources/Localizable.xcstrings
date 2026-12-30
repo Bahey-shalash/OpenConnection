@@ -11680,7 +11680,7 @@
         }
       }
     },
-    "%lld entries (not loaded: the service reply was too large)": {
+    "%lld entries (not loaded)": {
       "extractionState": "manual",
       "localizations": {
         "en": {
@@ -11689,13 +11689,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld entry (not loaded: the service reply was too large)"
+                  "value": "%lld entry (not loaded)"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld entries (not loaded: the service reply was too large)"
+                  "value": "%lld entries (not loaded)"
                 }
               }
             }
@@ -11707,13 +11707,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Eintrag (nicht geladen: die Antwort des Dienstes war zu groß)"
+                  "value": "%lld Eintrag (nicht geladen)"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Einträge (nicht geladen: die Antwort des Dienstes war zu groß)"
+                  "value": "%lld Einträge (nicht geladen)"
                 }
               }
             }

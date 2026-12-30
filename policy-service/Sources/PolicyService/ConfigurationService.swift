@@ -98,6 +98,11 @@ public actor ConfigurationService: ActiveProfileProviding {
             revision: revision, settingsRevision: enforced.revision, configuration: shown, activeProfileID: activeProfileID(for: userID),
             effectiveMode: effectiveMode(for: userID), omittedRuleCounts: omitted)
     }
+    /// All rules, when they are still those of `revision`.
+    func rules(at wanted: UInt64) throws -> RuleList {
+        guard wanted == revision else { throw ServiceError.revisionConflict(current: revision) }
+        return configuration.policy.rules
+    }
     public func settings() -> SettingsSnapshot { enforced.snapshot }
     /// The enforced part of the settings, as parsed from the saved object.
     public func enforcedSettings() -> ServiceSettings { enforced.settings }
@@ -193,7 +198,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         Log.notice(.config, "Configuration changed (revision \(revision), \(change.operations.count) operation(s))")
         return ConfigurationChangeResult(
             revision: revision, activeProfileID: activeProfileID(for: actor.userID), effectiveMode: effectiveMode(for: actor.userID),
-            removedRuleIDs: removed)
+            removedRuleIDs: Array(removed.prefix(ConfigurationChangeResult.maximumRemovedIDs)))
     }
 
     /// Replaces the rules of one group, for subscription updates. Unlike `apply` it works on whatever the latest

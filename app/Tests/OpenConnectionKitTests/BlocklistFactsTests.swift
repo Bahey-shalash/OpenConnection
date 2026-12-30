@@ -19,10 +19,9 @@ struct BlocklistFactsTests {
         _ entries: [Rule], meta: GroupMetadata? = nil, builtIn: BuiltInBlocklist? = nil, notLoaded: Int? = nil,
         metadata: @escaping (String) -> RuleMetadata = { _ in RuleMetadata(createdAt: .distantPast) }
     ) -> [String: String] {
-        Dictionary(BlocklistFacts.rows(entries: RuleList(entries), meta: meta, builtIn: builtIn, notLoaded: notLoaded, metadata: metadata).map { ($0.0, $0.1) })
-        { a, _ in
-            a
-        }
+        let known = Dictionary(uniqueKeysWithValues: entries.map { ($0.id, metadata($0.id)) })
+        let rows = BlocklistFacts.rows(entries: RuleList(entries), meta: meta, builtIn: builtIn, notLoaded: notLoaded, metadata: known)
+        return Dictionary(rows.map { ($0.0, $0.1) }) { a, _ in a }
     }
 
     @Test("the counts are entries, off and unapproved, with one as an entry")
@@ -40,7 +39,7 @@ struct BlocklistFactsTests {
     func bigCountsAreGroupedAndAPartialListSaysHowManyAreMissing() {
         #expect(BlocklistFacts.entriesText(12_345) == 12_345.formatted() + " entries")
         let facts = rows(entries(3), notLoaded: 7)
-        #expect(facts["Total"] == "10 entries (not loaded: the service reply was too large)")
+        #expect(facts["Total"] == "10 entries (not loaded)")
     }
 
     @Test("the use counts add up and the last use is the latest")

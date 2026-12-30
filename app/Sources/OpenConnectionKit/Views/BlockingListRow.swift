@@ -164,7 +164,7 @@ struct BlockingListRow: View {
         return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
     }
     private var detail: String {
-        var parts = [tr("%lld sites", count: repository.rules(inGroup: g.id).count)]
+        var parts = [tr("%lld sites", count: repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0))]
         if let updated = sub?.lastSuccess { parts.append(tr("updated %@", updated.formatted(.relative(presentation: .named)))) }
         let off = (g.disabledInProfiles ?? []).compactMap { id in repository.profiles.first { $0.id == id }?.name }
         if !off.isEmpty { parts.append(tr("off in %@", off.joined(separator: ", "))) }

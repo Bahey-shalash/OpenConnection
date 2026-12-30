@@ -409,7 +409,8 @@ public struct UnavailableSubscriptionFetcher: SubscriptionFetching {
 /// Configuration and settings store held by the policy service. `AgentClient` implements it over XPC; tests use a fake.
 public protocol ConfigurationBackend: Sendable {
     func revisions() async throws -> ConfigurationRevisions
-    func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot
+    /// The rules, with the entries of the blocklists that `lists` takes.
+    func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot
     func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult
     func settingsSnapshot() async throws -> SettingsSnapshot
     func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions
@@ -487,9 +488,7 @@ extension ConfigurationBackend {
 extension AgentClient: ConfigurationBackend {
     public func setChangeHandler(_ handler: (@Sendable (ChangeNotification) -> Void)?) { onChange = handler }
     public func revisions() async throws -> ConfigurationRevisions { try await configurationRevisions() }
-    public func snapshot(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
-        try await configuration(includeBlocklistRules: includeBlocklistRules)
-    }
+    public func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot { try await configuration(with: lists) }
     public func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await updateConfiguration(change) }
     public func settingsSnapshot() async throws -> SettingsSnapshot { try await settings() }
     public func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { try await updateSettings(change) }

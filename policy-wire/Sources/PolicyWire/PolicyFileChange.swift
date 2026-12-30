@@ -14,6 +14,6 @@ extension PolicyFilePlan {
     /// The revision-checked request for exactly this change, or nil when it is longer than the service takes at once.
     public func change(of revision: UInt64) throws -> ConfigurationChange? {
         let change = ConfigurationChange(expectedRevision: revision, operations: operations)
-        return try WireCoding.encoder.encode(change).count <= ConfigurationWire.maximumRequestBytes ? change : nil
+        return try change.payload().count <= ConfigurationWire.maximumRequestBytes ? change : nil
     }
 }

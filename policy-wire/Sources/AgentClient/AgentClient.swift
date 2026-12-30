@@ -186,12 +186,13 @@ public final class AgentClient: @unchecked Sendable {
     public func configurationRevisions() async throws -> ConfigurationRevisions {
         try await call { proxy, reply in proxy.configurationRevisions(withReply: reply) }
     }
+    /// `configuration(with:)` is the one for a client that needs the entries of the lists: this answer has them all in one piece.
     public func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
         try await call { proxy, reply in proxy.configuration(includeBlocklistRules: includeBlocklistRules, withReply: reply) }
     }
     public func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
         guard !change.operations.isEmpty, change.operations.count <= ConfigurationWire.maximumOperations else { throw AgentClientError.invalidConfiguration }
-        let payload = try WireCoding.encoder.encode(change)
+        let payload = try change.payload()
         guard payload.count <= ConfigurationWire.maximumRequestBytes else { throw AgentClientError.invalidConfiguration }
         return try await call { proxy, reply in proxy.updateConfiguration(payload: payload, withReply: reply) }
     }

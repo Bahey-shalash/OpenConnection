@@ -63,10 +63,13 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
         defer { payloadLock.unlock() }
         return payloads[call]
     }
+    /// Answers the calls it knows in place of `configReply`; set before the first call.
+    var answers: (@Sendable (_ call: String, _ payload: Data?) -> (Data?, String?)?)?
     private func answer(_ call: String, _ payload: Data?, _ reply: @Sendable (Data?, String?) -> Void) {
         payloadLock.lock()
         if let payload { payloads[call] = payload }
         payloadLock.unlock()
+        if let own = answers?(call, payload) { return reply(own.0, own.1) }
         if let configReply { reply(configReply, nil) } else { reply(nil, configError) }
     }
     func respondWithRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("respondWithRule", payload, reply) }
@@ -116,6 +119,7 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func setFocus(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("setFocus", payload, reply) }
     func focusStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("focusStatus", nil, reply) }
     func takeHeldQuestions(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("takeHeldQuestions", nil, reply) }
+    func blocklistEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("blocklistEntries", payload, reply) }
     func proposeRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("proposeRule", payload, reply) }
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("codeRequirements", nil, reply) }
     func resolveIdentityChange(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("resolveIdentityChange", payload, reply) }
