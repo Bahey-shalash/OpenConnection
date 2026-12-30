@@ -360,10 +360,14 @@ public struct TrafficConnectionRow: Codable, Equatable, Sendable {
     /// Helper executable path when a different process than `process` (the responsible app) opened the socket, for "App via helper" rows.
     /// Absent for direct connections and from older services.
     public var via: String? = nil
+    /// Whether the connection came in or went out, and its protocol (added 30 December 2026). For one that came in, `remotePort` is the
+    /// port of this Mac. Absent when the store does not know, and from older services.
+    public var direction: HistoryDirection? = nil
+    public var transport: HistoryTransport? = nil
     public init(
         connectionID: String, process: String, host: String? = nil, domain: String? = nil, remoteAddress: String? = nil, remotePort: UInt16,
         ruleID: String? = nil, outcome: TrafficOutcome, firstSeen: Int64, lastSeen: Int64, closedAt: Int64? = nil, bytesIn: UInt64, bytesOut: UInt64,
-        userID: UInt32? = nil, location: TrafficLocation? = nil, via: String? = nil
+        userID: UInt32? = nil, location: TrafficLocation? = nil, via: String? = nil, direction: HistoryDirection? = nil, transport: HistoryTransport? = nil
     ) {
         self.connectionID = connectionID
         self.process = process
@@ -381,6 +385,8 @@ public struct TrafficConnectionRow: Codable, Equatable, Sendable {
         self.userID = userID
         self.location = location
         self.via = via
+        self.direction = direction
+        self.transport = transport
     }
 }
 public struct TrafficOverview: Codable, Equatable, Sendable {

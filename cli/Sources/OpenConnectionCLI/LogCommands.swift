@@ -58,10 +58,10 @@ enum LogCommands {
         return true
     }
     static func text(_ e: LogEntry, zone: TimeZone) -> String {
-        let target = (e.host ?? e.remote) + (e.port.map { ":\($0)" } ?? "")
+        let target = Format.target(e.host ?? e.remote, port: e.port, incoming: e.direction == "incoming")
         return
             "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  "
-            + "\(e.transport)\(e.direction == "incoming" ? " <-" : " ->") \(target)"
+            + "\(e.transport) \(target)"
             + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "")
             + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))" + Format.systemAccount(e.user)
     }
@@ -165,9 +165,9 @@ enum LogCommands {
         }
     }
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
-        let target = (r.host ?? r.remoteAddress ?? "?") + ":\(r.remotePort)"
+        let target = Format.target(r.host ?? r.remoteAddress ?? "?", port: r.remotePort, incoming: r.direction == .incoming)
         return
-            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  -> "
+            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  "
             + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  " + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")"
             + Format.systemAccount(r.userID)
     }

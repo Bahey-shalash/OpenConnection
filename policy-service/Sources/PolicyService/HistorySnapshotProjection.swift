@@ -50,8 +50,9 @@ enum HistorySnapshotProjection {
         let descriptor = ConnectionDescriptor(
             flowID: row.connectionID, userID: row.userID, processInstanceID: detail?.processInstanceID ?? "", executablePath: row.codeIdentity,
             remoteAddress: row.remoteAddress ?? row.host ?? "", remotePort: row.remotePort == 0 ? nil : row.remotePort,
-            verifiedHostnames: detail?.verifiedHostnames ?? [], assertedHostname: detail?.assertedHostname, transport: transport(detail?.transport),
-            direction: detail?.direction == .incoming ? .incoming : .outgoing, startedAt: date(detail?.startedAt ?? row.firstSeen), historicalVerdict: verdict,
+            verifiedHostnames: detail?.verifiedHostnames ?? [], assertedHostname: detail?.assertedHostname,
+            transport: HistoryTransport(detail?.transport ?? .tcp),
+            direction: HistoryDirection(detail?.direction ?? .outgoing), startedAt: date(detail?.startedAt ?? row.firstSeen), historicalVerdict: verdict,
             historicalRuleID: row.outcome == report.disposition ? row.ruleID : nil)
         let latest = TrafficObservation(
             sequence: report.sequence, observedAt: date(report.reportedAt), sent: row.bytesOut, received: row.bytesIn, closed: row.closedAt != nil)
@@ -84,13 +85,19 @@ enum HistorySnapshotProjection {
     private static func counter(_ counters: Counters) -> TrafficCounter { TrafficCounter(sent: counters.bytesOut, received: counters.bytesIn) }
     private static func date(_ seconds: Int64) -> Date { Date(timeIntervalSince1970: TimeInterval(seconds)) }
     private static func floorDiv(_ a: Int64, _ b: Int64) -> Int64 { a >= 0 ? a / b : -((-a + b - 1) / b) }
+}
 
-    private static func transport(_ transport: FlowTransport?) -> HistoryTransport {
+// The store's words for how a connection went, as the wire's.
+extension HistoryTransport {
+    init(_ transport: FlowTransport) {
         switch transport {
-        case .tcp, nil: .tcp
-        case .udp: .udp
-        case .icmp: .icmp
-        case .other: .other
+        case .tcp: self = .tcp
+        case .udp: self = .udp
+        case .icmp: self = .icmp
+        case .other: self = .other
         }
     }
+}
+extension HistoryDirection {
+    init(_ direction: FlowDirection) { self = direction == .incoming ? .incoming : .outgoing }
 }

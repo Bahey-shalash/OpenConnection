@@ -124,7 +124,9 @@ private struct ParityRig {
             let produced: Any = try JSONSerialization.jsonObject(with: try JSONSerialization.data(withJSONObject: replies))
             let recorded = try Data(contentsOf: GoldenFile.url(Self.topic, "checkpoint-\(name)-user-\(user).json"))
             var expected = try JSONSerialization.jsonObject(with: recorded)
-            for delta in deltas { delta.apply(to: &expected, produced: produced, user: user, sourceLocation: sourceLocation) }
+            for delta in deltas + [HistoryParityDeltas.rowsSayHowTheyWent] {
+                delta.apply(to: &expected, produced: produced, user: user, sourceLocation: sourceLocation)
+            }
             func text(_ value: Any) throws -> String {
                 String(
                     decoding: try JSONSerialization.data(withJSONObject: value, options: [.sortedKeys, .prettyPrinted, .withoutEscapingSlashes]), as: UTF8.self)

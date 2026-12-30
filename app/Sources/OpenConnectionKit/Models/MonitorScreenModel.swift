@@ -107,11 +107,11 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public func toggleFilter(_ value: MonitorFilter) { filter = filter == value ? .all : value }
 
     // MARK: lists
-    /// The filters that can work for the connections shown: Incoming and Outgoing need a direction, which only the local history
-    /// has. A view lists these instead of `MonitorFilter.allCases`.
+    /// The filters that can work for the connections shown: Incoming and Outgoing need a direction, which connections recorded by an old
+    /// version lack. The filter in use is always one of them. A view lists these instead of `MonitorFilter.allCases`.
     public var availableFilters: [MonitorFilter] {
         let hasDirection = feed.connections.contains { $0.direction != nil }
-        return MonitorFilter.allCases.filter { hasDirection || ($0 != .incoming && $0 != .outgoing) }
+        return MonitorFilter.allCases.filter { hasDirection || $0 == filter || ($0 != .incoming && $0 != .outgoing) }
     }
     public var records: [MonitorConnection] {
         let all = MonitorAggregator.visible(

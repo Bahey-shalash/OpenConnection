@@ -31,5 +31,9 @@ extension ProviderFlowSessionIntegrationTests {
         let rig = try FeedRig.make(scratch: scratch)
         #expect(try await arrive(at: 5_900, from: 50_001, rig).decision?.action == .allow)
         #expect(try await rig.rows().map(\.remotePort) == [5_900])
+        let hub = try #require(rig.hub)
+        #expect(
+            try await hub.connections(userID: rig.user, TrafficConnectionsQuery()).map(\.direction) == [.incoming],
+            "a connection that came in is told from one that went out")
     }
 }

@@ -285,3 +285,4 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `policy-wire/Sources/AgentClient/AgentClient.swift` | `AgentClient` | 302 | one concept | One connection to the service: one short method per call, and the check of what comes back. |
 | `policy-service/Sources/PolicyService/DNSTelemetry.swift` | `DNSTelemetryHub.query` | 41 | one concept | One walk over the ring under the lock: one line per filter, then the page and what was missed. |
 | `policy-service/Tests/PolicyServiceTests/AgentEndpointIntegrationTests+SystemAccounts.swift` | `AgentEndpointIntegrationTests.seen` | 41 | one concept | Asks every call that shows connections once and sums each answer up; no behaviour of its own. |
+| `policy-wire/Sources/PolicyWire/ConfigurationWire.swift` | `(file)` | 402 | split planned | The statistics rows and queries leave for a file of their own, as the destination and geo ones did; the rest is the configuration. |

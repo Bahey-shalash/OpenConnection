@@ -71,6 +71,18 @@ struct LogCommandsTests {
         #expect(sleeps.intervals == [0.5, 0.5])
     }
 
+    @Test("a connection that came in points the other way and names the port of this Mac")
+    func aConnectionThatCameInPointsTheOtherWay() async throws {
+        let s = service()
+        var row = Wire.row("in", process: "/usr/sbin/sshd", host: nil, first: 1_793_100_000, last: 1_793_100_050)
+        row.remotePort = 22
+        row.direction = .incoming
+        s.rows = [row, Wire.row("out", first: 1_793_100_000, last: 1_793_100_050)]
+        let out = await invoke(["log-traffic", "-b", "2026-10-27"], service: s).out
+        #expect(out.contains("/usr/sbin/sshd  <- 93.184.216.34 on port 22  "), "\(out)")
+        #expect(out.contains("/usr/bin/curl  -> example.com:443  "), "\(out)")
+    }
+
     @Test("log traffic totals range filters and paging")
     func logTrafficTotalsRangeFiltersAndPaging() async throws {
         let s = service()

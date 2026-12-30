@@ -104,7 +104,8 @@ struct ConfigurationWireGoldenTests {
         let row = TrafficConnectionRow(
             connectionID: F.flowUUID.uuidString, process: "/Applications/Example.app", host: "example.com", domain: "example.com",
             remoteAddress: "203.0.113.9", remotePort: 443, ruleID: "rule-1", outcome: .allowed, firstSeen: 1_800_000_000, lastSeen: 1_800_000_060,
-            closedAt: nil, bytesIn: 100, bytesOut: 200, userID: 501, location: F.location, via: "/usr/bin/curl")
+            closedAt: nil, bytesIn: 100, bytesOut: 200, userID: 501, location: F.location, via: "/usr/bin/curl", direction: .outgoing,
+            transport: .tcp)
         try expectGolden([row], "TrafficConnectionRowList")
         try expectGolden(TrafficOverview(all: F.totals, hidden: F.totals, activeConnections: 1, watermark: 1_800_000_000), "TrafficOverview")
         try expectGolden([RuleUsageEntry(ruleID: "rule-1", lastMatch: 1_800_000_000, matchCount: 9)], "RuleUsageEntryList")

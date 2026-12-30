@@ -106,7 +106,8 @@ enum TrafficQueryMapping {
             connectionID: row.connectionID, process: row.codeIdentity, host: row.host, domain: row.domain, remoteAddress: row.remoteAddress,
             remotePort: row.remotePort, ruleID: row.ruleID, outcome: row.outcome == .allowed ? .allowed : row.outcome == .denied ? .denied : .unrecorded,
             firstSeen: row.firstSeen, lastSeen: row.lastSeen, closedAt: row.closedAt, bytesIn: row.bytesIn, bytesOut: row.bytesOut, userID: row.userID,
-            location: location, via: row.via)
+            location: location, via: row.via, direction: row.detail.map { HistoryDirection($0.direction) },
+            transport: row.detail.map { HistoryTransport($0.transport) })
     }
 
     // MARK: the persistent store with the live one

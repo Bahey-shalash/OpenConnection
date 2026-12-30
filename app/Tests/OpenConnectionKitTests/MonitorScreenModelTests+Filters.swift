@@ -17,7 +17,18 @@ extension MonitorScreenModelTests {
         prefs.range = .all
         model.feed.readPreferences = { prefs }
         await model.refresh()
-        #expect(model.availableFilters == [.all, .allowed, .denied], "service rows carry no direction")
+        #expect(model.availableFilters == [.all, .allowed, .denied], "rows from before the store kept the direction")
+        traffic.rows[0].direction = .outgoing
+        await model.refresh()
+        #expect(model.availableFilters == MonitorFilter.allCases)
+        traffic.rows[0].direction = .incoming
+        await model.refresh()
+        model.toggleFilter(.incoming)
+        #expect(model.records.map(\.id) == ["a"])
+        traffic.rows = []
+        await model.refresh()
+        #expect(model.availableFilters.contains(.incoming), "the filter in use stays on the list, or nothing shows that it is on")
+        model.toggleFilter(.incoming)
         model.feed.source = nil
         let local = MonitorScreenModel()
         #expect(local.availableFilters.count == 3)

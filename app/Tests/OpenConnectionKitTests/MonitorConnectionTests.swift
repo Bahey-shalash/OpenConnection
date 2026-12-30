@@ -18,4 +18,20 @@ struct MonitorConnectionTests {
         #expect(place(.incoming, port: 22) == "192.0.2.7 on port 22")
         #expect(place(.incoming, port: nil) == "192.0.2.7")
     }
+
+    @Test("a connection from the service keeps its direction and its protocol")
+    func aRowOfTheServiceKeepsItsDirection() throws {
+        var row = try FakeTraffic.row("a", process: "/usr/sbin/sshd", host: nil, domain: nil, lastSeen: 1_800_000_000, address: "192.0.2.7")
+        #expect(MonitorConnection(traffic: row).direction == nil)
+        #expect(MonitorConnection(traffic: row).transport == nil)
+        row.direction = .incoming
+        row.transport = .udp
+        row.remotePort = 22
+        let connection = MonitorConnection(traffic: row)
+        #expect(connection.direction == .incoming)
+        #expect(connection.transport == "udp")
+        #expect(connection.place == "192.0.2.7 on port 22")
+        row.direction = .outgoing
+        #expect(MonitorConnection(traffic: row).direction == .outgoing)
+    }
 }

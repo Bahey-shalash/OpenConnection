@@ -23,7 +23,7 @@ public enum MonitorAggregator {
             case .all: break
             case .allowed: if c.outcome != .allowed { return false }
             case .denied: if c.outcome != .denied { return false }
-            // A row with no direction (every row of the service) is neither: these filters must not pass what they cannot tell.
+            // A row with no direction (one an old version recorded) is neither: these filters must not pass what they cannot tell.
             case .incoming: if c.direction != .incoming { return false }
             case .outgoing: if c.direction != .outgoing { return false }
             }

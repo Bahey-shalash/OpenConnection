@@ -12,6 +12,8 @@ struct ParityDelta {
         case replace(Path, recorded: Any, now: Any)
         /// Items the one store lists in the array at `path` that the recording lacks, at their indices in the new array.
         case insert(Path, items: [(index: Int, item: Any)])
+        /// Keys that every object of the array at `path` has now and none had in the recording.
+        case extend(Path, with: [String: Any])
     }
 
     let name: String
@@ -35,6 +37,10 @@ struct ParityDelta {
                 let place = path.map { "\($0)" }.joined(separator: " / ")
                 #expect(Self.same(Self.value(at: path, in: produced), list), "\(name): now \(place)", sourceLocation: sourceLocation)
                 Self.set(list, at: path, in: &expected)
+            case .extend(let path, let added):
+                let rows = Self.value(at: path, in: expected) as? [[String: Any]] ?? []
+                #expect(rows.allSatisfy { Set($0.keys).isDisjoint(with: added.keys) }, "\(name): recorded", sourceLocation: sourceLocation)
+                Self.set(rows.map { $0.merging(added) { $1 } }, at: path, in: &expected)
             }
         }
     }
@@ -74,8 +80,17 @@ struct ParityDelta {
     static func json(_ text: String) -> Any { (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) ?? NSNull() }
 }
 
-/// The deltas of checkpoint C, the second day. Checkpoints A and B have none: over the first day both stores agree on every answer.
+/// The deltas of checkpoint C, the second day, and the one that holds everywhere. Checkpoints A and B have no other: over the first day
+/// both stores agree on every answer.
 enum HistoryParityDeltas {
+    /// The rows of `trafficConnections` say since 30 December 2026 how the connection went; the scenario's all went out over TCP.
+    static var rowsSayHowTheyWent: ParityDelta {
+        let added = ["direction": "outgoing", "transport": "tcp"]
+        return ParityDelta(
+            name: "connection rows carry direction and transport", users: [501, 502],
+            changes: [.extend(["connections"], with: added), .extend(["connections.active"], with: added)])
+    }
+
     static var dayTwo: [ParityDelta] {
         [reportsAccepted, flowElevenCounts, promptReportCounts, watermark, closedRowsListed, droppedRowsListed, opensCounted, generation]
     }

@@ -138,6 +138,8 @@ struct TrafficStatsHubIntegrationTests {
         #expect(rows.first?.ruleID == "allow-seven")
         #expect(rows.first?.remoteAddress == "192.0.2.7")
         #expect(rows.first?.remotePort == 443)
+        #expect(rows.first?.direction == .outgoing)
+        #expect(rows.first?.transport == .tcp)
         let usage = try await h.agentDecode([RuleUsageEntry].self, agent) { $0.ruleUsage(withReply: $1) }
         #expect(usage.map(\.ruleID) == ["allow-seven", "deny-nine-hidden"])
         #expect(usage.allSatisfy { $0.matchCount == 1 })

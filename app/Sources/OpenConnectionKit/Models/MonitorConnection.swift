@@ -78,8 +78,8 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
         remotePort = row.remotePort == 0 ? nil : row.remotePort
         outcome = MonitorOutcome(rawValue: row.outcome.rawValue) ?? .unknown
         ruleID = row.ruleID
-        direction = nil
-        transport = nil
+        direction = row.direction.map { $0 == .incoming ? .incoming : .outgoing }
+        transport = row.transport?.rawValue
         firstSeen = Date(timeIntervalSince1970: TimeInterval(row.firstSeen))
         lastSeen = Date(timeIntervalSince1970: TimeInterval(row.lastSeen))
         sent = row.bytesOut
