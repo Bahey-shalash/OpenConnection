@@ -25,13 +25,16 @@ struct RuleLine: View {
             VerdictGlyph(action: row.rule.action)
             Image(systemName: directionSymbol).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: row.summary).lineLimit(1).truncationMode(.tail)
+                HStack(spacing: 8) {
+                    // The site stands at the end of the sentence, so the sentence takes its room before any badge does.
+                    Text(verbatim: row.summary).lineLimit(1).truncationMode(.tail).frame(minWidth: 150, alignment: .leading).layoutPriority(1)
+                    Spacer(minLength: 0)
+                    if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).fixedSize() }
+                    if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).fixedSize().transition(.card) }
+                    extras
+                }
                 if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }.frame(minWidth: 150, alignment: .leading).help(row.status)
-            Spacer(minLength: 4)
-            if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).fixedSize() }
-            if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).fixedSize().transition(.card) }
-            extras.layoutPriority(1)
+            }.help(row.status)
         }
         .opacity(row.active ? 1 : 0.5)
         .padding(.vertical, Theme.Spacing.pt2).padding(.top, showProcess ? Theme.Spacing.pt4 : 0)
