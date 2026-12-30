@@ -14,6 +14,7 @@ struct DNSActiveProfileWatcherTests {
         init(states: [DNSServiceState]) { results = states.map { .success($0) } }
         init(settingsRevisions: [UInt64?]) { results = settingsRevisions.map { .success(DNSServiceState(activeProfile: nil, settingsRevision: $0)) } }
         func currentState() async throws -> DNSServiceState { results.isEmpty ? DNSServiceState(activeProfile: nil) : try results.removeFirst().get() }
+        func nextState(after stateID: String) async throws -> DNSServiceState { throw DNSRoutingError.noSystemResolver }
     }
 
     @Test("the watcher applies changes and keeps the last profile when the source fails")
@@ -73,8 +74,8 @@ struct DNSActiveProfileWatcherTests {
         #expect(counts == [1, 1, 2, 2, 3])
     }
 
-    @Test("background polling starts and stops")
-    func backgroundPollingStartsAndStops() async throws {
+    @Test("a service that cannot tell is asked every interval until the watcher stops")
+    func aServiceThatCannotTellIsAskedAgain() async throws {
         let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: nil, systemResolvers: nil) { _, _ in
             throw DNSRoutingError.noSystemResolver
         }

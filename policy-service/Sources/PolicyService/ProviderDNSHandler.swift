@@ -22,6 +22,8 @@ struct ProviderDNSHandler: Sendable {
     }
     let services: Services
     let gate: ListenerOperationGate
+    /// The connection these calls come from.
+    let owner: UUID
 
     /// One decision per query. The asking process is resolved here from its audit token with the filter's own resolver; a token that
     /// cannot be resolved is treated as an unknown process, so only rules that name no process apply. Blocked answers count once in the
@@ -58,10 +60,12 @@ struct ProviderDNSHandler: Sendable {
         try await gated {
             guard let telemetry = services.telemetry else { throw ServiceReplyError.unavailable }
             var ack = await telemetry.ingestMetrics(report)
-            let isBlocking = await services.dnsBlockingEnabled?() ?? true
-            ack.blockingRevision = isBlocking ? await services.policy.dnsBlockingRevision.uuidString : "off"
+            ack.blockingRevision = await blockingRevision()
             return ack
         }
+    }
+    private func blockingRevision() async -> String {
+        await services.dnsBlockingEnabled?() ?? true ? await services.policy.dnsBlockingRevision.uuidString : "off"
     }
     func sendDNSLogEntries(_ batch: DNSLogBatch) async throws -> DNSTelemetryAck {
         try await gated {
@@ -80,7 +84,25 @@ struct ProviderDNSHandler: Sendable {
         try await gated {
             guard let source = await services.policy.activeProfileProvider() else { throw ServiceReplyError.unavailable }
             let state = await source.activeProfileState()
-            return ActiveDNSProfileReply(profileID: state.profileID, changedAt: state.changedAt, settingsRevision: await source.settingsRevision())
+            var reply = ActiveDNSProfileReply(profileID: state.profileID, changedAt: state.changedAt, settingsRevision: await source.settingsRevision())
+            if let watchCount = services.telemetry?.watchCount {
+                let settings = reply.settingsRevision.map(String.init) ?? "-"
+                // The profile comes last: its name is the only part that may contain anything.
+                reply.stateID = "\(settings) \(watchCount) \(await blockingRevision()) \(state.profileID.map { "=" + $0 } ?? "none")"
+            }
+            return reply
+        }
+    }
+    /// The state once it is another than `known`, held open until then. Like the filter's open calls it stays outside the operation gate,
+    /// which waits for every admitted call: the close ends this one itself (`ProviderFlowSession.close`).
+    func nextDNSState(after known: String) async throws -> ActiveDNSProfileReply {
+        guard let news = services.telemetry?.proxyNews else { throw ServiceReplyError.unavailable }
+        while true {
+            let count = news.count
+            let reply = try await activeDNSProfile()
+            guard reply.stateID == known else { return reply }
+            // Ended without news: by the close, which the next look refuses, or by a second call, which this one leaves the wait to.
+            guard await news.wait(past: count, for: owner, isOpen: { [gate] in !gate.isClosed }) else { return try await activeDNSProfile() }
         }
     }
 

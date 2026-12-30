@@ -13,6 +13,7 @@ struct DNSProxyCompositionTests {
     private final class Channel: DNSServiceChannel {
         func record(_ observation: DNSExchangeObservation) async -> Bool { true }
         func currentState() async throws -> DNSServiceState { DNSServiceState(activeProfile: nil) }
+        func nextState(after stateID: String) async throws -> DNSServiceState { throw DNSRoutingError.noSystemResolver }
         let reported = Mutex<String?>(nil)
         func sendMetrics(_ report: DNSMetricsReport) async -> DNSTelemetryAck? {
             reported.withLock { $0 = report.settingsFingerprint }

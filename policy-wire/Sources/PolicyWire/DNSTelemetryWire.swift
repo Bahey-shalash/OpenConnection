@@ -316,10 +316,14 @@ public struct DNSTelemetryAck: Codable, Equatable, Sendable {
     /// also with a restart of the service. The proxy then forgets the answers it keeps and repeats the value
     /// in its next report (`followedBlockingRevision`). Nothing else is to be read from it.
     public var blockingRevision: String?
-    public init(loggingActive: Bool, accepted: Int, blockingRevision: String? = nil) {
+    /// In the answer to metrics (added 30 December 2026): whether anybody looks at them. If not, the proxy sends the next ones when the service
+    /// calls for them (`ProviderRPC.nextDNSState`). nil from a service that cannot call, which gets them every two seconds.
+    public var isWatched: Bool?
+    public init(loggingActive: Bool, accepted: Int, blockingRevision: String? = nil, isWatched: Bool? = nil) {
         self.loggingActive = loggingActive
         self.accepted = accepted
         self.blockingRevision = blockingRevision
+        self.isWatched = isWatched
     }
 }
 

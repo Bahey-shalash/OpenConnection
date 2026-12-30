@@ -12,7 +12,8 @@ public protocol DNSTelemetrySink: Sendable {
     func sendLogEntries(_ batch: DNSLogBatch) async -> DNSTelemetryAck?
 }
 
-/// Pushes the collector's snapshot every `interval` seconds and, while the service says someone is watching, the pending log records.
+/// Pushes the collector's snapshot and, while the service says someone wants them, the pending log records: every `interval` seconds while
+/// somebody looks, else when the service calls for them (`reportNow`).
 public final class DNSTelemetryReporter: Sendable {
     private let collector: DNSTelemetryCollector
     private let sink: any DNSTelemetrySink
@@ -22,6 +23,10 @@ public final class DNSTelemetryReporter: Sendable {
     private let interval: TimeInterval
     private let clock: any WallClock
     private let task = Mutex<Task<Void, Never>?>(nil)
+    /// The pause between two reports.
+    private let pause: WakeableSleep
+    /// The longest pause while nobody looks. Should a call for a report ever be lost, the next one comes after it.
+    static let longestPause: TimeInterval = 300
 
     init(
         collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, blocker: DNSBlockGate? = nil, settingsFingerprint: String? = nil,
@@ -33,19 +38,25 @@ public final class DNSTelemetryReporter: Sendable {
         self.sink = sink
         self.interval = interval
         self.clock = clock
+        pause = WakeableSleep(clock: clock)
     }
 
     /// One round: metrics, whose ack switches logging on or off and tells the blocker of a policy change, then the log records that piled
     /// up. After a change the metrics go out once more at once, so that the service learns without delay that the new rules are in use.
     /// Returns the log records sent.
     @discardableResult
-    func tick() async -> Int {
+    func tick() async -> Int { await round().sent }
+
+    /// One round, and whether somebody waits for the next one. A service that did not answer or cannot call gets it after `interval` too.
+    private func round() async -> (sent: Int, isWatched: Bool) {
+        var isWatched = true
         var report = collector.report()
         report.settingsFingerprint = settingsFingerprint
         for _ in 0..<2 {
             report.followedBlockingRevision = blocker?.followedRevision
             guard let ack = await sink.sendMetrics(report) else { break }
             collector.setLoggingActive(ack.loggingActive)
+            isWatched = ack.isWatched ?? true
             guard blocker?.follow(revision: ack.blockingRevision) == true else { break }
         }
         var sent = 0
@@ -56,15 +67,17 @@ public final class DNSTelemetryReporter: Sendable {
             sent += ack.accepted
             collector.setLoggingActive(ack.loggingActive)
         }
-        return sent
+        return (sent, isWatched)
     }
+    /// The service may want a report, or runs again: sends one at once.
+    func reportNow() { pause.wake() }
     public func start() {
         task.withLock { task in
             guard task == nil else { return }
             task = Task { [self] in
                 while !Task.isCancelled {
-                    await tick()
-                    try? await clock.sleep(for: interval)
+                    let seconds = await round().isWatched ? interval : Self.longestPause
+                    await pause.sleep(untilUptime: clock.uptime() + seconds, tolerance: seconds / 10)
                 }
             }
         }

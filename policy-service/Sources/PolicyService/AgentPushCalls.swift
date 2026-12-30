@@ -75,7 +75,7 @@ struct AgentPushCalls: Sendable {
         subscriptions.subscribeToChanges(on: hub, principal: authority.principal)
         return try AgentPayload.encode(await hub.snapshot(for: authority.principal))
     }
-    func dnsMetrics() throws -> Data { try AgentPayload.encode(try available(subscriptions.dns).metricsSnapshot()) }
+    func dnsMetrics() async throws -> Data { try AgentPayload.encode(await try available(subscriptions.dns).freshMetrics()) }
     func dnsLog(_ payload: Data, limit: Int) async throws -> Data {
         let hub = try available(subscriptions.dns)
         let filter = try AgentPayload.decode(DNSLogFilter.self, payload)
@@ -90,6 +90,6 @@ struct AgentPushCalls: Sendable {
         let others = await authority.mayShowOthers(interest.includeOtherUsers)
         subscriptions.subscribeToDNS(
             on: hub, principal: authority.principal, interest: interest, othersAllowed: others, systemAccounts: authority.seesSystemAccounts)
-        return try AgentPayload.encode(DNSSubscriptionReply(metrics: hub.metricsSnapshot(), lastLogSequence: hub.lastLogSequence, capacity: hub.capacity))
+        return try AgentPayload.encode(DNSSubscriptionReply(metrics: await hub.freshMetrics(), lastLogSequence: hub.lastLogSequence, capacity: hub.capacity))
     }
 }

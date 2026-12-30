@@ -70,7 +70,9 @@ final class XPCDNSObservationSink: DNSServiceChannel {
 
     /// One request on the shared pinned connection: the handshake if it is still needed, then `send`, answered within `timeout`.
     /// nil on any failure, deadline or error string.
-    func call(timeout: TimeInterval, _ send: (any ProviderRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async -> Data? {
+    func call(timeout: TimeInterval, tolerance: TimeInterval = 0, _ send: (any ProviderRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async
+        -> Data?
+    {
         guard let connection = await connectionAfterHandshake() else { return nil }
         let answer: (Data?, String?) = await withCheckedContinuation { continuation in
             let gate = ReplyGate<(Data?, String?)>(continuation)
@@ -78,7 +80,7 @@ final class XPCDNSObservationSink: DNSServiceChannel {
                 gate.finish((nil, "proxy"))
                 return
             }
-            gate.expire(after: timeout, clock: clock, with: (nil, "timeout"))
+            gate.expire(after: timeout, tolerance: tolerance, clock: clock, with: (nil, "timeout"))
             send(proxy) { gate.finish(($0, $1)) }
         }
         guard answer.1 == nil else { return nil }
@@ -197,10 +199,10 @@ final class ReplyGate<Value: Sendable>: Sendable {
         current?.resume(returning: value)
     }
     /// Finishes with `value` once `seconds` of elapsed time have passed on `clock`, unless the gate finished before.
-    func expire(after seconds: TimeInterval, clock: any WallClock, with value: Value) {
+    func expire(after seconds: TimeInterval, tolerance: TimeInterval = 0, clock: any WallClock, with value: Value) {
         let deadline = clock.uptime() + seconds
         let task = Task { [self] in
-            do { try await clock.sleep(untilUptime: deadline) } catch { return }
+            do { try await clock.sleep(untilUptime: deadline, tolerance: tolerance) } catch { return }
             finish(value)
         }
         state.withLock { state in

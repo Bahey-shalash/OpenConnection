@@ -71,6 +71,11 @@ public final class DNSTelemetryHub: Sendable {
         var reportAt: Date?
         var subscribers: [UUID: Subscriber] = [:]
         var lastLogRequest: Date?
+        var lastMetricsRequest: Date?
+        /// How often somebody began to look at the statistics or the log. The proxy reports at once each time.
+        var watchCount: UInt64 = 0
+        /// The proxy hears of changes (`follow`), so it need not report while nobody looks.
+        var callsProxy = false
         var pushCount: UInt64 = 0
         var othersHidden: @Sendable () async -> Bool = { true }
         /// Entries dropped because a record was invalid (too long, bad name) (BUG-SVC-05).
@@ -79,8 +84,16 @@ public final class DNSTelemetryHub: Sendable {
 
         func loggingActive(_ now: Date, keepAlive: TimeInterval) -> Bool {
             if subscribers.values.contains(where: { $0.interest.log }) { return true }
-            guard let last = lastLogRequest else { return false }
-            return now.timeIntervalSince(last) < keepAlive
+            return Self.isRecent(lastLogRequest, now, within: keepAlive)
+        }
+        /// Whether anybody would see new statistics.
+        func isWatched(_ now: Date, keepAlive: TimeInterval) -> Bool {
+            subscribers.values.contains { $0.interest.metrics } || Self.isRecent(lastMetricsRequest, now, within: DNSTelemetryHub.metricsKeepAlive)
+                || loggingActive(now, keepAlive: keepAlive)
+        }
+        /// A clock that was set back does not make a request last longer.
+        private static func isRecent(_ request: Date?, _ now: Date, within limit: TimeInterval) -> Bool {
+            request.map { abs(now.timeIntervalSince($0)) < limit } ?? false
         }
     }
     private let state = Mutex(State())
@@ -90,6 +103,16 @@ public final class DNSTelemetryHub: Sendable {
     public let staleAfter: TimeInterval
     /// Logging stays on this long after the last `dnsLog` request, so a one-shot query can see the next entries.
     public let loggingKeepAlive: TimeInterval
+    /// The proxy goes on reporting this long after somebody asked for the statistics once.
+    static let metricsKeepAlive: TimeInterval = 30
+    /// A request for the statistics is answered from a report no older than this, else from the one it calls for.
+    static let freshFor: TimeInterval = 5
+    /// How long such a request waits for the proxy.
+    static let freshWait: TimeInterval = 1
+    /// Raised when the proxy's open call (`ProviderRPC.nextDNSState`) may have news.
+    let proxyNews = ChangeSignal()
+    /// Raised with every report of the proxy.
+    private let reports = ChangeSignal()
     public var rejectedRecords: Int { state.withLock { $0.rejectedRecordCount } }
 
     /// `clock` defaults to the live one for the client packages' tests; the daemon passes its own.
@@ -117,15 +140,44 @@ public final class DNSTelemetryHub: Sendable {
         return state.withLock { $0.loggingActive(now, keepAlive: loggingKeepAlive) }
     }
 
+    /// Lets the proxy hear at once of whatever `changes` announces. Without this it has to ask, and reports every two seconds.
+    public func follow(_ changes: ServiceChangeHub) {
+        state.withLock { $0.callsProxy = true }
+        changes.observe { [proxyNews] kinds in
+            if !kinds.isDisjoint(with: [.configuration, .settings, .activeProfile]) { proxyNews.raise() }
+        }
+    }
+    /// Whether a proxy waits for news.
+    public var isFollowed: Bool { proxyNews.isFollowed }
+    /// How often somebody began to look, for the state the proxy follows. nil without `follow`: then the proxy must not wait for news.
+    var watchCount: UInt64? { state.withLock { $0.callsProxy ? $0.watchCount : nil } }
+
+    /// Runs `edit`, by which somebody looks, and calls the proxy if nobody did before.
+    private func look(_ edit: (inout State) -> Void) {
+        let now = clock.now()
+        let began = state.withLock { state in
+            let before = state.isWatched(now, keepAlive: loggingKeepAlive)
+            edit(&state)
+            guard !before, state.isWatched(now, keepAlive: loggingKeepAlive) else { return false }
+            state.watchCount += 1
+            return true
+        }
+        if began { proxyNews.raise() }
+    }
+
     // MARK: Ingest
 
     public func ingestMetrics(_ value: DNSMetricsReport) async -> DNSTelemetryAck {
         let now = clock.now()
-        let targets = state.withLock { state -> (active: Bool, subscribers: [Subscriber]) in
+        let targets = state.withLock { state -> (active: Bool, watched: Bool?, subscribers: [Subscriber]) in
             state.report = value
             state.reportAt = now
-            return (state.loggingActive(now, keepAlive: loggingKeepAlive), state.subscribers.values.filter { $0.interest.metrics })
+            return (
+                state.loggingActive(now, keepAlive: loggingKeepAlive), state.callsProxy ? state.isWatched(now, keepAlive: loggingKeepAlive) : nil,
+                state.subscribers.values.filter { $0.interest.metrics }
+            )
         }
+        reports.raise()
         if !targets.subscribers.isEmpty {
             let snapshot = metricsSnapshot()
             for subscriber in targets.subscribers {
@@ -135,7 +187,7 @@ public final class DNSTelemetryHub: Sendable {
                     to: subscriber)
             }
         }
-        return DNSTelemetryAck(loggingActive: targets.active, accepted: 0)
+        return DNSTelemetryAck(loggingActive: targets.active, accepted: 0, isWatched: targets.watched)
     }
 
     /// Adds entries (already resolved by `makeEntries`) and pushes them to the subscribers allowed to see them.
@@ -209,6 +261,26 @@ public final class DNSTelemetryHub: Sendable {
 
     // MARK: Queries
 
+    /// The statistics for somebody who asks now. A proxy nobody watched has sent none for a while, so it is called and given a moment.
+    public func freshMetrics() async -> DNSMetricsSnapshot {
+        let seen = reports.count
+        look { $0.lastMetricsRequest = clock.now() }
+        let age = state.withLock { $0.reportAt }.map { abs(clock.now().timeIntervalSince($0)) } ?? .infinity
+        if age >= Self.freshFor, isFollowed { await waitForReport(past: seen) }
+        return metricsSnapshot()
+    }
+    private func waitForReport(past seen: UInt64) async {
+        let caller = UUID()
+        let deadline = clock.uptime() + Self.freshWait
+        let limit = Task { [clock, reports] in
+            try? await clock.sleep(untilUptime: deadline)
+            reports.end(caller)
+        }
+        // The end can come before the wait begins, so the wait looks at the time itself.
+        _ = await reports.wait(past: seen, for: caller) { [clock] in clock.uptime() < deadline }
+        limit.cancel()
+    }
+
     public func metricsSnapshot() -> DNSMetricsSnapshot {
         let now = clock.now()
         return state.withLock { state in
@@ -235,8 +307,8 @@ public final class DNSTelemetryHub: Sendable {
         let name = filter.nameContains?.lowercased()
         let process = filter.processContains?.lowercased()
         let resolver = filter.resolverContains?.lowercased()
+        if noteRequest { look { $0.lastLogRequest = now } }
         return state.withLock { state in
-            if noteRequest { state.lastLogRequest = now }
             let cursor = filter.afterSequence ?? 0
             let oldest = state.ring.first?.sequence ?? state.nextSequence
             var matches: [DNSLogEntry] = []
@@ -281,7 +353,7 @@ public final class DNSTelemetryHub: Sendable {
         -> UUID
     {
         let id = UUID()
-        state.withLock {
+        look {
             $0.subscribers[id] = Subscriber(
                 principal: principal, interest: interest, othersAllowed: othersAllowed, systemAccounts: systemAccounts, deliver: deliver)
         }

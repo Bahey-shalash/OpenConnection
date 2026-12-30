@@ -8,6 +8,7 @@ import DNSResolver
 /// snapshot is built by `DNSMetricsAggregator` from a copy, outside the lock (SRP-PLAT-06).
 final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
     static let windowSeconds = 120
+    private static let window = TimeInterval(windowSeconds)
     static let recordLimit = 20_000
     static let pendingLimit = 512
 
@@ -65,6 +66,10 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
         let role = Self.role(of: event)
         state.withLock { state in
             state.running = max(0, state.running - 1)
+            // A report drops what is out of the window, but nobody may ask for one for a long time.
+            if let oldest = state.records.first, end.timeIntervalSince(oldest.end) > 2 * Self.window {
+                state.records.removeAll { end.timeIntervalSince($0.end) > Self.window }
+            }
             state.records.append(DNSTelemetryRecord(end: end, role: role, event: event))
             if state.records.count > Self.recordLimit { state.records.removeFirst(state.records.count - Self.recordLimit) }
             if role != .none { state.lifetime[role, default: DNSResolverLifetime()].record(event, end: end) }
@@ -104,6 +109,8 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
             return Array(state.pending.prefix(count))
         }
     }
+    /// Queries kept for the next report.
+    var keptCount: Int { state.withLock { $0.records.count } }
     var pendingCount: Int { state.withLock { $0.pending.count } }
 
     // MARK: Snapshot
@@ -111,7 +118,7 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
     /// The dashboard snapshot at `now`. Records older than the window are dropped here; the aggregation runs on a copy.
     func report(now: Date? = nil) -> DNSMetricsReport {
         let now = now ?? clock.now()
-        let start = now.addingTimeInterval(-TimeInterval(Self.windowSeconds))
+        let start = now.addingTimeInterval(-Self.window)
         let aggregator = state.withLock { state in
             let inWindow = state.records.filter { $0.end >= start }
             if inWindow.count < state.records.count { state.records = inWindow }

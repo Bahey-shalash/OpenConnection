@@ -89,6 +89,7 @@ struct ProviderRPCGoldenTests {
         let profile = try expectWire(ActiveDNSProfileReply(profileID: "work", changedAt: F.date), "ActiveDNSProfileReply")
         #expect(profile.contains(#""changedAt":"\#(F.isoDate)""#))
         try expectWire(ActiveDNSProfileReply(profileID: "work", changedAt: F.date, settingsRevision: 3), "ActiveDNSProfileReplySettings")
+        try expectWire(ActiveDNSProfileReply(profileID: nil, settingsRevision: 3, stateID: "state-1"), "ActiveDNSProfileReplyState")
         try expectWire(F.metricsReport, "DNSMetricsReport")
         var running = F.metricsReport
         running.settingsFingerprint = "0f1e2d"
@@ -99,6 +100,7 @@ struct ProviderRPCGoldenTests {
         try expectWire(DNSLogBatch(entries: [record]), "DNSLogBatch")
         try expectWire(DNSTelemetryAck(loggingActive: true, accepted: 1), "DNSTelemetryAck")
         try expectWire(DNSTelemetryAck(loggingActive: false, accepted: 0, blockingRevision: "revision-1"), "DNSTelemetryAckMetrics")
+        try expectWire(DNSTelemetryAck(loggingActive: false, accepted: 0, blockingRevision: "revision-1", isWatched: false), "DNSTelemetryAckWatched")
         try expectWire(
             DNSBlockRequest(queries: [DNSBlockQuery(name: "tracker.example", queryType: 1, appAuditToken: F.auditToken)]), "DNSBlockRequest")
         try expectWire(

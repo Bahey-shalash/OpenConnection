@@ -15,12 +15,18 @@ struct DNSTelemetryReporterTests {
         var loggingActive = true
         var reachable = true
         var blockingRevision: String?
+        /// Whether somebody looks, from a service that can call for a report; nil from an older one.
+        var isWatched: Bool? {
+            get { lock.withLock { _isWatched } }
+            set { lock.withLock { _isWatched = newValue } }
+        }
+        private var _isWatched: Bool?
         /// How many metric reports have arrived; safe to read while the reporter's loop is running.
         var metricsCount: Int { lock.withLock { metrics.count } }
         func sendMetrics(_ report: DNSMetricsReport) async -> DNSTelemetryAck? {
             lock.withLock {
                 metrics.append(report)
-                return reachable ? DNSTelemetryAck(loggingActive: loggingActive, accepted: 0, blockingRevision: blockingRevision) : nil
+                return reachable ? DNSTelemetryAck(loggingActive: loggingActive, accepted: 0, blockingRevision: blockingRevision, isWatched: _isWatched) : nil
             }
         }
         func sendLogEntries(_ batch: DNSLogBatch) async -> DNSTelemetryAck? {
@@ -147,5 +153,36 @@ struct DNSTelemetryReporterTests {
         clock.advance(by: 1)
         for _ in 0..<20 { await Task.yield() }
         #expect(sink.metricsCount == 6, "no report after stop")
+    }
+
+    /// Pins R-30: the statistics went to the service every two seconds, whether or not anybody looked.
+    @Test("nobody looks: one report in five minutes, and one at once when the service calls")
+    func anUnwatchedReporterRests() async {
+        let clock = ManualClock()
+        let sink = FakeSink()
+        sink.loggingActive = false
+        sink.isWatched = false
+        let reporter = DNSTelemetryReporter(collector: DNSTelemetryCollector(clock: clock), sink: sink, clock: clock)
+        reporter.start()
+        await clock.waitForNextWake(in: 300)
+        #expect(sink.metricsCount == 1)
+        #expect(await clock.passQuietly(3_600) == 12)
+        #expect(sink.metricsCount == 13)
+        // Somebody opens the DNS page: the next reports follow every two seconds until the page is closed again.
+        sink.isWatched = true
+        reporter.reportNow()
+        await clock.waitForNextWake(in: 2)
+        #expect(sink.metricsCount == 14)
+        sink.isWatched = false
+        clock.advance(by: 2)
+        await clock.waitForNextWake(in: 300)
+        #expect(sink.metricsCount == 15)
+        // A service that does not answer is tried again soon.
+        sink.reachable = false
+        reporter.reportNow()
+        await clock.waitForNextWake(in: 2)
+        #expect(sink.metricsCount == 16)
+        reporter.stop()
+        await until("the loop ends") { clock.sleeperCount == 0 }
     }
 }

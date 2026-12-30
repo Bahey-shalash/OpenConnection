@@ -201,20 +201,27 @@ public final class DNSRoutedUpstream: DNSUpstream {
 public protocol DNSActiveProfileSource: Sendable {
     /// Throws when the source is unavailable; the watcher then keeps the last known profile instead of guessing.
     func currentState() async throws -> DNSServiceState
+    /// The state once it is another than the one named, however long that takes. Throws when the source is unavailable, and now and again
+    /// without a reason, so that a change nobody announced is found too.
+    func nextState(after stateID: String) async throws -> DNSServiceState
 }
-/// What the service says each time the proxy asks.
+/// What the service says when the proxy asks.
 public struct DNSServiceState: Equatable, Sendable {
     /// The active profile id, or nil when none is active.
     public var activeProfile: String?
     /// Another number than last time: the proxy's own settings may have changed. nil from a service that does not say.
     public var settingsRevision: UInt64?
-    public init(activeProfile: String?, settingsRevision: UInt64? = nil) {
+    /// Names this state for `nextState`. nil from a service that cannot say when it changes and has to be asked again.
+    public var stateID: String?
+    public init(activeProfile: String?, settingsRevision: UInt64? = nil, stateID: String? = nil) {
         self.activeProfile = activeProfile
         self.settingsRevision = settingsRevision
+        self.stateID = stateID
     }
 }
 
-/// Polls a source, applies profile changes to the router and says when the service's settings changed. A failing source changes nothing.
+/// Follows a source, applies profile changes to the router and says when the service's settings changed. A failing source changes nothing. It
+/// waits to be told of the next state and asks only again and again, every `interval`, while the source fails or cannot tell.
 public final class DNSActiveProfileWatcher: Sendable {
     private let source: any DNSActiveProfileSource
     private let router: DNSRoutedUpstream
@@ -225,10 +232,13 @@ public final class DNSActiveProfileWatcher: Sendable {
     private let seenSettings = Mutex<UInt64?>(nil)
     /// Fetches the proxy's settings again and returns whether that worked; if not, it is asked again at the next poll.
     private let settingsChanged: @Sendable () async -> Bool
+    /// Told of every answer while the watcher runs: the service may want the statistics, or is there again.
+    private let onAnswer: @Sendable () -> Void
     init(
         source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2, clock: any WallClock = SystemClock(),
-        settingsChanged: @escaping @Sendable () async -> Bool = { true }
+        settingsChanged: @escaping @Sendable () async -> Bool = { true }, onAnswer: @escaping @Sendable () -> Void = {}
     ) {
+        self.onAnswer = onAnswer
         self.source = source
         self.router = router
         self.interval = interval
@@ -236,28 +246,43 @@ public final class DNSActiveProfileWatcher: Sendable {
         self.settingsChanged = settingsChanged
     }
 
-    /// One poll; returns whether the profile changed.
+    /// Asks once; returns whether the profile changed.
     @discardableResult func refresh() async -> Bool {
         guard let latest = try? await source.currentState() else { return false }
+        return await apply(latest)
+    }
+    /// Returns whether the profile changed.
+    private func apply(_ latest: DNSServiceState) async -> Bool {
         let isNew = latest.activeProfile != router.activeProfile
         if isNew {
             router.setActiveProfile(latest.activeProfile)
             // The proxy keeps a copy of its settings for a start without the service, and that copy names the profile to start with.
             seenSettings.withLock { $0 = nil }
         }
-        // The first answer counts as a change too: the settings may have changed between the proxy's start and this poll.
+        // The first answer counts as a change too: the settings may have changed between the proxy's start and this answer.
         if let revision = latest.settingsRevision, revision != seenSettings.withLock({ $0 }), await settingsChanged() {
             seenSettings.withLock { $0 = revision }
         }
         return isNew
     }
+    /// The state after `known`, or the present one without it. Returns what to wait on next, or nil when the source has to be asked again
+    /// after a pause: it failed, cannot tell, repeats itself, or its settings could not be fetched yet.
+    private func follow(after known: String?) async -> String? {
+        let latest = if let known { try? await source.nextState(after: known) } else { try? await source.currentState() }
+        guard let latest, !Task.isCancelled else { return nil }
+        _ = await apply(latest)
+        onAnswer()
+        let settingsAreIn = latest.settingsRevision == nil || latest.settingsRevision == seenSettings.withLock { $0 }
+        return settingsAreIn && latest.stateID != known ? latest.stateID : nil
+    }
     public func start() {
         task.withLock { task in
             guard task == nil else { return }
             task = Task { [self] in
+                var known: String?
                 while !Task.isCancelled {
-                    await refresh()
-                    try? await clock.sleep(for: interval)
+                    known = await follow(after: known)
+                    if known == nil { try? await clock.sleep(for: interval) }
                 }
             }
         }

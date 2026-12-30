@@ -74,6 +74,20 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             do { reply(try WireCoding.encoder.encode(await dns.activeDNSProfile()), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
         }
     }
+    func nextDNSState(stateID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        guard binding.holdsForCurrentMessage() else {
+            reply(nil, ServiceReplyError.unauthorized.wire)
+            return
+        }
+        guard stateID.utf8.count <= 4_096 else {
+            reply(nil, ServiceReplyError.invalid("State identifier").wire)
+            return
+        }
+        presence?.saw(.dnsProxy, on: session.owner)
+        Task {
+            do { reply(try WireCoding.encoder.encode(await dns.nextDNSState(after: stateID)), nil) } catch { reply(nil, ServiceReplyError.wire(for: error)) }
+        }
+    }
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         guard binding.holdsForCurrentMessage() else {
             reply(nil, ServiceReplyError.unauthorized.wire)
@@ -236,9 +250,10 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         let gate = ListenerOperationGate()
         let session = ProviderFlowSession(
             admission: coordinator, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
-            failMode: failMode, protection: protection, damagedStateDefault: damagedStateDefault, gate: gate)
+            failMode: failMode, protection: protection, damagedStateDefault: damagedStateDefault, gate: gate,
+            dnsNews: dnsServices.telemetry?.proxyNews)
         let endpoint = ProviderEndpoint(
-            session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate), binding: ConnectionBinding(connection),
+            session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate, owner: session.owner), binding: ConnectionBinding(connection),
             presence: verifier?.presence)
         return connections.accept(
             connection, exported: endpoint, entry: session, invalidated: { [presence = verifier?.presence] in presence?.ended(session.owner) },

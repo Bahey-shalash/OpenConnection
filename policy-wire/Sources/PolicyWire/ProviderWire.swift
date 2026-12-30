@@ -87,6 +87,10 @@ public struct ProviderReport: Codable, Sendable {
     /// without a restart. The error string is set (and the data nil) when the service cannot answer; the caller then keeps the
     /// profile it has instead of treating the failure as "no active profile".
     func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// DNS-proxy provider role (added 30 December 2026): -> `ActiveDNSProfileReply` JSON once the state is another than the one named (its
+    /// `stateID`). The proxy leaves this call open, so it hears of a change at once and asks nothing meanwhile. Only for a service whose
+    /// replies carry a `stateID`. A second call on the same connection ends the first, which is then answered with the state as it is.
+    func nextDNSState(stateID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// DNS-proxy provider role (added 27 October 2026): `DNSMetricsReport` JSON -> `DNSTelemetryAck`. Kept in memory only.
     func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// DNS-proxy provider role: `DNSLogBatch` JSON -> `DNSTelemetryAck`. The ack says whether anyone is watching the log, so the proxy
@@ -168,17 +172,22 @@ public struct FlowsToEndReply: Codable, Equatable, Sendable {
 }
 
 /// The only profile fact a provider learns: which profile is active. Rules, mode and profile contents stay behind the agent role. The proxy
-/// asks for it all the time, so the answer also tells it when to fetch its own settings again.
+/// follows it all the time, so the answer also tells it when to fetch its own settings again and when to report at once.
 public struct ActiveDNSProfileReply: Codable, Equatable, Sendable {
     /// nil when no profile is active.
     public var profileID: String?
     public var changedAt: Date?
     /// Another number than last time: the service's settings changed, and `dnsProxySettings` may answer differently. nil from an older service.
     public var settingsRevision: UInt64?
-    public init(profileID: String?, changedAt: Date? = nil, settingsRevision: UInt64? = nil) {
+    /// Names everything the proxy follows: the profile, the settings, the rules that block names, and whether somebody began to look at the
+    /// statistics. Another one than last time is the moment to send them. Only to be handed back in `nextDNSState`. nil from a service that
+    /// has to be asked again and again.
+    public var stateID: String?
+    public init(profileID: String?, changedAt: Date? = nil, settingsRevision: UInt64? = nil, stateID: String? = nil) {
         self.profileID = profileID
         self.changedAt = changedAt
         self.settingsRevision = settingsRevision
+        self.stateID = stateID
     }
 }
 

@@ -117,14 +117,14 @@ public enum AgentOperation: String, CaseIterable, Sendable {
 /// Every `ProviderRPC` call. The filter and the DNS proxy are the provider role.
 public enum ProviderOperation: String, CaseIterable, Sendable {
     case ready, report, evaluate, poll, retire, observeDNS, activeDNSProfile, sendDNSMetrics, sendDNSLogEntries, dnsProxySettings, dnsBlockDecisions
-    case filterAvailability, flowsToEnd
+    case filterAvailability, flowsToEnd, nextDNSState
 
     public var authority: OperationAuthority {
         switch self {
         case .report, .poll, .retire: OperationAuthority(.ownFlow)
         // `filterAvailability` only reads the fail mode; changing it is `AgentOperation.updateSettings`, a writer's call.
         case .ready, .evaluate, .observeDNS, .activeDNSProfile, .sendDNSMetrics, .sendDNSLogEntries, .dnsProxySettings, .dnsBlockDecisions,
-            .filterAvailability, .flowsToEnd:
+            .filterAvailability, .flowsToEnd, .nextDNSState:
             OperationAuthority(.boundConnection)
         }
     }

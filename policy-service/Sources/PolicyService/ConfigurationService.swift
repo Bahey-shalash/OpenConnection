@@ -302,6 +302,8 @@ public actor ConfigurationService: ActiveProfileProviding {
         // Enforced settings that change what the engine evaluates or what discovery does take effect now.
         if parsed.additionalLocalRanges != previous.additionalLocalRanges {
             try await enforce(try project(configuration, profiles.activeProfileID))
+            // Said again: whoever looked at the first word may have seen the rules from before.
+            changes?.publish(.settings)
         }
         let switchingChanged =
             parsed.automaticProfileSwitching

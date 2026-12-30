@@ -176,4 +176,17 @@ struct DNSTelemetryCollectorTests {
         let collector = DNSTelemetryCollector()
         #expect(collector.report().summaryMetrics.blockedCount == 0)
     }
+
+    /// Nobody asks for a report while nobody looks, and a report was what forgot old queries.
+    @Test("old queries are forgotten without a report")
+    func oldQueriesAreForgottenWithoutAReport() {
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
+        for _ in 0..<1_000 {
+            feed(c, event(clock))
+            clock.advance(by: 1)
+        }
+        #expect(c.keptCount <= 2 * DNSTelemetryCollector.windowSeconds + 1)
+        #expect(c.report().summaryMetrics.queryCount == 120)
+    }
 }

@@ -64,6 +64,7 @@ struct HostWiring {
         let configuration = try await makeConfiguration(coordinator: coordinator, traffic: traffic, changes: changes)
         // DNS dashboard and log: memory only; other users' entries follow the same setting as the connection list.
         let dnsTelemetry = DNSTelemetryHub(clock: clock)
+        dnsTelemetry.follow(changes)
         dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         return HostCore(
             coordinator: coordinator, configuration: configuration,

@@ -151,6 +151,7 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         case .silent: lock.withLock { _held.append(reply) }
         }
     }
+    func nextDNSState(stateID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
     func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
     func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {

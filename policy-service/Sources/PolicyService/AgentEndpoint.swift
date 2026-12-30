@@ -174,7 +174,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         pushes.unsubscribeFromChanges()
         reply(true)
     }
-    func dnsMetrics(withReply reply: @escaping Reply) { run(.dnsMetrics, reply) { [pushCalls] in try pushCalls.dnsMetrics() } }
+    func dnsMetrics(withReply reply: @escaping Reply) { run(.dnsMetrics, reply) { [pushCalls] in try await pushCalls.dnsMetrics() } }
     func dnsLog(payload: Data, limit: Int, withReply reply: @escaping Reply) {
         run(.dnsLog, reply, payload: payload) { [pushCalls] in try await pushCalls.dnsLog(payload, limit: limit) }
     }

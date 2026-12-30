@@ -214,6 +214,7 @@ final class ServiceHarness: @unchecked Sendable {
         let configuration = try await ConfigurationService(
             store: store, settingsStore: settings, keyIdentifier: keyID, loaded: loaded, activeProfileID: activeProfileID, coordinator: coordinator,
             traffic: hub, stateStore: state, changes: changes)
+        dns?.follow(changes)
         dns?.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         changes.setStateProvider { principal in
             let summary = await configuration.summary(for: principal.userID)

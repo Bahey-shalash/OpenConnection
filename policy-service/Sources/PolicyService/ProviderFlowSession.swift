@@ -23,6 +23,8 @@ actor ProviderFlowSession {
     let protection: (@Sendable () async -> FilterProtection)?
     let damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)?
     let gate: ListenerOperationGate
+    /// Where the DNS handler's open call waits; closing the connection ends it.
+    let dnsNews: ChangeSignal?
     /// This connection generation: the lease every admitted flow is bound to.
     let owner = UUID()
     private var resolvedFlows: [String: ResolvedFlow] = [:]
@@ -44,7 +46,8 @@ actor ProviderFlowSession {
         admission: any FlowAdmission, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
         traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil,
         failMode: (@Sendable () async -> FilterFailMode)? = nil, protection: (@Sendable () async -> FilterProtection)? = nil,
-        damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)? = nil, gate: ListenerOperationGate = ListenerOperationGate()
+        damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)? = nil, gate: ListenerOperationGate = ListenerOperationGate(),
+        dnsNews: ChangeSignal? = nil
     ) {
         self.damagedStateDefault = damagedStateDefault
         self.admission = admission
@@ -56,6 +59,7 @@ actor ProviderFlowSession {
         self.failMode = failMode
         self.protection = protection
         self.gate = gate
+        self.dnsNews = dnsNews
     }
 
     // MARK: admission
@@ -255,6 +259,7 @@ actor ProviderFlowSession {
     func close() async {
         if let closing { return await closing.value }
         gate.close()
+        dnsNews?.end(owner)
         let task = Task { await self.retireAll() }
         closing = task
         await task.value

@@ -37,10 +37,20 @@ extension XPCDNSObservationSink {
     /// Asks the service which profile is active and whether its settings changed. Any failure (service down, handshake not finished, refused, malformed answer)
     /// throws, so the watcher keeps the last known profile; an answer of nil means the service says no profile is active.
     func currentState() async throws -> DNSServiceState {
-        guard let data = await call(timeout: max(profileTimeout, 0.2), { proxy, reply in proxy.activeDNSProfile(withReply: reply) }),
-            let reply = try? WireCoding.decoder.decode(ActiveDNSProfileReply.self, from: data)
-        else { throw DNSProxyError.serviceUnavailable }
-        return DNSServiceState(activeProfile: reply.profileID, settingsRevision: reply.settingsRevision)
+        try Self.state(from: await call(timeout: max(profileTimeout, 0.2)) { proxy, reply in proxy.activeDNSProfile(withReply: reply) })
+    }
+    /// How long the proxy waits for news before it asks from the start, in case a change was not announced.
+    static let longestWait: TimeInterval = 300
+    /// `ProviderRPC.nextDNSState`: leaves the call open until the service has something new. A connection that ends, ends it too.
+    func nextState(after stateID: String) async throws -> DNSServiceState {
+        try Self.state(
+            from: await call(timeout: Self.longestWait, tolerance: Self.longestWait / 10) { proxy, reply in
+                proxy.nextDNSState(stateID: stateID, withReply: reply)
+            })
+    }
+    private static func state(from data: Data?) throws -> DNSServiceState {
+        guard let data, let reply = try? WireCoding.decoder.decode(ActiveDNSProfileReply.self, from: data) else { throw DNSProxyError.serviceUnavailable }
+        return DNSServiceState(activeProfile: reply.profileID, settingsRevision: reply.settingsRevision, stateID: reply.stateID)
     }
 }
 

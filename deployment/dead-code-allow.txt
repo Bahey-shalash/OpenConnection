@@ -59,9 +59,12 @@ filter-platform/DNSProxyCore/DNSProxyFlows.swift:DNSProxyEngine.activeFlowCount 
 filter-platform/DNSProxyCore/DNSProxyFlows.swift:DNSProxyEngine.currentSessions | test hook that waits for queued work or resets state; production never needs it
 filter-platform/DNSProxyCore/DNSProxyFlows.swift:DNSProxyEngine.waitForFlows | test hook that waits for queued work or resets state; production never needs it
 filter-platform/DNSProxyCore/DNSProxyRouting.swift:DNSRoutedUpstream.cannotAnswerAnything | test observation accessor over private state; a test-side extension could not reach it without widening access
+filter-platform/DNSProxyCore/DNSProxyRouting.swift:DNSActiveProfileWatcher.refresh | test hook for one round; the running loop asks and reports by itself
 filter-platform/DNSProxyCore/DNSProxyStatistics.swift:DNSProxyStatistics.snapshot | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/DNSProxyCore/DNSStreamFrameBuffer.swift:DNSStreamFrameBuffer.bufferedByteCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+filter-platform/DNSProxyCore/DNSTelemetryCollector.swift:DNSTelemetryCollector.keptCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/DNSProxyCore/DNSTelemetryCollector.swift:DNSTelemetryCollector.pendingCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+filter-platform/DNSProxyCore/DNSTelemetryReporter.swift:DNSTelemetryReporter.tick | test hook for one round; the running loop asks and reports by itself
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.openQuestionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.serviceUnavailableVerdict | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.unbuildableEnvelopeCount | test observation accessor over private state; a test-side extension could not reach it without widening access

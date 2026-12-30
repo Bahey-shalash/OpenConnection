@@ -226,6 +226,7 @@
 		46D2C8AC9060A3257E358359 /* HTTPTransport.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF0768C61C7194704A69D5A7 /* HTTPTransport.framework */; };
 		46D32939C8B07C07F0A4D8A3 /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		4701C4BAEECA28775E597395 /* GeoHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6910A01E532B215B9040CCBD /* GeoHeader.swift */; };
+		4702B7F3560F63123EFB82AA /* ChangeSignal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 68FED417985C3CD46EAC2C6C /* ChangeSignal.swift */; };
 		470F67836D444EC5AB38FAE9 /* FileSystemPort.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 7C6817273E6A5E5E58ACA8EA /* FileSystemPort.framework */; };
 		47D203EA33BD0E09C9C9B8AC /* PolicyFileViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = CF29BF3A1F8C0D40D2EB8CB9 /* PolicyFileViews.swift */; };
 		4810B2A8932C1A73E4ADEC52 /* PageMemory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 826ACF8EB274314059BF470C /* PageMemory.swift */; };
@@ -1777,6 +1778,7 @@
 		685B023E074C5BE92626B658 /* Generation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Generation.swift; sourceTree = "<group>"; };
 		68A769CE20C27D2A3E8FD03F /* DaemonSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DaemonSettings.swift; sourceTree = "<group>"; };
 		68D311E782DE5665455C950C /* Theme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Theme.swift; sourceTree = "<group>"; };
+		68FED417985C3CD46EAC2C6C /* ChangeSignal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChangeSignal.swift; sourceTree = "<group>"; };
 		6910A01E532B215B9040CCBD /* GeoHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoHeader.swift; sourceTree = "<group>"; };
 		696872B1401DB5ABE273C6B5 /* MyLocationProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MyLocationProvider.swift; sourceTree = "<group>"; };
 		69810D703B472D6ED61A4517 /* LSRulesExporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSRulesExporter.swift; sourceTree = "<group>"; };
@@ -3174,6 +3176,7 @@
 				EA2652C8DFDBB5B225732D8D /* ApplicationIdentityGuard.swift */,
 				793C68EC1ABF02323C4E29C5 /* BootIdentity.swift */,
 				DCAD19634D50CD90C55AC1AD /* ChangeNotifications.swift */,
+				68FED417985C3CD46EAC2C6C /* ChangeSignal.swift */,
 				121AA7759D9390253835934C /* CodeRequirements.swift */,
 				D3CD36FDD1B31966D3EA8327 /* ConfigurationEdits.swift */,
 				13CC4C1F00D076813072DE28 /* ConfigurationProjection.swift */,
@@ -4420,6 +4423,7 @@
 				FEE47A0B7415E72E3D806131 /* ApplicationIdentityGuard.swift in Sources */,
 				B558A61D2B7CA603AA8BAA76 /* BootIdentity.swift in Sources */,
 				38AAB68ED03492EA77E87289 /* ChangeNotifications.swift in Sources */,
+				4702B7F3560F63123EFB82AA /* ChangeSignal.swift in Sources */,
 				A330F252D5AA82DB1176EC68 /* CodeRequirements.swift in Sources */,
 				628E2416B7B7260A9BF52689 /* ConfigurationEdits.swift in Sources */,
 				F44F9520C36EB6C6334ECA43 /* ConfigurationProjection.swift in Sources */,

@@ -285,7 +285,7 @@ struct ProviderFlowSessionIntegrationTests {
                 for await _ in release.stream { break }
                 return Data("{}".utf8)
             }, dnsBlockingEnabled: nil)
-        let dns = ProviderDNSHandler(services: services, gate: gate)
+        let dns = ProviderDNSHandler(services: services, gate: gate, owner: UUID())
         let inFlight = Task { try await dns.dnsProxySettings() }
         for await _ in entered.stream { break }
         let closed = Mutex(false)
