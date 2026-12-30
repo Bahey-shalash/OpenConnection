@@ -88,17 +88,24 @@ struct TrafficCapsule: View {
     var label: String?
     var body: some View {
         let tint = direction == .sent ? Theme.sent : Theme.received
-        HStack(spacing: 6) {
-            Image(systemName: direction == .sent ? "arrow.up" : "arrow.down").font(.body.weight(.bold))
-            if let label { Text(verbatim: tr(label)) }
-            Spacer(minLength: 4)
-            Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold)).contentTransition(.numericText())
-                .motion(.quick, value: bytes)
+        // In a narrow column the word goes, not the number: the arrow says the same.
+        ViewThatFits(in: .horizontal) {
+            if let label { figures(label: tr(label)) }
+            figures(label: nil)
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
         .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: direction.spokenName)).accessibilityValue(Text(verbatim: Theme.bytes(bytes)))
+    }
+    private func figures(label: String?) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: direction == .sent ? "arrow.up" : "arrow.down").font(.body.weight(.bold))
+            if let label { Text(verbatim: label).lineLimit(1) }
+            Spacer(minLength: 4)
+            Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                .contentTransition(.numericText()).motion(.quick, value: bytes)
+        }
     }
 }
 

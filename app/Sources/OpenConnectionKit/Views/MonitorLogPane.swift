@@ -87,10 +87,20 @@ private struct LogRow: View {
             }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(verbatim: c.place).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-            Spacer(minLength: 4)
-            if let place = GeoMapModel.caption(for: c.location) { Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail) }
+            location(GeoMapModel.caption(for: c.location)).frame(maxWidth: .infinity, alignment: .trailing)
             if c.outcome == .denied { PillBadge(text: tr("blocked"), tint: Theme.deny) }
         }
         .foregroundStyle(tint).accessibilityElement(children: .combine)
+    }
+    /// Where the server is, as far as there is room: cut to a few letters it says nothing and pushes the badge out of the row.
+    private func location(_ caption: String?) -> some View {
+        ViewThatFits(in: .horizontal) {
+            if let caption {
+                Text(caption).fixedSize()
+                Text(caption).truncationMode(.tail).frame(minWidth: 60, idealWidth: 60, alignment: .trailing)
+            }
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
 }
