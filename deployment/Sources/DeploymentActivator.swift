@@ -21,17 +21,20 @@ import ServiceManagement
     private let clock: any WallClock
     private let publishProxySettings: @MainActor (String?) async -> Void
     private let publishedProxySettings: @MainActor () -> String?
+    private let runningProxySettings: @MainActor () -> String?
     private var controllerChanges: AnyCancellable?
     private var lastPublish: Task<Void, Never>?
     var onStateChange: (@MainActor () -> Void)?
     /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
     /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
     /// (`AppSettings.dnsProxy`, which is where the proxy extension reads them) and returns once the service has them.
-    /// `publishedProxySettings` returns what is stored there now.
+    /// `publishedProxySettings` returns what is stored there now, and `runningProxySettings` the fingerprint of the settings the proxy says it
+    /// runs with, or nil while no proxy has said so.
     init(
         controller: DeploymentController, dnsSettings: @escaping @MainActor () -> DNSSettings, activeProfile: @escaping @MainActor () -> String? = { nil },
         publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in },
-        publishedProxySettings: @escaping @MainActor () -> String? = { nil }, waitLimit: TimeInterval = 20,
+        publishedProxySettings: @escaping @MainActor () -> String? = { nil },
+        runningProxySettings: @escaping @MainActor () -> String? = { nil }, waitLimit: TimeInterval = 20,
         clock: any WallClock
     ) {
         self.controller = controller
@@ -41,6 +44,7 @@ import ServiceManagement
         self.waitLimit = waitLimit
         self.publishProxySettings = publishProxySettings
         self.publishedProxySettings = publishedProxySettings
+        self.runningProxySettings = runningProxySettings
         // `objectWillChange` comes before the new value is stored, so the state is read in a later turn of the main actor.
         controllerChanges = controller.objectWillChange.sink { [weak self] in
             Task { @MainActor in self?.onStateChange?() }
@@ -48,19 +52,20 @@ import ServiceManagement
         controller.onProxySettings = { [weak self] settings in
             // Never let an encoding failure clear the stored settings: the proxy would fall back to plain system DNS.
             guard let settings else {
-                self?.publishInOrder(nil)
+                self?.publishInOrder(nil, onlyChanged: true)
                 return
             }
             guard let json = Self.json(settings) else { return }
-            self?.publishInOrder(json)
+            self?.publishInOrder(json, onlyChanged: true)
         }
     }
     /// Publishes after everything handed over before has been stored. Separate tasks could finish in either order, and the service would
     /// keep the older settings.
-    private func publishInOrder(_ json: String?) {
+    private func publishInOrder(_ json: String?, onlyChanged: Bool = false) {
         let previous = lastPublish
-        lastPublish = Task { [publishProxySettings] in
+        lastPublish = Task { [publishProxySettings, publishedProxySettings] in
             await previous?.value
+            if onlyChanged, publishedProxySettings() == json { return }
             await publishProxySettings(json)
         }
     }
@@ -72,24 +77,25 @@ import ServiceManagement
 
     /// Call when the active profile changes (profile switch, automatic profile switching), so that a proxy configured later starts with it.
     func activeProfileDidChange(_ id: String?) { controller.applyDNSActiveProfile(id) }
-    /// The settings the proxy would get now, as stored for it, or nil while the user's settings are not valid. The profile is the stored one: the
-    /// proxy asks the service for the active profile itself, so a profile switch alone changes nothing here.
-    private func proxySettingsToStore(like published: String?) -> String? {
-        let stored = published.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
-        return (try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: stored?["activeProfile"] as? String)).flatMap(Self.json)
+    /// The settings the proxy should run with now, or nil while it is off or the user's settings are not valid.
+    private var wantedSettings: DNSProxySettings? {
+        guard controller.dnsProxyConfigurationStep == .completed else { return nil }
+        return try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile())
     }
-    var dnsSettingsAreApplied: Bool {
-        guard controller.dnsProxyConfigurationStep == .completed, let published = publishedProxySettings() else { return false }
-        return proxySettingsToStore(like: published) == published
-    }
-    func applyDNSSettings() async {
-        guard controller.dnsProxyConfigurationStep == .completed, !dnsSettingsAreApplied,
-            let settings = try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile())
-        else { return }
+    /// The proxy itself said so. That the settings were sent to the service does not prove that it, or the proxy, took them.
+    var dnsSettingsAreApplied: Bool { wantedSettings?.fingerprint.map { $0 == runningProxySettings() } ?? false }
+    func applyDNSSettings() async -> Bool {
+        guard let settings = wantedSettings, let wanted = settings.fingerprint else { return false }
+        let stored = publishedProxySettings().flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        let isStored = (try? DNSProxySettings(dictionary: stored))?.fingerprint == wanted
+        // Stored, and the proxy runs them or has not said yet: nothing to send. One that says it runs others may never have been given them,
+        // because the service did not take them the last time.
+        if isStored, runningProxySettings().map({ $0 == wanted }) ?? true { return true }
         controller.dnsProxySettings = settings
         // The running proxy fetches them within two seconds. Saving its configuration as well would do nothing: macOS does not start it again.
         publishInOrder(Self.json(settings))
         await lastPublish?.value
+        return true
     }
     func openApprovalSettings() { SMAppService.openSystemSettingsLoginItems() }
 
@@ -119,7 +125,7 @@ import ServiceManagement
                 if component == .dnsProxy {
                     // Never fall back to a built-in resolver: the user's enabled DNS settings must name a valid one.
                     do { controller.dnsProxySettings = try DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile()) } catch {
-                        return .failed(Self.text(error))
+                        return .failed(Self.text(error, problems: dnsSettings().problems()))
                     }
                     // The proxy fetches its settings from the service when it starts, which saving the configuration triggers: store them first.
                     if let settings = controller.dnsProxySettings {
@@ -170,11 +176,12 @@ import ServiceManagement
         return controller.uninstallStatus
     }
 
-    private static func text(_ error: any Error) -> String {
+    /// The settings page's own words for it, where the conversion has none.
+    private static func text(_ error: any Error, problems: [String]) -> String {
         switch error as? DNSSettingsConversionError {
         case .invalidResolver(let name)?: tr("The DNS server %@ cannot be used as it is set up. Check it in Settings, under DNS.", name)
         case .invalidException(let name)?: tr("The DNS exception %@ is not valid. Remove it in Settings, under DNS.", name)
-        case nil: errorText(error)
+        case nil: problems.first ?? errorText(error)
         }
     }
 

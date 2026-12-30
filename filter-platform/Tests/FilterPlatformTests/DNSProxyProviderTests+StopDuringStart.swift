@@ -1,7 +1,9 @@
 import DNSResolver
 import Foundation
 import NetworkExtension
+import PolicyWire
 import PortsTestSupport
+import ProcessIdentityBoundary
 import SharedTestSupport
 import Testing
 
@@ -172,11 +174,11 @@ extension DNSProxyProviderTests {
 /// A start with a saved copy: the copy carries on while the service is down, and the service still has the last word.
 extension DNSProxyProviderTests {
     private func startedWithSavedCopy(
-        _ source: LateSettingsSource, _ saved: InMemorySavedSettings, clock: ManualClock
+        _ source: LateSettingsSource, _ saved: InMemorySavedSettings, options: DNSProxySettings? = nil, clock: ManualClock
     ) async -> XPCDNSProxyProvider {
         let provider = channelFree(source, saved, clock: clock)
         let started = Occurrence()
-        provider.startProxy(options: nil) { error in
+        provider.startProxy(options: options?.providerConfiguration()) { error in
             #expect(error == nil)
             started.fulfill()
         }
@@ -245,6 +247,32 @@ extension DNSProxyProviderTests {
         #expect(provider.settingsInUse == nil)
     }
 
+    /// Otherwise the service would see the old connection end before the new one says anything, and the app would show the proxy as gone.
+    @Test("a change takes over only once its channel to the service answers, and with the profile active then")
+    func aChangeTakesOverOnceItsChannelAnswers() async throws {
+        let source = LateSettingsSource()
+        let settings = try encrypted()
+        source.answer = settings.dictionary()
+        let clock = ManualClock()
+        let provider = await startedWithSavedCopy(source, InMemorySavedSettings(), clock: clock)
+        let service = ScriptedProviderService()
+        service.profile = .silent
+        let identity = try AuditProcessIdentity.resolveTrustedAuditToken(AuditProcessIdentity.currentProcessAuditToken())
+        let pin = try PeerCodePin.codeDirectoryHash(#require(identity.codeDirectoryHash))
+        provider.makeServiceChannel = { XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: pin, clock: clock) }
+        source.answer = DNSProxySettings(source: .system).dictionary()
+        let change = Task { await until("the settings were fetched again") { await provider.adoptStoredSettings() } }
+        await until("the new channel asks for the profile") { service.heldCount == 1 }
+        #expect(provider.settingsInUse == settings, "the old proxy answers meanwhile")
+        let work = try WireCoding.encoder.encode(ActiveDNSProfileReply(profileID: "work", changedAt: nil))
+        service.profile = .reply(work, nil)
+        service.releaseHeld(work, nil)
+        await change.value
+        #expect(provider.settingsInUse?.source == .system)
+        #expect(((engine(of: provider) as? DNSProxyEngine)?.handler.upstream as? DNSRoutedUpstream)?.activeProfile == "work")
+        await stop(provider)
+    }
+
     @Test("another active profile in the settings keeps the running proxy")
     func anotherActiveProfileKeepsTheRunningProxy() async throws {
         let source = LateSettingsSource()
@@ -275,6 +303,41 @@ extension DNSProxyProviderTests {
     func anUnusableSavedCopyCountsAsNone() async throws {
         let source = LateSettingsSource()
         let provider = try await runningOnSystemResolvers(source, clock: ManualClock(), saved: InMemorySavedSettings(["schema": 999]))
+        #expect(provider.settingsInUse?.source == .system)
+        await stop(provider)
+    }
+
+    @Test("settings macOS passes to the start are the oldest ones and count only when there are no others")
+    func theSettingsMacOSPassesCountLast() async throws {
+        let (fromMacOS, saved) = (DNSProxySettings(source: .system), try encrypted())
+        var stored = saved
+        stored.queryTimeout = 3
+        let source = LateSettingsSource()
+        source.answer = stored.dictionary()
+        let asked = await startedWithSavedCopy(source, InMemorySavedSettings(saved.dictionary()), options: fromMacOS, clock: ManualClock())
+        #expect(asked.settingsInUse == stored, "the service's")
+        await stop(asked)
+        let copied = await startedWithSavedCopy(LateSettingsSource(), InMemorySavedSettings(saved.dictionary()), options: fromMacOS, clock: ManualClock())
+        #expect(copied.settingsInUse == saved, "with the service down the proxy's own copy")
+        await stop(copied)
+        let alone = await startedWithSavedCopy(LateSettingsSource(), InMemorySavedSettings(), options: saved, clock: ManualClock())
+        #expect(alone.settingsInUse == saved, "without a copy the ones macOS passes, at once")
+        await stop(alone)
+    }
+
+    @Test("an answer the proxy cannot use does not stop it from starting on its saved settings, and does not replace them")
+    func anUnusableAnswerStartsTheSavedSettings() async throws {
+        let source = LateSettingsSource()
+        source.answer = ["schema": 999]
+        let settings = try encrypted()
+        let saved = InMemorySavedSettings(settings.dictionary())
+        let provider = await startedWithSavedCopy(source, saved, clock: ManualClock())
+        #expect(provider.settingsInUse == settings)
+        await until("the fetch channel is closed") { source.invalidated }
+        #expect(source.attempts == 1, "the service did answer, so it is not asked over and over")
+        #expect(saved.saves == 0)
+        source.answer = DNSProxySettings(source: .system).dictionary()
+        await until("later settings are taken") { await provider.adoptStoredSettings() }
         #expect(provider.settingsInUse?.source == .system)
         await stop(provider)
     }

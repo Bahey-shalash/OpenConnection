@@ -206,9 +206,11 @@ public struct FilterVerificationStatus: Codable, Equatable, Sendable {
     /// Whether the network filter and the DNS proxy are connected to the service now. nil from a service that does not report it.
     public var filterConnected: Bool?
     public var dnsProxyConnected: Bool?
+    /// The fingerprint of the settings the connected DNS proxy runs with, as it reported them. nil while none is connected or none was reported.
+    public var dnsProxySettingsFingerprint: String?
     public init(
         enabled: Bool, reportsChecked: UInt64, mismatchCount: UInt64, recent: [FilterMismatch], availability: FilterAvailabilityTotals? = nil,
-        filterConnected: Bool? = nil, dnsProxyConnected: Bool? = nil
+        filterConnected: Bool? = nil, dnsProxyConnected: Bool? = nil, dnsProxySettingsFingerprint: String? = nil
     ) {
         self.enabled = enabled
         self.reportsChecked = reportsChecked
@@ -217,6 +219,7 @@ public struct FilterVerificationStatus: Codable, Equatable, Sendable {
         self.availability = availability
         self.filterConnected = filterConnected
         self.dnsProxyConnected = dnsProxyConnected
+        self.dnsProxySettingsFingerprint = dnsProxySettingsFingerprint
     }
 }
 

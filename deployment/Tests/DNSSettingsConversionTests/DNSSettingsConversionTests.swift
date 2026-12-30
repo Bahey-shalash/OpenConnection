@@ -234,4 +234,33 @@ struct DNSSettingsConversionTests {
         let error = #expect(throws: DNSSettingsConversionError.self) { try DNSProxySettings(appSettings: app) }
         #expect(isInvalidResolver(error))
     }
+
+    @Test("a server without encryption is refused as first, backup and profile server", arguments: [DNSProtocolChoice.udp, .tcp])
+    func aPlainServerIsRefused(proto: DNSProtocolChoice) throws {
+        let plain = DNSResolverChoice(dnsProtocol: proto, host: "192.0.2.1")
+        let encrypted = DNSResolverChoice(preset: "Quad9", dnsProtocol: .https)
+        let changes: [(inout DNSSettings) -> Void] = [
+            { $0.primary = plain }, { $0.secondary = plain }, { $0.profileResolvers["work"] = DNSProfileResolver(primary: plain) },
+            { $0.profileResolvers["work"] = DNSProfileResolver(primary: encrypted, secondary: plain) }
+        ]
+        for change in changes {
+            var app = enabled()
+            change(&app)
+            #expect(throws: DNSSettingsConversionError.invalidResolver("192.0.2.1")) { try DNSProxySettings(appSettings: app) }
+            app.enabled = false
+            #expect(try DNSProxySettings(appSettings: app).source == .system, "with encryption off it is not used")
+        }
+    }
+
+    /// The proxy refused them, kept the settings it had and nobody was told.
+    @Test("settings the proxy would refuse are refused here")
+    func settingsTheProxyWouldRefuseAreRefusedHere() throws {
+        var twice = enabled()
+        twice.exceptions = [DNSException(domain: "corp.example"), DNSException(domain: "Corp.example.")]
+        #expect(throws: DNSSettingsConversionError.invalidException("Corp.example.")) { try DNSProxySettings(appSettings: twice) }
+        var many = enabled()
+        many.exceptions = (0...DNSSettings.maximumExceptions).map { DNSException(domain: "d\($0).example") }
+        #expect(throws: DNSProxySettingsError.self) { try DNSProxySettings(appSettings: many) }
+        #expect(!many.problems().isEmpty, "and the page has words for it")
+    }
 }

@@ -41,6 +41,12 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         get { lock.withLock { _report } }
         set { lock.withLock { _report = newValue } }
     }
+    /// The answer to `activeDNSProfile`.
+    private var _profile = Answer.reply(nil, "not scripted")
+    var profile: Answer {
+        get { lock.withLock { _profile } }
+        set { lock.withLock { _profile = newValue } }
+    }
     /// The answer to `dnsProxySettings`.
     var settings: Answer {
         get { lock.withLock { _settings } }
@@ -121,7 +127,12 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         lock.withLock { _observations.append(payload) }
         reply(true)
     }
-    func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        switch lock.withLock({ _profile }) {
+        case .reply(let data, let error): reply(data, error)
+        case .silent: lock.withLock { _held.append(reply) }
+        }
+    }
     func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
     func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {

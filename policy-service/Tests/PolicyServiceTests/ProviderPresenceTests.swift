@@ -24,4 +24,27 @@ struct ProviderPresenceTests {
         presence.saw(.dnsProxy, on: UUID())
         #expect(calls.count.withLock { $0 } == 2)
     }
+
+    /// The new engine's connection is there before the old one ends. The app must not see the old settings come back, or none at all.
+    @Test("the settings in use are the newest proxy connection's, from its first report until it ends")
+    func theSettingsInUseAreTheNewestConnections() {
+        let presence = ProviderPresence(changes: nil)
+        let (old, new) = (UUID(), UUID())
+        presence.runs(settings: "a", on: old)
+        #expect(presence.dnsProxySettingsFingerprint == nil, "a connection that is not the proxy's tells nothing")
+        presence.saw(.dnsProxy, on: old)
+        presence.runs(settings: "a", on: old)
+        #expect(presence.dnsProxySettingsFingerprint == "a")
+        presence.saw(.dnsProxy, on: new)
+        #expect(presence.dnsProxySettingsFingerprint == "a", "the new one has not said")
+        presence.runs(settings: "b", on: new)
+        presence.runs(settings: "a", on: old)
+        #expect(presence.dnsProxySettingsFingerprint == "b", "a late report of the old engine changes nothing")
+        presence.runs(settings: String(repeating: "c", count: 129), on: new)
+        #expect(presence.dnsProxySettingsFingerprint == "b")
+        presence.ended(old)
+        #expect(presence.dnsProxySettingsFingerprint == "b")
+        presence.ended(new)
+        #expect(presence.dnsProxySettingsFingerprint == nil)
+    }
 }

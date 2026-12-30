@@ -133,6 +133,7 @@ private final class ProviderEndpoint: NSObject, ProviderRPC, Sendable {
             return
         }
         presence?.saw(.dnsProxy, on: session.owner)
+        presence?.runs(settings: report.settingsFingerprint, on: session.owner)
         Task {
             do { reply(try WireCoding.encoder.encode(await dns.sendDNSMetrics(report)), nil) } catch {
                 reply(nil, ServiceReplyError.wire(for: error))

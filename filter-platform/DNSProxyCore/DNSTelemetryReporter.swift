@@ -17,14 +17,17 @@ public final class DNSTelemetryReporter: Sendable {
     private let collector: DNSTelemetryCollector
     private let sink: any DNSTelemetrySink
     private let blocker: DNSBlockGate?
+    /// What the proxy runs with, told to the service with every report.
+    private let settingsFingerprint: String?
     private let interval: TimeInterval
     private let clock: any WallClock
     private let task = Mutex<Task<Void, Never>?>(nil)
 
     init(
-        collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, blocker: DNSBlockGate? = nil, interval: TimeInterval = 2,
-        clock: any WallClock = SystemClock()
+        collector: DNSTelemetryCollector, sink: any DNSTelemetrySink, blocker: DNSBlockGate? = nil, settingsFingerprint: String? = nil,
+        interval: TimeInterval = 2, clock: any WallClock = SystemClock()
     ) {
+        self.settingsFingerprint = settingsFingerprint
         self.blocker = blocker
         self.collector = collector
         self.sink = sink
@@ -36,7 +39,9 @@ public final class DNSTelemetryReporter: Sendable {
     /// up. Returns the log records sent.
     @discardableResult
     func tick() async -> Int {
-        if let ack = await sink.sendMetrics(collector.report()) {
+        var report = collector.report()
+        report.settingsFingerprint = settingsFingerprint
+        if let ack = await sink.sendMetrics(report) {
             collector.setLoggingActive(ack.loggingActive)
             blocker?.follow(revision: ack.blockingRevision)
         }

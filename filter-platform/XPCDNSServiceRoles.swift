@@ -51,7 +51,7 @@ extension XPCDNSObservationSink: DNSStoredSettingsSource {
     /// parses. Throws when the service cannot be reached or has none; the caller retries or refuses to start.
     func storedProxySettings() async throws -> [String: Any] {
         guard let data = await call(timeout: max(profileTimeout, 0.2), { proxy, reply in proxy.dnsProxySettings(withReply: reply) }),
-            data.count <= 65_536, let dictionary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
+            data.count <= ConfigurationWire.maximumSettingsBytes, let dictionary = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { throw DNSProxyError.serviceUnavailable }
         return dictionary
     }

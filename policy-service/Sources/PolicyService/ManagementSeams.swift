@@ -46,7 +46,8 @@ public final class FilterVerifier: Sendable {
         state.withLock { state in
             FilterVerificationStatus(
                 enabled: state.enabled, reportsChecked: state.checked, mismatchCount: state.mismatches, recent: state.recent,
-                availability: state.availability, filterConnected: presence.isConnected(.filter), dnsProxyConnected: presence.isConnected(.dnsProxy))
+                availability: state.availability, filterConnected: presence.isConnected(.filter), dnsProxyConnected: presence.isConnected(.dnsProxy),
+                dnsProxySettingsFingerprint: presence.dnsProxySettingsFingerprint)
         }
     }
     /// One `FilterAvailabilityReport`: adds its counts and remembers the mode the filter was told. Overload is logged and announced

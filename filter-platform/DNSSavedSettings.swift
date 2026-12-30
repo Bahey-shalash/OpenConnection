@@ -24,7 +24,7 @@ protocol DNSSavedSettingsKeySource: Sendable {
 struct EncryptedDNSSavedSettings: DNSSavedSettingsStore {
     private static let context = Data("OpenConnection.DNSSavedSettings.v1".utf8)
     /// The service's reply to `dnsProxySettings` is refused above this size, so a larger file is not one of ours.
-    private static let maximumBytes = 128 * 1024
+    private static let maximumBytes = 2 * ConfigurationWire.maximumSettingsBytes
     let url: URL
     let fileSystem: any FileSystem
     let keys: any DNSSavedSettingsKeySource

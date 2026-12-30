@@ -42,16 +42,17 @@ extension XPCDNSObservationSinkIntegrationTests {
         #expect(try #require(service.observations.first).count <= 262_144)
     }
 
-    /// Pins invariants.md X40: the stored settings are accepted up to 65,536 bytes and refused above.
-    @Test("stored settings are accepted up to 65,536 bytes and refused above")
-    func storedSettingsAreCappedAt65536Bytes() async throws {
+    /// Pins invariants.md X40: the stored settings may be as large as the service lets the whole settings object be, 262,144 bytes. A smaller
+    /// limit here would let the service keep settings the proxy then never gets.
+    @Test("stored settings are accepted up to the size the service stores and refused above")
+    func storedSettingsAreCappedAtTheSizeTheServiceStores() async throws {
         let service = ScriptedProviderService()
         let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), requestTimeout: 2)
         defer { sink.invalidate() }
-        service.settings = .reply(settingsJSON(totalBytes: 65_536), nil)
+        service.settings = .reply(settingsJSON(totalBytes: 262_144), nil)
         let accepted = try await sink.storedProxySettings()
-        #expect(accepted["pad"] as? String == String(repeating: "a", count: 65_536 - 10))
-        service.settings = .reply(settingsJSON(totalBytes: 65_537), nil)
+        #expect(accepted["pad"] as? String == String(repeating: "a", count: 262_144 - 10))
+        service.settings = .reply(settingsJSON(totalBytes: 262_145), nil)
         await #expect(throws: DNSProxyError.serviceUnavailable, "an oversized reply must be refused") { _ = try await sink.storedProxySettings() }
     }
 

@@ -84,8 +84,8 @@ final class DNSFlowActivity: Sendable {
     func idleSeconds() -> TimeInterval { last.withLock { clock.uptime() - $0 } }
 }
 
-/// Owns every proxied flow's lifetime. Rejects new flows (returning false, so the OS handles them
-/// normally) when stopped or at the flow limit.
+/// Owns every proxied flow's lifetime. Rejects new flows (returning false, which ends them: macOS
+/// does not look the name up another way) when stopped or at the flow limit.
 public final class DNSProxyEngine: Sendable {
     private struct State {
         var stopped = false

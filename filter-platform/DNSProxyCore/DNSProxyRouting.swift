@@ -51,7 +51,7 @@ public final class DNSRoutedUpstream: DNSUpstream {
 
     var activeProfile: String? { state.withLock { $0.profile } }
     /// Takes effect for the next query; queries already in flight finish on the route they started with.
-    func setActiveProfile(_ id: String?) { state.withLock { $0.profile = id } }
+    public func setActiveProfile(_ id: String?) { state.withLock { $0.profile = id } }
     /// The resolvers the OS reports now, which the system route and the exceptions to it follow, and those it uses for some names only.
     public func setSystemResolvers(_ resolvers: SystemResolvers?, scoped: [DNSScopedResolvers] = []) {
         state.withLock { state in
@@ -228,7 +228,11 @@ public final class DNSActiveProfileWatcher: Sendable {
     @discardableResult func refresh() async -> Bool {
         guard let latest = try? await source.currentState() else { return false }
         let isNew = latest.activeProfile != router.activeProfile
-        if isNew { router.setActiveProfile(latest.activeProfile) }
+        if isNew {
+            router.setActiveProfile(latest.activeProfile)
+            // The proxy keeps a copy of its settings for a start without the service, and that copy names the profile to start with.
+            seenSettings.withLock { $0 = nil }
+        }
         // The first answer counts as a change too: the settings may have changed between the proxy's start and this poll.
         if let revision = latest.settingsRevision, revision != seenSettings.withLock({ $0 }), await settingsChanged() {
             seenSettings.withLock { $0 = revision }

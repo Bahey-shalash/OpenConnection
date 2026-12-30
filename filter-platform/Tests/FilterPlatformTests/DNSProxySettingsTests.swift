@@ -100,9 +100,13 @@ struct DNSProxySettingsTests {
 
     // MARK: strict validation
 
+    private func encryptedSettings() throws -> DNSProxySettings {
+        DNSProxySettings(source: .explicit(primary: try ResolverEndpoint(kind: .tls, host: "192.0.2.1", serverName: "dot.example"), secondary: nil))
+    }
+
     @Test("the strict decoder accepts the good settings the invalid ones are made from")
     func strictDecoderAcceptsTheGoodSettings() throws {
-        let good = DNSProxySettings(source: .explicit(primary: try ResolverEndpoint(kind: .udp, host: "192.0.2.1"), secondary: nil)).dictionary()
+        let good = try encryptedSettings().dictionary()
         #expect(throws: Never.self) { try DNSProxySettings(dictionary: good) }
     }
 
@@ -129,12 +133,15 @@ struct DNSProxySettingsTests {
             InvalidChange("credentials in URL") { $0["primary"] = ["protocol": "https", "host": "dns.example", "url": "https://u:p@dns.example/q"] },
             InvalidChange("short SPKI pin") { $0["primary"] = ["protocol": "tls", "host": "192.0.2.1", "spkiSHA256": Data([1, 2])] },
             InvalidChange("pin on cleartext") { $0["primary"] = ["protocol": "udp", "host": "192.0.2.1", "spkiSHA256": Data(repeating: 1, count: 32)] },
-            InvalidChange("port out of range") { $0["primary"] = ["protocol": "udp", "host": "192.0.2.1", "port": 70_000] },
-            InvalidChange("unknown resolver key") { $0["primary"] = ["protocol": "udp", "host": "192.0.2.1", "verify": false] },
-            InvalidChange("secondary not a dictionary") { $0["secondary"] = "192.0.2.2" }
+            InvalidChange("port out of range") { $0["primary"] = ["protocol": "tls", "host": "192.0.2.1", "port": 70_000] },
+            InvalidChange("unknown resolver key") { $0["primary"] = ["protocol": "tls", "host": "192.0.2.1", "verify": false] },
+            InvalidChange("secondary not a dictionary") { $0["secondary"] = "192.0.2.2" },
+            InvalidChange("plain UDP server") { $0["primary"] = ["protocol": "udp", "host": "192.0.2.1"] },
+            InvalidChange("plain TCP server") { $0["primary"] = ["protocol": "tcp", "host": "192.0.2.1"] },
+            InvalidChange("plain backup server") { $0["secondary"] = ["protocol": "udp", "host": "192.0.2.2"] }
         ])
     func strictValidationRejectsUnknownMalformedAndUnsafeValues(row: InvalidChange) throws {
-        var changed = DNSProxySettings(source: .explicit(primary: try ResolverEndpoint(kind: .udp, host: "192.0.2.1"), secondary: nil)).dictionary()
+        var changed = try encryptedSettings().dictionary()
         row.change(&changed)
         #expect(throws: DNSProxySettingsError.self, "\(row.label)") { try DNSProxySettings(dictionary: changed) }
     }
@@ -159,11 +166,18 @@ struct DNSProxySettingsTests {
             InvalidChange("too many exceptions") { $0["exceptions"] = (0...DNSProxySettings.maximumExceptions).map { ["domain": "d\($0).example"] } },
             InvalidChange("profile unknown mode") { $0["profiles"] = ["x": ["mode": "bypass"]] },
             InvalidChange("profile off with resolver") {
-                $0["profiles"] = ["x": ["mode": "encryptionOff", "primary": ["protocol": "udp", "host": "192.0.2.1"]]]
+                $0["profiles"] = ["x": ["mode": "encryptionOff", "primary": ["protocol": "tls", "host": "192.0.2.1"]]]
             },
             InvalidChange("profile resolver without primary") { $0["profiles"] = ["x": ["mode": "resolver"]] },
             InvalidChange("profile resolver bad endpoint") {
                 $0["profiles"] = ["x": ["mode": "resolver", "primary": ["protocol": "carrier-pigeon", "host": "h"]]]
+            },
+            InvalidChange("plain server of a profile") {
+                $0["profiles"] = ["x": ["mode": "resolver", "primary": ["protocol": "udp", "host": "192.0.2.1"]]]
+            },
+            InvalidChange("plain backup server of a profile") {
+                let encrypted = ["protocol": "tls", "host": "192.0.2.1"]
+                $0["profiles"] = ["x": ["mode": "resolver", "primary": encrypted, "secondary": ["protocol": "tcp", "host": "192.0.2.2"]]]
             },
             InvalidChange("profile id empty") { $0["profiles"] = ["": ["mode": "encryptionOff"]] },
             InvalidChange("profiles not a dictionary") { $0["profiles"] = ["x"] },
@@ -181,5 +195,23 @@ struct DNSProxySettingsTests {
         var changed = try exceptionSettings().dictionary()
         row.change(&changed)
         #expect(throws: DNSProxySettingsError.self, "\(row.label)") { try DNSProxySettings(dictionary: changed) }
+    }
+
+    // MARK: fingerprint
+
+    @Test("the fingerprint survives storing the settings, ignores the active profile and changes with everything else")
+    func theFingerprintNamesTheSettings() throws {
+        let settings = try exceptionSettings()
+        let fingerprint = try #require(settings.fingerprint)
+        #expect(fingerprint.count == 64)
+        let stored = try JSONSerialization.jsonObject(with: settings.jsonData()) as? [String: Any]
+        #expect(try DNSProxySettings(dictionary: stored).fingerprint == fingerprint, "the proxy reads what the app stored")
+        var changed = settings
+        changed.activeProfile = "another"
+        #expect(changed.fingerprint == fingerprint, "a running proxy follows the profile by itself")
+        changed = settings
+        changed.exceptions.removeLast()
+        #expect(changed.fingerprint != fingerprint)
+        #expect(DNSProxySettings(source: .system).fingerprint != fingerprint)
     }
 }

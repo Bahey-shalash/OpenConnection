@@ -18,10 +18,10 @@ import OpenConnectionKit
                 controller: DeploymentController.live(clock: graph.clock), dnsSettings: { graph.store.settings.dns },
                 activeProfile: { graph.store.activeProfileID },
                 publishProxySettings: { json in
-                    guard graph.store.settings.dnsProxy != json else { return }
-                    graph.store.settings.dnsProxy = json
+                    if graph.store.settings.dnsProxy != json { graph.store.settings.dnsProxy = json }
                     await graph.store.pushSettingsNow()
-                }, publishedProxySettings: { graph.store.settings.dnsProxy }, clock: graph.clock)
+                }, publishedProxySettings: { graph.store.settings.dnsProxy },
+                runningProxySettings: { graph.store.mirror.status.filterVerification?.dnsProxySettingsFingerprint }, clock: graph.clock)
         }
     #else
         static let factory: (@MainActor (AppGraph) -> any SystemExtensionActivating)? = nil

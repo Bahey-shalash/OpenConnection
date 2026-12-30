@@ -63,9 +63,9 @@ public enum LoginStart: Equatable, Sendable {
     /// profile's exceptions and resolver. A no-op until the proxy is configured.
     func activeProfileDidChange(_ id: String?)
     /// Hands the DNS settings to the running DNS proxy when it runs with others. A proxy that is off stays off, and settings that are not valid
-    /// leave the proxy with the ones it has.
-    func applyDNSSettings() async
-    /// Whether the DNS proxy was given the DNS settings as they are now.
+    /// leave the proxy with the ones it has. Returns whether the proxy is to run with them now; `dnsSettingsAreApplied` says when it does.
+    func applyDNSSettings() async -> Bool
+    /// Whether the DNS proxy says it runs with the DNS settings as they are now.
     var dnsSettingsAreApplied: Bool { get }
     /// Removes everything OpenConnection installed (configurations, extensions, daemon) in a safe order, whatever the
     /// app currently believes is installed. Returns a status line.
@@ -83,7 +83,7 @@ public enum LoginStart: Equatable, Sendable {
 }
 extension SystemExtensionActivating {
     public func refreshState() async {}
-    public func applyDNSSettings() async {}
+    public func applyDNSSettings() async -> Bool { true }
     public var dnsSettingsAreApplied: Bool { true }
     public func openApprovalSettings() {}
     public var loginStart: LoginStart { .unavailable }

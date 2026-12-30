@@ -53,23 +53,24 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
 
     override func startProxy(options: [String: Any]? = nil, completionHandler: @escaping (Error?) -> Void) {
         lock.withLock { stopped = false }
-        if options?[DNSProxySettings.optionsKey] != nil {
-            start(options: options, completionHandler: completionHandler)
-            return
-        }
         // macOS 27 does not pass NEDNSProxyProviderProtocol.providerConfiguration as start options (seen in the test VM: the
         // options lacked it while the saved configuration had it), and NEDNSProxyManager in the extension sees only its own,
         // empty configuration. The app stores the same settings with the service; fetch them over the pinned channel. At boot the
-        // service may still be starting, so keep asking for a while.
+        // service may still be starting, so keep asking for a while. Options that do come were saved when the proxy was last turned on, so they
+        // are older than what the service has, and count only where nothing else is there.
         let channel: any DNSStoredSettingsSource
         do { channel = try makeSettingsSource?() ?? Self.serviceChannel(clock: clock) } catch {
+            guard options?[DNSProxySettings.optionsKey] == nil else {
+                start(options: options, completionHandler: completionHandler)
+                return
+            }
             Log.error(.dns, "DNS proxy could not start: \(error)")
             completionHandler(error)
             return
         }
         let fetch = DNSStoredSettingsFetch(source: channel, retryInterval: settingsRetryInterval, clock: clock)
         let completion = NECompletion(handler: completionHandler)
-        let saved = savedSettings.load().flatMap(usableSettings)
+        let saved = savedSettings.load().flatMap(usableSettings) ?? (try? DNSProxySettings(options: options))
         // A stop cancels this task and waits for it, so the start completion comes first and nothing is built after the stop.
         lock.lock()
         settingsChannel = channel
@@ -82,7 +83,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         lock.unlock()
     }
 
-    /// The rest of a start without options, inside the start task.
+    /// The rest of a start, inside the start task. `saved` is what to run with when the service has nothing usable.
     private func fetchThenStart(
         _ fetch: DNSStoredSettingsFetch, channel: any DNSStoredSettingsSource, saved: DNSProxySettings?, completion: NECompletion<Error?>
     ) async {
@@ -93,20 +94,25 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             completion(DNSProxyError.stopped)
             return
         }
-        if let stored {
+        if let stored, usableSettings(stored) != nil {
             channel.invalidate()
-            if usableSettings(stored) != nil { savedSettings.save(stored) }
+            savedSettings.save(stored)
             start(options: [DNSProxySettings.optionsKey: stored], completionHandler: completion.handler)
             return
         }
-        // The service does not answer (still starting at boot, or stopped). The user's saved settings carry on where there are any. On the
-        // first start ever, or with nothing stored yet, run the system-resolver mode, which sends every query where it would go without the
-        // proxy, so names are still attributed. Either way it lasts only until the service answers.
-        if saved == nil { Log.error(.dns, "DNS proxy found no stored settings; using the system resolvers until the service answers") }
-        if saved != nil { Log.notice(.dns, "DNS proxy cannot reach the service; using its saved settings until the service answers") }
+        // The service does not answer (still starting at boot, or stopped), or with settings this version cannot run. The user's saved settings
+        // carry on where there are any. On the first start ever, or with nothing stored yet, run the system-resolver mode, which sends every
+        // query where it would go without the proxy, so names are still attributed. Either way it lasts only until the service answers.
+        let problem = stored == nil ? "cannot get its settings from the service" : "cannot use the settings the service has"
+        Log.error(.dns, "DNS proxy \(problem); using \(saved == nil ? "the system resolvers" : "its saved settings") for now")
         start(
             options: [DNSProxySettings.optionsKey: saved?.dictionary() ?? DNSProxySettings(source: .system).dictionary()],
             completionHandler: completion.handler)
+        // The service did answer. The watcher sees when its settings change again.
+        guard stored == nil else {
+            channel.invalidate()
+            return
+        }
         let late = await fetch.runUntilAnswered { lock.withLock { stopped } }
         channel.invalidate()
         if let late { await switchToStoredSettings(late) }
@@ -150,9 +156,10 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             }
             install(graph, channel, settings)
             networkWatch = watchNetwork { [weak self] network in self?.networkChanged(network) }
-            lock.unlock()
+            // Before the lock opens: a stop right after it would find them not started, and nothing would stop them later.
             graph.watcher?.start()
             graph.reporter?.start()
+            lock.unlock()
             completionHandler(nil)
         } catch {
             Log.error(.dns, "DNS proxy could not start: \(error)")
@@ -176,6 +183,9 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             current.activeProfile = settings.activeProfile
             guard current != settings else { return }
             let (graph, channel) = try build(settings)
+            // The new channel connects before the old one closes, so the service sees a proxy all the time, and the new engine starts with the
+            // profile that is active now. Without an answer the profile in the settings has to do.
+            if let state = try? await channel?.currentState() { graph.router.setActiveProfile(state.activeProfile) }
             // Read and replaced in one step, so a stop either sees the old proxy or the new one. `withLock` because this function is async.
             let replaced = lock.withLock { () -> (DNSProxyEngine?, XPCDNSObservationSink?, DNSActiveProfileWatcher?, DNSTelemetryReporter?)? in
                 guard engine != nil, !stopped else { return nil }

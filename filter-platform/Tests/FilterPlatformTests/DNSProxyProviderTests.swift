@@ -17,7 +17,8 @@ struct DNSProxyProviderTests {
         return XPCDNSProxyProvider()
     }
     private func settings(recordAttribution: Bool) throws -> DNSProxySettings {
-        var settings = DNSProxySettings(source: .explicit(primary: try ResolverEndpoint(kind: .udp, host: "192.0.2.53"), secondary: nil))
+        let resolver = try ResolverEndpoint(kind: .tls, host: "192.0.2.53", serverName: "dot.example")
+        var settings = DNSProxySettings(source: .explicit(primary: resolver, secondary: nil))
         settings.recordAttribution = recordAttribution
         settings.maximumUDPPayload = 1400
         settings.maximumConcurrentFlows = 100

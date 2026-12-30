@@ -65,8 +65,8 @@ import PolicyWire
     }
 
     /// Learns what is already installed (after an app relaunch every step starts idle): the extension's state from macOS, whether
-    /// the saved filter and DNS proxy configurations exist and are enabled, and the daemon's registration. Only idle steps change,
-    /// so a request in flight is never overwritten.
+    /// the saved filter and DNS proxy configurations exist and are enabled, and the daemon's registration. A request in flight is never
+    /// overwritten. A configuration that was on is read again: the person can turn it off in System Settings.
     func refreshInstalledState() async {
         if extensionStep == .idle, let found = await extensionState(extensionIdentifier) {
             if found.isEnabled && !found.isUninstalling {
@@ -75,8 +75,8 @@ import PolicyWire
                 extensionStep = .awaitingApproval
             }
         }
-        if filterConfigurationStep == .idle, await hasEnabledConfiguration(filterConfiguration) { filterConfigurationStep = .completed }
-        if dnsProxyConfigurationStep == .idle, await hasEnabledConfiguration(dnsProxyConfiguration) { dnsProxyConfigurationStep = .completed }
+        await readAgain(\.filterConfigurationStep, from: filterConfiguration)
+        await readAgain(\.dnsProxyConfigurationStep, from: dnsProxyConfiguration)
         // An approval that is still pending can have been given since: look again. Other steps are requests in flight or finished.
         if daemonStep == .idle || daemonStep == .awaitingApproval, let found = daemon.step { daemonStep = found }
     }
@@ -98,10 +98,14 @@ import PolicyWire
         let states = await systemExtensions.installedStates(ofExtension: identifier)
         return states?.first { $0.isEnabled && !$0.isUninstalling } ?? states?.first
     }
-    /// True when the saved configuration loads, exists and is switched on.
-    private func hasEnabledConfiguration(_ store: any ProviderConfigurationStore) async -> Bool {
-        do { try await store.load() } catch { return false }
-        return store.isConfigured && store.isEnabled
+    /// On when the saved configuration exists and is switched on. One that cannot be read changes nothing.
+    private func readAgain(
+        _ step: ReferenceWritableKeyPath<DeploymentController, DeploymentStep>, from store: any ProviderConfigurationStore
+    ) async {
+        func isSettled() -> Bool { self[keyPath: step] == .idle || self[keyPath: step] == .completed }
+        guard isSettled(), (try? await store.load()) != nil, isSettled() else { return }
+        let found: DeploymentStep = store.isConfigured && store.isEnabled ? .completed : .idle
+        if self[keyPath: step] != found { self[keyPath: step] = found }
     }
 
     /// Registers the daemon. Installing it for the first time also lets macOS open the app at login, so its questions and its menu bar item are

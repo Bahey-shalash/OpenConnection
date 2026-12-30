@@ -8,10 +8,12 @@ import Testing
 /// lookup went out readable, because nothing handed the switch to the proxy.
 @MainActor
 struct DNSSettingsFollowerTests {
-    /// A proxy that takes the settings when it is told to, unless they are not valid.
+    /// A proxy that takes the settings when it is told to, unless they are not valid, and says so at once unless `confirms` is off.
     private final class FakeProxy: SystemExtensionActivating {
         var proxy = ActivationState.active
         var takesSettings = true
+        var confirms = true
+        var onStateChange: (@MainActor () -> Void)?
         var dnsSettingsAreApplied = false
         private(set) var applications = 0
         func state(of component: ActivationComponent) -> ActivationState { component == .dnsProxy ? proxy : .notInstalled }
@@ -19,9 +21,10 @@ struct DNSSettingsFollowerTests {
         func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
         func uninstallAll() async -> String { "" }
-        func applyDNSSettings() async {
+        func applyDNSSettings() async -> Bool {
             applications += 1
-            dnsSettingsAreApplied = takesSettings
+            dnsSettingsAreApplied = takesSettings && confirms
+            return takesSettings
         }
     }
 
@@ -65,6 +68,59 @@ struct DNSSettingsFollowerTests {
         follower.settingsMayHaveChanged()
         await finish(follower)
         #expect(follower.status(isBackup: false, encrypting: true) == .notApplied)
+    }
+
+    /// The page once said "Active" when the settings had only been sent, although the service had not taken them.
+    @Test("settings that were handed over count as in use only when the proxy says so")
+    func handedOverIsNotInUse() async {
+        proxy.confirms = false
+        let follower = follower()
+        follower.settingsMayHaveChanged()
+        await clock.waitForSleepers()
+        clock.advance(by: DNSSettingsFollower.pause)
+        await until("the hand-over") { proxy.applications == 1 }
+        await clock.waitForSleepers()
+        #expect(follower.status(isBackup: false, encrypting: true) == .applying)
+        proxy.dnsSettingsAreApplied = true
+        #expect(follower.status(isBackup: false, encrypting: true) == .active)
+        clock.advance(by: 0.5)
+        await until("the end of the wait") { !follower.isApplying }
+    }
+
+    @Test("a proxy that never says it runs with the settings is not waited for without end")
+    func aSilentProxyIsShownAsNotApplied() async {
+        proxy.confirms = false
+        let follower = follower()
+        follower.settingsMayHaveChanged()
+        await clock.waitForSleepers()
+        clock.advance(by: DNSSettingsFollower.pause)
+        await until("the hand-over") { proxy.applications == 1 }
+        await until("the end of the wait") {
+            clock.advance(by: 1)
+            return !follower.isApplying
+        }
+        #expect(follower.status(isBackup: false, encrypting: true) == .notApplied)
+        #expect(clock.uptime() >= DNSSettingsFollower.patience)
+        #expect(proxy.applications == 1)
+    }
+
+    @Test("a proxy that was just turned on is waited for, not shown as refusing the settings")
+    func aProxyJustTurnedOnIsWaitedFor() async {
+        proxy.proxy = .turnedOff
+        proxy.confirms = false
+        let model = ActivationModel(activator: proxy)
+        let follower = DNSSettingsFollower(activation: model, clock: clock, hasServiceSettings: { true })
+        #expect(!follower.isApplying)
+        proxy.proxy = .active
+        model.refresh()
+        #expect(follower.status(isBackup: false, encrypting: true) == .applying)
+        follower.settingsMayHaveChanged()
+        await finishWhenConfirmed(follower)
+    }
+    private func finishWhenConfirmed(_ follower: DNSSettingsFollower) async {
+        proxy.confirms = true
+        await finish(follower)
+        #expect(follower.status(isBackup: false, encrypting: true) == .active)
     }
 
     @Test("without encryption, or while the proxy is off, no server is shown as in use")

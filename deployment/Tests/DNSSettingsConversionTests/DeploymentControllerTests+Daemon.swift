@@ -179,7 +179,7 @@ extension DeploymentControllerTests {
         #expect(controller.dnsProxyConfigurationStep == row.expected, "DNS proxy")
     }
 
-    @Test("a refresh leaves a step with a request in flight alone and looks at nothing else")
+    @Test("a refresh leaves a step with a request in flight alone, and reads a finished configuration again")
     func refreshLeavesStepsWithARequestInFlightAlone() async throws {
         controller.dnsProxySettings = proxySettings()
         try controller.activateFilter()
@@ -193,6 +193,9 @@ extension DeploymentControllerTests {
         await controller.refreshInstalledState()
         #expect(controller.extensionStep == .completed)
         #expect(service.lookups.isEmpty)
-        #expect(loads == (log.count(of: "filter.load"), log.count(of: "dnsProxy.load")), "the configurations are not loaded again")
+        #expect(
+            (loads.0 + 1, loads.1 + 1) == (log.count(of: "filter.load"), log.count(of: "dnsProxy.load")), "they can be turned off in System Settings")
+        #expect(controller.filterConfigurationStep == .completed)
+        #expect(controller.dnsProxyConfigurationStep == .completed)
     }
 }

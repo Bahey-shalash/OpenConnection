@@ -28,7 +28,7 @@ public struct DNSProxyGraph: Sendable {
 public enum DNSProxyComposition {
     /// - `channel` is nil when the service cannot be reached through the signed bundle metadata: no attribution, telemetry,
     ///   blocking or profile polling then. Attribution also needs `settings.recordAttribution`.
-    /// - `settingsChanged` runs when the service's settings changed, and returns whether the proxy's own were read again.
+    /// - `settingsChanged` runs when the service's settings or the active profile changed, and returns whether the proxy's own were read again.
     /// - Every upstream of this start shares one transport, so DoH connections are reused across routes.
     public static func make(
         settings: DNSProxySettings, channel: (any DNSServiceChannel)?, systemResolvers: DNSRoutedUpstream.SystemResolvers?, clock: any WallClock,
@@ -47,7 +47,9 @@ public enum DNSProxyComposition {
         if case .encrypted(let primary, let secondary) = settings.routingTable.base { collector.setConfigured(primary: primary, secondary: secondary) }
         // Blocked names are answered here (Pi-hole style); the service decides, and a service that cannot answer in time means "resolve normally".
         let blocker = channel.map { DNSBlockGate(checker: $0, clock: clock) }
-        let reporter = channel.map { DNSTelemetryReporter(collector: collector, sink: $0, blocker: blocker, clock: clock) }
+        let reporter = channel.map {
+            DNSTelemetryReporter(collector: collector, sink: $0, blocker: blocker, settingsFingerprint: settings.fingerprint, clock: clock)
+        }
         let handler = DNSQueryHandler(
             upstream: router, sink: sink, maximumUDPPayload: settings.maximumUDPPayload, telemetry: reporter == nil ? nil : collector, blocker: blocker,
             clock: clock)

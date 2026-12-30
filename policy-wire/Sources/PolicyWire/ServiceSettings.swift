@@ -58,7 +58,7 @@ public struct ServiceSettings: Equatable, Sendable {
     public var unknownNetworkProfileID: String?
     public var additionalLocalRanges: [String] = []
     /// The DNS proxy's settings dictionary as JSON (`settings.dnsProxy`, a JSON text the app writes from `DNSProxySettings`). The service
-    /// does not interpret it; the proxy validates it strictly at start.
+    /// does not interpret it; the proxy validates it strictly. Its size is bounded by `ConfigurationWire.maximumSettingsBytes`, like the whole object's.
     public var dnsProxy: Data?
     /// Whether blocked names are answered by the DNS proxy (see `DNSBlockMatcher`). On by default.
     public var dnsBlocking = true
@@ -102,7 +102,7 @@ public struct ServiceSettings: Equatable, Sendable {
         filterEnabled = flag(general, "filterEnabled", "filterEnabled", true)
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
-        dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty || $0.utf8.count > 65_536 ? nil : Data($0.utf8) }
+        dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty ? nil : Data($0.utf8) }
         recordHistory = (monitor?["recordHistory"] as? Bool) ?? true
         additionalLocalRanges = ((monitor?["additionalLocalRanges"] ?? root["additionalLocalnetAddresses"]) as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }

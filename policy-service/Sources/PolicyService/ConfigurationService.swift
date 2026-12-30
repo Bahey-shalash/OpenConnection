@@ -96,8 +96,15 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func settings() -> SettingsSnapshot { enforced.snapshot }
     /// The enforced part of the settings, as parsed from the saved object.
     public func enforcedSettings() -> ServiceSettings { enforced.settings }
-    /// What the DNS proxy reads at start and whenever `settingsRevision` changed (`ProviderRPC.dnsProxySettings`).
-    public func dnsProxySettings() -> Data? { enforced.settings.dnsProxy }
+    /// What the DNS proxy reads at start and whenever `settingsRevision` or the active profile changed (`ProviderRPC.dnsProxySettings`). The app
+    /// writes the profile of that moment into them; the one active now takes its place, because the proxy starts with it and keeps a copy.
+    public func dnsProxySettings() -> Data? {
+        guard let stored = enforced.settings.dnsProxy, var settings = (try? JSONSerialization.jsonObject(with: stored)) as? [String: Any],
+            settings["activeProfile"] as? String != profiles.activeProfileID
+        else { return enforced.settings.dnsProxy }
+        settings["activeProfile"] = profiles.activeProfileID
+        return (try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys])) ?? stored
+    }
     public func activeProfileState() -> ActiveProfileState { profiles.profileState }
     public func settingsRevision() -> UInt64? { enforced.revision }
     public func networkStatus() -> NetworkStatus { profiles.network }

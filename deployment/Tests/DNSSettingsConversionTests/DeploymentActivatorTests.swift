@@ -14,6 +14,11 @@ struct DeploymentActivatorTests {
         var dns = DNSSettings()
         var stored: String?
         var profile: String?
+        /// What the proxy says it runs with.
+        var running: String?
+        /// The proxy fetched what is stored and says so.
+        func proxyTakesThem() throws { running = try DNSProxySettings(dictionary: storedDictionary()).fingerprint }
+        private func storedDictionary() -> [String: Any]? { stored.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] } }
         /// Runs while the service stores the settings.
         var whileStoring: (() async -> Void)?
     }
@@ -33,16 +38,16 @@ struct DeploymentActivatorTests {
         activator = DeploymentActivator(
             controller: controller, dnsSettings: { [settings] in settings.dns }, activeProfile: { [settings] in settings.profile },
             publishProxySettings: { [settings, log] json in
-                guard settings.stored != json else { return }
                 await settings.whileStoring?()
                 settings.stored = json
                 log.record("store settings")
-            }, publishedProxySettings: { [settings] in settings.stored }, clock: clock)
+            }, publishedProxySettings: { [settings] in settings.stored }, runningProxySettings: { [settings] in settings.running }, clock: clock)
     }
 
     /// A proxy that is on from before this launch: the controller knows its configuration and nothing of its settings.
     private func proxyFromAnEarlierLaunch() async throws {
         settings.stored = DeploymentActivator.json(try DNSProxySettings(appSettings: settings.dns))
+        try settings.proxyTakesThem()
         dnsProxy.isConfigured = true
         dnsProxy.isEnabled = true
         await controller.refreshInstalledState()
@@ -56,7 +61,9 @@ struct DeploymentActivatorTests {
         #expect(activator.dnsSettingsAreApplied)
         settings.dns.enabled = true
         #expect(!activator.dnsSettingsAreApplied)
-        await activator.applyDNSSettings()
+        #expect(await activator.applyDNSSettings())
+        #expect(!activator.dnsSettingsAreApplied, "stored, but the proxy has not said it runs with them")
+        try settings.proxyTakesThem()
         #expect(activator.dnsSettingsAreApplied)
         let expected = try DNSProxySettings(appSettings: settings.dns)
         #expect(settings.stored == DeploymentActivator.json(expected))
@@ -69,7 +76,7 @@ struct DeploymentActivatorTests {
         settings.dns.enabled = true
         try await proxyFromAnEarlierLaunch()
         settings.dns.enabled = false
-        await activator.applyDNSSettings()
+        #expect(await activator.applyDNSSettings())
         #expect(settings.stored == DeploymentActivator.json(DNSProxySettings(source: .system)))
     }
 
@@ -77,24 +84,54 @@ struct DeploymentActivatorTests {
     func aProxyWithoutStoredSettingsGetsThem() async throws {
         try await proxyFromAnEarlierLaunch()
         settings.stored = nil
+        settings.running = nil
         #expect(!activator.dnsSettingsAreApplied)
-        await activator.applyDNSSettings()
+        #expect(await activator.applyDNSSettings())
+        try settings.proxyTakesThem()
         #expect(activator.dnsSettingsAreApplied)
     }
 
     @Test("unchanged settings, and a profile switch alone, are not stored again")
     func unchangedSettingsAreNotStoredAgain() async throws {
         try await proxyFromAnEarlierLaunch()
-        await activator.applyDNSSettings()
+        #expect(await activator.applyDNSSettings())
         settings.profile = "work"
-        await activator.applyDNSSettings()
+        #expect(await activator.applyDNSSettings())
+        settings.running = nil
+        #expect(await activator.applyDNSSettings(), "right after a launch the proxy has not reported yet")
         #expect(log.index(of: "store settings") == nil)
+        #expect(!activator.dnsSettingsAreApplied, "and nothing is claimed for it")
+    }
+
+    /// The first try can fail while the service is away: the app's own copy then looks as if everything were done.
+    @Test("settings that are stored but not the ones the proxy runs with are sent again")
+    func settingsTheProxyDoesNotRunAreSentAgain() async throws {
+        try await proxyFromAnEarlierLaunch()
+        settings.running = "another"
+        #expect(await activator.applyDNSSettings())
+        #expect(log.entries.filter { $0 == "store settings" }.count == 1)
+    }
+
+    @Test("a proxy turned off in System Settings is noticed, and does not count as running with the settings")
+    func aProxyTurnedOffInSystemSettingsIsNoticed() async throws {
+        try await proxyFromAnEarlierLaunch()
+        dnsProxy.loadFailure = FakeFailure(message: "not now")
+        await activator.refreshState()
+        #expect(controller.dnsProxyConfigurationStep == .completed, "a configuration that cannot be read says nothing")
+        dnsProxy.loadFailure = nil
+        dnsProxy.isEnabled = false
+        await activator.refreshState()
+        #expect(controller.dnsProxyConfigurationStep == .idle)
+        #expect(!activator.dnsSettingsAreApplied)
+        dnsProxy.isEnabled = true
+        await activator.refreshState()
+        #expect(activator.dnsSettingsAreApplied)
     }
 
     @Test("a proxy that is off stays off")
     func aProxyThatIsOffStaysOff() async {
         settings.dns.enabled = true
-        await activator.applyDNSSettings()
+        #expect(await !activator.applyDNSSettings())
         #expect(!activator.dnsSettingsAreApplied)
         #expect(settings.stored == nil)
         #expect(log.entries.isEmpty)
@@ -106,7 +143,7 @@ struct DeploymentActivatorTests {
         try await proxyFromAnEarlierLaunch()
         let before = settings.stored
         settings.dns.primary = DNSResolverChoice(preset: nil, dnsProtocol: .https)
-        await activator.applyDNSSettings()
+        #expect(await !activator.applyDNSSettings())
         #expect(settings.stored == before)
         #expect(dnsProxy.saved.isEmpty)
         #expect(!activator.dnsSettingsAreApplied)
@@ -120,7 +157,7 @@ struct DeploymentActivatorTests {
             settings.whileStoring = nil
             _ = await activator.deactivate(.dnsProxy)
         }
-        await activator.applyDNSSettings()
+        _ = await activator.applyDNSSettings()
         for _ in 0..<200 { await Task.yield() }
         #expect(dnsProxy.saved.isEmpty)
         #expect(!dnsProxy.isEnabled)

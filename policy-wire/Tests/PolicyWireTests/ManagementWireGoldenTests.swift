@@ -55,5 +55,9 @@ struct ManagementWireGoldenTests {
         connected.filterConnected = true
         connected.dnsProxyConnected = false
         try expectGolden(connected, "FilterVerificationStatusWithConnections")
+        var running = connected
+        running.dnsProxyConnected = true
+        running.dnsProxySettingsFingerprint = "0f1e2d"
+        try expectGolden(running, "FilterVerificationStatusWithDNSSettings")
     }
 }

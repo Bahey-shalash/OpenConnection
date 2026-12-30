@@ -197,14 +197,18 @@ public struct DNSMetricsReport: Codable, Equatable, Sendable {
     public var primaryResolverMetrics: DNSResolverMetrics?
     public var secondaryResolverMetrics: DNSResolverMetrics?
     public var exceptionResolverMetrics: DNSResolverMetrics?
+    /// The fingerprint of the settings the proxy runs with (`DNSProxySettings.fingerprint`), so nobody has to infer them from what was sent to
+    /// it. nil from an older proxy.
+    public var settingsFingerprint: String?
     public init(
         summaryMetrics: DNSSummaryMetrics, primaryResolverMetrics: DNSResolverMetrics? = nil, secondaryResolverMetrics: DNSResolverMetrics? = nil,
-        exceptionResolverMetrics: DNSResolverMetrics? = nil
+        exceptionResolverMetrics: DNSResolverMetrics? = nil, settingsFingerprint: String? = nil
     ) {
         self.summaryMetrics = summaryMetrics
         self.primaryResolverMetrics = primaryResolverMetrics
         self.secondaryResolverMetrics = secondaryResolverMetrics
         self.exceptionResolverMetrics = exceptionResolverMetrics
+        self.settingsFingerprint = settingsFingerprint
     }
 }
 

@@ -26,10 +26,14 @@ extension DNSProxySettings {
         }
         let secondary = try appSettings.secondary.map(Self.endpoint)
         self.init(source: .explicit(primary: try Self.endpoint(appSettings.primary), secondary: secondary))
+        var scopes = Set<String>()
         for exception in appSettings.exceptions {
             let server = exception.plainServer.trimmingCharacters(in: .whitespaces)
             do { exceptions.append(try DNSExceptionRule(domain: exception.domain, server: server.isEmpty ? nil : server, profile: exception.profileID)) } catch
             { throw DNSSettingsConversionError.invalidException(exception.domain + (exception.profileID.map { " in profile \($0)" } ?? "")) }
+            guard let added = exceptions.last, scopes.insert("\(added.domain)|\(added.profile ?? "")").inserted else {
+                throw DNSSettingsConversionError.invalidException(exception.domain)
+            }
         }
         for id in appSettings.disabledInProfiles {
             guard Self.validProfileID(id) else { throw DNSSettingsConversionError.invalidException("profile \(id)") }
@@ -40,9 +44,11 @@ extension DNSProxySettings {
             profiles[id] = .resolver(primary: try Self.endpoint(resolver.primary), secondary: try resolver.secondary.map(Self.endpoint))
         }
         self.activeProfile = activeProfile
+        // The proxy reads them as strictly as this. Settings it would refuse are no settings, and are said here instead of being handed over.
+        self = try DNSProxySettings(dictionary: dictionary())
     }
     private static func endpoint(_ choice: DNSResolverChoice) throws -> ResolverEndpoint {
-        guard choice.validate().isEmpty else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
+        guard choice.encryptionProblems().isEmpty else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
         let preset = choice.preset.flatMap { name in DNSPresets.all.first { $0.name == name } }
         let host = preset?.host ?? choice.host.trimmingCharacters(in: .whitespaces)
         let kind: ResolverProtocol
@@ -50,8 +56,7 @@ extension DNSProxySettings {
         case .https: kind = .https
         case .tls: kind = .tls
         case .quic: kind = .quic
-        case .udp: kind = .udp
-        case .tcp: kind = .tcp
+        case .udp, .tcp: throw DNSSettingsConversionError.invalidResolver(choice.displayName)
         }
         var url: URL?
         if kind == .https {
@@ -66,7 +71,7 @@ extension DNSProxySettings {
         // `URL.port` is an Int, and an address may say `:70000`.
         let urlPort = url?.port.map { UInt16(exactly: $0) }
         if case .some(.none) = urlPort { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
-        // Encrypted transports authenticate the configured host name; cleartext ones take no server name.
+        // DoT and DoQ authenticate the configured host name, DoH the one in its URL.
         let serverName = (kind == .tls || kind == .quic) ? host : nil
         // A bootstrap IP lets a named resolver be reached without system DNS while its name is still authenticated.
         // DoT/DoQ take the address as the connection host plus the server name; DoH keeps the URL's host name and

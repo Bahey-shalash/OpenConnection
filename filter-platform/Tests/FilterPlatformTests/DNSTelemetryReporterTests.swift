@@ -53,6 +53,15 @@ struct DNSTelemetryReporterTests {
         #expect(r.checker.queries.count == 2, "asked at first and again after the change")
     }
 
+    @Test("every report names the settings the proxy runs with")
+    func everyReportNamesTheSettings() async {
+        let sink = FakeSink()
+        let reporter = DNSTelemetryReporter(collector: DNSTelemetryCollector(), sink: sink, settingsFingerprint: "f1")
+        await reporter.tick()
+        await reporter.tick()
+        #expect(sink.metrics.map(\.settingsFingerprint) == ["f1", "f1"])
+    }
+
     @Test("a tick sends the metrics and adopts the service's logging switch")
     func tickSendsMetricsAndAdoptsTheServicesLoggingSwitch() async {
         let c = DNSTelemetryCollector()

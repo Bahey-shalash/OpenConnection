@@ -188,6 +188,25 @@ struct ProviderEndpointIntegrationTests {
         #expect(!(raw.contains("silentDeny") || raw.contains("rules")))
     }
 
+    /// The app wrote the profile of that moment into the proxy's settings. A proxy that starts later would start with an old one.
+    @Test("the proxy's settings name the profile that is active now, not the one of when they were stored")
+    func theProxysSettingsNameTheProfileActiveNow() async throws {
+        let h = try await ServiceHarness.make(profiles: [work, Profile(id: "home", name: "Home")])
+        defer { Task { await h.shutdown() } }
+        let agent = h.connectAgent()
+        let stored = #"{"activeProfile":"home","schema":1,"source":"system"}"#
+        let data = try JSONSerialization.data(withJSONObject: ["schema": 1, "settings": ["dnsProxy": stored]] as [String: Any])
+        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: await h.configuration.settings().revision, data: data))
+        func proxySettings(with profile: String?) async throws -> String? {
+            let change = try WireCoding.encoder.encode(ActiveProfileChange(profileID: profile))
+            _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: change, withReply: $1) }
+            return await h.configuration.dnsProxySettings().map { String(decoding: $0, as: UTF8.self) }
+        }
+        #expect(try await proxySettings(with: "work") == stored.replacingOccurrences(of: "home", with: "work"))
+        #expect(try await proxySettings(with: "home") == stored)
+        #expect(try await proxySettings(with: nil) == #"{"schema":1,"source":"system"}"#)
+    }
+
     @Test("provider call fails instead of answering nil when the service cannot answer")
     func providerCallFailsInsteadOfAnsweringNilWhenTheServiceCannotAnswer() async throws {
         // A coordinator without a configuration service has no profile source: the provider must see an error, not "no profile".
@@ -269,6 +288,31 @@ struct ProviderEndpointIntegrationTests {
         filter.invalidate()
         #expect(await recorder.waitFor { $0.contains(.filterVerification) }, "the app is told without asking")
         #expect(try await connected() == [false, true])
+    }
+
+    /// The app shows encryption as on because of this alone. That settings were stored proves nothing about the proxy.
+    @Test("the status names the settings the DNS proxy says it runs with, and a change is told")
+    func theStatusNamesTheSettingsTheProxyRuns() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let recorder = ChangeRecorder()
+        let agent = h.connectAgent(receiver: recorder)
+        _ = try await h.agentCall(agent) { $0.subscribeToChanges(withReply: $1) }
+        let proxy = h.connectProvider()
+        func report(_ fingerprint: String?) async throws -> String? {
+            let metrics = DNSMetricsReport(summaryMetrics: DNSSummaryMetrics(creationDate: Date()), settingsFingerprint: fingerprint)
+            let payload = try WireCoding.encoder.encode(metrics)
+            _ = try? await h.providerCall(proxy) { $0.sendDNSMetrics(payload: payload, withReply: $1) }
+            let status = try await h.agentDecode(FilterVerificationStatus.self, agent) { $0.filterVerification(withReply: $1) }
+            return status.dnsProxySettingsFingerprint
+        }
+        #expect(try await report(nil) == nil, "an older proxy does not say")
+        #expect(try await report("a") == "a")
+        await h.changes.flush()
+        _ = try await h.agentCall(agent) { $0.configurationRevisions(withReply: $1) }
+        recorder.clear()
+        #expect(try await report("b") == "b")
+        #expect(await recorder.waitFor { $0.contains(.filterVerification) }, "the app is told without asking")
     }
 
     /// Changing the mode is `AgentOperation.updateSettings`, a writer's call; the provider role can only read it.

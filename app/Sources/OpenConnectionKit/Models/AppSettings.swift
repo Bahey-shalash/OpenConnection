@@ -576,6 +576,8 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         }
         return out
     }
+    /// What is wrong with it as a server for "Encrypt lookups", first or backup: that it does not encrypt is one more problem there.
+    public func encryptionProblems() -> [String] { validate() + (dnsProtocol.isEncrypted ? [] : [tr("Lookups are not encrypted.")]) }
     public var displayName: String { preset ?? (host.isEmpty ? tr("Custom") : host) }
 }
 public struct DNSPreset: Sendable {
@@ -727,9 +729,10 @@ public struct DNSSettings: Codable, Equatable, Sendable {
     /// Everything the DNS proxy would refuse, in plain words. Empty means the settings convert cleanly.
     public func problems(knownProfileIDs: Set<String>? = nil) -> [String] {
         var out: [String] = []
+        func check(_ server: DNSResolverChoice) -> [String] { enabled ? server.encryptionProblems() : server.validate() }
         if enabled {
-            out += primary.validate().map { tr("DNS server: %@", $0) }
-            out += (secondary?.validate() ?? []).map { tr("Backup DNS server: %@", $0) }
+            out += check(primary).map { tr("DNS server: %@", $0) }
+            out += (secondary.map(check) ?? []).map { tr("Backup DNS server: %@", $0) }
         }
         if exceptions.count > Self.maximumExceptions { out.append(tr("At most 1024 exceptions are supported.")) }
         var seen = Set<String>()
@@ -753,8 +756,8 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         if Set(disabledInProfiles).union(profileResolvers.keys).count > Self.maximumProfiles { out.append(tr("At most 256 profiles can change DNS.")) }
         for (id, r) in profileResolvers.sorted(by: { $0.key < $1.key }) {
             if !Self.validProfileID(id) { out.append(tr("A DNS server is set for a profile that does not exist.")) }
-            out += r.primary.validate().map { tr("DNS server of profile %@: %@", id, $0) }
-            out += (r.secondary?.validate() ?? []).map { tr("Backup DNS server of profile %@: %@", id, $0) }
+            out += check(r.primary).map { tr("DNS server of profile %@: %@", id, $0) }
+            out += (r.secondary.map(check) ?? []).map { tr("Backup DNS server of profile %@: %@", id, $0) }
         }
         return out
     }
@@ -764,10 +767,10 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         if let id = activeProfileID {
             switch mode(forProfile: id) {
             case .encryptionOff: return false
-            case .ownResolver: return profileResolvers[id].map { $0.primary.validate().isEmpty && $0.primary.dnsProtocol.isEncrypted } ?? false
+            case .ownResolver: return profileResolvers[id].map { $0.primary.encryptionProblems().isEmpty } ?? false
             case .base: break
             }
         }
-        return primary.validate().isEmpty
+        return primary.encryptionProblems().isEmpty
     }
 }

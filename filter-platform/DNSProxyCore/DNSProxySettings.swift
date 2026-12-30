@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import DNSResolver
 
@@ -13,7 +14,7 @@ public enum DNSProxySettingsError: Error, Equatable { case missing, invalid(Stri
 public struct DNSProxySettings: Equatable, Sendable {
     public static let schemaVersion = 1
     public enum Source: Equatable, Sendable {
-        /// Resolvers named by the user, possibly encrypted (DoT/DoH/DoQ), with an optional SPKI pin.
+        /// Resolvers named by the user, encrypted (DoT/DoH/DoQ), with an optional SPKI pin.
         case explicit(primary: ResolverEndpoint, secondary: ResolverEndpoint?)
         /// The system's own resolvers as reported to the provider at start (unencrypted unless the
         /// system configuration itself is DoT/DoH).
@@ -125,6 +126,13 @@ public struct DNSProxySettings: Equatable, Sendable {
         }
         return try JSONSerialization.data(withJSONObject: safe(dictionary()), options: [.sortedKeys])
     }
+    /// Names these settings without telling them: two of them are equal exactly when the settings are. The active profile is left out, because a
+    /// running proxy follows it by itself.
+    public var fingerprint: String? {
+        var settings = self
+        settings.activeProfile = nil
+        return (try? settings.jsonData()).map { SHA256.hash(data: $0).map { String(format: "%02x", $0) }.joined() }
+    }
     private static func encode(_ endpoint: ResolverEndpoint) -> [String: Any] {
         var out: [String: Any] = ["protocol": endpoint.kind.rawValue, "host": endpoint.host, "port": Int(endpoint.port)]
         if let name = endpoint.serverName { out["serverName"] = name }
@@ -148,7 +156,7 @@ public struct DNSProxySettings: Equatable, Sendable {
             guard let primary = dictionary["primary"] as? [String: Any] else { throw DNSProxySettingsError.invalid("primary resolver required") }
             let secondaryValue = dictionary["secondary"]
             if let secondaryValue, !(secondaryValue is [String: Any]) { throw DNSProxySettingsError.invalid("secondary resolver malformed") }
-            source = .explicit(primary: try Self.decodeEndpoint(primary), secondary: try (secondaryValue as? [String: Any]).map(Self.decodeEndpoint))
+            source = .explicit(primary: try Self.decodeEncrypted(primary), secondary: try (secondaryValue as? [String: Any]).map(Self.decodeEncrypted))
         default: throw DNSProxySettingsError.invalid("source must be explicit or system")
         }
         if let value = dictionary["secondaryDelayMilliseconds"] {
@@ -211,7 +219,7 @@ public struct DNSProxySettings: Equatable, Sendable {
                     }
                     if let second = item["secondary"], !(second is [String: Any]) { throw DNSProxySettingsError.invalid("profile secondary resolver") }
                     profiles[id] = .resolver(
-                        primary: try Self.decodeEndpoint(primary), secondary: try (item["secondary"] as? [String: Any]).map(Self.decodeEndpoint))
+                        primary: try Self.decodeEncrypted(primary), secondary: try (item["secondary"] as? [String: Any]).map(Self.decodeEncrypted))
                 default: throw DNSProxySettingsError.invalid("profile mode")
                 }
             }
@@ -227,6 +235,13 @@ public struct DNSProxySettings: Equatable, Sendable {
         guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
         let double = number.doubleValue
         return double == double.rounded() && abs(double) < 1e9 ? number.intValue : nil
+    }
+    /// A resolver for the lookups that are encrypted. One that is not is refused, as first and as second server: the second is asked whenever the
+    /// first is slow, and would show the names to the network. Only an exception names a plain server.
+    private static func decodeEncrypted(_ value: [String: Any]) throws -> ResolverEndpoint {
+        let endpoint = try decodeEndpoint(value)
+        guard endpoint.kind != .udp, endpoint.kind != .tcp else { throw DNSProxySettingsError.invalid("resolver is not encrypted") }
+        return endpoint
     }
     private static func decodeEndpoint(_ value: [String: Any]) throws -> ResolverEndpoint {
         guard Set(value.keys).isSubset(of: endpointKeys) else { throw DNSProxySettingsError.invalid("unknown resolver key") }

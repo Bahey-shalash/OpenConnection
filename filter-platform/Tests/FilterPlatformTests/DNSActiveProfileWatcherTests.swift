@@ -11,6 +11,7 @@ struct DNSActiveProfileWatcherTests {
     actor Script: DNSActiveProfileSource {
         var results: [Result<DNSServiceState, Error>]
         init(_ profiles: [Result<String?, Error>]) { results = profiles.map { $0.map { DNSServiceState(activeProfile: $0) } } }
+        init(states: [DNSServiceState]) { results = states.map { .success($0) } }
         init(settingsRevisions: [UInt64?]) { results = settingsRevisions.map { .success(DNSServiceState(activeProfile: nil, settingsRevision: $0)) } }
         func currentState() async throws -> DNSServiceState { results.isEmpty ? DNSServiceState(activeProfile: nil) : try results.removeFirst().get() }
     }
@@ -49,6 +50,27 @@ struct DNSActiveProfileWatcherTests {
             counts.append(asked.withLock { $0 })
         }
         #expect(counts == [0, 1, 1, 2, 3, 3, 4])
+    }
+
+    @Test("another active profile asks for the settings again, because the proxy keeps a copy that names it")
+    func anotherProfileAsksForTheSettingsAgain() async {
+        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: "home", systemResolvers: nil) { _, _ in
+            throw DNSRoutingError.noSystemResolver
+        }
+        let asked = Mutex(0)
+        let profiles = ["home", "home", "work", "work", nil]
+        let watcher = DNSActiveProfileWatcher(
+            source: Script(states: profiles.map { DNSServiceState(activeProfile: $0, settingsRevision: 7) }), router: router
+        ) {
+            asked.withLock { $0 += 1 }
+            return true
+        }
+        var counts: [Int] = []
+        for _ in profiles {
+            await watcher.refresh()
+            counts.append(asked.withLock { $0 })
+        }
+        #expect(counts == [1, 1, 2, 2, 3])
     }
 
     @Test("background polling starts and stops")
