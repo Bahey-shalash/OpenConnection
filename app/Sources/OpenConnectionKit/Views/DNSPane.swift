@@ -6,6 +6,7 @@ struct DNSPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
     @Environment(DNSTestRunner.self) private var dnsTest
+    @Environment(DNSSettingsFollower.self) private var dnsSettings
     @Environment(RuleRepository.self) private var repository
     @Environment(\.openWindow) private var openWindow
     @State private var showExceptionSheet = false
@@ -34,7 +35,7 @@ struct DNSPane: View {
                     }
                 }
                 CardSection("DNS Server") {
-                    ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: .primary(encrypting: encrypting))
+                    ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: dnsSettings.status(isBackup: false, encrypting: encrypting))
                 }
                 CardSection("Backup DNS Server") {
                     Toggle(
@@ -48,7 +49,7 @@ struct DNSPane: View {
                         VStack(alignment: .leading, spacing: 8) {
                             ResolverEditor(
                                 choice: Binding(get: { store.settings.dns.secondary ?? DNSResolverChoice() }, set: { store.settings.dns.secondary = $0 }),
-                                number: 2, status: .secondary(encrypting: encrypting))
+                                number: 2, status: dnsSettings.status(isBackup: true, encrypting: encrypting))
                             Note("Used when the first server fails or takes longer than 200 ms.")
                         }
                     }

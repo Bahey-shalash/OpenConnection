@@ -26,6 +26,8 @@ import PolicyWire
     /// Resolver choice for the DNS proxy. There is deliberately no default resolver: the host UI must set this
     /// (explicit resolvers or `.system`) before activation, or call `configureDNSProxy(_:)` afterwards.
     var dnsProxySettings: DNSProxySettings?
+    /// The last save of the proxy's configuration, for a caller that waits until macOS has it.
+    private(set) var dnsProxySave: Task<Void, Never>?
     private var activation: SystemExtensionRequest?
     private var endpointSecurityActivation: SystemExtensionRequest?
     /// The replacement of an installed filter by the newer one in this app. It is asked for once per launch, and the saved configurations stay.
@@ -283,7 +285,7 @@ import PolicyWire
         dnsProxySettings = settings
         onProxySettings?(settings)
         dnsProxyConfigurationStep = .requested
-        Task { [weak self] in await self?.saveDNSProxyConfiguration(settings) }
+        dnsProxySave = Task { [weak self] in await self?.saveDNSProxyConfiguration(settings) }
     }
     private func saveDNSProxyConfiguration(_ settings: DNSProxySettings) async {
         do { try await dnsProxyConfiguration.load() } catch {
@@ -391,6 +393,7 @@ import PolicyWire
 
     /// Disables (without removing) the saved DNS proxy configuration, e.g. after the user turns the proxy off.
     func disableDNSProxy() {
+        dnsProxySettings = nil
         onProxySettings?(nil)
         Task { [weak self] in await self?.saveDisabledDNSProxy() }
     }

@@ -146,9 +146,6 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     /// Blocked connections of the last day, one per app and place, newest first.
     public func blockedLately(limit: Int) -> [MonitorConnection] {
         let cutoff = repository.now.addingTimeInterval(-86_400)
-        var seen = Set<String>()
-        return Array(
-            monitor.feed.connections.filter { $0.outcome == .denied && $0.lastSeen >= cutoff }.sorted { $0.lastSeen > $1.lastSeen }
-                .filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }.prefix(limit))
+        return Array(monitor.feed.denials.filter { $0.lastSeen >= cutoff }.prefix(limit))
     }
 }

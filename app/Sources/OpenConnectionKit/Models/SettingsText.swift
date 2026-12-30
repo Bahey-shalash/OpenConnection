@@ -143,18 +143,22 @@ enum LocalRangeEntry {
 
 /// The status dot beside a DNS resolver: whether lookups really use it now.
 enum ResolverStatus: Equatable {
-    case active, idle, inactive
-    /// The primary resolver answers every lookup while encryption works.
-    static func primary(encrypting: Bool) -> ResolverStatus { encrypting ? .active : .inactive }
-    /// The secondary resolver waits until the primary fails or is slow.
-    static func secondary(encrypting: Bool) -> ResolverStatus { encrypting ? .idle : .inactive }
+    /// `active`: the first server answers every lookup while encryption works. `idle`: the backup waits until the first one fails or is slow.
+    case active, idle
+    /// The DNS proxy is about to get changed settings.
+    case applying
+    /// The DNS proxy still runs with other settings.
+    case notApplied
+    case inactive
     var text: String {
         switch self {
         case .active: tr("Active")
         case .idle: tr("Idle")
+        case .applying: tr("Applying…")
+        case .notApplied: tr("Not applied")
         case .inactive: tr("Inactive")
         }
     }
     /// Shown green: the resolver is in use or ready.
-    var isLive: Bool { self != .inactive }
+    var isLive: Bool { self == .active || self == .idle }
 }

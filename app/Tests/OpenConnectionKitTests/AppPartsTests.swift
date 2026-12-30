@@ -37,7 +37,7 @@ struct AppPartsTests {
             "dns": "DNSDashboardModel",
             "destinations": "DestinationLog",
             "lists": "ListDownloader", "hotKeys": "HotKeyCoordinator", "navigator": "Navigator", "controls": "QuickControls", "history": "ChangeHistory",
-            "dnsTest": "DNSTestRunner",
+            "dnsTest": "DNSTestRunner", "dnsSettings": "DNSSettingsFollower",
             "programAccess": "ProgramAccessModel"
         ]
         #expect(handedOver == Set(types.keys))

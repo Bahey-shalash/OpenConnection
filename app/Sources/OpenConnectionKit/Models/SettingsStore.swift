@@ -8,11 +8,14 @@ import SwiftUI
         didSet {
             editingLocked = !settings.security.allowRuleEditing
             onChange?()
+            if settings.dns != oldValue.dns { onDNSChange?() }
         }
     }
     /// Set by settings (Security > Allow rule editing). Rule edits throw while this is true.
     public var editingLocked: Bool
     @ObservationIgnored var onChange: (() -> Void)?
+    /// Called after the DNS settings changed, whoever changed them.
+    @ObservationIgnored var onDNSChange: (() -> Void)?
     /// What was typed for a backup DNS server whose tick was taken away, by profile ID ("" for all profiles). Ticking again brings it back.
     @ObservationIgnored private var removedBackupServers: [String: DNSResolverChoice] = [:]
     /// Folds of the settings and System pages that are open, so they stay so while another page shows.

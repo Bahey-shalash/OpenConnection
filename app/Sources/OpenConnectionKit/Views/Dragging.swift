@@ -97,21 +97,22 @@ private extension DropInfo {
         let marked = Carried.kinds { hasItemsConforming(to: [$0]) }
         return marked.isEmpty ? Carried.kinds(on: NSPasteboard(name: .drag)) : marked
     }
-    /// Reads what was dropped and hands on what is of these kinds.
+    /// Reads what was dropped and hands on what is of these kinds. Every item is asked for before this returns: macOS takes back what another
+    /// app put on the pointer once the drop has ended, and a file from the Finder then arrived as nothing.
     @MainActor func read(_ kinds: Set<Carried.Kind>, _ take: @escaping ([Carried]) -> Void) -> Bool {
         let providers = itemProviders(for: Self.types)
         guard !providers.isEmpty else { return false }
-        Task { @MainActor in
-            var items: [Carried] = []
-            for provider in providers { if let item = await Self.item(provider), kinds.contains(item.kind) { items.append(item) } }
-            if !items.isEmpty { take(items) }
+        let arrivals = Arrivals(expected: providers.count) { items in
+            let wanted = items.filter { kinds.contains($0.kind) }
+            if !wanted.isEmpty { take(wanted) }
+        }
+        for (place, provider) in providers.enumerated() {
+            _ = provider.loadTransferable(type: Carried.self) { result in
+                let item = try? result.get()
+                Task { @MainActor in arrivals.arrived(item, at: place) }
+            }
         }
         return true
-    }
-    @MainActor private static func item(_ provider: NSItemProvider) async -> Carried? {
-        await withCheckedContinuation { done in
-            _ = provider.loadTransferable(type: Carried.self) { done.resume(returning: try? $0.get()) }
-        }
     }
 }
 

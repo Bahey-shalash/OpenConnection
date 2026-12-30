@@ -74,6 +74,8 @@ public struct AppPorts {
     /// Takes back what the person did to rules, lists and profiles.
     public let history: ChangeHistory
     public let dnsTest: DNSTestRunner
+    /// Hands changed DNS settings to the running DNS proxy.
+    public let dnsSettings: DNSSettingsFollower
     public let lifecycle: AppLifecycle
     public let monitorActions: MonitorActions
     public let rulesScreen: RulesScreenModel
@@ -92,6 +94,7 @@ public struct AppPorts {
         destinations = DestinationLog(fileURL: ports.destinationLogURL, clock: clock, fileSystem: ports.fileSystem)
         profiles = ProfileController(store: store)
         activation = ActivationModel(activator: ports.activator)
+        dnsSettings = DNSSettingsFollower(activation: activation, clock: clock, hasServiceSettings: { [store] in store.isRemote })
         simulation = Simulation(store: store, router: router, alerts: alerts)
         verdicts = TemporaryVerdicts(store: store)
         notifier = ports.notifier
@@ -118,7 +121,7 @@ public struct AppPorts {
         home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
-            hotKeys: hotKeys, navigator: navigator, controls: controls)
+            hotKeys: hotKeys, navigator: navigator, controls: controls, dnsSettings: dnsSettings)
         wireConfiguration()
         wireAlerts()
         wireMonitor()
@@ -141,6 +144,7 @@ public struct AppPorts {
             guard store.settings.notifications.profileSwitching else { return }
             notifier.post(kind: .profileSwitch, title: tr("Profile changed"), body: note)
         }
+        store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [simulation] in simulation.refresh() }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
         simulation.onDecision = { [ruleActions] flow, decision in
@@ -218,6 +222,7 @@ public struct AppPorts {
             if let client {
                 Task {
                     await self.store.attach(client)
+                    self.dnsSettings.settingsMayHaveChanged()
                     // The service may have started just now, and the filter finds it a little later.
                     if self.controls.protection.isBroken { self.controls.beginStart() }
                     self.lifecycle.installBuiltInBlocklistsOnce()

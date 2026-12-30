@@ -20,15 +20,18 @@ import ServiceManagement
     private let waitLimit: TimeInterval
     private let clock: any WallClock
     private let publishProxySettings: @MainActor (String?) async -> Void
+    private let publishedProxySettings: @MainActor () -> String?
     private var controllerChanges: AnyCancellable?
     private var lastPublish: Task<Void, Never>?
     var onStateChange: (@MainActor () -> Void)?
     /// `activeProfile` returns the id of the profile that is active now (the service's `activeProfileID`), or nil.
     /// `publishProxySettings` receives the proxy's settings as JSON text (nil when disabled), stores them with the service settings
     /// (`AppSettings.dnsProxy`, which is where the proxy extension reads them) and returns once the service has them.
+    /// `publishedProxySettings` returns what is stored there now.
     init(
         controller: DeploymentController, dnsSettings: @escaping @MainActor () -> DNSSettings, activeProfile: @escaping @MainActor () -> String? = { nil },
-        publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in }, waitLimit: TimeInterval = 20,
+        publishProxySettings: @escaping @MainActor (String?) async -> Void = { _ in },
+        publishedProxySettings: @escaping @MainActor () -> String? = { nil }, waitLimit: TimeInterval = 20,
         clock: any WallClock
     ) {
         self.controller = controller
@@ -37,6 +40,7 @@ import ServiceManagement
         self.activeProfile = activeProfile
         self.waitLimit = waitLimit
         self.publishProxySettings = publishProxySettings
+        self.publishedProxySettings = publishedProxySettings
         // `objectWillChange` comes before the new value is stored, so the state is read in a later turn of the main actor.
         controllerChanges = controller.objectWillChange.sink { [weak self] in
             Task { @MainActor in self?.onStateChange?() }
@@ -70,6 +74,29 @@ import ServiceManagement
     /// again with the new `activeProfile`, so the OS restarts the DNS proxy with the profile's exceptions and resolver.
     /// A no-op until the proxy has been configured, and when the profile did not change.
     func activeProfileDidChange(_ id: String?) { controller.applyDNSActiveProfile(id) }
+    /// The settings the proxy would get now, as stored for it, or nil while the user's settings are not valid. The profile is the stored one: the
+    /// proxy asks the service for the active profile itself, so a profile switch alone is no reason to start it again.
+    private func proxySettingsToStore(like published: String?) -> String? {
+        let stored = published.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
+        return (try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: stored?["activeProfile"] as? String)).flatMap(Self.json)
+    }
+    var dnsSettingsAreApplied: Bool {
+        guard controller.dnsProxyConfigurationStep == .completed, let published = publishedProxySettings() else { return false }
+        return proxySettingsToStore(like: published) == published
+    }
+    func applyDNSSettings() async {
+        guard controller.dnsProxyConfigurationStep == .completed, !dnsSettingsAreApplied,
+            let settings = try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile())
+        else { return }
+        controller.dnsProxySettings = settings
+        // Stored first: saving the configuration makes macOS start the proxy again, and it asks the service for its settings then.
+        publishInOrder(Self.json(settings))
+        await lastPublish?.value
+        // Turned off, or given newer settings, while the service stored these.
+        guard controller.dnsProxyConfigurationStep == .completed, controller.dnsProxySettings == settings else { return }
+        controller.configureDNSProxy(settings)
+        await controller.dnsProxySave?.value
+    }
     func openApprovalSettings() { SMAppService.openSystemSettingsLoginItems() }
 
     func state(of component: ActivationComponent) -> ActivationState {

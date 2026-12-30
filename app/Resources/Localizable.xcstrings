@@ -345,7 +345,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Kurzbefehl funktioniert in jeder App. Er braucht Control, Option oder Befehl und darf kein Kurzbefehl des Systems sein."
+            "value": "Ein Kurzbefehl funktioniert in jeder App. Er braucht die Control-, Wahl- oder Befehlstaste und darf kein Kurzbefehl des Systems sein."
           }
         }
       }
@@ -520,13 +520,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Hinzufügen bringt %lld neue."
+                  "value": "Beim Hinzufügen kommt %lld neue dazu."
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "Hinzufügen bringt %lld neue."
+                  "value": "Beim Hinzufügen kommen %lld neue dazu."
                 }
               }
             }
@@ -922,7 +922,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es wurde eine ältere Kopie der Statistik gefunden, als der Dienst verzeichnet hat. Neuer Verkehr wird nicht aufgezeichnet und Abfragen werden blockiert, bis ein Administrator die wiederhergestellten Daten akzeptiert. Regeln und Entscheidungen sind nicht betroffen."
+            "value": "Es wurde eine ältere Kopie der Statistik gefunden, als der Dienst verzeichnet hat. Neuer Verkehr wird nicht aufgezeichnet und Abfragen werden abgelehnt, bis ein Administrator die wiederhergestellten Daten akzeptiert. Regeln und Entscheidungen sind nicht betroffen."
           }
         }
       }
@@ -1032,7 +1032,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beliebiger Port und Protokoll"
+            "value": "Beliebiger Port und beliebiges Protokoll"
           }
         }
       }
@@ -1109,7 +1109,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Programm"
+            "value": "App"
           }
         }
       }
@@ -1329,7 +1329,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sicherung"
+            "value": "Backup"
           }
         }
       }
@@ -1956,7 +1956,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mit Return und Escape bestätigen"
+            "value": "Mit Eingabe- und Esc-Taste bestätigen"
           }
         }
       }
@@ -2231,7 +2231,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Summen bleiben, aber App, Orte und einzelne Verbindungen werden vergessen. Ältere Sicherungen können sie noch enthalten."
+            "value": "Die Summen bleiben, aber App, Orte und einzelne Verbindungen werden vergessen. Ältere Backups können sie noch enthalten."
           }
         }
       }
@@ -2943,7 +2943,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escape bricht ab. Die Löschtaste leert das Feld."
+            "value": "Esc bricht ab. Die Löschtaste leert das Feld."
           }
         }
       }
@@ -3163,7 +3163,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausfallumschaltungen"
+            "value": "Wechsel zum Ersatzserver"
           }
         }
       }
@@ -5536,7 +5536,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht in einer Datei gespeichert"
+            "value": "Nicht in einer Datei gesichert"
           }
         }
       }
@@ -5932,7 +5932,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Besitzer"
+            "value": "Eigentümer"
           }
         }
       }
@@ -6864,7 +6864,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Sicherung prüfen"
+            "value": "Dieses Backup prüfen"
           }
         }
       }
@@ -8173,7 +8173,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Konfigurationsdatei konnte nicht gelesen werden. Bitte versuche es mit einer anderen Datei."
+            "value": "Die Konfigurationsdatei konnte nicht gelesen werden. Versuchen Sie es mit einer anderen Datei."
           }
         }
       }
@@ -8382,7 +8382,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst konnte das aktive Profil nicht speichern; es gilt bis zum nächsten Neustart."
+            "value": "Der Dienst konnte das aktive Profil nicht sichern; es gilt bis zum nächsten Neustart."
           }
         }
       }
@@ -9050,7 +9050,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mindestens Control, Option oder Befehl verwenden, damit der Kurzbefehl beim Tippen nicht auslöst."
+            "value": "Verwenden Sie mindestens die Control-, Wahl- oder Befehlstaste, damit der Kurzbefehl nicht beim Tippen auslöst."
           }
         }
       }
@@ -9072,7 +9072,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Als Ausfallersatz verwendet"
+            "value": "Als Ersatzserver genutzt"
           }
         }
       }
@@ -9589,7 +9589,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nicht gespeichert"
+            "value": "Nicht gesichert"
           }
         }
       }
@@ -11487,13 +11487,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Zeile blockiert"
+                  "value": "%lld Zeile nicht übernommen"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Zeilen blockiert"
+                  "value": "%lld Zeilen nicht übernommen"
                 }
               }
             }
@@ -13294,7 +13294,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Listen, die OpenConnection mitbringt, sind bereits auf diesem Mac. Sie finden sie auf der Seite „Blockieren“."
+            "value": "Die Listen, die OpenConnection mitbringt, sind bereits auf diesem Mac. Sie finden sie auf der Seite „Blockierung“."
           }
         }
       }
@@ -13641,17 +13641,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regel erstellen"
-          }
-        }
-      }
-    },
-    "Created the deployment controller on request": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf Anfrage die Bereitstellungssteuerung erstellt"
           }
         }
       }
@@ -16011,7 +16000,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur ⌘-Return erlaubt und ⌥-Return blockiert."
+            "value": "Nur ⌘-Eingabetaste erlaubt und ⌥-Eingabetaste blockiert."
           }
         }
       }
@@ -16525,7 +16514,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gemerkt %@"
+            "value": "Gemerkt: %@"
           }
         }
       }
@@ -16687,7 +16676,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Return"
+            "value": "Eingabetaste"
           }
         }
       }
@@ -16698,7 +16687,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Return erlaubt, Escape blockiert."
+            "value": "Eingabetaste erlaubt, Esc blockiert."
           }
         }
       }
@@ -16720,7 +16709,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rollback erkannt"
+            "value": "Zurückgesetzter Stand erkannt"
           }
         }
       }
@@ -16764,7 +16753,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regel gespeichert"
+            "value": "Regel gesichert"
           }
         }
       }
@@ -16775,7 +16764,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regel vom Dienst gespeichert."
+            "value": "Regel vom Dienst gesichert."
           }
         }
       }
@@ -16786,7 +16775,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regel gespeichert. Sie wartet unter „Neu“, bis Sie sie angesehen haben."
+            "value": "Regel gesichert. Sie wartet unter „Neu“, bis Sie sie angesehen haben."
           }
         }
       }
@@ -16797,7 +16786,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regel gespeichert."
+            "value": "Regel gesichert."
           }
         }
       }
@@ -16885,7 +16874,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Speichern"
+            "value": "Sichern"
           }
         }
       }
@@ -16907,7 +16896,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eine Kopie der angezeigten Zeilen als CSV-Datei speichern"
+            "value": "Eine Kopie der angezeigten Zeilen als CSV-Datei sichern"
           }
         }
       }
@@ -17006,7 +16995,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einstellungen wurden nicht gespeichert: %@"
+            "value": "Einstellungen wurden nicht gesichert: %@"
           }
         }
       }
@@ -17083,7 +17072,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur Ziele aus diesem Zeitraum zeigen"
+            "value": "Nur Orte aus diesem Zeitraum zeigen"
           }
         }
       }
@@ -17600,7 +17589,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die mitgelieferten Blocklisten sind nicht Teil dieses Builds."
+            "value": "Die mitgelieferten Blocklisten sind nicht Teil dieser Version."
           }
         }
       }
@@ -17611,7 +17600,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Konfigurationsdatei konnte nicht gelesen werden. Bitte mit einer anderen Datei erneut versuchen. (%@)"
+            "value": "Die Konfigurationsdatei konnte nicht gelesen werden. Versuchen Sie es mit einer anderen Datei. (%@)"
           }
         }
       }
@@ -17655,7 +17644,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei gibt nicht an, welcher Build sie geschrieben hat. Sie wird trotzdem gelesen."
+            "value": "Die Datei gibt nicht an, welche Version sie geschrieben hat. Sie wird trotzdem gelesen."
           }
         }
       }
@@ -17666,7 +17655,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei wurde von Build %@ geschrieben; diese App ist auf Build %@. Sie wird trotzdem gelesen."
+            "value": "Die Datei wurde von Build %@ geschrieben, diese App hat Build %@. Die Datei wird trotzdem gelesen."
           }
         }
       }
@@ -17908,7 +17897,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst konnte die Antwort nicht speichern. Die Verbindung wartet weiter."
+            "value": "Der Dienst konnte die Antwort nicht sichern. Die Verbindung wartet weiter."
           }
         }
       }
@@ -17919,7 +17908,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst konnte die Änderung nicht speichern."
+            "value": "Der Dienst konnte die Änderung nicht sichern."
           }
         }
       }
@@ -18018,7 +18007,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat diese Änderung blockiert. Entweder ist dieser Benutzer kein Administrator und das Bearbeiten globaler Regeln ist aus, oder die Änderung kam aus einem Terminal oder Skript"
+            "value": "Der Dienst hat diese Änderung abgelehnt. Entweder ist dieser Benutzer kein Administrator und das Bearbeiten globaler Regeln ist aus, oder die Änderung kam aus einem Terminal oder Skript"
           }
         }
       }
@@ -18029,7 +18018,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat diese Änderung blockiert: Dieser Benutzer darf keine Regeln schreiben. Die Verbindung wartet weiter."
+            "value": "Der Dienst hat diese Änderung abgelehnt: Dieser Benutzer darf keine Regeln schreiben. Die Verbindung wartet weiter."
           }
         }
       }
@@ -18040,7 +18029,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat das Abbrechen dieses Versuchs blockiert."
+            "value": "Der Dienst hat das Abbrechen dieses Versuchs abgelehnt."
           }
         }
       }
@@ -18106,7 +18095,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Statistikspeicher ist älter, als der Dienst aufgezeichnet hat (ein Rollback wurde erkannt). Die Statistik ist pausiert, bis ein Administrator die wiederhergestellten D"
+            "value": "Der Statistikspeicher ist älter, als der Dienst aufgezeichnet hat (ein älterer Stand wurde erkannt). Die Statistik ist pausiert, bis ein Administrator die wiederhergestellten D"
           }
         }
       }
@@ -18128,7 +18117,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihre Antwort wurde einmal angewendet, aber die Regel nicht gespeichert: %@"
+            "value": "Ihre Antwort wurde einmal angewendet, aber die Regel nicht gesichert: %@"
           }
         }
       }
@@ -19571,7 +19560,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Befehl-Z macht dasselbe"
+            "value": "Befehlstaste-Z macht dasselbe"
           }
         }
       }
@@ -19956,7 +19945,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Damit werden die aufgezeichneten Verbindungen, Diagramme, Ziele und DNS-Abfragen aller Benutzer dieses Macs gelöscht und die Datei geleert. Das lässt sich nicht rückgängig machen. Ihre Regeln bleiben."
+            "value": "Damit werden die aufgezeichneten Verbindungen, Diagramme, Orte und DNS-Abfragen aller Benutzer dieses Macs gelöscht und die Datei geleert. Das lässt sich nicht rückgängig machen. Ihre Regeln bleiben."
           }
         }
       }
@@ -20209,7 +20198,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Entscheidung verwerfen"
+            "value": "Diese Entscheidung vergessen"
           }
         }
       }
@@ -20561,7 +20550,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Freigeben"
+            "value": "Blockierung aufheben"
           }
         }
       }
@@ -20572,7 +20561,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alles freigeben"
+            "value": "Blockade beenden"
           }
         }
       }
@@ -21309,7 +21298,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Offene Verbindungen wurden ebenfalls beendet. Klicken Sie auf „Alles freigeben“, damit sich Apps wieder verbinden können."
+            "value": "Offene Verbindungen wurden ebenfalls beendet. Klicken Sie auf „Blockade beenden“, damit sich Apps wieder verbinden können."
           }
         }
       }
@@ -21463,7 +21452,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie haben Zugriff gegeben bis %@"
+            "value": "Sie haben den Zugriff bis %@ erlaubt"
           }
         }
       }
@@ -21826,7 +21815,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Läuft still im Hintergrund. Kein Konto, keine Verfolgung."
+            "value": "Läuft still im Hintergrund. Kein Konto, kein Tracking."
           }
         }
       }
@@ -22428,13 +22417,13 @@
               "one": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Seite ist für alle Apps blockiert"
+                  "value": "%lld Website ist für alle Apps blockiert"
                 }
               },
               "other": {
                 "stringUnit": {
                   "state": "translated",
-                  "value": "%lld Seiten sind für alle Apps blockiert"
+                  "value": "%lld Websites sind für alle Apps blockiert"
                 }
               }
             }
@@ -23706,7 +23695,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ gespeichert"
+            "value": "%@ gesichert"
           }
         }
       }
@@ -23750,7 +23739,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bewahren Sie Blocklisten als Textdateien auf, die Sie bearbeiten und auf einen anderen Mac kopieren können. Eine Bearbeitung ändert nichts, bis Sie die Änderung hier genehmigen."
+            "value": "Bewahren Sie Blocklisten als Textdateien auf, die Sie bearbeiten und auf einen anderen Mac kopieren können. Eine Bearbeitung ändert nichts, bis Sie die Änderung hier freigeben."
           }
         }
       }
@@ -23981,7 +23970,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Datei ist nur als Vorschau gekennzeichnet und kann nicht genehmigt werden. Ändern Sie zuerst ihren Modus in „enforce“."
+            "value": "Die Datei ist nur als Vorschau gekennzeichnet und kann nicht freigegeben werden. Ändern Sie zuerst ihren Modus in „enforce“."
           }
         }
       }
@@ -24713,7 +24702,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbinden Sie den Hintergrunddienst, um Listen aus dem Web hinzuzufügen. Bis dahin können Sie Listendateien auf der Seite „Blockieren“ importieren."
+            "value": "Verbinden Sie den Hintergrunddienst, um Listen aus dem Web hinzuzufügen. Bis dahin können Sie Listendateien auf der Seite „Blockierung“ importieren."
           }
         }
       }
@@ -25263,7 +25252,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ Neuer Versuch…"
+            "value": "%@ Neuer Versuch …"
           }
         }
       }
@@ -25274,7 +25263,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ nicht mehr blockiert"
+            "value": "Blockierung für %@ aufgehoben"
           }
         }
       }
@@ -25604,7 +25593,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Netzwerkfilter und DNS-Proxy werden ausgeschaltet…"
+            "value": "Netzwerkfilter und DNS-Proxy werden ausgeschaltet …"
           }
         }
       }
@@ -25626,7 +25615,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warten, bis macOS die Teile entfernt hat. Erlauben Sie es, falls macOS fragt…"
+            "value": "Warten, bis macOS die Teile entfernt hat. Erlauben Sie es, falls macOS fragt …"
           }
         }
       }
@@ -26191,7 +26180,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ausschalten…"
+            "value": "Ausschalten …"
           }
         }
       }
@@ -26335,6 +26324,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erlaubt, weil der Schutz ausgeschaltet ist."
+          }
+        }
+      }
+    },
+    "Applying…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird übernommen …"
+          }
+        }
+      }
+    },
+    "Not applied": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht übernommen"
           }
         }
       }

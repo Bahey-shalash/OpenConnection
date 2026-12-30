@@ -13,6 +13,9 @@ import PolicyWire
     /// The policy service's statistics. When set it is used instead of `source`.
     public var trafficSource: (any TrafficSource)?
     public private(set) var connections: [MonitorConnection] = []
+    /// What was blocked in the last 24 hours, the newest of each app and place, newest first. Asked for by itself: on a busy day the blocked ones
+    /// are not among the newest connections, and the pages would say that nothing was blocked.
+    public private(set) var denials: [MonitorConnection] = []
     public private(set) var chart: [ChartPoint] = []
     public private(set) var hiddenConnections: UInt64 = 0
     public private(set) var hiddenTraffic = TrafficCounter()
@@ -59,6 +62,7 @@ import PolicyWire
     var isCut: Bool { trafficSource != nil && connections.count >= Self.mostConnections }
     private static let blockedPageSize = 1000
     private static let blockedMaxPages = 10
+    private static let mostDenials = 50
 
     public init(clock: any WallClock) { self.clock = clock }
     public var hasSource: Bool { trafficSource != nil || source != nil }
@@ -134,7 +138,11 @@ import PolicyWire
         connections = rows.map(MonitorConnection.init(traffic:))
         onConnections?(connections)
         // Written once: a day without its blocked count first would be two changes for the views, even with the same numbers as before.
-        day.blocked = await blockedCount(from: traffic, now: now)
+        // Asked for only when there is something to list: the totals already say whether anything was blocked.
+        let isAnyBlocked = day.denied > 0 || !blocklistRuleIDs().isEmpty
+        let blocked = isAnyBlocked ? await dayDenials(from: traffic, now: now) : ([], 0)
+        day.blocked = blocked?.byLists ?? blockedCount(now: now)
+        denials = Self.newestOfEachPlace(blocked?.newest ?? connections, since: now.addingTimeInterval(-86_400))
         daily = day
         chart = MonitorAggregator.chart(series)
         hiddenTraffic = TrafficCounter(sent: overview.hidden.bytesOut, received: overview.hidden.bytesIn)
@@ -164,6 +172,7 @@ import PolicyWire
             return c
         }
         onConnections?(connections)
+        denials = Self.newestOfEachPlace(connections, since: clock.now().addingTimeInterval(-86_400))
         let range = readPreferences().range
         chart = MonitorAggregator.chart(s, range: range, now: clock.now())
         recent = MonitorAggregator.chart(s, range: .fiveMinutes, now: clock.now())
@@ -186,26 +195,34 @@ import PolicyWire
         let ids = blocklistRuleIDs()
         return connections.filter { $0.outcome == .denied && ($0.ruleID.map(ids.contains) ?? false) && now.timeIntervalSince($0.lastSeen) <= 86_400 }.count
     }
-    /// The 24-hour blocked count of the service: its own list of the day's denials, so the Monitor range and its row limit do
-    /// not shrink it. Falls back to the fetched list when that request fails.
-    private func blockedCount(from traffic: any TrafficSource, now: Date) async -> Int {
+    /// The day's denials as the service lists them, so the Monitor range and its row limit do not shrink them: the newest ones, and how many of all
+    /// a blocklist decided. Without a blocklist the first page is enough. nil when the service does not answer.
+    private func dayDenials(from traffic: any TrafficSource, now: Date) async -> (newest: [MonitorConnection], byLists: Int)? {
         let ids = blocklistRuleIDs()
-        if ids.isEmpty { return 0 }
+        let since = Int64(now.timeIntervalSince1970 - 86_400)
         var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.blockedPageSize)
         query.outcome = .denied
-        query.seenSince = Int64(now.timeIntervalSince1970 - 86_400)
+        query.seenSince = since
         if readPreferences().userScope == .all { query.includeOtherUsers = true }
         var seen = Set<String>()
+        var newest: [MonitorConnection] = []
         var count = 0
-        for page in 0..<Self.blockedMaxPages {
+        for page in 0..<(ids.isEmpty ? 1 : Self.blockedMaxPages) {
             query.offset = page * Self.blockedPageSize
-            guard let rows = try? await traffic.connections(query) else { return blockedCount(now: now) }
+            guard let rows = try? await traffic.connections(query) else { return nil }
             let fresh = rows.filter { seen.insert($0.connectionID).inserted }
-            let since = query.seenSince ?? .min
+            if page == 0 { newest = fresh.map(MonitorConnection.init(traffic:)) }
             count += fresh.filter { $0.outcome == .denied && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
             if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
         }
-        return count
+        return (newest, count)
+    }
+    /// The newest blocked connection of each app and place since `cutoff`, newest first, no more than any page shows.
+    private static func newestOfEachPlace(_ connections: [MonitorConnection], since cutoff: Date) -> [MonitorConnection] {
+        var seen = Set<String>()
+        return Array(
+            connections.filter { $0.outcome == .denied && $0.lastSeen >= cutoff }.sorted { $0.lastSeen > $1.lastSeen }
+                .filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }.prefix(mostDenials))
     }
 
     /// Hide is destructive in current history. The caller confirms first.

@@ -61,4 +61,26 @@ extension MonitorScreenModelTests {
         #expect(model.feed.connections.count == 1_000, "the list is limited")
         #expect(model.feed.daily.blocked == 1_500)
     }
+
+    /// On a busy day the blocked connections are not among the newest thousand, and the pages said "Nothing was blocked" beside "205 blocked".
+    @Test("a blocked connection is listed however many allowed ones came after it, once for each app and place")
+    func aBlockedConnectionIsListedBehindManyAllowedOnes() async throws {
+        let ts = Int64(blockedCountNow.timeIntervalSince1970)
+        let traffic = PagedTraffic()
+        traffic.rows =
+            try (0..<1_200).map {
+                try FakeTraffic.row("a\($0)", process: "/bin/a", host: "ok.example.net", domain: "example.net", lastSeen: ts - Int64($0))
+            }
+            + (0..<3).map {
+                try FakeTraffic.row(
+                    "d\($0)", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, lastSeen: ts - 7_200 - Int64($0))
+            }
+        let model = MonitorScreenModel()
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: blockedCountNow)
+        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        await model.refresh()
+        #expect(!model.feed.connections.contains { $0.outcome == .denied })
+        #expect(model.feed.denials.map(\.id) == ["d0"])
+    }
 }

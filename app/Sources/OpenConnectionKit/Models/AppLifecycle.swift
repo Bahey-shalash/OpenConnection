@@ -18,6 +18,7 @@ import PolicyCore
     private let hotKeys: HotKeyCoordinator
     private let navigator: Navigator
     private let controls: QuickControls
+    private let dnsSettings: DNSSettingsFollower
     private var housekeeping: Task<Void, Never>?
     private var counting: Task<Void, Never>?
     /// The seconds between two rounds of housekeeping, and until the first look for an update.
@@ -27,7 +28,8 @@ import PolicyCore
 
     init(
         clock: any WallClock, store: RuleStore, alerts: AlertCoordinator, updates: UpdateModel, destinations: DestinationLog, service: ServiceConnection,
-        activation: ActivationModel, hotKeys: HotKeyCoordinator, navigator: Navigator, controls: QuickControls
+        activation: ActivationModel, hotKeys: HotKeyCoordinator, navigator: Navigator, controls: QuickControls,
+        dnsSettings: DNSSettingsFollower
     ) {
         self.clock = clock
         self.store = store
@@ -39,6 +41,7 @@ import PolicyCore
         self.hotKeys = hotKeys
         self.navigator = navigator
         self.controls = controls
+        self.dnsSettings = dnsSettings
         let alertWindow = AlertWindowPresenter(kind: { [alerts] in alerts.queue.nextKind })
         self.alertWindow = alertWindow
         navigator.onWindowsAttached = { open, dismiss in alertWindow.attach(open: open, dismiss: dismiss) }
@@ -68,6 +71,7 @@ import PolicyCore
         applyHotKeys()
         Task {
             await activation.refreshFromSystem()
+            dnsSettings.settingsMayHaveChanged()
             for component in components { await activation.activate(component) }
         }
         return true

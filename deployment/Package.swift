@@ -19,9 +19,10 @@ let package = Package(
                 .product(name: "Clocks", package: "ports")
             ],
             path: "Sources",
-            exclude: ["DeploymentActivator.swift", "FilterMain.swift", "EndpointSecurityMain.swift", "TrafficStatsBundleShim.swift"],
+            exclude: ["FilterMain.swift", "EndpointSecurityMain.swift", "TrafficStatsBundleShim.swift"],
             sources: [
-                "DNSSettingsConversion.swift", "DeploymentSupport.swift", "DeploymentPorts.swift", "DeploymentController.swift", "DeploymentPlatform.swift"
+                "DNSSettingsConversion.swift", "DeploymentSupport.swift", "DeploymentPorts.swift", "DeploymentController.swift", "DeploymentPlatform.swift",
+                "DeploymentActivator.swift"
             ]),
         .testTarget(
             name: "DNSSettingsConversionTests",

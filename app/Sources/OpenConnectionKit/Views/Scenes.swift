@@ -98,6 +98,7 @@ extension View {
             .environment(graph.controls)
             .environment(graph.history)
             .environment(graph.dnsTest)
+            .environment(graph.dnsSettings)
             .disclosureGroupStyle(.wholeRow)
     }
 }

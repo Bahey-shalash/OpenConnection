@@ -152,6 +152,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public private(set) var loginStart = LoginStart.unavailable
     /// Why the last change of `loginStart` did not work, or nil.
     public private(set) var loginStartProblem: String?
+    /// Whether the DNS proxy runs with the DNS settings as they are now.
+    public private(set) var dnsSettingsAreApplied = false
     private var activator: any SystemExtensionActivating
     private var factory: (@MainActor () -> any SystemExtensionActivating)?
     /// `factory` builds the real controller. It runs once, on the first activate or remove request, never at launch.
@@ -169,6 +171,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public func refresh() {
         for c in ActivationComponent.allCases { states[c] = activator.state(of: c) }
         loginStart = activator.loginStart
+        readDNSSettingsState()
     }
     /// Opens the app at login from now on, or no longer. What is shown afterwards is what macOS reports.
     public func setOpensAtLogin(_ opens: Bool) async {
@@ -190,13 +193,23 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// Forwarded only once the real controller exists, so a profile switch never creates it.
     public func activeProfileDidChange(_ id: String?) { if factory == nil { activator.activeProfileDidChange(id) } }
+    /// Forwarded like a profile switch: only the real controller knows a proxy to tell.
+    func applyDNSSettings() async {
+        guard factory == nil else { return }
+        await activator.applyDNSSettings()
+        readStates()
+    }
+    /// Compares the DNS settings with the ones the proxy has, after either changed.
+    func readDNSSettingsState() {
+        let applied = activator.dnsSettingsAreApplied
+        if dnsSettingsAreApplied != applied { dnsSettingsAreApplied = applied }
+    }
     public func state(_ c: ActivationComponent) -> ActivationState { states[c] ?? .notInstalled }
     public var canRunFilter: Bool { ActivationComponent.allCases.filter(\.required).allSatisfy { state($0).isActive } }
     private func realActivator() -> any SystemExtensionActivating {
         if let factory {
             activator = factory()
             self.factory = nil
-            log.append(tr("Created the deployment controller on request"))
             activator.onStateChange = { [weak self] in self?.readStates() }
         }
         return activator
@@ -208,6 +221,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         log.append(tr("Requested activation of %@", c.title))
         let s = await realActivator().activate(c)
         states[c] = s
+        readDNSSettingsState()
         log.append(tr("%@: %@", c.title, s.title))
     }
     /// Turns on every required part that is not running, one after the other: macOS shows one permission request at a time.
@@ -245,5 +259,6 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     private func readStates() {
         for c in ActivationComponent.allCases where !busy.contains(c) { states[c] = activator.state(of: c) }
         loginStart = activator.loginStart
+        readDNSSettingsState()
     }
 }

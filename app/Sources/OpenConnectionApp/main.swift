@@ -21,7 +21,7 @@ import OpenConnectionKit
                     guard graph.store.settings.dnsProxy != json else { return }
                     graph.store.settings.dnsProxy = json
                     await graph.store.pushSettingsNow()
-                }, clock: graph.clock)
+                }, publishedProxySettings: { graph.store.settings.dnsProxy }, clock: graph.clock)
         }
     #else
         static let factory: (@MainActor (AppGraph) -> any SystemExtensionActivating)? = nil
