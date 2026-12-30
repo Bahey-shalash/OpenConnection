@@ -25,7 +25,7 @@ struct RuleProcessIcon: View {
     let pattern: IdentityPattern?
     var size: CGFloat = 24
     var body: some View {
-        if let path = pattern?.path {
+        if let path = KnownPrograms.shared.path(of: pattern) {
             AppIcon(path: path, size: size)
         } else {
             Image(systemName: symbol).font(.system(size: size * 0.8)).foregroundStyle(.secondary).frame(width: size, height: size).accessibilityHidden(true)

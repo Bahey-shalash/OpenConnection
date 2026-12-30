@@ -37,7 +37,7 @@ struct SuggestedRulesView: View {
     private func row(_ rule: Rule) -> some View {
         let used = screen.wasUsed(rule.id)
         return HStack(spacing: 12) {
-            AppIcon(path: rule.process?.path ?? "", size: 30)
+            AppIcon(path: KnownPrograms.shared.path(of: rule.process) ?? "", size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: RuleSummary.processName(rule.process)).font(.headline)
                 Text(verbatim: RuleSummary.describe(rule))

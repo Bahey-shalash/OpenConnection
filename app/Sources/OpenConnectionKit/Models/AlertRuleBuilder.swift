@@ -191,6 +191,7 @@ public enum AlertRuleBuilder {
     private static func pattern(path: String, codeID: String?, team: String?, pathOnly: Bool) -> IdentityPattern {
         guard let codeID, !pathOnly else { return IdentityPattern(path: path) }
         guard let team else { return IdentityPattern(path: path, codeIdentifier: codeID) }
+        KnownPrograms.shared.learn(identifier: codeID, team: team, path: path)
         return IdentityPattern(codeIdentifier: codeID, teamIdentifier: team, requireTrustedSignature: true)
     }
 
@@ -240,7 +241,7 @@ public enum AlertRuleBuilder {
         df.timeStyle = .short
         let extra = choice.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         rule.notes =
-            "Created from a question on \(df.string(from: now)): \(request.processName) to \(request.displayHost)." + (extra.isEmpty ? "" : " " + extra)
+            tr("Created from a question on %@: %@ to %@.", df.string(from: now), request.processName, request.displayHost) + (extra.isEmpty ? "" : " " + extra)
             + (automatic ? " " + RuleRepository.alertTimeoutMarker : "")
         return rule
     }

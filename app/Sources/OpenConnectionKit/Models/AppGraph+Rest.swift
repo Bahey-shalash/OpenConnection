@@ -24,6 +24,7 @@ extension AppGraph {
         destinationsScreen.state.forgetStatuses()
         IconCache.empty()
         CodeSignatureInfo.forgetAll()
+        KnownPrograms.shared.forgetAll()
     }
 
     /// Something that lives only in this process and would be lost or cut short with it.

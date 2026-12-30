@@ -9,7 +9,7 @@ public enum RuleSummary {
             let name = (path as NSString).lastPathComponent
             return name.hasSuffix(".app") ? AppName.of(path) : AppName.ofProcess(path)
         }
-        if let id = pattern.codeIdentifier { return id }
+        if let id = pattern.codeIdentifier { return KnownPrograms.shared.path(of: pattern).map(AppName.of) ?? id }
         if pattern.requireTrustedSignature == true { return tr("Any trusted app") }
         return tr("Any app")
     }

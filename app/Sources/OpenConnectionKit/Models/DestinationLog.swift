@@ -33,6 +33,11 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
 
 @MainActor @Observable public final class DestinationLog {
     public private(set) var records: [DestinationRecord] = []
+    /// The programs of the records, each once, the one seen last first.
+    var programs: [String] {
+        var seen = Set<String>()
+        return records.sorted { $0.lastSeen > $1.lastSeen }.map(\.processPath).filter { seen.insert($0).inserted }
+    }
     public private(set) var lastError: String?
     public private(set) var lastSaved: Date?
     /// nil keeps the log in memory only (tests, previews).

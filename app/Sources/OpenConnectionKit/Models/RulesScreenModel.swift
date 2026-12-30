@@ -83,6 +83,12 @@ extension RuleSidebarItem {
     /// How long such a row stays.
     static let shows: TimeInterval = 1.2
 
+    /// Counts up when a program that a rule names by its signature was found, so that the list shows its name.
+    private var programsFound = 0
+    /// Programs that were online, the last ones first.
+    @ObservationIgnored var seenPrograms: () -> [String] = { [] }
+    @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
+
     public init(repository: RuleRepository, settings: SettingsStore, simulation: Simulation, currentUserID: UInt32) {
         self.repository = repository
         self.settings = settings
@@ -94,9 +100,15 @@ extension RuleSidebarItem {
 
     /// The list: `RuleQuery`, then the filter, the rows, the entry filter and the sort.
     public func rows(item: RuleSidebarItem, search: String, changeKind: RecentChangeKind, unusedPeriod: UnusedPeriod, query: RuleListQuery) -> [RuleRow] {
+        _ = programsFound
         let rules = RuleQuery.rules(in: repository, item: item, search: search, changeKind: changeKind, unusedPeriod: unusedPeriod)
         let rows = query.filtered(rules, item: item, currentUserID: currentUserID).map(row)
         return query.arranged(rows, item: item)
+    }
+    /// Finds the programs that rules name only by their signature, so that the list can say "Chrome" and not "com.google.Chrome".
+    func findPrograms() async {
+        let patterns = repository.rules.compactMap(\.process)
+        if await KnownPrograms.shared.find(patterns, among: seenPrograms(), read: readSignature) { programsFound += 1 }
     }
     /// The list as the person left it: their search, filter and sort.
     public func list(_ item: RuleSidebarItem) -> [RuleRow] {

@@ -131,6 +131,7 @@ public struct AppPorts {
             verdicts: verdicts, simulation: simulation, monitor: monitor, repository: store.repository, history: history, apps: appsScreen)
         rulesScreen = RulesScreenModel(
             repository: store.repository, settings: store.settingsStore, simulation: simulation, currentUserID: getuid())
+        rulesScreen.seenPrograms = { [destinations] in destinations.programs }
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
             history: history, clock: clock)

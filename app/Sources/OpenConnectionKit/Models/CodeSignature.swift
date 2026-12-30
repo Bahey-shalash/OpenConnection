@@ -72,6 +72,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         if let hit = cache[path] { return hit }
         let value = await Task.detached(priority: .utility) { read(path: path) }.value
         cache[path] = .some(value)
+        KnownPrograms.shared.learn(identifier: value?.identifier, team: value?.teamIdentifier, path: path)
         return value
     }
 

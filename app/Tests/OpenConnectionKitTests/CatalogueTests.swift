@@ -46,13 +46,13 @@ struct CatalogueTests {
         #expect(found.sorted() == [])
     }
 
-    @Test("every tr key in the sources is in the catalogue")
-    func everyTrKeyInTheSourcesIsInTheCatalogue() throws {
+    /// The literal texts in the sources that `pattern` captures and the catalogue has no entry for.
+    private func missingKeys(_ pattern: String) throws -> [String] {
         let strings = try catalog()
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(
             "Sources/OpenConnectionKit")
         var missing: [String] = []
-        let re = try NSRegularExpression(pattern: "\\btr\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)")
+        let re = try NSRegularExpression(pattern: pattern)
         for case let url as URL in FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
             for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
@@ -60,7 +60,21 @@ struct CatalogueTests {
                 if !key.contains("\\(") && strings[key] == nil { missing.append(key) }
             }
         }
-        #expect(missing == [], "strings passed to tr() that the catalog lacks")
+        return missing
+    }
+
+    @Test("every tr key in the sources is in the catalogue")
+    func everyTrKeyInTheSourcesIsInTheCatalogue() throws {
+        #expect(try missingKeys("\\btr\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)") == [], "strings passed to tr() that the catalog lacks")
+    }
+
+    /// SwiftUI looks these texts up by itself, without `tr`, so a missing entry shows as English text in a German app. The title of the
+    /// question window was one. Symbol names start with a small letter and are not texts.
+    @Test("every title and label SwiftUI translates by itself is in the catalogue")
+    func everyTitleAndLabelSwiftUITranslatesByItselfIsInTheCatalogue() throws {
+        let views = "Window|WindowGroup|Text|Button|Label|Toggle|Section|Picker|Menu|TextField|LabeledContent|navigationTitle|help|accessibilityLabel"
+        let missing = try missingKeys("\\b(?:\(views))\\(\"([A-Z](?:[^\"\\\\]|\\\\.)+)\"")
+        #expect(missing.filter { $0 != "OpenConnection" } == [], "texts in views that the catalog lacks")
     }
 
     @Test("tr falls back to the key without a catalogue")

@@ -63,6 +63,7 @@ struct RulesContentView: View {
             }
             .errorAlert($error)
             .onAppear { takeSearchRequest() }
+            .task(id: repository.rules.count) { await screen.findPrograms() }
             .onChange(of: searchRequest) { takeSearchRequest() }
             .onChange(of: selection) { screen.selectionChanged(selection) }
     }

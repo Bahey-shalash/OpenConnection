@@ -95,7 +95,7 @@ public enum RuleProcessKind: CaseIterable, Hashable, Sendable {
         }
     }
     public static func of(_ rule: Rule) -> RuleProcessKind? {
-        guard let path = rule.process?.path else { return nil }
+        guard let path = KnownPrograms.shared.path(of: rule.process) else { return nil }
         if ["/System/", "/usr/", "/sbin/", "/bin/"].contains(where: path.hasPrefix) { return .macOS }
         return path.contains(".app") ? .application : .background
     }

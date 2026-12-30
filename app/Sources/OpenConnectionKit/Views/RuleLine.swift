@@ -70,7 +70,7 @@ struct RuleLine: View {
             HStack(spacing: 6) {
                 RuleProcessIcon(pattern: row.rule.process, size: 22)
                 Text(verbatim: row.processName).font(.headline).lineLimit(1).truncationMode(.tail)
-            }.help(row.rule.process?.path ?? row.processName)
+            }.help(row.rule.process?.path ?? row.rule.process?.codeIdentifier ?? row.processName)
         } else {
             Color.clear.frame(height: 1)
         }
