@@ -25,12 +25,12 @@ matters for a model finding it is named and the finding is routed in the last se
 ## 1. Summary
 
 - **`AppModel` is the application-wide aggregate.** It holds 17 collaborators, 9 navigation and feedback fields and a
-  ticker (28 stored properties, [`AppModel.swift:9-41`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L9)).
-  Its `wire()` method (56 lines, [`AppModel.swift:97-152`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L97))
+  ticker (28 stored properties, `AppModel.swift:9-41`).
+  Its `wire()` method (56 lines, `AppModel.swift:97-152`)
   is the only place the alert, monitor, rule store, DNS and service models learn about each other (SRP-MDL-01).
 - **`MonitorModel` is the largest single-class offender.** It does preference forwarding, two data sources, a poll
   schedule, five projections, daily totals, block counting, hiding and status text
-  ([`MonitorModel.swift:244-430`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L244)). Three of its
+  (`MonitorModel.swift:244-430`). Three of its
   defects are confirmed below (BUG-MDL-02, 05, 06) (SRP-MDL-02).
 - **`RuleStore` is one type spread over six files** with 41 stored properties and three jobs: a local repository, a
   mirror of the policy service, and the holder of all settings
@@ -38,7 +38,7 @@ matters for a model finding it is named and the finding is routed in the last se
 - **Policy lives in the app in at least five places** that PolicyCore, the service or the resolver already own: a four-prefix
   local network test, DNS validation, rule authoring precedence, rule activity and profile switching (SRP-MDL-05).
 - **A failed read becomes an empty result.** `RuleStore.init` uses `try? persistence.load()` and the next `persist()`
-  overwrites the file ([`RuleStore.swift:154`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L154)).
+  overwrites the file (`RuleStore.swift:154`).
   `DestinationLog.load` and `RuleStore.attach` do the same (CC-MDL-04, BUG-MDL-01, 08, 14).
 - **No composition root.** The real root is a SwiftUI `Scene` initialiser
   ([`Scenes.swift:10-16`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L10)). `AppModel.init` builds
@@ -121,69 +121,69 @@ Tests:
 
 ## 3. Responsibility maps of the major types
 
-### 3.1 `AppModel` ([`AppModel.swift:8-232`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L8), 28 stored properties)
+### 3.1 `AppModel` (`AppModel.swift:8-232`, 28 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Owns 17 feature models and services | [9-26, 41](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L9) | `store`, `router`, `alerts`, `monitor`, `profiles`, `activation`, `simulation`, `service`, `verdicts`, `notifier`, `ruleActions`, `dnsTester`, `updates`, `backup`, `dns`, `destinations`, `fetcher`, `hotKeys` | everything |
-| Builds adapters from default arguments | [43-58](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L43) | none | `SystemNotifier`, `CarbonHotKeys`, `SystemAdminAuthorizer`, `DirectoryBackupVault`, `StubSystemExtensionActivator` |
-| Wires models to each other with closures | [97-152](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L97) | none | 8 models, `NSApplication.shared` |
-| Deep links and navigation requests | [30-40, 70-95](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L70) | `navigation`, `settingsPane`, `linkMessage`, `ruleSearchRequest`, `pendingSubscriptionURL` | `DeepLink`, `monitor`, `store` |
-| Window opening callbacks | [35-37](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L35) | `windowOpener`, `settingsOpener` | views |
-| One-second ticker (alerts, updates, expiry, destination save) | [158-190](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L158) | `ticker` | `alerts`, `updates`, `store`, `destinations` |
-| Service connection start | [163-167](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L163) | none | `ServiceConnection` |
-| Built-in blocklist install once | [170-175](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L170) | `notice` | `store`, `FileManager` |
-| Quick controls (filter, block all, mode, profile) | [192-210](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L192) | none, writes into `store.settings` | `store`, `simulation`, `profiles` |
-| DNS test | [212-216](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L212) | `dnsTestResult` | `dnsTester` |
-| Global shortcuts | [59-68](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L59) | none | `hotKeys` |
-| Default file locations and environment override | [219-231](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L219) | none | `FileManager`, `ProcessInfo` |
+| Owns 17 feature models and services | 9-26, 41 | `store`, `router`, `alerts`, `monitor`, `profiles`, `activation`, `simulation`, `service`, `verdicts`, `notifier`, `ruleActions`, `dnsTester`, `updates`, `backup`, `dns`, `destinations`, `fetcher`, `hotKeys` | everything |
+| Builds adapters from default arguments | 43-58 | none | `SystemNotifier`, `CarbonHotKeys`, `SystemAdminAuthorizer`, `DirectoryBackupVault`, `StubSystemExtensionActivator` |
+| Wires models to each other with closures | 97-152 | none | 8 models, `NSApplication.shared` |
+| Deep links and navigation requests | 30-40, 70-95 | `navigation`, `settingsPane`, `linkMessage`, `ruleSearchRequest`, `pendingSubscriptionURL` | `DeepLink`, `monitor`, `store` |
+| Window opening callbacks | 35-37 | `windowOpener`, `settingsOpener` | views |
+| One-second ticker (alerts, updates, expiry, destination save) | 158-190 | `ticker` | `alerts`, `updates`, `store`, `destinations` |
+| Service connection start | 163-167 | none | `ServiceConnection` |
+| Built-in blocklist install once | 170-175 | `notice` | `store`, `FileManager` |
+| Quick controls (filter, block all, mode, profile) | 192-210 | none, writes into `store.settings` | `store`, `simulation`, `profiles` |
+| DNS test | 212-216 | `dnsTestResult` | `dnsTester` |
+| Global shortcuts | 59-68 | none | `hotKeys` |
+| Default file locations and environment override | 219-231 | none | `FileManager`, `ProcessInfo` |
 
-### 3.2 `MonitorModel` ([`MonitorModel.swift:244-430`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L244), 28 stored properties)
+### 3.2 `MonitorModel` (`MonitorModel.swift:244-430`, 28 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Preference facade over `AppSettings.Monitor` | [258-268](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L258) | `readPreferences`, `writePreferences` | `AppModel.wire` closures |
-| Two data sources with different semantics | [246-248, 336-338, 351-405](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L351) | `source`, `trafficSource`, `locate` | `TrafficSource`, `HistorySource` |
-| Poll schedule (light and full, watcher count) | [333-349, 354-358](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L333) | `watchers`, `idleFullRefresh`, `lastFull`, `busy` | views call `watch()` and `unwatch()` |
-| Filtered projections recomputed on each read | [286-331](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L286) | none (computed) | `MonitorAggregator`, `geo` |
-| Daily totals and blocked count for Control Center | [305-323, 370-374](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L305) | `recent`, `daily`, `blocklistRuleIDs` | `AppModel.wire` closure |
-| Hide with confirmation | [277, 411-429](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L411) | `pendingHide` | `TrafficSource.hide` |
-| Rule actions on every fetch | [373, 397](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L373) | `onConnections`, `onRuleUse` | `RuleActionDispatcher`, `DestinationLog` |
-| Owns the map model and the own-location provider | [273-275](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L273) | `geo`, `here` | `GeoMapModel`, `MyLocationProvider` (network) |
-| Status and error text | [256, 379-381, 390, 394, 418-425](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L256) | `status`, `statisticsProblem` | `ServiceText` |
+| Preference facade over `AppSettings.Monitor` | 258-268 | `readPreferences`, `writePreferences` | `AppModel.wire` closures |
+| Two data sources with different semantics | 246-248, 336-338, 351-405 | `source`, `trafficSource`, `locate` | `TrafficSource`, `HistorySource` |
+| Poll schedule (light and full, watcher count) | 333-349, 354-358 | `watchers`, `idleFullRefresh`, `lastFull`, `busy` | views call `watch()` and `unwatch()` |
+| Filtered projections recomputed on each read | 286-331 | none (computed) | `MonitorAggregator`, `geo` |
+| Daily totals and blocked count for Control Center | 305-323, 370-374 | `recent`, `daily`, `blocklistRuleIDs` | `AppModel.wire` closure |
+| Hide with confirmation | 277, 411-429 | `pendingHide` | `TrafficSource.hide` |
+| Rule actions on every fetch | 373, 397 | `onConnections`, `onRuleUse` | `RuleActionDispatcher`, `DestinationLog` |
+| Owns the map model and the own-location provider | 273-275 | `geo`, `here` | `GeoMapModel`, `MyLocationProvider` (network) |
+| Status and error text | 256, 379-381, 390, 394, 418-425 | `status`, `statisticsProblem` | `ServiceText` |
 
 ### 3.3 `RuleStore` (six files, 41 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Local repository: add, update, delete, groups, profiles, import | [`RuleStore.swift:199-393`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L199) | `policy`, `profiles`, `ruleMetadata`, `groupMetadata` | `Configuration.validate()` |
-| Persistence | [`RuleStore.swift:55-80, 421-424`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L421) | `persistence`, `lastError` | `JSONFilePersistence` |
+| Local repository: add, update, delete, groups, profiles, import | `RuleStore.swift:199-393` | `policy`, `profiles`, `ruleMetadata`, `groupMetadata` | `Configuration.validate()` |
+| Persistence | `RuleStore.swift:55-80, 421-424` | `persistence`, `lastError` | `JSONFilePersistence` |
 | Holder of all settings and the edit lock | [`RuleStore.swift:104-107`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L104) | `settings`, `editingLocked` | every model through closures |
-| Activity and expiry rules | [`RuleStore.swift:188-197, 273-281`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L188) | `expiredTemporary` | clock |
-| Mirror of the service: attach, detach, reload | [`RuleStoreRemote.swift:62-138`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L62) | `backend`, `isRemote`, `knownRevision`, `localBackup`, `partialBlocklists` | `ConfigurationBackend` |
-| Operation queue and flush | [`RuleStoreRemote.swift:20-56`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L20) | `pendingOps`, `flushing`, `lastChangeFailed`, `syncMessage` | `ConfigurationBackend` |
-| Settings and metadata push | [`RuleStoreRemote.swift:263-303`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L263) | `settingsPushTask`, `settingsPushInFlight`, `knownSettingsRevision` | `SettingsEnvelope` |
-| Pushed hints and polling | [`RuleStoreRemote.swift:205-251`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L205) | `pushActive`, `lastPushSequence`, `pollCounter` | `ChangeNotification` |
-| Active profile sync | [`RuleStoreRemote.swift:142-171`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L142) | `profileRequestID`, `profileTask`, `activeProfileState` | `setActiveProfile` |
-| Seven service status mirrors | [`RuleStoreRemote.swift:163-203`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L163) | `networkStatus`, `filterVerification`, `trafficStatus`, `subscriptions`, `codeRequirements`, `logCategories`, `lastRecrypt` | service |
+| Activity and expiry rules | `RuleStore.swift:188-197, 273-281` | `expiredTemporary` | clock |
+| Mirror of the service: attach, detach, reload | `RuleStoreRemote.swift:62-138` | `backend`, `isRemote`, `knownRevision`, `localBackup`, `partialBlocklists` | `ConfigurationBackend` |
+| Operation queue and flush | `RuleStoreRemote.swift:20-56` | `pendingOps`, `flushing`, `lastChangeFailed`, `syncMessage` | `ConfigurationBackend` |
+| Settings and metadata push | `RuleStoreRemote.swift:263-303` | `settingsPushTask`, `settingsPushInFlight`, `knownSettingsRevision` | `SettingsEnvelope` |
+| Pushed hints and polling | `RuleStoreRemote.swift:205-251` | `pushActive`, `lastPushSequence`, `pollCounter` | `ChangeNotification` |
+| Active profile sync | `RuleStoreRemote.swift:142-171` | `profileRequestID`, `profileTask`, `activeProfileState` | `setActiveProfile` |
+| Seven service status mirrors | `RuleStoreRemote.swift:163-203` | `networkStatus`, `filterVerification`, `trafficStatus`, `subscriptions`, `codeRequirements`, `logCategories`, `lastRecrypt` | service |
 | Destination block and allow actions | [`DestinationActions.swift:47-146`](../../../app/Sources/OpenConnectionKit/Models/DestinationActions.swift#L47) | none | rule authoring precedence |
 | Built-in lists, subscriptions, backup restore | [`BuiltInBlocklists.swift:53-92`](../../../app/Sources/OpenConnectionKit/Models/BuiltInBlocklists.swift#L53), [`Subscriptions.swift:45-94`](../../../app/Sources/OpenConnectionKit/Models/Subscriptions.swift#L45), [`Backup.swift:196-211`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L196) | none | each file's feature |
 
-### 3.4 `AlertCoordinator` ([`AlertCoordinator.swift:234-533`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L234), 27 stored properties)
+### 3.4 `AlertCoordinator` (`AlertCoordinator.swift:234-533`, 27 stored properties)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
-| Queue of connection and general alerts | [279-304](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L279) | `pending`, `generalAlerts`, `lastCurrent` | `PromptSource` |
-| Defaults for the current alert | [306-325](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L306) | `choice`, `shownAt` | `AlertRuleBuilder`, `settings` closure |
-| Answering with a rule | [340-391](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L340) | `busy`, `status`, `automaticAnswer` | `PromptSource`, `RuleAuthoring` |
-| Countdown and automatic answer | [505-532](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L505) | `remainingSeconds`, `totalSeconds`, `autoDecisions` | `notifier` |
-| Identity-change panel | [458-503](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L458) | `identityCheckDisabled` | `PromptSource` |
-| Cancel and ended processes | [400-456](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L400) | `terminated` | `PromptSource` |
-| Minimise | [327-330](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L327) | `isMinimized`, `keepMinimized` | views |
-| Notifications | [299-302](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L299) | `notifier`, `notificationsEnabled`, `appIsActive` | `UserNotifying` |
+| Queue of connection and general alerts | 279-304 | `pending`, `generalAlerts`, `lastCurrent` | `PromptSource` |
+| Defaults for the current alert | 306-325 | `choice`, `shownAt` | `AlertRuleBuilder`, `settings` closure |
+| Answering with a rule | 340-391 | `busy`, `status`, `automaticAnswer` | `PromptSource`, `RuleAuthoring` |
+| Countdown and automatic answer | 505-532 | `remainingSeconds`, `totalSeconds`, `autoDecisions` | `notifier` |
+| Identity-change panel | 458-503 | `identityCheckDisabled` | `PromptSource` |
+| Cancel and ended processes | 400-456 | `terminated` | `PromptSource` |
+| Minimise | 327-330 | `isMinimized`, `keepMinimized` | views |
+| Notifications | 299-302 | `notifier`, `notificationsEnabled`, `appIsActive` | `UserNotifying` |
 | Rule authoring, scopes and lifetimes (`AlertRuleBuilder`, a separate pure type in the same file) | [31-218](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L31) | none | PolicyCore |
 
-### 3.5 `AgentClient` ([`AgentClient.swift:77-350`](../../../app/Sources/AgentClient/AgentClient.swift#L77))
+### 3.5 `AgentClient` (`AgentClient.swift:77-350`)
 
 One concept: a code-pinned `NSXPCConnection` with reply validation and 41 typed calls. Transport (`request`, `ReplyGate`,
 `register`, `failConnection`, lines 304-349) is separate from the typed wrappers (lines 115-302). The wrappers are repetitive
@@ -196,7 +196,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### SRP-MDL-01 `AppModel` is the application-wide aggregate and the only wiring site
 - **Severity:** High
 - **Rules:** FR-01, FR-02, FR-06
-- **Where:** [`AppModel.swift:9-41`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L9), [`AppModel.swift:97-152`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L97)
+- **Where:** `AppModel.swift:9-41`, `AppModel.swift:97-152`
 - **Evidence:** 28 stored properties. The first six are
   ```swift
   public let store: RuleStore
@@ -219,10 +219,10 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### SRP-MDL-02 `MonitorModel` carries seven jobs and two data sources
 - **Severity:** High
 - **Rules:** FR-02, FR-03, FR-09, FR-36
-- **Where:** [`MonitorModel.swift:244-430`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L244)
+- **Where:** `MonitorModel.swift:244-430`
 - **Evidence:** see the map in 3.2. `refresh(traffic:light:)` fetches five calls, converts rows, fills `recent`, `daily`,
   `chart`, `connections`, hidden counts and status text, and calls `onConnections` in one 34-line method
-  ([`MonitorModel.swift:351-384`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L351)). A second
+  (`MonitorModel.swift:351-384`). A second
   `refresh(history:)` and `apply(_:)` serve only demo and test data. `records`, `rows`, `totals` and `privateRelayCount`
   re-filter up to 1,000 connections on every read.
 - **Why it matters:** three confirmed defects live here (BUG-MDL-02, 05, 06) because totals, filters and fetching are
@@ -235,7 +235,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### SRP-MDL-03 `RuleStore` is a repository, a service mirror and the settings holder in one type
 - **Severity:** High
 - **Rules:** FR-02, FR-05, FR-11
-- **Where:** [`RuleStore.swift:89-162`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L89), [`RuleStoreRemote.swift:17-303`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L17)
+- **Where:** [`RuleStore.swift:89-162`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L89), `RuleStoreRemote.swift:17-303`
 - **Evidence:** 41 stored properties, fourteen of them `@ObservationIgnored` flags and tasks. The mode is five Booleans and
   optionals: `isRemote`, `applyingRemote`, `flushing`, `settingsPushInFlight`, `pushActive`. The type is split over
   `RuleStore.swift`, `RuleStoreRemote.swift`, `DestinationActions.swift`, `BuiltInBlocklists.swift`, `Subscriptions.swift`
@@ -251,11 +251,11 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### SRP-MDL-04 `AlertCoordinator` joins queue, countdown, answering, identity and cancel
 - **Severity:** Medium
 - **Rules:** FR-02, FR-05, FR-07
-- **Where:** [`AlertCoordinator.swift:234-533`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L234)
+- **Where:** `AlertCoordinator.swift:234-533`
 - **Evidence:** 27 stored properties, 12 of them public closures or collaborators that `AppModel.wire` must assign
-  ([`AlertCoordinator.swift:242-258`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L242)).
+  (`AlertCoordinator.swift:242-258`).
   `automaticAnswer` is a stored flag that carries "this answer came from the timer" into `submit`
-  ([`AlertCoordinator.swift:343, 349, 522`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L343)).
+  (`AlertCoordinator.swift:343, 349, 522`).
 - **Why it matters:** a timer-driven deny and a user click share one code path through a mutable field, and the countdown
   loses its state on a failed answer (BUG-MDL-03).
 - **Fix direction:** `AlertQueue` (pending, current, defaults), `AlertCountdown` (a deadline, not a tick count), and an
@@ -268,7 +268,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Where:** see the list below.
 - **Evidence:**
   1. Local network test: `["127.", "::1", "10.", "192.168."].contains(where: { c.remoteAddress.hasPrefix($0) })`
-     ([`MonitorModel.swift:137`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L137)). PolicyCore
+     (`MonitorModel.swift:137`). PolicyCore
      already classifies RFC 1918, link-local and unique-local ranges ([`IPAddress.swift:33`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L33)),
      and the service rows carry a `.localNetwork` location kind (BUG-MDL-06).
   2. DNS configuration rules: `DNSSettings.normalizedDomain` says "Same rules as the DNS proxy"
@@ -283,8 +283,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
      "which rules oppose this one" closure `pair` written twice
      ([`DestinationActions.swift:110, 131`](../../../app/Sources/OpenConnectionKit/Models/DestinationActions.swift#L110)).
   4. Rule activity and expiry: `RuleStore.isActive` decides whether a rule applies by filter flag, group, profile and
-     deadline ([`RuleStore.swift:188-197`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L188)), and the
-     ticker deletes expired rules every 30 ticks ([`AppModel.swift:186`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L186)).
+     deadline (`RuleStore.swift:188-197`), and the
+     ticker deletes expired rules every 30 ticks (`AppModel.swift:186`).
   5. Profile switching: `ProfileController.activate` and `networkChanged` apply `allowProfileSwitching` and the
      unknown-network choice ([`ProfileController.swift:58-83`](../../../app/Sources/OpenConnectionKit/Models/ProfileController.swift#L58)),
      which the service also decides ([`ConfigurationService.swift:288-334`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L288)).
@@ -344,7 +344,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Where:** [`AlertCoordinator.swift:91`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L91) (`AlertScopeKind`),
   [`RuleQuery.swift:121`](../../../app/Sources/OpenConnectionKit/Models/RuleQuery.swift#L121) (`RuleSidebarItem`),
   [`Subscriptions.swift:36-41`](../../../app/Sources/OpenConnectionKit/Models/Subscriptions.swift#L36) (`r.outcome` as `"updated"`, `"notModified"`, `"skipped"`),
-  [`MonitorModel.swift:54, 63`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L54) (`MonitorOutcome(rawValue:)` with an `.unknown` fallback).
+  `MonitorModel.swift:54, 63` (`MonitorOutcome(rawValue:)` with an `.unknown` fallback).
 - **Evidence:** 15 `default:` in scope. Seven are over external enums (`LifetimeOption`, `SignatureKind`, `ServiceReplyError`)
   and four are `DeepLink` boundary mappings to a closed enum with `.unsupported`, which FR-13 allows. Two are real app-enum
   cases.
@@ -402,8 +402,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### ISP-MDL-02 Models are wired after `init` through public mutable closures
 - **Severity:** Medium
 - **Rules:** FR-06, FR-27, FR-30
-- **Where:** [`AlertCoordinator.swift:242-258`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L242) (12),
-  [`MonitorModel.swift:246-282, 309, 341`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L246) (9),
+- **Where:** `AlertCoordinator.swift:242-258` (12),
+  `MonitorModel.swift:246-282, 309, 341` (9),
   `ServiceConnection` (`onClient`, `onPoll`, `retryDelay`, `reconnectAutomatically`, `serviceName`, `developerTeam`, ...),
   `Simulation`, `TemporaryVerdicts.loginSessionID`, `DNSDashboardModel.includeOtherUsers`, `UpdateModel`.
 - **Evidence:**
@@ -433,7 +433,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### DIP-MDL-01 There is no composition root
 - **Severity:** High
 - **Rules:** FR-30, FR-36
-- **Where:** [`Scenes.swift:10-16`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L10), [`AppModel.swift:43`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L43), [`AppModel.swift:9-23`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L9)
+- **Where:** [`Scenes.swift:10-16`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L10), `AppModel.swift:43`, `AppModel.swift:9-23`
 - **Evidence:**
   ```swift
   public init(persistence: any ConfigurationPersisting = InMemoryPersistence(), activator: (any SystemExtensionActivating)? = nil, ...
@@ -454,12 +454,12 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Severity:** High
 - **Rules:** FR-30, FR-31, FR-32
 - **Where:** [`ServiceConnection.swift:71`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L71) (`AgentClient(configuration:)`),
-  [`MonitorModel.swift:275`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L275) (`MyLocationProvider()`),
+  `MonitorModel.swift:275` (`MyLocationProvider()`),
   [`MyLocationProvider.swift:22-24, 55, 78-84`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L22) (`URLSession`, `NWPathMonitor`, bundle path),
   [`Updates.swift:87-97`](../../../app/Sources/OpenConnectionKit/Models/Updates.swift#L87) (`FileManager`, Application Support),
   [`DestinationLog.swift:50-53, 108-116`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L50),
   [`CodeSignature.swift:23-70`](../../../app/Sources/OpenConnectionKit/Models/CodeSignature.swift#L23),
-  [`AppModel.swift:113`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L113) (`NSApplication.shared`).
+  `AppModel.swift:113` (`NSApplication.shared`).
   `FileManager.default` appears 18 times in scope. Models import AppKit, Carbon, Security, Network and UserNotifications.
 - **Evidence:** `MyLocationProvider.cloudflareTrace` opens `https://1.1.1.1/cdn-cgi/trace` as the default of a public closure
   property (`fetchPublicAddress`). The closure can be replaced, but the default is created inside `MonitorModel.init`.
@@ -473,8 +473,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Rules:** FR-33, FR-43
 - **Where:** `Date()` sites: [`Services.swift:174, 283`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L174), [`RuleSummary.swift:45`](../../../app/Sources/OpenConnectionKit/Models/RuleSummary.swift#L45),
   [`RuleDraft.swift:94, 182`](../../../app/Sources/OpenConnectionKit/Models/RuleDraft.swift#L94), [`DNS.swift:72`](../../../app/Sources/OpenConnectionKit/Models/DNS.swift#L72),
-  [`AlertCoordinator.swift:250`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L250), [`RuleStore.swift:152`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L152),
-  [`DestinationLog.swift:56`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L56), [`Geo.swift:43`](../../../app/Sources/OpenConnectionKit/Models/Geo.swift#L43), [`MonitorModel.swift:278`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L278),
+  `AlertCoordinator.swift:250`, `RuleStore.swift:152`,
+  [`DestinationLog.swift:56`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L56), [`Geo.swift:43`](../../../app/Sources/OpenConnectionKit/Models/Geo.swift#L43), `MonitorModel.swift:278`,
   `Backup.swift:117`, `DemoData.swift:35, 61, 72`.
 - **Evidence:** five models take `public var clock: () -> Date = { Date() }`, so the clock is replaced after construction.
   `RuleDraft.swift:94` computes a default deadline with `Date().addingTimeInterval(3600)` in a stored property initialiser.
@@ -489,11 +489,11 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Rules:** FR-24, FR-31, FR-40
 - **Where:** [`RegistrableDomain.swift:8-14`](../../../app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift#L8) (`nonisolated(unsafe) private static var list`),
   [`CodeSignature.swift:42`](../../../app/Sources/OpenConnectionKit/Models/CodeSignature.swift#L42) (`@MainActor private static var cache`),
-  [`MyLocationProvider.swift:93`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L93) (static database),
+  `MyLocationProvider.swift:93` (static database),
   `@unchecked Sendable` in 6 files (7 declarations): `AgentClient`, `ReplyGate`, `ChangeReceiver`, `PackageUpdater`,
   `RoutingPromptSource`, `LockedDatabase`, `DemoDNSSource`.
 - **Evidence:** `RegistrableDomain.use(_:)` replaces a global list. Tests call `RegistrableDomain.use(nil)`
-  ([`ThirdPassTests.swift:251`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L251)). Eight `OPENCONNECTION_*`
+  (`ThirdPassTests.swift:251`). Eight `OPENCONNECTION_*`
   environment names are read in the app: `STATE_DIR` (redirects the configuration file and the backup folder),
   `BLOCKLISTS_DIR`, `NO_NOTIFICATIONS`, `DEMO`, `ACTIVATE`, `SETTINGS_PANE`, `START_SECTION`, `NO_TOUR`.
 - **Why it matters:** `OPENCONNECTION_STATE_DIR` and `OPENCONNECTION_BLOCKLISTS_DIR` change where the rules and the shipped
@@ -521,7 +521,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Where:** [`Notifier.swift:29`](../../../app/Sources/OpenConnectionKit/Models/Notifier.swift#L29),
   [`Simulation.swift:7-151`](../../../app/Sources/OpenConnectionKit/Models/Simulation.swift#L7),
   [`DemoData.swift:1-119`](../../../app/Sources/OpenConnectionKit/Models/DemoData.swift#L1),
-  [`AppModel.swift:119`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L119),
+  `AppModel.swift:119`,
   [`Notifier.swift:17`](../../../app/Sources/OpenConnectionKit/Models/Notifier.swift#L17), [`Backup.swift:38`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L38),
   [`Services.swift:64, 281`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L64).
 - **Evidence:**
@@ -544,9 +544,9 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Where:** 222 lines over 160 characters in scope (219 in `Models/`, 3 in `AgentClient`). Per file: `AppSettings` 24, `AlertCoordinator` 21,
   `Services` 18, `MonitorModel` 16, `Backup` 12, `RuleDraft` 12, `RuleStore` 11, `Simulation` 11, `DemoData` 11.
 - **Evidence:** worst lines: [`Services.swift:174`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L174) 756 characters (the `AlertRequest` initialiser, 25 parameters),
-  [`AppModel.swift:43`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L43) 623, [`Simulation.swift:112`](../../../app/Sources/OpenConnectionKit/Models/Simulation.swift#L112) 406,
+  `AppModel.swift:43` 623, [`Simulation.swift:112`](../../../app/Sources/OpenConnectionKit/Models/Simulation.swift#L112) 406,
   [`Services.swift:179`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L179) 353, [`Simulation.swift:87`](../../../app/Sources/OpenConnectionKit/Models/Simulation.swift#L87) 323,
-  [`MonitorModel.swift:68`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L68) 315 (13 parameters),
+  `MonitorModel.swift:68` 315 (13 parameters),
   [`ProfileController.swift:90`](../../../app/Sources/OpenConnectionKit/Models/ProfileController.swift#L90) 280. Parameter counts above 6:
   `AlertRequest.init` 25, `MonitorConnection.init` 13, `AppModel.init` 11, `AlertRuleBuilder.rule` 10.
   Functions over 40 code lines: `AppModel.wire` 56, `DeepLink.parse` 45, `ServiceConnection.connect` 44, `RuleDraft.validate` 43.
@@ -559,10 +559,10 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Rules:** FR-38
 - **Where:** `RuleStoreRemote.swift` 21, `Backup.swift` 5, `Subscriptions.swift` 4, `Simulation.swift` 4, `DemoData.swift` 4,
   `MyLocationProvider.swift` 3, `DestinationLog.swift` 3, and 19 more across 12 files.
-- **Evidence:** configuration load ([`RuleStore.swift:154`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L154)), file permissions
+- **Evidence:** configuration load (`RuleStore.swift:154`), file permissions
   ([`RuleStore.swift:78`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L78), [`DestinationLog.swift:113`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L113)), expiry
-  deletion (`_ = try? self.store.removeExpiredRules()`, [`AppModel.swift:186`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L186)),
-  settings decode ([`RuleStoreRemote.swift:120`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L120)),
+  deletion (`_ = try? self.store.removeExpiredRules()`, `AppModel.swift:186`),
+  settings decode (`RuleStoreRemote.swift:120`),
   six status calls in `refreshStatus` (lines 165-170), backup settings export ([`Backup.swift:125`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L125)).
 - **Why it matters:** a refused expiry deletion (editing locked) and a failed service status read leave no trace.
 - **Fix direction:** `do/catch` with a log line for each file, store and service call. Keep `try?` only for cancellable sleeps.
@@ -570,9 +570,9 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### CC-MDL-03 Sleep spin loops and 19 unowned tasks
 - **Severity:** Medium
 - **Rules:** FR-39
-- **Where:** [`RuleStoreRemote.swift:37`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L37) and [`:282`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L282),
-  [`AppModel.swift:178-189`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L178), [`ServiceConnection.swift:74`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L74),
-  [`MyLocationProvider.swift:58-67`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L58).
+- **Where:** `RuleStoreRemote.swift:37` and `RuleStoreRemote.swift:282`,
+  `AppModel.swift:178-189`, [`ServiceConnection.swift:74`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L74),
+  `MyLocationProvider.swift:58-67`.
 - **Evidence:**
   ```swift
   while flushing { try? await Task.sleep(nanoseconds: 5_000_000) }
@@ -589,8 +589,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### CC-MDL-04 Reads that fail become empty and are then written back
 - **Severity:** High
 - **Rules:** FR-20, FR-23, FR-38
-- **Where:** [`RuleStore.swift:154-160`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L154), [`DestinationLog.swift:180-189`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L180),
-  [`RuleStoreRemote.swift:80, 120`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L80), [`Backup.swift:208`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L208).
+- **Where:** `RuleStore.swift:154-160`, [`DestinationLog.swift:180-189`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L180),
+  `RuleStoreRemote.swift:80, 120`, [`Backup.swift:208`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L208).
 - **Evidence:**
   ```swift
   if let state = try? persistence.load() { ... } else {
@@ -606,7 +606,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### CC-MDL-05 Errors are text and codes are substrings
 - **Severity:** Medium
 - **Rules:** FR-37, FR-40
-- **Where:** [`AlertCoordinator.swift:450, 483`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L450), [`MonitorModel.swift:382`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L382),
+- **Where:** `AlertCoordinator.swift:450, 483`, `MonitorModel.swift:382`,
   [`Subscriptions.swift:102-105`](../../../app/Sources/OpenConnectionKit/Models/Subscriptions.swift#L102), [`RuleStore.swift:32-41`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L32).
 - **Evidence:**
   ```swift
@@ -623,11 +623,11 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### CC-MDL-06 Literal durations, caps and thresholds
 - **Severity:** Low
 - **Rules:** FR-43
-- **Where:** `86_400` ([`MonitorModel.swift:239, 322`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L239)), `300` ([`MonitorModel.swift:312, 329`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L312)),
+- **Where:** `86_400` (`MonitorModel.swift:239, 322`), `300` (`MonitorModel.swift:312, 329`),
   `50_000` ([`Notifier.swift:52`](../../../app/Sources/OpenConnectionKit/Models/Notifier.swift#L52), [`DestinationLog.swift:42`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L42)),
-  `5_000` operations ([`RuleStoreRemote.swift:41`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L41)), 400 ms and 300 ms and 5 ms sleeps, `n % 900`, `n == 5` ([`AppModel.swift:185`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L185)),
-  `8 * 1024 * 1024` and `256` prompts ([`AgentClient.swift:82, 118`](../../../app/Sources/AgentClient/AgentClient.swift#L82)), keyboard guard `>= 1` second
-  ([`AlertCoordinator.swift:336`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L336)), `limit: 1000` queries.
+  `5_000` operations (`RuleStoreRemote.swift:41`), 400 ms and 300 ms and 5 ms sleeps, `n % 900`, `n == 5` (`AppModel.swift:185`),
+  `8 * 1024 * 1024` and `256` prompts (`AgentClient.swift:82, 118`), keyboard guard `>= 1` second
+  (`AlertCoordinator.swift:336`), `limit: 1000` queries.
 - **Why it matters:** the alert keyboard guard and the 5-second XPC timeout are security timings with no name.
 - **Fix direction:** named policy constants with units on `MonitorPolicy`, `SyncPolicy`, `AlertPolicy`, `WirePolicy`.
 
@@ -650,11 +650,11 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### CC-MDL-08 Comments carry incident history, dates and stacked docs
 - **Severity:** Low
 - **Rules:** FR-45
-- **Where:** [`AppModel.swift:160-162`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L160) ("seen in the VM as a busy app"),
-  [`MonitorModel.swift:39-40`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L39), [`RuleStoreRemote.swift:278-279`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L278),
-  [`MyLocationProvider.swift:62`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L62), [`AgentClient.swift:145, 201, 245, 278`](../../../app/Sources/AgentClient/AgentClient.swift#L145) (section headers with dates),
-  [`MonitorModel.swift:182-183, 190-191`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L182) (stacked docs),
-  [`AppModel.swift:158-162`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L158) (a doc comment for `startBackgroundTasks` sits on `connectToInstalledService`).
+- **Where:** `AppModel.swift:160-162` ("seen in the VM as a busy app"),
+  `MonitorModel.swift:39-40`, `RuleStoreRemote.swift:278-279`,
+  `MyLocationProvider.swift:62`, `AgentClient.swift:145, 201, 245, 278` (section headers with dates),
+  `MonitorModel.swift:182-183, 190-191` (stacked docs),
+  `AppModel.swift:158-162` (a doc comment for `startBackgroundTasks` sits on `connectToInstalledService`).
 - **Evidence:** "(it kept the main thread busy with a day of history)" and "cancelling it made the service call fail with
   CancellationError" describe past incidents.
 - **Why it matters:** the doc comment on the wrong declaration misleads, and incident text goes stale.
@@ -663,7 +663,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### CC-MDL-09 Persisted markers and results are built from display text
 - **Severity:** Medium
 - **Rules:** FR-10, FR-40
-- **Where:** [`RuleStore.swift:165`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L165) and [`AlertCoordinator.swift:209`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L209),
+- **Where:** `RuleStore.swift:165` and [`AlertCoordinator.swift:209`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L209),
   [`RuleQuery.swift:110`](../../../app/Sources/OpenConnectionKit/Models/RuleQuery.swift#L110), [`Updates.swift:171`](../../../app/Sources/OpenConnectionKit/Models/Updates.swift#L171),
   [`TemporaryVerdicts.swift:22, 34`](../../../app/Sources/OpenConnectionKit/Models/TemporaryVerdicts.swift#L22).
 - **Evidence:** `alertTimeoutMarker = "Created automatically after the alert timed out."` is appended to `rule.notes`, and the
@@ -679,7 +679,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Rules:** FR-47
 - **Where:** `ProfileController.networkChanged`, `answerNetworkQuestion`, `decideLater` and the `networkQuestion` state have no
   caller outside tests ([`ProfileController.swift:67-94`](../../../app/Sources/OpenConnectionKit/Models/ProfileController.swift#L67)), so
-  `alerts.newNetworkPending` is always false in production ([`AppModel.swift:114`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L114)).
+  `alerts.newNetworkPending` is always false in production (`AppModel.swift:114`).
   `UpdateEndpoint.builtIn` is all empty strings ([`Updates.swift:18`](../../../app/Sources/OpenConnectionKit/Models/Updates.swift#L18)). The `first` variable in
   `ServiceConnection.connect`. `DemoData`, `Simulation`, `RecordingNotifier`, `FixedAuthorizer`, `StoreHistorySource`
   (DIP-MDL-06).
@@ -721,8 +721,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### TST-MDL-01 Files are named after rounds and hold unrelated suites
 - **Severity:** Medium
 - **Rules:** FR-11, FR-49
-- **Where:** [`ThirdPassTests.swift`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift) (9 suites, 38 tests), [`FourthPassTests.swift`](../../../app/Tests/OpenConnectionKitTests/FourthPassTests.swift) (5 suites, 28 tests),
-  [`FifthPassTests.swift`](../../../app/Tests/OpenConnectionKitTests/FifthPassTests.swift) (2 suites, 20 tests), [`SpecAlertTests.swift`](../../../app/Tests/OpenConnectionKitTests/SpecAlertTests.swift) (5 suites), [`ModelTests.swift`](../../../app/Tests/OpenConnectionKitTests/ModelTests.swift) (6 suites).
+- **Where:** `ThirdPassTests.swift` (9 suites, 38 tests), `FourthPassTests.swift` (5 suites, 28 tests),
+  `FifthPassTests.swift` (2 suites, 20 tests), `SpecAlertTests.swift` (5 suites), `ModelTests.swift` (6 suites).
 - **Evidence:** the suite classes are mostly named after the production type (`DeepLinkTests`, `HotKeyTests`, `BackupWizardTests`),
   but the files are named after the round that produced them, so `DeepLink` tests sit next to localisation tests.
 - **Why it matters:** the rule is that a test is found under the type it pins. A reviewer changing `DeepLink` has to know the
@@ -741,8 +741,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### TST-MDL-03 Seven sleeps and polls
 - **Severity:** Medium
 - **Rules:** FR-49, FR-39
-- **Where:** [`FifthPassTests.swift:206`](../../../app/Tests/OpenConnectionKitTests/FifthPassTests.swift#L206), [`ModelTests.swift:163, 165, 177`](../../../app/Tests/OpenConnectionKitTests/ModelTests.swift#L163),
-  [`RealServiceTests.swift:90, 148`](../../../app/Tests/OpenConnectionKitTests/RealServiceTests.swift#L90), [`ServiceBackedTests.swift:240`](../../../app/Tests/OpenConnectionKitTests/ServiceBackedTests.swift#L240).
+- **Where:** `FifthPassTests.swift:206`, `ModelTests.swift:163, 165, 177`,
+  `RealServiceTests.swift:90, 148`, `ServiceBackedTests.swift:240`.
 - **Evidence:** `for _ in 0..<100 where !s.status.contains("retrying") { try await Task.sleep(for: .milliseconds(20)) }` and a
   900 ms wait for a 400 ms push.
 - **Why it matters:** each wait matches a production sleep (CC-MDL-03). The 900 ms test is slow and fragile on a loaded
@@ -752,9 +752,9 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### TST-MDL-04 Real XPC, real filesystem and real defaults in unit suites
 - **Severity:** Medium
 - **Rules:** FR-49, FR-30
-- **Where:** [`RealServiceTests.swift:16-50`](../../../app/Tests/OpenConnectionKitTests/RealServiceTests.swift#L16) (real `PolicyCoordinator` over `NSXPCListener.anonymous()`),
-  [`AgentClientTests.swift:102-170`](../../../app/Tests/AgentClientTests/AgentClientTests.swift#L102), [`ModelTests.swift:135`](../../../app/Tests/OpenConnectionKitTests/ModelTests.swift#L135) (`ServiceConnection` against a real mach name),
-  [`ThirdPassTests.swift:268-300`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L268) (reads the source tree through `#filePath`), `AppModel()` in `SimulationTests`.
+- **Where:** `RealServiceTests.swift:16-50` (real `PolicyCoordinator` over `NSXPCListener.anonymous()`),
+  `AgentClientTests.swift:102-170`, `ModelTests.swift:135` (`ServiceConnection` against a real mach name),
+  `ThirdPassTests.swift:268-300` (reads the source tree through `#filePath`), `AppModel()` in `SimulationTests`.
 - **Evidence:** the harness comment says "Needs host IPC access like the AgentClient transport tests", and the suite is not
   tagged. Temporary directories are made under the system temp folder (acceptable, cleaned in `defer`).
 - **Why it matters:** these suites fail in a sandbox without IPC, and `AppModel()` in tests builds a real `SystemNotifier` and
@@ -764,8 +764,8 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### TST-MDL-05 Fakes live in test files and there are no contract suites
 - **Severity:** Medium
 - **Rules:** FR-19
-- **Where:** `FakeBackend` ([`ServiceBackedTests.swift:11`](../../../app/Tests/OpenConnectionKitTests/ServiceBackedTests.swift#L11)), `FakeTraffic` (`:374`), `FakeDNS`
-  ([`FifthPassTests.swift:115`](../../../app/Tests/OpenConnectionKitTests/FifthPassTests.swift#L115)), `FakeUpdater` (private), `FakeRegistrar` (nested), a nested `Fake` activator, `FakeSource`
+- **Where:** `FakeBackend` (`ServiceBackedTests.swift:11`), `FakeTraffic` (`:374`), `FakeDNS`
+  (`FifthPassTests.swift:115`), `FakeUpdater` (private), `FakeRegistrar` (nested), a nested `Fake` activator, `FakeSource`
   ([`TestSupport.swift:23`](../../../app/Tests/OpenConnectionKitTests/TestSupport.swift#L23)).
 - **Evidence:** `PromptSource` has four implementations (`AgentClient`, `RoutingPromptSource`, `SimulatedPromptSource`,
   `FakeSource`), `TrafficSource` three (`AgentClient`, `DemoTrafficSource`, `FakeTraffic`), and `ConfigurationBackend`,
@@ -778,9 +778,9 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### TST-MDL-06 Tests pin a defect or miss the risky paths
 - **Severity:** Medium
 - **Rules:** FR-49
-- **Where:** [`ThirdPassTests.swift:252`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L252) pins `"co.uk"` as the domain of `www.bbc.co.uk` without the list.
-  [`ThirdPassTests.swift:137`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L137) sets `prefs.range = .all` before testing the blocked count, which hides BUG-MDL-02.
-  [`MonitorModelTests.swift:48`](../../../app/Tests/OpenConnectionKitTests/MonitorModelTests.swift#L48) tests the incoming filter on history rows only (BUG-MDL-05).
+- **Where:** `ThirdPassTests.swift:252` pins `"co.uk"` as the domain of `www.bbc.co.uk` without the list.
+  `ThirdPassTests.swift:137` sets `prefs.range = .all` before testing the blocked count, which hides BUG-MDL-02.
+  `MonitorModelTests.swift:48` tests the incoming filter on history rows only (BUG-MDL-05).
 - **Evidence:** no test names a corrupt configuration file, an undecodable settings envelope, a changed CSV header, a failed
   automatic alert answer, the 50,000-connection cap, or a service drop with pending edits. 59 assertions compare message text
   with `contains("...")`.
@@ -792,7 +792,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-01 A configuration file that fails to decode starts an empty store and is then overwritten
 - **Verdict:** Plausible. **Severity:** High
 - **Rules:** FR-20, FR-23
-- **Where:** [`RuleStore.swift:154-160, 421-424`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L154), [`AppSettings.swift:222-248`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L222)
+- **Where:** `RuleStore.swift:154-160, 421-424`, [`AppSettings.swift:222-248`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L222)
 - **Evidence:** trace: `JSONFilePersistence.load` throws on a bad decode, `try?` makes it nil, the `else` branch builds an empty
   policy, and the first `settings` change (`settings.didSet` calls `persist()`) writes the empty snapshot atomically over the
   file. Triggers that decode failure: a downgrade after a newer build wrote an unknown enum value, a hand edit, or a
@@ -804,7 +804,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-02 "Blocked / 24h" depends on the Monitor range and the 1,000-row limit
 - **Verdict:** Confirmed. **Severity:** Medium
 - **Rules:** FR-04, FR-43
-- **Where:** [`MonitorModel.swift:360-362, 374, 320-323`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L360)
+- **Where:** `MonitorModel.swift:360-362, 374, 320-323`
 - **Evidence:**
   ```swift
   var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: 1000)
@@ -815,14 +815,14 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
   `blockedCount` filters the fetched `connections` to the last 24 hours. With the default range `.hour`
   ([`AppSettings.swift:177`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L177)) only the last hour was fetched, so the Control Center "Blocked / 24h"
   tile shows the last hour. With more than 1,000 connections in the range it undercounts. `denied` uses the series and is not
-  affected. The test sets `.all` ([`ThirdPassTests.swift:137`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L137)).
+  affected. The test sets `.all` (`ThirdPassTests.swift:137`).
 - **Why it matters:** the privacy dashboard under-reports blocked connections by default.
 - **Fix direction:** ask the service for the 24-hour blocked count (series or overview), not derive it from a range-limited list.
 
 #### BUG-MDL-03 A failed automatic answer leaves the alert with no countdown
 - **Verdict:** Confirmed. **Severity:** Medium
 - **Rules:** FR-05, FR-33
-- **Where:** [`AlertCoordinator.swift:508-531, 344-362`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L508)
+- **Where:** `AlertCoordinator.swift:508-531, 344-362`
 - **Evidence:**
   ```swift
   if remaining > 1 { remainingSeconds = remaining - 1; return }
@@ -840,7 +840,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-04 A service drop switches the store to local mode and discards edits made meanwhile
 - **Verdict:** Confirmed. **Severity:** Medium
 - **Rules:** FR-05, FR-20
-- **Where:** [`ServiceConnection.swift:90-98`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L90), [`AppModel.swift:139-144`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L139), [`RuleStoreRemote.swift:85-98, 100-113`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L85)
+- **Where:** [`ServiceConnection.swift:90-98`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L90), `AppModel.swift:139-144`, `RuleStoreRemote.swift:85-98, 100-113`
 - **Evidence:** any failed poll calls `onClient?(nil)`, which runs `self.store.detach()` and restores `localBackup`. While
   reconnecting (3 seconds, [`ServiceConnection.swift:33`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L33)) the window shows the old local
   configuration and `add`/`update`/`delete` write to the local file. The next `attach` replaces the policy with the service's
@@ -852,17 +852,17 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-05 The Incoming and Outgoing monitor filters do nothing for service rows
 - **Verdict:** Confirmed. **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`MonitorModel.swift:60-67, 134-135`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L60)
+- **Where:** `MonitorModel.swift:60-67, 134-135`
 - **Evidence:** `MonitorConnection.init(traffic:)` sets `direction = nil` (line 63), and
   `case .incoming: if let d = c.direction, d != .incoming { return false }` lets every `nil` through.
-  `TrafficConnectionRow` has no direction field ([`ConfigurationWire.swift:234-256`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L234)). The only test uses history rows.
+  `TrafficConnectionRow` has no direction field (`ConfigurationWire.swift:234-256`). The only test uses history rows.
 - **Why it matters:** the filter shows all connections and says it filtered.
 - **Fix direction:** hide the filters when the source has no direction, or add the field to the wire (SVC).
 
 #### BUG-MDL-06 "Include local network" off hides only four address prefixes
 - **Verdict:** Confirmed. **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`MonitorModel.swift:137`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L137)
+- **Where:** `MonitorModel.swift:137`
 - **Evidence:** `["127.", "::1", "10.", "192.168."]`. `172.16.0.0/12`, `169.254.0.0/16`, `fe80::/10`, `fc00::/7`, multicast and the
   user's `additionalLocalRanges` are not matched, although every service row carries a `.localNetwork` location kind.
 - **Why it matters:** local traffic stays visible when the switch is off.
@@ -890,7 +890,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-09 "Run Test" and local list download cannot work in the shipped app
 - **Verdict:** Confirmed. **Severity:** Low
 - **Rules:** FR-30, FR-47
-- **Where:** [`AppModel.swift:43`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L43), [`Scenes.swift:14`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L14), [`Services.swift:291-302`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L291)
+- **Where:** `AppModel.swift:43`, [`Scenes.swift:14`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L14), [`Services.swift:291-302`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L291)
 - **Evidence:** the only `AppModel(...)` outside tests passes `persistence`, `updater` and `destinationLogURL`. `dnsTester`
   and `fetcher` take their defaults, `UnavailableDNSLookupTester` and `UnavailableSubscriptionFetcher`. No other type conforms
   to `DNSLookupTesting` or to the app's `SubscriptionFetching`. The Settings "Run Test" button answers "No resolver is
@@ -902,7 +902,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-10 Three Monitor settings are saved and never read
 - **Verdict:** Confirmed. **Severity:** Low
 - **Rules:** FR-47
-- **Where:** [`AppSettings.swift:177, 181`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L177), [`SettingsView.swift:287-294`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L287)
+- **Where:** [`AppSettings.swift:177, 181`](../../../app/Sources/OpenConnectionKit/Models/AppSettings.swift#L177), `SettingsView.swift:287-294`
 - **Evidence:** `refreshSeconds`, `includeExtensionTraffic` and `floatOnTop` have controls in Settings and no other reader in
   `app/Sources` (the poll interval is the fixed two seconds in `ServiceConnection`).
 - **Why it matters:** the user changes them and nothing happens.
@@ -924,7 +924,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 - **Rules:** FR-04, FR-31
 - **Where:** [`RegistrableDomain.swift:25-29`](../../../app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift#L25), [`AlertCoordinator.swift:73, 192`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L73)
 - **Evidence:** `return labels.suffix(2).joined(separator: ".")` is used when the list is not loaded. The test records the
-  result: `"co.uk"` for `www.bbc.co.uk` ([`ThirdPassTests.swift:252`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L252)).
+  result: `"co.uk"` for `www.bbc.co.uk` (`ThirdPassTests.swift:252`).
   The alert then offers "Only domain co.uk" and builds `Destination(.domain, "co.uk")`.
 - **Why it matters:** an allow rule for every `.co.uk` site. The Xcode product bundles the list, but a package run, a failed
   resource lookup or a test run does not.
@@ -944,10 +944,10 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-14 An undecodable service settings envelope is overwritten by the local settings
 - **Verdict:** Plausible. **Severity:** Medium
 - **Rules:** FR-20, FR-23
-- **Where:** [`RuleStoreRemote.swift:80`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L80)
+- **Where:** `RuleStoreRemote.swift:80`
 - **Evidence:** `if settings.data == Data("{}".utf8) || (try? Self.decodeEnvelope(settings.data)) == nil { scheduleSettingsPush() }`
   pushes the local settings whenever the service's copy does not decode. `applySettings` returns silently on the same failure
-  ([line 120](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L120)).
+  (line 120).
 - **Why it matters:** an older app attached to a service that holds a newer envelope replaces the service's settings,
   including `security` and `dns`, with its own.
 - **Fix direction:** push only when the data is exactly empty, and otherwise report the version mismatch.
@@ -955,7 +955,7 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 #### BUG-MDL-15 `updateProfile` and `addProfile` ignore the edit lock
 - **Verdict:** Plausible. **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`RuleStore.swift:371-381`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L371)
+- **Where:** `RuleStore.swift:371-381`
 - **Evidence:** every rule and group mutation starts with `try guardEditing()`. `updateProfile` has none, and `addProfile` allows
   the change when profile switching is on, even if rule editing is off. `ProfileController.setMode` can then change a
   profile to Silent Allow.
@@ -967,23 +967,23 @@ but cohesive. Five protocols in `Models/` are conformed to by extension, which i
 
 | Keep | Why | Evidence |
 |---|---|---|
-| Pinned XPC client with reply validation | The code requirement is set before `resume()`, prompts must match the principal, session and flow, and counts and sizes are capped. | [`AgentClient.swift:104, 118-119, 134`](../../../app/Sources/AgentClient/AgentClient.swift#L104) |
-| Single-resume reply gate | Cancellation, timeout and reply all go through one lock and resume once. | [`AgentClient.swift:30-55`](../../../app/Sources/AgentClient/AgentClient.swift#L30) |
+| Pinned XPC client with reply validation | The code requirement is set before `resume()`, prompts must match the principal, session and flow, and counts and sizes are capped. | `AgentClient.swift:104, 118-119, 134` |
+| Single-resume reply gate | Cancellation, timeout and reply all go through one lock and resume once. | `AgentClient.swift:30-55` |
 | Ports for platform effects with a fake each | `HotKeyRegistering`, `UserNotifying`, `AdminAuthorizing`, `BackupVaulting`, `SoftwareUpdating`, `SystemExtensionActivating`. | [`HotKeys.swift:60`](../../../app/Sources/OpenConnectionKit/Models/HotKeys.swift#L60), [`Notifier.swift:12`](../../../app/Sources/OpenConnectionKit/Models/Notifier.swift#L12), [`Backup.swift:8`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L8), [`Updates.swift:48`](../../../app/Sources/OpenConnectionKit/Models/Updates.swift#L48) |
 | Lazy deployment controller | The controller is created on the first install request, never at launch. | [`ProfileController.swift:106-136`](../../../app/Sources/OpenConnectionKit/Models/ProfileController.swift#L106) |
-| Pure aggregation and layout | `MonitorAggregator`, `DashboardLayout`, `HotKeyValidation.check`, `RuleDraft` are values and static functions with tests. | [`MonitorModel.swift:119-242`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L119), [`Dashboard.swift:48-74`](../../../app/Sources/OpenConnectionKit/Models/Dashboard.swift#L48) |
+| Pure aggregation and layout | `MonitorAggregator`, `DashboardLayout`, `HotKeyValidation.check`, `RuleDraft` are values and static functions with tests. | `MonitorModel.swift:119-242`, `Dashboard.swift:48-74` |
 | One path from a form to a rule | `RuleDraft.makeRule()` validates then builds, and there is no second path. | [`RuleDraft.swift:193-224`](../../../app/Sources/OpenConnectionKit/Models/RuleDraft.swift#L193) |
 | Decision through the engine | `DestinationStatus.evaluate` runs `PolicyEngine` on a made-up flow, so the answer follows live precedence. | [`DestinationActions.swift:21-44`](../../../app/Sources/OpenConnectionKit/Models/DestinationActions.swift#L21) |
 | Deep links refuse the unknown | Unknown commands become `.unsupported`, subscribe links must be plain HTTPS, and a link only navigates. | [`DeepLink.swift:40-84`](../../../app/Sources/OpenConnectionKit/Models/DeepLink.swift#L40) |
-| Validated commits | `RuleStore.commit` runs `Configuration.validate()` before accepting. | [`RuleStore.swift:201-207`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L201) |
-| Revision-checked operation queue | Conflict or rejection drops the queue, reloads and reports. | [`RuleStoreRemote.swift:30-56`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L30) |
-| Push hints with gap detection | A gap in the sequence re-reads everything, and polling stays as a fallback. | [`RuleStoreRemote.swift:213-226`](../../../app/Sources/OpenConnectionKit/Models/RuleStoreRemote.swift#L213) |
+| Validated commits | `RuleStore.commit` runs `Configuration.validate()` before accepting. | `RuleStore.swift:201-207` |
+| Revision-checked operation queue | Conflict or rejection drops the queue, reloads and reports. | `RuleStoreRemote.swift:30-56` |
+| Push hints with gap detection | A gap in the sequence re-reads everything, and polling stays as a fallback. | `RuleStoreRemote.swift:213-226` |
 | Copy before restore | A vault copy is written first, and a failed copy stops the restore. | [`Backup.swift:176-183`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L176) |
 | Page enum for the wizard | `BackupController.Page` is a closed enum changed through intents. | [`Backup.swift:101-102`](../../../app/Sources/OpenConnectionKit/Models/Backup.swift#L101) |
 | CSV formula guard | A leading `=`, `+`, `-` or `@` is neutralised on write and undone on read. | [`DestinationLog.swift:138-144, 176-177`](../../../app/Sources/OpenConnectionKit/Models/DestinationLog.swift#L138) |
 | Refcounted DNS subscription | `acquire` and `release` keep one subscription while any window is open, with bounded buffers. | [`DNS.swift:88-95`](../../../app/Sources/OpenConnectionKit/Models/DNS.swift#L88) |
-| Localisation tests | Every catalogue entry has a German text with matching placeholders, and every `tr` key is in the catalogue. | [`ThirdPassTests.swift:281-304`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L281) |
-| Old-settings decode tests | Files from before a field existed still decode. | [`ThirdPassTests.swift:238`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L238), [`FourthPassTests.swift:48`](../../../app/Tests/OpenConnectionKitTests/FourthPassTests.swift#L48) |
+| Localisation tests | Every catalogue entry has a German text with matching placeholders, and every `tr` key is in the catalogue. | `ThirdPassTests.swift:281-304` |
+| Old-settings decode tests | Files from before a field existed still decode. | `ThirdPassTests.swift:238`, `FourthPassTests.swift:48` |
 
 ## 6. Rule verdicts for this area
 

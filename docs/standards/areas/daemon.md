@@ -23,19 +23,19 @@
 ## 1. Summary
 
 - **`DaemonRuntime.prepare` is the composition root, but it is not only wiring.** Of its 88 code lines
-  ([`DaemonRuntime.swift:131-222`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131)), roughly half wire objects. The rest
+  (`DaemonRuntime.swift:131-222`), roughly half wire objects. The rest
   validate paths on disk, load and check the encrypted store, derive keys, read the history file, create a directory, decide
   which features are on from `?? true` defaults, and assemble the change-state closure
-  ([`DaemonRuntime.swift:177-181`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L177)). See section 3.1.
+  (`DaemonRuntime.swift:177-181`). See section 3.1.
 - **`DaemonRuntime` owns four jobs and 28 stored properties.** Composition, listener lifecycle, history checkpointing (with its own
   counter, waiter list and maintenance task) and shutdown sequencing share one actor
   ([`DaemonRuntime.swift:87-327`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L87)). The lifecycle is encoded by
   `stopped`, `finalCheckpointSaved`, `shutdown` and the nil-ness of three listeners, not by one enum
-  ([`DaemonRuntime.swift:115-120`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L115)).
+  (`DaemonRuntime.swift:115-120`).
 - **Adapters are built in three places, and default arguments build more.** `main.swift` builds the Keychain provider and the signal
   waiter ([`main.swift:50`](../../../daemon-host/Sources/OpenConnectionDaemon/main.swift#L50)), `prepare` builds the other adapters, and `start()`
   builds the XPC listeners and `ProcessAncestryClassifier`
-  ([`DaemonRuntime.swift:235-244`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L235)). Four `Date()` clock defaults and five
+  (`DaemonRuntime.swift:235-244`). Four `Date()` clock defaults and five
   other live-adapter defaults sit in initializer signatures (DIP-DMN-01).
 - **The platform ports exist and are the best part of the design.** `KeychainReadBackend`, `GenerationValueBackend`, `NetworkPathSource`,
   `WiFiNetworkNaming`, `GeoDownloading` (from the geo package) and `HistoryCheckpointWriter` isolate Security, LocalAuthentication, Network,
@@ -48,7 +48,7 @@
   scheduler (BUG-DMN-02). `SubscriptionManager.remove(deleteRules:)` removes the subscription first and can fail on the rule delete without
   announcing the change (BUG-DMN-01).
 - **Startup treats two stores differently.** A damaged statistics store does not stop the host, but a history file that cannot be
-  decrypted aborts `prepare` ([`DaemonRuntime.swift:187`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L187)) and so aborts the firewall
+  decrypted aborts `prepare` (`DaemonRuntime.swift:187`) and so aborts the firewall
   policy host (CC-DMN-06).
 - **`DaemonSettings` is the worst file in the module for line width.** 24 of its 170 lines are over 160 characters (14 %, the second
   highest of any production file in the repo). It has 34 stored fields, an initializer with 34 parameters, and four dated "Added 27 October
@@ -58,7 +58,7 @@
   [`DaemonSettings.swift:122`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L122),
   [`KeychainKeyProvider.swift:36`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L36)).
 - **The shutdown design is careful and tested.** Concurrent `stop()` callers join one task, a failed final checkpoint can be retried, and
-  schedulers stop before the listeners drain ([`DaemonRuntime.swift:293-326`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L293)).
+  schedulers stop before the listeners drain (`DaemonRuntime.swift:293-326`).
   Keep this behaviour when the checkpoint logic moves out.
 - **`main.swift` holds untested file I/O.** `persistConfigurationKey` rewrites the settings file (atomic replace, permissions) in the
   executable target, which has no test target ([`main.swift:67-81`](../../../daemon-host/Sources/OpenConnectionDaemon/main.swift#L67)).
@@ -89,24 +89,24 @@
 
 ## 3. Responsibility maps of the major types
 
-### 3.1 `DaemonRuntime.prepare` ([`DaemonRuntime.swift:131-222`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131), 88 code lines)
+### 3.1 `DaemonRuntime.prepare` (`DaemonRuntime.swift:131-222`, 88 code lines)
 
 | Stage | Lines | Kind | What it does |
 |---|---|---|---|
-| Validate settings and storage | [133-146](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L133) | I/O and policy | `settings.validate()`, seven `LocalStorageBoundary` checks that read file attributes |
-| Load and check the encrypted configuration | [147-151](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L147) | I/O and policy | Reads the store, compares the key identifier, validates, projects the active profile |
-| Derive keys | [152-154](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L152) | I/O | Reads the master key from the provider, derives history and traffic keys |
-| Build statistics hub | [155-157](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L155) | Wiring | `TrafficStatsHub` with the generation protection |
-| Build liveness | [159-161](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L159) | Wiring | Lifecycle tracker plus audit-token fallback |
-| Application identity guard | [163-169](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L163) | Policy and I/O | Reads the `?? true` switch, validates a file, loads the requirement store |
-| Coordinator and configuration service | [170-176](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L170) | Wiring | Three encrypted stores, coordinator, service, rotation handler |
-| Change-state provider | [177-181](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L177) | Logic | A closure that assembles `ChangeState` from three sources |
-| Discovery | [182-185](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L182) | Policy and wiring | `?? true` switch, default OS adapters |
-| History store | [186-188](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L186) | I/O | `FileManager.default.fileExists`, then a decrypting load |
-| Subscriptions | [189-199](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L189) | Policy, I/O, wiring | `?? true` switch, `createDirectory(0o700)`, store, updater, scheduler, manager |
-| DNS telemetry | [200-202](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L200) | Wiring | Hub plus a closure reading the setting |
-| Geolocation | [203-218](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L203) | Policy, I/O, wiring | Two switches, a directory check, a seed copy, the literal `120` and `6 * 3600` defaults |
-| Return | [219-221](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L219) | Wiring | 18-argument private initializer |
+| Validate settings and storage | 133-146 | I/O and policy | `settings.validate()`, seven `LocalStorageBoundary` checks that read file attributes |
+| Load and check the encrypted configuration | 147-151 | I/O and policy | Reads the store, compares the key identifier, validates, projects the active profile |
+| Derive keys | 152-154 | I/O | Reads the master key from the provider, derives history and traffic keys |
+| Build statistics hub | 155-157 | Wiring | `TrafficStatsHub` with the generation protection |
+| Build liveness | 159-161 | Wiring | Lifecycle tracker plus audit-token fallback |
+| Application identity guard | 163-169 | Policy and I/O | Reads the `?? true` switch, validates a file, loads the requirement store |
+| Coordinator and configuration service | 170-176 | Wiring | Three encrypted stores, coordinator, service, rotation handler |
+| Change-state provider | 177-181 | Logic | A closure that assembles `ChangeState` from three sources |
+| Discovery | 182-185 | Policy and wiring | `?? true` switch, default OS adapters |
+| History store | 186-188 | I/O | `FileManager.default.fileExists`, then a decrypting load |
+| Subscriptions | 189-199 | Policy, I/O, wiring | `?? true` switch, `createDirectory(0o700)`, store, updater, scheduler, manager |
+| DNS telemetry | 200-202 | Wiring | Hub plus a closure reading the setting |
+| Geolocation | 203-218 | Policy, I/O, wiring | Two switches, a directory check, a seed copy, the literal `120` and `6 * 3600` defaults |
+| Return | 219-221 | Wiring | 18-argument private initializer |
 
 **Verdict.** It is the one place where the host graph is built, which is what FR-30 wants. It also carries startup policy (which features
 are on, what the defaults are) and file I/O. The stages are already visible as blocks, so the split follows the table: a preflight that
@@ -117,11 +117,11 @@ only checks and loads, a pure settings-to-features decision, and a builder that 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
 | Collaborator holder (public) | [88-112](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L88) | 13 `public nonisolated let`: `policy`, `configuration`, `traffic`, `subscriptions`, `subscriptionUpdater`, `subscriptionManager`, `changes`, `discovery`, `dnsTelemetry`, `geo`, `geoStore`, `geoUpdates`, `lifecycle` | everything built in `prepare` |
-| Listener host | [233-254](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L233), [316-318](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L316) | `agentListener`, `providerListener`, `lifecycleListener` | `NSXPCListener`, `AuthenticatedAgentListener`, `AuthenticatedProviderListener`, `AuthenticatedLifecycleListener` |
-| Periodic services | [264-273](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L264), [312-315](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L312) | `ticker` | `ServiceTicker`, scheduler, discovery, geo scheduler |
-| History checkpointing | [255-263](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L255), [275-291](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L275) | `history`, `historyKey`, `checkpointWriter`, `maintenance`, `activeCheckpoints`, `checkpointWaiters` | `HistoryCheckpointWriter`, `Task.sleep` |
-| Shutdown sequencing | [292-326](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L292) | `stopped`, `finalCheckpointSaved`, `shutdown` | all of the above |
-| Status | [228-232](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L228) | none | configuration, traffic, geo store |
+| Listener host | 233-254, 316-318 | `agentListener`, `providerListener`, `lifecycleListener` | `NSXPCListener`, `AuthenticatedAgentListener`, `AuthenticatedProviderListener`, `AuthenticatedLifecycleListener` |
+| Periodic services | 264-273, 312-315 | `ticker` | `ServiceTicker`, scheduler, discovery, geo scheduler |
+| History checkpointing | 255-263, 275-291 | `history`, `historyKey`, `checkpointWriter`, `maintenance`, `activeCheckpoints`, `checkpointWaiters` | `HistoryCheckpointWriter`, `Task.sleep` |
+| Shutdown sequencing | 292-326 | `stopped`, `finalCheckpointSaved`, `shutdown` | all of the above |
+| Status | 228-232 | none | configuration, traffic, geo store |
 
 **Verdict.** The checkpointing group is a complete small type hiding in the actor: it has its own state, its own loop and its own
 join protocol, and the tests already exercise it through `flushHistory` and `stop`. **Split:** `HistoryCheckpointer` (history, key, writer,
@@ -137,7 +137,7 @@ status. The 13 public collaborators stay only as long as tests need them (ISP-DM
 | Defaults and path resolution | [59-76](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L59) | none | string concatenation of suffixes |
 | 34-parameter initializer | [77-94](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L77) | none | tests |
 | Validation policy | [95-130](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L95) | none | `PeerCodePin`, `KeychainKeyProvider` |
-| Loading with a size cap | [131-136](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L131) | none | `LocalStorageBoundary` |
+| Loading with a size cap | 131-136 | none | `LocalStorageBoundary` |
 
 **Verdict.** The struct is one persisted document, so it stays one type, but the document has four natural groups (identity pins, storage
 locations, feature switches, key naming) that read as nested values in the JSON as well. The validation function is a separate
@@ -150,7 +150,7 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### SRP-DMN-01 `DaemonRuntime.prepare` wires the host and also validates, reads files and decides feature defaults
 - **Severity:** Medium
 - **Rules:** FR-01, FR-03, FR-30, FR-41
-- **Where:** [`DaemonRuntime.swift:131-222`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131)
+- **Where:** `DaemonRuntime.swift:131-222`
 - **Evidence:** the same 88-line function contains `try LocalStorageBoundary.validateFile(configURL, required: true)` (line 140),
   `if settings.applicationChangeProtection ?? true` (164), `if FileManager.default.fileExists(atPath: historyURL.path)` (187),
   `try FileManager.default.createDirectory(at: subscriptionsURL, ...)` (191) and `environment.geoStartDelay ?? 120` (214).
@@ -230,9 +230,9 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### OCP-DMN-01 Every optional host service is named in four places by hand
 - **Severity:** Medium
 - **Rules:** FR-14, FR-16, FR-17
-- **Where:** [`DaemonRuntime.swift:182-218`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L182),
-  [`DaemonRuntime.swift:271-273`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L271),
-  [`DaemonRuntime.swift:312-315`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L312)
+- **Where:** `DaemonRuntime.swift:182-218`,
+  `DaemonRuntime.swift:271-273`,
+  `DaemonRuntime.swift:312-315`
 - **Evidence:** `if let subscriptions { await subscriptions.start() }`, `if let discovery { await discovery.start() }`,
   `if let geoUpdates { await geoUpdates.start() }` (start), and the same three with `stop()` in `completeShutdown`. `status()` names `geoStore`.
 - **Why it matters:** the next background service (for example a blocklist refresher) touches `HostEnvironment`, `DaemonSettings`, `prepare`,
@@ -277,7 +277,7 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Evidence:** `HostEnvironment.init` takes 15 parameters, all defaulted. `DaemonRuntime` marks 13 properties `public nonisolated let` with the
   comment "for in-process composition and tests". The module has 224 `public` declarations and one of five test files uses `@testable`.
 - **Why it matters:** callers reach through `runtime.configuration`, `runtime.traffic` and `runtime.geoStore!`
-  ([`GeoAndDNSTests.swift:326`](../../../daemon-host/Tests/DaemonHostTests/GeoAndDNSTests.swift#L326)), so the runtime acts as a service locator and
+  (`GeoAndDNSTests.swift:326`), so the runtime acts as a service locator and
   every internal rename is a public API change.
 - **Fix direction:** group the seams (`TimeSeams`, `NetworkSeams`, `GeoSeams`) and make the runtime hand out only what the in-process
   consumers use. Use `@testable` or `package` for the rest.
@@ -288,7 +288,7 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Severity:** Medium
 - **Rules:** FR-30, FR-33
 - **Where:** [`DaemonRuntime.swift:74`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L74),
-  [`DaemonRuntime.swift:131-132`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131),
+  `DaemonRuntime.swift:131-132`,
   [`NetworkDiscovery.swift:110`](../../../daemon-host/Sources/DaemonHost/NetworkDiscovery.swift#L110),
   [`GeoSupport.swift:122`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L122),
   [`SubscriptionScheduler.swift:47`](../../../daemon-host/Sources/DaemonHost/SubscriptionScheduler.swift#L47),
@@ -306,9 +306,9 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Severity:** Medium
 - **Rules:** FR-30
 - **Where:** [`main.swift:48-58`](../../../daemon-host/Sources/OpenConnectionDaemon/main.swift#L48),
-  [`DaemonRuntime.swift:161`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L161),
-  [`DaemonRuntime.swift:184`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L184),
-  [`DaemonRuntime.swift:235-244`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L235)
+  `DaemonRuntime.swift:161`,
+  `DaemonRuntime.swift:184`,
+  `DaemonRuntime.swift:235-244`
 - **Evidence:** `main` builds `RotatableKeychainKeyProvider` and `SignalWaiter`. `prepare` builds `AuditTokenLiveness()`,
   `SystemNetworkPathSource()`, `CoreWLANNames()`, `HTTPSFetcher()`, `URLSessionGeoDownloader()` through `??`. `start()` builds
   `NSXPCListener(machServiceName:)` and `ProcessAncestryClassifier()`.
@@ -321,8 +321,8 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Severity:** Medium
 - **Rules:** FR-32
 - **Where:** [`daemon-host/Package.swift:3`](../../../daemon-host/Package.swift#L3) (linker settings `Security`, `LocalAuthentication`, `Network`, `CoreWLAN`),
-  [`DaemonSettings.swift:142-170`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L142),
-  [`DaemonRuntime.swift:187-191`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L187)
+  `DaemonSettings.swift:142-170`,
+  `DaemonRuntime.swift:187-191`
 - **Evidence:** four platform frameworks are imported by files of the one `DaemonHost` target. `FileManager.default` appears 12 times
   (`DaemonRuntime` 2, `DaemonSettings` 2, `GeoSupport` 4, `main` 4) and `LocalStorageBoundary` is a static enum calling it.
   `import LocalAuthentication` serves one line (`context.interactionNotAllowed = true`) in two files.
@@ -335,8 +335,8 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### DIP-DMN-04 Logging goes through a process global, and one failure bypasses it
 - **Severity:** Low
 - **Rules:** FR-31
-- **Where:** [`DaemonRuntime.swift:247`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L247),
-  [`DaemonRuntime.swift:261`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L261)
+- **Where:** `DaemonRuntime.swift:247`,
+  `DaemonRuntime.swift:261`
 - **Evidence:** 8 calls to `Log.notice/info/error`, which forward to `ServiceLog.shared`. The periodic checkpoint failure is written with
   `FileHandle.standardError.write(Data("OpenConnection: encrypted history checkpoint failed; archive was not replaced.\n".utf8))`, with no error detail and not
   in the service log that agents can read.
@@ -363,8 +363,8 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### CC-DMN-02 Long functions and parameter lists
 - **Severity:** Medium
 - **Rules:** FR-41
-- **Where:** [`DaemonRuntime.swift:131`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L131),
-  [`DaemonRuntime.swift:233`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L233),
+- **Where:** `DaemonRuntime.swift:131`,
+  `DaemonRuntime.swift:233`,
   [`DaemonSettings.swift:77`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L77),
   [`DaemonSettings.swift:95`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L95)
 - **Evidence:** `prepare` 88 code lines. `start` 42 lines (listeners, lifecycle role, maintenance task, ticker, three service starts).
@@ -393,11 +393,11 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### CC-DMN-04 Literal durations, caps and sizes sit in logic
 - **Severity:** Low
 - **Rules:** FR-43, FR-40
-- **Where:** [`DaemonRuntime.swift:214`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L214),
-  [`DaemonRuntime.swift:255`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L255),
+- **Where:** `DaemonRuntime.swift:214`,
+  `DaemonRuntime.swift:255`,
   [`GeoSupport.swift:36-37`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L36),
   [`SubscriptionScheduler.swift:48`](../../../daemon-host/Sources/DaemonHost/SubscriptionScheduler.swift#L48),
-  [`DaemonSettings.swift:128-134`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L128)
+  `DaemonSettings.swift:128-134`
 - **Evidence:** `?? 120`, `?? 6 * 3600`, `* 1_000_000_000`, `requestTimeout = 60`, `totalTimeout = 1_800`, `maximumIdle: TimeInterval = 3600`,
   `minimumGap: TimeInterval = 5`, `history.count > 200`, `size <= 65_536`, `1...3600`, `1...60`, `utf8.count <= 128`, `0o700`.
 - **Why it matters:** the geo defaults are declared twice with different spellings. Nothing says the units or who owns the policy.
@@ -422,12 +422,12 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### CC-DMN-06 Startup and retry behaviours that need a decision
 - **Severity:** Medium
 - **Rules:** FR-20, FR-37, FR-39
-- **Where:** [`DaemonRuntime.swift:186-188`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L186),
+- **Where:** `DaemonRuntime.swift:186-188`,
   [`SubscriptionScheduler.swift:72`](../../../daemon-host/Sources/DaemonHost/SubscriptionScheduler.swift#L72),
   [`GeoSupport.swift:95-99`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L95)
 - **Evidence:** (a) `history = try ConnectionHistoryStore.loadEncrypted(...)` throws out of `prepare`, so a history file that fails to decrypt
   stops the whole policy host. The statistics hub handles the same situation by reporting `HostStatus.statistics` and running on
-  ([`DaemonRuntime.swift:155`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L155)). (b) `if !unapplied.isEmpty { target = min(target, now.addingTimeInterval(minimumGap > 0 ? minimumGap : 1)) }`
+  (`DaemonRuntime.swift:155`). (b) `if !unapplied.isEmpty { target = min(target, now.addingTimeInterval(minimumGap > 0 ? minimumGap : 1)) }`
   retries a result that cannot be applied every 5 seconds forever, logging an error each time. (c) A cancelled geo download surfaces as
   `.downloadFailed("network error -999")`, because `didCompleteWithError` maps every `URLError`, including cancellation, to a failure.
 - **Why it matters:** (a) a damaged non-essential archive can keep the firewall's policy host from starting, which is a decision someone
@@ -441,7 +441,7 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Rules:** FR-45, FR-42
 - **Where:** [`DaemonSettings.swift:20`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L20), [`:41`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L41),
   [`:55`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L55), [`:60`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L60),
-  [`DaemonRuntime.swift:193-195`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L193)
+  `DaemonRuntime.swift:193-195`
 - **Evidence:** "Optional locations and switches added 27 October 2026", "Added 28 October 2026" (twice) and "Added 27 October 2026" in `DaemonSettings`.
   "Original design." ends the doc comment of five types. `let made = ...` and `let made2 = ...` name an updater and a scheduler.
 - **Why it matters:** history belongs in commit messages. `made` and `made2` hide which object is which in the block that wires subscriptions.
@@ -453,7 +453,7 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Where:** [`GenerationCounters.swift:23`](../../../daemon-host/Sources/DaemonHost/GenerationCounters.swift#L23),
   [`NetworkDiscovery.swift:34`](../../../daemon-host/Sources/DaemonHost/NetworkDiscovery.swift#L34),
   [`GeoSupport.swift:35`](../../../daemon-host/Sources/DaemonHost/GeoSupport.swift#L35),
-  [`DaemonRuntime.swift:225-227`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L225)
+  `DaemonRuntime.swift:225-227`
 - **Evidence:** `InMemoryGenerationBackend` and `NoWiFiNames` are used only by tests. `URLSessionGeoDownloader.protocolClasses` ("Tests inject URLProtocol stubs here")
   and `ListenerOverride` ("Production never passes this") are test hooks in production types. `effectivePolicy` is a one-line pass-through that the
   tests call. `SubscriptionScheduler.history`, `.passes`, `NetworkDiscovery.reported`, `.failures`, `GeoUpdateScheduler.checks`,
@@ -466,9 +466,9 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 #### TST-DMN-01 Test files are named after rounds of work, and one file holds three classes
 - **Severity:** Low
 - **Rules:** FR-11, FR-49
-- **Where:** [`DaemonFeatureTests.swift`](../../../daemon-host/Tests/DaemonHostTests/DaemonFeatureTests.swift),
+- **Where:** `DaemonFeatureTests.swift`,
   [`HostIntegrationTests.swift`](../../../daemon-host/Tests/DaemonHostTests/HostIntegrationTests.swift),
-  [`GeoAndDNSTests.swift:83`](../../../daemon-host/Tests/DaemonHostTests/GeoAndDNSTests.swift#L83)
+  `GeoAndDNSTests.swift:83`
 - **Evidence:** `DaemonFeatureTests` covers discovery, subscriptions, liveness, statistics rollback and settings. `GeoAndDNSTests.swift` declares
   `GeoSupportTests`, `GeoSettingsTests` and `GeoAndDNSHostTests`. All use XCTest, none uses Swift Testing. Test classes are `@unchecked Sendable`.
 - **Why it matters:** a reader cannot find the tests of `SubscriptionScheduler` or `LocalStorageBoundary` by name.
@@ -489,7 +489,7 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 - **Severity:** Low
 - **Rules:** FR-49
 - **Where:** [`HostIntegrationTests.swift:60-64`](../../../daemon-host/Tests/DaemonHostTests/HostIntegrationTests.swift#L60),
-  [`DaemonFeatureTests.swift:176-187`](../../../daemon-host/Tests/DaemonHostTests/DaemonFeatureTests.swift#L176)
+  `DaemonFeatureTests.swift:176-187`
 - **Evidence:** `waitUntil` loops on `try? await Task.sleep(nanoseconds: 2_000_000)` and is used about 30 times, each time waiting for a
   `ManualTimer` to report `sleeping == 1`. `testPathObservationConvertsToTheSnapshotTheProfileLogicUses` starts `SystemNetworkPathSource` and waits up to 5 s for a path report.
 - **Why it matters:** the first is bounded and deterministic enough in practice, but it is a sleep loop in a test. The second needs the machine to have a network stack.
@@ -527,8 +527,8 @@ responsibility that changes whenever a field is added, and it repeats rules (CC-
 | Injected clock, timer and fetcher for every schedule | Tests drive time with a manual timer, so no test waits for a wall-clock delay | `HostEnvironment` ([`DaemonRuntime.swift:48-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L48)), `ManualTimer` in the tests |
 | Ports for Keychain, generation counter, network path, Wi-Fi name, downloader, checkpoint writer | The OS is behind 1 to 2 requirement protocols that fakes implement | [`KeychainKeyProvider.swift:14`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L14), [`NetworkDiscovery.swift:24-33`](../../../daemon-host/Sources/DaemonHost/NetworkDiscovery.swift#L24), [`DaemonRuntime.swift:11`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L11) |
 | Read-only, exact-match Keychain access with interaction disabled and synchronizable off | Narrow, fail-closed key access with a test that records the requests | [`KeychainKeyProvider.swift:59-83`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L59), `testExactReadOnlyNamespaceAndFailClosedKeyErrors` |
-| `LocalStorageBoundary` rejects symlinks, group or world writable files and foreign owners | A system daemon must not trust its files blindly | [`DaemonSettings.swift:142-170`](../../../daemon-host/Sources/DaemonHost/DaemonSettings.swift#L142), `testSymlinkAndWritableStorageRejected` |
-| Concurrent `stop()` joins one shutdown task, and a failed final checkpoint can be retried | Orderly shutdown that is tested for exactly-once final write | [`DaemonRuntime.swift:292-326`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L292), `testConcurrentStopWaitsForPriorCheckpointAndWritesFinalExactlyOnce` |
+| `LocalStorageBoundary` rejects symlinks, group or world writable files and foreign owners | A system daemon must not trust its files blindly | `DaemonSettings.swift:142-170`, `testSymlinkAndWritableStorageRejected` |
+| Concurrent `stop()` joins one shutdown task, and a failed final checkpoint can be retried | Orderly shutdown that is tested for exactly-once final write | `DaemonRuntime.swift:292-326`, `testConcurrentStopWaitsForPriorCheckpointAndWritesFinalExactlyOnce` |
 | `ConfigurationInitializer` never replaces an existing configuration | Provisioning cannot destroy data | [`ConfigurationInitializer.swift:23`](../../../daemon-host/Sources/DaemonHost/ConfigurationInitializer.swift#L23) |
 | `SubscriptionScheduler` keeps fetched rules that could not be applied and retries without downloading again | A validation failure does not waste a fetch or lose the rules | [`SubscriptionScheduler.swift:149-160`](../../../daemon-host/Sources/DaemonHost/SubscriptionScheduler.swift#L149), `testUpdateThatCannotBeSavedIsKeptAndRetriedWithoutDownloadingAgain` |
 | `NetworkDiscovery` uses one ordered stream instead of a task per report | Reports cannot reorder | [`NetworkDiscovery.swift:99-130`](../../../daemon-host/Sources/DaemonHost/NetworkDiscovery.swift#L99) |

@@ -68,18 +68,18 @@ mostly have small ports, and their findings are about public surface and one rea
 
 **What it is here.** `AppModel` is the app's one wiring site. It has 45 public declarations (18 `let` collaborators,
 14 `var` and computed properties, 12 functions and the initializer) and 28 stored properties
-([`AppModel.swift:8-232`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L8)). Views declare
+(`AppModel.swift:8-232`). Views declare
 `@Bindable var model: AppModel`, 62 times. 61 of those are views, and the 62nd is the scene composition.
 
 - The 17 activity views read 21 distinct members of `AppModel` between them. 10 of the 17 read three or fewer.
-  `MenuBarContent` reads 12 ([`MenuBarView.swift:106`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L106)).
+  `MenuBarContent` reads 12 (`MenuBarView.swift:106`).
   `GeoMapView` needs a marker model, a location fix and a unit flag, and sees rules, alerts and the service
   ([`GeoMapView.swift:93`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L93)).
 - The 44 configuration views read 28 distinct members. 34 of the 44 read three or fewer, 19 read one or none, and 12
   read only `store`. `BackupWizardView` reads only `model.backup`
   ([`BackupViews.swift:12`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L12)). `DNSPage` and `StatusPage`
   read nothing themselves and pass `model` to their children
-  ([`Sections.swift:282`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L282), [`:342`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L342)).
+  (`Sections.swift:282`, `Sections.swift:342`).
 - Panes reach through the model. The settings panes write `$store.settings.controlCenter.menuBarStyle` style chains 105
   times in `SettingsView.swift`, and the activity views read `model.store.settings` 21 times.
 - The composition reaches through it as well. The entry point passes `{ model.store.settings.dns }` and a closure that
@@ -103,14 +103,14 @@ becomes visible to 61 views.
 the slice each caller uses.
 
 - `AgentRPC` has 41 requirements, 36 required and 5 `@objc optional`
-  ([`AgentIPC.swift:61-160`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L61)). One `AgentEndpoint` implements all
+  (`AgentIPC.swift:61-160`). One `AgentEndpoint` implements all
   of them. The largest slice any caller uses is 23 (`RuleStore`). `trafficTop` is called only by the CLI. `PolicyCoordinator` has 28 public
   declarations, and `ProviderSession` uses 7 of them
   ([`PolicyCoordinator.swift:87-456`](../../../policy-service/Sources/PolicyService/PolicyCoordinator.swift#L87)).
 - `ProviderRPC` has 11 requirements ([`ProviderIPC.swift:38`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L38)).
   The filter bridge uses 5 (`ready`, `evaluate`, `poll`, `report`, `retire`) and the DNS sinks use 7 (`ready` and six DNS calls).
   Both build `NSXPCInterface(with: ProviderRPC.self)` for the whole protocol
-  ([`XPCDecisionBridge.swift:81`](../../../filter-platform/XPCDecisionBridge.swift#L81), [`DNSProxyProvider.swift:353`](../../../filter-platform/DNSProxyProvider.swift#L353)).
+  ([`XPCDecisionBridge.swift:81`](../../../filter-platform/XPCDecisionBridge.swift#L81), `DNSProxyProvider.swift:353`).
 - `ConfigurationBackend` has 24 requirements ([`Services.swift:307-334`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L307)).
   One holder, `RuleStore`, uses them across six features, and 18 of them have default bodies in an extension.
   `PromptSource` has 10 ([`Services.swift:210-228`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L210)).
@@ -119,7 +119,7 @@ the slice each caller uses.
 - `ServiceAPI` has 20 requirements ([`Environment.swift:8-32`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L8)).
   The 15 commands use 0 to 4 each, and `trafficGeoSummary` is used by none. Adding a call edits `ServiceAPI`,
   `ClientService`, `FakeService` and the `Minimal` struct in
-  [`ServiceExtrasTests.swift:192-209`](../../../cli/Tests/OpenConnectionCLITests/ServiceExtrasTests.swift#L192).
+  `ServiceExtrasTests.swift:192-209`.
 
 **Findings.** [ISP-SVC-02](../areas/service.md#isp-svc-02-agentrpc-has-41-requirements-and-policycoordinator-about-30-public-members), [ISP-PLAT-01](../areas/platform.md#isp-plat-01-one-providerrpc-with-11-requirements-serves-three-different-clients), [ISP-MDL-01](../areas/app-models.md#isp-mdl-01-two-fat-ports), [ISP-CLI-01](../areas/cli.md#isp-cli-01-serviceapi-has-20-requirements-and-every-command-gets-all-of-them).
 
@@ -168,15 +168,15 @@ members each command uses only a few of.
 - `AuthenticatedProviderListener.init` has 13 parameters, `AuthenticatedAgentListener.init` 11, `AgentEndpoint.init` 11,
   `PolicyCoordinator.init` 11, `ProviderSession.init` 11 and `ConfigurationService.init` 10. Most are optional, so that an
   endpoint answers `unavailable` when one is missing
-  ([`AgentIPC.swift:185-186`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L185), [`:535-538`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L535),
-  [`ProviderIPC.swift:363-366`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L363), [`ConfigurationService.swift:75-77`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L75)).
+  (`AgentIPC.swift:185-186`, `AgentIPC.swift:535-538`,
+  `ProviderIPC.swift:363-366`, [`ConfigurationService.swift:75-77`](../../../policy-service/Sources/PolicyService/ConfigurationService.swift#L75)).
 - `CLIEnvironment` has 14 stored properties and an initializer with 11 parameters. `restrictions` needs `clientOrigin` and
   `log` needs `now`, `timeZone` and `sleep` ([`Environment.swift:71-98`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L71)).
 - `HostEnvironment.init` takes 15 parameters and 14 of its seams are optional. `DaemonRuntime` marks 13 properties
   `public nonisolated let` for "in-process composition and tests". Callers reach through `runtime.configuration`,
   `runtime.traffic` and `runtime.geoStore!`
   ([`DaemonRuntime.swift:48-84`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L48), [`:88-112`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L88),
-  [`GeoAndDNSTests.swift:326`](../../../daemon-host/Tests/DaemonHostTests/GeoAndDNSTests.swift#L326)).
+  `GeoAndDNSTests.swift:326`).
 
 **Findings.** [ISP-SVC-03](../areas/service.md#isp-svc-03-constructors-take-10-to-13-optional-collaborators), [ISP-CLI-02](../areas/cli.md#isp-cli-02-clienvironment-is-a-bag-of-14-members-for-commands-that-use-two-to-four), [ISP-DMN-01](../areas/daemon.md#isp-dmn-01-hostenvironment-has-14-optional-seams-and-daemonruntime-exposes-13-collaborators-publicly).
 
@@ -194,7 +194,7 @@ public mutable members. The narrow interface the consumer needs does not exist.
 - `AlertCoordinator` has 12 public closures and collaborators that `AppModel.wire` must assign, `MonitorModel` has 9,
   and `ServiceConnection`, `Simulation`, `TemporaryVerdicts`, `DNSDashboardModel` and `UpdateModel` have more. Each default
   looks plausible, such as `markNewRulesUnapproved = { false }`
-  ([`AlertCoordinator.swift:242-258`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L242), [`MonitorModel.swift:246-282`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L246)).
+  (`AlertCoordinator.swift:242-258`, `MonitorModel.swift:246-282`).
 - The activator installs `controller.onProxySettings`, assigns `controller.dnsProxySettings` and reads four `…Step`
   members. The settings are written by two owners, so the JSON is published twice
   ([`DeploymentActivator.swift:25`](../../../deployment/Sources/DeploymentActivator.swift#L25), [`:44-46`](../../../deployment/Sources/DeploymentActivator.swift#L44),
@@ -206,7 +206,7 @@ public mutable members. The narrow interface the consumer needs does not exist.
   [`SubscriptionManager.swift:16`](../../../daemon-host/Sources/DaemonHost/SubscriptionManager.swift#L16)).
 - `DNSBlockMatcher` reads `engine.options.trailingDot` and `engine.policy`, calls the internal `effectiveDestinationNames` and the
   static `PolicyEngine.patternMatches`, and copies the enabled and presentation filters of `evaluate`
-  ([`DNSBlockMatcher.swift:51-59`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L51), [`PolicyEngine.swift:527-535`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L527)).
+  ([`DNSBlockMatcher.swift:51-59`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L51), `PolicyEngine.swift:527-535`).
 
 **Findings.** [ISP-MDL-02](../areas/app-models.md#isp-mdl-02-models-are-wired-after-init-through-public-mutable-closures), [ISP-DEP-01](../areas/deployment.md#isp-dep-01-the-activator-reaches-through-the-controllers-published-state-and-settable-members), [ISP-UPD-01](../areas/updater.md#isp-upd-01-updatecontroller-exposes-its-store-and-a-test-only-install-target), [ISP-SUB-01](../areas/subscriptions.md#isp-sub-01-the-updater-actor-has-nine-public-methods-for-three-consumers-and-the-daemon-reads-the-store-behind-it), [ISP-CORE-01](../areas/policy-core.md#isp-core-01-dnsblockmatcher-reaches-into-the-internals-of-policyengine).
 
@@ -231,12 +231,12 @@ comment, a guard or the reader's memory.
   invalid combinations at run time ([`Model.swift:9-47`](../../../dns-resolver/Sources/DNSResolver/Model.swift#L9)).
 - Navigation to rules is `NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)` followed by
   `openWindow(id: "main")`, posted from five sites and received once
-  ([`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), [`MenuBarView.swift:293`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L293),
+  ([`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), `MenuBarView.swift:293`,
   [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107), [`MainWindowView.swift:113`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L113)).
   The model already has `NavigationRequest` and `ruleSearchRequest`.
 - Errors travel through shared fields: `@Binding var error: String?` in four inspectors
   ([`GroupViews.swift:25`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L25)), `model.notice` and `sim.notice`
-  ([`RulesView.swift:252`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L252), [`ToolViews.swift:185`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L185)).
+  (`RulesView.swift:252`, [`ToolViews.swift:185`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L185)).
 
 **Findings.** [ISP-IDN-01](../areas/identity.md#isp-idn-01-audit-tokens-are-bare-data-and-their-provenance-is-a-comment), [ISP-RES-01](../areas/resolver.md#isp-res-01-resolverendpoint-is-one-struct-for-five-protocols), [ISP-ACT-02](../areas/app-views-activity.md#isp-act-02-navigation-to-rules-is-a-notification-with-a-string-payload), [ISP-CFG-02](../areas/app-views-configuration.md#isp-cfg-02-errors-and-outcomes-travel-through-shared-mutable-fields).
 
@@ -260,7 +260,7 @@ on, and each looks like policy.
   used by tests only ([`AuditProcessIdentity.swift:24-49`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L24),
   [`CodeSignatureChecker.swift:242-267`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L242)).
 - Monitor: `CurrentRuleProjection` and `ComparedConnection` are used only by `ConnectionHistoryTests`, and `InMemoryGenerationCounter`
-  is a public fake ([`Model.swift:112-126`](../../../traffic-stats/Sources/ConnectionHistory/Model.swift#L112), [`Generation.swift:19-25`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L19)).
+  is a public fake (`Model.swift:112-126`, [`Generation.swift:19-25`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L19)).
 - Core and geo: `LSBackupKeys` is public "for tests and tools" ([`LSBackupDocument.swift:204`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L204)),
   and `GeoDatabaseBuilder` is public although only a daemon test uses it
   ([`GeoDatabaseBuilder.swift:57`](../../../geo-lookup/Sources/GeoLookup/GeoDatabaseBuilder.swift#L57)). `GeoState` has `public var` fields, and
@@ -282,15 +282,15 @@ shape the rewrite copies.
 
 - **The service gives each role its own listener and interface.** `LifecycleRPC` has two requirements, so the Endpoint
   Security extension can only report lifecycle, and a forged exit event cannot reach the agent surface
-  ([`AgentIPC.swift:558-573`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L558), [`ProviderIPC.swift:385-399`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L385),
+  (`AgentIPC.swift:558-573`, `ProviderIPC.swift:385-399`,
   [`ProcessLifecycle.swift:1-14`](../../../policy-service/Sources/PolicyService/ProcessLifecycle.swift#L1)). The split of `AgentRPC` and
   `ProviderRPC` extends this design.
 - **Consumer-owned ports with one to two requirements.** The daemon has ports for the Keychain, generation counter, network
   path, Wi-Fi name, downloader and checkpoint writer ([`NetworkDiscovery.swift:24-33`](../../../daemon-host/Sources/DaemonHost/NetworkDiscovery.swift#L24),
   [`KeychainKeyProvider.swift:14`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L14)). The platform has small ports for every I/O edge
-  ([`DNSProxyFlows.swift:6-21`](../../../filter-platform/DNSProxyFlows.swift#L6)). The service owns `ApplePlatformVerifying`
+  (`DNSProxyFlows.swift:6-21`). The service owns `ApplePlatformVerifying`
   ([`TrafficControls.swift:28-30`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L28)). Geo owns `GeoDownloading`
-  ([`GeoUpdater.swift:5-7`](../../../geo-lookup/Sources/GeoLookup/GeoUpdater.swift#L5)) and monitor owns the anti-rollback counter port
+  (`GeoUpdater.swift:5-7`) and monitor owns the anti-rollback counter port
   ([`Generation.swift:12-16`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L12)).
 - **Five packages depend on nothing in the repository.** `PolicyCore`, `identity`, `monitor`, `geo` and `updater` are testable
   alone, so their interfaces are small by construction (cross-cutting section 1).

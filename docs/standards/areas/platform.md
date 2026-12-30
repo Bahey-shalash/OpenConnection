@@ -28,13 +28,13 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
   [`FilterDataProvider.swift:87-225`](../../../filter-platform/FilterDataProvider.swift#L87) owns the pending-flow map, two timers per flow, the 256-flow cap, the reconnect back-off and the allow/deny mapping, and it calls `resumeFlow` directly. No test file names the type (0 matches in `filter-platform/Tests` and `deployment/Tests`). See SRP-PLAT-01 and TST-PLAT-01.
 - **What happens when the XPC decision does not arrive is "allow", in nine places, with no single owner.** The bridge has `static let serviceUnavailableVerdict = BridgeVerdict.allow` ([`XPCDecisionBridge.swift:26`](../../../filter-platform/XPCDecisionBridge.swift#L26)), the provider writes `.allow()` literally at [`FilterDataProvider.swift:173`](../../../filter-platform/FilterDataProvider.swift#L173), [`:186`](../../../filter-platform/FilterDataProvider.swift#L186) and [`:138`](../../../filter-platform/FilterDataProvider.swift#L138), and a malformed envelope, a full table (256) or a failed JSON encode also end in allow. Only an alert the service reported as open and that nobody answered is denied ([`XPCDecisionBridge.swift:149-158`](../../../filter-platform/XPCDecisionBridge.swift#L149)). The choice was made on purpose after the 27 October 2026 live outage. The risk is that the choice has no name, and that 256 pending flows turn it into a machine-wide allow (DIP-PLAT-03).
 - **Two confirmed and three plausible defects.** A cancelled timer in `DNSBlockGate.verdict` reports `.unavailable` and can drop a block and suspend blocking for one second (BUG-PLAT-01). The provider registers the bridge's failure handler after it publishes the bridge, so a failure in that window leaves a dead bridge with no reconnect (BUG-PLAT-02). Three more are plausible: a flow whose remote text does not match its socket family is allowed unchecked (BUG-PLAT-03), a stop during the DNS start retry leaves a proxy running (BUG-PLAT-04), and a flow can be resumed before the provider returns `.pause()` (BUG-PLAT-05).
-- **The DNS stack is well factored where it matters.** Flow I/O, upstream, attribution sink, block checker and telemetry sink are separate small protocols ([`DNSProxyFlows.swift:6-21`](../../../filter-platform/DNSProxyFlows.swift#L6), [`DNSProxyCore.swift:18`](../../../filter-platform/DNSProxyCore.swift#L18), [`:46`](../../../filter-platform/DNSProxyCore.swift#L46), [`:327`](../../../filter-platform/DNSProxyCore.swift#L327)). Routing precedence is a pure value type ([`DNSProxyRoutingModel.swift:97-119`](../../../filter-platform/DNSProxyRoutingModel.swift#L97)). The blocking decision lives in the service, not here (FR-03 and FR-04 hold for DNS blocking).
+- **The DNS stack is well factored where it matters.** Flow I/O, upstream, attribution sink, block checker and telemetry sink are separate small protocols (`DNSProxyFlows.swift:6-21`, `DNSProxyCore.swift:18`, `DNSProxyCore.swift:46`, `DNSProxyCore.swift:327`). Routing precedence is a pure value type (`DNSProxyRoutingModel.swift:97-119`). The blocking decision lives in the service, not here (FR-03 and FR-04 hold for DNS blocking).
 - **Pure logic and NetworkExtension code share one module, and the app compiles part of it by file path.** `DNSProxySettings.swift` and `DNSProxyRoutingModel.swift` are listed as source files of the app target (`deployment/project.json:43,46` (generated, not tracked)). Nothing in `filter-platform/` forces the pure files to stay free of NetworkExtension, and the filter extension target lists the same files again ([`deployment/generate.py:62`](../../../deployment/generate.py#L62)). See DIP-PLAT-01.
-- **The pinned XPC client is copied three times.** Service-name validation ([`XPCDecisionBridge.swift:56`](../../../filter-platform/XPCDecisionBridge.swift#L56), [`DNSProxyProvider.swift:272`](../../../filter-platform/DNSProxyProvider.swift#L272), [`XPCLifecycleSender.swift:21`](../../../endpoint-security/XPCLifecycleSender.swift#L21)), the three Info.plist keys, the one-shot reply gate (`ReplyGate`, `ProfileReplyGate`, `Gate`, `Once`) and the `activeConnection`/`drop` pair repeat. The copies already differ: the sender has no `handshaking` flag. See DIP-PLAT-02.
+- **The pinned XPC client is copied three times.** Service-name validation ([`XPCDecisionBridge.swift:56`](../../../filter-platform/XPCDecisionBridge.swift#L56), `DNSProxyProvider.swift:272`, [`XPCLifecycleSender.swift:21`](../../../endpoint-security/XPCLifecycleSender.swift#L21)), the three Info.plist keys, the one-shot reply gate (`ReplyGate`, `ProfileReplyGate`, `Gate`, `Once`) and the `activeConnection`/`drop` pair repeat. The copies already differ: the sender has no `handshaking` flag. See DIP-PLAT-02.
 - **Every `@unchecked Sendable` is guarded, but none is in an allow-listed file.** 18 in `filter-platform/` and 6 in `endpoint-security/` all sit on a lock or a serial queue (or hold only immutable references). Both packages and the Xcode filter target build in Swift 5 mode, so the compiler checks none of them. The one `nonisolated(unsafe) static var` is a hook nobody sets ([`DNSProxyProvider.swift:163`](../../../filter-platform/DNSProxyProvider.swift#L163)). See CC-PLAT-01.
 - **Size is a line-width problem more than a function problem.** Three functions are over 40 lines, but 82 production lines are over 160 characters, the worst being a 12-parameter initializer on one 306-character line ([`FilterDataProvider.swift:27`](../../../filter-platform/FilterDataProvider.swift#L27)). Nesting reaches 6 in `runDatagram`, `runStream` and `connectBridge`.
 - **Time is mostly real.** 10 `Date()` sites, `DispatchTime.now()` in the flow idle tracker and the query handler, and 16 timers on real queues or `Task.sleep`. `DNSBlockGate` and `DNSTelemetryCollector` take a clock, which is why they are the best-tested timing code in the area. Everything else is tested by sleeping (19 sites, three kinds) and by `XCTAssertLessThan(Date()...)` (6 sites, 7 with the ES test). See CC-PLAT-05 and TST-PLAT-02.
-- **The Endpoint Security extension is small and clean.** Six files, 367 lines, one concept each, observation only (`NOTIFY_EXEC` and `NOTIFY_EXIT`, so it cannot block anything), a bounded relay that counts what it drops. Its weaknesses are the third XPC copy, a test double compiled into the extension ([`ProcessLifecycleSource.swift:27-47`](../../../endpoint-security/ProcessLifecycleSource.swift#L27)) and a real client that has never run.
+- **The Endpoint Security extension is small and clean.** Six files, 367 lines, one concept each, observation only (`NOTIFY_EXEC` and `NOTIFY_EXIT`, so it cannot block anything), a bounded relay that counts what it drops. Its weaknesses are the third XPC copy, a test double compiled into the extension (`ProcessLifecycleSource.swift:27-47`) and a real client that has never run.
 
 ## 2. File inventory
 
@@ -92,14 +92,14 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Connection, handshake, reconnect pause | [`336-364`](../../../filter-platform/DNSProxyProvider.swift#L336) | `connection`, `readyConnection`, `handshaking`, `nextAttempt`, `invalidated` | `NSXPCConnection` |
-| DNS attribution (`observeDNS`) | [`293-316`](../../../filter-platform/DNSProxyProvider.swift#L293) | none | `DNSObservationEnvelope` |
-| Active profile poll | [`379-401`](../../../filter-platform/DNSProxyProvider.swift#L379) | none | `ActiveDNSProfileReply` |
-| Stored proxy settings fetch | [`403-426`](../../../filter-platform/DNSProxyProvider.swift#L403) | none | `[String: Any]` |
-| Telemetry push (metrics and log) | [`440-476`](../../../filter-platform/DNSProxyProvider.swift#L440) | none | `DNSMetricsReport`, `DNSLogBatch` |
-| Block decisions | [`480-497`](../../../filter-platform/DNSProxyProvider.swift#L480) | none | `DNSBlockRequest` |
+| Connection, handshake, reconnect pause | `336-364` | `connection`, `readyConnection`, `handshaking`, `nextAttempt`, `invalidated` | `NSXPCConnection` |
+| DNS attribution (`observeDNS`) | `293-316` | none | `DNSObservationEnvelope` |
+| Active profile poll | `379-401` | none | `ActiveDNSProfileReply` |
+| Stored proxy settings fetch | `403-426` | none | `[String: Any]` |
+| Telemetry push (metrics and log) | `440-476` | none | `DNSMetricsReport`, `DNSLogBatch` |
+| Block decisions | `480-497` | none | `DNSBlockRequest` |
 
-**Verdict.** One shared connection and six request kinds. Three of the six repeat the same 9-line continuation block ([`389-397`](../../../filter-platform/DNSProxyProvider.swift#L389), [`413-421`](../../../filter-platform/DNSProxyProvider.swift#L413), [`464-472`](../../../filter-platform/DNSProxyProvider.swift#L464)) although `providerCall` at line 457 already does it. **Split:** the shared channel (DIP-PLAT-02) plus one small client per role, each conforming to one port (`DNSObservationSink`, `DNSActiveProfileSource`, `DNSTelemetrySink`, `DNSBlockChecking`, and a settings fetcher).
+**Verdict.** One shared connection and six request kinds. Three of the six repeat the same 9-line continuation block (`389-397`, `413-421`, `464-472`) although `providerCall` at line 457 already does it. **Split:** the shared channel (DIP-PLAT-02) plus one small client per role, each conforming to one port (`DNSObservationSink`, `DNSActiveProfileSource`, `DNSTelemetrySink`, `DNSBlockChecking`, and a settings fetcher).
 
 ### 3.4 `XPCDNSProxyProvider` ([`DNSProxyProvider.swift:152-247`](../../../filter-platform/DNSProxyProvider.swift#L152), 96 lines)
 
@@ -112,28 +112,28 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 
 **Verdict.** This is the extension's composition root, which is acceptable in principle (FR-30: one per process), but it sits inside a provider method together with settings retry and a test hook. **Split:** a `DNSProxyComposition` function that takes settings and a channel and returns the graph, tested without NetworkExtension, and a provider that only starts and stops it.
 
-### 3.5 `DNSQueryHandler` ([`DNSProxyCore.swift:160-284`](../../../filter-platform/DNSProxyCore.swift#L160), 125 lines)
+### 3.5 `DNSQueryHandler` (`DNSProxyCore.swift:160-284`, 125 lines)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Telemetry wrapper (begin, time, end) | [`177-188`](../../../filter-platform/DNSProxyCore.swift#L177) | none | `DNSTelemetryRecording` |
-| Validate a query (FORMERR, NOTIMP, REFUSED) | [`190-205`](../../../filter-platform/DNSProxyCore.swift#L190) | `trace` (inout) | `DNSWireParser`, `DNSValidation` |
-| Ask the service about blocking, answer locally | [`207-219`](../../../filter-platform/DNSProxyCore.swift#L207) | `trace` | `DNSBlockGate`, `DNSReplyBuilder` |
-| Forward and classify failure | [`221-239`](../../../filter-platform/DNSProxyCore.swift#L221) | `trace` | `DNSUpstream`, `DNSDescribe` |
-| Truncate for UDP | [`241-254`](../../../filter-platform/DNSProxyCore.swift#L241) | `trace` | `DNSReplyBuilder` |
-| Attribution with a deadline | [`267-283`](../../../filter-platform/DNSProxyCore.swift#L267) | none | `DNSObservationSink`, `Task.sleep` |
+| Telemetry wrapper (begin, time, end) | `177-188` | none | `DNSTelemetryRecording` |
+| Validate a query (FORMERR, NOTIMP, REFUSED) | `190-205` | `trace` (inout) | `DNSWireParser`, `DNSValidation` |
+| Ask the service about blocking, answer locally | `207-219` | `trace` | `DNSBlockGate`, `DNSReplyBuilder` |
+| Forward and classify failure | `221-239` | `trace` | `DNSUpstream`, `DNSDescribe` |
+| Truncate for UDP | `241-254` | `trace` | `DNSReplyBuilder` |
+| Attribution with a deadline | `267-283` | none | `DNSObservationSink`, `Task.sleep` |
 
 **Verdict.** A pipeline of five stages that share one inout `trace`. Every stage is already a clearly separated block, so this is **split planned** at the stage boundaries (CC-PLAT-02), not because of length.
 
-### 3.6 `DNSTelemetryCollector` ([`DNSProxyTelemetry.swift:112-272`](../../../filter-platform/DNSProxyTelemetry.swift#L112), 161 lines, 10 stored properties)
+### 3.6 `DNSTelemetryCollector` (`DNSProxyTelemetry.swift:112-272`, 161 lines, 10 stored properties)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Running count | [`151-153`](../../../filter-platform/DNSProxyTelemetry.swift#L151) | `running` | handler |
-| Record events in a 20,000-entry window | [`164-170`](../../../filter-platform/DNSProxyTelemetry.swift#L164) | `records` | `DNSQueryEvent` |
-| Per-role lifetime and streaks | [`171-181`](../../../filter-platform/DNSProxyTelemetry.swift#L171) | `lifetime`, `configured` | `DNSResolverRole` |
-| Log buffer, on demand | [`182-190`](../../../filter-platform/DNSProxyTelemetry.swift#L182), [`198-206`](../../../filter-platform/DNSProxyTelemetry.swift#L198) | `pending`, `logging`, `droppedLogRecords` | `DNSLogRecord` |
-| Snapshot aggregation (summary and three cards) | [`210-271`](../../../filter-platform/DNSProxyTelemetry.swift#L210) | none | `DNSMetricsReport` |
+| Running count | `151-153` | `running` | handler |
+| Record events in a 20,000-entry window | `164-170` | `records` | `DNSQueryEvent` |
+| Per-role lifetime and streaks | `171-181` | `lifetime`, `configured` | `DNSResolverRole` |
+| Log buffer, on demand | `182-190`, `198-206` | `pending`, `logging`, `droppedLogRecords` | `DNSLogRecord` |
+| Snapshot aggregation (summary and three cards) | `210-271` | none | `DNSMetricsReport` |
 
 **Verdict.** The aggregation is a pure function of `records`, `lifetime`, `configured`, `running`, `created` and `now`, but it runs inside the lock and is only reachable through the collector. **Split:** `DNSMetricsAggregator.report(records:lifetime:...) -> DNSMetricsReport` (pure) and a collector that only stores.
 
@@ -153,15 +153,15 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 - **Severity:** Medium
 - **Rules:** FR-02, FR-04, FR-11
 - **Where:** [`DNSProxyProvider.swift:256-497`](../../../filter-platform/DNSProxyProvider.swift#L256)
-- **Evidence:** it conforms to `DNSObservationSink`, `DNSActiveProfileSource`, `DNSTelemetrySink` and `DNSBlockChecking` and also exposes `storedProxySettings()`. Three methods repeat the same `withCheckedContinuation` plus `ProfileReplyGate` plus `asyncAfter` block ([`:389-397`](../../../filter-platform/DNSProxyProvider.swift#L389), [`:413-421`](../../../filter-platform/DNSProxyProvider.swift#L413), [`:464-472`](../../../filter-platform/DNSProxyProvider.swift#L464)). Timeouts are `requestTimeout` (0.2), `profileTimeout` (derived), `blockRequestTimeout` (0.15), each spelled in a different place.
+- **Evidence:** it conforms to `DNSObservationSink`, `DNSActiveProfileSource`, `DNSTelemetrySink` and `DNSBlockChecking` and also exposes `storedProxySettings()`. Three methods repeat the same `withCheckedContinuation` plus `ProfileReplyGate` plus `asyncAfter` block (`DNSProxyProvider.swift:389-397`, `DNSProxyProvider.swift:413-421`, `DNSProxyProvider.swift:464-472`). Timeouts are `requestTimeout` (0.2), `profileTimeout` (derived), `blockRequestTimeout` (0.15), each spelled in a different place.
 - **Why it matters:** a change to the handshake or to the deadline rule must be made in three blocks. A bug fixed in `providerCall` is not fixed in the two copies.
 - **Fix direction:** one `PinnedXPCChannel` (DIP-PLAT-02) with one `call` method, and four thin role clients that each own their payload encoding and their ack decoding.
 
 #### SRP-PLAT-03 `DNSProxyCore.swift` holds five concepts
 - **Severity:** Medium
 - **Rules:** FR-11
-- **Where:** [`DNSProxyCore.swift:10-415`](../../../filter-platform/DNSProxyCore.swift#L10)
-- **Evidence:** upstream port and `ResolverUpstream` ([`:10-37`](../../../filter-platform/DNSProxyCore.swift#L10)), statistics ([`:52-65`](../../../filter-platform/DNSProxyCore.swift#L52)), `DNSReplyBuilder` wire bytes ([`:73-139`](../../../filter-platform/DNSProxyCore.swift#L73)), `DNSQueryHandler` ([`:160-284`](../../../filter-platform/DNSProxyCore.swift#L160)), `DNSStreamFrameBuffer` ([`:288-311`](../../../filter-platform/DNSProxyCore.swift#L288)) and `DNSBlockGate` with its cache and in-flight table ([`:337-415`](../../../filter-platform/DNSProxyCore.swift#L337)).
+- **Where:** `DNSProxyCore.swift:10-415`
+- **Evidence:** upstream port and `ResolverUpstream` (`DNSProxyCore.swift:10-37`), statistics (`DNSProxyCore.swift:52-65`), `DNSReplyBuilder` wire bytes (`DNSProxyCore.swift:73-139`), `DNSQueryHandler` (`DNSProxyCore.swift:160-284`), `DNSStreamFrameBuffer` (`DNSProxyCore.swift:288-311`) and `DNSBlockGate` with its cache and in-flight table (`DNSProxyCore.swift:337-415`).
 - **Why it matters:** the file is under the size threshold (338 code lines), so this is a cohesion finding. The parts change for different reasons (wire format, pipeline order, cache policy) and `DNSBlockGate` and `DNSReplyBuilder` are tested on their own.
 - **Fix direction:** one file per concept: `DNSReplyBuilder`, `DNSStreamFrameBuffer`, `DNSQueryHandler` (with `DNSQueryTrace`), `DNSBlockGate`, and `DNSUpstream` with `ResolverUpstream`.
 
@@ -184,8 +184,8 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 #### SRP-PLAT-06 `DNSTelemetryCollector` records, aggregates and buffers in one lock
 - **Severity:** Low
 - **Rules:** FR-02, FR-03
-- **Where:** [`DNSProxyTelemetry.swift:112-272`](../../../filter-platform/DNSProxyTelemetry.swift#L112)
-- **Evidence:** `report` filters 20,000 records and builds the summary and three resolver cards under `lock.withLock` ([`:213-270`](../../../filter-platform/DNSProxyTelemetry.swift#L213)) every two seconds. The nested `card` function ([`:241-268`](../../../filter-platform/DNSProxyTelemetry.swift#L241)) reads `lifetime` and `configured` directly.
+- **Where:** `DNSProxyTelemetry.swift:112-272`
+- **Evidence:** `report` filters 20,000 records and builds the summary and three resolver cards under `lock.withLock` (`DNSProxyTelemetry.swift:213-270`) every two seconds. The nested `card` function (`DNSProxyTelemetry.swift:241-268`) reads `lifetime` and `configured` directly.
 - **Why it matters:** the aggregation is the part with the logic (streaks, failure classes, secondary counts) and it can only be tested through the collector. The lock is held for the whole aggregation, which blocks `queryEnded` on every DNS query.
 - **Fix direction:** copy the window under the lock, then aggregate in a pure `DNSMetricsAggregator` outside it.
 
@@ -194,7 +194,7 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 #### OCP-PLAT-01 Two `default:` branches over app enums hide new cases
 - **Severity:** Low
 - **Rules:** FR-13
-- **Where:** [`DNSProxyTelemetry.swift:195`](../../../filter-platform/DNSProxyTelemetry.swift#L195), [`DNSProxyTelemetry.swift:249-253`](../../../filter-platform/DNSProxyTelemetry.swift#L249)
+- **Where:** `DNSProxyTelemetry.swift:195`, `DNSProxyTelemetry.swift:249-253`
 - **Evidence:** `switch reason { case .exception?: return "exception"; case .profile?: return "profile"; default: return "base" }` over `DNSRouteReason?`. The `card` switch over `DNSLogOutcome` ends in `default: metrics.completionCount += 1; metrics.successCount += 1`.
 - **Why it matters:** a new outcome (for example `.blocked`, which is not a resolver success) would count as a success on a resolver card without a compiler warning. Of the 15 `default:` in `filter-platform/`, 3 are dictionary subscripts and 10 of the 12 switch defaults are over external values (NE enums, strings, integers, resolver types) and fine.
 - **Fix direction:** list the cases. Map the `DNSLogOutcome` cases to success, failure and ignored once, in `DNSMetricsAggregator`.
@@ -202,21 +202,21 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 #### OCP-PLAT-02 Each setting key is written in three places
 - **Severity:** Low
 - **Rules:** FR-14, FR-23, FR-40
-- **Where:** [`DNSProxySettings.swift:59-63`](../../../filter-platform/DNSProxySettings.swift#L59), [`:73-109`](../../../filter-platform/DNSProxySettings.swift#L73), [`:133-212`](../../../filter-platform/DNSProxySettings.swift#L133)
+- **Where:** `DNSProxySettings.swift:59-63`, `DNSProxySettings.swift:73-109`, `DNSProxySettings.swift:133-212`
 - **Evidence:** `topKeys`, `endpointKeys` and `exceptionKeys` list the names, `dictionary()` writes them as literals, and `init(dictionary:)` reads them as literals. `"secondaryDelayMilliseconds"` appears three times and `"spkiSHA256"` three times.
 - **Why it matters:** the format is a persisted contract shared between the app, the service and the extension. A typo in one site fails either silently (an encode key the decoder never reads, if it also appears in `topKeys`) or at start (the strict decoder rejects it).
 - **Fix direction:** a `Codable` settings document with `PropertyListEncoder`, so the key list is the property list, with a golden fixture for schema 1.
 
 ### 4.3 Liskov substitution
 
-None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempotent, completes a pending read), `DNSDatagramIO`, `DNSStreamIO`, `DNSObservationSink`, `DNSBlockChecking`, `DNSTelemetrySink`, `DNSActiveProfileSource`, `ProcessLifecycleSource`, `ProcessLifecycleSender` and `DecisionBridge` against their conformers. The handler re-validates the upstream response ([`DNSProxyCore.swift:233`](../../../filter-platform/DNSProxyCore.swift#L233)), `FlowCloser` makes `close` idempotent for both NE adapters ([`DNSProxyProvider.swift:63-67`](../../../filter-platform/DNSProxyProvider.swift#L63)), and the watcher keeps the last profile when a source throws. The missing contract suites are a test finding (TST-PLAT-04).
+None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempotent, completes a pending read), `DNSDatagramIO`, `DNSStreamIO`, `DNSObservationSink`, `DNSBlockChecking`, `DNSTelemetrySink`, `DNSActiveProfileSource`, `ProcessLifecycleSource`, `ProcessLifecycleSender` and `DecisionBridge` against their conformers. The handler re-validates the upstream response (`DNSProxyCore.swift:233`), `FlowCloser` makes `close` idempotent for both NE adapters ([`DNSProxyProvider.swift:63-67`](../../../filter-platform/DNSProxyProvider.swift#L63)), and the watcher keeps the last profile when a source throws. The missing contract suites are a test finding (TST-PLAT-04).
 
 ### 4.4 Interface segregation
 
 #### ISP-PLAT-01 One `ProviderRPC` with 11 requirements serves three different clients
 - **Severity:** Medium
 - **Rules:** FR-26
-- **Where:** [`policy-service/Sources/PolicyService/ProviderIPC.swift:38`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L38), used at [`XPCDecisionBridge.swift:81`](../../../filter-platform/XPCDecisionBridge.swift#L81) and [`DNSProxyProvider.swift:353`](../../../filter-platform/DNSProxyProvider.swift#L353)
+- **Where:** [`policy-service/Sources/PolicyService/ProviderIPC.swift:38`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L38), used at [`XPCDecisionBridge.swift:81`](../../../filter-platform/XPCDecisionBridge.swift#L81) and `DNSProxyProvider.swift:353`
 - **Evidence:** `ready`, `report`, `evaluate`, `poll`, `retire` (filter decisions), then `observeDNS`, `activeDNSProfile`, `sendDNSMetrics`, `sendDNSLogEntries`, `dnsProxySettings`, `dnsBlockDecisions` (DNS). The filter bridge uses 5, the DNS sink uses 7 (including `ready`), and each one builds `NSXPCInterface(with: ProviderRPC.self)` for the whole protocol.
 - **Why it matters:** the daemon cannot give the DNS extension and the filter extension different capabilities at the interface level. Both get every method and the daemon must check the role in each. The filter bridge also cannot be faked without a conformer for all 11.
 - **Fix direction:** `FilterDecisionRPC` and `DNSProxyRPC`, each extending a one-method `ReadyRPC`. This belongs to the service owner (see section 7, step 6).
@@ -235,7 +235,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 - **Severity:** Medium
 - **Rules:** FR-04, FR-30
 - **Where:** [`XPCDecisionBridge.swift:55-98`](../../../filter-platform/XPCDecisionBridge.swift#L55), [`DNSProxyProvider.swift:256-365`](../../../filter-platform/DNSProxyProvider.swift#L256), [`XPCLifecycleSender.swift:7-92`](../../../endpoint-security/XPCLifecycleSender.swift#L7)
-- **Evidence:** the same character-class check on the Mach service name appears at `XPCDecisionBridge.swift:56`, `DNSProxyProvider.swift:272` and `XPCLifecycleSender.swift:21`. The three Info.plist keys are read in [`XPCDecisionBridge.swift:282-284`](../../../filter-platform/XPCDecisionBridge.swift#L282), [`DNSProxyProvider.swift:282-284`](../../../filter-platform/DNSProxyProvider.swift#L282) and [`XPCLifecycleSender.swift:31-33`](../../../endpoint-security/XPCLifecycleSender.swift#L31). `activeConnection`, `drop` and `finishHandshake` in the DNS sink and the sender are line for line the same except that the sender has no `handshaking` flag.
+- **Evidence:** the same character-class check on the Mach service name appears at `XPCDecisionBridge.swift:56`, `DNSProxyProvider.swift:272` and `XPCLifecycleSender.swift:21`. The three Info.plist keys are read in [`XPCDecisionBridge.swift:282-284`](../../../filter-platform/XPCDecisionBridge.swift#L282), `DNSProxyProvider.swift:282-284` and [`XPCLifecycleSender.swift:31-33`](../../../endpoint-security/XPCLifecycleSender.swift#L31). `activeConnection`, `drop` and `finishHandshake` in the DNS sink and the sender are line for line the same except that the sender has no `handshaking` flag.
 - **Why it matters:** the code-signing pin and the "send nothing before `ready`" rule are the extension's trust boundary. Three copies mean three places to fix a flaw, and the copies have already diverged (two handshakes can run at once in the sender if a second caller is added).
 - **Fix direction:** one `PinnedXPCChannel` (service name validation, bundle metadata reader, pin, `ready` handshake, deadline, one-shot reply gate) in the pure-transport target. The three clients keep only their payload types.
 
@@ -250,7 +250,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### DIP-PLAT-04 A test double ships in the Endpoint Security extension **(ES)**
 - **Severity:** Low
 - **Rules:** FR-36, FR-47, FR-19
-- **Where:** [`ProcessLifecycleSource.swift:27-47`](../../../endpoint-security/ProcessLifecycleSource.swift#L27)
+- **Where:** `ProcessLifecycleSource.swift:27-47`
 - **Evidence:** `final class FakeProcessLifecycleSource: ProcessLifecycleSource, @unchecked Sendable` with `emit(_:)` is in a production source list ([`endpoint-security/Package.swift:14`](../../../endpoint-security/Package.swift#L14)) and compiled into the extension target.
 - **Why it matters:** test code in the shipped binary, and its `startCount` and `stopCount` are `private(set) var` that tests read without the lock.
 - **Fix direction:** move it to the test target with the other fakes and give `ProcessLifecycleSource` a contract suite that runs the fake and, where the entitlement exists, the real source.
@@ -258,7 +258,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### DIP-PLAT-05 Default arguments build I/O and one mutable global hook exists
 - **Severity:** Medium
 - **Rules:** FR-30, FR-31, FR-24, FR-47
-- **Where:** [`DNSProxyCore.swift:29`](../../../filter-platform/DNSProxyCore.swift#L29), [`DNSProxyProvider.swift:163`](../../../filter-platform/DNSProxyProvider.swift#L163), [`:211`](../../../filter-platform/DNSProxyProvider.swift#L211), [`:246`](../../../filter-platform/DNSProxyProvider.swift#L246)
+- **Where:** `DNSProxyCore.swift:29`, [`DNSProxyProvider.swift:163`](../../../filter-platform/DNSProxyProvider.swift#L163), [`:211`](../../../filter-platform/DNSProxyProvider.swift#L211), [`:246`](../../../filter-platform/DNSProxyProvider.swift#L246)
 - **Evidence:** `transport: any DNSExchangeTransport = NetworkDNSTransport()` constructs the live network transport as a default argument. `nonisolated(unsafe) static var activeProfileSourceFactory` is read at line 211 and set nowhere in the repository (0 matches in `app`, `deployment`, tests). `func applyActiveProfile(_:)` has 0 callers. `fromBundle(_ bundle: Bundle = .main)` reads a process global.
 - **Why it matters:** a caller that forgets the argument gets a live socket. The hook and the unused method are dead code that looks like an extension point.
 - **Fix direction:** pass the transport from the composition function, delete the hook and `applyActiveProfile`, and give the bundle reader a metadata value instead of `Bundle`.
@@ -287,7 +287,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### CC-PLAT-02 Three functions over 40 lines, nesting of 6 and a 12-parameter initializer
 - **Severity:** Medium
 - **Rules:** FR-41
-- **Where:** [`DNSProxySettings.swift:133-212`](../../../filter-platform/DNSProxySettings.swift#L133) (79 lines), [`DNSProxyCore.swift:190-259`](../../../filter-platform/DNSProxyCore.swift#L190) (65), [`DNSProxyTelemetry.swift:210-271`](../../../filter-platform/DNSProxyTelemetry.swift#L210) (61), nesting at [`DNSProxyFlows.swift:124-154`](../../../filter-platform/DNSProxyFlows.swift#L124), [`:158-195`](../../../filter-platform/DNSProxyFlows.swift#L158), [`FilterDataProvider.swift:123-144`](../../../filter-platform/FilterDataProvider.swift#L123), parameters at [`FilterDataProvider.swift:27`](../../../filter-platform/FilterDataProvider.swift#L27)
+- **Where:** `DNSProxySettings.swift:133-212` (79 lines), `DNSProxyCore.swift:190-259` (65), `DNSProxyTelemetry.swift:210-271` (61), nesting at `DNSProxyFlows.swift:124-154`, `DNSProxyFlows.swift:158-195`, [`FilterDataProvider.swift:123-144`](../../../filter-platform/FilterDataProvider.swift#L123), parameters at [`FilterDataProvider.swift:27`](../../../filter-platform/FilterDataProvider.swift#L27)
 - **Evidence:** `runDatagram` reaches function, `withTaskCancellationHandler`, `withTaskGroup`, `while`, `for`, `group.addTask` (6 levels). `connectBridge` reaches `start`, `state.async`, `setFailureHandler`, `state.async`, `for` (6). `CapturedFlow.init` takes 12 parameters, `DNSQueryHandler.init` 7.
 - **Why it matters:** the three long functions each hold separable sections (see the appendix). The nesting hides the cancellation path of each flow.
 - **Fix direction:** see the appendix for the three functions. Extract the per-datagram and per-frame task bodies from the flow loops. Group the OS facts of `CapturedFlow` into two small values (socket facts and token pair) so the initializer takes four parameters.
@@ -296,7 +296,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 - **Severity:** Medium
 - **Rules:** FR-41
 - **Where:** `filter-platform/` 72 lines (161 including tests), `endpoint-security/` 10 (16 including tests). Per file in `filter-platform/`: `DNSProxyCore.swift` 18, `DNSProxyProvider.swift` 15, `DNSProxyTelemetry.swift` 14, `XPCDecisionBridge.swift` 8, `DNSProxySettings.swift` 6, `DNSProxyRoutingModel.swift` 4, `Package.swift` 3, `DNSProxyRouting.swift` 2, `FilterDataProvider.swift` 1, `DNSProxyFlows.swift` 1
-- **Evidence:** worst lines are [`filter-platform/Package.swift:8`](../../../filter-platform/Package.swift#L8) (649), [`filter-platform/Package.swift:9`](../../../filter-platform/Package.swift#L9) (356), [`FilterDataProvider.swift:27`](../../../filter-platform/FilterDataProvider.swift#L27) (306), [`endpoint-security/Package.swift:17`](../../../endpoint-security/Package.swift#L17) (228), [`XPCDecisionBridge.swift:56`](../../../filter-platform/XPCDecisionBridge.swift#L56) (219), [`DNSProxyTelemetry.swift:65`](../../../filter-platform/DNSProxyTelemetry.swift#L65) (211), [`DNSProxyCore.swift:239`](../../../filter-platform/DNSProxyCore.swift#L239) (210). Another 221 production lines are between 120 and 160 characters.
+- **Evidence:** worst lines are [`filter-platform/Package.swift:8`](../../../filter-platform/Package.swift#L8) (649), [`filter-platform/Package.swift:9`](../../../filter-platform/Package.swift#L9) (356), [`FilterDataProvider.swift:27`](../../../filter-platform/FilterDataProvider.swift#L27) (306), [`endpoint-security/Package.swift:17`](../../../endpoint-security/Package.swift#L17) (228), [`XPCDecisionBridge.swift:56`](../../../filter-platform/XPCDecisionBridge.swift#L56) (219), `DNSProxyTelemetry.swift:65` (211), `DNSProxyCore.swift:239` (210). Another 221 production lines are between 120 and 160 characters.
 - **Why it matters:** the density hides logic. The guard at `XPCDecisionBridge.swift:102-104` has seven conditions on three lines of 160 to 190 characters, and three of them silently turn a failure into allow.
 - **Fix direction:** wrap at 160, one condition per line in guards, and use named locals for the validation steps.
 
@@ -311,7 +311,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### CC-PLAT-05 Ten `Date()` sites and an uninjected uptime clock
 - **Severity:** Low
 - **Rules:** FR-33
-- **Where:** [`FilterDataProvider.swift:27,56,205,223`](../../../filter-platform/FilterDataProvider.swift#L27), [`XPCDecisionBridge.swift:155`](../../../filter-platform/XPCDecisionBridge.swift#L155), [`DNSProxyProvider.swift:346,361`](../../../filter-platform/DNSProxyProvider.swift#L346), [`DNSProxyCore.swift:181,355`](../../../filter-platform/DNSProxyCore.swift#L181), [`DNSProxyTelemetry.swift:137`](../../../filter-platform/DNSProxyTelemetry.swift#L137); `DispatchTime.now()` at [`DNSProxyFlows.swift:59-63`](../../../filter-platform/DNSProxyFlows.swift#L59) and [`DNSProxyCore.swift:181-183`](../../../filter-platform/DNSProxyCore.swift#L181)
+- **Where:** [`FilterDataProvider.swift:27,56,205,223`](../../../filter-platform/FilterDataProvider.swift#L27), [`XPCDecisionBridge.swift:155`](../../../filter-platform/XPCDecisionBridge.swift#L155), `DNSProxyProvider.swift:346,361`, `DNSProxyCore.swift:181,355`, `DNSProxyTelemetry.swift:137`; `DispatchTime.now()` at `DNSProxyFlows.swift:59-63` and `DNSProxyCore.swift:181-183`
 - **Evidence:** two of the ten are the default of an injected clock (`DNSBlockGate`, `DNSTelemetryCollector`), which is the live clock and is allowed. `XPCDNSObservationSink` decides its reconnect pause with `Date() >= nextAttempt`, `DNSFlowActivity` decides idle close with real uptime.
 - **Why it matters:** the idle timeout, the reconnect pause and the bridge timers can only be tested by waiting (TST-PLAT-02).
 - **Fix direction:** a `Clock` and a `Scheduler` passed into the table, the sink, the activity tracker and the handler.
@@ -319,8 +319,8 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### CC-PLAT-06 Six `Task.sleep` sites and four tasks nobody owns
 - **Severity:** Medium
 - **Rules:** FR-39
-- **Where:** [`DNSProxyProvider.swift:173-184`](../../../filter-platform/DNSProxyProvider.swift#L173), [`DNSProxyCore.swift:277`](../../../filter-platform/DNSProxyCore.swift#L277), [`:390-391`](../../../filter-platform/DNSProxyCore.swift#L390), [`DNSProxyFlows.swift:113-119`](../../../filter-platform/DNSProxyFlows.swift#L113), [`DNSProxyRouting.swift:144-149`](../../../filter-platform/DNSProxyRouting.swift#L144), [`DNSProxyTelemetry.swift:309-314`](../../../filter-platform/DNSProxyTelemetry.swift#L309), [`ProcessLifecycleRelay.swift:81-86`](../../../endpoint-security/ProcessLifecycleRelay.swift#L81)
-- **Evidence:** the three loops (watcher, reporter, relay) and the idle watcher are owned and cancelled, and each checks cancellation at the loop head. The exceptions: the `Task` in `startProxy` ([`:173`](../../../filter-platform/DNSProxyProvider.swift#L173)) is owned by nobody and sleeps in a 15-attempt loop waiting for another process, the two timers in `DNSBlockGate` ([`:390`](../../../filter-platform/DNSProxyCore.swift#L390)) and `observe` ([`:277`](../../../filter-platform/DNSProxyCore.swift#L277)) race a deadline against a reply with `try? Task.sleep` and no cancellation check, `stopProxy` starts a fire-and-forget `Task` for teardown ([`:225`](../../../filter-platform/DNSProxyProvider.swift#L225)), and `DNSBlockGate.lookup` starts a `Task` ([`:370`](../../../filter-platform/DNSProxyCore.swift#L370)) stored only in `inflight`. Of the 13 `Task {` in `filter-platform/`, the engine sessions, the idle watcher, the watcher and the reporter loops are owned.
+- **Where:** [`DNSProxyProvider.swift:173-184`](../../../filter-platform/DNSProxyProvider.swift#L173), `DNSProxyCore.swift:277`, `DNSProxyCore.swift:390-391`, `DNSProxyFlows.swift:113-119`, `DNSProxyRouting.swift:144-149`, `DNSProxyTelemetry.swift:309-314`, [`ProcessLifecycleRelay.swift:81-86`](../../../endpoint-security/ProcessLifecycleRelay.swift#L81)
+- **Evidence:** the three loops (watcher, reporter, relay) and the idle watcher are owned and cancelled, and each checks cancellation at the loop head. The exceptions: the `Task` in `startProxy` ([`:173`](../../../filter-platform/DNSProxyProvider.swift#L173)) is owned by nobody and sleeps in a 15-attempt loop waiting for another process, the two timers in `DNSBlockGate` (`DNSProxyCore.swift:390`) and `observe` (`DNSProxyCore.swift:277`) race a deadline against a reply with `try? Task.sleep` and no cancellation check, `stopProxy` starts a fire-and-forget `Task` for teardown ([`:225`](../../../filter-platform/DNSProxyProvider.swift#L225)), and `DNSBlockGate.lookup` starts a `Task` (`DNSProxyCore.swift:370`) stored only in `inflight`. Of the 13 `Task {` in `filter-platform/`, the engine sessions, the idle watcher, the watcher and the reporter loops are owned.
 - **Why it matters:** BUG-PLAT-01 and BUG-PLAT-04 come from exactly these two shapes.
 - **Fix direction:** one `withDeadline(_:operation:)` primitive for "answer or give up", one owned start task in the provider, and a service-ready notification or one await on the channel instead of a poll.
 
@@ -335,15 +335,15 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### CC-PLAT-08 27 `[String: Any]` carry the settings and the stored settings fetch
 - **Severity:** Low
 - **Rules:** FR-28
-- **Where:** `DNSProxySettings.swift` 21 sites, `DNSProxyProvider.swift` 6 ([`:52`](../../../filter-platform/DNSProxyProvider.swift#L52), [`:165`](../../../filter-platform/DNSProxyProvider.swift#L165), [`:174`](../../../filter-platform/DNSProxyProvider.swift#L174), [`:188`](../../../filter-platform/DNSProxyProvider.swift#L188), [`:406`](../../../filter-platform/DNSProxyProvider.swift#L406), [`:423`](../../../filter-platform/DNSProxyProvider.swift#L423))
+- **Where:** `DNSProxySettings.swift` 21 sites, `DNSProxyProvider.swift` 6 ([`:52`](../../../filter-platform/DNSProxyProvider.swift#L52), [`:165`](../../../filter-platform/DNSProxyProvider.swift#L165), [`:174`](../../../filter-platform/DNSProxyProvider.swift#L174), [`:188`](../../../filter-platform/DNSProxyProvider.swift#L188), `DNSProxyProvider.swift:406`, `DNSProxyProvider.swift:423`)
 - **Evidence:** `startProxy(options: [String: Any]?...)` and `providerConfiguration` are Apple's property-list boundary, so a dictionary is unavoidable at the edge. The problem is what happens behind it: `storedProxySettings()` returns `[String: Any]` from `JSONSerialization` to `startProxy`, and `DNSProxySettings.init(dictionary:)` hand-parses it (about 80 lines of `as?` checks).
-- **Why it matters:** the typed `DNSProxySettings` never crosses the XPC boundary, so two encodings exist (plist with `Data` pins, JSON with base64 pins, [`:112-120`](../../../filter-platform/DNSProxySettings.swift#L112)).
+- **Why it matters:** the typed `DNSProxySettings` never crosses the XPC boundary, so two encodings exist (plist with `Data` pins, JSON with base64 pins, `DNSProxySettings.swift:112-120`).
 - **Fix direction:** one `Codable` document converted at the two Apple edges only (see OCP-PLAT-02). The XPC reply decodes straight to the typed value.
 
 #### CC-PLAT-09 Strings stand in for errors and user text is produced in the extension
 - **Severity:** Low
 - **Rules:** FR-37, FR-10, FR-46
-- **Where:** [`DNSProxySettings.swift:11`](../../../filter-platform/DNSProxySettings.swift#L11), [`DNSProxyTelemetry.swift:94-108`](../../../filter-platform/DNSProxyTelemetry.swift#L94), [`DNSProxyProvider.swift:97,110,393-394`](../../../filter-platform/DNSProxyProvider.swift#L97)
+- **Where:** `DNSProxySettings.swift:11`, `DNSProxyTelemetry.swift:94-108`, [`DNSProxyProvider.swift:97,110,393-394`](../../../filter-platform/DNSProxyProvider.swift#L97)
 - **Evidence:** `DNSProxySettingsError.invalid(String)` carries 35 distinct English phrases. `DNSDescribe.failure` returns English sentences (`"resolver timed out"`) that travel to the service as `message` and are shown in the DNS log. `DNSProxyError.invalidBundleConfiguration` is thrown for a malformed datagram read ([`:97`](../../../filter-platform/DNSProxyProvider.swift#L97)). `ProfileReplyGate.finish(nil, "transport")` uses strings as error kinds.
 - **Why it matters:** the app cannot translate or test these by kind, and a wrong error type points a reader to the wrong cause.
 - **Fix direction:** an `invalid(Field)` enum, a failure kind enum in the log record with the text produced by the app, and a dedicated error for a malformed flow read.
@@ -351,8 +351,8 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### CC-PLAT-10 Dead code, stale comments and build artefacts sit in the source folders
 - **Severity:** Low
 - **Rules:** FR-45, FR-47
-- **Where:** [`DNSProxyProvider.swift:163,246`](../../../filter-platform/DNSProxyProvider.swift#L163), [`DNSProxyRouting.swift:116-118`](../../../filter-platform/DNSProxyRouting.swift#L116), [`filter-platform/README.md`](../../../filter-platform/README.md), `filter-platform/Verification/`, `endpoint-security/Verification/`
-- **Evidence:** the comment at `DNSProxyRouting.swift:116-118` says "there is no provider-side implementation yet", but `XPCDNSObservationSink` implements `DNSActiveProfileSource` ([`DNSProxyProvider.swift:379`](../../../filter-platform/DNSProxyProvider.swift#L379)). The README says "Missing/unsupported facts deny" and "Denies on failed transport or startup", while the code fails open and reconnects. `filter-platform/Verification/` (16 build and test logs) and `endpoint-security/Verification/` (two) sit in the source folders but are ignored by git (`**/Verification/` in `.gitignore`), so they are local clutter only. `DNSProxyEngine.waitForFlows` and `DNSBlockGate.requestCount` are used only by tests.
+- **Where:** [`DNSProxyProvider.swift:163,246`](../../../filter-platform/DNSProxyProvider.swift#L163), `DNSProxyRouting.swift:116-118`, [`filter-platform/README.md`](../../../filter-platform/README.md), `filter-platform/Verification/`, `endpoint-security/Verification/`
+- **Evidence:** the comment at `DNSProxyRouting.swift:116-118` says "there is no provider-side implementation yet", but `XPCDNSObservationSink` implements `DNSActiveProfileSource` (`DNSProxyProvider.swift:379`). The README says "Missing/unsupported facts deny" and "Denies on failed transport or startup", while the code fails open and reconnects. `filter-platform/Verification/` (16 build and test logs) and `endpoint-security/Verification/` (two) sit in the source folders but are ignored by git (`**/Verification/` in `.gitignore`), so they are local clutter only. `DNSProxyEngine.waitForFlows` and `DNSBlockGate.requestCount` are used only by tests.
 - **Why it matters:** the README describes the opposite of the shipped fail mode, which is the most important behaviour of this area.
 - **Fix direction:** update the README fail-mode section from the policy (DIP-PLAT-03), delete the dead hook and method, and move logs out of the source tree.
 
@@ -379,21 +379,21 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 - **Rules:** FR-49, FR-03
 - **Where:** [`FilterDataProvider.swift:87-225`](../../../filter-platform/FilterDataProvider.swift#L87), [`DNSProxyProvider.swift:63-247`](../../../filter-platform/DNSProxyProvider.swift#L63)
 - **Evidence:** `grep` over `filter-platform/Tests` and `deployment/Tests` finds `FilterDataProvider`, `XPCDNSProxyProvider`, `NEUDPFlowIO`, `NETCPFlowIO` and `XPCFilterDataProvider` in no file. `DNSProxySystemResolvers.endpoints(from:)` and `endpoints(fromServers:)` are tested ([`DNSProxySettingsTests.swift:65-82`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxySettingsTests.swift#L65)), `current` and `globalServers` are not.
-- **Why it matters:** the untested code is the code that decides what happens to a paused flow: the 30 and 8 second timers, the 256 cap, late replies, stop, and the failure handler (BUG-PLAT-02 and BUG-PLAT-05 live there). The bridge's own fail-open tests ([`XPCDecisionBridgeTests.swift:143-153,226-257`](../../../filter-platform/Tests/FilterPlatformTests/XPCDecisionBridgeTests.swift#L143)) cover the bridge half only.
+- **Why it matters:** the untested code is the code that decides what happens to a paused flow: the 30 and 8 second timers, the 256 cap, late replies, stop, and the failure handler (BUG-PLAT-02 and BUG-PLAT-05 live there). The bridge's own fail-open tests (`XPCDecisionBridgeTests.swift:143-153,226-257`) cover the bridge half only.
 - **Fix direction:** characterization tests on the extracted `FlowDecisionTable` (SRP-PLAT-01) with a fake scheduler: timer allow, cap allow, late reply ignored, duplicate reply ignored, stop does not resume, failure handler resumes everything.
 
 #### TST-PLAT-02 19 sleep sites and 6 wall-clock assertions in the platform tests
 - **Severity:** Medium
 - **Rules:** FR-49
-- **Where:** platform: [`DNSBlockingTests.swift:20,191`](../../../filter-platform/Tests/FilterPlatformTests/DNSBlockingTests.swift#L20), [`DNSProxyFlowTests.swift:81,183,206,210`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxyFlowTests.swift#L81), [`DNSExceptionTests.swift:200`](../../../filter-platform/Tests/FilterPlatformTests/DNSExceptionTests.swift#L200), [`DNSProxyCoreTests.swift:72,193,196`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxyCoreTests.swift#L72), [`XPCDecisionBridgeTests.swift:44,51,186,222`](../../../filter-platform/Tests/FilterPlatformTests/XPCDecisionBridgeTests.swift#L44), [`DNSTelemetryTests.swift:29,98,101,344,348`](../../../filter-platform/Tests/FilterPlatformTests/DNSTelemetryTests.swift#L29). ES: [`EndpointSecurityPlatformTests.swift:162,196`](../../../endpoint-security/Tests/EndpointSecurityPlatformTests/EndpointSecurityPlatformTests.swift#L162).
-- **Evidence:** the 19 platform sites are of three kinds. Six simulate latency or a hang inside a fake and are legitimate (`ScriptedUpstream` sleeping 20 ms, 5 s, 30 s or 60 s so a task can be cancelled, `FakeBlockChecker.delay`, the hanging sink). Six are poll loops waiting for real asynchronous work (`eventually` at `DNSProxyFlowTests.swift:81`, four `for _ in 0..<100 ... sleep(10 ms)` loops in the bridge tests, one in the exception tests) and could await a completion instead. Seven are fixed waits that order two real events (50 ms, 100 ms, 200 ms, 300 ms, 500 ms), the weakest kind. The wall-clock assertions are `XCTAssertLessThan(Date().timeIntervalSince(started), N)` at six platform sites with N between 0.35 and 3, and one more in the ES tests ([`EndpointSecurityPlatformTests.swift:220`](../../../endpoint-security/Tests/EndpointSecurityPlatformTests/EndpointSecurityPlatformTests.swift#L220)).
+- **Where:** platform: `DNSBlockingTests.swift:20,191`, `DNSProxyFlowTests.swift:81,183,206,210`, `DNSExceptionTests.swift:200`, `DNSProxyCoreTests.swift:72,193,196`, [`XPCDecisionBridgeTests.swift:44,51,186,222`](../../../filter-platform/Tests/FilterPlatformTests/XPCDecisionBridgeTests.swift#L44), `DNSTelemetryTests.swift:29,98,101,344,348`. ES: `EndpointSecurityPlatformTests.swift:162,196`.
+- **Evidence:** the 19 platform sites are of three kinds. Six simulate latency or a hang inside a fake and are legitimate (`ScriptedUpstream` sleeping 20 ms, 5 s, 30 s or 60 s so a task can be cancelled, `FakeBlockChecker.delay`, the hanging sink). Six are poll loops waiting for real asynchronous work (`eventually` at `DNSProxyFlowTests.swift:81`, four `for _ in 0..<100 ... sleep(10 ms)` loops in the bridge tests, one in the exception tests) and could await a completion instead. Seven are fixed waits that order two real events (50 ms, 100 ms, 200 ms, 300 ms, 500 ms), the weakest kind. The wall-clock assertions are `XCTAssertLessThan(Date().timeIntervalSince(started), N)` at six platform sites with N between 0.35 and 3, and one more in the ES tests (`EndpointSecurityPlatformTests.swift:220`).
 - **Why it matters:** the fixed waits and the wall-clock bounds are the flaky tests of a loaded machine. `testPeriodicReportingStartsAndStops` needs between 3 and 11 reports in 300 ms.
 - **Fix direction:** inject the scheduler and clock (CC-PLAT-05), await the fake's own completion for the poll loops, keep the simulated-latency sleeps behind a `TestClock`, and replace elapsed-time asserts by asserting that the handler returned before a controllable deadline fired.
 
 #### TST-PLAT-03 XCTest everywhere, `@testable` in every file, several classes per file
 - **Severity:** Low
 - **Rules:** FR-49, FR-11, FR-28
-- **Where:** all 11 test files (16 classes). [`DNSExceptionTests.swift:17,76,182,205`](../../../filter-platform/Tests/FilterPlatformTests/DNSExceptionTests.swift#L17) holds four classes. [`DNSTelemetryTests.swift:22,177,289,354`](../../../filter-platform/Tests/FilterPlatformTests/DNSTelemetryTests.swift#L22) holds four.
+- **Where:** all 11 test files (16 classes). `DNSExceptionTests.swift:17,76,182,205` holds four classes. `DNSTelemetryTests.swift:22,177,289,354` holds four.
 - **Evidence:** every file imports `XCTest` and all 11 use `@testable import`. 95 test lines are over 160 characters (32 in `DNSTelemetryTests.swift`). `DNSProxySettingsTests` tests `DNSProxySystemResolvers`, which is a different type in a different file.
 - **Why it matters:** the files do not map to production types, so a reader cannot find the test of `DNSRoutingTable` without opening `DNSExceptionTests.swift`.
 - **Fix direction:** one suite per production type in a file of that name, `package` access instead of `@testable` once the pure target exists (DIP-PLAT-01), and behaviour-sentence names.
@@ -401,7 +401,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### TST-PLAT-04 No contract suite for protocols with several conformers
 - **Severity:** Medium
 - **Rules:** FR-19
-- **Where:** `DNSUpstream` (`ResolverUpstream`, `DNSRoutedUpstream`, `ScriptedUpstream`), `DNSDatagramIO` and `DNSStreamIO` (NE adapters and fakes in [`DNSProxyFlowTests.swift:7,38`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxyFlowTests.swift#L7)), `ProcessLifecycleSource` (real and fake), `DNSActiveProfileSource` (sink and test scripts)
+- **Where:** `DNSUpstream` (`ResolverUpstream`, `DNSRoutedUpstream`, `ScriptedUpstream`), `DNSDatagramIO` and `DNSStreamIO` (NE adapters and fakes in `DNSProxyFlowTests.swift:7,38`), `ProcessLifecycleSource` (real and fake), `DNSActiveProfileSource` (sink and test scripts)
 - **Evidence:** each fake is defined once, which is good, but no test runs the same cases against a fake and a production conformer. The fakes keep the documented contract ("`close` idempotent, makes pending `read` complete") only by the author's care.
 - **Why it matters:** the NE adapters are the only production `DNSFlowIO` and are untested, so the fakes could drift from them unnoticed.
 - **Fix direction:** a shared `DNSFlowIOContract` suite run against the fakes, and against the NE adapters with a loopback NE flow where the SDK allows.
@@ -409,7 +409,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 #### TST-PLAT-05 The real Endpoint Security source has never run **(ES)**
 - **Severity:** Low
 - **Rules:** FR-49
-- **Where:** [`EndpointSecurityClient.swift:6-9`](../../../endpoint-security/EndpointSecurityClient.swift#L6), [`EndpointSecurityPlatformTests.swift:11-26`](../../../endpoint-security/Tests/EndpointSecurityPlatformTests/EndpointSecurityPlatformTests.swift#L11)
+- **Where:** [`EndpointSecurityClient.swift:6-9`](../../../endpoint-security/EndpointSecurityClient.swift#L6), `EndpointSecurityPlatformTests.swift:11-26`
 - **Evidence:** the header says "Source only in this repository: it has never been run, because no such entitlement exists here". The tests build `es_message_t` values in zeroed memory and feed them to `ESEventConversion` and the relay, which is the right approach for the conversion. `token(_:)` ends in `throw XCTSkip("could not derive distinct tokens")`, which would hide a regression as a skip.
 - **Why it matters:** `es_new_client`, subscription and mute are untested, and the whole ES area has 11 tests.
 - **Fix direction:** keep the zeroed-memory tests, add an `ESClientAPI` port over the four C calls with a fake so start and stop order and error mapping are testable, and replace the `XCTSkip` by a failure.
@@ -420,7 +420,7 @@ None found. Checked: the contracts of `DNSUpstream`, `DNSFlowIO` (`close` idempo
 - **Verdict:** Confirmed (timing window, low probability)
 - **Severity:** Medium
 - **Rules:** FR-38, FR-39
-- **Where:** [`DNSProxyCore.swift:388-396`](../../../filter-platform/DNSProxyCore.swift#L388)
+- **Where:** `DNSProxyCore.swift:388-396`
 - **Evidence:**
 ```swift
 let result: DNSBlockCheckResult = await withCheckedContinuation { continuation in
@@ -430,7 +430,7 @@ let result: DNSBlockCheckResult = await withCheckedContinuation { continuation i
 }
 ```
 - **Trace:** when the service answers first, the second task calls `timer.cancel()` and then `once.finish(value)`. The cancel makes the sleeping timer throw, `try?` swallows the throw, and the timer task continues to `once.finish(.unavailable)`. The two `finish` calls run on different threads and the first wins. If the timer task is scheduled between `cancel()` and `finish(value)`, the real `.blocked` result is discarded, the name resolves normally, and the code at line 394 suspends blocking for `retryAfterFailure` (1 second) as if the service were down.
-- **Why it matters:** a blocked tracker domain resolves, and for one second no query is checked. It is rare on an idle machine and more likely under load. No test covers it ([`DNSBlockingTests.swift`](../../../filter-platform/Tests/FilterPlatformTests/DNSBlockingTests.swift) uses a fixed delay).
+- **Why it matters:** a blocked tracker domain resolves, and for one second no query is checked. It is rare on an idle machine and more likely under load. No test covers it (`DNSBlockingTests.swift` uses a fixed delay).
 - **Fix direction:** check `Task.isCancelled` after the sleep before finishing (the pattern FR-38 allows), or use the shared `withDeadline` primitive. Add a regression test with an injected scheduler.
 
 #### BUG-PLAT-02 A bridge failure before the failure handler is registered leaves a dead bridge and no reconnect
@@ -454,7 +454,7 @@ self.state.async {
 - **Severity:** High if it occurs
 - **Rules:** FR-03
 - **Where:** [`XPCDecisionBridge.swift:244-248`](../../../filter-platform/XPCDecisionBridge.swift#L244), [`FilterDataProvider.swift:53-62`](../../../filter-platform/FilterDataProvider.swift#L53)
-- **Evidence:** the envelope requires `numericAddressFamily(remote.host) == flow.socketFamily`, and the remote text is `String(describing: host)`. The test pins the rejection: `XCTAssertNil(XPCDecisionBridge.envelope(flow(token, host: "192.0.2.7", family: AF_INET6)))` ([`XPCDecisionBridgeTests.swift:117`](../../../filter-platform/Tests/FilterPlatformTests/XPCDecisionBridgeTests.swift#L117)).
+- **Evidence:** the envelope requires `numericAddressFamily(remote.host) == flow.socketFamily`, and the remote text is `String(describing: host)`. The test pins the rejection: `XCTAssertNil(XPCDecisionBridge.envelope(flow(token, host: "192.0.2.7", family: AF_INET6)))` (`XPCDecisionBridgeTests.swift:117`).
 - **Trace:** `envelope` returns nil, `decide` completes with `serviceUnavailableVerdict`, which is allow ([`XPCDecisionBridge.swift:104`](../../../filter-platform/XPCDecisionBridge.swift#L104)). Two inputs hit this if macOS reports them in the shapes the code does not expect: an IPv4 destination on an `AF_INET6` dual-stack socket (reported as dotted IPv4 text with socket family 30), and a scoped IPv6 link-local address (text with `%en0`, which `inet_pton` rejects). I could not settle from code what `NEFilterSocketFlow` reports for either.
 - **Why it matters:** many programs (browsers, Go and Java runtimes) use dual-stack sockets for IPv4 destinations. If they arrive as mismatched, a whole class of connections bypasses the policy and the history. The README promises the opposite ("Missing/unsupported facts deny").
 - **Fix direction:** observe real flows for both shapes, normalize in `CapturedFlow(_:)` (strip the scope, treat an IPv4 address on an IPv6 socket as IPv4-mapped), and count and log a nil envelope instead of allowing it silently.
@@ -481,19 +481,19 @@ self.state.async {
 
 | Keep | Why | Evidence |
 |---|---|---|
-| Small ports owned by the consumer for every I/O edge | Each can be faked, and the DNS and bridge test classes rely on it | [`DNSProxyFlows.swift:6-21`](../../../filter-platform/DNSProxyFlows.swift#L6), [`DNSProxyCore.swift:18,46,327`](../../../filter-platform/DNSProxyCore.swift#L18), [`DNSProxyTelemetry.swift:277`](../../../filter-platform/DNSProxyTelemetry.swift#L277), [`ProcessLifecycleRelay.swift:5`](../../../endpoint-security/ProcessLifecycleRelay.swift#L5) |
-| Pure routing policy with stated precedence | One owner for "which resolver", no I/O, tested table-driven | [`DNSProxyRoutingModel.swift:91-119`](../../../filter-platform/DNSProxyRoutingModel.swift#L91), [`DNSExceptionTests.swift:20-70`](../../../filter-platform/Tests/FilterPlatformTests/DNSExceptionTests.swift#L20) |
-| The service decides blocking, the proxy only answers | FR-03 and FR-04 hold for DNS blocking, and the gate caches, bounds and fails open in one class | [`DNSProxyCore.swift:207-219`](../../../filter-platform/DNSProxyCore.swift#L207), [`:332-415`](../../../filter-platform/DNSProxyCore.swift#L332) |
-| An exception never falls back to the encrypted resolver, and no system resolver means SERVFAIL | A private name is not leaked to a public resolver | [`DNSProxyRoutingModel.swift:94`](../../../filter-platform/DNSProxyRoutingModel.swift#L94), [`DNSProxyRouting.swift:85-86`](../../../filter-platform/DNSProxyRouting.swift#L85), [`DNSExceptionTests.swift:133`](../../../filter-platform/Tests/FilterPlatformTests/DNSExceptionTests.swift#L133) |
-| Strict, versioned settings decoder | Unknown keys, wrong types and out-of-range values all throw, and a missing configuration refuses to start instead of choosing a resolver | [`DNSProxySettings.swift:133-136`](../../../filter-platform/DNSProxySettings.swift#L133), [`DNSProxySettingsTests.swift:30-63`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxySettingsTests.swift#L30) |
-| `XPCDecisionBridge` phase enum, single-completion discipline and report ordering | Late and duplicate replies are harmless, and the live outage has regression tests | [`XPCDecisionBridge.swift:14`](../../../filter-platform/XPCDecisionBridge.swift#L14), [`:160-166`](../../../filter-platform/XPCDecisionBridge.swift#L160), [`XPCDecisionBridgeTests.swift:226-257`](../../../filter-platform/Tests/FilterPlatformTests/XPCDecisionBridgeTests.swift#L226) |
+| Small ports owned by the consumer for every I/O edge | Each can be faked, and the DNS and bridge test classes rely on it | `DNSProxyFlows.swift:6-21`, `DNSProxyCore.swift:18,46,327`, `DNSProxyTelemetry.swift:277`, [`ProcessLifecycleRelay.swift:5`](../../../endpoint-security/ProcessLifecycleRelay.swift#L5) |
+| Pure routing policy with stated precedence | One owner for "which resolver", no I/O, tested table-driven | `DNSProxyRoutingModel.swift:91-119`, `DNSExceptionTests.swift:20-70` |
+| The service decides blocking, the proxy only answers | FR-03 and FR-04 hold for DNS blocking, and the gate caches, bounds and fails open in one class | `DNSProxyCore.swift:207-219`, `DNSProxyCore.swift:332-415` |
+| An exception never falls back to the encrypted resolver, and no system resolver means SERVFAIL | A private name is not leaked to a public resolver | `DNSProxyRoutingModel.swift:94`, `DNSProxyRouting.swift:85-86`, `DNSExceptionTests.swift:133` |
+| Strict, versioned settings decoder | Unknown keys, wrong types and out-of-range values all throw, and a missing configuration refuses to start instead of choosing a resolver | `DNSProxySettings.swift:133-136`, [`DNSProxySettingsTests.swift:30-63`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxySettingsTests.swift#L30) |
+| `XPCDecisionBridge` phase enum, single-completion discipline and report ordering | Late and duplicate replies are harmless, and the live outage has regression tests | [`XPCDecisionBridge.swift:14`](../../../filter-platform/XPCDecisionBridge.swift#L14), [`:160-166`](../../../filter-platform/XPCDecisionBridge.swift#L160), `XPCDecisionBridgeTests.swift:226-257` |
 | The deny-only-after-the-service-answered rule | Only an open alert that nobody answers blocks, so a silent service cannot block the machine | [`XPCDecisionBridge.swift:147-158`](../../../filter-platform/XPCDecisionBridge.swift#L147) |
-| Pinned peer before any data | `ready` round trip answered by a peer that meets the code requirement precedes every payload | [`DNSProxyProvider.swift:307-314`](../../../filter-platform/DNSProxyProvider.swift#L307), [`XPCDecisionBridgeTests.swift:126-141`](../../../filter-platform/Tests/FilterPlatformTests/XPCDecisionBridgeTests.swift#L126) |
-| Every queue, buffer and table is bounded and counts what it drops | No unbounded growth in a system extension | [`DNSProxyFlows.swift:23-27,141`](../../../filter-platform/DNSProxyFlows.swift#L23), [`ProcessLifecycleRelay.swift:35-45`](../../../endpoint-security/ProcessLifecycleRelay.swift#L35), [`DNSProxyTelemetry.swift:113-115`](../../../filter-platform/DNSProxyTelemetry.swift#L113) |
-| Log text cannot be forged | Bytes outside letters, digits, hyphen and underscore become `\DDD` | [`DNSProxyTelemetry.swift:67-75`](../../../filter-platform/DNSProxyTelemetry.swift#L67) |
+| Pinned peer before any data | `ready` round trip answered by a peer that meets the code requirement precedes every payload | `DNSProxyProvider.swift:307-314`, `XPCDecisionBridgeTests.swift:126-141` |
+| Every queue, buffer and table is bounded and counts what it drops | No unbounded growth in a system extension | `DNSProxyFlows.swift:23-27,141`, [`ProcessLifecycleRelay.swift:35-45`](../../../endpoint-security/ProcessLifecycleRelay.swift#L35), `DNSProxyTelemetry.swift:113-115` |
+| Log text cannot be forged | Bytes outside letters, digits, hyphen and underscore become `\DDD` | `DNSProxyTelemetry.swift:67-75` |
 | Endpoint Security extension is observation-only and isolates the C API | Two event types, no authorization, conversion copies and keeps no pointer, source behind a port | [`EndpointSecurityClient.swift:6-10`](../../../endpoint-security/EndpointSecurityClient.swift#L6), [`ESEventConversion.swift:5-21`](../../../endpoint-security/ESEventConversion.swift#L5) |
-| Flow engine owns every task and cancels it | `stop()` cancels and awaits every session | [`DNSProxyFlows.swift:69-107`](../../../filter-platform/DNSProxyFlows.swift#L69), [`DNSProxyFlowTests.swift:193-213`](../../../filter-platform/Tests/FilterPlatformTests/DNSProxyFlowTests.swift#L193) |
-| Injected clock in `DNSBlockGate` and `DNSTelemetryCollector` | The reason their timing is tested without sleeping | [`DNSProxyCore.swift:347,354-356`](../../../filter-platform/DNSProxyCore.swift#L347), [`DNSProxyTelemetry.swift:127,137`](../../../filter-platform/DNSProxyTelemetry.swift#L127) |
+| Flow engine owns every task and cancels it | `stop()` cancels and awaits every session | `DNSProxyFlows.swift:69-107`, `DNSProxyFlowTests.swift:193-213` |
+| Injected clock in `DNSBlockGate` and `DNSTelemetryCollector` | The reason their timing is tested without sleeping | `DNSProxyCore.swift:347,354-356`, `DNSProxyTelemetry.swift:127,137` |
 
 ## 6. Rule verdicts for this area
 

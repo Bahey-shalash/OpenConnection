@@ -21,7 +21,7 @@
 
 ## 1. Summary
 
-- **Two history stores are live and overlap.** `ConnectionHistoryStore` (flow table, JSON archive) is built at [`DaemonRuntime.swift:187`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L187) and fed by [`ProviderIPC.swift:239-250`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L239). `TrafficHistory` through `PersistentTrafficHistory` (aggregates, journal) is fed by `TrafficStatsHub`. They each own tier definitions, hide semantics, per-user limits, retention and encryption, with different rules (SRP-MON-07). The monitor README still says the package "is not connected to actual network traffic yet".
+- **Two history stores are live and overlap.** `ConnectionHistoryStore` (flow table, JSON archive) is built at `DaemonRuntime.swift:187` and fed by [`ProviderIPC.swift:239-250`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L239). `TrafficHistory` through `PersistentTrafficHistory` (aggregates, journal) is fed by `TrafficStatsHub`. They each own tier definitions, hide semantics, per-user limits, retention and encryption, with different rules (SRP-MON-07). The monitor README still says the package "is not connected to actual network traffic yet".
 - **`UserTrafficHistory` is the heart and is sound.** Value type, saturating counters, a per-connection ledger so `hide` subtracts exactly what ingestion added, bounded keys and buckets ([`UserTrafficHistory.swift:15-368`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L15)). Its 301-line size is one aggregate. Two parts could still be tested alone: the key table and the tier buckets (SRP-MON-01).
 - **`applyEvent` (62 lines) and `decodeSnapshot` (91 lines) are the two review items.** `applyEvent` mixes validation, admission decisions, an eviction and crediting ([`UserTrafficHistory.swift:236-300`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L236)). `decodeSnapshot` is a straight section-by-section read that mirrors a 35-line encoder in the same file, so every format change touches both halves (SRP-MON-03, SRP-MON-04).
 - **`PersistentTrafficHistory.init` is 80 code lines and is missing from the size report.** It selects the counter, loads or creates the snapshot, parses journal frames, truncates the tail, checks rollback and opens the handle ([`PersistentTrafficHistory.swift:49-131`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L49)). The frame layout is written in `append` and read in `init` (SRP-MON-02).
@@ -89,16 +89,16 @@
 
 **Verdict.** It is the persistence adapter of one aggregate, which is one job, but it does the I/O itself with no port, and its init is a whole recovery procedure. Extract the journal frame (encode and decode in one place) and make recovery a function that decides, with init performing.
 
-### 3.3 `ConnectionHistoryStore` ([`ConnectionHistoryStore.swift:4-269`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L4), 253 code lines)
+### 3.3 `ConnectionHistoryStore` (`ConnectionHistoryStore.swift:4-269`, 253 code lines)
 
 | Responsibility | Lines | State it owns | Collaborators |
 |---|---|---|---|
-| Timeline bucket arithmetic | [`4-33`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L4) | `TimelineState.counters` | `TimelineTier` |
-| Persisted state shapes | [`34-52`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L34) | none | Codable |
-| Operations (open, observe, hide, snapshot, prune) | [`56-157`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L56) | `state`, `lastSave` | `Date()` defaults |
-| Commit and maintenance | [`159-181`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L159) | `state.watermark` | `validateBudget` |
-| Keys and acceptance rules | [`182-195`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L182) | none | CryptoKit |
-| Validation of input, limits, budget, whole state | [`196-268`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L196) | none | all state types |
+| Timeline bucket arithmetic | `4-33` | `TimelineState.counters` | `TimelineTier` |
+| Persisted state shapes | `34-52` | none | Codable |
+| Operations (open, observe, hide, snapshot, prune) | `56-157` | `state`, `lastSave` | `Date()` defaults |
+| Commit and maintenance | `159-181` | `state.watermark` | `validateBudget` |
+| Keys and acceptance rules | `182-195` | none | CryptoKit |
+| Validation of input, limits, budget, whole state | `196-268` | none | all state types |
 
 **Verdict.** The actor is tidy (copy, mutate, validate, commit) and atomic by construction. The file holds four concerns. Validation (73 lines) and state types belong in their own files.
 
@@ -136,8 +136,8 @@
 #### SRP-MON-04 The snapshot format is defined half in the encoder and half in a 91-line decoder
 - **Severity:** Medium
 - **Rules:** FR-23, FR-41
-- **Where:** [`Snapshot.swift:68-102`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L68), [`Snapshot.swift:104-194`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L104)
-- **Evidence:** the `via` field needed an edit at [`91`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L91), another at [`168`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L168), two version constants and a comment block. `decodeSnapshot` has 7 sections and two nested validation closures (`validKey`, `optKey`) that capture `h`.
+- **Where:** [`Snapshot.swift:68-102`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L68), `Snapshot.swift:104-194`
+- **Evidence:** the `via` field needed an edit at [`91`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L91), another at `168`, two version constants and a comment block. `decodeSnapshot` has 7 sections and two nested validation closures (`validKey`, `optKey`) that capture `h`.
 - **Why it matters:** each format change must be made twice, in two places 70 lines apart, and the only check that they still agree is a round-trip test.
 - **Fix direction:** one codec per section (interns, tiers, totals, connections, hidden digests, rule usage) with `encode` and `decode` side by side, called from a short `encodeSnapshot` and `decodeSnapshot`. The straight sequence is not the problem. The split of one format over two functions is.
 - **Status:** done in wave 5. `Snapshot.swift` holds the short `encodeSnapshot` and `decodeSnapshot` and the one `SnapshotFormat`; `SnapshotSections.swift` and the types' own files hold each section's `encode` and `decode` side by side (`DestinationTable`, `ConnectionDetail`, `KeyTable`, `TierBuckets`). One `JournalTag` table serves the journal's encode and decode (OCP-MON-02). Per-user version 4 added its fields in one place each.
@@ -145,7 +145,7 @@
 #### SRP-MON-05 `ConnectionHistoryStore.swift` holds state types, tier math, the actor and 73 lines of validation
 - **Severity:** Low
 - **Rules:** FR-11
-- **Where:** [`ConnectionHistoryStore.swift:4-52`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L4), [`196-268`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L196)
+- **Where:** `ConnectionHistoryStore.swift:4-52`, `196-268`
 - **Evidence:** five `Codable` types, then the actor, then `validateDate`, `validate(descriptor)`, `validate(limits)`, `validateBudget`, `validateState`.
 - **Why it matters:** the persisted shapes change for a different reason (format) than the actor (behaviour), and validation could be tested without an actor.
 - **Fix direction:** `HistoryState.swift` for the persisted shapes and `TimelineState`, and `HistoryValidation.swift` for the checks.
@@ -163,7 +163,7 @@
 #### SRP-MON-07 Two history stores overlap and follow different rules
 - **Severity:** Medium
 - **Rules:** FR-04, FR-14
-- **Where:** [`ConnectionHistoryStore.swift:56`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L56), [`TrafficHistory.swift:14`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L14)
+- **Where:** `ConnectionHistoryStore.swift:56`, [`TrafficHistory.swift:14`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L14)
 - **Evidence:** both define tiers (`TimelineTier` with `intervalSeconds`, `TierSpec` with `bucketSeconds`), a destructive `hide` that keeps a salted digest, per-user limits, retention, encryption and a persisted archive. Stale open connections are retired by `sweep` in TrafficStats ([`UserTrafficHistory.swift:167-178`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L167)) and never in ConnectionHistory (BUG-MON-03). Id limits differ (128 bytes versus 4096). "Latest time" is a `Date` in one and `Int64` seconds in the other.
 - **Why it matters:** a rule fixed in one store stays wrong in the other. The monitor view reads both.
 - **Fix direction:** decide the owner of each fact. Share one tier value type. Either TrafficStats covers the per-flow table too, or the flow table says in its README that it keeps no aggregates and drops its own timelines. This needs an owner decision before code.
@@ -211,7 +211,7 @@
 #### ISP-MON-01 The public surface carries dead and test-only members
 - **Severity:** Low
 - **Rules:** FR-28, FR-36, FR-47
-- **Where:** [`Model.swift:112-126`](../../../traffic-stats/Sources/ConnectionHistory/Model.swift#L112), [`Generation.swift:19-25`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L19), [`TrafficHistory.swift:213-217`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L213), [`Model.swift:5`](../../../traffic-stats/Sources/ConnectionHistory/Model.swift#L5)
+- **Where:** `Model.swift:112-126`, [`Generation.swift:19-25`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L19), [`TrafficHistory.swift:213-217`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L213), `Model.swift:5`
 - **Evidence:** `CurrentRuleProjection` and `ComparedConnection` are used only by `ConnectionHistoryTests`. `InMemoryGenerationCounter` is a public fake used only by tests. `TrafficHistory.allKey`, `tiers`, `interns` are labelled "white-box tests". `HistoryError.unauthorized` is never thrown. The comment `// MARK: Internal views of user 0's partition` sits in production code.
 - **Why it matters:** each is surface a consumer may start to depend on, and the "current policy never rewrites history" idea has a type but no caller.
 - **Fix direction:** delete the two unused types or find their caller. Move the fake and the white-box views to a test-support target or mark them `package`.
@@ -221,7 +221,7 @@
 #### DIP-MON-01 There is no file-system port and the failure paths cannot be tested
 - **Severity:** Medium
 - **Rules:** FR-32, FR-49
-- **Where:** `FileManager.default` at [`Generation.swift:44,62,63`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L44), [`PersistentTrafficHistory.swift:55,256,280,281`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L55), [`EncryptedHistory.swift:104,107,111`](../../../traffic-stats/Sources/ConnectionHistory/EncryptedHistory.swift#L104). Raw `rename`, `fsync`, `Darwin.open` at [`PersistentTrafficHistory.swift:287-290`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L287).
+- **Where:** `FileManager.default` at [`Generation.swift:44,62,63`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L44), [`PersistentTrafficHistory.swift:55,256,280,281`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L55), `EncryptedHistory.swift:104,107,111`. Raw `rename`, `fsync`, `Darwin.open` at [`PersistentTrafficHistory.swift:287-290`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L287).
 - **Evidence:** 10 `FileManager.default` sites and four POSIX calls. Tests use real temp directories (`tempDir()` in four classes) and can only provoke failures by editing files by hand.
 - **Why it matters:** the defects in 4.8 (closed handle after a failed compaction, a swallowed truncate failure) are exactly the paths a fake could reach. The tests prove recovery from torn data and not from failing writes.
 - **Fix direction:** a small `StoreFiles` port owned by TrafficStats (read, create-exclusive, append, truncate, sync, atomic replace, remove) with the real adapter and a fault-injecting fake. Both stores and the counter use it.
@@ -229,8 +229,8 @@
 #### DIP-MON-02 The wall clock enters through default arguments
 - **Severity:** Low
 - **Rules:** FR-33
-- **Where:** [`ConnectionHistoryStore.swift:67,91,122,139`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L67), [`PersistentTrafficHistory.swift:52`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L52)
-- **Evidence:** `now: Date = Date()` on four public methods, `clock: ... = { Int64(Date().timeIntervalSince1970) }`. The service passes its own clock to `open`, `observe` and `hide` ([`ProviderIPC.swift:239-250`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L239)) but calls `snapshot(viewerUID:)` with the default ([`AgentIPC.swift:479`](../../../policy-service/Sources/PolicyService/AgentIPC.swift#L479)). Two stores take time as `Date` and as `Int64`.
+- **Where:** `ConnectionHistoryStore.swift:67,91,122,139`, [`PersistentTrafficHistory.swift:52`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L52)
+- **Evidence:** `now: Date = Date()` on four public methods, `clock: ... = { Int64(Date().timeIntervalSince1970) }`. The service passes its own clock to `open`, `observe` and `hide` ([`ProviderIPC.swift:239-250`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L239)) but calls `snapshot(viewerUID:)` with the default (`AgentIPC.swift:479`). Two stores take time as `Date` and as `Int64`.
 - **Why it matters:** the monotonic watermark of `ConnectionHistoryStore` makes a second clock harmful, not just untidy (BUG-MON-04).
 - **Fix direction:** drop the defaults and make `now` mandatory, or take one injected clock at init. Use one time type across both stores.
 
@@ -255,7 +255,7 @@
 #### CC-MON-01 Lines over 160 characters
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** 16 in sources, 37 in tests, 158 and 127 over 120. Worst in sources: [`TrafficHistory.swift:144`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L144) (215), [`ConnectionHistoryStore.swift:79`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L79) (192), [`Model.swift:88`](../../../traffic-stats/Sources/ConnectionHistory/Model.swift#L88) (180), [`Generation.swift:63`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L63) (171). Worst in tests: `ConnectionHistoryTests.swift:9` (424), `TrafficStatsTests.swift:352` (233).
+- **Where:** 16 in sources, 37 in tests, 158 and 127 over 120. Worst in sources: [`TrafficHistory.swift:144`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L144) (215), `ConnectionHistoryStore.swift:79` (192), `Model.swift:88` (180), [`Generation.swift:63`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L63) (171). Worst in tests: `ConnectionHistoryTests.swift:9` (424), `TrafficStatsTests.swift:352` (233).
 - **Evidence:** `awk 'length>160'`. Most are a guard with five conditions or a one-line closure.
 - **Why it matters:** the dense style hides the second and third statement on a line (see `applyEvent` 261-262).
 - **Fix direction:** break at the next edit. A formatter rule closes it.
@@ -279,7 +279,7 @@
 #### CC-MON-04 Literals in logic
 - **Severity:** Low
 - **Rules:** FR-43, FR-40
-- **Where:** key packing `<< 28` and mask `0x0fff_ffff` at [`UserTrafficHistory.swift:74,75,94,106`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L74) and [`Snapshot.swift:132`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L132), `200_000` at [`Snapshot.swift:137`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L137), chunk `10_000` at [`PersistentTrafficHistory.swift:152`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L152), `128 * 1024 * 1024` three times at [`EncryptedHistory.swift:49,85,112`](../../../traffic-stats/Sources/ConnectionHistory/EncryptedHistory.swift#L49), validation limits at [`ConnectionHistoryStore.swift:202-218`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L202).
+- **Where:** key packing `<< 28` and mask `0x0fff_ffff` at [`UserTrafficHistory.swift:74,75,94,106`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L74) and `Snapshot.swift:132`, `200_000` at `Snapshot.swift:137`, chunk `10_000` at [`PersistentTrafficHistory.swift:152`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L152), `128 * 1024 * 1024` three times at `EncryptedHistory.swift:49,85,112`, validation limits at `ConnectionHistoryStore.swift:202-218`.
 - **Evidence:** two different "latest valid time" constants for one idea: `253_402_300_800` (year 9999, `ConnectionHistoryStore.swift:198`) and `32_503_680_000` (year 3000, `UserTrafficHistory.swift:18`).
 - **Why it matters:** the 28-bit split is a persisted layout and a cap (`maxKeysPerKind < 1 << 28`) that has to agree with it.
 - **Fix direction:** a `KeyLayout` with `kindShift`, `indexMask`, and named limits on a policy type. One `maxTimestamp`.
@@ -287,7 +287,7 @@
 #### CC-MON-05 Errors are typed but loosely used
 - **Severity:** Low
 - **Rules:** FR-37
-- **Where:** [`PersistentTrafficHistory.swift:168,173`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L168), [`Codec.swift:4-13`](../../../traffic-stats/Sources/TrafficStats/Codec.swift#L4), [`Model.swift:3-6`](../../../traffic-stats/Sources/ConnectionHistory/Model.swift#L3)
+- **Where:** [`PersistentTrafficHistory.swift:168,173`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L168), [`Codec.swift:4-13`](../../../traffic-stats/Sources/TrafficStats/Codec.swift#L4), `Model.swift:3-6`
 - **Evidence:** a timestamp from the future throws `invalidConfiguration("time in the future")`. `ingest`, `compact` and `init` are plain `throws`, so CryptoKit and `FileHandle` errors reach callers untyped. `TrafficStatsError.io(String)` and `.corrupt(String)` carry free text. `TrafficStatsHub.open` matches only `rollbackDetected` and `wrongKeyOrCorrupt` and lumps the rest.
 - **Why it matters:** callers cannot tell "disk full" from "format too new" without parsing text.
 - **Fix direction:** add `.futureTimestamp`, make the I/O cases carry an operation enum and the underlying `errno`, and use `throws(TrafficStatsError)`.
@@ -295,7 +295,7 @@
 #### CC-MON-06 Comments carry history and vendor references, and process files sit in the module
 - **Severity:** Low
 - **Rules:** FR-45
-- **Where:** [`Model.swift:112`](../../../traffic-stats/Sources/TrafficStats/Model.swift#L112), [`UserTrafficHistory.swift:11`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L11), [`Generation.swift:78`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L78), `traffic-stats/README.md`, `WORKLOG.md`, `checkpoint.json`, `Verification/*.log`
+- **Where:** [`Model.swift:112`](../../../traffic-stats/Sources/TrafficStats/Model.swift#L112), [`UserTrafficHistory.swift:11`](../../../traffic-stats/Sources/TrafficStats/UserTrafficHistory.swift#L11), `Generation.swift:78`, `traffic-stats/README.md`, `WORKLOG.md`, `checkpoint.json`, `Verification/*.log`
 - **Evidence:** "mirror the vendor file names traffic-5-5m-1s ...", "the behavior before this feature existed", "(the old behavior)". The README says the package "is not connected to actual network traffic yet" and "nine XCTest cases".
 - **Why it matters:** the README contradicts the daemon wiring, and "vendor" references sit in a package that calls itself original.
 - **Fix direction:** present-tense comments, an updated README, and move logs and the worklog out of the package.
@@ -304,7 +304,7 @@
 #### CC-MON-07 Persisted names are written twice
 - **Severity:** Low
 - **Rules:** FR-40
-- **Where:** [`PersistentTrafficHistory.swift:43-44`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L43) and [`57`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L57), [`61`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L61), [`Generation.swift:31,38`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L31), [`EncryptedHistory.swift:26,88`](../../../traffic-stats/Sources/ConnectionHistory/EncryptedHistory.swift#L26)
+- **Where:** [`PersistentTrafficHistory.swift:43-44`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L43) and [`57`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L57), [`61`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L61), [`Generation.swift:31,38`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L31), `EncryptedHistory.swift:26,88`
 - **Evidence:** `"traffic.snapshot"` and `"traffic.log"` appear in both the computed URLs and the init locals. The envelope format string `"OpenConnection.History"` and version `1` appear in `seal` and `restore`. The HKDF info string is a bare literal.
 - **Why it matters:** these are persisted identifiers. A typo in one copy orphans a store.
 - **Fix direction:** one `StoreLayout` enum with file names, magics, HKDF label and format string.
@@ -348,13 +348,13 @@
 - **Rules:** FR-23
 - **Where:** `ViaTests.swift:29-60,95-145`, `MultiUserTests.swift:171-212`, `ConnectionHistoryTests.swift:178-202`
 - **Evidence:** tests pin tag numbers (17, 33, 49, 65), version numbers (1, 2, 3) and hand-assembled legacy journal records. The legacy snapshot is built with the current encoder, not read from a committed file. Nothing pins the `OCTSNP01`/`OCTLOG01` headers and frame layout, the AAD (magic plus little-endian sequence), the HKDF label of the generation file, the 48-byte generation layout, the `CounterKind`, `Outcome` and `Kind` raw values that are persisted inside keys and tags, or the `ConnectionHistory` envelope and `Codable` field set. `testChunkedPlaintextMatchesTheWholeStateEncoder` compares against `JSONEncoder` over the same Swift types, so adding a field changes both sides.
-- **Why it matters:** a refactor that changes the AAD or reorders `CounterKind` passes every test and makes every existing store unreadable (`wrongKeyOrCorrupt`). Adding a stored property to `UserState` or `ConnectionDescriptor` breaks `restore` of existing archives and the daemon then fails `prepare` ([`DaemonRuntime.swift:187`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L187)).
+- **Why it matters:** a refactor that changes the AAD or reorders `CounterKind` passes every test and makes every existing store unreadable (`wrongKeyOrCorrupt`). Adding a stored property to `UserState` or `ConnectionDescriptor` breaks `restore` of existing archives and the daemon then fails `prepare` (`DaemonRuntime.swift:187`).
 - **Fix direction:** commit one small fixture per format (snapshot v1, v2, v3, a three-record journal, a generation file, a history archive) made with a fixed key and salt, and a test that decodes each and re-encodes the snapshots byte for byte. Pin the enum raw values in a table test.
 
 #### TST-MON-03 The 1-million-event test is hermetic but slow and untimed
 - **Severity:** Low
 - **Rules:** FR-49
-- **Where:** [`TrafficStatsTests.swift:465-505`](../../../traffic-stats/Tests/TrafficStatsTests/TrafficStatsTests.swift#L465)
+- **Where:** `TrafficStatsTests.swift:465-505`
 - **Evidence:** in memory, seeded xorshift, no network, no disk, so it is hermetic and deterministic. `Verification/monitor-tests-3.log:112` records 11.1 s of a 16.2 s suite. It prints `PERF` lines and asserts no time bound. Lines 469-470 (`let rng = SystemRandomNumberGenerator(); _ = rng`) are dead.
 - **Why it matters:** every `swift test` pays for it, and the number is never checked, so a slowdown goes unnoticed.
 - **Fix direction:** keep a 50,000-event conservation test in the default run (same assertions: byte sums, bucket bound, window equality). Move the 1M run to a tagged performance test with a generous bound. Delete the dead lines.
@@ -362,7 +362,7 @@
 #### TST-MON-04 `TrafficStatsTests` is a 433-line class with copied helpers
 - **Severity:** Low
 - **Rules:** FR-11, FR-49
-- **Where:** [`TrafficStatsTests.swift:17-506`](../../../traffic-stats/Tests/TrafficStatsTests/TrafficStatsTests.swift#L17), `tempDir()` at `TrafficStatsTests.swift:21`, `RollbackTests.swift:14`, `MultiUserTests.swift:14`, `ViaTests.swift:15`
+- **Where:** `TrafficStatsTests.swift:17-506`, `tempDir()` at `TrafficStatsTests.swift:21`, `RollbackTests.swift:14`, `MultiUserTests.swift:14`, `ViaTests.swift:15`
 - **Evidence:** five `MARK` sections (Tiers, Counters and queries, Hidden connections, Persistence, Performance) in one class. `tempDir()` is copied into four classes and the event builders (`openEv`, `ev`, `open`) three times. A fixed clock exists twice (`clk`, `fixedClock`).
 - **Why it matters:** one failing helper edit needs four fixes.
 - **Fix direction:** suites per production type (`UserTrafficHistory`, `TrafficHistory`, `PersistentTrafficHistory`, `PublicSuffixList`) and a shared test-support target for the temp directory, clock and event builders.
@@ -413,9 +413,9 @@
 - **Severity:** Medium
 - **Verdict:** Plausible
 - **Rules:** FR-04
-- **Where:** [`ConnectionHistoryStore.swift:80`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L80), [`170-175`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L170)
+- **Where:** `ConnectionHistoryStore.swift:80`, `170-175`
 - **Evidence:** `maintain` drops a visible flow only when `latest.closed && latest.observedAt < cutoff`. A flow with `latest == nil` or an open `latest` stays. `open` throws `capacityExceeded` at `maximumVisibleFlows` (10,000). Hidden baselines follow the same filter, so a hidden flow without a close also stays.
-- **Trace:** if a provider restarts or a close report is lost, its flows remain forever. After 10,000 such flows `history.open` throws in `ProviderIPC.report` ([`ProviderIPC.swift:239`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L239)), which aborts the function before `traffic?.recordTraffic` runs ([`ProviderIPC.swift:247`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L247)), so TrafficStats also stops receiving byte counts for new flows. TrafficStats has no such leak: `sweep` retires open connections by `lastSeen`.
+- **Trace:** if a provider restarts or a close report is lost, its flows remain forever. After 10,000 such flows `history.open` throws in `ProviderIPC.report` ([`ProviderIPC.swift:239`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L239)), which aborts the function before `traffic?.recordTraffic` runs (`ProviderIPC.swift:247`), so TrafficStats also stops receiving byte counts for new flows. TrafficStats has no such leak: `sweep` retires open connections by `lastSeen`.
 - **Fix direction:** retire open flows idle longer than `closedDetailRetentionSeconds` the way `sweep` does, and let a history failure not abort the statistics feed.
 - **Status:** done in wave 5. One store, and `sweep` retires an open row 3 days after its last traffic whether or not the table is full. A closed provider connection and a `retire` call close the rows of the flows that never reported closed (`ProviderFlowSession.close` and `retire` through `TrafficRecorder`), and the hub cannot fail a report, so no store failure stops the statistics feed (invariants.md K31). Tests: `ProviderCloseClosesItsFlowsTests` and `ReportFeedsStatisticsWithoutHistoryTests` in `policy-service/Tests/PolicyServiceTests/ReportFeedTests.swift`.
 
@@ -423,7 +423,7 @@
 - **Severity:** Medium
 - **Verdict:** Plausible
 - **Rules:** FR-33
-- **Where:** [`ConnectionHistoryStore.swift:165-168`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L165)
+- **Where:** `ConnectionHistoryStore.swift:165-168`
 - **Evidence:** `guard now >= next.watermark else { throw HistoryError.staleObservation }`. `open`, `observe`, `hide`, `snapshot` and `prune` all call `maintain` first. The watermark is part of the saved archive.
 - **Trace:** if the wall clock is set backwards (a wrong clock corrected, sleep resume, a large NTP step), every call throws until real time passes the stored watermark. A clock that was wrong by a day stops history for a day, and across a restart for as long again. The README puts the duty on the host and the service does not handle it. The snapshot call uses a second clock (DIP-MON-02), so a UI read can fail while a report succeeds.
 - **Fix direction:** clamp `now` to the watermark for maintenance and record the skew, as `TrafficHistory.advance` already does by ignoring older times.
@@ -451,7 +451,7 @@
 | Anti-rollback counter behind a one-method-pair port | Hosts can place the counter outside the backup scope, and the limits are stated plainly | [`Generation.swift:12-16`](../../../traffic-stats/Sources/TrafficStats/Generation.swift#L12), `testExternalCounterSurvivesAWholeDirectoryRestoreWhereTheDirectoryFileDoesNot` |
 | Wrong key never touches files | The snapshot is opened first to prove the key before the counter is read | [`PersistentTrafficHistory.swift:68-70`](../../../traffic-stats/Sources/TrafficStats/PersistentTrafficHistory.swift#L68), `testWrongKeyDoesNotDamageFiles` |
 | Version numbers chosen not to collide | A bare per-user snapshot and the multi-user container are told apart by the first byte | [`Snapshot.swift:59-66`](../../../traffic-stats/Sources/TrafficStats/Snapshot.swift#L59), `testVersionNumbersDoNotCollide` |
-| Copy, mutate, validate, commit in the flow store | A failed operation never leaves partial state | [`ConnectionHistoryStore.swift:159-164`](../../../traffic-stats/Sources/ConnectionHistory/ConnectionHistoryStore.swift#L159), `testCapacityAndTimelineFailureDoNotPartiallyMutate` |
+| Copy, mutate, validate, commit in the flow store | A failed operation never leaves partial state | `ConnectionHistoryStore.swift:159-164`, `testCapacityAndTimelineFailureDoNotPartiallyMutate` |
 | Partitions per user with a shared clock | A connection id can repeat across users and a quiet user's data still ages out | [`TrafficHistory.swift:14-83`](../../../traffic-stats/Sources/TrafficStats/TrafficHistory.swift#L14), `MultiUserTests` |
 | Pinned suffix list with a hash and size record | The data is verifiable and the update procedure is written down | [`PublicSuffixList.swift:172-187`](../../../traffic-stats/Sources/TrafficStats/PublicSuffixList.swift#L172), `public_suffix_list.source.json`, `testBundledListIsPinnedWithSourceAndHash` |
 | Pure core takes `at` from the event | No wall clock in `TrafficHistory`, so replay is deterministic and tests need no clock | [`Model.swift:126-128`](../../../traffic-stats/Sources/TrafficStats/Model.swift#L126) |

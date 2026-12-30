@@ -35,7 +35,7 @@ scroll to zoom; [invariants.md](../invariants.md) U rows cite that commit.
   [`:58-84`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L58),
   [`:310-372`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L310),
   [`:530-563`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L530)). The pure parts are the only parts with tests
-  ([`MapFramingTests.swift`](../../../app/Tests/OpenConnectionKitTests/MapFramingTests.swift)), because they happen to be
+  (`MapFramingTests.swift`), because they happen to be
   `static`. SRP-ACT-03, TST-ACT-01.
 - **`MonitorWindowView` is the largest type in the app UI.** 492 code lines in one struct cover the connection tree state,
   chart zoom and paging maths, three inspectors, the log, the toolbar and a first-open policy
@@ -130,7 +130,7 @@ to their own files (and `MyLocation` into `Models`) needs no behaviour change an
 The `GeoMapView` type itself (331 code lines) stays one concept once `fit()` and the dock maths are values that return
 a rect and positions.
 
-### 3.3 `MenuBarLabel` and `MenuBarContent` ([`MenuBarView.swift:6-52`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L6), [`:106-458`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L106), 317 code lines for the panel)
+### 3.3 `MenuBarLabel` and `MenuBarContent` ([`MenuBarView.swift:6-52`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L6), `MenuBarView.swift:106-458`, 317 code lines for the panel)
 
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
@@ -138,11 +138,11 @@ a rect and positions.
 | Alert window open and close as alerts come and go | [`:34-41`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L34) | none | `openWindow`, `dismissWindow` |
 | Window opener registration and hotkey registration | [`:37-41`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L37) | none | `AppModel.windowOpener`, `applyHotKeys` |
 | Rate maths, log levels and the rendered menu bar image | [`:55-88`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L55) | none | `ImageRenderer`, `NSScreen` |
-| Control Center pages: home, mode picker, profile picker | [`:117-153`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L117), [`:424-454`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L424) | `page` | `OperationMode`, `ProfileController` |
-| Quick controls and tiles | [`:165-257`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L165) | none | `BuiltInBlocklists`, `RuleStore` |
-| Activity chart and top applications | [`:263-338`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L263) | none | `MonitorModel.recent`, `IconCache` |
-| Temporary verdicts and recently denied | [`:342-402`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L342) | `now`, `editingWidgets` | `VerdictController` |
-| Footer and window navigation | [`:406-422`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L406) | none | `openWindow`, `NSApplication` |
+| Control Center pages: home, mode picker, profile picker | `MenuBarView.swift:117-153`, `MenuBarView.swift:424-454` | `page` | `OperationMode`, `ProfileController` |
+| Quick controls and tiles | `MenuBarView.swift:165-257` | none | `BuiltInBlocklists`, `RuleStore` |
+| Activity chart and top applications | `MenuBarView.swift:263-338` | none | `MonitorModel.recent`, `IconCache` |
+| Temporary verdicts and recently denied | `MenuBarView.swift:342-402` | `now`, `editingWidgets` | `VerdictController` |
+| Footer and window navigation | `MenuBarView.swift:406-422` | none | `openWindow`, `NSApplication` |
 
 **Verdict.** The panel reads as one screen, so its sections (activity, temporary verdicts, recently denied, footer) are
 views of their own, not one 317-line type. `MenuBarLabel` is the real problem: it is the only owner of two lifecycle
@@ -177,7 +177,7 @@ which makes this a small move.
 
 **Verdict.** The decisions (what a click does, what a timeout does, what a key does) belong to `AlertCoordinator`, which is
 tested ([`AlertCoordinatorTests.swift`](../../../app/Tests/OpenConnectionKitTests/AlertCoordinatorTests.swift),
-[`SpecAlertTests.swift`](../../../app/Tests/OpenConnectionKitTests/SpecAlertTests.swift)). The card should render the
+`SpecAlertTests.swift`). The card should render the
 coordinator's answers and send intents. The two places where it decides for itself are findings below.
 
 ## 4. Findings
@@ -202,7 +202,7 @@ coordinator's answers and send intents. The two places where it decides for itse
 #### SRP-ACT-02 `MonitorView.swift` is not one concept: 14 types, an icon cache and a demo seeder
 - **Severity:** Medium
 - **Rules:** FR-11, FR-36
-- **Where:** [`MonitorView.swift:566-862`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L566), `IconCache` [`:668-679`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L668), `DemoHistory` [`:839-862`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L839)
+- **Where:** [`MonitorView.swift:566-862`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L566), `IconCache` [`:668-679`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L668), `DemoHistory` `MonitorView.swift:839-862`
 - **Evidence:** the file declares `Fact`, `ProcessFacts`, `CodeSignatureFacts`, `FilterBar`, `EntityIcon`, `IconCache`,
   `ActivityStrip`, `ConnectionListRow`, `HiddenRow`, `PaneHeader`, `LogRow`, `TrafficChart` and `DemoHistory`. `Fact` is used by
   `AlertViews.swift` through `CodeSignatureFacts`, `IconCache` by `MenuBarView.swift`.
@@ -226,10 +226,10 @@ coordinator's answers and send intents. The two places where it decides for itse
 #### SRP-ACT-04 `MenuBarContent` is one 317-line type for six panel sections
 - **Severity:** Low
 - **Rules:** FR-02, FR-41
-- **Where:** [`MenuBarView.swift:106-458`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L106)
+- **Where:** `MenuBarView.swift:106-458`
 - **Evidence:** `activityCard`, `temporaryVerdicts`, `recentlyDenied`, `quickControls`, `footer` and `picker` are computed
   properties of the same struct. `chart` is a `@ViewBuilder` property of 36 lines that mixes a rate label, peak maths and a
-  slot loop ([`:299-334`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L299)).
+  slot loop (`MenuBarView.swift:299-334`).
 - **Why it matters:** each section changes on its own schedule (a new tile, a new list) but they conflict in one file.
 - **Fix direction:** a view per section, named for what it shows, each taking only what it reads.
 
@@ -267,7 +267,7 @@ coordinator's answers and send intents. The two places where it decides for itse
 #### SRP-ACT-07 `AlertCardView` re-derives what an automatic answer will be
 - **Severity:** Medium
 - **Rules:** FR-04, FR-03
-- **Where:** [`AlertViews.swift:74-77`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L74), [`AlertCoordinator.swift:512`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L512)
+- **Where:** [`AlertViews.swift:74-77`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L74), `AlertCoordinator.swift:512`
 - **Evidence:**
   ```swift
   // AlertViews.swift:75
@@ -304,7 +304,7 @@ coordinator's answers and send intents. The two places where it decides for itse
 #### OCP-ACT-01 Mode styling is a ternary chain over an app enum
 - **Severity:** Low
 - **Rules:** FR-13, FR-14
-- **Where:** [`MenuBarView.swift:135-136`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L135)
+- **Where:** `MenuBarView.swift:135-136`
 - **Evidence:** `mode == .interactive ? "bell.fill" : mode == .silentAllow ? "checkmark" : "hand.raised.fill"` and the same shape for the tint.
 - **Why it matters:** a fourth `OperationMode` compiles and shows the deny symbol and colour. `Common.swift` already has the
   exhaustive pattern for `Action` and `OperationMode.detail`.
@@ -354,7 +354,7 @@ reading every type declaration in the 11 files.
 #### ISP-ACT-02 Navigation to rules is a notification with a string payload
 - **Severity:** Medium
 - **Rules:** FR-26, FR-07
-- **Where:** posts at [`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), [`:560`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L560), [`MenuBarView.swift:293`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L293), [`:398`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L398), [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107). The only receiver is [`MainWindowView.swift:113`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L113).
+- **Where:** posts at [`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), [`:560`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L560), `MenuBarView.swift:293`, `MenuBarView.swift:398`, [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107). The only receiver is [`MainWindowView.swift:113`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L113).
 - **Evidence:** `NotificationCenter.default.post(name: .openConnectionShowRules, object: row.title)` followed by
   `openWindow(id: "main")`. The model already has `navigation = NavigationRequest(target: .rules(...))` and
   `ruleSearchRequest`, which `DashboardView.swift:98` uses.
@@ -368,7 +368,7 @@ reading every type declaration in the 11 files.
 #### DIP-ACT-01 A Models type depends on a type declared in a View file
 - **Severity:** Medium
 - **Rules:** FR-34, FR-32
-- **Where:** [`MyLocationProvider.swift:30`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L30), [`:47`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L47), declaration [`GeoMapView.swift:7-20`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L7)
+- **Where:** [`MyLocationProvider.swift:30`](../../../app/Sources/OpenConnectionKit/Models/MyLocationProvider.swift#L30), `MyLocationProvider.swift:47`, declaration [`GeoMapView.swift:7-20`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L7)
 - **Evidence:** `let zone = MyLocation.current()` in the provider, while `MyLocation` and its 90 table entries live in the map view's file.
   `MyLocation.title` also builds user text with `tr(...)` at [`:12`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L12).
 - **Why it matters:** the direction should be views depend on models. Here, deleting or moving the map file breaks the
@@ -378,7 +378,7 @@ reading every type declaration in the 11 files.
 #### DIP-ACT-02 View files call platform APIs directly
 - **Severity:** Medium
 - **Rules:** FR-08, FR-32
-- **Where:** icon lookup [`MonitorView.swift:668-679`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L668), [`DestinationsView.swift:376-386`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L376), [`AlertViews.swift:8-26`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L8). Save panel [`DestinationsView.swift:252`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L252). Maps search [`GeoMapView.swift:554-555`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L554). Key monitor [`HotKeyViews.swift:34-41`](../../../app/Sources/OpenConnectionKit/Views/HotKeyViews.swift#L34). Signature loading [`MonitorView.swift:590`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L590), [`:607`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L607), [`AlertViews.swift:157`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L157). History store [`MonitorView.swift:843`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L843).
+- **Where:** icon lookup [`MonitorView.swift:668-679`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L668), [`DestinationsView.swift:376-386`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L376), [`AlertViews.swift:8-26`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L8). Save panel [`DestinationsView.swift:252`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L252). Maps search [`GeoMapView.swift:554-555`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L554). Key monitor [`HotKeyViews.swift:34-41`](../../../app/Sources/OpenConnectionKit/Views/HotKeyViews.swift#L34). Signature loading [`MonitorView.swift:590`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L590), [`:607`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L607), [`AlertViews.swift:157`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L157). History store `MonitorView.swift:843`.
 - **Evidence:** `FileManager` appears in `MonitorView.swift` and `DestinationsView.swift`, `NSWorkspace` in 3 files, pasteboard
   writes at 6 sites (`MonitorView.swift:230`, `:340`, `MenuBarView.swift:456`, `AlertViews.swift:104`, `DestinationsView.swift:286`, `DNSViews.swift:259`).
   `Task.detached` runs `DestinationStatus.evaluate` from the view ([`DestinationsView.swift:77`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L77)).
@@ -403,18 +403,18 @@ reading every type declaration in the 11 files.
 #### DIP-ACT-04 Wall time is read in view code and its default arguments
 - **Severity:** Low
 - **Rules:** FR-33
-- **Where:** [`MenuBarView.swift:58`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L58), [`:111`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L111), [`MonitorView.swift:844`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L844)
+- **Where:** [`MenuBarView.swift:58`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L58), `MenuBarView.swift:111`, `MonitorView.swift:844`
 - **Evidence:** `static func current(_ points: [ChartPoint], now: Date = Date())` and `@State private var now = Date()`. The
   other time reads already use `model.store.now`, so the model has a clock and the views bypass it twice.
 - **Why it matters:** `MenuBarRatesTests` passes `now` explicitly, which is good, but production callers
   ([`:24`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L24), [`:49`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L49),
-  [`:303`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L303)) rely on the default.
+  `MenuBarView.swift:303`) rely on the default.
 - **Fix direction:** remove the default value and pass `model.store.now`.
 
 #### DIP-ACT-05 Demo data and environment-variable test hooks ship in production
 - **Severity:** Medium
 - **Rules:** FR-36
-- **Where:** `Demo` [`Scenes.swift:58-68`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L58), `DemoHistory` [`MonitorView.swift:839-862`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L839), `DemoData` ([`DemoData.swift`](../../../app/Sources/OpenConnectionKit/Models/DemoData.swift)), environment reads at [`Scenes.swift:12`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L12), [`:18`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L18), [`:26-27`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L26), [`MonitorView.swift:17`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L17), [`:87`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L87), [`GeoMapView.swift:110`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L110)
+- **Where:** `Demo` [`Scenes.swift:58-68`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L58), `DemoHistory` `MonitorView.swift:839-862`, `DemoData` ([`DemoData.swift`](../../../app/Sources/OpenConnectionKit/Models/DemoData.swift)), environment reads at [`Scenes.swift:12`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L12), [`:18`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L18), [`:26-27`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L26), [`MonitorView.swift:17`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L17), [`:87`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L87), [`GeoMapView.swift:110`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L110)
 - **Evidence:** `OPENCONNECTION_DEMO`, `OPENCONNECTION_ACTIVATE` (activates system extensions), `OPENCONNECTION_START_SECTION`,
   `OPENCONNECTION_SETTINGS_PANE`, `OPENCONNECTION_MONITOR_SELECT`, `OPENCONNECTION_SHOW_MAP`, `OPENCONNECTION_MAP_STYLE`.
   The monitor even shows a "Show Demonstration History" button in its empty state ([`MonitorView.swift:165`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L165)).
@@ -429,7 +429,7 @@ reading every type declaration in the 11 files.
 - **Rules:** FR-41
 - **Where:** lines over 160 characters per file: `MonitorView` 49 (longest 361), `GeoMapView` 51 (250), `AlertViews` 46 (361), `MenuBarView` 30 (306), `DNSViews` 23 (338), `DestinationsView` 22 (366), `DashboardView` 8 (215), `HotKeyViews` 5 (231), `Scenes` 3 (232), `Common` 2 (172), `Theme` 0 (longest 159). Over 120 characters: 634.
 - **Evidence:** the worst: [`AlertViews.swift:269`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L269) (361),
-  [`MonitorView.swift:852`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L852) (361, a `ConnectionDescriptor` built on one line),
+  `MonitorView.swift:852` (361, a `ConnectionDescriptor` built on one line),
   [`DestinationsView.swift:231`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L231) (366). `DestinationsView.swift:330`
   holds a four-statement `if` and `Scenes.swift:23-27` has seven statements on one line.
 - **Why it matters:** review cannot read a decision (such as which rule to apply) that sits at column 300.
@@ -454,7 +454,7 @@ reading every type declaration in the 11 files.
 - **Severity:** Medium
 - **Rules:** FR-06, FR-09
 - **Where:** `MonitorWindowView` [`MonitorView.swift:53`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L53), [`:312`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L312), [`:326`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L326), [`:388`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L388), [`:393`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L393), [`:485`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L485). `GeoMapView` [`:145-165`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L145), [`:177-180`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L177). `DestinationsView` [`:71-74`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L71). `MenuBarLabel` [`:24-25`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L24).
-- **Evidence:** `MonitorModel.records` ([`MonitorModel.swift:286-292`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L286)) runs
+- **Evidence:** `MonitorModel.records` (`MonitorModel.swift:286-292`) runs
   `MonitorAggregator.visible` over up to 1,000 connections with the current search text and reads `clock()`. `rows`, `totals`,
   `records(for:)`, `logEntries` and `privateRelayCount` each call it again, so one pass of the monitor body calls it 5 to 6 times.
   `GeoMapModel.placed` maps, filters and sorts `markers` on every access
@@ -469,9 +469,9 @@ reading every type declaration in the 11 files.
 #### CC-ACT-04 Two views invalidate themselves with dummy reads
 - **Severity:** Low
 - **Rules:** FR-06, FR-39
-- **Where:** [`MenuBarView.swift:111`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L111), [`:132`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L132), [`GeoMapView.swift:580`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L580)
+- **Where:** `MenuBarView.swift:111`, `MenuBarView.swift:132`, [`GeoMapView.swift:580`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L580)
 - **Evidence:** `@State private var now = Date()` is written every second by `Timer.publish(every: 1...)` and never read.
-  The countdown text reads `model.store.now`, which is `clock()` ([`RuleStore.swift:168`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L168)),
+  The countdown text reads `model.store.now`, which is `clock()` (`RuleStore.swift:168`),
   so the state only forces a redraw. `HangingPills` has `let _ = camera.tick`.
 - **Why it matters:** correctness of the temporary-verdict countdown depends on a hidden tick that nothing documents.
 - **Fix direction:** `TimelineView(.periodic(...))` around the countdown, and an explicit observed camera value.
@@ -497,7 +497,7 @@ reading every type declaration in the 11 files.
 #### CC-ACT-06 Debug text reaches the user
 - **Severity:** Medium
 - **Rules:** FR-37
-- **Where:** [`DestinationsView.swift:257`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L257), [`:265`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L265), [`DNSViews.swift:91`](../../../app/Sources/OpenConnectionKit/Views/DNSViews.swift#L91), [`AlertViews.swift:377`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L377), [`:391`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L391), [`HotKeyViews.swift:27`](../../../app/Sources/OpenConnectionKit/Views/HotKeyViews.swift#L27), [`MonitorView.swift:860`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L860)
+- **Where:** [`DestinationsView.swift:257`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L257), [`:265`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L265), [`DNSViews.swift:91`](../../../app/Sources/OpenConnectionKit/Views/DNSViews.swift#L91), [`AlertViews.swift:377`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L377), [`:391`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L391), [`HotKeyViews.swift:27`](../../../app/Sources/OpenConnectionKit/Views/HotKeyViews.swift#L27), `MonitorView.swift:860`
 - **Evidence:** `catch { self.error = String(describing: error) }` at 5 sites, and
   `model.notice = "Demonstration history failed: \(error)"` at the sixth.
 - **Why it matters:** a failed rule write shows a Swift error dump ("invalid(...)") in an alert. There is no typed error
@@ -525,7 +525,7 @@ reading every type declaration in the 11 files.
 - **Evidence:**
   - flash after a denial: `< 10` seconds ([`MenuBarView.swift:19`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L19))
   - list limits `childLimit = 4`, `topLimit = 200`, `minWindow = 6` and `rows.count <= 40` ([`MonitorView.swift:25`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L25), [`:83`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L83))
-  - `span > 36 * 3600` for the chart's axis format ([`MonitorView.swift:831`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L831))
+  - `span > 36 * 3600` for the chart's axis format (`MonitorView.swift:831`)
   - status refresh every 10 seconds ([`DestinationsView.swift:133`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L133))
   - framing: nine tenths of the bytes, at most eight places, 5,000 and 40,000 metres, 150 thin arcs, 40 strong arcs ([`GeoMapView.swift:310-343`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L310), [`:177`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L177))
   - a width estimate for localised pill text: `title.count * 8.2 + count * 7 + 40 or 58` ([`GeoMapView.swift:255-257`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L255))
@@ -545,12 +545,12 @@ reading every type declaration in the 11 files.
   - Icon for an executable: `IconCache` ([`MonitorView.swift:668`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L668)), `DestinationIconCache` ([`DestinationsView.swift:376`](../../../app/Sources/OpenConnectionKit/Views/DestinationsView.swift#L376)) and `ProcessIcon` ([`AlertViews.swift:8`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L8)), the first two byte-for-byte equal. `RuleProcessIcon` in `RuleEditorView.swift` is a fourth.
   - "Show Rules" post and open: 5 sites (ISP-ACT-02).
   - Copy to pasteboard: 6 sites (DIP-ACT-02).
-  - `model.store.settings.controlCenter.rateUnit == .bits`: [`MonitorView.swift:24`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L24), [`GeoMapView.swift:102`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L102), [`:521`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L521), [`MenuBarView.swift:25`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L25), [`:115`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L115), [`DashboardView.swift:10`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L10).
+  - `model.store.settings.controlCenter.rateUnit == .bits`: [`MonitorView.swift:24`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L24), [`GeoMapView.swift:102`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L102), [`:521`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L521), [`MenuBarView.swift:25`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L25), `MenuBarView.swift:115`, `DashboardView.swift:10`.
   - The Allow and Deny duration menus: [`MonitorView.swift:226-227`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L226) and [`:558-559`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L558).
   - The selectable radio row: [`AlertViews.swift:206-213`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L206) and [`:396-406`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L396).
   - The accent capsule chip: [`MonitorView.swift:187`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L187) and [`:198`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L198).
   - `ControlCenterHotKeyRow` and `MonitorHotKeyRow` ([`HotKeyViews.swift:49-64`](../../../app/Sources/OpenConnectionKit/Views/HotKeyViews.swift#L49)) differ only by action and key path.
-  - Widget row packing: `DashboardView.rows` ([`DashboardView.swift:51-59`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L51)) repeats the "large fills a row, small ones pair" rule of `DashboardLayout.pages`, which has tests.
+  - Widget row packing: `DashboardView.rows` (`DashboardView.swift:51-59`) repeats the "large fills a row, small ones pair" rule of `DashboardLayout.pages`, which has tests.
 - **Why it matters:** the two icon caches differ from the third in behaviour (cache or none), and a rule change in
   `DashboardLayout` leaves the view's own packing behind.
 - **Fix direction:** one `AppIconView`, one `RuleNavigation` action, one `Pasteboard` port, a `RateUnit` environment value, and
@@ -559,7 +559,7 @@ reading every type declaration in the 11 files.
 #### CC-ACT-10 Dead, stale and placeholder code
 - **Severity:** Low
 - **Rules:** FR-47
-- **Where:** [`GeoMapView.swift:366`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L366), [`Theme.swift:15`](../../../app/Sources/OpenConnectionKit/Views/Theme.swift#L15), [`AlertViews.swift:36`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L36), [`:61`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L61), [`:298`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L298), [`DashboardView.swift:136-138`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L136)
+- **Where:** [`GeoMapView.swift:366`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L366), [`Theme.swift:15`](../../../app/Sources/OpenConnectionKit/Views/Theme.swift#L15), [`AlertViews.swift:36`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L36), [`:61`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L61), [`:298`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L298), `DashboardView.swift:136-138`
 - **Evidence:** `GeoMapView.region(fitting:)` has no caller (`grep` finds only the declaration). `Theme.rowSpacing` has no
   reference. `@State private var notes` in `AlertCardView` is set to `""` on appear and never read (the notes field binds to
   `alerts.choice.notes`). `Button("Accept Modification") {}.disabled(true)` is a permanent no-op. The `dnsLookups` widget
@@ -579,7 +579,7 @@ reading every type declaration in the 11 files.
 #### CC-ACT-12 Function size, nesting and parameter count
 - **Severity:** Low
 - **Rules:** FR-41
-- **Where:** see appendix. Functions over 40 code lines: `rowInspector` 57, `DNSLogView.body` 51, `replyPanel` 48, `MonitorWindowView.body` 41. Brace depth peaks at 9 in `MonitorView.swift` (near [`:341`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L341)) and `MenuBarView.swift` (near [`:441`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L441)), 8 in `AlertViews.swift`, counting the type's own brace.
+- **Where:** see appendix. Functions over 40 code lines: `rowInspector` 57, `DNSLogView.body` 51, `replyPanel` 48, `MonitorWindowView.body` 41. Brace depth peaks at 9 in `MonitorView.swift` (near [`:341`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L341)) and `MenuBarView.swift` (near `MenuBarView.swift:441`), 8 in `AlertViews.swift`, counting the type's own brace.
 - **Evidence:** `ConnectionListRow` takes 8 values (`row`, `depth`, `expanded`, `peak`, `bits`, `onMap`, `toggle`, `verdict`),
   `DockItem` 9 and `ActivityStrip` 6. Body sections with a name of their own (the table columns in `DNSLogView`, the
   lifetime and profile pickers in `replyPanel`) are inline.
@@ -589,7 +589,7 @@ reading every type declaration in the 11 files.
 #### CC-ACT-13 One name for one concept, one spelling
 - **Severity:** Low
 - **Rules:** FR-42, FR-46
-- **Where:** [`DashboardView.swift:5`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L5), [`DNSViews.swift:7`](../../../app/Sources/OpenConnectionKit/Views/DNSViews.swift#L7), [`MonitorView.swift:47`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L47), [`Scenes.swift:35`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L35)
+- **Where:** `DashboardView.swift:5`, [`DNSViews.swift:7`](../../../app/Sources/OpenConnectionKit/Views/DNSViews.swift#L7), [`MonitorView.swift:47`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L47), [`Scenes.swift:35`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L35)
 - **Evidence:** `DashboardView` is the Control Center widget grid while `DNSDashboardView` is the DNS dashboard and
   `Window("Control Center")` is the title of the panel. The code says `centre` and the label says "Control Center". The
   string "Set My Location to the Map Centre" uses British spelling next to American "Control Center".
@@ -601,7 +601,7 @@ reading every type declaration in the 11 files.
 - **Rules:** FR-40
 - **Where:** [`MonitorView.swift:86-87`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L86)
 - **Evidence:** `if !FirstOpen.done { FirstOpen.done = true; monitor.showLog = false; monitor.geo.visible = true }`. `showLog` is
-  stored in `AppSettings.Monitor` ([`MonitorModel.swift:262`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L262)).
+  stored in `AppSettings.Monitor` (`MonitorModel.swift:262`).
 - **Why it matters:** a person who chose the log layout loses that choice on the first monitor open of every run, and the
   saved value is overwritten, so the setting is not the owner of the fact.
 - **Fix direction:** decide whether the layout is a setting or a per-run default, and store it in one place.
@@ -611,7 +611,7 @@ reading every type declaration in the 11 files.
 #### TST-ACT-01 None of the interesting view logic is tested
 - **Severity:** High
 - **Rules:** FR-49, FR-04, T 9, T 15
-- **Where:** all 11 files. Test references to these types: `GeoMapView.framed` and `.rect` ([`MapFramingTests.swift:15-40`](../../../app/Tests/OpenConnectionKitTests/MapFramingTests.swift#L15)), `MenuBarRates` ([`MenuBarRatesTests.swift:6-20`](../../../app/Tests/OpenConnectionKitTests/MenuBarRatesTests.swift#L6)), `DashboardLayout` ([`ThirdPassTests.swift:116-147`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L116)).
+- **Where:** all 11 files. Test references to these types: `GeoMapView.framed` and `.rect` (`MapFramingTests.swift:15-40`), `MenuBarRates` ([`MenuBarRatesTests.swift:6-20`](../../../app/Tests/OpenConnectionKitTests/MenuBarRatesTests.swift#L6)), `DashboardLayout` (`ThirdPassTests.swift:116-147`).
 - **Evidence:** a search of `app/Tests` for `MonitorWindowView`, `DestinationsView`, `DNSLogView`, `DNSDashboardView`,
   `MenuBarContent`, `MenuBarLabel`, `AlertCardView`, `HotKeyRecorder`, `OpenConnectionScenes`, `IconCache`, `DemoHistory`, `GeoArc`
   and `MyLocation.current` returns nothing. Untested rules inside these views: chart zoom and paging, tree
@@ -626,7 +626,7 @@ reading every type declaration in the 11 files.
 #### TST-ACT-02 Test files are bundles of unrelated suites and use XCTest
 - **Severity:** Low
 - **Rules:** FR-11, FR-49, T 1
-- **Where:** [`MapFramingTests.swift:45-48`](../../../app/Tests/OpenConnectionKitTests/MapFramingTests.swift#L45), [`MenuBarRatesTests.swift:25-57`](../../../app/Tests/OpenConnectionKitTests/MenuBarRatesTests.swift#L25), [`ThirdPassTests.swift:116`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L116)
+- **Where:** `MapFramingTests.swift:45-48`, [`MenuBarRatesTests.swift:25-57`](../../../app/Tests/OpenConnectionKitTests/MenuBarRatesTests.swift#L25), `ThirdPassTests.swift:116`
 - **Evidence:** `MapFramingTests` ends with `testCodeSignatureOfASystemProgramIsApple`. `MenuBarRatesTests.swift` holds
   `DNSBlockingSettingTests` and `LightPollingTests` after the menu bar suite. `DashboardLayoutTests` lives in the file named
   after a round. All use `XCTestCase`.
@@ -650,7 +650,7 @@ reading every type declaration in the 11 files.
 - **Verdict:** Plausible
 - **Severity:** High
 - **Rules:** FR-08, FR-06
-- **Where:** [`MenuBarView.swift:34-41`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L34), [`Scenes.swift:37-43`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L37), setting [`SettingsView.swift:168`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L168)
+- **Where:** [`MenuBarView.swift:34-41`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L34), [`Scenes.swift:37-43`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L37), setting `SettingsView.swift:168`
 - **Trace:** the Settings checkbox "Show status in menu bar" writes `showMenuBarExtra`. `MenuBarExtra(isInserted:)` removes the
   item when it is false. `MenuBarLabel` is that item's label. The only `openWindow(id: "alert")` calls are in the label
   (its `.onChange` of `alerts.nextKind` and its `.task`) and in the panel's pending strip. `applyHotKeys()` has callers
@@ -666,7 +666,7 @@ reading every type declaration in the 11 files.
 - **Verdict:** Plausible
 - **Severity:** High
 - **Rules:** FR-08, FR-06
-- **Where:** [`Scenes.swift:23`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L23), [`AppModel.swift:163-167`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L163), [`:176-190`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L176)
+- **Where:** [`Scenes.swift:23`](../../../app/Sources/OpenConnectionKit/Views/Scenes.swift#L23), `AppModel.swift:163-167`, `AppModel.swift:176-190`
 - **Trace:** `startBackgroundTasks()` (alert countdown `alerts.tick()`, update check, `removeExpiredRules`,
   `destinations.saveIfNeeded`) and `connectToInstalledService()` are called from the main window's `.onAppear` and from
   nowhere else in the app target. `Window("OpenConnection", id: "main")` is a window scene. If the app launches without it
@@ -694,7 +694,7 @@ reading every type declaration in the 11 files.
 - **Verdict:** Plausible
 - **Severity:** Medium
 - **Rules:** FR-07
-- **Where:** [`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), [`MenuBarView.swift:293`](../../../app/Sources/OpenConnectionKit/Views/MenuBarView.swift#L293), [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107), receiver [`MainWindowView.swift:113`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L113)
+- **Where:** [`MonitorView.swift:229`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L229), `MenuBarView.swift:293`, [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107), receiver [`MainWindowView.swift:113`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L113)
 - **Trace:** each site posts the notification and then opens the main window. The receiver is a modifier of `MainWindowView`.
   `NotificationCenter` delivers synchronously, so a window that does not exist yet misses the post.
 - **Not settled from code:** whether a closed `Window` scene's content is still alive. If it is torn down, the command opens
@@ -716,7 +716,7 @@ reading every type declaration in the 11 files.
 - **Rules:** FR-37
 - **Where:** [`AlertViews.swift:290`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L290)
 - **Trace:** `request.signatureIssue!` is safe only because the caller (`identityPanel`, reached when
-  `identityPanelVisible` is true, which tests `signatureIssue != nil` at [`AlertCoordinator.swift:503`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L503)).
+  `identityPanelVisible` is true, which tests `signatureIssue != nil` at `AlertCoordinator.swift:503`).
   No current caller passes a request without an issue.
 - **Fix:** pass the issue as a parameter.
 
@@ -724,7 +724,7 @@ reading every type declaration in the 11 files.
 - **Verdict:** Confirmed
 - **Severity:** Low
 - **Rules:** FR-47
-- **Where:** [`DashboardView.swift:136-138`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L136), [`Dashboard.swift:26`](../../../app/Sources/OpenConnectionKit/Models/Dashboard.swift#L26), offered by [`DashboardView.swift:32`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L32) and [`:37`](../../../app/Sources/OpenConnectionKit/Views/DashboardView.swift#L37)
+- **Where:** `DashboardView.swift:136-138`, `Dashboard.swift:26`, offered by `DashboardView.swift:32` and `DashboardView.swift:37`
 - **Trace:** `WidgetKind.allCases` is the Add Widget menu. The `dnsLookups` case renders the fixed text "Not available" and
   "The DNS proxy does not report lookup counts yet", while its help says "Encrypted DNS lookups in the last 24 hours". The DNS
   summary already carries `queryCount` ([`DNSViews.swift:56`](../../../app/Sources/OpenConnectionKit/Views/DNSViews.swift#L56)).
@@ -735,13 +735,13 @@ reading every type declaration in the 11 files.
 | Keep | Why | Evidence |
 |---|---|---|
 | Exhaustive presentation tables, no `default:` over app enums | A new case fails to compile at the one table | [`Common.swift:4-36`](../../../app/Sources/OpenConnectionKit/Views/Common.swift#L4) |
-| `DashboardLayout` as a pure tested type | Paging and editing rules need no SwiftUI | [`Dashboard.swift:48-73`](../../../app/Sources/OpenConnectionKit/Models/Dashboard.swift#L48), [`ThirdPassTests.swift:116-147`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L116) |
+| `DashboardLayout` as a pure tested type | Paging and editing rules need no SwiftUI | `Dashboard.swift:48-73`, `ThirdPassTests.swift:116-147` |
 | `MenuBarRates.current(_:now:)` takes the time | Test pins the bucket choice without the clock | [`MenuBarRatesTests.swift:6-13`](../../../app/Tests/OpenConnectionKitTests/MenuBarRatesTests.swift#L6) |
-| Camera framing as `static` pure functions with tests | The only view geometry that is reachable and pinned | [`GeoMapView.swift:310-372`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L310), [`MapFramingTests.swift:14-47`](../../../app/Tests/OpenConnectionKitTests/MapFramingTests.swift#L14) |
+| Camera framing as `static` pure functions with tests | The only view geometry that is reachable and pinned | [`GeoMapView.swift:310-372`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L310), `MapFramingTests.swift:14-47` |
 | The `HangingPills` split of the camera into its own observable | Keeps pinch and scroll from redrawing hundreds of pins (see its doc comment) | [`GeoMapView.swift:120-125`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L120), [`:566-624`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L566) |
-| Accessibility labels and traits on controls, and denial told by dash as well as colour | Real attention to non-visual use of a security UI | [`GeoMapView.swift:407-410`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L407), [`MonitorView.swift:737-740`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L737) |
+| Accessibility labels and traits on controls, and denial told by dash as well as colour | Real attention to non-visual use of a security UI | [`GeoMapView.swift:407-410`](../../../app/Sources/OpenConnectionKit/Views/GeoMapView.swift#L407), `MonitorView.swift:737-740` |
 | The coordinator owns the answer, the card sends intents (`submit`, `keyboardConfirm`, `cancel`) | The alert decision is already testable outside the view | [`AlertViews.swift:229-230`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L229), [`AlertCoordinatorTests.swift`](../../../app/Tests/OpenConnectionKitTests/AlertCoordinatorTests.swift) |
-| Light polling while no view watches | The 24/7 cost of the monitor is bounded and tested | [`MonitorModel.swift:346-347`](../../../app/Sources/OpenConnectionKit/Models/MonitorModel.swift#L346), [`MenuBarRatesTests.swift:42-57`](../../../app/Tests/OpenConnectionKitTests/MenuBarRatesTests.swift#L42) |
+| Light polling while no view watches | The 24/7 cost of the monitor is bounded and tested | `MonitorModel.swift:346-347`, `MenuBarRatesTests.swift:42-57` |
 | The confirmation dialog before destructive monitor actions | "Hide identifying details" states what is lost | [`MonitorView.swift:71-74`](../../../app/Sources/OpenConnectionKit/Views/MonitorView.swift#L71) |
 | Shared components in `Theme.swift` and `Common.swift` | Pill, capsule, glyph and chip are used across windows | [`Theme.swift:24-159`](../../../app/Sources/OpenConnectionKit/Views/Theme.swift#L24) |
 

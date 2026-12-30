@@ -30,15 +30,15 @@
   Settings has a "Show Welcome Tour…" button, so a user in Silent Deny who looks at the tour again ends in Silent Allow
   (BUG-CFG-01).
 - **Views do service work.** `InstalledAppsSheet` scans `/Applications`, reads code signatures, pre-ticks every signed app
-  and builds the allow rules ([`SettingsView.swift:953-983`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L953)).
+  and builds the allow rules (`SettingsView.swift:953-983`).
   `BlocklistInspector.update()` and `NewBlocklistSheet.add()` each choose between the service and a local fetch, download
   through `model.fetcher`, import and write group metadata
   ([`GroupViews.swift:204-221`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L204),
   [`GroupViews.swift:367-384`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L367)).
 - **Two whole-configuration restore paths have different guards.** The wizard asks for an administrator and keeps a copy.
   "Import App State (JSON)…" calls `RuleStore.importBackup` straight from the view, and that method has no
-  `guardEditing()` ([`SettingsView.swift:860-864`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L860),
-  [`RuleStore.swift:408-417`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L408)). It replaces rules and
+  `guardEditing()` (`SettingsView.swift:860-864`,
+  `RuleStore.swift:408-417`). It replaces rules and
   settings while "Allow rule editing" is off (BUG-CFG-02).
 - **The view re-derives what the store already decides.** `inactiveReasons` lists why a rule is inactive but misses the
   "group switched off in the active profile" case that `RuleStore.isActive` handles, so the editor can print
@@ -60,9 +60,9 @@
   frame literals, 33 corner radii of 9 distinct values and 16 `.font(.system(size:))`. Strings use both `tr(...)` and
   SwiftUI literal keys, and many built strings never reach the catalogue.
 - **Errors are shown as Swift debug text.** `String(describing: error)` fills user messages in 25 places, for example
-  `error = String(describing: error)` in [`RulesView.swift:537`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L537).
+  `error = String(describing: error)` in `RulesView.swift:537`.
 - **Development hooks ship in the production UI.** A "Load Example Rules" button writes approved sample allow rules
-  ([`RulesView.swift:456`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L456)), three `OPENCONNECTION_*`
+  (`RulesView.swift:456`), three `OPENCONNECTION_*`
   variables steer views, and the Policy Service panel edits the code-directory pin as plain text fields.
 - **What works.** `RuleEditorView` edits a `RuleDraft` and saves only what PolicyCore accepts, `RuleQuery` owns the list
   queries, the blocklist list is a real `Table`, `BackupWizardView` only renders a `BackupController.page` state, and
@@ -90,13 +90,13 @@
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
 | Second query stage: toolbar filter, blocklist entry filter, sort, process clustering | [`RulesView.swift:60-122`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L60), [`RulesView.swift:161-192`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L161) | `filter`, `showFilters`, `sort`, `entryFilter` | `RuleQuery`, `getuid()` |
-| Titles, subtitles, explanations, empty-state text | [`RulesView.swift:193-210`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L193), [`RulesView.swift:483-505`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L483) | none | `RuleSidebarItem` |
-| Toolbar and filter popover | [`RulesView.swift:266-300`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L266) | `showFilters` | `RuleFilter` |
-| Per-list control bars (maintenance, suggestions, temporary, unapproved) | [`RulesView.swift:320-377`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L320) | `changeKind`, `unusedPeriod` | `RuleStore` mutations |
-| Mutation with error capture and simulation refresh | [`RulesView.swift:243`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L243), [`RulesView.swift:537`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L537) | `error` | `Simulation` |
-| Blocklist file import | [`RulesView.swift:246-255`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L246) | `importing` | security-scoped URL, `Data(contentsOf:)` |
-| Rule list and blocklist `Table` | [`RulesView.swift:396-447`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L396) | `selection` | `RuleLine` |
-| Inspector host and auto-approve on selection | [`RulesView.swift:257-262`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L257), [`RulesView.swift:508-536`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L508) | `showInspector` | `RuleEditorView`, group inspectors |
+| Titles, subtitles, explanations, empty-state text | `RulesView.swift:193-210`, `RulesView.swift:483-505` | none | `RuleSidebarItem` |
+| Toolbar and filter popover | `RulesView.swift:266-300` | `showFilters` | `RuleFilter` |
+| Per-list control bars (maintenance, suggestions, temporary, unapproved) | `RulesView.swift:320-377` | `changeKind`, `unusedPeriod` | `RuleStore` mutations |
+| Mutation with error capture and simulation refresh | `RulesView.swift:243`, `RulesView.swift:537` | `error` | `Simulation` |
+| Blocklist file import | `RulesView.swift:246-255` | `importing` | security-scoped URL, `Data(contentsOf:)` |
+| Rule list and blocklist `Table` | `RulesView.swift:396-447` | `selection` | `RuleLine` |
+| Inspector host and auto-approve on selection | `RulesView.swift:257-262`, `RulesView.swift:508-536` | `showInspector` | `RuleEditorView`, group inspectors |
 
 **Verdict.** Nine jobs in one type. The query stage and the classification enums are rules, not layout, and belong in the
 model next to `RuleQuery`. **Split:** `RuleListQuery` (filter, sort, clustering, pure and tested) in the models, a thin
@@ -120,18 +120,18 @@ status tab and the three input vocabularies. The view renders it.
 
 | Pane or block | Lines | Controls | Notes |
 |---|---|---|---|
-| Row components (`PaneScaffold`, `CheckBlock`, `CardSection`, ...) | [`SettingsView.swift:27-133`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L27) | none | `Note` and `CardSection` repeat `ToolNote` and `ToolCard` |
-| General | [`SettingsView.swift:137-175`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L137) | 3 check rows, mode picker, 2 buttons | Opens the tour, which sets the mode |
-| Control Center | [`SettingsView.swift:179-216`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L179) | 4 toggles, 1 check row, 4 pickers, hot key | Plain `Picker` of enum cases |
-| Alert | [`SettingsView.swift:220-263`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L220) | 5 check rows, 4 pickers, slider | Slider range `5...300` literal |
-| Monitor | [`SettingsView.swift:267-364`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L267) | 3 check rows, 3 pickers, stepper, CSV card, range editor | Reads and clears `destinations.csv` through the model |
-| Profiles and network status | [`SettingsView.swift:368-445`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L368) | 3 check rows, 2 pickers | Three text tables for outcomes |
-| Security | [`SettingsView.swift:449-538`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L449) | 10 check blocks | `locked: false`, so it can never be disabled |
-| DNS | [`SettingsView.swift:542-693`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L542) | resolvers, exceptions, per-profile modes, test | Default resolver literals in the view |
-| Notifications | [`SettingsView.swift:697-725`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L697) | 9 check blocks, sound picker | Best candidate for a table |
-| Update | [`SettingsView.swift:729-794`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L729) | 1 check, 2 pickers, buttons | `Bundle.main` read |
-| Advanced | [`SettingsView.swift:798-913`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L798) | 6 check blocks, backup, logging, re-encrypt | File panels and unguarded import |
-| `InstalledAppsSheet` | [`SettingsView.swift:919-984`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L919) | list of apps | Not a setting at all |
+| Row components (`PaneScaffold`, `CheckBlock`, `CardSection`, ...) | `SettingsView.swift:27-133` | none | `Note` and `CardSection` repeat `ToolNote` and `ToolCard` |
+| General | `SettingsView.swift:137-175` | 3 check rows, mode picker, 2 buttons | Opens the tour, which sets the mode |
+| Control Center | `SettingsView.swift:179-216` | 4 toggles, 1 check row, 4 pickers, hot key | Plain `Picker` of enum cases |
+| Alert | `SettingsView.swift:220-263` | 5 check rows, 4 pickers, slider | Slider range `5...300` literal |
+| Monitor | `SettingsView.swift:267-364` | 3 check rows, 3 pickers, stepper, CSV card, range editor | Reads and clears `destinations.csv` through the model |
+| Profiles and network status | `SettingsView.swift:368-445` | 3 check rows, 2 pickers | Three text tables for outcomes |
+| Security | `SettingsView.swift:449-538` | 10 check blocks | `locked: false`, so it can never be disabled |
+| DNS | `SettingsView.swift:542-693` | resolvers, exceptions, per-profile modes, test | Default resolver literals in the view |
+| Notifications | `SettingsView.swift:697-725` | 9 check blocks, sound picker | Best candidate for a table |
+| Update | `SettingsView.swift:729-794` | 1 check, 2 pickers, buttons | `Bundle.main` read |
+| Advanced | `SettingsView.swift:798-913` | 6 check blocks, backup, logging, re-encrypt | File panels and unguarded import |
+| `InstalledAppsSheet` | `SettingsView.swift:919-984` | list of apps | Not a setting at all |
 
 **Verdict.** One window concept plus unrelated work. The panes share only the row components. **Split:** a
 `SettingsComponents` file, one file per pane group, and the installed-apps feature moved next to the rule features.
@@ -143,7 +143,7 @@ status tab and the three input vocabularies. The view renders it.
 #### SRP-CFG-01 `SettingsView.swift` holds a window, its row components, text tables and a rules feature
 - **Severity:** Medium
 - **Rules:** FR-11
-- **Where:** [`SettingsView.swift:1-984`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L1), with `InstalledAppsSheet` at [`SettingsView.swift:919`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L919)
+- **Where:** [`SettingsView.swift:1-984`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L1), with `InstalledAppsSheet` at `SettingsView.swift:919`
 - **Evidence:** 32 declarations in 921 code lines: 10 panes, 4 shared sections, 8 private row components, 4 text tables (`NetworkOutcomeText`, `ActiveProfileText`, `FilterVerificationText`, `StatisticsText`) and a sheet that creates rules.
 - **Why it matters:** DNS, Update and Advanced change for different reasons, so every settings edit conflicts in one file. The row components cannot be reused or tested on their own.
 - **Fix direction:** `SettingsComponents.swift`, one file per pane group, text tables beside the models they describe, and `InstalledAppsSheet` into the rules feature (see SRP-CFG-02).
@@ -151,7 +151,7 @@ status tab and the three input vocabularies. The view renders it.
 #### SRP-CFG-02 `InstalledAppsSheet` scans disks, reads signatures, decides who is trusted and writes allow rules
 - **Severity:** Medium
 - **Rules:** FR-03, FR-04, FR-08, FR-35
-- **Where:** [`SettingsView.swift:953-983`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L953), and the same shape in [`Sections.swift:271-274`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L271)
+- **Where:** `SettingsView.swift:953-983`, and the same shape in `Sections.swift:271-274`
 - **Evidence:**
 ```swift
 let found = await Task.detached(priority: .userInitiated) { () -> [(String, String, String)] in
@@ -161,7 +161,7 @@ let found = await Task.detached(priority: .userInitiated) { () -> [(String, Stri
 list.append(Candidate(id: bundle, name: name, executable: exe, signature: sig, chosen: sig?.signer != nil || sig?.platformBinary == true))
 ```
   `allow()` then builds `Rule(id: UUID().uuidString, action: .allow)` with `IdentityPattern(path:codeIdentifier:teamIdentifier:)` for every ticked app. `BlocklistsPage.allow` builds its own allow rule the same way.
-- **Why it matters:** "Which signed apps may reach any server by default" is firewall policy and it lives in a view with no test. The view ignores `settings.alert.preferPathBasedRules`, which `AlertCoordinator` honours at [`AlertCoordinator.swift:348`](../../../app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift#L348), and it skips `AlertRuleBuilder`, so these rules carry no owner user. There are now three rule builders.
+- **Why it matters:** "Which signed apps may reach any server by default" is firewall policy and it lives in a view with no test. The view ignores `settings.alert.preferPathBasedRules`, which `AlertCoordinator` honours at `AlertCoordinator.swift:348`, and it skips `AlertRuleBuilder`, so these rules carry no owner user. There are now three rule builders.
 - **Fix direction:** an `InstalledAppCatalog` service behind a port (scan and signature read) and a pure `InstalledAppAllowPlan` that decides ticked state and builds rules through the same builder as alerts. The sheet binds to the plan.
 
 #### SRP-CFG-03 Blocklist add and update are orchestrated twice inside views, including the download
@@ -181,14 +181,14 @@ _ = try store.importBlocklist(data, name: store.groupName(groupID), into: groupI
 #### SRP-CFG-04 Views read and write the rule and backup file formats and run the file panels
 - **Severity:** Medium
 - **Rules:** FR-08, FR-20, FR-23
-- **Where:** [`GroupViews.swift:62-71`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L62), [`GroupViews.swift:81-87`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L81), [`RulesView.swift:246-255`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L246), [`SettingsView.swift:853-864`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L853), [`BackupViews.swift:120-129`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L120)
+- **Where:** [`GroupViews.swift:62-71`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L62), [`GroupViews.swift:81-87`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L81), `RulesView.swift:246-255`, `SettingsView.swift:853-864`, [`BackupViews.swift:120-129`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L120)
 - **Evidence:**
 ```swift
 let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
 let rules = try decoder.decode([Rule].self, from: Data(contentsOf: url))
 try store.importRules(rules, intoGroup: groupID, strategy: strategy)
 ```
-  while `RuleStore.exportRules(inGroup:)` encodes in the store ([`RuleStore.swift:365-368`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L365)).
+  while `RuleStore.exportRules(inGroup:)` encodes in the store (`RuleStore.swift:365-368`).
 - **Why it matters:** The rules export format has its encoder in the store and its decoder in a view, so the date strategy is agreed only by convention. The same security-scoped read repeats in two views. Four views write files with `data.write(to:)`.
 - **Fix direction:** `RulesFile.encode/decode` next to the store, a `FilePickerPort` for the panels, and view code that passes a URL to one model method.
 
@@ -210,7 +210,7 @@ if !store.settings.general.filterEnabled { r.append("the network filter is off")
 if rule.enabled == false { r.append("the rule is disabled") }
 if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == false { r.append("its group is disabled") }
 ```
-  next to `RuleStore.isActive` ([`RuleStore.swift:188-197`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L188)). Owner classification exists twice: `RuleOwnerKind.of` and `RuleOwnerInfo.title/symbol`.
+  next to `RuleStore.isActive` (`RuleStore.swift:188-197`). Owner classification exists twice: `RuleOwnerKind.of` and `RuleOwnerInfo.title/symbol`.
 - **Why it matters:** Any change to `isActive` must be copied by hand into the view. It has already drifted (BUG-CFG-03).
 - **Fix direction:** `RuleStore.inactiveReasons(rule) -> [InactiveReason]` as an enum, defined next to `isActive` so `isActive` is `inactiveReasons(rule).isEmpty`. One owner classification type.
 
@@ -233,7 +233,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### SRP-CFG-09 22 call sites remember a follow-up `simulation.refresh()` and about ten omit it
 - **Severity:** Medium
 - **Rules:** FR-06, FR-07
-- **Where:** [`RulesView.swift:243`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L243), [`RulesView.swift:381`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L381), [`GroupViews.swift:43`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L43), [`Sections.swift:276`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L276), [`SettingsView.swift:863`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L863). Omitted at [`RulesView.swift:389-391`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L389), [`RulesView.swift:521-524`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L521), [`RulesView.swift:345`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L345), [`GroupViews.swift:205-210`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L205), [`GroupViews.swift:367-384`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L367), `store.updateSubscription` in [`Sections.swift:248`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L248) and [`SubscriptionViews.swift:106`](../../../app/Sources/OpenConnectionKit/Views/SubscriptionViews.swift#L106).
+- **Where:** `RulesView.swift:243`, `RulesView.swift:381`, [`GroupViews.swift:43`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L43), `Sections.swift:276`, `SettingsView.swift:863`. Omitted at `RulesView.swift:389-391`, `RulesView.swift:521-524`, `RulesView.swift:345`, [`GroupViews.swift:205-210`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L205), [`GroupViews.swift:367-384`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L367), `store.updateSubscription` in `Sections.swift:248` and [`SubscriptionViews.swift:106`](../../../app/Sources/OpenConnectionKit/Views/SubscriptionViews.swift#L106).
 - **Evidence:** `do { try store.delete(ruleIDs: Array(selection)); selection = []; model.simulation.refresh() }` versus `Button("Enable") { apply { try store.setEnabled(true, ruleIDs: Array(ids)) } }` with no refresh. `Simulation.refresh()` also calls `store.recordUse(ruleID:)` per synthetic flow and enqueues an alert with a fresh `UUID` for an unanswered Ask result ([`Simulation.swift:94-111`](../../../app/Sources/OpenConnectionKit/Models/Simulation.swift#L94)).
 - **Why it matters:** The Simulation tab is stale after the omitting paths, and a refresh after an unrelated edit bumps rule use counts and can queue a duplicate simulated alert. "Unused rules" and "Recently Used" read those counts.
 - **Fix direction:** the store publishes a change signal and `Simulation` observes it. No view calls `refresh()`. `refresh()` stops writing use counts.
@@ -243,7 +243,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### OCP-CFG-01 Settings panes are hand-written rows, and the pane list exists three times
 - **Severity:** Medium
 - **Rules:** FR-14, FR-12
-- **Where:** [`SettingsView.swift:11-24`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L11), [`SettingsView.swift:35`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L35), `SettingsPane` in `Models/DeepLink.swift:3`
+- **Where:** [`SettingsView.swift:11-24`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L11), `SettingsView.swift:35`, `SettingsPane` in `Models/DeepLink.swift:3`
 - **Evidence:** `SettingsPane` is `CaseIterable` with 11 cases, but `SettingsView.body` lists 10 tabs by hand and remaps `.hotKeys` to `.controlCenter`. Each pane passes its own `height:` (600, 560, 700, 760, 700, 760, 720, 780, 600, 760). The file holds 16 `CheckRow`, 24 `CheckBlock`, 25 `SettingsRow` and 23 `Picker`, roughly 40 of which are a boolean or enum choice with a title and a detail line.
 - **Why it matters:** A new setting edits a model, a pane, and often the height. The FR-14 rule says configurable lists are tables that views iterate.
 - **Fix direction:** a `SettingDescriptor` table (title, detail, `WritableKeyPath` into `AppSettings`, control kind) for the boolean and enum rows, a pane descriptor table that drives the tabs, and hand-written views only for DNS, the range editor and the update and backup actions. Panes size to content.
@@ -251,7 +251,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### OCP-CFG-02 `default:` over app enums hides new sidebar and section cases
 - **Severity:** Medium
 - **Rules:** FR-13
-- **Where:** `RuleSidebarItem`: [`RulesView.swift:197`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L197), 204, [`RulesView.swift:308`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L308), 326, 478, 494, 503, [`RulesView.swift:533`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L533). `MainSelection`: [`MainWindowView.swift:75`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L75), 147. `DestinationKind`: [`RulesView.swift:33`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L33).
+- **Where:** `RuleSidebarItem`: `RulesView.swift:197`, 204, `RulesView.swift:308`, 326, 478, 494, 503, `RulesView.swift:533`. `MainSelection`: [`MainWindowView.swift:75`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L75), 147. `DestinationKind`: [`RulesView.swift:33`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L33).
 - **Evidence:** `default: Button { showingNew = true } label: { Label("New Rule", systemImage: "plus") }...` in `headerAction`, and `default: false` in `hasControls`.
 - **Why it matters:** A new `RuleSidebarItem` compiles and silently gets a "New Rule" button, no control bar, the generic empty text and the generic inspector. For a read-only list that is the wrong UI and nobody is told.
 - **Fix direction:** exhaustive switches, or a per-item presentation value (`RuleListPresentation`) owned by the sidebar item with a test that every case has one.
@@ -259,7 +259,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### OCP-CFG-03 The same value lists and kind colours are repeated
 - **Severity:** Low
 - **Rules:** FR-14, FR-44
-- **Where:** `[OperationMode.interactive, .silentAllow, .silentDeny]` at [`SettingsView.swift:157`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L157), [`GroupViews.swift:246`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L246), [`GroupViews.swift:428`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L428), [`Sections.swift:25`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L25), [`Sections.swift:55`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L55). `[Action.allow, .deny, .ask]` at [`RuleEditorView.swift:96`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L96) and [`ToolViews.swift:173`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L173). Group teal, blocklist red and profile indigo at [`RulesView.swift:49-51`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L49), [`GroupViews.swift:36`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L36), 148, 239, 307, 348, 401, [`MainWindowView.swift:172-178`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L172).
+- **Where:** `[OperationMode.interactive, .silentAllow, .silentDeny]` at `SettingsView.swift:157`, [`GroupViews.swift:246`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L246), [`GroupViews.swift:428`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L428), [`Sections.swift:25`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L25), [`Sections.swift:55`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L55). `[Action.allow, .deny, .ask]` at [`RuleEditorView.swift:96`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L96) and [`ToolViews.swift:173`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L173). Group teal, blocklist red and profile indigo at [`RulesView.swift:49-51`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L49), [`GroupViews.swift:36`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L36), 148, 239, 307, 348, 401, `MainWindowView.swift:172-178`.
 - **Evidence:** `OperationMode` and `Action` are not `CaseIterable` ([`Model.swift:5-6`](../../../policy-core/Sources/PolicyCore/Model.swift#L5)), so every picker spells the cases. `SettingsView.verdict(_:)` maps mode to action in a private function.
 - **Why it matters:** A new operation mode compiles and shows up in none of five pickers. A colour change touches 14 sites.
 - **Fix direction:** `CaseIterable` on both enums, and a `Theme.kind(.group/.blocklist/.profile)` token.
@@ -267,7 +267,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### OCP-CFG-04 Tour pages and the DNS tab are integer indexes
 - **Severity:** Low
 - **Rules:** FR-05, FR-14
-- **Where:** [`WelcomeTourView.swift:30-43`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L30), [`WelcomeTourView.swift:66-67`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L66), [`Sections.swift:284-290`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L284)
+- **Where:** [`WelcomeTourView.swift:30-43`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L30), [`WelcomeTourView.swift:66-67`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L66), `Sections.swift:284-290`
 - **Evidence:** `private let pageCount = 7`, `switch page { case 0: welcome ... default: finishPage }`, `if page >= 2 { ... }` and `Picker("View", selection: $tab) { Text("Dashboard").tag(0); Text("Log").tag(1) }`.
 - **Why it matters:** Adding or reordering a tour page silently moves the `page >= 2` test (the cause of BUG-CFG-01).
 - **Fix direction:** `enum TourPage: CaseIterable` and a model that records "mode chosen" as an explicit event. `enum DNSTab` for the segmented picker.
@@ -275,7 +275,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### OCP-CFG-05 Service strings are compared in views instead of mapped at the boundary
 - **Severity:** Low
 - **Rules:** FR-13, FR-15
-- **Where:** [`SettingsView.swift:823-824`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L823), [`SettingsView.swift:868`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L868), [`GroupViews.swift:207`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L207)
+- **Where:** `SettingsView.swift:823-824`, `SettingsView.swift:868`, [`GroupViews.swift:207`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L207)
 - **Evidence:** `if t.state == "rollback-detected" { Banner(...) }`, `switch s { case "ok": ...; default: s }` and `r.outcome == "failed"`.
 - **Why it matters:** A renamed service state falls through to `default: s` and shows the raw word. The "statistics rollback" banner depends on a literal.
 - **Fix direction:** typed `TrafficStoreState` and `SubscriptionOutcome` enums with an `unknown(raw)` case, decoded where `TrafficStoreStatus` and the update result are built.
@@ -285,7 +285,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### LSP-CFG-01 Two identities come from `hashValue` or a built string
 - **Severity:** Low
 - **Rules:** FR-22
-- **Where:** [`RulesView.swift:149`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L149), [`RulesView.swift:517`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L517)
+- **Where:** [`RulesView.swift:149`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L149), `RulesView.swift:517`
 - **Evidence:** `enum ImportKind: Identifiable { case blocklist, rules; var id: Int { hashValue } }` and `.id(rule.id + "\(store.metadata(for: rule.id).modifiedAt.timeIntervalSince1970)")`.
 - **Why it matters:** `hashValue` changes between launches, and a float rendered into a string is a fragile view identity that resets the editor whenever metadata changes.
 - **Fix direction:** `ImportKind: String` with a raw-value id, and an explicit `editorRevision` integer from the store.
@@ -303,7 +303,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### ISP-CFG-02 Errors and outcomes travel through shared mutable fields
 - **Severity:** Low
 - **Rules:** FR-07
-- **Where:** `@Binding var error: String?` in [`GroupViews.swift:25`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L25), 95, 126, 227, `@State private var message` in [`SettingsView.swift:800`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L800), `model.notice` and `sim.notice` in [`RulesView.swift:252`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L252) and [`ToolViews.swift:185`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L185)
+- **Where:** `@Binding var error: String?` in [`GroupViews.swift:25`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L25), 95, 126, 227, `@State private var message` in `SettingsView.swift:800`, `model.notice` and `sim.notice` in `RulesView.swift:252` and [`ToolViews.swift:185`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L185)
 - **Evidence:** four inspectors write into the parent's `error` through a binding, and `BackupExportMenu` reports through a `report: (String) -> Void` callback.
 - **Why it matters:** Two notices written in a row overwrite each other, and a child cannot tell whether the parent already showed the last one.
 - **Fix direction:** model methods return a typed result, and one presenter turns it into the alert text.
@@ -313,7 +313,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### DIP-CFG-01 Views call AppKit and OS APIs directly
 - **Severity:** Medium
 - **Rules:** FR-08, FR-32, FR-09
-- **Where:** `NSOpenPanel` and `NSSavePanel` at [`SettingsView.swift:856-861`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L856), [`GroupViews.swift:84`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L84), [`BackupViews.swift:59`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L59), [`BackupViews.swift:123`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L123). `FileManager` and `NSWorkspace` inside a `body` at [`RuleEditorView.swift:28-29`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L28). `getuid()` at [`RulesView.swift:66`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L66), [`RuleEditorView.swift:13`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L13). `Bundle.main` at [`SettingsView.swift:752`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L752), [`WelcomeTourView.swift:285`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L285).
+- **Where:** `NSOpenPanel` and `NSSavePanel` at `SettingsView.swift:856-861`, [`GroupViews.swift:84`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L84), [`BackupViews.swift:59`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L59), [`BackupViews.swift:123`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L123). `FileManager` and `NSWorkspace` inside a `body` at [`RuleEditorView.swift:28-29`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L28). `getuid()` at [`RulesView.swift:66`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L66), [`RuleEditorView.swift:13`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L13). `Bundle.main` at `SettingsView.swift:752`, [`WelcomeTourView.swift:285`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L285).
 - **Evidence:** `if let path = pattern?.path, FileManager.default.fileExists(atPath: path) { Image(nsImage: NSWorkspace.shared.icon(forFile: path))...` in `RuleProcessIcon.body`.
 - **Why it matters:** Each row of the rules list touches the disk on every redraw. The process-type and owner decisions depend on the calling user and cannot be tested.
 - **Fix direction:** an `IconProvider` with a cache, a `FilePickerPort`, and a `CurrentUser` value passed into the pure classification.
@@ -321,7 +321,7 @@ if let g = rule.groupID, store.groups.first(where: { $0.id == g })?.enabled == f
 #### DIP-CFG-02 Test and development hooks ship in the production views
 - **Severity:** Medium
 - **Rules:** FR-36, FR-40
-- **Where:** [`RulesView.swift:456`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L456), [`SettingsView.swift:801`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L801), [`MainWindowView.swift:117-119`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L117), [`ToolViews.swift:117-126`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L117)
+- **Where:** `RulesView.swift:456`, `SettingsView.swift:801`, [`MainWindowView.swift:117-119`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L117), [`ToolViews.swift:117-126`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L117)
 - **Evidence:**
 ```swift
 Button("Load Example Rules") { apply { try SampleData.load(into: store); model.simulation.refresh() } }
@@ -368,7 +368,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-04 User text uses two mechanisms and many strings never reach the catalogue
 - **Severity:** Medium
 - **Rules:** FR-46, FR-10
-- **Where:** [`RulesView.swift:14-21`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L14), [`RulesView.swift:208-209`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L208), [`RulesView.swift:242`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L242), [`RulesView.swift:252`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L252), [`RuleEditorView.swift:197`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L197), [`RuleEditorView.swift:203-208`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L203), [`SettingsView.swift:431-445`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L431), [`SettingsView.swift:205`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L205), [`SettingsView.swift:845`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L845), [`ToolViews.swift:70`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L70)
+- **Where:** [`RulesView.swift:14-21`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L14), `RulesView.swift:208-209`, `RulesView.swift:242`, `RulesView.swift:252`, [`RuleEditorView.swift:197`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L197), [`RuleEditorView.swift:203-208`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L203), `SettingsView.swift:431-445`, `SettingsView.swift:205`, `SettingsView.swift:845`, [`ToolViews.swift:70`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L70)
 - **Evidence:** `RuleRow.status` builds `"Used \(meta.useCount)×"` from plain strings. `Text("Switch to \($0.title)")` and `"Delete \(selection.count) rule\(selection.count == 1 ? "" : "s")?"` pluralise by hand. `NetworkOutcomeText`, `ActiveProfileText` and `StatisticsText` return bare English. `Text($0.rawValue.capitalized)` shows enum raw values. Of 38 strings from these files that I looked up in `Localizable.xcstrings` (1,088 keys), 37 are not keys. They include `Welcome to`, `No additional ranges.` and every table string above.
 - **Why it matters:** The German UI shows English for these, and a plural bug is guaranteed for any language with other plural rules. `Text(verbatim: tr(title))` also translates strings that a caller already translated.
 - **Fix direction:** one catalogue mechanism with plural variants, text tables returning `LocalizedStringResource`, and a test that every presentation-table case has a catalogue entry.
@@ -376,7 +376,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-05 Users see `String(describing: error)` in 25 places
 - **Severity:** Medium
 - **Rules:** FR-37
-- **Where:** `GroupViews.swift` 16, `SubscriptionViews.swift` 3, `SettingsView.swift` 2, `Sections.swift` 2, `RulesView.swift` 1, `RuleEditorView.swift` 1. For example [`RulesView.swift:537`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L537), [`GroupViews.swift:219`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L219), [`SettingsView.swift:858`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L858).
+- **Where:** `GroupViews.swift` 16, `SubscriptionViews.swift` 3, `SettingsView.swift` 2, `Sections.swift` 2, `RulesView.swift` 1, `RuleEditorView.swift` 1. For example `RulesView.swift:537`, [`GroupViews.swift:219`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L219), `SettingsView.swift:858`.
 - **Evidence:** `catch { self.error = String(describing: error) }` and `"Export failed: \(error)"`. `GroupViews.swift:219` stores the same text into the group metadata `lastError`.
 - **Why it matters:** Swift enum dumps such as `invalid("...")` reach the user and are saved as a list's last error.
 - **Fix direction:** one `ErrorPresenter` that maps `StoreError`, `AgentClientError` and the rest to words, with debug detail in the log.
@@ -384,7 +384,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-06 Five `try?` hide failures that matter
 - **Severity:** Low
 - **Rules:** FR-38
-- **Where:** [`SettingsView.swift:398-399`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L398), [`SettingsView.swift:958`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L958), [`GroupViews.swift:326`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L326), [`RuleEditorView.swift:197`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L197)
+- **Where:** `SettingsView.swift:398-399`, `SettingsView.swift:958`, [`GroupViews.swift:326`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L326), [`RuleEditorView.swift:197`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L197)
 - **Evidence:** `Button("Activate \(p.name) and remember") { try? model.profiles.answerNetworkQuestion(profileID: p.id, remember: true) }` and `if !active { try? model.store.setGroupEnabled(false, groupID: group.id) }`.
 - **Why it matters:** A failed "remember this profile for this network" does nothing and says nothing. A group the user asked to create inactive can stay active.
 - **Fix direction:** `do/catch` with a presented error. Keep the `try?` in `RuleEditorView.sentence` with a one-line comment.
@@ -392,7 +392,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-07 Shared components are written twice
 - **Severity:** Low
 - **Rules:** FR-18, FR-04
-- **Where:** `Note` ([`SettingsView.swift:27`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L27)) and `ToolNote` ([`ToolViews.swift:23`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L23)), `CardSection` ([`SettingsView.swift:101`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L101)) and `ToolCard` ([`ToolViews.swift:7`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L7)), `EditorNotice`, `BlockAllBanner` and `Banner`, and `NewGroupSheet`, `NewBlocklistSheet` and `NewProfileSheet` which repeat the same title, error and button row.
+- **Where:** `Note` (`SettingsView.swift:27`) and `ToolNote` ([`ToolViews.swift:23`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L23)), `CardSection` (`SettingsView.swift:101`) and `ToolCard` ([`ToolViews.swift:7`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L7)), `EditorNotice`, `BlockAllBanner` and `Banner`, and `NewGroupSheet`, `NewBlocklistSheet` and `NewProfileSheet` which repeat the same title, error and button row.
 - **Evidence:** both `Note` and `ToolNote` are `Text(verbatim: tr(text)).font(.caption)...fixedSize(...)`.
 - **Why it matters:** A style change needs two edits and the two already differ (`textSelection` only on `ToolNote`).
 - **Fix direction:** one `NoteText`, one `CardPanel`, and a `CreationSheet` container.
@@ -400,7 +400,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-08 Bodies run queries and touch the disk
 - **Severity:** Medium
 - **Rules:** FR-09
-- **Where:** [`RulesView.swift:213`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L213), [`RulesView.swift:161-183`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L161), [`RuleEditorView.swift:28`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L28), [`RuleEditorView.swift:196-200`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L196), [`Sections.swift:224`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L224)
+- **Where:** `RulesView.swift:213`, [`RulesView.swift:161-183`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L161), [`RuleEditorView.swift:28`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L28), [`RuleEditorView.swift:196-200`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L196), `Sections.swift:224`
 - **Evidence:** `let list = rows` in `body` runs `RuleQuery.rules`, the filter, one `store.metadata` and `groupName` lookup per rule and the sort on every evaluation. `RuleEditorView.sentence` calls `try? draft.makeRule()` in the body, and `issues` runs `draft.validate()` twice per evaluation. `BlocklistsPage.listRow` calls `store.rules(inGroup:)` per row.
 - **Why it matters:** Every keystroke in the search field rebuilds the whole list. Large blocklist groups (thousands of entries) multiply the cost.
 - **Fix direction:** an observed `RuleListModel` that recomputes on its inputs, and a cached icon provider.
@@ -408,7 +408,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-09 Magic values and wall-clock reads in views
 - **Severity:** Low
 - **Rules:** FR-33, FR-43
-- **Where:** `Date()` at [`RulesView.swift:17`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L17), 563, 588. `5...300` at [`SettingsView.swift:253`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L253), `1...60` at 287, `0...100_000` at [`RuleEditorView.swift:93`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L93), `200 ms` in text at [`SettingsView.swift:568`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L568), "names blocked in 2 minutes" at [`Sections.swift:176`](../../../app/Sources/OpenConnectionKit/Views/Sections.swift#L176), `3600` at [`SubscriptionViews.swift:84`](../../../app/Sources/OpenConnectionKit/Views/SubscriptionViews.swift#L84), `DNSResolverChoice(preset: "Cloudflare", dnsProtocol: .tls)` at [`SettingsView.swift:564`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L564) and 624.
+- **Where:** `Date()` at [`RulesView.swift:17`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L17), 563, 588. `5...300` at `SettingsView.swift:253`, `1...60` at 287, `0...100_000` at [`RuleEditorView.swift:93`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L93), `200 ms` in text at `SettingsView.swift:568`, "names blocked in 2 minutes" at `Sections.swift:176`, `3600` at [`SubscriptionViews.swift:84`](../../../app/Sources/OpenConnectionKit/Views/SubscriptionViews.swift#L84), `DNSResolverChoice(preset: "Cloudflare", dnsProtocol: .tls)` at `SettingsView.swift:564` and 624.
 - **Evidence:** the other views use `store.now`, so the three `Date()` reads are inconsistent. The "200 ms" and "2 minutes" are facts about the resolver and the DNS summary window, written again as text.
 - **Why it matters:** When the resolver fallback time changes the settings text keeps lying. The default secondary resolver is policy chosen in a view, twice.
 - **Fix direction:** `AlertPolicy`, `MonitorPolicy` and `DNSDefaults` types with the values and their units, and text built from them.
@@ -416,8 +416,8 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 #### CC-CFG-10 25 unowned `Task {` blocks and one detached task
 - **Severity:** Low
 - **Rules:** FR-39
-- **Where:** `SettingsView.swift` (10, plus [`SettingsView.swift:955`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L955) detached), `ToolViews.swift` 4, `SubscriptionViews.swift` 4, `GroupViews.swift` 2, `Sections.swift` 2, `BackupViews.swift` 1.
-- **Evidence:** `Button("Re-encrypt") { busy = true; Task { _ = await store.recryptConfiguration(newKeyIdentifier: ...); busy = false } }` ([`SettingsView.swift:909`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L909)). The `Binding` setter at [`SettingsView.swift:813-816`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L813) starts a task from a setter.
+- **Where:** `SettingsView.swift` (10, plus `SettingsView.swift:955` detached), `ToolViews.swift` 4, `SubscriptionViews.swift` 4, `GroupViews.swift` 2, `Sections.swift` 2, `BackupViews.swift` 1.
+- **Evidence:** `Button("Re-encrypt") { busy = true; Task { _ = await store.recryptConfiguration(newKeyIdentifier: ...); busy = false } }` (`SettingsView.swift:909`). The `Binding` setter at `SettingsView.swift:813-816` starts a task from a setter.
 - **Why it matters:** Nothing cancels these, and a `busy` flag set by the caller and cleared in the task is the "group of Bool flags" shape from FR-05.
 - **Fix direction:** model intent methods that own their tasks and expose `isBusy`.
 
@@ -445,7 +445,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 - **Severity:** High
 - **Verdict:** Confirmed
 - **Rules:** FR-05, FR-04
-- **Where:** [`WelcomeTourView.swift:29`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L29), [`WelcomeTourView.swift:66-70`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L66), [`SettingsView.swift:169`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L169)
+- **Where:** [`WelcomeTourView.swift:29`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L29), [`WelcomeTourView.swift:66-70`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L66), `SettingsView.swift:169`
 - **Evidence:**
 ```swift
 @State private var mode: OperationMode = .silentAllow
@@ -453,7 +453,7 @@ Button("Load Example Rules") { apply { try SampleData.load(into: store); model.s
 private func finish() {
     if page >= 2 { model.operationMode = mode }
 ```
-- **Trace:** The default mode is `.interactive` ([`RuleStore.swift:172`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L172)). The user opens the tour (first run, or General then "Show Welcome Tour…"), taps the last page dot, and presses Finish. `page` is 6, so `model.operationMode = .silentAllow` runs without the user seeing the mode page. "Skip Tour" from page 2 or later does the same, and so does re-running the tour while in Silent Deny or Ask.
+- **Trace:** The default mode is `.interactive` (`RuleStore.swift:172`). The user opens the tour (first run, or General then "Show Welcome Tour…"), taps the last page dot, and presses Finish. `page` is 6, so `model.operationMode = .silentAllow` runs without the user seeing the mode page. "Skip Tour" from page 2 or later does the same, and so does re-running the tour while in Silent Deny or Ask.
 - **Why it matters:** A button labelled "Skip" lowers the firewall from asking or denying to allowing every uncovered connection, with no notice.
 - **Fix direction:** initialise `mode` from the current `model.operationMode`, write it only when the user picks a row on the mode page, and test it.
 
@@ -461,8 +461,8 @@ private func finish() {
 - **Severity:** Medium
 - **Verdict:** Confirmed
 - **Rules:** FR-20, FR-04
-- **Where:** [`SettingsView.swift:842`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L842), [`SettingsView.swift:860-864`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L860), [`RuleStore.swift:408-417`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L408)
-- **Evidence:** `importBackup` runs `try requireCompleteForReplacement()`, decodes, then assigns `policy`, `profiles`, `settings` and `editingLocked`. It has no `try guardEditing()`, which every other mutation calls ([`RuleStore.swift:200`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L200)). The button has no `.disabled(store.editingLocked)`.
+- **Where:** `SettingsView.swift:842`, `SettingsView.swift:860-864`, `RuleStore.swift:408-417`
+- **Evidence:** `importBackup` runs `try requireCompleteForReplacement()`, decodes, then assigns `policy`, `profiles`, `settings` and `editingLocked`. It has no `try guardEditing()`, which every other mutation calls (`RuleStore.swift:200`). The button has no `.disabled(store.editingLocked)`.
 - **Trace:** Set Security "Allow rule editing" off. Open Advanced, press "Import App State (JSON)…", choose a file. All rules, groups and profiles are replaced, and the file's `settings.security` can switch editing back on. The wizard path keeps a copy and asks for an administrator, and this one does neither.
 - **Why it matters:** The Security pane promises that with editing off "rules, groups and blocklists cannot be created, changed or deleted in this app". One button breaks that.
 - **Fix direction:** `guardEditing()` in `importBackup`, one import entry point, and a safety copy before replacing. Disable the button while locked.
@@ -471,7 +471,7 @@ private func finish() {
 - **Severity:** Low
 - **Verdict:** Confirmed
 - **Rules:** FR-04
-- **Where:** [`RuleEditorView.swift:177-178`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L177), [`RuleEditorView.swift:201-209`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L201), [`RuleStore.swift:188-197`](../../../app/Sources/OpenConnectionKit/Models/RuleStore.swift#L188)
+- **Where:** [`RuleEditorView.swift:177-178`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L177), [`RuleEditorView.swift:201-209`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L201), `RuleStore.swift:188-197`
 - **Evidence:** `RuleStore.isActive` returns false when `group.disabledInProfiles?.contains(p) == true` for the active profile. `inactiveReasons` has no entry for that, so the joined list is empty and the result is `"Inactive because " + "" + "."`.
 - **Trace:** Put a rule in a group, switch the group off for profile Work in "Applies in profiles", activate Work, select the rule. `stateNotices` shows the Inactive notice with an empty reason.
 - **Why it matters:** The explanation is wrong for the exact feature built for per-profile switching. The text is also never translated.
@@ -481,9 +481,9 @@ private func finish() {
 - **Severity:** Low
 - **Verdict:** Confirmed
 - **Rules:** FR-04
-- **Where:** [`RulesView.swift:356-361`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L356), [`RulesView.swift:161-183`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L161)
+- **Where:** `RulesView.swift:356-361`, [`RulesView.swift:161-183`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L161)
 - **Evidence:** `approveAndNext` selects `RuleQuery.rules(in: store, item: item, search: search, ...).map(\.id).first`, which skips the toolbar `filter` and the chosen `sort` that `rows` applies.
-- **Trace:** In Unapproved, turn on the filter "Denying rules", select a denying rule and press Approve and Select Next. The first unapproved rule overall, possibly an allow rule, becomes the selection. The inspector opens it, and with `approveRulesAutomatically` on, the selection handler approves it unseen ([`RulesView.swift:262`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L262)).
+- **Trace:** In Unapproved, turn on the filter "Denying rules", select a denying rule and press Approve and Select Next. The first unapproved rule overall, possibly an allow rule, becomes the selection. The inspector opens it, and with `approveRulesAutomatically` on, the selection handler approves it unseen (`RulesView.swift:262`).
 - **Why it matters:** A review queue must move only through what the user can see.
 - **Fix direction:** compute "next" from the visible list model (SRP-CFG-05).
 
@@ -491,7 +491,7 @@ private func finish() {
 - **Severity:** Low
 - **Verdict:** Plausible
 - **Rules:** FR-20
-- **Where:** [`SettingsView.swift:973-983`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L973)
+- **Where:** `SettingsView.swift:973-983`
 - **Evidence:** the `for app in apps where app.chosen` loop calls `try model.store.add(r, approved: true)` per app and `catch { problem = String(describing: error) }` leaves `apps` unchanged.
 - **Trace:** If the third add throws (a commit validation failure or a service refusal), rules 1 and 2 are stored, the sheet stays open and all three apps are still ticked. Pressing Allow again adds fresh rules with new `UUID`s for apps 1 and 2.
 - **Why it matters:** Duplicate allow rules appear in "Redundant". Whether an add can fail mid-loop depends on the service, which I cannot settle from the views.
@@ -501,7 +501,7 @@ private func finish() {
 - **Severity:** Low
 - **Verdict:** Plausible
 - **Rules:** FR-06, FR-25
-- **Where:** [`MainWindowView.swift:98-112`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L98), [`AppModel.swift:83-90`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L83), [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107)
+- **Where:** [`MainWindowView.swift:98-112`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L98), `AppModel.swift:83-90`, [`AlertViews.swift:107`](../../../app/Sources/OpenConnectionKit/Views/AlertViews.swift#L107)
 - **Evidence:** `AppModel.handle` sets `navigation = NavigationRequest(...)` and then calls `windowOpener?("main")`. The window only reacts through `.onChange(of: model.navigation)` and `.onReceive(NotificationCenter...)`, and `.onAppear` never reads `model.navigation`.
 - **Trace:** Close the main window, then follow a `rules` link or press "Show Rules" in an alert. A new `MainWindowView` is created with the request already set, `onChange` does not fire for an initial value, and the notification posted before the window existed has no observer. The window opens on Activity.
 - **Why it matters:** The action opens the right window but not the right page. It depends on SwiftUI tearing down the closed `Window` content, which I did not run.
@@ -513,12 +513,12 @@ private func finish() {
 |---|---|---|
 | `RuleEditorView` takes a `RuleStore` and edits a `RuleDraft` | It shows the narrow-dependency shape, and `RuleDraft.validate()` and `makeRule()` keep validation in the model with tests | [`RuleEditorView.swift:58-82`](../../../app/Sources/OpenConnectionKit/Views/RuleEditorView.swift#L58), `RuleDraftTests` |
 | `RuleQuery` owns list queries | The views call one function and the tests run without a view | [`RulesView.swift:162`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L162), `RuleQueryTests` |
-| The blocklist list is a real `Table` | Sortable columns, selection and context menu come from the framework | [`RulesView.swift:423-447`](../../../app/Sources/OpenConnectionKit/Views/RulesView.swift#L423) |
+| The blocklist list is a real `Table` | Sortable columns, selection and context menu come from the framework | `RulesView.swift:423-447` |
 | `BackupWizardView` renders a state enum | `controller.page` has three cases and the view holds no logic | [`BackupViews.swift:26-30`](../../../app/Sources/OpenConnectionKit/Views/BackupViews.swift#L26) |
-| Navigation as action values | `RulesSection`, `BlocklistsPage` and `ProfilesPage` receive `open`, `newGroup` and `addList` closures | [`MainWindowView.swift:128-132`](../../../app/Sources/OpenConnectionKit/Views/MainWindowView.swift#L128) |
-| `PaneScaffold` locks all panes in one place | One banner, one `.disabled`, one frame | [`SettingsView.swift:38-54`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L38) |
-| Typed settings through bindings | `$store.settings.x.y` binds to one Codable `AppSettings` and persists in one `didSet` | [`SettingsView.swift:187`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L187) |
-| Exhaustive text tables (no `default:`) | `NetworkOutcomeText`, `ActiveProfileText`, `FilterVerificationText` fail to compile when a case is added | [`SettingsView.swift:431-506`](../../../app/Sources/OpenConnectionKit/Views/SettingsView.swift#L431) |
+| Navigation as action values | `RulesSection`, `BlocklistsPage` and `ProfilesPage` receive `open`, `newGroup` and `addList` closures | `MainWindowView.swift:128-132` |
+| `PaneScaffold` locks all panes in one place | One banner, one `.disabled`, one frame | `SettingsView.swift:38-54` |
+| Typed settings through bindings | `$store.settings.x.y` binds to one Codable `AppSettings` and persists in one `didSet` | `SettingsView.swift:187` |
+| Exhaustive text tables (no `default:`) | `NetworkOutcomeText`, `ActiveProfileText`, `FilterVerificationText` fail to compile when a case is added | `SettingsView.swift:431-506` |
 | `ProfileApplicability` is shared by group and blocklist inspectors | One view for one concept, with the switch semantics described in a doc comment | [`GroupViews.swift:90-121`](../../../app/Sources/OpenConnectionKit/Views/GroupViews.swift#L90) |
 | Verdict colours come from `Theme` | 62 uses of `Theme.allow/deny/ask/panelBackground/cardCorner` | `Theme.swift:6-12` |
 | Accessibility labels, hidden decoration and selected traits | Present throughout the tour, sidebar, tables and icon buttons | [`WelcomeTourView.swift:53-54`](../../../app/Sources/OpenConnectionKit/Views/WelcomeTourView.swift#L53) |

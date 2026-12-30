@@ -30,7 +30,7 @@
 - **`dns-log` and the geo summary cannot work against the real service.** `ClientService` forwards 17 calls and leaves `dnsMetrics`, `dnsLog` and
   `trafficGeoSummary` to the `ServiceAPI` defaults, which throw `CLIError.unsupported` (exit status 3)
   ([`ClientService.swift:29-30`](../../../cli/Sources/OpenConnectionCLI/ClientService.swift#L29),
-  [`Environment.swift:34-38`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L34)). `AgentClient` now has all three methods ([`AgentClient.swift:248-271`](../../../app/Sources/AgentClient/AgentClient.swift#L248)). See BUG-CLI-01 and LSP-CLI-01.
+  [`Environment.swift:34-38`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L34)). `AgentClient` now has all three methods (`AgentClient.swift:248-271`). See BUG-CLI-01 and LSP-CLI-01.
 - **The CLI depends on the `app` package for `AgentClient`.** `cli/Package.swift` declares `.package(path: "../app")` and uses the `AgentClient` product
   ([`Package.swift:7`](../../../cli/Package.swift#L7), [`Package.swift:10`](../../../cli/Package.swift#L10)). The CLI imports only `AgentClient`, `PolicyCore`,
   `PolicyService`, `ConnectionHistory`, `Security` and `Darwin`, never `OpenConnectionKit` or SwiftUI. The edge still points from a tool to the UI
@@ -45,7 +45,7 @@
   (BUG-CLI-02), `log-traffic --stream --begin-date` never shows connections beyond the oldest 500 (BUG-CLI-03), `log-traffic` totals and `--top` silently
   ignore filters (BUG-CLI-04), a valid global cluster `-vu root` is rejected (BUG-CLI-05), and `--end-date` is documented as "last seen before" but filters on first seen (BUG-CLI-06).
 - **The test seam is good.** `CLIEnvironment` injects the streams, files, clock, sleep, time zone, user lookup and connection, so stream commands are tested with a
-  recorded sleep log and no real waiting ([`TestSupport.swift:220-226`](../../../cli/Tests/OpenConnectionCLITests/TestSupport.swift#L220)). `RealServiceTests` runs the commands
+  recorded sleep log and no real waiting (`TestSupport.swift:220-226`). `RealServiceTests` runs the commands
   against a real code-pinned XPC service.
 - **Writes are checked against the revision just read.** `restore-model`, `write-preference`, `rulegroup`, `recrypt-config` and `profile` all send an expected revision,
   so a concurrent change is refused instead of overwritten. `restore-model` is two writes (configuration, then settings) and says so when the second fails
@@ -219,7 +219,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 #### OCP-CLI-02 Adding a command touches three places and a hard-coded test count
 - **Severity:** Low
 - **Rules:** FR-14
-- **Where:** [`CLI.swift:11-27`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L11), [`ParsingTests.swift:49-61`](../../../cli/Tests/OpenConnectionCLITests/ParsingTests.swift#L49)
+- **Where:** [`CLI.swift:11-27`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L11), `ParsingTests.swift:49-61`
 - **Evidence:** a new command needs its spec, its function and one row. The table is the only list, which is the right shape. The test asserts `CLI.commands.count == vendor.count + 1`, so adding a
   command fails an unrelated test. The global options are a separate hand-written array ([`CLI.swift:29-38`](../../../cli/Sources/OpenConnectionCLI/CLI.swift#L29)).
 - **Why it matters:** low. The structure is sound and this is the pattern to keep.
@@ -245,7 +245,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 - **Where:** [`Environment.swift:8-32`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L8), [`Environment.swift:112-127`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L112)
 - **Evidence:** the limit is 7. Commands use 1 to 4: `profile` uses `configuration`, `setActiveProfile`, `activeProfile`. `trafficGeoSummary` is a requirement that no command calls.
   Adding a service call edits `ServiceAPI`, `ClientService`, `FakeService` and, because of the defaults trick, the `Minimal` struct in
-  [`ServiceExtrasTests.swift:192-209`](../../../cli/Tests/OpenConnectionCLITests/ServiceExtrasTests.swift#L192).
+  `ServiceExtrasTests.swift:192-209`.
 - **Why it matters:** the fake and the minimal test struct grow with every call, and no command states what it needs.
 - **Fix direction:** capability protocols (`ConfigurationEditing`, `HistoryReading`, `TrafficReading`, `SubscriptionUpdating`, `LogCategoryEditing`, `DNSReading`), `ServiceAPI` as their composition,
   and each command taking the capability it uses.
@@ -375,8 +375,8 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 #### TST-CLI-01 `CommandTests` is one 410-line type, and the other classes are named after topics
 - **Severity:** Medium
 - **Rules:** FR-11, FR-49
-- **Where:** [`CommandTests.swift:14-446`](../../../cli/Tests/OpenConnectionCLITests/CommandTests.swift#L14), [`ServiceExtrasTests.swift:8`](../../../cli/Tests/OpenConnectionCLITests/ServiceExtrasTests.swift#L8),
-  [`BackupFormatTests.swift:8`](../../../cli/Tests/OpenConnectionCLITests/BackupFormatTests.swift#L8)
+- **Where:** `CommandTests.swift:14-446`, `ServiceExtrasTests.swift:8`,
+  `BackupFormatTests.swift:8`
 - **Evidence:** `CommandTests` has about 30 tests across eight commands and global routing. The size report lists the file (421) and the type (410). `ServiceExtrasTests` covers `recrypt-config`, `debug-categories`
   and `dns-log`. `BackupFormatTests` repeats the restore race and dry-run scenarios of `CommandTests` for the lsbackup format. All are XCTest.
 - **Why it matters:** the test for `ruleGroup` or `log-traffic` cannot be found by type name, and the same scenario exists in two classes.
@@ -386,7 +386,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 #### TST-CLI-02 The only test about the missing DNS calls pins the defaults, and no test calls `ClientService` for them
 - **Severity:** Medium
 - **Rules:** FR-04, FR-49, FR-19
-- **Where:** [`ServiceExtrasTests.swift:190-215`](../../../cli/Tests/OpenConnectionCLITests/ServiceExtrasTests.swift#L190), [`RealServiceTests.swift:44-95`](../../../cli/Tests/OpenConnectionCLITests/RealServiceTests.swift#L44)
+- **Where:** `ServiceExtrasTests.swift:190-215`, `RealServiceTests.swift:44-95`
 - **Evidence:** `testClientServiceFallsBackToUnsupportedForCallsTheClientLibraryLacks` builds a local `struct Minimal: ServiceAPI` and never touches `ClientService`. `RealServiceTests` runs settings, rule groups, profiles,
   export and restore through the real client, and no DNS command.
 - **Why it matters:** the test name claims to cover `ClientService`, and it passes whether or not `ClientService` forwards the calls. That is why BUG-CLI-01 is green in CI.
@@ -405,7 +405,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 #### TST-CLI-04 Test support is duplicated and the tests assert on message text
 - **Severity:** Low
 - **Rules:** FR-19, FR-49
-- **Where:** [`TestDirectoryCleanup.swift`](../../../cli/Tests/OpenConnectionCLITests/TestDirectoryCleanup.swift), [`TestSupport.swift:56-192`](../../../cli/Tests/OpenConnectionCLITests/TestSupport.swift#L56)
+- **Where:** `TestDirectoryCleanup.swift`, `TestSupport.swift:56-192`
 - **Evidence:** `TestDirectoryCleanup.swift` is byte-identical in `cli/Tests` and `daemon-host/Tests` (three copies in the repo). Assertions such as `XCTAssertTrue(unknown.err.contains("unknown command"))` match output text.
   For a CLI the output is the contract, so most of this is fair, but `err.contains` on error sentences ties tests to wording.
 - **Why it matters:** low. Reword a message and eight tests fail for no behaviour change.
@@ -417,7 +417,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 - **Verdict:** Confirmed
 - **Severity:** Medium
 - **Where:** [`ClientService.swift:29-30`](../../../cli/Sources/OpenConnectionCLI/ClientService.swift#L29), [`Environment.swift:34-38`](../../../cli/Sources/OpenConnectionCLI/Environment.swift#L34),
-  [`AgentClient.swift:248-271`](../../../app/Sources/AgentClient/AgentClient.swift#L248)
+  `AgentClient.swift:248-271`
 - **Trace:** `openconnection dns-log -m` runs `DNSCommands.run`, which calls `service.dnsMetrics()`. `service` is a `ClientService`, which does not define `dnsMetrics`, so the `ServiceAPI` extension body runs and
   throws `CLIError.unsupported("the client library has no DNS metrics call yet")`. `AgentClient` defines `dnsMetrics()`, `dnsLog(filter:limit:)` and `trafficGeoSummary(_:)`, and the daemon serves them
   (`GeoAndDNSHostTests.testDNSTelemetryFlowsFromTheProviderRoleToAgentsThroughTheHost` reads them over XPC).
@@ -484,7 +484,7 @@ Today they can only be tested by running a whole command. **Split:** `Connection
 | Writes carry the expected revision | A concurrent change aborts the command and nothing is overwritten | [`ModelCommands.swift:259`](../../../cli/Sources/OpenConnectionCLI/ModelCommands.swift#L259), [`SettingsCommands.swift:65`](../../../cli/Sources/OpenConnectionCLI/SettingsCommands.swift#L65), `testRestoreRefusesWhenSomeoneElseWritesInBetween` |
 | `Format.describe` is an exhaustive switch over client and service error enums | A new error case fails to compile until it has wording | [`Formatting.swift:50-81`](../../../cli/Sources/OpenConnectionCLI/Formatting.swift#L50) |
 | Backups written with owner-only permissions and `O_EXCL` unless `--force` | A backup of the rule set is not world-readable and is not replaced by accident | [`LiveEnvironment.swift:16-29`](../../../cli/Sources/OpenConnectionCLI/LiveEnvironment.swift#L16) |
-| `RealServiceTests` runs commands against a real code-pinned XPC service | It exercises the production client path | [`RealServiceTests.swift:44`](../../../cli/Tests/OpenConnectionCLITests/RealServiceTests.swift#L44) |
+| `RealServiceTests` runs commands against a real code-pinned XPC service | It exercises the production client path | `RealServiceTests.swift:44` |
 | `dns-log --outcome` help derived from `DNSLogOutcome.allCases` | The pattern the other enum-valued options should follow | [`DNSCommands.swift:17`](../../../cli/Sources/OpenConnectionCLI/DNSCommands.swift#L17) |
 
 ## 6. Rule verdicts for this area

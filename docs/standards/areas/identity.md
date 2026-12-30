@@ -27,9 +27,9 @@ This module decides who a process is, so every finding is read for what it does 
 
 - **Identity comes from the whole audit token, not from a pid.** `SecCodeCopyGuestWithAttributes` receives the full token as
   `kSecGuestAttributeAudit` ([`AuditProcessIdentity.swift:83-84`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L83),
-  [`CodeSignatureChecker.swift:326`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L326)). A token with
+  `CodeSignatureChecker.swift:326`). A token with
   the right pid and a wrong pid version is rejected by Security, and a test pins it
-  ([`AuditProcessIdentityTests.swift:39`](../../../process-identity/Tests/ProcessIdentityBoundaryTests/AuditProcessIdentityTests.swift#L39)). The
+  (`AuditProcessIdentityTests.swift:39`). The
   kernel path fallback uses `proc_pidpath_audittoken`, which binds to pid and pid version
   ([`AuditTokenSupport.c:29`](../../../process-identity/Sources/AuditTokenSupport/AuditTokenSupport.c#L29)). Dynamic validity is checked before
   and after the metadata is read ([`AuditProcessIdentity.swift:89-96`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L89)).
@@ -66,7 +66,7 @@ This module decides who a process is, so every finding is read for what it does 
 - **Dead surface.** Most of `ResolvedProcessIdentity` (`codeDirectoryHash`, `dynamicCodeStatus`, `resolvedAt`, `limitations`, every
   `signature` field except one) and the path-based checker API have no production reader (ISP-IDN-02).
 - **Size and width.** 3 production lines exceed 160 characters (worst: 195 characters at
-  [`AuditProcessIdentity.swift:121`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L121)) and 13 across the module.
+  `AuditProcessIdentity.swift:121`) and 13 across the module.
   No file passes 400 lines, and no type passes 300.
 
 ## 2. File inventory
@@ -94,9 +94,9 @@ This module decides who a process is, so every finding is read for what it does 
 | Decide "is this Apple's" | [`CodeSignatureChecker.swift:228-235`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L228) | none | Security, `anchorApple` |
 | Inspect and evaluate a file on disk | [`CodeSignatureChecker.swift:242-267`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L242) | cache | Security |
 | Two bounded LRU caches with file stamp and TTL | [`CodeSignatureChecker.swift:269-320`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L269) | `staticEntries`, `outcomes`, `order`, `outcomeOrder`, `counters`, `lock` | `FileManager`, `clock` |
-| Security plumbing (guest, dynamic and static information, requirement checks) | [`CodeSignatureChecker.swift:322-348`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L322) | none | Security, `oc_copy_dynamic_signing_information` |
-| Classify status and signature kind | [`CodeSignatureChecker.swift:349-366`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L349), [`97-109`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L97) | `anchorApple`, `anchorAppleGeneric` | none |
-| Build facts records | [`CodeSignatureChecker.swift:367-384`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L367) | none | none |
+| Security plumbing (guest, dynamic and static information, requirement checks) | `CodeSignatureChecker.swift:322-348` | none | Security, `oc_copy_dynamic_signing_information` |
+| Classify status and signature kind | `CodeSignatureChecker.swift:349-366`, [`97-109`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L97) | `anchorApple`, `anchorAppleGeneric` | none |
+| Build facts records | `CodeSignatureChecker.swift:367-384` | none | none |
 
 **Verdict.** One class owns the Security adapter, the pure classification and a cache. The cache and the plumbing each
 deserve their own type (SRP-IDN-03).
@@ -109,9 +109,9 @@ deserve their own type (SRP-IDN-03).
 | Guest lookup by full token | [`AuditProcessIdentity.swift:82-87`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L82) | none | `SecCodeCopyGuestWithAttributes` |
 | Validate, read signing information, validate again | [`AuditProcessIdentity.swift:89-96`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L89) | none | `SecCodeCheckValidity`, C bridge |
 | Extract path, identifier and kernel path fallback | [`AuditProcessIdentity.swift:97-104`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L97) | none | `kernelExecutablePath` |
-| Classify status | [`AuditProcessIdentity.swift:105-113`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L105) | none | none |
-| Compose English limitations | [`AuditProcessIdentity.swift:114-122`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L114) | none | none |
-| Assemble the result with `Date()` | [`AuditProcessIdentity.swift:123-131`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L123) | none | `Date()` |
+| Classify status | `AuditProcessIdentity.swift:105-113` | none | none |
+| Compose English limitations | `AuditProcessIdentity.swift:114-122` | none | none |
+| Assemble the result with `Date()` | `AuditProcessIdentity.swift:123-131` | none | `Date()` |
 
 **Verdict.** A long, straightforward sequence, but steps 2 to 5 are the same as `CodeSignatureChecker.inspect(auditToken:)`
 (SRP-IDN-01) and the limitations text is user-facing prose in a pure result.
@@ -151,7 +151,7 @@ deserve their own type (SRP-IDN-03).
 
   The service's `TrustedFlowResolver` uses the first, `ApplicationIdentityGuard` uses the second, `PolicyCoordinator` and
   `AuditTokenAppleVerifier` use `isAppleProgram`, and `AuditDNSProcessResolver` and `DNSAttributionService` call the first again.
-  A test exists only to show the two agree ([`CodeSignatureCheckerTests.swift:293`](../../../process-identity/Tests/ProcessIdentityBoundaryTests/CodeSignatureCheckerTests.swift#L293)).
+  A test exists only to show the two agree (`CodeSignatureCheckerTests.swift:293`).
 - **Why it matters:** "Who is this process, and is its signature intact" is the firewall's most security-relevant fact. Today
   the two answers can differ for the same token (a status mapped `unknown` by one is `invalid` in the other, a path present in one and
   absent in the other), and a fix to one rule is not a fix to the other.
@@ -228,7 +228,7 @@ deserve their own type (SRP-IDN-03).
 ### 4.2 Open/closed
 
 None found. The module has no switch over an app-owned enum with `default:`. The three `default:` sites
-([`AuditProcessIdentity.swift:112`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L112),
+(`AuditProcessIdentity.swift:112`,
 [`CodeSignatureChecker.swift:106`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L106), `355`) map external
 `OSStatus` values to app enums at the boundary, which FR-13 allows. The two copies of that mapping are SRP-IDN-01.
 
@@ -244,7 +244,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
   ```
   The contract comment says "Whether the full token (pid and pid version) still names a live process". The live value
   returns `false` whenever `proc_pidpath_audittoken` fails or the path does not start with `/`
-  ([`AuditProcessIdentity.swift:136-142`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L136)), which includes a
+  (`AuditProcessIdentity.swift:136-142`), which includes a
   live process the caller may not inspect.
 - **Why it matters:** The tests substitute `alive: { _ in true }`, so the fake and the live port differ in the one case
   that decides whether attribution is dropped. No contract test runs both.
@@ -290,7 +290,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 - **Where:** [`AuditProcessIdentity.swift:80`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L80),
   [`TrustedFlowResolver.swift:44`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L44), `50`,
   [`DNSAttribution.swift:72`](../../../policy-service/Sources/PolicyService/DNSAttribution.swift#L72),
-  [`DNSTelemetry.swift:312`](../../../policy-service/Sources/PolicyService/DNSTelemetry.swift#L312),
+  `DNSTelemetry.swift:312`,
   [`ResponsibleAttribution.swift:9-17`](../../../policy-service/Sources/PolicyService/ResponsibleAttribution.swift#L9)
 - **Evidence:** `AuditProcessIdentity` is an `enum` of static functions that call `SecCodeCopyGuestWithAttributes` and
   friends directly. Four service sites (and the live `Environment`) call `resolveTrustedAuditToken` as a static. `ResponsibleProcess` has a port
@@ -313,7 +313,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 #### DIP-IDN-02 `Date()` and default arguments build live dependencies
 - **Severity:** Medium
 - **Rules:** FR-33, FR-30
-- **Where:** [`AuditProcessIdentity.swift:131`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L131),
+- **Where:** `AuditProcessIdentity.swift:131`,
   [`CodeSignatureChecker.swift:147`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L147),
   [`ResponsibleProcess.swift:38`](../../../process-identity/Sources/ProcessIdentityBoundary/ResponsibleProcess.swift#L38),
   [`TrafficControls.swift:42`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L42),
@@ -331,7 +331,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 - **Severity:** Medium
 - **Rules:** FR-28, FR-04
 - **Where:** [`AuditProcessIdentity.swift:97-127`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L97),
-  [`CodeSignatureChecker.swift:330-340`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L330), `358`, `367`
+  `CodeSignatureChecker.swift:330-340`, `358`, `367`
 - **Evidence:** Seven `[String: Any]` sites (one in `AuditProcessIdentity`, six in the checker: two return types, two casts, two
   parameters). `kSecCodeInfo*` keys are read 5 times in the first file and 20 times in the second, each with its own `as?` cast and
   default (`?? [:]`, `?? 0`, `?? ""`).
@@ -365,7 +365,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 - **Severity:** Low
 - **Rules:** FR-43
 - **Where:** [`CodeSignatureChecker.swift:146`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L146), `164`,
-  [`AuditProcessIdentity.swift:137`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L137),
+  `AuditProcessIdentity.swift:137`,
   [`CodeRequirements.swift:95`](../../../policy-service/Sources/PolicyService/CodeRequirements.swift#L95)
 - **Evidence:** `timeToLive: TimeInterval = 300`, `cacheCapacity: Int = 1024` as parameter defaults, `16 * 1024` as the requirement
   length limit in the checker and again in the service (`record.requirement.utf8.count > 16 * 1024`), `4 * Int(MAXPATHLEN)`. The
@@ -376,7 +376,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 #### CC-IDN-04 Line width, comments and shipped work files
 - **Severity:** Low
 - **Rules:** FR-41, FR-45, FR-47
-- **Where:** [`AuditProcessIdentity.swift:121`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L121) (195 characters),
+- **Where:** `AuditProcessIdentity.swift:121` (195 characters),
   [`CodeSignatureChecker.swift:201`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L201) (172), `164` (167),
   [`CodeSignatureChecker.swift:5-14`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L5)
 - **Evidence:** Three production and ten test lines pass 160 characters (13 in all, 48 production lines pass 120).
@@ -458,7 +458,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 - **Verdict:** Plausible
 - **Severity:** Medium
 - **Rules:** FR-37
-- **Where:** [`CodeSignatureChecker.swift:362`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L362),
+- **Where:** `CodeSignatureChecker.swift:362`,
   [`ApplicationIdentityGuard.swift:163-170`](../../../policy-service/Sources/PolicyService/ApplicationIdentityGuard.swift#L163)
 - **Evidence:**
   ```swift
@@ -481,7 +481,7 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 - **Verdict:** Latent
 - **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`AuditProcessIdentity.swift:105-113`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L105) and
+- **Where:** `AuditProcessIdentity.swift:105-113` and
   [`CodeSignatureChecker.swift:97-109`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L97)
 - **Evidence:** `resolveTrustedAuditToken` lists five invalid statuses (`errSecCSSignatureFailed`, `errSecCSBadResource`,
   `errSecCSResourcesInvalid`, `errSecCSReqFailed`, `errSecCSStaticCodeChanged`). `DynamicSignatureValidity(securityStatus:)` adds
@@ -496,15 +496,15 @@ None found. The module has no switch over an app-owned enum with `default:`. The
 
 | Keep | Why | Evidence |
 |---|---|---|
-| Full audit token as the lookup key, no pid fallback | The kernel picks the code by token, so a recycled pid cannot be taken for another program. | [`AuditProcessIdentity.swift:83-87`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L83), [`AuditProcessIdentityTests.swift:39`](../../../process-identity/Tests/ProcessIdentityBoundaryTests/AuditProcessIdentityTests.swift#L39) |
+| Full audit token as the lookup key, no pid fallback | The kernel picks the code by token, so a recycled pid cannot be taken for another program. | [`AuditProcessIdentity.swift:83-87`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L83), `AuditProcessIdentityTests.swift:39` |
 | Validity checked before and after reading metadata, with a `validated` flag | Metadata from a process that changed mid-read never satisfies a signature rule. | [`AuditProcessIdentity.swift:89-96`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L89), [`TrustedFlowResolver.swift:68-71`](../../../policy-service/Sources/PolicyService/TrustedFlowResolver.swift#L68) |
-| Kernel path bound to pid and pid version | A path is available when Security cannot read the file, and it cannot name another program. | [`AuditTokenSupport.c:25-31`](../../../process-identity/Sources/AuditTokenSupport/AuditTokenSupport.c#L25), [`AuditProcessIdentityTests.swift:68`](../../../process-identity/Tests/ProcessIdentityBoundaryTests/AuditProcessIdentityTests.swift#L68) |
+| Kernel path bound to pid and pid version | A path is available when Security cannot read the file, and it cannot name another program. | [`AuditTokenSupport.c:25-31`](../../../process-identity/Sources/AuditTokenSupport/AuditTokenSupport.c#L25), `AuditProcessIdentityTests.swift:68` |
 | `ResponsibleProcess.Environment` as an injected port | Every race (recycled pid, instance change, dead owner, responsibility change) is a deterministic unit test. | [`ResponsibleProcess.swift:9-34`](../../../process-identity/Sources/ProcessIdentityBoundary/ResponsibleProcess.swift#L9), [`ResponsibleProcessTests.swift:19-81`](../../../process-identity/Tests/ProcessIdentityBoundaryTests/ResponsibleProcessTests.swift#L19) |
 | `isAppleProgram` answers `false` on every failure | An unknown or modified program is never taken for Apple's. | [`CodeSignatureChecker.swift:224-235`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L224) |
 | Dynamic validity is never cached, static facts are keyed by path, hash and file stamp, with TTL | Two processes from one file can differ, and an outcome expires with the file or the clock. | [`CodeSignatureChecker.swift:111-113`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L111), [`CodeSignatureChecker.swift:279-293`](../../../process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift#L279) |
-| Validity separate from trust (`developerTrust`, `signatureTrusted: nil`) | The module says what it does not decide, and PolicyCore turns unknown trust into a question. | [`AuditProcessIdentity.swift:30-31`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L30), [`PolicyEngine.swift:343`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L343) |
+| Validity separate from trust (`developerTrust`, `signatureTrusted: nil`) | The module says what it does not decide, and PolicyCore turns unknown trust into a question. | [`AuditProcessIdentity.swift:30-31`](../../../process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift#L30), `PolicyEngine.swift:343` |
 | Consumer-owned `ApplePlatformVerifying` protocol in the service | The right pattern: the consumer defines the port and the checker is one implementation. | [`TrafficControls.swift:28-30`](../../../policy-service/Sources/PolicyService/TrafficControls.swift#L28) |
-| Replaced-file test states the safety property | The old process is never reported with the new file's identity, whatever the OS answers. | [`CodeSignatureCheckerTests.swift:267-291`](../../../process-identity/Tests/ProcessIdentityBoundaryTests/CodeSignatureCheckerTests.swift#L267) |
+| Replaced-file test states the safety property | The old process is never reported with the new file's identity, whatever the OS answers. | `CodeSignatureCheckerTests.swift:267-291` |
 | Small C shim, not exposed as a product | Only `ProcessIdentityBoundary` is a library product, so the C functions stay private to the package. | [`Package.swift:8-11`](../../../process-identity/Package.swift#L8) |
 | README states provenance, snapshot and trust limits | A reader learns what the module does not prove. | [`README.md`](../../../process-identity/README.md) |
 

@@ -74,7 +74,7 @@
 | Response policy (304, 200, other) | [`60-67`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L60) | none | `FetchError` |
 | Redirect cap and downgrade refusal | [`90-97`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L90) | `redirects` | `Collector` |
 | Declared-length and streamed body caps | [`99-112`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L99) | `data`, `failure` | `Collector` |
-| Completion and error mapping | [`114-126`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L114) | `finished`, `continuation` | `Collector` |
+| Completion and error mapping | `114-126` | `finished`, `continuation` | `Collector` |
 
 **Verdict.** Transport and response policy are mixed in `fetch`. `Collector` is a coherent delegate (lock-protected, single completion). Cut the response policy out and put a transport behind a port (DIP-SUB-01).
 
@@ -100,7 +100,7 @@
 #### SRP-SUB-02 `Lists.swift` holds five unrelated concepts
 - **Severity:** Medium
 - **Rules:** FR-11
-- **Where:** [`Lists.swift:7`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L7) (`ListText`), [`:52`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L52) (`AdblockListParser`), [`:152`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L152) (`IPAddressText`), [`:199`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L199) (`AddressListParser`)
+- **Where:** [`Lists.swift:7`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L7) (`ListText`), [`:52`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L52) (`AdblockListParser`), [`:152`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L152) (`IPAddressText`), `Lists.swift:199` (`AddressListParser`)
 - **Evidence:** 274 lines, 7 top-level types, four `// MARK:` sections that each could be tested alone. `IPAddressText` wraps `inet_pton` and `inet_ntop`, `ListText.ruleID` hashes persisted identifiers, the two parsers share only `ListText.lines`.
 - **Why it matters:** the Adblock parser and the address parser change for different reasons (list-format evolution versus network semantics), and rule-ID derivation is a persisted format that deserves its own file and a golden test.
 - **Fix direction:** one file per concept, named after it: `AdblockListParser.swift`, `AddressListParser.swift`, `IPAddressText.swift`, `ListText.swift` (lines and rule IDs). This is not a size split. The file is under 400 lines.
@@ -172,7 +172,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 - **Severity:** Low
 - **Rules:** FR-30, FR-33, FR-06
 - **Where:** [`Updater.swift:24`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L24), [`:152`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L152)
-- **Evidence:** `clock: ... = { Date() }` (the only `Date()` in the module) and `lsrulesParser: LSRulesParser? = nil`. With the nil default every rule-group subscription fails at runtime with ".lsrules parser not configured". The daemon passes it ([`DaemonRuntime.swift:193`](../../../daemon-host/Sources/DaemonHost/DaemonRuntime.swift#L193)), so today it works.
+- **Evidence:** `clock: ... = { Date() }` (the only `Date()` in the module) and `lsrulesParser: LSRulesParser? = nil`. With the nil default every rule-group subscription fails at runtime with ".lsrules parser not configured". The daemon passes it (`DaemonRuntime.swift:193`), so today it works.
 - **Why it matters:** a forgotten argument silently disables a whole subscription kind.
 - **Fix direction:** make both arguments required and keep the live clock in one live-clock file.
 
@@ -258,7 +258,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 #### CC-SUB-09 Small items
 - **Severity:** Low
 - **Rules:** FR-31, FR-45, FR-47
-- **Where:** [`Store.swift:68-69`](../../../subscription-updater/Sources/SubscriptionUpdater/Store.swift#L68), [`Content.swift:13`](../../../subscription-updater/Sources/SubscriptionUpdater/Content.swift#L13), [`Lists.swift:213`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L213), [`Lists.swift:139`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L139)
+- **Where:** [`Store.swift:68-69`](../../../subscription-updater/Sources/SubscriptionUpdater/Store.swift#L68), [`Content.swift:13`](../../../subscription-updater/Sources/SubscriptionUpdater/Content.swift#L13), `Lists.swift:213`, [`Lists.swift:139`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L139)
 - **Evidence:** (a) `private static var encoder: JSONEncoder { ... }` builds a new encoder per call. It is a computed property, not shared state, but it reads like one. (b) The `declared == "application/octet-stream" && data.prefix(4096).contains(0)` clause is redundant, because line 15 rejects any head containing a zero byte. (c) Only `/0` and the full range are refused as "whole address space", so `0.0.0.0/1` plus `128.0.0.0/1` pass. (d) The doc comment on `AdblockListParser.rules` claims the "same shape and IDs as plain domain lists", which is false (BUG-SUB-03).
 - **Fix direction:** `private static let` formatters, delete the dead clause, decide and document the address-space policy (refuse a range wider than a named prefix), correct the comment with the ID fix.
 
@@ -275,7 +275,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 #### TST-SUB-02 Parsers are tested with inline snippets, and persisted rule IDs are not pinned
 - **Severity:** Medium
 - **Rules:** FR-23, FR-49
-- **Where:** [`ListFormatTests.swift`](../../../subscription-updater/Tests/SubscriptionUpdaterTests/ListFormatTests.swift#L1) (all tests), [`Lists.swift:20-23`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L20)
+- **Where:** `ListFormatTests.swift` (all tests), [`Lists.swift:20-23`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L20)
 - **Evidence:** 17 parser and sniffer tests, all with literals of two to ten lines. No fixture file from a real list (hosts file, Adblock export, IP set), and no test asserts a rule ID value (`grep "subscription-"` finds nothing in the tests).
 - **Why it matters:** the ID is the key under which "disabled by the user" survives an update ([`Updater.swift:168-175`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L168)). A changed hash silently resets every user's disabled rules.
 - **Fix direction:** fixture files per format under `Tests/.../Fixtures`, golden tests for `ruleID`, and a round-trip test of `SubscriptionStore` with a stored schema file for version 1.
@@ -284,7 +284,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 - **Severity:** Medium
 - **Rules:** FR-49, FR-20, FR-37
 - **Where:** [`SubscriptionUpdaterTests.swift`](../../../subscription-updater/Tests/SubscriptionUpdaterTests/SubscriptionUpdaterTests.swift#L39)
-- **Evidence:** not covered: a corrupt or future-version `subscriptions.json`, a corrupt last-good file during a 304, cancellation mid-fetch, CRLF line numbers (the CRLF test asserts only domains and duplicates, [`ListFormatTests.swift:92-96`](../../../subscription-updater/Tests/SubscriptionUpdaterTests/ListFormatTests.swift#L92)), a failing `save` in the middle of `updateDue`, a timeout, a redirect to a second HTTPS host.
+- **Evidence:** not covered: a corrupt or future-version `subscriptions.json`, a corrupt last-good file during a 304, cancellation mid-fetch, CRLF line numbers (the CRLF test asserts only domains and duplicates, `ListFormatTests.swift:92-96`), a failing `save` in the middle of `updateDue`, a timeout, a redirect to a second HTTPS host.
 - **Why it matters:** these are exactly the paths of BUG-SUB-01, BUG-SUB-02 and BUG-SUB-05.
 - **Fix direction:** characterization tests first, then the fixes (section 7).
 
@@ -301,7 +301,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 #### BUG-SUB-01 A cancelled fetch is recorded as a transport failure and starts the backoff
 - **Verdict:** Latent. **Severity:** Low
 - **Rules:** FR-37, FR-39
-- **Where:** [`Fetcher.swift:55-59`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L55), [`Fetcher.swift:119-122`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L119), [`Updater.swift:100-108`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L100)
+- **Where:** [`Fetcher.swift:55-59`](../../../subscription-updater/Sources/SubscriptionUpdater/Fetcher.swift#L55), `Fetcher.swift:119-122`, [`Updater.swift:100-108`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L100)
 - **Trace:** a cancelled task calls `task.cancel()`. `didCompleteWithError` receives `NSURLErrorCancelled`, which is mapped to `.transport(...)` because only `NSURLErrorTimedOut` is special-cased. `update` catches every error, increments `consecutiveFailures`, stores the message and sets `nextDue` to the backoff delay.
 - **Outcome:** a user pressing Cancel (or a daemon shutdown that cancels the task) marks the subscription as failing and delays its next update by 5 minutes or more. No current caller cancels: the daemon runs updates in an unstructured `Task` that nobody cancels ([`SubscriptionScheduler.swift:122`](../../../daemon-host/Sources/DaemonHost/SubscriptionScheduler.swift#L122)).
 - **Fix direction:** `.cancelled` in the error enum, rethrown by `update` without touching the state.
@@ -325,7 +325,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 #### BUG-SUB-04 An ordinary exception removes a `$important` block
 - **Verdict:** Plausible. **Severity:** Low
 - **Rules:** FR-04
-- **Where:** [`Lists.swift:54`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L54), [`Lists.swift:129-131`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L129), test [`ListFormatTests.swift:29-43`](../../../subscription-updater/Tests/SubscriptionUpdaterTests/ListFormatTests.swift#L29)
+- **Where:** [`Lists.swift:54`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L54), [`Lists.swift:129-131`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L129), test `ListFormatTests.swift:29-43`
 - **Trace:** `$important` is treated as a "neutral" option, and every exception then removes the named domain and its subdomains. In common Adblock filter semantics an `$important` blocking rule is not overridden by an ordinary `@@` exception. I could not check this against the list vendors, so the verdict depends on which semantics the product wants.
 - **Outcome:** a domain the list author marked as not overridable can be unblocked by an exception line in the same list. The effect is that fewer domains are blocked than the author intended, never more.
 - **Fix direction:** decide the semantics, and either keep `$important` blocks out of the exception removal or count them as a named case with a test.
@@ -356,7 +356,7 @@ None found. Checked: `SubscriptionFetching` (one production conformer, no fakes,
 | Parsers return counted results and never approximate | Visible, honest handling of unsupported rules. | [`Lists.swift:28-50`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L28) |
 | `ContentSniffer` rejects HTML, XML, binary and empty bodies whatever the declared type | An error page never becomes a blocklist. | [`Content.swift:10-31`](../../../subscription-updater/Sources/SubscriptionUpdater/Content.swift#L10) |
 | `ContentFormat` switch without `default:` | A new case is a compile error at the dispatch. | [`Updater.swift:126-157`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L126) |
-| Whole-address-space entries refused and counted | A list cannot lock the machine out of the network with one line. | [`Lists.swift:213`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L213), [`:222`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L222) |
+| Whole-address-space entries refused and counted | A list cannot lock the machine out of the network with one line. | `Lists.swift:213`, `Lists.swift:222` |
 | Addresses parsed by `inet_pton` | One trusted parser for IPv4 and IPv6. | [`Lists.swift:155-166`](../../../subscription-updater/Sources/SubscriptionUpdater/Lists.swift#L155) |
 | Atomic writes with 0700 and 0600 permissions and a versioned envelope | Safe persistence and a place to evolve the format. | [`Store.swift:63-67`](../../../subscription-updater/Sources/SubscriptionUpdater/Store.swift#L63) |
 | Injected clock and `BackoffPolicy` as a pure value | Time-driven behaviour tested without sleeps. | [`Updater.swift:4-13`](../../../subscription-updater/Sources/SubscriptionUpdater/Updater.swift#L4) |

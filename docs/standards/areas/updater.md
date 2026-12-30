@@ -132,7 +132,7 @@
 #### LSP-UPD-02 `InstallFileOps` has three conformers and no contract suite
 - **Severity:** Low
 - **Rules:** FR-19
-- **Where:** [`Installer.swift:5-23`](../../../app-updater/Sources/OpenConnectionUpdater/Installer.swift#L5), [`Support.swift:92-113`](../../../app-updater/Tests/OpenConnectionUpdaterTests/Support.swift#L92)
+- **Where:** [`Installer.swift:5-23`](../../../app-updater/Sources/OpenConnectionUpdater/Installer.swift#L5), `Support.swift:92-113`
 - **Evidence:** `DefaultInstallFileOps`, `FailingOps` and `FlakyOps` exist, but nothing pins the semantics every conformer must share (a `move` onto an existing path fails, a `swap` of missing paths throws).
 - **Why it matters:** the fallback path depends on `move` failing when the backup exists. A fake that overwrote silently would hide a bug.
 - **Fix direction:** one parameterised contract suite run against the real adapter on a temp directory and against the fakes.
@@ -278,14 +278,14 @@
 - **Severity:** Medium
 - **Rules:** FR-11, FR-49
 - **Where:** [`UpdateControllerTests.swift:5-362`](../../../app-updater/Tests/OpenConnectionUpdaterTests/UpdateControllerTests.swift#L5)
-- **Evidence:** 41 tests in one class (305 code lines) cover `UpdateController` (check, select, stage), `HTTPSClient` (redirects, status, caps), `AtomicInstaller` (swap, fallback, rollback, prune), restore, `DittoUnarchiver` ([`:325-340`](../../../app-updater/Tests/OpenConnectionUpdaterTests/UpdateControllerTests.swift#L325)), `SecurityBundleVerifier` ([`:342`](../../../app-updater/Tests/OpenConnectionUpdaterTests/UpdateControllerTests.swift#L342)), `UpgradePlan` ([`:349`](../../../app-updater/Tests/OpenConnectionUpdaterTests/UpdateControllerTests.swift#L349)) and `FilePreferencesStore` ([`:356`](../../../app-updater/Tests/OpenConnectionUpdaterTests/UpdateControllerTests.swift#L356)).
+- **Evidence:** 41 tests in one class (305 code lines) cover `UpdateController` (check, select, stage), `HTTPSClient` (redirects, status, caps), `AtomicInstaller` (swap, fallback, rollback, prune), restore, `DittoUnarchiver` (`UpdateControllerTests.swift:325-340`), `SecurityBundleVerifier` (`UpdateControllerTests.swift:342`), `UpgradePlan` (`UpdateControllerTests.swift:349`) and `FilePreferencesStore` (`UpdateControllerTests.swift:356`).
 - **Why it matters:** the installer tests are the safety net for the riskiest code and are not findable by name.
 - **Fix direction:** `AtomicInstallerTests`, `DittoUnarchiverTests`, `HTTPSClientTests`, `PreferencesStoreTests`, `UpdateControllerTests` (check, stage). Same tests, moved.
 
 #### TST-UPD-02 The negative paths that matter are not tested
 - **Severity:** Medium
 - **Rules:** FR-49, FR-20, FR-37
-- **Where:** [`UpdateControllerTests.swift:309-322`](../../../app-updater/Tests/OpenConnectionUpdaterTests/UpdateControllerTests.swift#L309), [`FeedTests.swift:62-69`](../../../app-updater/Tests/OpenConnectionUpdaterTests/FeedTests.swift#L62)
+- **Where:** `UpdateControllerTests.swift:309-322`, `FeedTests.swift:62-69`
 - **Evidence:** `testRollbackToPrevious` runs with the default `FakeVerifier` that never throws. Missing: rollback with a failing verifier, an empty `allowedHosts`, a corrupt or unwritable preferences file with a replayed feed, `writePrivateKey` over an existing file, `BundleInfo.read` with a dotted `CFBundleVersion`, cancellation of a check, a failing directory listing in `restorePrevious`.
 - **Why it matters:** each of these is a finding above (BUG-UPD-01 to BUG-UPD-04, BUG-UPD-06, CC-UPD-03).
 - **Fix direction:** characterization tests first, then the fixes.
@@ -293,7 +293,7 @@
 #### TST-UPD-03 XCTest and a global stub
 - **Severity:** Low
 - **Rules:** FR-49, FR-24
-- **Where:** [`Support.swift:6-10`](../../../app-updater/Tests/OpenConnectionUpdaterTests/Support.swift#L6)
+- **Where:** `Support.swift:6-10`
 - **Evidence:** all test files use `XCTestCase`. `StubURLProtocol` keeps `nonisolated(unsafe) static var stubs` and `requested`, so tests share state. There are no sleeps and the clock is injected (`now: { self.clock }`).
 - **Why it matters:** parallel runs are unsafe, and discovery is by prefix.
 - **Fix direction:** Swift Testing and a fake `HTTPTransport` per test (after DIP-UPD-02).
@@ -305,7 +305,7 @@
 - **Rules:** FR-20
 - **Where:** [`FeedBuilder.swift:52-56`](../../../app-updater/Sources/OpenConnectionUpdater/FeedBuilder.swift#L52), [`main.swift:31-34`](../../../app-updater/Sources/make-appcast/main.swift#L31)
 - **Trace:** `keygen --private-key release.key` generates a new key, then `writePrivateKey` calls `FileManager.createFile(atPath:contents:attributes:)`. That method replaces the contents of a file that already exists and returns true. The guard `guard ok else { throw ... "(exists?)" }` therefore never fires for an existing file. The new public key is printed and the old private key is gone.
-- **Outcome:** the one irreplaceable release secret is silently destroyed. Every installed copy pins the old public key and can never accept an update signed by the new key. The key test only checks file permissions ([`FeedTests.swift:62-69`](../../../app-updater/Tests/OpenConnectionUpdaterTests/FeedTests.swift#L62)).
+- **Outcome:** the one irreplaceable release secret is silently destroyed. Every installed copy pins the old public key and can never accept an update signed by the new key. The key test only checks file permissions (`FeedTests.swift:62-69`).
 - **Fix direction:** create with `O_CREAT | O_EXCL` (or check existence first), a test over an existing file, and a name that states the scope (`createNewPrivateKey`).
 
 #### BUG-UPD-02 Rollback installs a backup without any signature or Team ID check
@@ -357,7 +357,7 @@
 | SHA-256 and exact size from the signed feed, enforced while streaming | A hostile server cannot exceed the signed size or swap the file. | [`Network.swift:47-69`](../../../app-updater/Sources/OpenConnectionUpdater/Network.swift#L47) |
 | HTTPS plus allowed-host check on every redirect and on the final response URL | Both the hop and the destination are checked. | [`Network.swift:5-14`](../../../app-updater/Sources/OpenConnectionUpdater/Network.swift#L5), [`:71-74`](../../../app-updater/Sources/OpenConnectionUpdater/Network.swift#L71) |
 | Atomic `renamex_np(RENAME_SWAP)` install with a two-rename fallback and rollback | The app is never half replaced. | [`Installer.swift:49-113`](../../../app-updater/Sources/OpenConnectionUpdater/Installer.swift#L49) |
-| `InstallFileOps` with failing fakes for each step | The failure paths of the riskiest code are exercised. | [`Support.swift:92-113`](../../../app-updater/Tests/OpenConnectionUpdaterTests/Support.swift#L92) |
+| `InstallFileOps` with failing fakes for each step | The failure paths of the riskiest code are exercised. | `Support.swift:92-113` |
 | Unsigned running app refuses everything | A development build cannot be updated into an unknown identity. | [`BundleSecurity.swift:56-59`](../../../app-updater/Sources/OpenConnectionUpdater/BundleSecurity.swift#L56) |
 | Typed `UpdateError` with one case per refusal | The rule that fired is visible to callers and tests. | [`Errors.swift:4-24`](../../../app-updater/Sources/OpenConnectionUpdater/Errors.swift#L4) |
 | Private key file mode check | A key readable by others is refused. | [`FeedBuilder.swift:41-45`](../../../app-updater/Sources/OpenConnectionUpdater/FeedBuilder.swift#L41) |

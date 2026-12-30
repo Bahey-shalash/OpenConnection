@@ -142,8 +142,8 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### DIP-ARCH-01 The XPC wire contract lives inside the server library
 - **Severity:** Medium
 - **Rules:** FR-28, FR-34, FR-26
-- **Where:** [`ConfigurationWire.swift:8-147`](../../../policy-service/Sources/PolicyService/ConfigurationWire.swift#L8),
-  [`ManagementWire.swift:9-71`](../../../policy-service/Sources/PolicyService/ManagementWire.swift#L9),
+- **Where:** `ConfigurationWire.swift:8-147`,
+  `ManagementWire.swift:9-71`,
   [`ProviderIPC.swift:7-73`](../../../policy-service/Sources/PolicyService/ProviderIPC.swift#L7),
   [`XPCDecisionBridge.swift:5`](../../../filter-platform/XPCDecisionBridge.swift#L5)
 - **Evidence:** `ProviderIPC.swift` declares the public message types `ProviderFlowEnvelope`, `ProviderEvaluation`,
@@ -195,7 +195,7 @@ Tests excluded. These are the starting points the area documents inspected site 
 - **Where:** [`daemon-host/Package.swift:3`](../../../daemon-host/Package.swift#L3) (1,476 characters),
   [`policy-service/Package.swift:3`](../../../policy-service/Package.swift#L3) (832),
   [`Services.swift:174`](../../../app/Sources/OpenConnectionKit/Models/Services.swift#L174) (756),
-  [`AppModel.swift:43`](../../../app/Sources/OpenConnectionKit/Models/AppModel.swift#L43) (623),
+  `AppModel.swift:43` (623),
   [`ToolViews.swift:141`](../../../app/Sources/OpenConnectionKit/Views/ToolViews.swift#L141) (526)
 - **Evidence:** across all tracked Swift files, 2,668 lines are over 160 characters and 8,056 over 120 (per module in
   section 3). The house style packs several statements onto one line with `;` and writes function bodies on the
@@ -259,7 +259,7 @@ Tests excluded. These are the starting points the area documents inspected site 
 #### TST-ARCH-01 Every suite is XCTest, and some files are named after work rounds
 - **Severity:** Low
 - **Rules:** FR-49, FR-11
-- **Where:** [`ThirdPassTests.swift:1-10`](../../../app/Tests/OpenConnectionKitTests/ThirdPassTests.swift#L1),
+- **Where:** `ThirdPassTests.swift:1-10`,
   `FourthPassTests.swift`, `FifthPassTests.swift`, `SpecAlertTests.swift` in `app/Tests/OpenConnectionKitTests/`
 - **Evidence:** 112 test files, all `XCTestCase`, 0 `import Testing`. `ThirdPassTests.swift` holds
   `final class DeepLinkTests: XCTestCase` among others: the classes are named after types, the files after the round

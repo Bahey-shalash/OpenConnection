@@ -28,7 +28,7 @@
   ranks candidates, resolves blocklists, matches presentation rules and assembles the `Decision`. See
   [section 3.1](#31-policyengine-policyengineswift28-590-489-code-lines-9-stored-properties) and [SRP-CORE-01](#srp-core-01-policyengine-holds-seven-reasons-to-change).
 - **Precedence is decided once inside the engine, but not once in the module.** Ordinary-rule ranking goes only through
-  `possibleOrderings` and `PrecedenceRuleComparator` ([`PolicyEngine.swift:471-485`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L471)).
+  `possibleOrderings` and `PrecedenceRuleComparator` (`PolicyEngine.swift:471-485`).
   `DNSBlockMatcher` makes a second, priority-blind block decision, and one trace shows it blocking a name that the engine
   allows ([BUG-CORE-02](#bug-core-02-dnsblockmatcher-blocks-a-name-the-engine-allows-when-a-higher-priority-allow-any-rule-exists)).
 - **A subscription refresh is quadratic.** `RuleImporter.merge` JSON-encodes every rule of the group once per incoming
@@ -100,15 +100,15 @@ Stored state: `policy`, `options`, `consumedOnceRules`, `onceDecisions` (mutable
 | Responsibility | Lines | State | Collaborators |
 |---|---|---|---|
 | Policy validation and index building | [`59-152`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L59) | writes the five indexes | `IPAddressSet`, `HostnameNormalizer`, `ExecutableIdentifyingProperty` |
-| Lifetime events and removal | [`154-179`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L154) | mutates `policy.rules` | `LifetimeEvent` |
-| Once-rule consumption | [`299-301`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L299), [`553`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L553) | `consumedOnceRules`, `onceDecisions` | `lifetimeMatches` |
-| Name selection (spec row 12) | [`311-321`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L311) | none | `HostnameNormalizer` |
-| Rule applicability (enabled, profile, user, direction, transport, protocol, ports, lifetime, identity, destination) | [`323-346`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L323), [`524-584`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L524) | reads indexes | `ExecutableIdentifyingProperty`, `IPAddress` |
-| Candidate ranking | [`359-364`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L359), [`471-522`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L471) | none | `PrecedenceRuleComparator` |
-| Blocklist resolution | [`366-380`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L366), [`443-469`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L443) | reads `disabledEntries` | `PrecedenceBlocklistGateway` |
-| Failed-trust alternates and unresolved classification | [`386-411`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L386) | none | none |
-| Presentation matchers (hide, notify, sound) | [`414-441`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L414) | none | none |
-| Decision assembly, mode handling, requirement overlay | [`194-307`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L194) | writes the once state | all of the above |
+| Lifetime events and removal | `154-179` | mutates `policy.rules` | `LifetimeEvent` |
+| Once-rule consumption | `299-301`, `553` | `consumedOnceRules`, `onceDecisions` | `lifetimeMatches` |
+| Name selection (spec row 12) | `311-321` | none | `HostnameNormalizer` |
+| Rule applicability (enabled, profile, user, direction, transport, protocol, ports, lifetime, identity, destination) | `323-346`, `524-584` | reads indexes | `ExecutableIdentifyingProperty`, `IPAddress` |
+| Candidate ranking | `359-364`, `471-522` | none | `PrecedenceRuleComparator` |
+| Blocklist resolution | `366-380`, `443-469` | reads `disabledEntries` | `PrecedenceBlocklistGateway` |
+| Failed-trust alternates and unresolved classification | `386-411` | none | none |
+| Presentation matchers (hide, notify, sound) | `414-441` | none | none |
+| Decision assembly, mode handling, requirement overlay | `194-307` | writes the once state | all of the above |
 
 **Verdict.** Several concepts. One public use case (decide a flow) is the reason the type exists, and `evaluate` is
 the only entry that matters. The seven changes that touch it are independent: a new endpoint kind changes validation,
@@ -123,9 +123,9 @@ indexes), `RuleMatcher` (applicability, shared with the DNS matcher), `Candidate
 
 | Site | What it decides | Lines | Priority considered | Lifetime check | Tie rule |
 |---|---|---|---|---|---|
-| `PolicyEngine.evaluate` | Final verdict for a flow | [`194-307`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L194) | yes, through the comparator | `lifetimeMatches` | first in list order |
+| `PolicyEngine.evaluate` | Final verdict for a flow | `194-307` | yes, through the comparator | `lifetimeMatches` | first in list order |
 | `DNSBlockMatcher.decision` | Whether the DNS proxy answers a name itself | [`85-105`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L85) | no | `denyApplies`, `allowInEffect` | earliest position |
-| `PolicyEngine.apply` | Which rules a lifetime event removes | [`161-179`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L161) | n/a | its own switch | n/a |
+| `PolicyEngine.apply` | Which rules a lifetime event removes | `161-179` | n/a | its own switch | n/a |
 | App `RuleStore.removeExpiredRules` | Which expired rules to delete | `app/.../RuleStore.swift:274` (outside this area) | n/a | its own test | n/a |
 
 Precedence is decided once in the engine and is not decided once in the module.
@@ -174,8 +174,8 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
   [`LSRulesImporter.swift:97`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L97),
   [`LSBackupImporter.swift:90`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L90),
   [`LSBackupImporter.swift:352`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L352),
-  [`Subscriptions.swift:59`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L59),
-  [`Subscriptions.swift:73`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L73),
+  `Subscriptions.swift:59`,
+  `Subscriptions.swift:73`,
   [`LSRulesExporter.swift:27`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L27),
   [`Configuration.swift:49`](../../../policy-core/Sources/PolicyCore/Configuration.swift#L49).
 - **Why it matters:** this is the one type every decision passes through. A change to ranking, presentation or lifetimes edits the
@@ -186,11 +186,11 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### SRP-CORE-02 `evaluate` combines, converts, overlays, matches presentation and consumes in 101 lines
 - **Severity:** Medium
 - **Rules:** FR-03, FR-41
-- **Where:** [`PolicyEngine.swift:194-307`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L194)
+- **Where:** `PolicyEngine.swift:194-307`
 - **Evidence:** one `do` block with more than 25 local variables. It runs the per-name evaluations, applies the row 12 adoption rule, combines the kinds,
   converts to an action and status (nested `switch` in `switch`), applies the row 21 overlay
-  ([`269-280`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L269)), matches presentation, derives the blocklist hit, builds a 20-argument `Decision`
-  ([`292-298`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L292)) and then mutates the once state. It is a `mutating` function that both decides and records.
+  (`269-280`), matches presentation, derives the blocklist hit, builds a 20-argument `Decision`
+  (`292-298`) and then mutates the once state. It is a `mutating` function that both decides and records.
 - **Why it matters:** the decision and its side effect cannot be tested apart. A tied once-rule, a contradictory name set and an unsatisfied
   requirement all pass through the same local variables.
 - **Fix direction:** stages with names: `combine(evaluations) -> Verdict`, `applyRequirementOverlay`, `makeDecision`. Return the consumption as part
@@ -211,7 +211,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 - **Where:** [`Model.swift:108-146`](../../../policy-core/Sources/PolicyCore/Model.swift#L108)
 - **Evidence:** the role is encoded by optionals and flags. `presentation == nil` means a filter rule, `bpfTarget == true` means a separate path, three legacy
   `Bool`s (`hideFromMonitor`, `notify`, `playSound`) act as extra rules, and `isApproved` is a review flag that the matcher never reads. The engine tests these
-  at [`203`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L203), [`416-429`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L416), both exporters and the DNS matcher.
+  at `203`, `416-429`, both exporters and the DNS matcher.
   `Decision` has 19 stored properties, 12 of them optional.
 - **Why it matters:** each new reader of `Rule` has to remember the role tests. [BUG-CORE-03](#bug-core-03-lsrulesexporter-writes-hide-notify-and-sound-rules-as-ordinary-allow-rules) is a reader that forgot one.
 - **Fix direction:** a `RuleRole` enum (`filter(Action)`, `presentation(PresentationKind, NotificationCondition)`, `bpf`) with a decoding shim for the stored format
@@ -260,7 +260,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### OCP-CORE-01 14 `default:` branches over app-owned types hide new cases
 - **Severity:** Medium
 - **Rules:** FR-13
-- **Where:** `PolicyEngine.swift` [`85`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L85), [`151`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L151), [`288`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L288), [`448`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L448), [`459`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L459),
+- **Where:** `PolicyEngine.swift` [`85`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L85), `151`, `288`, `448`, `459`,
   `LSBackupExporter.swift` [`210`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L210), `LSRulesExporter.swift` [`81`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L81), [`169`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L169),
   and six over `JSONValue` ([`LSBackupImporter.swift:152`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L152), [`371`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L371), [`LSBackupReader.swift:82`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L82), [`299`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L299), [`348`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L348), [`LSRulesImporter.swift:241`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L241)).
 - **Evidence:** the 51 `default:` hits split as 5 dictionary subscripts (`[key, default: []]`), 32 over raw strings, integers, bytes or scalars at a decoding boundary, and 14 over app types.
@@ -269,14 +269,14 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
   PolicyEngine.swift:85       default: break      // switch destination.kind in init: a new kind passes validation unchecked
   LSRulesExporter.swift:169   default: break      // switch (rule.transport, rule.protocolNumber): a new transport is written with no protocol
   ```
-  `blocklistTag` ([`458-460`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L458)) turns `DestinationKind` into a `UInt8` and the two later switches over the tag use `default:` again.
+  `blocklistTag` (`458-460`) turns `DestinationKind` into a `UInt8` and the two later switches over the tag use `default:` again.
 - **Why it matters:** adding a destination kind or a transport compiles cleanly and then validates nothing or exports a wider rule. The matching functions `destinationMatches` and `projection` are exhaustive, so the compiler would force those two but not these.
 - **Fix direction:** list every case in the 8 enum switches (or add the missing methods to the enum). Replace the numeric tag with an enum (`BlocklistEntryKind`). Leave the 32 boundary defaults, and map unknown raw values once at the reader into an explicit `unknown(raw)` case where the value is kept.
 
 #### OCP-CORE-02 The endpoint vocabulary is declared four times and switched at 14 sites in 9 files
 - **Severity:** Medium
 - **Rules:** FR-14
-- **Where:** `DestinationKind` ([`Model.swift:7`](../../../policy-core/Sources/PolicyCore/Model.swift#L7)), `LSRulesRemote` ([`LSRulesDocument.swift:91`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L91)), `LSBackupRemote` ([`LSBackupDocument.swift:44`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L44)), and the recovered raw kinds ([`PolicyEngine.swift:490-502`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L490)).
+- **Where:** `DestinationKind` ([`Model.swift:7`](../../../policy-core/Sources/PolicyCore/Model.swift#L7)), `LSRulesRemote` ([`LSRulesDocument.swift:91`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L91)), `LSBackupRemote` ([`LSBackupDocument.swift:44`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L44)), and the recovered raw kinds (`PolicyEngine.swift:490-502`).
 - **Evidence:** switches over the endpoint: `PolicyEngine` `init`, `destinationMatches`, `projection`, `blocklistTag`, `LSRulesImporter.ordinaryRule`, `LSRulesParser.remote`, `LSRulesRule.jsonValue`, `LSRulesExporter.convert`, `LSBackupReader.remote`, `LSBackupRule.encode`,
   `LSBackupImporter.map`, `LSBackupExporter.convert`, `DNSBlockMatcher.init` and the `evaluate` hit kind.
 - **Why it matters:** the next endpoint kind (for example the list endpoint that `LSBackupRemote.list` keeps opaque) is a 14-place edit.
@@ -285,9 +285,9 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### OCP-CORE-03 Lifetime semantics are written four times and the token-bound list five times
 - **Severity:** Medium
 - **Rules:** FR-04, FR-14
-- **Where:** `lifetimeMatches` ([`PolicyEngine.swift:549-559`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L549)), `apply` ([`161-179`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L161)), `DNSBlockMatcher.denyApplies` ([`118-132`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L118)), `allowInEffect` ([`135-144`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L135)).
+- **Where:** `lifetimeMatches` (`PolicyEngine.swift:549-559`), `apply` (`161-179`), `DNSBlockMatcher.denyApplies` ([`118-132`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L118)), `allowInEffect` ([`135-144`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L135)).
 - **Evidence:** the four are exhaustive switches over `LifetimeKind` (good) with three different rules for a missing token (`false`, `false`, `true` for allows). The literal list `[.untilProcessExit, .untilLogout, .untilRestart, .untilLogin]` appears at
-  [`PolicyEngine.swift:98`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L98), [`169`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L169), `policy-service/.../ConfigurationService.swift:397` and `app/.../RuleEditorView.swift:124`, although `LifetimeKind.requiresToken` ([`LifetimeOptions.swift:55`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L55)) exists for exactly this.
+  [`PolicyEngine.swift:98`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L98), `169`, `policy-service/.../ConfigurationService.swift:397` and `app/.../RuleEditorView.swift:124`, although `LifetimeKind.requiresToken` ([`LifetimeOptions.swift:55`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L55)) exists for exactly this.
 - **Why it matters:** a new lifetime kind compiles in the four switches but not in the list sites, and the `untilLogin` rule (never offered, kept for imported data) is the one most likely to be forgotten.
 - **Fix direction:** one `LifetimeRule` value (`isLive(at:process:session:boot:)`, `removedBy(event)`, `needsToken`) used by the engine, the DNS matcher, the service and the editor.
 
@@ -305,7 +305,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### LSP-CORE-02 `VendorValueLimits` holds helpers that tests exercise and production never calls
 - **Severity:** Medium
 - **Rules:** FR-04, FR-47, FR-49
-- **Where:** [`VendorValueLimits.swift:9-26`](../../../policy-core/Sources/PolicyCore/VendorValueLimits.swift#L9), [`LSBackupReader.swift:270-286`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L270), [`ParityTests.swift:507-516`](../../../policy-core/Tests/PolicyCoreTests/ParityTests.swift#L507)
+- **Where:** [`VendorValueLimits.swift:9-26`](../../../policy-core/Sources/PolicyCore/VendorValueLimits.swift#L9), [`LSBackupReader.swift:270-286`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L270), `ParityTests.swift:507-516`
 - **Evidence:** `VendorValueLimits.direction(vendorValue:)`, `protocolNumber(vendorValue:)`, `isVendorInternalPriority` and `userFacingPriorityRange` have no production caller. The reader re-implements
   direction (`0 incoming, 1 outgoing, 2 both`) and priority (`0...4`) in its own switches. `testRows5And16And17ImportLimits` tests the unused copy.
 - **Why it matters:** the test passes while the production decoder could drift from it.
@@ -316,9 +316,9 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### ISP-CORE-01 `DNSBlockMatcher` reaches into the internals of `PolicyEngine`
 - **Severity:** Medium
 - **Rules:** FR-04, FR-26
-- **Where:** [`DNSBlockMatcher.swift:51-59`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L51), [`121`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L121), [`PolicyEngine.swift:461-462`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L461), [`PolicyEngine.swift:527-535`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L527)
+- **Where:** [`DNSBlockMatcher.swift:51-59`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L51), [`121`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L121), `PolicyEngine.swift:461-462`, `PolicyEngine.swift:527-535`
 - **Evidence:** the matcher reads `engine.options.trailingDot`, `engine.policy`, calls the internal `effectiveDestinationNames`, and the static `PolicyEngine.patternMatches`. The comments call these "shared with `DNSBlockMatcher`".
-  The enabled-group, enabled-rule, presentation and bpf filters are copied from `evaluate` ([`57-58`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L57) against [`323-330`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L323)).
+  The enabled-group, enabled-rule, presentation and bpf filters are copied from `evaluate` ([`57-58`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L57) against `323-330`).
 - **Why it matters:** a change to the engine's enabled test or name rule reaches the DNS proxy only if someone remembers the second copy.
 - **Fix direction:** `RuleMatcher` (SRP-CORE-01) owns "is this rule enabled for this flow" and "which names does this rule match", and both types take it.
 
@@ -336,7 +336,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 - **Severity:** Medium
 - **Rules:** FR-33
 - **Where:** [`Model.swift:75`](../../../policy-core/Sources/PolicyCore/Model.swift#L75) (`Flow.init(... timestamp: Date = Date())`), [`DNSBlockMatcher.swift:85`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L85), [`LSBackup.swift:140`](../../../policy-core/Sources/PolicyCore/LSBackup.swift#L140), [`LSBackup.swift:155`](../../../policy-core/Sources/PolicyCore/LSBackup.swift#L155)
-- **Evidence:** the engine reads `flow.timestamp` for `untilDate` rules ([`554`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L554)). A flow built without `timestamp:` silently uses the current time. `DNSBlockMatcher.decision(now:)` does the same for DNS queries.
+- **Evidence:** the engine reads `flow.timestamp` for `untilDate` rules (`554`). A flow built without `timestamp:` silently uses the current time. `DNSBlockMatcher.decision(now:)` does the same for DNS queries.
   Everything else takes the time as a parameter: `DNSHostnameCache` (`at now`), `LifetimeEvent.timeAdvanced`, `LifetimeOption.lifetime(now:)`.
 - **Why it matters:** the firewall's expiry behaviour depends on a default that tests override and production might not.
 - **Fix direction:** remove the defaults. The service and the app already hold a clock.
@@ -355,9 +355,9 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 - **Severity:** Medium
 - **Rules:** FR-41
 - **Where:** 256 in `Sources` and 174 in `Tests`, 1 in `Package.swift`. Per file: `LSBackupImporter.swift` 45, `LSBackupReader.swift` 30, `LSBackupExporter.swift` 28, `PolicyEngine.swift` 24, `LSRulesImporter.swift` 20, `DNSHostnameCache.swift` 18, `LSRulesDocument.swift` 16, `LSRulesExporter.swift` 15, `LSRulesCLI.swift` 12.
-- **Evidence:** the worst: [`PolicyEngine.swift:506`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L506) (420 characters, the 15-field `PrecedenceRuleFields` construction), [`LSRulesImporter.swift:389`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L389) (326),
-  [`Subscriptions.swift:31`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L31) (319), [`LSRulesExporter.swift:39`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L39) (311), [`LSRulesDocument.swift:125`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L125) (304), [`PolicyEngine.swift:305`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L305) (300).
-  In tests: [`LSRulesValidationTests.swift:79`](../../../policy-core/Tests/PolicyCoreTests/LSRulesValidationTests.swift#L79) (474).
+- **Evidence:** the worst: `PolicyEngine.swift:506` (420 characters, the 15-field `PrecedenceRuleFields` construction), [`LSRulesImporter.swift:389`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L389) (326),
+  [`Subscriptions.swift:31`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L31) (319), [`LSRulesExporter.swift:39`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L39) (311), [`LSRulesDocument.swift:125`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L125) (304), `PolicyEngine.swift:305` (300).
+  In tests: `LSRulesValidationTests.swift:79` (474).
 - **Why it matters:** the density hides logic. Line 506 builds the whole ranking input in one expression with three nested ternaries.
 - **Fix direction:** wrap and name. `projection` should build its fields with named locals. Do this as the last step of each type's extraction, not as a separate sweep.
 
@@ -366,14 +366,14 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 - **Rules:** FR-41
 - **Where:** see the appendix. `LSBackupImporter.map` 147, `LSBackupExporter.convert` 107, `PolicyEngine.evaluate` 101, `LSBackupImporter.run` 95, `LSBackupReader.rule` 94.
 - **Evidence:** parameters over 6: `Flow.init` has 10 ([`Model.swift:75`](../../../policy-core/Sources/PolicyCore/Model.swift#L75)), `RuleGroup.init` 8, `LSBackupExportOptions.init` 7, `DNSBlockMatcher.decision` 7.
-  Nesting: `possibleOrderings` has four nested `for` loops and an `if` ([`PolicyEngine.swift:477-483`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L477)).
+  Nesting: `possibleOrderings` has four nested `for` loops and an `if` (`PolicyEngine.swift:477-483`).
 - **Why it matters:** see SRP-CORE-02 and SRP-CORE-05.
 - **Fix direction:** per the appendix verdicts. `possibleOrderings` becomes a product of rank candidates built once, not four loops.
 
 #### CC-CORE-03 The engine scans and copies the whole rule list for every flow
 - **Severity:** Medium
 - **Rules:** FR-41 (performance), FR-04
-- **Where:** [`PolicyEngine.swift:200-203`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L200), [`349-351`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L349), [`418-429`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L418), [`359-364`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L359)
+- **Where:** `PolicyEngine.swift:200-203`, `349-351`, `418-429`, `359-364`
 - **Evidence:** per `evaluate`: a dictionary of groups is rebuilt, `policy.rules.filter` copies every `Rule` (a 24-field struct), `evaluateFilter` filters again once per name, `presentationMatches` walks the full list again, and the winner selection is
   pairwise over the ordinary candidates (`ordinary.filter { ... ordinary.contains ... }`, quadratic in the number of candidates). `DNSBlockMatcher` already indexes by name suffix and answers in a few hash probes. The README says the high-volume cost is "unverified".
 - **Why it matters:** a subscription blocklist is hundreds of thousands of `Rule`s in one group. Each flow pays three linear passes with allocation.
@@ -382,11 +382,11 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### CC-CORE-04 English text in Core reaches the alert window
 - **Severity:** Medium
 - **Rules:** FR-10, FR-46
-- **Where:** `Decision.reason` ([`Model.swift:218`](../../../policy-core/Sources/PolicyCore/Model.swift#L218)) set at [`PolicyEngine.swift:198`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L198), [`236`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L236), [`241`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L241), [`253`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L253), [`259`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L259), [`266`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L266), [`305`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L305),
-  `Decision.limitations` ([`262`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L262), [`276-279`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L276), [`404-408`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L404)),
+- **Where:** `Decision.reason` ([`Model.swift:218`](../../../policy-core/Sources/PolicyCore/Model.swift#L218)) set at `PolicyEngine.swift:198`, `236`, `241`, `253`, `259`, `266`, `305`,
+  `Decision.limitations` (`262`, `276-279`, `404-408`),
   `LifetimeOption.title` ([`LifetimeOptions.swift:92-110`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L92)), about 80 `LSBackupFinding` messages, the `LSRulesIssue` messages, `LSRulesCLI.usage`.
 - **Evidence:** `app/.../AlertViews.swift:44` appends `request.limitations.first` to the unresolved-evidence warning in the alert, and `PolicyCoordinator.swift:373` and `:428` concatenate `decision.reason` into persisted reasons.
-  One limitation reads "...(spec row 21, T4)" ([`PolicyEngine.swift:276`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L276)): an internal evidence tag, shown to the user.
+  One limitation reads "...(spec row 21, T4)" (`PolicyEngine.swift:276`): an internal evidence tag, shown to the user.
   The app keeps its own localized lifetime titles (`AppSettings.swift:17`) so `LifetimeOption.title` has no production reader.
 - **Why it matters:** the user sees untranslated engineering notes in a security prompt, and no string can change without touching Core. Tests assert on the text (section 4.7).
 - **Fix direction:** `DecisionReason` and `DecisionLimitation` enums with associated values. The app owns one presentation table with a test that every case has an entry. Findings keep a typed code and the CLI formats them.
@@ -394,7 +394,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### CC-CORE-05 Rule IDs are hashed from the `Codable` layout of `Rule`
 - **Severity:** Medium
 - **Rules:** FR-23, FR-40
-- **Where:** [`LSRulesImporter.swift:142-149`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L142), [`LSBackupImporter.swift:161-168`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L161), [`Subscriptions.swift:35-41`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L35), [`Subscriptions.swift:76-81`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L76)
+- **Where:** [`LSRulesImporter.swift:142-149`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L142), [`LSBackupImporter.swift:161-168`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L161), [`Subscriptions.swift:35-41`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L35), `Subscriptions.swift:76-81`
 - **Evidence:** `lsrules-` and `lsbackup-` IDs are `SHA256(JSONEncoder(rule with id cleared))` cut to 16 bytes. `subscription-` IDs hash `groupID\0domain` in full. Three prefixes, two truncations, three copies of the hex formatting.
   `ruleID(for:)` sets no `dateEncodingStrategy`, `derivedID` sets `.iso8601`, `equivalenceKey` sets `.iso8601`. Tests check only `hasPrefix("lsbackup-")` ([`LSBackupTests.swift:105`](../../../policy-core/Tests/PolicyCoreTests/LSBackupTests.swift#L105)).
 - **Why it matters:** renaming a `Rule` property, adding a field that is non-nil by default, or reordering keys changes every imported rule ID. The subscription updater and the app then see all rules as new and drop per-rule metadata keyed by ID (app `ruleMetadata`).
@@ -403,7 +403,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### CC-CORE-06 The format mapping tables are copied between the four LS converters
 - **Severity:** Medium
 - **Rules:** FR-04, FR-14, FR-23
-- **Where:** transport and protocol number: [`PolicyEngine.swift:151`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L151), [`505`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L505), [`539`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L539), [`LSBackupImporter.swift:285-290`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L285), [`LSRulesImporter.swift:190-195`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L190),
+- **Where:** transport and protocol number: `PolicyEngine.swift:151`, `505`, `539`, [`LSBackupImporter.swift:285-290`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L285), [`LSRulesImporter.swift:190-195`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L190),
   [`LSBackupExporter.swift:203-211`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L203), [`LSRulesExporter.swift:164-170`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L164), [`LSRulesProtocolTable.swift:146`](../../../policy-core/Sources/PolicyCore/LSRulesProtocolTable.swift#L146) and [`LSBackupDocument.swift:321`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L321).
 - **Evidence:** 8 sites for transport and protocol. The remote words (`"local-net"`, `"multicast"`, `"broadcast"`, `"bonjour"`, `"bpf"`) are written out at [`LSBackupDocument.swift:278`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L278), [`LSBackupReader.swift:372`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L372), [`LSRulesDocument.swift:300`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L300) and [`LSRulesImporter.swift:361`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L361).
   The process pattern to text conversion is the same 20 lines twice: `LSBackupExporter.processString` ([`97-118`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L97)) and `LSRulesExporter.pattern` ([`196-216`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L196)), differing in one message and one final validator.
@@ -414,8 +414,8 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### CC-CORE-07 Small primitives exist in several copies
 - **Severity:** Low
 - **Rules:** FR-04
-- **Where:** CIDR parsing: [`PolicyEngine.swift:79`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L79), [`494`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L494), [`IPAddress.swift:17-25`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L17), [`IPAddressSet.swift:13-18`](../../../policy-core/Sources/PolicyCore/IPAddressSet.swift#L13), [`LSRulesDocument.swift:202-207`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L202).
-- **Evidence:** also `addressString` in [`DNSWire.swift:95-102`](../../../policy-core/Sources/PolicyCore/DNSWire.swift#L95) (throws) and [`LSRulesDocument.swift:181-186`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L181) (returns `""` on failure), port-range merging in [`LSRulesDocument.swift:239-246`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L239) and `portCardinality` ([`PolicyEngine.swift:510-522`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L510)),
+- **Where:** CIDR parsing: [`PolicyEngine.swift:79`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L79), `494`, [`IPAddress.swift:17-25`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L17), [`IPAddressSet.swift:13-18`](../../../policy-core/Sources/PolicyCore/IPAddressSet.swift#L13), [`LSRulesDocument.swift:202-207`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L202).
+- **Evidence:** also `addressString` in [`DNSWire.swift:95-102`](../../../policy-core/Sources/PolicyCore/DNSWire.swift#L95) (throws) and [`LSRulesDocument.swift:181-186`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L181) (returns `""` on failure), port-range merging in [`LSRulesDocument.swift:239-246`](../../../policy-core/Sources/PolicyCore/LSRulesDocument.swift#L239) and `portCardinality` (`PolicyEngine.swift:510-522`),
   the network-matcher validity test in [`Configuration.swift:53-55`](../../../policy-core/Sources/PolicyCore/Configuration.swift#L53) and [`LSBackupImporter.swift:50`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L50), and two definitions of a valid hostname:
   `HostnameNormalizer` accepts `_` ([`HostnameNormalizer.swift:57-58`](../../../policy-core/Sources/PolicyCore/HostnameNormalizer.swift#L57)) and `DNSName.canonicalHostname` rejects it ([`DNSWire.swift:17-18`](../../../policy-core/Sources/PolicyCore/DNSWire.swift#L17)) (see BUG-CORE-07).
   There are also two port types, `PortRange` and `LSRulesPortRange`.
@@ -427,7 +427,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 - **Rules:** FR-37, FR-38
 - **Where:** the 16 sites: [`LSBackupExporter.swift:183`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L183), `LSBackupImporter.swift` [`90`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L90), [`166`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L166), [`237`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L237), [`240`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L240),
   [`LSBackupReader.swift:297`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L297), `LSRulesExporter.swift` [`57`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L57), [`143`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L143), `LSRulesImporter.swift` [`146`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L146), [`374`](../../../policy-core/Sources/PolicyCore/LSRulesImporter.swift#L374),
-  [`LSRulesCLI.swift:130`](../../../policy-core/Sources/PolicyCore/LSRulesCLI.swift#L130), `PolicyEngine.swift` [`73`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L73), [`127`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L127), [`389`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L389), [`390`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L390).
+  [`LSRulesCLI.swift:130`](../../../policy-core/Sources/PolicyCore/LSRulesCLI.swift#L130), `PolicyEngine.swift` [`73`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L73), [`127`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L127), `389`, `390`.
 - **Evidence:** none has a same-line reason. Three matter. Lines 389 and 390 turn a ranking error into "does not outrank", so a failure silently changes which alternates are listed. Lines 146 and 166 use `?? Data()`, so a failed encode would give every rule the same ID (BUG-CORE-06).
   Line 73 and 127 replace the address-set error with a generic message. There are 72 `PolicyError.invalid("...")` throws with no typed cases, so no caller can tell a duplicate ID from a bad port without reading the text.
   `StrictJSON.parse` throws `LSRulesError.syntax`, so a general parser depends on one format's error ([`StrictJSON.swift:33`](../../../policy-core/Sources/PolicyCore/StrictJSON.swift#L33)).
@@ -437,9 +437,9 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### CC-CORE-09 Dead and test-only code ships
 - **Severity:** Low
 - **Rules:** FR-47
-- **Where:** `PolicyEngine.apply(_:)`, `LifetimeEvent` and `nextExpiry` ([`PolicyEngine.swift:8-23`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L8), [`157-179`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L157)), `PolicyEngine.normalizedHostname` and `validHostname` ([`586-589`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L586)), `IPAddress.isLimitedBroadcast` ([`IPAddress.swift:27`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L27)),
+- **Where:** `PolicyEngine.apply(_:)`, `LifetimeEvent` and `nextExpiry` ([`PolicyEngine.swift:8-23`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L8), `157-179`), `PolicyEngine.normalizedHostname` and `validHostname` (`586-589`), `IPAddress.isLimitedBroadcast` ([`IPAddress.swift:27`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L27)),
   `HostnameNormalizer.profile` ([`17`](../../../policy-core/Sources/PolicyCore/HostnameNormalizer.swift#L17)), `LifetimeOption.title` and `createsStoredRule`, `LSBackupKeys.backupOnlyRule` ([`217`](../../../policy-core/Sources/PolicyCore/LSBackupDocument.swift#L217)), `VendorValueLimits` helpers (LSP-CORE-02), `DNSHostnameCache.negativeResult` and the negative cache,
-  `LSBackupReader.skippedRules` ([`157`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L157), counted and never read), unused parameters `groups` in `effectiveNames` ([`464`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L464)) and `key` in `canonicalNames` ([`136`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L136)).
+  `LSBackupReader.skippedRules` ([`157`](../../../policy-core/Sources/PolicyCore/LSBackupReader.swift#L157), counted and never read), unused parameters `groups` in `effectiveNames` (`464`) and `key` in `canonicalNames` ([`136`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L136)).
 - **Evidence:** `grep` over production sources of the other 13 packages finds no caller. In the app, expired rules are removed by `AppModel.swift:186` every 30 ticks through `RuleStore.removeExpiredRules`, and no production code calls `engine.apply`.
   The negative cache (about 40 lines in `observeResponse` plus `enforceCapacity` branches) is written by the service path and read by nothing.
 - **Why it matters:** `apply` models the daemon's cleanup that the product does not do. Rules bound to a process, session or boot stay in the configuration after they stop matching unless the app is running to remove expired ones.
@@ -448,7 +448,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### CC-CORE-10 Comments carry history and point at a document outside the repository
 - **Severity:** Low
 - **Rules:** FR-45
-- **Where:** 63 comments cite "row N" or "rows N" of `private research notes`, which lives in `private research notes/` and not in this repository. 8 more carry dates or run labels ("27 October 2026", "T1c", "T4"), for example [`PolicyEngine.swift:269`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L269), [`LifetimeOptions.swift:10`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L10). 11 files carry "Original code." or "original implementation".
+- **Where:** 63 comments cite "row N" or "rows N" of `private research notes`, which lives in `private research notes/` and not in this repository. 8 more carry dates or run labels ("27 October 2026", "T1c", "T4"), for example `PolicyEngine.swift:269`, [`LifetimeOptions.swift:10`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L10). 11 files carry "Original code." or "original implementation".
 - **Evidence:** the file headers of `LSBackup*.swift` and `ExecutableIdentifyingProperty.swift` define behaviour only by reference to spec sections.
 - **Why it matters:** a reader of this repository cannot resolve a row number, and the rule the comment should state in the present tense is missing.
 - **Fix direction:** replace "row N" with the rule in a sentence, keep evidence in commit messages and in the name of the test that pins it.
@@ -480,14 +480,14 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 - **Evidence:** the store envelope (`format`, `version 1`, key ID, revision, AES-GCM with authenticated metadata) is round-tripped but no fixed ciphertext from a released version is loaded. Rule IDs are checked by prefix only. The `Policy` JSON is round-tripped once and `Examples/demo.json` is used by no test.
   `Examples/everything.lsrules` is a second copy of `LSRulesRoundTripTests.everything`.
   The `.lsbackup` side is stronger: a hand-written backup that does not come from the codec ([`LSBackupTests.swift:7-77`](../../../policy-core/Tests/PolicyCoreTests/LSBackupTests.swift#L7)) and a writer-format test.
-  The `.lsrules` side imports the vendor documentation's own examples ([`LSRulesImportTests.swift:60`](../../../policy-core/Tests/PolicyCoreTests/LSRulesImportTests.swift#L60)).
+  The `.lsrules` side imports the vendor documentation's own examples (`LSRulesImportTests.swift:60`).
 - **Why it matters:** the first change to `Rule` or the envelope breaks every user's stored configuration or every imported ID, and nothing fails.
 - **Fix direction:** check in a version-1 encrypted file and a `Policy` JSON, assert they load, and assert three fixed expected rule IDs.
 
 #### TST-CORE-03 Tests are named after rounds and rows, and one file pins six types
 - **Severity:** Low
 - **Rules:** FR-11, FR-49
-- **Where:** [`ParityTests.swift`](../../../policy-core/Tests/PolicyCoreTests/ParityTests.swift) (505 code lines, 36 tests named `testRow12...`), `LSRulesInteropTests.swift` (4 classes), `LSRulesValidationTests.swift` (2), `LSRulesImportTests.swift` (helper plus one class).
+- **Where:** `ParityTests.swift` (505 code lines, 36 tests named `testRow12...`), `LSRulesInteropTests.swift` (4 classes), `LSRulesValidationTests.swift` (2), `LSRulesImportTests.swift` (helper plus one class).
 - **Evidence:** `ParityTests` covers name selection, requirement overlay, trusted alternates, presentation matchers, hostname normalization, lifetimes, import limits and a resolver endpoint (`DNSNamedResolverCacheTests` at line 553). Test names carry spec rows, not behaviours.
 - **Why it matters:** a failing `testRow13PathRuleOutranksGroupRuleWithKnownRanks` does not say which type to open.
 - **Fix direction:** move by the type under test (`PolicyEngine`, `HostnameNormalizer`, `LifetimeLedger`, `DNSHostnameCache`) and rename to behaviour sentences. Do it as each type is extracted.
@@ -495,7 +495,7 @@ importer) and copy the other half. See [CC-CORE-06](#cc-core-06-the-format-mappi
 #### TST-CORE-04 Assertions on message text, XCTest only, and gaps in the security paths
 - **Severity:** Low
 - **Rules:** FR-49
-- **Where:** 9 assertions on message or report text (4 in codec tests, 5 in CLI tests, where text is the output), for example [`LSBackupTests.swift:351`](../../../policy-core/Tests/PolicyCoreTests/LSBackupTests.swift#L351), [`:476`](../../../policy-core/Tests/PolicyCoreTests/LSBackupTests.swift#L476), [`LSRulesValidationTests.swift:113`](../../../policy-core/Tests/PolicyCoreTests/LSRulesValidationTests.swift#L113).
+- **Where:** 9 assertions on message or report text (4 in codec tests, 5 in CLI tests, where text is the output), for example `LSBackupTests.swift:351`, `LSBackupTests.swift:476`, `LSRulesValidationTests.swift:113`.
 - **Evidence:** all 18 test files use `XCTestCase` and none uses Swift Testing. `ConfigurationTests` and `DNSCacheTests` are `@MainActor` without need. No test covers IPv4-mapped IPv6 addresses, `LSRulesExporter` with presentation or BPF rules, `disabledInProfiles` in either exporter,
   `RuleImporter.merge` above a few rules, or `PolicyEngine.evaluate` over a 100,000-rule blocklist.
 - **Why it matters:** the missing cases are exactly BUG-CORE-01, 03, 04 and 05.
@@ -508,7 +508,7 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 #### BUG-CORE-01 `RuleImporter.merge` is quadratic in list size
 - **Verdict:** Confirmed (complexity traced, wall time not measured). **Severity:** High
 - **Rules:** FR-41 (performance), FR-04
-- **Where:** [`Subscriptions.swift:61-72`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L61), [`Subscriptions.swift:76-81`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L76), caller `subscription-updater/Sources/SubscriptionUpdater/Updater.swift:177`
+- **Where:** `Subscriptions.swift:61-72`, `Subscriptions.swift:76-81`, caller `subscription-updater/Sources/SubscriptionUpdater/Updater.swift:177`
 - **Evidence:** for each incoming rule, `result.rules.indices.filter` computes `equivalenceKey` (a `JSONEncoder` pass and two `JSONSerialization` passes) for every rule already in the group. With `replaceGroup` the group starts empty and fills as it goes, so it costs N(N-1)/2 encodes. With `retainExisting` it is N times the existing size.
   `Updater.apply` calls it for every kind of subscription with no size limit, and `BlocklistParser.parse` accepts 16 MiB.
 - **Trigger and outcome:** refresh a 100,000-domain subscription. The updater needs about 5 billion encodes, so the refresh does not finish in any useful time and holds a CPU in the root daemon. The app's own `importBlocklist` avoids the merge for the same reason.
@@ -517,7 +517,7 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 #### BUG-CORE-02 `DNSBlockMatcher` blocks a name the engine allows when a higher-priority allow-any rule exists
 - **Verdict:** Confirmed. **Severity:** Medium
 - **Rules:** FR-04
-- **Where:** [`DNSBlockMatcher.swift:57-76`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L57), [`PolicyEngine.swift:359-380`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L359)
+- **Where:** [`DNSBlockMatcher.swift:57-76`](../../../policy-core/Sources/PolicyCore/DNSBlockMatcher.swift#L57), `PolicyEngine.swift:359-380`
 - **Evidence:** the matcher's type comment says "Allow rules with other destinations (any, IP, local network) are not consulted" and "a name is blocked only when the verdict cannot depend on anything the DNS query does not carry".
   The matcher has no field for `priority` at all.
   Trace: rule A, allow, process Firefox, destination any, priority 1. Rule B, deny, destination domain `ads.example`, priority 0, in a blocklist group or not. For a query from Firefox, `DNSBlockMatcher.init` skips A (kind is not host or domain) and indexes B, so `decision` returns B.
@@ -531,7 +531,7 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 - **Rules:** FR-04, FR-13
 - **Where:** [`LSRulesExporter.swift:110-191`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L110), importer side [`LSBackupImporter.swift:200-208`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L200)
 - **Evidence:** `convert` blocks on `userID`, `profileID`, lifetime and `requiresLocalIdentityBaseline` and then does `out.action = rule.action` ([`155`](../../../policy-core/Sources/PolicyCore/LSRulesExporter.swift#L155)). It never reads `rule.presentation` or `rule.bpfTarget`.
-  A backup rule with action `notify`, `playSound` or `hideFromMonitor` is imported as `Rule(presentation: ..., action: .allow)`. The only test of presentation in the exporter covers the legacy `Bool` flags ([`LSRulesInteropTests.swift:135-137`](../../../policy-core/Tests/PolicyCoreTests/LSRulesInteropTests.swift#L135)).
+  A backup rule with action `notify`, `playSound` or `hideFromMonitor` is imported as `Rule(presentation: ..., action: .allow)`. The only test of presentation in the exporter covers the legacy `Bool` flags (`LSRulesInteropTests.swift:135-137`).
   `LSBackupExporter` handles both ([`134-139`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L134), [`168`](../../../policy-core/Sources/PolicyCore/LSBackupExporter.swift#L168)).
 - **Trigger and outcome:** import a `.lsbackup` that has a notify rule for a process, then run `connection-policy lsrules export --policy P.json --group G`. The file contains an `allow` rule with the notify rule's process and endpoint. Importing that file creates a live Allow where only a notification existed.
 - **Fix direction:** add `presentation` and `bpfTarget` to the exporter's blockers with a finding, and cover both with tests. After SRP-CORE-04 the role switch makes this a compile error.
@@ -548,7 +548,7 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 #### BUG-CORE-05 IPv4-mapped IPv6 remote addresses never match IPv4 rules
 - **Verdict:** Plausible (depends on what the Network Extension reports). **Severity:** Medium
 - **Rules:** FR-04
-- **Where:** [`IPAddress.swift:4-43`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L4), [`PolicyEngine.swift:570-583`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L570), `policy-service/.../TrustedFlowResolver.swift:74-83`
+- **Where:** [`IPAddress.swift:4-43`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L4), `PolicyEngine.swift:570-583`, `policy-service/.../TrustedFlowResolver.swift:74-83`
 - **Evidence:** `IPAddress("::ffff:203.0.113.5")` parses as 16 bytes. `belongs(to:)` requires equal byte counts ([`19`](../../../policy-core/Sources/PolicyCore/IPAddress.swift#L19)) and `IPAddressSet.contains` checks `low.count == bytes.count`, so an IPv4 rule or CIDR never matches the mapped form. `isBuiltInLocalNetwork`, `isBonjourAddress` and `isMulticast` also treat it as IPv6.
   `TrustedFlowResolver.canonicalAddress` normalises the text but does not unmap. The service already unmaps loopback for its own exemption (`TrafficControls.swift:111-118`), so the case is known.
 - **Trigger and outcome:** a dual-stack socket whose peer is reported as `::ffff:a.b.c.d` bypasses an IPv4 deny rule or a local-network allow. Whether the extension ever reports that form cannot be settled from code.
@@ -582,7 +582,7 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 #### BUG-CORE-09 Disabled IP ranges match only by identical text and only when every value is disabled
 - **Verdict:** Plausible. **Severity:** Low
 - **Rules:** FR-23
-- **Where:** [`PolicyEngine.swift:571`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L571), [`PolicyEngine.swift:123`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L123), [`LSBackupImporter.swift:101`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L101)
+- **Where:** `PolicyEngine.swift:571`, [`PolicyEngine.swift:123`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L123), [`LSBackupImporter.swift:101`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L101)
 - **Evidence:** the rule is skipped only if `destination.allValues.allSatisfy { disabled.ranges.contains($0) }`. A list-valued IP rule with one disabled entry still blocks that entry. The importer stores the backup's disabled strings unchanged while rule destinations are rewritten to canonical `low-high` intervals ([`LSBackupImporter.swift:241`](../../../policy-core/Sources/PolicyCore/LSBackupImporter.swift#L241)), so a disabled range written another way never matches.
 - **Trigger and outcome:** an imported blocklist with a disabled address range written as CIDR keeps blocking it. The vendor's spelling of that list is not in the spec, so only the all-or-nothing rule is certain.
 - **Fix direction:** compare parsed intervals (`IPAddressSet`) and filter the rule's values individually.
@@ -591,8 +591,8 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 
 | Keep | Why | Evidence |
 |---|---|---|
-| `PrecedenceRuleComparator`, `PrecedenceEndpointComparator`, `PrecedenceBlocklistGateway` | Pure functions over plain facts, no `Rule` in sight, with a JSON fixture of recovered cases run in both input orders | [`PrecedenceRuleComparator.swift`](../../../policy-core/Sources/PolicyCore/PrecedenceRuleComparator.swift), [`ActivePrecedenceSelectionTests.swift`](../../../policy-core/Tests/PolicyCoreTests/ActivePrecedenceSelectionTests.swift) |
-| Fail-closed evaluation | A ranking error returns Ask, unknown signature trust is unresolved, an unknown `Direction` or `Action` fails the decode | [`PolicyEngine.swift:303-306`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L303), [`396-402`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L396) |
+| `PrecedenceRuleComparator`, `PrecedenceEndpointComparator`, `PrecedenceBlocklistGateway` | Pure functions over plain facts, no `Rule` in sight, with a JSON fixture of recovered cases run in both input orders | [`PrecedenceRuleComparator.swift`](../../../policy-core/Sources/PolicyCore/PrecedenceRuleComparator.swift), `ActivePrecedenceSelectionTests.swift` |
+| Fail-closed evaluation | A ranking error returns Ask, unknown signature trust is unresolved, an unknown `Direction` or `Action` fails the decode | `PolicyEngine.swift:303-306`, `396-402` |
 | One place for profile effects | `Configuration.policy(forProfile:)` produces a plain `Policy`, so the engine never knows profiles exist beyond `Flow.profileID` | [`Configuration.swift:75-84`](../../../policy-core/Sources/PolicyCore/Configuration.swift#L75) |
 | Injected time in the cache and the importers | `at now`, `now:` and `LifetimeEvent` payloads, no `Date()` inside logic | [`DNSHostnameCache.swift:123`](../../../policy-core/Sources/PolicyCore/DNSHostnameCache.swift#L123), [`LSBackup.swift:152`](../../../policy-core/Sources/PolicyCore/LSBackup.swift#L152) |
 | Bounded, strict parsing | DNS compression loops, label and message caps, record counts. Strict JSON rejects duplicate keys, lone surrogates and deep nesting | [`DNSWire.swift:117-146`](../../../policy-core/Sources/PolicyCore/DNSWire.swift#L117), [`StrictJSON.swift:25-45`](../../../policy-core/Sources/PolicyCore/StrictJSON.swift#L25) |
@@ -600,8 +600,8 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 | One reader/writer pair per format and direction | Reader, importer, exporter and writer are separate types per format | section 3.4 |
 | Authenticated, revisioned store that never overwrites unreadable data | Metadata is authenticated, a stale write is rejected, a corrupt file throws and is never replaced | [`EncryptedConfigurationStore.swift:38-80`](../../../policy-core/Sources/PolicyCore/EncryptedConfigurationStore.swift#L38) |
 | No global state | 0 `static let shared`, 0 `@unchecked Sendable`, 0 `nonisolated(unsafe)`, 0 `Task`, 0 `Task.sleep` in 5,482 source lines | `grep` over `policy-core/Sources` |
-| Exhaustive switches over `LifetimeKind` | No `default:` in storage mapping, token requirement or live-ness | [`LifetimeOptions.swift:20-30`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L20), [`PolicyEngine.swift:549-559`](../../../policy-core/Sources/PolicyCore/PolicyEngine.swift#L549) |
-| Spec-independent test inputs | The `.lsbackup` fixture is written by hand from the spec, and the `.lsrules` tests import the vendor's documentation examples | [`LSBackupTests.swift:5-77`](../../../policy-core/Tests/PolicyCoreTests/LSBackupTests.swift#L5), [`LSRulesImportTests.swift:37-60`](../../../policy-core/Tests/PolicyCoreTests/LSRulesImportTests.swift#L37) |
+| Exhaustive switches over `LifetimeKind` | No `default:` in storage mapping, token requirement or live-ness | [`LifetimeOptions.swift:20-30`](../../../policy-core/Sources/PolicyCore/LifetimeOptions.swift#L20), `PolicyEngine.swift:549-559` |
+| Spec-independent test inputs | The `.lsbackup` fixture is written by hand from the spec, and the `.lsrules` tests import the vendor's documentation examples | [`LSBackupTests.swift:5-77`](../../../policy-core/Tests/PolicyCoreTests/LSBackupTests.swift#L5), `LSRulesImportTests.swift:37-60` |
 | `DNSHostnameCache` as an actor with scoped, provenance-carrying entries | Process, user and network scope, resolver binding, packet digests, bounded capacity | [`DNSHostnameCache.swift:105-120`](../../../policy-core/Sources/PolicyCore/DNSHostnameCache.swift#L105) |
 
 ## 6. Rule verdicts for this area
@@ -635,7 +635,7 @@ What is already right in the tests: no sleeps, every time value is explicit (`Da
 | FR-25 | N/A | No views or app root. |
 | FR-26 | Supported | `ConfigurationKeyProvider` has 1 requirement. No string key prefixes (rule ID prefixes are under FR-40). |
 | FR-27 | Supported | `PolicyEngine.policy` is `private(set)`. |
-| FR-28 | Partial | One `[String: Any]` ([`Subscriptions.swift:78`](../../../policy-core/Sources/PolicyCore/Subscriptions.swift#L78), internal). 8 public members have no production user (ISP-CORE-02). |
+| FR-28 | Partial | One `[String: Any]` (`Subscriptions.swift:78`, internal). 8 public members have no production user (ISP-CORE-02). |
 | FR-29 | Supported | Pure code takes domain values. |
 | FR-30 | Supported | `PolicyCLI/main.swift` builds the only concrete graph. No default argument builds an I/O dependency. |
 | FR-31 | Supported | No `static let shared`, no mutable statics. `StablePathKey.expressions` is an immutable `static let`. |

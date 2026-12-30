@@ -239,9 +239,9 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 | Keychain service `local.openconnection.daemon.configuration` | 0 | 0 | 3 (`install-local.sh:6`, `:14`, `uninstall-local.sh:7`) | [`KeychainKeyProvider.swift:21`](../../../daemon-host/Sources/DaemonHost/KeychainKeyProvider.swift#L21) | daemon help text |
 | Keychain account `master-v1` | 1 | 0 | 3 | read from settings | template JSON |
 | Settings and data paths `/Library/Application Support/OpenConnection/...` | 5 | 1 | 3 | 0 | template JSON |
-| Info.plist keys `OpenConnectionPolicy*`, `OpenConnectionLifecycleServiceName`, `OpenConnectionSigningTeam` | 7 | 10 | 0 | [`XPCDecisionBridge.swift:282-284`](../../../filter-platform/XPCDecisionBridge.swift#L282), [`DNSProxyProvider.swift:282-284`](../../../filter-platform/DNSProxyProvider.swift#L282), [`XPCLifecycleSender.swift:31-33`](../../../endpoint-security/XPCLifecycleSender.swift#L31), [`ServiceConnection.swift:48`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L48), [`DeploymentController.swift:114`](../../../deployment/Sources/DeploymentController.swift#L114) | n/a |
+| Info.plist keys `OpenConnectionPolicy*`, `OpenConnectionLifecycleServiceName`, `OpenConnectionSigningTeam` | 7 | 10 | 0 | [`XPCDecisionBridge.swift:282-284`](../../../filter-platform/XPCDecisionBridge.swift#L282), `DNSProxyProvider.swift:282-284`, [`XPCLifecycleSender.swift:31-33`](../../../endpoint-security/XPCLifecycleSender.swift#L31), [`ServiceConnection.swift:48`](../../../app/Sources/OpenConnectionKit/Models/ServiceConnection.swift#L48), [`DeploymentController.swift:114`](../../../deployment/Sources/DeploymentController.swift#L114) | n/a |
 | Team ID format `[A-Z0-9]{10}` | [`:17`](../../../deployment/generate.py#L17) | [`:52`](../../../deployment/verify.py#L52) | 0 | [`DeploymentController.swift:115`](../../../deployment/Sources/DeploymentController.swift#L115) | daemon `PeerCodePin` |
-| Team ID value `XXXXXXXXXX` | 0 | 0 | [`install-local.sh:16`](../../../deployment/install-local.sh#L16) | 0 | `project.pbxproj` 22 times |
+| Team ID value `XXXXXXXXXX` | 0 | 0 | `install-local.sh:16` | 0 | `project.pbxproj` 22 times |
 | App Group `$(TeamIdentifierPrefix)local.openconnection` | [`:44`](../../../deployment/generate.py#L44) | asserted at [`:17-20`](../../../deployment/verify.py#L17) | 0 | 0 | the mach service literal at [`generate.py:24`](../../../deployment/generate.py#L24) restates its prefix |
 | Provider class names | 2 | 6 | 0 | `@objc(...)` in `XPCDecisionBridge.swift:279`, `DNSProxyProvider.swift:151` | n/a |
 
@@ -276,7 +276,7 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 #### CC-DEP-06 `install-local.sh` trusts the settings template and a hard-coded team, and `uninstall-local.sh` removes without scope
 - **Severity:** Medium
 - **Rules:** FR-20, FR-40, FR-04
-- **Where:** [`install-local.sh:16`](../../../deployment/install-local.sh#L16), [`:19-20`](../../../deployment/install-local.sh#L19), [`:24`](../../../deployment/install-local.sh#L24), [`:27`](../../../deployment/install-local.sh#L27), [`:42`](../../../deployment/install-local.sh#L42), [`uninstall-local.sh:7-8`](../../../deployment/uninstall-local.sh#L7)
+- **Where:** `install-local.sh:16`, `install-local.sh:19-20`, `install-local.sh:24`, `install-local.sh:27`, `install-local.sh:42`, [`uninstall-local.sh:7-8`](../../../deployment/uninstall-local.sh#L7)
 - **Evidence:** as root, the script verifies the daemon binary's code signature and `TeamIdentifier=XXXXXXXXXX`, then copies `DaemonSettings.template.json` from inside `/Applications/OpenConnection.app` into `/Library/Application Support/OpenConnection/settings.json` and runs the daemon from that path. The template names the team, bundle IDs and Mach services the root daemon will accept (the peer pins). Only the daemon file is verified, not the app bundle's sealed resources and not the template. The script does not check that the template's team equals `TEAM`. `uninstall-local.sh` ends with `rm -rf "/Library/Application Support/OpenConnection"` and suppresses errors with `|| true`.
 - **Why it matters:** `/Applications` is group-writable for admin users, so a modified template changes who may control a root firewall daemon. A path-based signature check followed by execution leaves a gap between check and use. The uninstall deletes the encrypted configuration and history without a confirmation or a stated scope.
 - **Fix direction:** `codesign --verify --deep --strict` on the app, compare the template team with `TEAM`, take the team from one place, and make uninstall name what it removes and ask before deleting history and configuration.
@@ -323,7 +323,7 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 #### CC-DEP-11 Evidence files and tool placement
 - **Severity:** Low
 - **Rules:** FR-47, FR-45
-- **Where:** [`checkpoint.json`](../../../deployment/checkpoint.json#L1), [`WORKLOG.md`](../../../deployment/WORKLOG.md#L1), [`size-report.py`](../../../deployment/size-report.py#L1)
+- **Where:** `checkpoint.json`, [`WORKLOG.md`](../../../deployment/WORKLOG.md#L1), [`size-report.py`](../../../deployment/size-report.py#L1)
 - **Evidence:** `checkpoint.json` was saved on 2026-10-27T11:25:54+01:00. It lists 43 file hashes, including `.DS_Store` and a `DeploymentController.swift` of 4,101 bytes (now 20,232), and no code reads it. `WORKLOG.md` holds 70 generated build-index bullets in the same shape `build.py` writes to `Verification/builds.md`, mixed into the narrative. `size-report.py` is clean and in house style, but it scans the whole repository and sits in `deployment/` (untracked).
 - **Why it matters:** a stale hash manifest looks like evidence and is not.
 - **Fix direction:** delete `checkpoint.json` or regenerate it from the build, keep the build index only in `Verification/`, and move the report tool to a repository-level `tools/` folder.
@@ -424,8 +424,8 @@ None found. Checked: `DeploymentActivator` is the production conformer of the ap
 | DNS conversion rejects bad input instead of dropping it, with tests | A dropped private-name exception would send the name to a public resolver. | [`DNSSettingsConversion.swift:27-39`](../../../deployment/Sources/DNSSettingsConversion.swift#L27), [`DNSSettingsConversionTests.swift:44-52`](../../../deployment/Tests/DNSSettingsConversionTests/DNSSettingsConversionTests.swift#L44) |
 | `verify.py` cross-checks the settings template, plists, launchd job and runs the daemon's own validator | One owner (the daemon) for the settings rules, plus a layout check against it. | [`verify.py:140-158`](../../../deployment/verify.py#L140) |
 | Least-privilege assertions (ES not in the filter or host, observe-only events) | Guards an architectural promise cheaply. | [`verify.py:97-118`](../../../deployment/verify.py#L97) |
-| Key never appears in a process argument list | `security -i` reads the command from stdin. | [`install-local.sh:32-35`](../../../deployment/install-local.sh#L32) |
-| Re-runnable install, exit on first error, root check | Safe repeat runs. | [`install-local.sh:9-10`](../../../deployment/install-local.sh#L9), [`:18`](../../../deployment/install-local.sh#L18) |
+| Key never appears in a process argument list | `security -i` reads the command from stdin. | `install-local.sh:32-35` |
+| Re-runnable install, exit on first error, root check | Safe repeat runs. | `install-local.sh:9-10`, `install-local.sh:18` |
 | Test-only package isolating the one testable piece | The conversion is unit-tested without Xcode. | [`Package.swift:3-6`](../../../deployment/Package.swift#L3) |
 | Stable hash-derived IDs for generated copy phases | Reproducible project output. | [`generate.py:142`](../../../deployment/generate.py#L142) |
 
