@@ -76,6 +76,15 @@ struct RuleDraftTests {
         #expect(back.requiresLocalIdentityBaseline == true)
     }
 
+    @Test("a rule for one user starts with the user who makes it")
+    func aRuleForOneUserStartsWithTheCurrentUser() throws {
+        var draft = RuleDraft(now: now, userID: 777)
+        #expect(try draft.makeRule().userID == nil)
+        draft.restrictToUser = true
+        #expect(try draft.makeRule().userID == 777)
+        #expect(RuleDraft(now: now).userID == getuid())
+    }
+
     @Test("an imported rule for a protocol number can be opened and saved")
     func importedProtocolNumberCanBeSaved() throws {
         var rule = Rule(id: "gre", action: .deny)

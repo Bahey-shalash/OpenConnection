@@ -105,7 +105,8 @@ public struct RuleDraft: Equatable, Sendable {
     public var process = IdentityDraft()
     public var via = IdentityDraft()
     public var restrictToUser = false
-    public var userID: UInt32 = 501
+    /// Whom the rule is for while `restrictToUser` is on: at first the user who makes it.
+    public var userID: UInt32
     public var direction: Direction? = .outgoing
     public var transport: Transport? = nil
     public var customProtocolNumber: String = ""
@@ -122,13 +123,15 @@ public struct RuleDraft: Equatable, Sendable {
     public var playSound = false
 
     /// `now` is the time of the editor: a new rule with an expiry date starts an hour from it.
-    public init(id: String = UUID().uuidString, now: Date) {
+    public init(id: String = UUID().uuidString, now: Date, userID: UInt32 = getuid()) {
         self.id = id
+        self.userID = userID
         deadline = now.addingTimeInterval(3600)
     }
 
-    public init(rule: Rule, now: Date) {
+    public init(rule: Rule, now: Date, userID: UInt32 = getuid()) {
         id = rule.id
+        self.userID = userID
         deadline = now.addingTimeInterval(3600)
         action = rule.action
         enabled = rule.enabled != false
@@ -139,7 +142,7 @@ public struct RuleDraft: Equatable, Sendable {
         via = IdentityDraft(rule.helper)
         if let user = rule.userID {
             restrictToUser = true
-            userID = user
+            self.userID = user
         }
         direction = rule.direction
         transport = rule.transport

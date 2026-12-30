@@ -56,6 +56,20 @@ import Testing
         #expect(answer() == .deny)
     }
 
+    @Test("a made-up connection is the current user's, so a rule for that user decides it")
+    func aMadeUpConnectionIsTheCurrentUsers() throws {
+        let store = makeStore()
+        var rule = domainRule(.deny, "example.com", id: "r1")
+        rule.userID = 777
+        try store.add(rule)
+        let mine = Simulation(store: store, userID: 777)
+        mine.simulate()
+        #expect(mine.entries.first?.decision.action == .deny)
+        let theirs = Simulation(store: store, userID: 778)
+        theirs.simulate()
+        #expect(theirs.entries.first?.decision.action == .ask)
+    }
+
     @Test("a view that shows the answers is told when a rule changes them")
     func aViewIsToldWhenARuleChangesTheAnswers() throws {
         let model = AppGraph.testing()

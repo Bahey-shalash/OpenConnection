@@ -26,7 +26,13 @@ import PolicyCore
     /// Asked again when the connections, the rules, the mode or the profile change, and only while somebody looks.
     @ObservationIgnored private let answers = Kept<Bool, Answers>()
 
-    public init(store: RuleStore) { self.store = store }
+    /// The made-up connections are this user's, so that rules for one user are tried as they would work.
+    private let userID: UInt32
+
+    public init(store: RuleStore, userID: UInt32 = getuid()) {
+        self.store = store
+        self.userID = userID
+    }
 
     /// What the rules answer now, the newest connection first.
     public var entries: [Entry] { answers.value(ask).entries }
@@ -70,7 +76,7 @@ import PolicyCore
         failure = portProblem
         guard let remotePort = UInt16(port) else { return }
         var flow = Flow(
-            id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: 501, direction: .outgoing,
+            id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: userID, direction: .outgoing,
             transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [hostname],
             profileID: store.activeProfileID, timestamp: store.now)
         flow.loginSessionID = "sim-session"
