@@ -122,6 +122,47 @@
         }
       }
     },
+    "%lld new entries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new entry"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld new entries"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neuer Eintrag"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld neue Einträge"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld of %lld rules, %lld profiles and %lld rule groups can be restored.": {
       "extractionState": "manual",
       "localizations": {
@@ -353,17 +394,6 @@
         }
       }
     },
-    "Active Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aktive Regeln"
-          }
-        }
-      }
-    },
     "Active profile": {
       "extractionState": "manual",
       "localizations": {
@@ -419,6 +449,17 @@
         }
       }
     },
+    "Add App…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App hinzufügen …"
+          }
+        }
+      }
+    },
     "Add VPN": {
       "extractionState": "manual",
       "localizations": {
@@ -448,6 +489,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hinzugefügt"
+          }
+        }
+      }
+    },
+    "Adding brings %lld new ones.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Adding brings %lld new one."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Adding brings %lld new ones."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hinzufügen bringt %lld neue."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Hinzufügen bringt %lld neue."
+                }
+              }
+            }
           }
         }
       }
@@ -716,6 +798,17 @@
         }
       }
     },
+    "Allow Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website erlauben"
+          }
+        }
+      }
+    },
     "Allowed": {
       "extractionState": "manual",
       "localizations": {
@@ -745,6 +838,47 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d Orte für ihre Apps erlaubt (%@)."
+          }
+        }
+      }
+    },
+    "Allowed %lld sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allowed %lld site."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Allowed %lld sites."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Website erlaubt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Websites erlaubt."
+                }
+              }
+            }
           }
         }
       }
@@ -903,6 +1037,17 @@
         }
       }
     },
+    "Any Time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jederzeit"
+          }
+        }
+      }
+    },
     "Any place": {
       "extractionState": "manual",
       "localizations": {
@@ -976,6 +1121,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gilt in Profilen"
+          }
+        }
+      }
+    },
+    "Apply Always": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Immer anwenden"
           }
         }
       }
@@ -1222,6 +1378,17 @@
         }
       }
     },
+    "Block from Now On": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab jetzt blockieren"
+          }
+        }
+      }
+    },
     "Blocked": {
       "extractionState": "manual",
       "localizations": {
@@ -1306,6 +1473,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blocklisten-Einträge blockieren nur. Mit einer Erlauben-Regel höherer Priorität lässt sich einer überstimmen."
+          }
+        }
+      }
+    },
+    "Blocklist removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockliste entfernt"
           }
         }
       }
@@ -1405,6 +1583,83 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zertifikatsprüfung"
+          }
+        }
+      }
+    },
+    "Change": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ändern"
+          }
+        }
+      }
+    },
+    "Change Answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort ändern"
+          }
+        }
+      }
+    },
+    "Change App Access": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Zugriff ändern"
+          }
+        }
+      }
+    },
+    "Change List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste ändern"
+          }
+        }
+      }
+    },
+    "Change Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil ändern"
+          }
+        }
+      }
+    },
+    "Change Profiles of a List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile einer Liste ändern"
+          }
+        }
+      }
+    },
+    "Change Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel ändern"
           }
         }
       }
@@ -1618,6 +1873,17 @@
         }
       }
     },
+    "Clear Search": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche leeren"
+          }
+        }
+      }
+    },
     "Clear the list of places?": {
       "extractionState": "manual",
       "localizations": {
@@ -1805,6 +2071,17 @@
         }
       }
     },
+    "Copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopiert"
+          }
+        }
+      }
+    },
     "Copy": {
       "extractionState": "manual",
       "localizations": {
@@ -1812,6 +2089,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopieren"
+          }
+        }
+      }
+    },
+    "Copy Address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adresse kopieren"
           }
         }
       }
@@ -1845,6 +2133,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ort kopieren"
+          }
+        }
+      }
+    },
+    "Copy Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website kopieren"
           }
         }
       }
@@ -1900,17 +2199,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Regel erstellen"
-          }
-        }
-      }
-    },
-    "Create a rule while this is selected to add it here.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellen Sie eine Regel, während dies ausgewählt ist, um sie hier hinzuzufügen."
           }
         }
       }
@@ -2179,13 +2467,13 @@
         }
       }
     },
-    "Delete Group…": {
+    "Delete Profile": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gruppe löschen …"
+            "value": "Profil löschen"
           }
         }
       }
@@ -2223,35 +2511,24 @@
         }
       }
     },
-    "Deleted rules cannot be restored. Disable a rule to keep it.": {
+    "Delete Rule": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Gelöschte Regeln lassen sich nicht wiederherstellen. Eine Regel deaktivieren, um sie zu behalten."
+            "value": "Regel löschen"
           }
         }
       }
     },
-    "Delete…": {
+    "Delete Rules": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Löschen …"
-          }
-        }
-      }
-    },
-    "Blocking Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blockierende Regeln"
+            "value": "Regeln löschen"
           }
         }
       }
@@ -2432,6 +2709,58 @@
         }
       }
     },
+    "Dismiss %lld Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dismiss %lld Rule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Dismiss %lld Rules"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel verwerfen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln verwerfen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Dismiss Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln verwerfen"
+          }
+        }
+      }
+    },
     "Display": {
       "extractionState": "manual",
       "localizations": {
@@ -2608,6 +2937,17 @@
         }
       }
     },
+    "Escape cancels. Delete clears.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escape bricht ab. Die Löschtaste leert das Feld."
+          }
+        }
+      }
+    },
     "Try a made-up connection and see what your rules would do.": {
       "extractionState": "manual",
       "localizations": {
@@ -2615,6 +2955,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Probieren Sie eine erdachte Verbindung aus und sehen Sie, was Ihre Regeln tun würden."
+          }
+        }
+      }
+    },
+    "Try Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
           }
         }
       }
@@ -2828,13 +3179,13 @@
         }
       }
     },
-    "Fill in the fields under Check to see what this rule does.": {
+    "Fill in the marked fields to see what this rule does.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Füllen Sie die unter „Prüfung“ genannten Felder aus, um zu sehen, was diese Regel tut."
+            "value": "Füllen Sie die markierten Felder aus, um zu sehen, was diese Regel tut."
           }
         }
       }
@@ -2993,6 +3344,17 @@
         }
       }
     },
+    "Forget Answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort vergessen"
+          }
+        }
+      }
+    },
     "Gateway": {
       "extractionState": "manual",
       "localizations": {
@@ -3022,6 +3384,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zur vorherigen Version zurückkehren"
+          }
+        }
+      }
+    },
+    "Go back to the saved rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur gespeicherten Regel"
           }
         }
       }
@@ -3077,6 +3450,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindungen gruppieren"
+          }
+        }
+      }
+    },
+    "Group deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe gelöscht"
           }
         }
       }
@@ -3176,6 +3560,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vergisst die App und die Orte. Nur die Datenmenge bleibt."
+          }
+        }
+      }
+    },
+    "From a File…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus einer Datei …"
           }
         }
       }
@@ -3290,6 +3685,17 @@
         }
       }
     },
+    "Import": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Importieren"
+          }
+        }
+      }
+    },
     "Import List File…": {
       "extractionState": "manual",
       "localizations": {
@@ -3297,6 +3703,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listendatei importieren …"
+          }
+        }
+      }
+    },
+    "Import Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln importieren"
           }
         }
       }
@@ -3323,6 +3740,17 @@
         }
       }
     },
+    "Import as a List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Liste importieren"
+          }
+        }
+      }
+    },
     "Imported list": {
       "extractionState": "manual",
       "localizations": {
@@ -3330,6 +3758,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Importierte Liste"
+          }
+        }
+      }
+    },
+    "Importing %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ wird importiert …"
           }
         }
       }
@@ -3473,6 +3912,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "sie ist abgelaufen"
+          }
+        }
+      }
+    },
+    "It has not connected anywhere yet. What you choose above holds when it does.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie hat noch keine Verbindung aufgebaut. Ihre Wahl oben gilt, sobald sie es tut."
           }
         }
       }
@@ -3730,6 +4180,17 @@
         }
       }
     },
+    "Last 7 Days": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 7 Tage"
+          }
+        }
+      }
+    },
     "Last 7 days": {
       "extractionState": "manual",
       "localizations": {
@@ -3803,6 +4264,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte Regel"
+          }
+        }
+      }
+    },
+    "Last Seen": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt gesehen"
           }
         }
       }
@@ -3939,6 +4411,28 @@
         }
       }
     },
+    "Load This File": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei laden"
+          }
+        }
+      }
+    },
+    "Loaded %@. Rules before: %lld, now: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ geladen. Regeln vorher: %lld, jetzt: %lld."
+          }
+        }
+      }
+    },
     "Local": {
       "extractionState": "manual",
       "localizations": {
@@ -4012,6 +4506,58 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartung"
+          }
+        }
+      }
+    },
+    "Make %lld Rules Permanent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Make %lld Rule Permanent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Make %lld Rules Permanent"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel dauerhaft machen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln dauerhaft machen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Make a Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel erstellen"
           }
         }
       }
@@ -4500,6 +5046,17 @@
         }
       }
     },
+    "Network removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerk entfernt"
+          }
+        }
+      }
+    },
     "Network Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -4654,6 +5211,17 @@
         }
       }
     },
+    "No profile is on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Profil ist eingeschaltet"
+          }
+        }
+      }
+    },
     "No changes this week": {
       "extractionState": "manual",
       "localizations": {
@@ -4749,6 +5317,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gerade keine Fragen"
+          }
+        }
+      }
+    },
+    "No Results for “%@”": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Treffer für „%@“"
           }
         }
       }
@@ -4925,6 +5504,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Normal"
+          }
+        }
+      }
+    },
+    "Not a site: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Website: %@"
           }
         }
       }
@@ -5809,17 +6399,6 @@
         }
       }
     },
-    "Recently Used Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kürzlich verwendete Regeln"
-          }
-        }
-      }
-    },
     "Keep a list of places": {
       "extractionState": "manual",
       "localizations": {
@@ -5930,6 +6509,17 @@
         }
       }
     },
+    "Remember Network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerk merken"
+          }
+        }
+      }
+    },
     "Remembered": {
       "extractionState": "manual",
       "localizations": {
@@ -5985,6 +6575,17 @@
         }
       }
     },
+    "Remove Network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerk entfernen"
+          }
+        }
+      }
+    },
     "Remove, Keep Rules as Ordinary Rules": {
       "extractionState": "manual",
       "localizations": {
@@ -6018,6 +6619,39 @@
         }
       }
     },
+    "Rename": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenennen"
+          }
+        }
+      }
+    },
+    "Rename Group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe umbenennen"
+          }
+        }
+      }
+    },
+    "Rename Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil umbenennen"
+          }
+        }
+      }
+    },
     "Replace existing rules": {
       "extractionState": "manual",
       "localizations": {
@@ -6025,6 +6659,69 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorhandene Regeln ersetzen"
+          }
+        }
+      }
+    },
+    "Replace the List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste ersetzen"
+          }
+        }
+      }
+    },
+    "Replacing also removes %lld that are not in the file.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Replacing also removes %lld that is not in the file."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Replacing also removes %lld that are not in the file."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ersetzen entfernt auch %lld, die nicht in der Datei steht."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Ersetzen entfernt auch %lld, die nicht in der Datei stehen."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Replacing cannot be undone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Ersetzen lässt sich nicht rückgängig machen."
           }
         }
       }
@@ -6161,6 +6858,17 @@
         }
       }
     },
+    "Review This Backup": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Sicherung prüfen"
+          }
+        }
+      }
+    },
     "Rule": {
       "extractionState": "manual",
       "localizations": {
@@ -6168,6 +6876,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regel"
+          }
+        }
+      }
+    },
+    "Rule added. You find it under All Rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel hinzugefügt. Sie finden sie unter „Alle Regeln“."
+          }
+        }
+      }
+    },
+    "Rule deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel gelöscht"
+          }
+        }
+      }
+    },
+    "Rule editing is off now. To go back, turn it on in Security.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Bearbeiten von Regeln ist jetzt aus. Zum Zurückgehen unter Sicherheit einschalten."
           }
         }
       }
@@ -6315,6 +7056,17 @@
         }
       }
     },
+    "Rules or settings changed after the file was loaded. Those changes will be lost. A copy of them is at %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach dem Laden wurden Regeln oder Einstellungen geändert. Diese Änderungen gehen verloren. Eine Kopie davon liegt unter %@."
+          }
+        }
+      }
+    },
     "Rules that apply only while this profile is active.": {
       "extractionState": "manual",
       "localizations": {
@@ -6333,6 +7085,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln, die aktiviert sind und deren Gruppe und Profil aktiv sind, solange der Netzwerkfilter läuft."
+          }
+        }
+      }
+    },
+    "Rules that are there already": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schon vorhandene Regeln"
           }
         }
       }
@@ -6766,6 +7529,17 @@
         }
       }
     },
+    "Show Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel zeigen"
+          }
+        }
+      }
+    },
     "Show All Places": {
       "extractionState": "manual",
       "localizations": {
@@ -6773,6 +7547,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Orte anzeigen"
+          }
+        }
+      }
+    },
+    "Show App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App zeigen"
           }
         }
       }
@@ -7074,6 +7859,17 @@
         }
       }
     },
+    "Suggestion discarded": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschlag verworfen"
+          }
+        }
+      }
+    },
     "Suggestions": {
       "extractionState": "manual",
       "localizations": {
@@ -7206,6 +8002,17 @@
         }
       }
     },
+    "The rule is now under All Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regel steht jetzt unter „Alle Regeln“"
+          }
+        }
+      }
+    },
     "TLS": {
       "extractionState": "manual",
       "localizations": {
@@ -7235,17 +8042,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorübergehend"
-          }
-        }
-      }
-    },
-    "Temporary Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Temporäre Regeln"
           }
         }
       }
@@ -7290,6 +8086,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schalten Sie verschlüsseltes DNS in den Einstellungen ein. Danach erscheinen hier die Abfragen."
+          }
+        }
+      }
+    },
+    "Turn On Group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe einschalten"
+          }
+        }
+      }
+    },
+    "Turn On List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste einschalten"
           }
         }
       }
@@ -7652,7 +8470,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie verbinden sich ohne Rückfrage. Werkzeuge, die Skripte ausführen, etwa curl und Python, fragen weiterhin. Was Sie blockiert haben und was auf einer Sperrliste steht, bleibt blockiert."
+            "value": "Sie verbinden sich ohne Rückfrage. Werkzeuge, die Skripte ausführen, etwa curl und Python, fragen weiterhin. Was Sie blockiert haben und was auf einer Blockliste steht, bleibt blockiert."
           }
         }
       }
@@ -7697,6 +8515,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Datei enthält keinen Namen, der sich blockieren ließe. Es wurde nichts geändert."
+          }
+        }
+      }
+    },
+    "This file holds no rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Datei enthält keine Regeln."
           }
         }
       }
@@ -7940,6 +8769,17 @@
         }
       }
     },
+    "Turn On Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel einschalten"
+          }
+        }
+      }
+    },
     "Turn on “%@”": {
       "extractionState": "manual",
       "localizations": {
@@ -7991,17 +8831,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu"
-          }
-        }
-      }
-    },
-    "New Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Regeln"
           }
         }
       }
@@ -8655,6 +9484,17 @@
         }
       }
     },
+    "It also changed protection settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dabei wurden auch Schutzeinstellungen geändert."
+          }
+        }
+      }
+    },
     "let through": {
       "extractionState": "manual",
       "localizations": {
@@ -8717,6 +9557,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht auf der Karte"
+          }
+        }
+      }
+    },
+    "Not saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gespeichert"
           }
         }
       }
@@ -9161,6 +10012,28 @@
         }
       }
     },
+    "Search and filters cleared to show the rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche und Filter geleert, um die Regel zu zeigen"
+          }
+        }
+      }
+    },
+    "Search apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps suchen"
+          }
+        }
+      }
+    },
     "Private Relay": {
       "extractionState": "manual",
       "localizations": {
@@ -9315,17 +10188,6 @@
         }
       }
     },
-    "Allows this site for every app again": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erlaubt diese Website wieder für jede App"
-          }
-        }
-      }
-    },
     "Block the sites on your lists in DNS as well": {
       "extractionState": "manual",
       "localizations": {
@@ -9333,17 +10195,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Websites auf Ihren Listen auch im DNS blockieren"
-          }
-        }
-      }
-    },
-    "Allowed on the DNS page.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf der DNS-Seite erlaubt."
           }
         }
       }
@@ -9480,17 +10331,6 @@
         }
       }
     },
-    "This deletes the recorded connections, charts and places of every user on this Mac, and empties the file. It cannot be undone. Your rules stay.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dies löscht die aufgezeichneten Verbindungen, Diagramme und Orte aller Benutzer dieses Macs und leert die Datei. Es kann nicht rückgängig gemacht werden. Ihre Regeln bleiben."
-          }
-        }
-      }
-    },
     "Service Not Running": {
       "extractionState": "manual",
       "localizations": {
@@ -9612,6 +10452,17 @@
         }
       }
     },
+    "Allow Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps erlauben"
+          }
+        }
+      }
+    },
     "Protection": {
       "extractionState": "manual",
       "localizations": {
@@ -9674,6 +10525,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeitzone verwenden"
+          }
+        }
+      }
+    },
+    "Use This App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App verwenden"
           }
         }
       }
@@ -9975,6 +10837,17 @@
         }
       }
     },
+    "%@ allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ erlaubt"
+          }
+        }
+      }
+    },
     "%@ and %lld more": {
       "extractionState": "manual",
       "localizations": {
@@ -10052,6 +10925,28 @@
         }
       }
     },
+    "%@ is already blocked, because %@ is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist bereits blockiert, weil %@ blockiert ist."
+          }
+        }
+      }
+    },
+    "%@ is already blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist bereits blockiert."
+          }
+        }
+      }
+    },
     "%@ is an internationalized name. Check the spelling carefully.": {
       "extractionState": "manual",
       "localizations": {
@@ -10103,6 +10998,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ist blockiert, bis Sie sich abmelden"
+          }
+        }
+      }
+    },
+    "%@ is not an app that can be run.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist keine ausführbare App."
+          }
+        }
+      }
+    },
+    "%@ is on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist eingeschaltet"
           }
         }
       }
@@ -10235,6 +11152,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, Teil von macOS"
+          }
+        }
+      }
+    },
+    "%@. What was changed since then stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Was seitdem geändert wurde, bleibt."
           }
         }
       }
@@ -10592,6 +11520,17 @@
         }
       }
     },
+    "%lld min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Min."
+          }
+        }
+      }
+    },
     "%lld more in the connection log.": {
       "extractionState": "manual",
       "localizations": {
@@ -10875,6 +11814,416 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld Regeln"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules added to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule added to %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules added to %@"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel zu %@ hinzugefügt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln zu %@ hinzugefügt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules approved": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule approved"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules approved"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel freigegeben"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln freigegeben"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule deleted"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules deleted"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel gelöscht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln gelöscht"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules dismissed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule dismissed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules dismissed"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel verworfen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln verworfen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules imported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule imported"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules imported"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel importiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln importiert"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules made permanent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule made permanent"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules made permanent"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel gilt jetzt dauerhaft"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln gelten jetzt dauerhaft"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules moved to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule moved to %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules moved to %@"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel nach %@ bewegt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln nach %@ bewegt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules now always apply": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule now always applies"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules now always apply"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel gilt jetzt immer"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln gelten jetzt immer"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules now apply in every profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule now applies in every profile"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules now apply in every profile"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel gilt jetzt in jedem Profil"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln gelten jetzt in jedem Profil"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules now apply only while %@ is on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule now applies only while %@ is on"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules now apply only while %@ is on"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel gilt jetzt nur, solange %@ eingeschaltet ist"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln gelten jetzt nur, solange %@ eingeschaltet ist"
                 }
               }
             }
@@ -11248,6 +12597,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein Netzwerk ohne Namen"
+          }
+        }
+      }
+    },
+    "A New Group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine neue Gruppe"
           }
         }
       }
@@ -12208,6 +13568,17 @@
         }
       }
     },
+    "Could not import %@: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht importiert werden: %@"
+          }
+        }
+      }
+    },
     "Could not read the built-in list %@.txt.": {
       "extractionState": "manual",
       "localizations": {
@@ -12351,6 +13722,47 @@
         }
       }
     },
+    "Delete %lld Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld Rule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Delete %lld Rules"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel löschen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln löschen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Delete %lld rules?": {
       "extractionState": "manual",
       "localizations": {
@@ -12392,35 +13804,13 @@
         }
       }
     },
-    "Delete All Invalid Rules": {
+    "Delete Group": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Alle ungültigen Regeln löschen"
-          }
-        }
-      }
-    },
-    "Delete All Redundant Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle redundanten Regeln löschen"
-          }
-        }
-      }
-    },
-    "Delete All Unused Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle ungenutzten Regeln löschen"
+            "value": "Gruppe löschen"
           }
         }
       }
@@ -12535,6 +13925,17 @@
         }
       }
     },
+    "Drag rules onto": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln ziehen auf"
+          }
+        }
+      }
+    },
     "Each ticked app may connect anywhere without asking. What you blocked stays blocked.": {
       "extractionState": "manual",
       "localizations": {
@@ -12564,6 +13965,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Früher"
+          }
+        }
+      }
+    },
+    "Edit": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten"
           }
         }
       }
@@ -12634,6 +14046,17 @@
         }
       }
     },
+    "Enter a site with a dot in it, like example.com.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie eine Website mit Punkt ein, etwa example.com."
+          }
+        }
+      }
+    },
     "Enter a valid domain name: letters, digits, hyphens and underscores, in ASCII (punycode for international names).": {
       "extractionState": "manual",
       "localizations": {
@@ -12652,6 +14075,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einen Pfad der ausführbaren Datei eingeben."
+          }
+        }
+      }
+    },
+    "Enter an IP address, for example 203.0.113.10.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geben Sie eine IP-Adresse ein, zum Beispiel 203.0.113.10."
           }
         }
       }
@@ -13046,6 +14480,17 @@
         }
       }
     },
+    "Forget This Answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Antwort vergessen"
+          }
+        }
+      }
+    },
     "Glass": {
       "extractionState": "manual",
       "localizations": {
@@ -13079,6 +14524,28 @@
         }
       }
     },
+    "Go Back": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücknehmen"
+          }
+        }
+      }
+    },
+    "Go back to before the file was loaded?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Stand vor dem Laden zurückgehen?"
+          }
+        }
+      }
+    },
     "Group, sort and filter the connection list": {
       "extractionState": "manual",
       "localizations": {
@@ -13086,6 +14553,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindungsliste gruppieren, sortieren und filtern"
+          }
+        }
+      }
+    },
+    "Has not connected yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Verbindung"
           }
         }
       }
@@ -13334,13 +14812,35 @@
         }
       }
     },
-    "Imported %@.": {
+    "Import into %@?": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ importiert."
+            "value": "In %@ importieren?"
+          }
+        }
+      }
+    },
+    "Import List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste importieren"
+          }
+        }
+      }
+    },
+    "Import List File": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listendatei importieren"
           }
         }
       }
@@ -13504,6 +15004,17 @@
         }
       }
     },
+    "Into": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel"
+          }
+        }
+      }
+    },
     "Its identity is no longer checked.": {
       "extractionState": "manual",
       "localizations": {
@@ -13555,6 +15066,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Zeile je App und Ort, gespeichert als Datei, die jede Tabellenkalkulation öffnet. Die Seite „Verlauf“ zeigt sie. Die 20.000 zuletzt gesehenen Orte bleiben erhalten, und nichts verlässt diesen Mac."
+          }
+        }
+      }
+    },
+    "One of your rules blocks this site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Ihrer Regeln blockiert diese Website"
           }
         }
       }
@@ -13951,6 +15473,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Profil mit dem Namen „%@“."
+          }
+        }
+      }
+    },
+    "No questions left": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Fragen mehr"
           }
         }
       }
@@ -14406,6 +15939,17 @@
         }
       }
     },
+    "Only part of this list is loaded here, so Undo cannot bring it back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur ein Teil dieser Liste ist hier geladen, deshalb lässt sich das Entfernen nicht rückgängig machen."
+          }
+        }
+      }
+    },
     "Only show blocked connections": {
       "extractionState": "manual",
       "localizations": {
@@ -14769,6 +16313,17 @@
         }
       }
     },
+    "Profile deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil gelöscht"
+          }
+        }
+      }
+    },
     "A DNS server is set for a profile that does not exist.": {
       "extractionState": "manual",
       "localizations": {
@@ -14802,6 +16357,17 @@
         }
       }
     },
+    "This range is on the list already.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Bereich steht schon in der Liste."
+          }
+        }
+      }
+    },
     "Protocol number must be 0-255.": {
       "extractionState": "manual",
       "localizations": {
@@ -14820,6 +16386,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Push-Mitteilungen"
+          }
+        }
+      }
+    },
+    "Blocks the picked sites for every app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert die gewählten Websites für alle Apps"
           }
         }
       }
@@ -14949,6 +16526,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ entfernen?"
+          }
+        }
+      }
+    },
+    "Remove Allowed Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlaubte Website entfernen"
           }
         }
       }
@@ -15093,17 +16681,6 @@
         }
       }
     },
-    "Revert": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zurücksetzen"
-          }
-        }
-      }
-    },
     "Rewritten under “%@”: %@. Revision %lld.": {
       "extractionState": "manual",
       "localizations": {
@@ -15155,6 +16732,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regel getroffen"
+          }
+        }
+      }
+    },
+    "Rule saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel gespeichert"
           }
         }
       }
@@ -15467,6 +17055,17 @@
         }
       }
     },
+    "Show only places reached in this time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Ziele aus diesem Zeitraum zeigen"
+          }
+        }
+      }
+    },
     "Show only one app": {
       "extractionState": "manual",
       "localizations": {
@@ -15533,6 +17132,17 @@
         }
       }
     },
+    "Show This App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App anzeigen"
+          }
+        }
+      }
+    },
     "Show where connections went instead of the log": {
       "extractionState": "manual",
       "localizations": {
@@ -15577,6 +17187,17 @@
         }
       }
     },
+    "So many rules cannot be brought back with Undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "So viele Regeln lassen sich nicht mit „Rückgängig“ zurückholen."
+          }
+        }
+      }
+    },
     "Software Update": {
       "extractionState": "manual",
       "localizations": {
@@ -15606,6 +17227,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln sortieren"
+          }
+        }
+      }
+    },
+    "Sort the list or add an app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste sortieren oder App hinzufügen"
           }
         }
       }
@@ -16770,6 +18402,28 @@
         }
       }
     },
+    "Turn Off List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Off Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regel ausschalten"
+          }
+        }
+      }
+    },
     "User %lld · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -16979,6 +18633,17 @@
         }
       }
     },
+    "Update List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste aktualisieren"
+          }
+        }
+      }
+    },
     "Updated. %lld rules applied.": {
       "extractionState": "manual",
       "localizations": {
@@ -17060,6 +18725,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuen Schlüssel verwenden …"
+          }
+        }
+      }
+    },
+    "Use Suggested Rule": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgeschlagene Regel verwenden"
           }
         }
       }
@@ -17434,6 +19110,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockieren gemeldet für einen erlaubten Ablauf"
+          }
+        }
+      }
+    },
+    "Block Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website blockieren"
           }
         }
       }
@@ -17911,6 +19598,17 @@
         }
       }
     },
+    "Protection is off, so nothing would be blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Schutz ist aus, deshalb würde nichts blockiert."
+          }
+        }
+      }
+    },
     "Your Mac is not protected": {
       "extractionState": "manual",
       "localizations": {
@@ -17951,6 +19649,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letzte 24 Stunden: %@"
+          }
+        }
+      }
+    },
+    "Last 30 Days": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 30 Tage"
           }
         }
       }
@@ -18164,6 +19873,17 @@
         }
       }
     },
+    "Answer forgotten. You are asked again next time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort vergessen. Beim nächsten Mal werden Sie wieder gefragt."
+          }
+        }
+      }
+    },
     "Answer Now": {
       "extractionState": "manual",
       "localizations": {
@@ -18175,6 +19895,17 @@
         }
       }
     },
+    "Answer this one first": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese zuerst beantworten"
+          }
+        }
+      }
+    },
     "This counts for the one connection and saves no rule.": {
       "extractionState": "manual",
       "localizations": {
@@ -18182,6 +19913,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das gilt nur für diese eine Verbindung und speichert keine Regel."
+          }
+        }
+      }
+    },
+    "This deletes the recorded connections, charts, places and DNS lookups of every user on this Mac, and empties the file. It cannot be undone. Your rules stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit werden die aufgezeichneten Verbindungen, Diagramme, Ziele und DNS-Abfragen aller Benutzer dieses Macs gelöscht und die Datei geleert. Das lässt sich nicht rückgängig machen. Ihre Regeln bleiben."
           }
         }
       }
@@ -18527,6 +20269,17 @@
         }
       }
     },
+    "Allow from Now On": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ab jetzt erlauben"
+          }
+        }
+      }
+    },
     "Block for Every App": {
       "extractionState": "manual",
       "localizations": {
@@ -18589,6 +20342,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mitgelieferte Listen hinzufügen"
+          }
+        }
+      }
+    },
+    "Add to Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Profil hinzufügen"
+          }
+        }
+      }
+    },
+    "Add to This List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu dieser Liste hinzufügen"
+          }
+        }
+      }
+    },
+    "Add to This Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu diesem Profil hinzufügen"
           }
         }
       }
@@ -18725,6 +20511,17 @@
         }
       }
     },
+    "Sites in the list: %lld. Sites in the file: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites in der Liste: %lld. Websites in der Datei: %lld."
+          }
+        }
+      }
+    },
     "Unblock": {
       "extractionState": "manual",
       "localizations": {
@@ -18743,6 +20540,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles freigeben"
+          }
+        }
+      }
+    },
+    "Unblock Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website nicht mehr blockieren"
           }
         }
       }
@@ -19033,6 +20841,17 @@
         }
       }
     },
+    "Everything blocked in the last 24 hours, on the Map": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles, was in den letzten 24 Stunden blockiert wurde, auf der Karte"
+          }
+        }
+      }
+    },
     "The profile adds its own rules while it is active": {
       "extractionState": "manual",
       "localizations": {
@@ -19084,6 +20903,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet auf Sie"
+          }
+        }
+      }
+    },
+    "Neither choice can be undone.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beides lässt sich nicht rückgängig machen."
           }
         }
       }
@@ -19407,6 +21237,17 @@
         }
       }
     },
+    "End Block": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockade beenden"
+          }
+        }
+      }
+    },
     "The usual rules apply again": {
       "extractionState": "manual",
       "localizations": {
@@ -19726,6 +21567,17 @@
         }
       }
     },
+    "Turn On Blocklist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockliste einschalten"
+          }
+        }
+      }
+    },
     "Turn On": {
       "extractionState": "manual",
       "localizations": {
@@ -19979,6 +21831,17 @@
         }
       }
     },
+    "Example rules added": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beispielregeln hinzugefügt"
+          }
+        }
+      }
+    },
     "Exception": {
       "extractionState": "manual",
       "localizations": {
@@ -20085,6 +21948,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Befehl openconnection darf dann mehr, egal welches Programm ihn startet."
+          }
+        }
+      }
+    },
+    "Lets the picked sites through your lists": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lässt die gewählten Websites trotz Ihrer Listen durch"
+          }
+        }
+      }
+    },
+    "Lets this site through your lists": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lässt diese Website trotz Ihrer Listen durch"
           }
         }
       }
@@ -20278,6 +22163,47 @@
         }
       }
     },
+    "%lld apps allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld app allowed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld apps allowed"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld App erlaubt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Apps erlaubt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld sites": {
       "extractionState": "manual",
       "localizations": {
@@ -20312,6 +22238,88 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld sites"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld sites added.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld site added."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sites added."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Website hinzugefügt."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Websites hinzugefügt."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld sites allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld site allowed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sites allowed"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Website erlaubt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Websites erlaubt"
                 }
               }
             }
@@ -20725,6 +22733,50 @@
         }
       }
     },
+    "Most Data": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meiste Daten"
+          }
+        }
+      }
+    },
+    "Most Recent": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt aktiv"
+          }
+        }
+      }
+    },
+    "Move Here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hierher bewegen"
+          }
+        }
+      }
+    },
+    "Move to Group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Gruppe bewegen"
+          }
+        }
+      }
+    },
     "The app tried again while this question was open. Your answer goes to every attempt.": {
       "extractionState": "manual",
       "localizations": {
@@ -20898,6 +22950,17 @@
         }
       }
     },
+    "A list cannot leave out an address: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste kann keine Adresse auslassen: %@"
+          }
+        }
+      }
+    },
     "Add…": {
       "extractionState": "manual",
       "localizations": {
@@ -20916,6 +22979,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Website trotzdem erlauben"
+          }
+        }
+      }
+    },
+    "Allow Anyway": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trotzdem erlauben"
           }
         }
       }
@@ -21404,6 +23478,17 @@
         }
       }
     },
+    "Use This Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Website verwenden"
+          }
+        }
+      }
+    },
     "while %@ is in use": {
       "extractionState": "manual",
       "localizations": {
@@ -21541,6 +23626,17 @@
         }
       }
     },
+    "Saved %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gespeichert"
+          }
+        }
+      }
+    },
     "Save Lists as Files": {
       "extractionState": "manual",
       "localizations": {
@@ -21662,6 +23758,17 @@
         }
       }
     },
+    "Go to Home": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur Übersicht"
+          }
+        }
+      }
+    },
     "Removed": {
       "extractionState": "manual",
       "localizations": {
@@ -21768,6 +23875,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht verwendete Zeilen"
+          }
+        }
+      }
+    },
+    "List read again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste neu gelesen"
+          }
+        }
+      }
+    },
+    "List updated": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste aktualisiert"
           }
         }
       }
@@ -21948,6 +24077,17 @@
         }
       }
     },
+    "Choose…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen …"
+          }
+        }
+      }
+    },
     "Commands in Terminal": {
       "extractionState": "manual",
       "localizations": {
@@ -22010,6 +24150,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Listen sind zu lang, um sie in einem Schritt zu ändern. Teilen Sie sie auf mehrere Dateien auf."
+          }
+        }
+      }
+    },
+    "The lists block %@ again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Listen blockieren %@ wieder"
           }
         }
       }
@@ -22157,6 +24308,17 @@
         }
       }
     },
+    "All of these are blocked already.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle diese sind bereits blockiert."
+          }
+        }
+      }
+    },
     "all outgoing %@": {
       "extractionState": "manual",
       "localizations": {
@@ -22236,6 +24398,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verwerfen"
+          }
+        }
+      }
+    },
+    "Discard Changes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen verwerfen"
+          }
+        }
+      }
+    },
+    "Discard Suggestion": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschlag verwerfen"
           }
         }
       }
@@ -22427,6 +24611,28 @@
         }
       }
     },
+    "Add Network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Netzwerk hinzufügen"
+          }
+        }
+      }
+    },
+    "Add one here, or drag rules onto its name in All Rules.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fügen Sie hier eine hinzu, oder ziehen Sie unter „Alle Regeln“ Regeln auf den Namen."
+          }
+        }
+      }
+    },
     "Connect the background service to add lists from the web. Until then you can import list files on the Blocking page.": {
       "extractionState": "manual",
       "localizations": {
@@ -22610,6 +24816,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das wurde abgebrochen."
+          }
+        }
+      }
+    },
+    "This was changed again in the meantime, so it stays as it is now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das wurde inzwischen erneut geändert und bleibt deshalb, wie es jetzt ist."
           }
         }
       }
@@ -22977,6 +25194,17 @@
         }
       }
     },
+    "%@ unblocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nicht mehr blockiert"
+          }
+        }
+      }
+    },
     "The questions could not be read. %@": {
       "extractionState": "manual",
       "localizations": {
@@ -23116,6 +25344,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ konnte nicht gesichert werden. %@"
+          }
+        }
+      }
+    },
+    "%@ deleted": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ gelöscht"
           }
         }
       }
@@ -23318,6 +25557,17 @@
         }
       }
     },
+    "Waiting for your confirmation…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warten auf Ihre Bestätigung …"
+          }
+        }
+      }
+    },
     "What Programs Did": {
       "extractionState": "manual",
       "localizations": {
@@ -23513,6 +25763,47 @@
         }
       }
     },
+    "%lld rules taken out of their group": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule taken out of its group"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules taken out of their group"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel aus ihrer Gruppe genommen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln aus ihrer Gruppe genommen"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld rules that no longer exist": {
       "extractionState": "manual",
       "localizations": {
@@ -23547,6 +25838,88 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld Regeln, die es nicht mehr gibt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules turned off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule turned off"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules turned off"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel ausgeschaltet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln ausgeschaltet"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld rules turned on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rule turned on"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld rules turned on"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regel eingeschaltet"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Regeln eingeschaltet"
                 }
               }
             }
@@ -23756,6 +26129,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Off Blocklist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockliste ausschalten"
+          }
+        }
+      }
+    },
+    "Turn Off Group": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppe ausschalten"
           }
         }
       }

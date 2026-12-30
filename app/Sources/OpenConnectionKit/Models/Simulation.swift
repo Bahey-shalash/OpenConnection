@@ -88,6 +88,24 @@ public final class RoutingPromptSource: PromptSource {
         self.router = router
         self.alerts = alerts
     }
+    /// Takes an app dropped or chosen: the rules are about the program inside it.
+    public func use(app path: String) {
+        processPath = path.hasSuffix(".app") ? Bundle(path: path)?.executablePath ?? path : path
+    }
+    /// Takes a site or an address that was dropped.
+    public func use(site name: String) {
+        if IPAddressSyntax.isValid(name) {
+            address = name
+            hostname = ""
+        } else {
+            hostname = name
+        }
+    }
+    /// What is wrong with what is typed, said beside the field.
+    public var addressProblem: String? { IPAddressSyntax.isValid(address) ? nil : tr("Enter an IP address, for example 203.0.113.10.") }
+    public var portProblem: String? { UInt16(port) == nil ? tr("Port must be 0-65535.") : nil }
+    public var canSimulate: Bool { addressProblem == nil && portProblem == nil }
+
     public func addDomainRule() {
         let value = hostname.trimmingCharacters(in: .whitespacesAndNewlines)
         var rule = Rule(id: UUID().uuidString, action: selectedAction, destination: Destination(.domain, value))

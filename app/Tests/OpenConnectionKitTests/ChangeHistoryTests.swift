@@ -101,7 +101,8 @@ import Testing
         repository.settings.security.allowRuleEditing = false
         history.undo()
         #expect(ids() == ["b", "c"])
-        #expect(history.problem != nil)
+        #expect(history.said?.text == errorText(StoreError.locked))
+        #expect(history.said?.offersUndo == false)
         #expect(history.undoName == "Delete Rule")
     }
 
@@ -114,6 +115,78 @@ import Testing
         history.undo()
         #expect(ids() == ["a", "b", "c"])
         #expect(history.undoName == nil)
+    }
+
+    @Test("an older value never replaces one that was changed since")
+    func olderValueNeverReplacesANewerOne() throws {
+        try history.perform("Turn Off Rules") { try repository.setEnabled(false, ruleIDs: ["a", "b"]) }
+        var newer = try #require(repository.rule("a"))
+        newer.action = .allow
+        try repository.update(newer)
+        history.undo()
+        #expect(repository.rule("a") == newer)
+        #expect(repository.rule("b")?.enabled == nil)
+        #expect(history.said?.text == "Undone: Turn Off Rules. What was changed since then stays.")
+        try history.perform("Turn Off Rule") { try repository.setEnabled(false, ruleIDs: ["c"]) }
+        try repository.delete(ruleIDs: ["c"])
+        history.undo()
+        #expect(ids() == ["a", "b"], "a rule that was deleted since does not come back")
+        #expect(history.said?.text == "This was changed again in the meantime, so it stays as it is now.")
+        #expect(history.undoName == nil && history.redoName == nil)
+    }
+
+    @Test("what a profile does for new apps comes back only when that was changed")
+    func modeComesBackOnlyWhenItWasChanged() throws {
+        try repository.addProfile(Profile(id: "p", name: "Work", mode: .silentAllow))
+        repository.activeProfileID = "p"
+        try history.perform("Rename Profile") {
+            var p = try #require(repository.profiles.first)
+            p.name = "Office"
+            try repository.updateProfile(p)
+        }
+        repository.mode = .silentDeny
+        history.undo()
+        #expect(repository.profiles.map(\.name) == ["Work"])
+        #expect(repository.mode == .silentDeny)
+    }
+
+    @Test("Undo does not switch profiles when that is not allowed any more")
+    func undoDoesNotSwitchProfilesWhenNotAllowed() throws {
+        try repository.addProfile(Profile(id: "p", name: "Travel"))
+        repository.activeProfileID = "p"
+        try history.perform("Delete Profile") { try repository.deleteProfile("p", deleteRules: false) }
+        repository.settings.security.allowProfileSwitching = false
+        history.undo()
+        #expect(repository.profiles.map(\.name) == ["Travel"])
+        #expect(repository.activeProfileID == nil)
+    }
+
+    @Test("after the whole configuration was replaced nothing old can come back")
+    func nothingOldComesBackAfterAReplacement() throws {
+        let backup = try repository.exportBackup()
+        let replacements: [() throws -> Void] = [
+            { try repository.replace(with: Policy(rules: [Rule(id: "strict", action: .deny)])) }, { try repository.importBackup(backup) }
+        ]
+        for replace in replacements {
+            let id = try #require(ids().first)
+            try history.perform("Delete Rule", saying: "Rule deleted") { try repository.delete(ruleIDs: [id]) }
+            try replace()
+            #expect(history.undoName == nil && history.said == nil)
+        }
+    }
+
+    @Test("what was done before a change failed can be taken back")
+    func whatWasDoneBeforeAFailureCanBeTakenBack() throws {
+        #expect(throws: (any Error).self) {
+            try history.perform("Block Sites") {
+                try repository.delete(ruleIDs: ["a"])
+                try repository.update(Rule(id: "missing", action: .deny))
+            }
+        }
+        #expect(ids() == ["b", "c"])
+        #expect(history.undoName == "Block Sites")
+        history.undo()
+        #expect(ids() == ["a", "b", "c"])
     }
 
     @Test("the strip leaves by itself, and a newer one stays its full time")

@@ -45,6 +45,7 @@ extension RuleRepository {
         for g in policy.groups ?? [] where groupMetadata[g.id] == nil { groupMetadata[g.id] = GroupMetadata(name: groupNames[g.id] ?? g.id) }
         emit([.replaceConfiguration(configuration)])
         persist()
+        onReplaced()
     }
     public func exportBackup() throws -> Data {
         let encoder = JSONEncoder()
@@ -67,6 +68,7 @@ extension RuleRepository {
         settings = state.settings.keepingProgramAccess(of: settings)
         emit([.replaceConfiguration(configuration)])
         persist()
+        onReplaced()
     }
     func requireCompleteForReplacement() throws {
         if link?.holdsPartialBlocklists == true {

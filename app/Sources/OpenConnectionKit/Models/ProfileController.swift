@@ -34,6 +34,27 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         try store.addProfile(profile)
         return profile
     }
+    /// What to say beside the name field while the person types; nil when the name can be saved.
+    func nameProblem(_ name: String, for id: String) -> ProfileError? {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        if trimmed.isEmpty { return .emptyName }
+        return store.profiles.contains { $0.id != id && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame } ? .duplicateName : nil
+    }
+    /// Rules dropped on a profile apply only while it is on; dropped on "Always" (nil) they apply whatever is on. Entries of blocklists
+    /// stay as they are. Returns how many rules changed.
+    @discardableResult func move(rules ids: [String], to profileID: String?) throws -> Int {
+        if let profileID, !store.profiles.contains(where: { $0.id == profileID }) { throw ProfileError.unknown }
+        let repository = store.repository
+        let lists = Set(repository.blocklists.map(\.id))
+        var changed = 0
+        for id in ids {
+            guard var rule = repository.rule(id), rule.profileID != profileID, !(rule.groupID.map(lists.contains) ?? false) else { continue }
+            rule.profileID = profileID
+            try repository.update(rule)
+            changed += 1
+        }
+        return changed
+    }
     public func rename(_ id: String, to name: String) throws {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw ProfileError.emptyName }

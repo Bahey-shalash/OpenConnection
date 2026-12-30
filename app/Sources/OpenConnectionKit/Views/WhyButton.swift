@@ -38,11 +38,34 @@ struct WhyContent: View {
                 Text(verbatim: reason.title).fontWeight(.medium).foregroundStyle(reason.access.action.tint).fixedSize(horizontal: false, vertical: true)
                 ForEach(reason.details, id: \.self) { Text(verbatim: $0).font(.callout).fixedSize(horizontal: false, vertical: true) }
                 Text("This is what your rules say now.").font(.callout).foregroundStyle(.secondary)
+                // Knowing why, the next thing to want is to let it through.
+                if connection.outcome == .denied { AllowMenu(connection: connection) }
             } else if let problem {
                 Text(verbatim: problem).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             } else {
                 ProgressView().controlSize(.small)
             }
         }
+    }
+}
+
+/// What went wrong, until the person clicks it away.
+struct DismissibleProblem: View {
+    let text: String
+    let dismiss: () -> Void
+    init(_ text: String, dismiss: @escaping () -> Void) {
+        self.text = text
+        self.dismiss = dismiss
+    }
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            ProblemText(text)
+            Spacer(minLength: 8)
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary).frame(width: 20, height: 20).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).accessibilityLabel("Close").help("Close")
+        }
+        .transition(.card)
     }
 }

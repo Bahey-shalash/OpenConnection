@@ -42,7 +42,7 @@ extension RuleSidebarItem {
         switch self {
         case .unapproved: tr("Rules made from your answers wait here until you approve them.")
         case .temporary: tr("Set a time limit in a rule or when you answer a question to make one.")
-        case .group, .profile: tr("Create a rule while this is selected to add it here.")
+        case .group, .profile: tr("Add one here, or drag rules onto its name in All Rules.")
         case .blocklist: tr("Import a file with one site per line.")
         default: ""
         }
@@ -54,20 +54,39 @@ extension RuleSidebarItem {
     }
 }
 
-/// What the Rules screen asks of the rules: the rows of a list and the composed actions (an edit, then whatever follows it). What the
-/// screen has open or typed stays with the view, so it resets when the view goes.
+/// What the Rules screen asks of the rules: the rows of a list and the composed actions (an edit, then whatever follows it). It also keeps
+/// what the person typed, chose and half finished, so that it is all there when they come back to the page.
 @MainActor @Observable public final class RulesScreenModel {
     private let repository: RuleRepository
     private let settings: SettingsStore
     private let simulation: Simulation
-    private let controls: QuickControls
     private let currentUserID: UInt32
 
-    public init(repository: RuleRepository, settings: SettingsStore, simulation: Simulation, controls: QuickControls, currentUserID: UInt32) {
+    /// One search for every list: looking in another one keeps it.
+    public var search = ""
+    public var changeKind: RecentChangeKind = .all
+    public var unusedPeriod: UnusedPeriod = .month
+    /// The column is there from the start, so that a first click does not move the row away from under the pointer.
+    public var showsInspector = true
+    /// The row the list should scroll to. The list takes it and clears it.
+    public var scrollTarget: String?
+    /// Counts up each time the editor is asked for, so that it takes the keyboard.
+    public private(set) var editorRequests = 0
+    /// Asked for, and no editor has taken the keyboard yet: with the column hidden it does not exist when it is asked for.
+    private var wantsEditor = false
+    private var queries: [String: RuleListQuery] = [:]
+    private var selections: [String: Set<String>] = [:]
+    /// Rules that are half edited, by ID.
+    private var edits: [String: Edit] = [:]
+    /// Suggested rules taken into use a moment ago. They stay a little, saying so, before they leave.
+    private var used: [(index: Int, rule: Rule)] = []
+    /// How long such a row stays.
+    static let shows: TimeInterval = 1.2
+
+    public init(repository: RuleRepository, settings: SettingsStore, simulation: Simulation, currentUserID: UInt32) {
         self.repository = repository
         self.settings = settings
         self.simulation = simulation
-        self.controls = controls
         self.currentUserID = currentUserID
     }
 
@@ -78,6 +97,17 @@ extension RuleSidebarItem {
         let rules = RuleQuery.rules(in: repository, item: item, search: search, changeKind: changeKind, unusedPeriod: unusedPeriod)
         let rows = query.filtered(rules, item: item, currentUserID: currentUserID).map(row)
         return query.arranged(rows, item: item)
+    }
+    /// The list as the person left it: their search, filter and sort.
+    public func list(_ item: RuleSidebarItem) -> [RuleRow] {
+        rows(item: item, search: search, changeKind: changeKind, unusedPeriod: unusedPeriod, query: query(item))
+    }
+    public func query(_ item: RuleSidebarItem) -> RuleListQuery { queries[item.id] ?? RuleListQuery(item: item) }
+    public func setQuery(_ query: RuleListQuery, for item: RuleSidebarItem) { queries[item.id] = query }
+    /// Whether something the person chose hides rules of the list.
+    public func isNarrowed(_ item: RuleSidebarItem) -> Bool {
+        !search.isEmpty || (!item.isBlocklist && query(item).filter.isActive) || (item.isBlocklist && query(item).entryFilter != .all)
+            || (item == .recentChanges && changeKind != .all)
     }
     private func row(_ r: Rule) -> RuleRow {
         RuleRow(
@@ -92,19 +122,6 @@ extension RuleSidebarItem {
         default: item.title
         }
     }
-    /// What the list's title card calls it.
-    public func headerTitle(_ item: RuleSidebarItem) -> String {
-        switch item {
-        case .all: tr("All Rules")
-        case .active: tr("Active Rules")
-        case .denied: tr("Blocking Rules")
-        case .recentlyUsed: tr("Recently Used Rules")
-        case .recentChanges: tr("Recent Changes")
-        case .unapproved: tr("New Rules")
-        case .temporary: tr("Temporary Rules")
-        default: title(item)
-        }
-    }
     /// The date text on a row of a list ordered by date.
     public func dateText(_ row: RuleRow, item: RuleSidebarItem) -> String? {
         item.listedDate(of: row.meta).map { $0.formatted(.relative(presentation: .named)) }
@@ -114,6 +131,21 @@ extension RuleSidebarItem {
 
     /// The rows an action on the list applies to: the selection, or the whole list without one.
     public static func targets(selection: Set<String>, list: [RuleRow]) -> [String] { selection.isEmpty ? list.map(\.id) : Array(selection) }
+    public func select(_ ids: Set<String>, in item: RuleSidebarItem) {
+        // Another selection is another editor: a request for the last one is over.
+        if ids != selections[item.id] { wantsEditor = false }
+        selections[item.id] = ids
+    }
+    /// What is selected in a list. What a search or a filter hides does not count, so nothing is done to rules that are not seen, and what
+    /// no longer exists does not either.
+    public func selection(_ item: RuleSidebarItem, list: [RuleRow]) -> Set<String> {
+        guard let ids = selections[item.id], !ids.isEmpty else { return [] }
+        let listed = ids.intersection(list.lazy.map(\.id))
+        if isNarrowed(item) || listed.count == ids.count || ids.count > 1 { return listed }
+        // The one rule in the editor stays there when it leaves the list, say by being approved. Of several, nothing is done to unseen ones.
+        let there = Set(repository.rules.map(\.id)).union(repository.expiredTemporary.map(\.id))
+        return ids.intersection(there)
+    }
     public func hasUnapproved(_ ids: Set<String>) -> Bool { ids.contains { !repository.metadata(for: $0).approved } }
     /// Selecting rules approves them when the Advanced setting asks for it.
     public func selectionChanged(_ ids: Set<String>) {
@@ -128,15 +160,123 @@ extension RuleSidebarItem {
         return next.map { [$0] } ?? []
     }
 
+    /// Where a rule that was made or changed can be seen.
+    public enum Revealed: Equatable, Sendable {
+        /// In this list.
+        case shown
+        /// In this list, after the search and the filters that hid it were cleared.
+        case cleared
+        /// Not in this list at all.
+        case elsewhere
+    }
+    /// Selects a rule and asks the list to scroll to it, clearing what hides it.
+    public func reveal(_ id: String, in item: RuleSidebarItem) -> Revealed {
+        var result = Revealed.shown
+        if !list(item).contains(where: { $0.id == id }) {
+            let (oldSearch, oldQuery, oldKind) = (search, queries[item.id], changeKind)
+            search = ""
+            changeKind = .all
+            var query = query(item)
+            query.filter = RuleFilter()
+            query.entryFilter = .all
+            queries[item.id] = query
+            guard list(item).contains(where: { $0.id == id }) else {
+                (search, queries[item.id], changeKind) = (oldSearch, oldQuery, oldKind)
+                return .elsewhere
+            }
+            result = .cleared
+        }
+        selections[item.id] = [id]
+        scrollTarget = id
+        return result
+    }
+
+    /// The row to select when these go: the one after the last of them, or else the one before the first.
+    public static func neighbour(of removed: Set<String>, in ids: [String]) -> String? {
+        guard let last = ids.lastIndex(where: removed.contains), let first = ids.firstIndex(where: removed.contains) else { return nil }
+        return ids[(last + 1)...].first { !removed.contains($0) } ?? ids[..<first].last { !removed.contains($0) }
+    }
+
+    /// What is dragged when a row is picked up: every selected rule when the row is one of them.
+    public func carried(_ row: RuleRow, selection: Set<String>, list: [RuleRow]) -> Carried {
+        let rows = selection.contains(row.id) ? list.filter { selection.contains($0.id) } : [row]
+        let ids = rows.map(\.id)
+        return .rules(ids, text: carriedText(Set(ids), list: rows))
+    }
+
+    /// What Command-C puts on the clipboard. Nothing without a selection, so that the clipboard stays as it is.
+    public func copied(_ selection: Set<String>, list: [RuleRow]) -> String? {
+        selection.isEmpty ? nil : carriedText(selection, list: list)
+    }
+
+    /// The selected rules in words, for copying.
+    public func carriedText(_ selection: Set<String>, list: [RuleRow]) -> String {
+        list.filter { selection.contains($0.id) }.map { $0.processName + ": " + $0.summary }.joined(separator: "\n")
+    }
+
+    // MARK: half-edited rules
+
+    struct Edit {
+        /// The rule as it was when the person last typed, to tell their changes from others.
+        var original: RuleDraft
+        var draft: RuleDraft
+    }
+    /// The editor's content for a rule: what the person typed, on top of the rule as it is now.
+    public func draft(for rule: Rule) -> RuleDraft {
+        let now = RuleDraft(rule: rule, now: repository.now)
+        guard let edit = edits[rule.id] else { return now }
+        return edit.draft.rebased(from: edit.original, onto: now)
+    }
+    public func keep(_ draft: RuleDraft, for rule: Rule) {
+        let now = RuleDraft(rule: rule, now: repository.now)
+        edits[rule.id] = draft.differs(from: now) ? Edit(original: now, draft: draft) : nil
+    }
+    public func hasDraft(_ id: String) -> Bool {
+        guard edits[id] != nil, let rule = repository.rule(id) else { return false }
+        return draft(for: rule).differs(from: RuleDraft(rule: rule, now: repository.now))
+    }
+    public func discardDraft(_ id: String) { edits[id] = nil }
+    /// Saves what the editor holds, as a new rule or over the one it came from.
+    public func save(_ draft: RuleDraft, isNew: Bool) throws {
+        let rule = try draft.makeRule()
+        if isNew { try repository.add(rule) } else { try repository.update(rule) }
+        edits[rule.id] = nil
+        simulation.refresh()
+    }
+    public func openEditor() {
+        showsInspector = true
+        editorRequests += 1
+        wantsEditor = true
+    }
+    /// Whether the editor was asked for. It asks once, when it appears or while it is there.
+    public func takeEditorRequest() -> Bool {
+        defer { wantsEditor = false }
+        return wantsEditor
+    }
+
     // MARK: actions
 
     public func setEnabled(_ on: Bool, rule id: String) throws {
         try repository.setEnabled(on, ruleIDs: [id])
         simulation.refresh()
     }
+    public func setEnabled(_ on: Bool, rules ids: [String]) throws {
+        try repository.setEnabled(on, ruleIDs: ids)
+        simulation.refresh()
+    }
     public func delete(_ ids: [String]) throws {
         try repository.delete(ruleIDs: ids)
         simulation.refresh()
+    }
+    /// Removes rows from a list and selects their neighbour. An expired rule is not a rule any more, so it is dismissed.
+    public func remove(_ ids: Set<String>, from item: RuleSidebarItem) throws {
+        let next = Self.neighbour(of: ids, in: list(item).map(\.id))
+        if item == .suggestion(.expiredTemporary) {
+            for id in ids { repository.dismissExpired(id) }
+        } else {
+            try delete(Array(ids))
+        }
+        selections[item.id] = next.map { [$0] } ?? []
     }
     public func makeExpiredPermanent(_ ids: [String]) throws {
         for id in ids { try repository.makeExpiredPermanent(id) }
@@ -146,18 +286,72 @@ extension RuleSidebarItem {
         try repository.makePermanent(ruleIDs: ids)
         simulation.refresh()
     }
+    /// Moves rules into a group, or out of every group.
+    public func move(_ ids: [String], toGroup group: String?) throws {
+        try change(ids) { $0.groupID = group }
+    }
+    /// Makes rules apply in one profile, or in every profile.
+    public func add(_ ids: [String], toProfile profile: String?) throws {
+        try change(ids) { $0.profileID = profile }
+    }
+    private func change(_ ids: [String], _ edit: (inout Rule) -> Void) throws {
+        let blocklists = Set(repository.blocklists.map(\.id))
+        for id in ids {
+            // An entry of a blocklist belongs to its list.
+            guard var rule = repository.rule(id), !(rule.groupID.map(blocklists.contains) ?? false) else { continue }
+            let old = rule
+            edit(&rule)
+            if rule != old { try repository.update(rule) }
+        }
+        simulation.refresh()
+    }
+    /// Puts the rules of a file into a group, or into a new one with the file's name.
+    public func importRules(_ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy) throws -> String {
+        let target = try group ?? repository.addGroup(name: name).id
+        try repository.importRules(rules, intoGroup: target, strategy: strategy)
+        simulation.refresh()
+        return target
+    }
     public func loadExamples() throws {
         try SampleData.load(into: repository)
         simulation.refresh()
     }
     /// A rule was saved in the editor.
     public func ruleEdited() { simulation.refresh() }
-    /// Adds a file's lines to a blocklist and says what happened in the app's notice.
-    public func importBlocklist(from url: URL, into groupID: String) throws {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-        let r = try repository.importBlocklist(Data(contentsOf: url), name: repository.groupName(groupID), into: groupID)
-        controls.notice = ImportNotice.text(imported: r.imported, rejected: r.rejectedLines.count)
+    // MARK: names
+
+    /// Why a group or a list cannot be called this, while it is typed. Nothing for an empty field: the button is off then.
+    public func groupNameProblem(_ name: String, of id: String? = nil) -> String? {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let taken = repository.groupMetadata.contains { $0.key != id && $0.value.name.caseInsensitiveCompare(typed) == .orderedSame }
+        return taken ? tr("A group named %@ already exists.", typed) : nil
+    }
+    public func profileNameProblem(_ name: String, of id: String? = nil) -> String? {
+        let typed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        let taken = repository.profiles.contains { $0.id != id && $0.name.caseInsensitiveCompare(typed) == .orderedSame }
+        return taken ? ProfileError.duplicateName.description : nil
+    }
+
+    // MARK: suggested rules
+
+    /// The waiting suggestions, with those just taken into use still in their places.
+    public var suggestions: [Rule] {
+        var out = repository.proposals
+        for entry in used.sorted(by: { $0.index < $1.index }) where !out.contains(where: { $0.id == entry.rule.id }) {
+            out.insert(entry.rule, at: min(entry.index, out.count))
+        }
+        return out
+    }
+    public func wasUsed(_ id: String) -> Bool { used.contains { $0.rule.id == id } && !repository.proposals.contains { $0.id == id } }
+    public func use(suggestion rule: Rule) throws {
+        let index = suggestions.firstIndex { $0.id == rule.id } ?? 0
+        try repository.approveProposal(rule.id)
+        simulation.refresh()
+        used.append((index, rule))
+        Task { [weak self, clock = repository.clock] in
+            try? await clock.sleep(for: Self.shows)
+            self?.used.removeAll { $0.rule.id == rule.id }
+        }
     }
 }
 

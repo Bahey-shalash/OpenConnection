@@ -11,13 +11,16 @@ struct PlaceSearchSheet: View {
     @State private var problem: String?
     /// The words that the results belong to. Return then takes the first result instead of searching again.
     @State private var searched: String?
+    @State private var picked: MKMapItem?
+    @FocusState private var typing: Bool
     var body: some View {
         SheetPage("Where Is This Mac?", text: "The map draws every connection from here. The place stays on this Mac.") {
             HStack {
-                TextField("City or address", text: $query).textFieldStyle(.roundedBorder).labelsHidden()
+                TextField("City or address", text: $query).textFieldStyle(.roundedBorder).labelsHidden().focused($typing)
+                    .onKeyPress(.downArrow) { move(1) }.onKeyPress(.upArrow) { move(-1) }
                 Button("Search") { Task { await search() } }.disabled(words.isEmpty)
             }
-            List(results, id: \.self) { item in
+            List(results, id: \.self, selection: $picked) { item in
                 Button {
                     pick(item)
                 } label: {
@@ -37,10 +40,17 @@ struct PlaceSearchSheet: View {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Use This Place") {
-                if searched == words, let first = results.first { pick(first) } else { Task { await search() } }
+                if searched == words, let choice = picked ?? results.first { pick(choice) } else { Task { await search() } }
             }
             .keyboardShortcut(.defaultAction).disabled(words.isEmpty)
         }
+        .onAppear { typing = true }
+    }
+    private func move(_ step: Int) -> KeyPress.Result {
+        guard !results.isEmpty else { return .ignored }
+        let now = picked.flatMap { results.firstIndex(of: $0) } ?? 0
+        picked = results[min(max(now + step, 0), results.count - 1)]
+        return .handled
     }
     private var words: String { query.trimmingCharacters(in: .whitespaces) }
     private func search() async {
@@ -55,6 +65,7 @@ struct PlaceSearchSheet: View {
             problem = tr("The search did not work. Check the connection, or set My Location to the map centre instead.")
         }
         searched = words
+        picked = results.first
     }
     private func pick(_ item: MKMapItem) {
         let c = item.placemark.coordinate

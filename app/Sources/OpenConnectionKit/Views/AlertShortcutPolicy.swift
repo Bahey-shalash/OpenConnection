@@ -82,7 +82,7 @@ extension AlertShortcut {
     @MainActor func perform(on alerts: AlertCoordinator, hasActiveProfile: Bool) async {
         switch intent {
         case .answer(let action): await alerts.keyboardConfirm(action)
-        case .lifetime(let option): alerts.queue.choice.lifetime = option
+        case .lifetime(let option): alerts.queue.pick(option)
         case .toggleProfile: if hasActiveProfile { alerts.queue.choice.onlyInActiveProfile.toggle() }
         }
     }

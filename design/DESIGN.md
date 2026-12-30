@@ -75,6 +75,27 @@ One word for one thing, the same on every page, in the menus and in notification
 - The app icon is `app/Resources/AppIcon.icon`: a shield with a connection running through it, drawn for this app. macOS makes the light, dark
   and tinted versions from its layers. The welcome draws the same shapes.
 
+## Hands on
+
+How the app answers the hand. A new page follows these before it gets any looks of its own.
+
+- **Take it back, not "Are you sure?".** A change of rules, lists, groups or profiles goes through `ChangeHistory.perform`. Command-Z takes it back,
+  and the strip at the bottom of the window offers the same for eight seconds. The app asks first only when there is no way back: more than 5,000
+  entries, a list the service sent only in part, the recorded history. Undo never replaces something that was changed again since.
+- **Pick it up and drop it.** Sites, apps and rules can be dragged between pages and in from the Finder or a browser (`Carried`, `Dragging.swift`). A
+  place lights up only for what it takes, and says what will happen. A sidebar row opens while something is held over it. Every drag has a button
+  or a menu item that does the same.
+- **Words move by their letters.** A word that changes because of a click keeps the letters both words share; the others leave and arrive between
+  them (`MorphingText`). Numbers count. Lists and running values do not play.
+- **The page is alive.** A page gives way when it is pulled past its end and springs back, also when everything fits (`.alive()`).
+- **Nothing moves under the pointer.** A list keeps its order while the pointer is on it or a row is picked, and says how many entries are waiting.
+  Buttons that take the place of others do not answer for half a second (`AlertCoordinator.settle`).
+- **It is as you left it.** Search, filter, order, selection and open folds are still there after a look at another page. An action never touches
+  rows that a search or a filter hides.
+- **The keyboard does all of it.** Arrows, Return, Space, Delete, Escape, Command-F, Command-C and Command-1 to 9.
+- **It answers where you clicked.** The button turns into the result ("Allow" into "Allowed"), a field explains a bad entry while you type, and what
+  was just added lights up.
+
 ## Movement
 
 Movement shows where something came from or went to. It is never decoration, and nothing repeats or moves by itself.

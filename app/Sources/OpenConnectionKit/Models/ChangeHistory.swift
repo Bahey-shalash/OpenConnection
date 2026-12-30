@@ -17,8 +17,6 @@ import Observation
         let change: PolicyChange
     }
     public private(set) var said: Said?
-    /// Why a change could not be taken back.
-    public var problem: String?
     /// How long the strip stays, and how many changes can be taken back.
     static let shows: TimeInterval = 8
     static let steps = 50
@@ -38,6 +36,14 @@ import Observation
     init(repository: RuleRepository, clock: any WallClock) {
         self.repository = repository
         self.clock = clock
+        repository.onReplaced = { [weak self] in self?.forget() }
+    }
+
+    /// The whole configuration was replaced (a file, a backup, the service): the steps belong to rules that are no longer there.
+    func forget() {
+        done = []
+        undone = []
+        if said?.offersUndo == true { hush() }
     }
 
     /// The names of the changes that Undo and Redo would act on, for the Edit menu.
@@ -51,36 +57,53 @@ import Observation
         isPerforming = true
         defer { isPerforming = false }
         let before = repository.mark
-        let result = try change()
-        let made = PolicyChange(from: before, to: repository.mark)
-        guard !made.isEmpty else { return result }
+        let partial = Set((before.policy.groups ?? []).map(\.id).filter { repository.link?.isPartial(blocklist: $0) == true })
+        let result: Result
+        do { result = try change() } catch {
+            // What was done before it failed can be taken back as well.
+            remember(PolicyChange(from: before, to: repository.mark), as: name, saying: nil, partial: partial)
+            throw error
+        }
+        remember(PolicyChange(from: before, to: repository.mark), as: name, saying: text, partial: partial)
+        return result
+    }
+    private func remember(_ made: PolicyChange, as name: String, saying text: String?, partial: Set<String>) {
+        guard !made.isEmpty else { return }
         undone = []
-        let canGoBack = made.rules.count <= Self.largest
+        // Of a list that the service sent only in part, the rest of the entries is not known here and could not come back.
+        let canGoBack = made.rules.count <= Self.largest && !made.groups.contains { $0.new == nil && partial.contains($0.id) }
         if canGoBack { done = Array((done + [Step(name: name, change: made)]).suffix(Self.steps)) } else { done = [] }
         if let text { say(text, offersUndo: canGoBack) } else { hush() }
-        return result
     }
 
     public func undo() {
-        guard let step = done.last, apply(step.change.inverse) else { return }
+        guard let step = done.last, let outcome = apply(step.change.inverse) else { return }
         done.removeLast()
-        undone.append(step)
-        say(tr("Undone: %@", step.name))
+        if outcome != .nothing { undone.append(step) }
+        say(Self.sentence(tr("Undone: %@", step.name), outcome))
     }
     public func redo() {
-        guard let step = undone.last, apply(step.change) else { return }
+        guard let step = undone.last, let outcome = apply(step.change) else { return }
         undone.removeLast()
-        done.append(step)
-        say(tr("Done again: %@", step.name), offersUndo: true)
+        if outcome != .nothing { done.append(step) }
+        say(Self.sentence(tr("Done again: %@", step.name), outcome), offersUndo: outcome != .nothing)
     }
-    private func apply(_ change: PolicyChange) -> Bool {
+    private static func sentence(_ text: String, _ outcome: PolicyChange.Outcome) -> String {
+        switch outcome {
+        case .whole: text
+        case .part: tr("%@. What was changed since then stays.", text)
+        case .nothing: tr("This was changed again in the meantime, so it stays as it is now.")
+        }
+    }
+    /// Nil when the change was refused. The strip then says why, and the step waits.
+    private func apply(_ change: PolicyChange) -> PolicyChange.Outcome? {
         do {
-            try repository.apply(change)
+            let outcome = try repository.apply(change)
             onChange()
-            return true
+            return outcome
         } catch {
-            problem = errorText(error)
-            return false
+            say(errorText(error))
+            return nil
         }
     }
 

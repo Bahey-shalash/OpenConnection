@@ -135,6 +135,13 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         let parts = [tr("%lld apps", count: day.apps), tr("%lld places", count: day.places), tr("%lld blocked", count: monitor.feed.daily.denied)]
         return tr("Last 24 hours: %@", parts.joined(separator: " · "))
     }
+    /// "Show All" under Blocked Lately: the map's list, with everything blocked in the last day. Returns where to go.
+    public func showBlocked() -> MainDestination {
+        monitor.filter = .denied
+        monitor.range = .day
+        monitor.search = ""
+        return .activity
+    }
     /// Blocked connections of the last day, one per app and place, newest first.
     public func blockedLately(limit: Int) -> [MonitorConnection] {
         let cutoff = repository.now.addingTimeInterval(-86_400)

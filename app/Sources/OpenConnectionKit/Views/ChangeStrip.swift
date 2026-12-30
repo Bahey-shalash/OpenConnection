@@ -5,7 +5,6 @@ private struct ChangeStrip: ViewModifier {
     @Environment(ChangeHistory.self) private var history
 
     func body(content: Content) -> some View {
-        @Bindable var history = history
         content
             .overlay(alignment: .bottom) {
                 if let said = history.said {
@@ -32,7 +31,6 @@ private struct ChangeStrip: ViewModifier {
             .onChange(of: history.said) { _, said in
                 if let said { AccessibilityNotification.Announcement(said.text).post() }
             }
-            .errorAlert($history.problem)
     }
 }
 

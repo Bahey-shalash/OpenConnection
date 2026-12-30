@@ -62,6 +62,11 @@ struct TourModeChoice: Equatable {
     @MainActor func apply(to controls: QuickControls) { if let picked { controls.operationMode = picked } }
 }
 
+/// The step that arrows and swiping lead to: they stop at the first and the last, and never finish the tour.
+enum TourPage {
+    static func turned(_ page: Int, by step: Int, count: Int) -> Int { min(max(page + step, 0), count - 1) }
+}
+
 /// The first run in three steps: what the app does, switching it on, and the one choice that shapes every day. Nothing here explains the
 /// interface, because each page says itself what it is for.
 struct WelcomeTourView: View {
@@ -88,23 +93,34 @@ struct WelcomeTourView: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
+            // Swiping: a drag to the left brings the next step.
+            .contentShape(Rectangle())
+            .gesture(DragGesture(minimumDistance: 40).onEnded { turn($0.translation.width < 0 ? 1 : -1) })
+            .background(arrowKeys)
             Divider()
             HStack(spacing: 10) {
                 steps
                 Spacer()
                 if page > 0 { Button("Back") { go(page - 1) } }
-                if page < Self.pageCount - 1 {
-                    // Setting up can wait: the app then says on Home that it does not protect yet.
-                    Button(page == 1 && !activation.canRunFilter ? "Set Up Later" : "Continue") { go(page + 1) }
-                        .keyboardShortcut(page == 1 && !activation.canRunFilter ? nil : .defaultAction)
-                } else {
-                    Button("Done") { finish() }.keyboardShortcut(.defaultAction)
-                }
+                forwardButton
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
         }
         .frame(width: 620, height: 520)
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
+    }
+    /// One button for the way on, whose word changes with the step.
+    private var forwardButton: some View {
+        // Setting up can wait: the app then says on Home that it does not protect yet.
+        let skips = page == 1 && !activation.canRunFilter
+        let isLast = page == Self.pageCount - 1
+        let word = isLast ? tr("Done") : skips ? tr("Set Up Later") : tr("Continue")
+        return Button {
+            if isLast { finish() } else { go(page + 1) }
+        } label: {
+            MorphingText(word)
+        }
+        .keyboardShortcut(skips ? nil : .defaultAction).motion(.word, value: word)
     }
     /// Every step begins at the same height, so the headings do not jump.
     private func step<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
@@ -118,6 +134,20 @@ struct WelcomeTourView: View {
             }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: tr("Step %lld of %lld", page + 1, Self.pageCount)))
+    }
+    private var arrowKeys: some View {
+        HStack(spacing: 0) {
+            Button("") { turn(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
+            Button("") { turn(1) }.keyboardShortcut(.rightArrow, modifiers: [])
+            if page == 2 {
+                Button("") { Motion.run(.standard) { modeChoice.pick(.silentAllow) } }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { Motion.run(.standard) { modeChoice.pick(.interactive) } }.keyboardShortcut(.downArrow, modifiers: [])
+            }
+        }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+    }
+    private func turn(_ step: Int) {
+        let next = TourPage.turned(page, by: step, count: Self.pageCount)
+        if next != page { go(next) }
     }
     private func go(_ next: Int) {
         forward = next > page
@@ -164,21 +194,24 @@ struct WelcomeTourView: View {
             .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
             if activation.canRunFilter {
                 Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
-            } else if waits {
+            } else {
+                // One button: once macOS waits for the person's word, it turns into the way there.
                 HStack(spacing: 12) {
-                    Button("Open System Settings") { activation.openApprovalSettings() }.buttonStyle(.borderedProminent).controlSize(.large)
-                        .keyboardShortcut(.defaultAction)
-                    Text("Turn OpenConnection on there, then come back. This page notices by itself.").font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Button {
+                        if waits { activation.openApprovalSettings() } else { Task { await activation.activateRequired() } }
+                    } label: {
+                        MorphingText(waits ? tr("Open System Settings") : tr("Turn On"))
+                    }
+                    .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(!waits && !activation.busy.isEmpty)
+                    .motion(.word, value: waits)
+                    Text(
+                        verbatim: waits
+                            ? tr("Turn OpenConnection on there, then come back. This page notices by itself.")
+                            : tr("macOS asks for your permission in System Settings. Come back here afterwards.")
+                    )
+                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
                 }
                 .transition(.card)
-            } else {
-                HStack(spacing: 12) {
-                    Button("Turn On") { Task { await activation.activateRequired() } }.buttonStyle(.borderedProminent).controlSize(.large)
-                        .keyboardShortcut(.defaultAction).disabled(!activation.busy.isEmpty)
-                    Text("macOS asks for your permission in System Settings. Come back here afterwards.").font(.callout).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
             }
         }
         .motion(.standard, value: activation.states)

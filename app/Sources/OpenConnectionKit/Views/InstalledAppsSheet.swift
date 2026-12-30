@@ -8,6 +8,7 @@ struct InstalledAppsSheet: View {
     @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
+    @Environment(ChangeHistory.self) private var history
     struct Candidate: Identifiable {
         let id: String
         let name: String
@@ -18,6 +19,11 @@ struct InstalledAppsSheet: View {
     @State private var apps: [Candidate] = []
     @State private var loading = true
     @State private var problem: String?
+    @State private var search = ""
+    /// The row the arrow keys are on; Space ticks it.
+    @State private var picked: String?
+    private enum Field { case search, list }
+    @FocusState private var focus: Field?
     var body: some View {
         SheetPage(
             "Allow Apps You Already Have", text: "Each ticked app may connect anywhere without asking. What you blocked stays blocked.", problem: problem,
@@ -28,7 +34,29 @@ struct InstalledAppsSheet: View {
             } else if apps.isEmpty {
                 Text("Every app in Applications already has an allow rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 280)
             } else {
-                List($apps) { $app in
+                choices
+            }
+        } buttons: {
+            Text("\(apps.filter(\.chosen).count) of \(apps.count) ticked").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            Spacer()
+            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+            // Return while searching must not allow every ticked app.
+            Button("Allow \(apps.filter(\.chosen).count) Apps") { allow() }.buttonStyle(.borderedProminent)
+                .keyboardShortcut(search.isEmpty ? .defaultAction : nil).disabled(apps.allSatisfy { !$0.chosen })
+        }
+        .task { await load() }
+    }
+    /// The search field and the apps to tick.
+    @ViewBuilder private var choices: some View {
+        TextField("Search apps", text: $search).textFieldStyle(.roundedBorder).focused($focus, equals: .search)
+            .onKeyPress(.downArrow) {
+                picked = apps.first { InstalledAppsAllowing.matches($0, search) }?.id
+                focus = .list
+                return .handled
+            }
+        List(selection: $picked) {
+            ForEach($apps) { $app in
+                if InstalledAppsAllowing.matches(app, search) {
                     Toggle(isOn: $app.chosen) {
                         HStack(spacing: 10) {
                             AppIcon(path: app.executable, size: 28)
@@ -40,16 +68,16 @@ struct InstalledAppsSheet: View {
                         }
                         .padding(.leading, Theme.Spacing.pt4)
                     }
-                }.frame(height: 280)
+                    .tag(app.id)
+                }
             }
-        } buttons: {
-            Text("\(apps.filter(\.chosen).count) of \(apps.count) ticked").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-            Spacer()
-            Button("Cancel", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
-            Button("Allow \(apps.filter(\.chosen).count) Apps") { allow() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-                apps.allSatisfy { !$0.chosen })
         }
-        .task { await load() }
+        .frame(height: 280).focused($focus, equals: .list)
+        .onKeyPress(.space) {
+            guard let i = apps.firstIndex(where: { $0.id == picked }) else { return .ignored }
+            apps[i].chosen.toggle()
+            return .handled
+        }
     }
     private func load() async {
         let covered = Set(
@@ -74,6 +102,8 @@ struct InstalledAppsSheet: View {
         }
         apps = list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
         Motion.run(.standard) { loading = false }
+        await Task.yield()  // the field is there only now
+        focus = .search
     }
     private func allow() {
         let outcome = InstalledAppsAllowing.run(apps) { chosen in
@@ -83,7 +113,7 @@ struct InstalledAppsSheet: View {
                 r.notes = tr("Allowed as an app installed before OpenConnection.")
                 return r
             }
-            _ = try repository.add(rules, approved: true)
+            _ = try history.perform(tr("Allow Apps"), saying: tr("%lld apps allowed", count: rules.count)) { try repository.add(rules, approved: true) }
         }
         // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
         apps = outcome.remaining
@@ -97,6 +127,10 @@ struct InstalledAppsSheet: View {
 enum InstalledAppsAllowing {
     /// A signed app (by a developer or by Apple itself) starts ticked; an unsigned or ad hoc one does not.
     static func startsChosen(_ signature: CodeSignatureInfo?) -> Bool { signature?.signer != nil || signature?.platformBinary == true }
+    static func matches(_ app: InstalledAppsSheet.Candidate, _ search: String) -> Bool {
+        let q = search.trimmingCharacters(in: .whitespaces)
+        return q.isEmpty || app.name.localizedCaseInsensitiveContains(q)
+    }
     static func run(
         _ apps: [InstalledAppsSheet.Candidate], add: ([InstalledAppsSheet.Candidate]) throws -> Void
     ) -> (remaining: [InstalledAppsSheet.Candidate], error: Error?) {

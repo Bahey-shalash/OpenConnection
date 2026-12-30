@@ -38,7 +38,7 @@ struct PaneScaffold<Content: View>: View {
                 content().frame(maxWidth: Pane.column, alignment: .leading).padding(.horizontal, Theme.Spacing.pt24).padding(.vertical, Theme.Spacing.pt24)
                     .frame(maxWidth: .infinity)
             }
-            .disabled(!editable)
+            .alive().disabled(!editable)
         }
         .frame(width: Pane.width, height: height)
     }

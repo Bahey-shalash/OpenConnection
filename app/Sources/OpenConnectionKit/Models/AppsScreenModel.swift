@@ -48,11 +48,33 @@ public enum AppsFilter: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+/// The order of the list.
+public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
+    case recent, name, traffic
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .recent: tr("Most Recent")
+        case .name: tr("Name")
+        case .traffic: tr("Most Data")
+        }
+    }
+}
+
 /// The Apps page: every app that used the network, what it may do, and the places it talked to.
 @MainActor @Observable public final class AppsScreenModel {
     public private(set) var standings: [String: AppStanding] = [:]
     public private(set) var placeStatuses: [String: DestinationStatus] = [:]
     public var problem: String?
+    /// What the person chose stays while they are on other pages.
+    public var search = "" { didSet { if search != oldValue { held = nil } } }
+    public var filter = AppsFilter.all { didSet { if filter != oldValue { held = nil } } }
+    public var sort = AppsSort.recent { didSet { if sort != oldValue { held = nil } } }
+    @ObservationIgnored public var selected: String?
+    /// Apps brought here from the Finder that have not connected yet.
+    public private(set) var pinned: [String] = []
+    /// The order kept while the pointer is on the list, so that no row moves away under it.
+    private var held: [String]?
     /// What the app on the right does since its latest update; nil when no update of it was seen.
     public private(set) var sinceUpdate: ProgramActivityRow?
     /// Reads a program's signature. Set by tests, which have no programs to read.
@@ -77,9 +99,47 @@ public enum AppsFilter: String, CaseIterable, Identifiable, Sendable {
         self.clock = clock
     }
 
-    public var entries: [AppEntry] { AppEntry.entries(of: log.records) }
-    public func entry(_ path: String) -> AppEntry? {
-        AppEntry.entries(of: log.records.filter { $0.processPath == path }).first
+    public var entries: [AppEntry] {
+        let seen = AppEntry.entries(of: log.records)
+        let known = Set(seen.map(\.path))
+        let now = repository.now
+        return seen + pinned.filter { !known.contains($0) }.map { AppEntry(path: $0, places: [], firstSeen: now, lastSeen: now, bytes: 0) }
+    }
+    public func entry(_ path: String) -> AppEntry? { entries.first { $0.path == path } }
+
+    /// The rows of the list: filtered, searched and in the chosen order, or in the order held under the pointer.
+    public func rows(of entries: [AppEntry]) -> [AppEntry] {
+        let shown = visible(entries, filter: filter, search: search)
+        let sorted =
+            switch sort {
+            case .recent: shown
+            case .name: shown.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            case .traffic: shown.sorted { ($0.bytes, $1.name) > ($1.bytes, $0.name) }
+            }
+        guard let held else { return sorted }
+        let place = Dictionary(held.enumerated().map { ($1, $0) }, uniquingKeysWith: { first, _ in first })
+        return sorted.enumerated().sorted { (place[$0.element.path] ?? held.count + $0.offset) < (place[$1.element.path] ?? held.count + $1.offset) }
+            .map(\.element)
+    }
+    /// Keeps the rows where they are while the pointer is on them; releasing lets the order follow again.
+    public func hold(_ on: Bool) { held = on ? rows(of: entries).map(\.path) : nil }
+
+    /// Shows an app from the Finder, ready to be blocked or allowed. Returns the path of its program, or nil when it has none.
+    public func show(app: String) -> String? {
+        var path = app
+        if app.hasSuffix(".app") {
+            guard let program = Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path else {
+                problem = tr("%@ is not an app that can be run.", (app as NSString).lastPathComponent)
+                return nil
+            }
+            path = program
+        }
+        if !pinned.contains(path), !log.records.contains(where: { $0.processPath == path }) { pinned.append(path) }
+        search = ""
+        filter = .all
+        held = nil
+        changes += 1
+        return path
     }
     public func subject(of path: String) -> AppSubject { subjects[path] ?? AppSubject(path: path) }
 
@@ -110,7 +170,7 @@ public enum AppsFilter: String, CaseIterable, Identifiable, Sendable {
         let g = settings.settings.general
         let groups = repository.groups.map { "\($0.id)\($0.enabled)\($0.disabledInProfiles ?? [])" }.joined()
         let choice = "\(repository.activeProfileID ?? "")|\(repository.mode.rawValue)|\(g.allowApplePrograms)"
-        return "\(log.records.count)|\(repository.rules.count)|\(changes)|\(choice)|\(groups)"
+        return "\(log.records.count)|\(pinned.count)|\(repository.rules.count)|\(changes)|\(choice)|\(groups)"
     }
     /// Keeps the standings current until cancelled.
     public func keepFresh(showing path: String?) async {

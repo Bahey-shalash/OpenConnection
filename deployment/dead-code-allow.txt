@@ -20,13 +20,12 @@ app/Sources/OpenConnectionKit/Models/AlertRuleBuilder.swift:AlertRuleBuilder.sco
 app/Sources/OpenConnectionKit/Models/AlertWindowPresenter.swift:AlertWindowPresenter.isAttached | test observation accessor over private state; a test-side extension could not reach it without widening access
 app/Sources/OpenConnectionKit/Models/AppLifecycle.swift:AppLifecycle.backgroundTasksRunning | test observation accessor over private state; a test-side extension could not reach it without widening access
 app/Sources/OpenConnectionKit/Models/Backup.swift:BackupController.otherSettingsChange | test observation accessor over private state; a test-side extension could not reach it without widening access
-app/Sources/OpenConnectionKit/Models/Backup.swift:BackupVaulting.copies | no production caller; tests pin it and no test may be dropped
-app/Sources/OpenConnectionKit/Models/Backup.swift:DirectoryBackupVault.copies | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/BackupSafeguards.swift:BackupVaulting.copies | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/BackupSafeguards.swift:DirectoryBackupVault.copies | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ActivationModel.hasDeferredController | test observation accessor over private state; a test-side extension could not reach it without widening access
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.lastSwitchNote | CC-MDL-10: written only by `networkChanged`, which nothing in production calls. Goes with it
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.networkChanged | CC-MDL-10: dead in production, the service switches profiles on a network change. Its tests pin it, and removing it removes them. For the lead to decide
 app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift:RegistrableDomain.usesPublicSuffixList | test observation accessor over private state; a test-side extension could not reach it without widening access
-app/Sources/OpenConnectionKit/Models/SubscriptionPresentation.swift:SubscriptionCommands.clearMessage | no production caller; tests pin it and no test may be dropped
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.discovery | test observation accessor over private state; a test-side extension could not reach it without widening access
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.flushHistory | no production caller; tests pin it and no test may be dropped
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.subscriptionUpdater | test observation accessor over private state; a test-side extension could not reach it without widening access
@@ -131,6 +130,3 @@ traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.evictedDe
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.hiddenCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
-app/Sources/OpenConnectionKit/Views/Dragging.swift:View.takes | part of the shared pieces; the pages take it up in ui-rebuild-6b, which removes this line
-app/Sources/OpenConnectionKit/Views/Dragging.swift:DropPlace | part of the shared pieces; the pages take it up in ui-rebuild-6b, which removes this line
-app/Sources/OpenConnectionKit/Views/MorphingText.swift:MorphingText | part of the shared pieces; the pages take it up in ui-rebuild-6b, which removes this line

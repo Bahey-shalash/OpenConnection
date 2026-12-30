@@ -80,6 +80,7 @@ public struct PolicyFileReview: Sendable {
                 replacing: true)
             _ = try await backend.apply(change)
             await self.mirror.reloadConfiguration()
+            self.mirror.repository.onReplaced()
             self.previous = approved.url.deletingLastPathComponent().appendingPathComponent(PolicyFolder.previousPath)
             self.page = .finished
         }
@@ -168,5 +169,18 @@ public struct PolicyFileReview: Sendable {
             }
         }
         for file in files { try FolderFiles.write(file.data, as: file.path, in: folder.path, replacing: replacing) }
+    }
+}
+
+/// A file of rules, as "Export Rules" writes one.
+public enum RuleFile {
+    /// The rules of a file, or nil when it holds none: then it may be a policy file.
+    public static func rules(at url: URL) -> [Rule]? {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        guard let data = try? Data(contentsOf: url), let rules = try? decoder.decode([Rule].self, from: data), !rules.isEmpty else { return nil }
+        return rules
     }
 }

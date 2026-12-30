@@ -66,6 +66,24 @@ public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendabl
     }
 }
 
+/// What a key pressed while a shortcut is being recorded means.
+public enum HotKeyPress: Equatable, Sendable {
+    case cancel, clear
+    case take(HotKeyCombo)
+    /// It cannot be used; recording goes on and the reason stands beside the field.
+    case refuse(HotKeyValidation)
+
+    public init(keyCode: UInt32, modifiers: UInt32, action: HotKeyAction, existing: [HotKeyAction: HotKeyCombo]) {
+        switch (keyCode, modifiers) {
+        case (53, 0): self = .cancel  // Escape
+        case (51, 0), (117, 0): self = .clear  // Delete
+        default:
+            let combo = HotKeyCombo(keyCode: keyCode, modifiers: modifiers)
+            if let problem = HotKeyValidation.check(combo, action: action, existing: existing) { self = .refuse(problem) } else { self = .take(combo) }
+        }
+    }
+}
+
 /// Registers system-wide shortcuts. The real one uses Carbon's hot key API, which needs no special permission.
 @MainActor public protocol HotKeyRegistering: AnyObject {
     /// Returns false when the system refuses the combination (another app holds it).
@@ -114,6 +132,8 @@ public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendabl
 
 /// Keeps registrations in step with the saved shortcuts and reports problems per action.
 @MainActor @Observable public final class HotKeyCoordinator {
+    /// The shortcut being recorded, so that only one row listens at a time.
+    public var recording: HotKeyAction?
     /// Not tracked: the shortcut rows read it when the stored shortcut changes.
     @ObservationIgnored public private(set) var errors: [HotKeyAction: HotKeyValidation] = [:]
     @ObservationIgnored private let registrar: any HotKeyRegistering

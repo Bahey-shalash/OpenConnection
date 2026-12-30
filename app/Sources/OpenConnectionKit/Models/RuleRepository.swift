@@ -30,6 +30,8 @@ import PolicyWire
     public var lastError: String?
     /// Called after the active profile changed from any source: the menu bar, settings, the service, or a push.
     public var onActiveProfileChange: ((String?) -> Void)?
+    /// Called when the whole configuration was replaced, not changed.
+    @ObservationIgnored var onReplaced: () -> Void = {}
     /// Temporary rules that ran out, kept so they can be made permanent. Not saved across launches.
     public internal(set) var expiredTemporary: [Rule] = []
     /// Rules the service stored that are not here yet. When one appears it starts out unapproved.

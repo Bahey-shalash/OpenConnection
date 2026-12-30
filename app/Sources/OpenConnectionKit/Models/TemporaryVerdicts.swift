@@ -22,6 +22,22 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
     public func remaining(at now: Date) -> TimeInterval { max(0, deadline.timeIntervalSince(now)) }
 }
 
+/// What lets a connection that was blocked through by now: a rule for the app and the place, or the lists' exception for the place.
+public struct Allowance: Equatable, Sendable {
+    let ruleIDs: [String]
+    let sites: [AllowedSite]
+    /// Nil for good.
+    public let deadline: Date?
+    /// The minutes that are left, at least one, or nil for good.
+    public func minutesLeft(at now: Date) -> Int? { deadline.map { max(1, Int(($0.timeIntervalSince(now) / 60).rounded(.up))) } }
+    /// How long until the minutes change or the end comes, or nil when nothing about it moves any more.
+    public func untilNextMinute(at now: Date) -> TimeInterval? {
+        guard let left = deadline?.timeIntervalSince(now), left > 0 else { return nil }
+        let part = left.truncatingRemainder(dividingBy: 60)
+        return part > 0 ? part : 60
+    }
+}
+
 /// Timed allow and deny from the Control Center and the Monitor. They are ordinary rules with a five-minute `untilDate`
 /// lifetime and a recognisable origin; "Cancel Timer" deletes the rule. No service call exists for them.
 @MainActor @Observable public final class TemporaryVerdicts {
@@ -42,6 +58,41 @@ public struct TemporaryVerdict: Identifiable, Equatable, Sendable {
             else { return nil }
             return TemporaryVerdict(id: r.id, action: r.action, title: Self.title(r), deadline: d)
         }.sorted { $0.deadline < $1.deadline }
+    }
+    /// The answer given since the connection was blocked, or nil. `listed`: a blocklist stopped it (`RuleRepository.isOnBlocklist`), which
+    /// only an exception from the lists undoes. A rule from before the block is no answer to it.
+    public func allowance(for c: MonitorConnection, listed: Bool) -> Allowance? {
+        let repository = store.repository
+        if listed {
+            guard let host = c.host?.lowercased() else { return nil }
+            let sites = repository.allowedSites.filter { site in
+                site.profiles == nil && (site.name == host || site.includesSubdomains && host.hasSuffix("." + site.name))
+            }
+            guard !sites.isEmpty else { return nil }
+            return Allowance(ruleIDs: [], sites: sites, deadline: sites.contains { $0.expiresAt == nil } ? nil : sites.compactMap(\.expiresAt).max())
+        }
+        let place = c.host.map { Destination(.host, $0) } ?? Destination(.ip, c.remoteAddress)
+        let now = store.now
+        let rules = store.rules.filter { r in
+            r.action == .allow && r.destination == place && r.process?.path == c.processPath && r.enabled != false && r.ports == nil
+                && r.lifetime?.hasExpired(at: now) != true && repository.metadata(for: r.id).createdAt >= c.lastSeen
+        }
+        guard !rules.isEmpty else { return nil }
+        let forGood = rules.contains { $0.lifetime?.deadline == nil }
+        return Allowance(ruleIDs: rules.map(\.id), sites: [], deadline: forGood ? nil : rules.compactMap { $0.lifetime?.deadline }.max())
+    }
+    /// "End": the usual rules apply again.
+    public func end(_ allowance: Allowance) {
+        do {
+            if !allowance.ruleIDs.isEmpty { try store.delete(ruleIDs: allowance.ruleIDs) }
+            for site in allowance.sites { try store.repository.removeAllowedSite(site) }
+            lastError = nil
+        } catch { lastError = errorText(error) }
+    }
+    /// The rule that blocks the whole app for now, if one does.
+    public func block(of processPath: String) -> TemporaryVerdict? {
+        let ids = Set(store.rules.filter { $0.action == .deny && $0.destination == nil && $0.process?.path == processPath }.map(\.id))
+        return active.first { ids.contains($0.id) }
     }
     static func title(_ r: Rule) -> String {
         let who = r.process.map { RuleSummary.processName($0) }

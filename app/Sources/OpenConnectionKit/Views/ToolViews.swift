@@ -36,6 +36,7 @@ struct ToolNote: View {
 /// screen appears, when the app becomes active and on Refresh Status, because nothing is remembered across launches (spec section 10).
 struct ActivationView: View {
     @Environment(ActivationModel.self) private var activation
+    @Environment(SettingsStore.self) private var settingsStore
     @State private var confirming: ActivationComponent?
     @State private var confirmingUninstall = false
     private var requiredActive: Int { ActivationComponent.allCases.filter(\.required).filter { activation.state($0).isActive }.count }
@@ -68,7 +69,7 @@ struct ActivationView: View {
                 if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news) }
                 if !activation.log.isEmpty {
                     ToolCard {
-                        DisclosureGroup("Log") {
+                        DisclosureGroup("Log", isExpanded: settingsStore.fold("installLog").moving(.standard)) {
                             VStack(alignment: .leading, spacing: 2) {
                                 ForEach(Array(activation.log.suffix(8).enumerated()), id: \.offset) {
                                     Text(verbatim: $0.element).font(.caption.monospaced()).textSelection(.enabled)
@@ -80,6 +81,7 @@ struct ActivationView: View {
                 }
             }.padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column, alignment: .leading).frame(maxWidth: .infinity)
         }
+        .alive()
         .navigationTitle("System")
         .task { await activation.refreshFromSystem() }
         // The approval happens in System Settings, so look again when the user comes back.
@@ -145,7 +147,12 @@ struct ActivationView: View {
                 if state == .awaitingUserApproval {
                     Button("Open System Settings") { activation.openApprovalSettings() }
                 } else if state.isActive ? c.canTurnOff : (c.required || !state.isUnavailable) {
-                    Button(state.isActive ? "Turn Off…" : "Turn On…") { confirming = c }.disabled(activation.busy.contains(c))
+                    Button {
+                        confirming = c
+                    } label: {
+                        MorphingText(state.isActive ? tr("Turn Off…") : tr("Turn On…"))
+                    }
+                    .motion(.word, value: state.isActive).disabled(activation.busy.contains(c))
                 }
             }
         }
@@ -194,7 +201,8 @@ struct ActivationView: View {
 struct ServicePanel: View {
     @Environment(ServiceConnection.self) private var agent
     @Environment(ConfigurationMirror.self) private var mirror
-    @State private var showDetails = false
+    @Environment(SettingsStore.self) private var settingsStore
+    private var showDetails: Bool { settingsStore.openFolds.contains("service") }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
@@ -204,7 +212,12 @@ struct ServicePanel: View {
                 if let message = mirror.syncMessage { Banner(text: message).transition(.strip) }
                 state
                 PageCard("How the Service Is Found") {
-                    Button(showDetails ? "Hide" : "Change…") { Motion.run(.standard) { showDetails.toggle() } }.buttonStyle(.link)
+                    Button {
+                        Motion.run(.standard) { settingsStore.fold("service").wrappedValue.toggle() }
+                    } label: {
+                        MorphingText(showDetails ? tr("Hide") : tr("Change…"))
+                    }
+                    .motion(.word, value: showDetails).buttonStyle(.link)
                 } content: {
                     EmptyRow("OpenConnection finds its own service. Change this only to connect to another one.")
                     if showDetails { details(agent).transition(.card) }
@@ -212,6 +225,7 @@ struct ServicePanel: View {
             }
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
+        .alive()
         .motion(.standard, value: mirror.syncMessage)
         .motion(.quick, value: agent.authenticated)
         .navigationTitle("System")
@@ -272,48 +286,108 @@ struct ServicePanel: View {
 /// A made-up connection and what the rules would do with it. It reads from top to bottom: who, where to, the answer.
 struct SimulationView: View {
     @Environment(Simulation.self) private var sim
-    @Environment(ConfigurationMirror.self) private var mirror
-    @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        @Bindable var sim = sim
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 Text("Make up a connection and see what your rules would do with it. Nothing is sent.").font(.title3).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
-                PageCard("A Made-Up Connection") {
-                    Text(verbatim: mirror.isRemote ? tr("Uses the rules in force") : tr("Uses the rules of this app")).font(.callout)
-                        .foregroundStyle(.secondary)
-                } content: {
-                    ValueRow("App") { field("App", $sim.processPath) }
-                    ValueRow("Site") { field("Site", $sim.hostname) }
-                    ValueRow("IP address") { field("IP address", $sim.address) }
-                    ValueRow("Port") { field("Port", $sim.port, width: 80) }
-                    HStack(spacing: 10) {
-                        Button("Try It") { Motion.run(.standard) { sim.simulate() } }.buttonStyle(.borderedProminent)
-                        Menu("Make This a Rule") {
-                            ForEach([Action.allow, .deny, .ask], id: \.self) { action in
-                                Button(action.title) {
-                                    sim.selectedAction = action
-                                    Motion.run(.standard) { sim.addDomainRule() }
-                                }
-                            }
-                        }
-                        .fixedSize().disabled(settingsStore.editingLocked || sim.hostname.isEmpty).help("Saves a rule for this app and this site")
-                        Spacer(minLength: 0)
-                    }
-                }
-                PageCard("What Would Happen") {
-                    if sim.entries.isEmpty { EmptyRow("Try a made-up connection and see what your rules would do.") }
-                    ForEach(sim.entries) { e in row(e).transition(.card) }
-                }
+                SimulationForm()
+                SimulationResults()
                 if !sim.notice.isEmpty { Text(verbatim: sim.notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
             }
+            .motion(.lively, value: sim.entries.first?.id)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
+        .alive()
         .navigationTitle("System")
     }
-    private func field(_ label: LocalizedStringKey, _ text: Binding<String>, width: CGFloat = 380) -> some View {
-        TextField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: width)
+}
+
+/// Who connects and where to: typed, chosen or dropped. "Try It" asks the rules, "Make This a Rule" keeps the answer.
+private struct SimulationForm: View {
+    @Environment(ChangeHistory.self) private var history
+    @Environment(Simulation.self) private var sim
+    @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(SettingsStore.self) private var settingsStore
+    @FocusState private var focus: Field?
+    private enum Field { case app, site, address, port }
+    var body: some View {
+        @Bindable var sim = sim
+        PageCard("A Made-Up Connection") {
+            Text(verbatim: mirror.isRemote ? tr("Uses the rules in force") : tr("Uses the rules of this app")).font(.callout)
+                .foregroundStyle(.secondary)
+        } content: {
+            ValueRow("App") {
+                HStack {
+                    field("App", $sim.processPath, .app)
+                    Button("Choose…") { chooseApp() }
+                }
+            }
+            .takes("Use This App", accepting: [.app], cornerRadius: Theme.Radius.pt8) { items in
+                guard let path = items.compactMap(\.app).first else { return }
+                sim.use(app: path)
+            }
+            ValueRow("Site") { field("Site", $sim.hostname, .site) }
+                .takes("Use This Site", accepting: [.site], cornerRadius: Theme.Radius.pt8) { items in
+                    guard let name = items.flatMap(\.sites).first else { return }
+                    sim.use(site: name)
+                }
+            checked(sim.addressProblem) { ValueRow("IP address") { field("IP address", $sim.address, .address) } }
+            checked(sim.portProblem) { ValueRow("Port") { field("Port", $sim.port, .port, width: 80) } }
+            buttons
+        }
+        .onAppear { focus = .app }
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 10) {
+            Button("Try It") { tryIt() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!sim.canSimulate)
+            Menu("Make This a Rule") {
+                ForEach([Action.allow, .deny, .ask], id: \.self) { action in
+                    Button(action.title) {
+                        sim.selectedAction = action
+                        Motion.run(.lively) {
+                            history.perform(tr("Make This a Rule"), saying: tr("Rule saved")) { sim.addDomainRule() }
+                        }
+                    }
+                }
+            }
+            .fixedSize().disabled(settingsStore.editingLocked || sim.hostname.isEmpty).help("Saves a rule for this app and this site")
+            Spacer(minLength: 0)
+        }
+    }
+    private func field(_ label: LocalizedStringKey, _ text: Binding<String>, _ which: Field, width: CGFloat = 380) -> some View {
+        TextField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: width).focused($focus, equals: which)
+            .onSubmit { tryIt() }
+    }
+    /// A field's row with what is wrong with it underneath.
+    private func checked(_ problem: String?, @ViewBuilder _ row: () -> some View) -> some View {
+        VStack(alignment: .trailing, spacing: 3) {
+            row()
+            if let problem { Text(verbatim: problem).font(.caption).foregroundStyle(Theme.deny) }
+        }
+    }
+    private func tryIt() {
+        guard sim.canSimulate else { return }
+        Motion.run(.lively) { sim.simulate() }
+    }
+    private func chooseApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application, .unixExecutable]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        sim.use(app: url.path)
+    }
+}
+
+/// What the rules answered, the newest first.
+private struct SimulationResults: View {
+    @Environment(Simulation.self) private var sim
+    var body: some View {
+        PageCard("What Would Happen") {
+            if sim.entries.isEmpty { EmptyRow("Try a made-up connection and see what your rules would do.") }
+            ForEach(sim.entries) { e in row(e).transition(.card) }
+        }
     }
     private func row(_ e: Simulation.Entry) -> some View {
         HStack(spacing: 10) {

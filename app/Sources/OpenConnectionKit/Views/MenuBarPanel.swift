@@ -11,8 +11,12 @@ public struct MenuBarContent: View {
     @Environment(Navigator.self) private var navigator
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
+    @Environment(ChangeHistory.self) private var history
     @Environment(\.openWindow) private var openWindow
-    /// Changes every second so the panel redraws; the figures themselves read the store's time.
+    /// The line the arrow keys picked; Return opens it.
+    @State private var selected: String?
+    @FocusState private var focused: Bool
+    /// Written every second while something counts down, and read there, so that it does.
     @State private var now = Date.distantPast
     public init() {}
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
@@ -31,23 +35,44 @@ public struct MenuBarContent: View {
         }
         .motion(.standard, value: arrangement)
         .padding(Theme.Spacing.pt14).frame(width: 340)
+        .focusable().focused($focused).focusEffectDisabled()
+        .onKeyPress(.upArrow) { move(-1) }
+        .onKeyPress(.downArrow) { move(1) }
+        .onKeyPress(.return) { openSelected() }
         .onAppear {
+            focused = true
+            selected = nil
             monitor.feed.watch()
             Task { await monitor.refresh() }
         }
         .onDisappear { monitor.feed.unwatch() }
-        .task {
-            while !Task.isCancelled {
-                now = monitor.feed.clock.now()
-                try? await monitor.feed.clock.sleep(for: 1)
-            }
-        }
     }
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
     private var arrangement: [String] {
         home.needs.prefix(2).map(\.id) + [controls.notice ?? verdicts.lastError ?? ""] + monitor.topApps(now: repository.now).prefix(4).map(\.id)
             + home.blockedLately(limit: 3).map(\.id) + verdicts.active.map { "\($0.id)" }
+    }
+
+    // MARK: the keyboard
+
+    /// What Return does on each line the arrows can reach, from top to bottom.
+    private var lines: [(id: String, open: () -> Void)] {
+        home.needs.prefix(2).map { need in ("need:" + need.id, { open(need) }) }
+            + monitor.topApps(now: repository.now).prefix(4).map { row in ("app:" + row.id, { navigator.open(.apps(row.subtitle)) }) }
+            + home.blockedLately(limit: 3).map { c in ("blocked:" + c.id, { navigator.open(.apps(c.processPath)) }) }
+    }
+    private func move(_ step: Int) -> KeyPress.Result {
+        selected = PanelSelection.moved(selected, by: step, in: lines.map(\.id))
+        return .handled
+    }
+    private func openSelected() -> KeyPress.Result {
+        guard let line = lines.first(where: { $0.id == selected }) else { return .ignored }
+        line.open()
+        return .handled
+    }
+    private func open(_ need: HomeNeed) {
+        if case .questions = need { navigator.open(.alert) } else { navigator.open(need.destination) }
     }
 
     // MARK: protection
@@ -57,7 +82,8 @@ public struct MenuBarContent: View {
         return HStack(alignment: .center, spacing: 12) {
             ProtectionSymbol(size: Theme.FontSize.pt26).frame(width: 34)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader)
+                Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity).motion(.quick, value: home.headline)
                 Text(verbatim: home.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if controls.protection.isBroken { Button("Fix It…") { navigator.open(.status()) }.padding(.top, Theme.Spacing.pt4) }
             }
@@ -69,12 +95,15 @@ public struct MenuBarContent: View {
     /// What waits for the person. The panel shows the first things; the window has them all.
     @ViewBuilder private var needs: some View {
         ForEach(home.needs.prefix(2)) { need in
-            strip(need.title, tint: need.isUrgent ? Theme.ask : .secondary, action: need.action) {
-                if case .questions = need { navigator.open(.alert) } else { navigator.open(need.destination) }
-            }
-            .transition(.card)
+            strip(need.title, tint: need.isUrgent ? Theme.ask : .secondary, action: need.action) { open(need) }
+                .panelRow(isSelected: selected == "need:" + need.id).transition(.card)
         }
-        if let problem = controls.notice ?? verdicts.lastError { ProblemText(problem) }
+        if let problem = controls.notice ?? verdicts.lastError {
+            DismissibleProblem(problem) {
+                controls.notice = nil
+                verdicts.lastError = nil
+            }
+        }
     }
     private func strip(_ text: String, tint: Color, action: String, perform: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
@@ -91,7 +120,7 @@ public struct MenuBarContent: View {
             NewAppsPicker(stacked: true)
             HStack {
                 ProfileMenu()
-                if !repository.profiles.isEmpty { Spacer(minLength: 0) }
+                if !repository.profiles.isEmpty { Spacer(minLength: Theme.Spacing.pt8) }
                 BlockEverythingButton()
             }
         }
@@ -119,21 +148,38 @@ public struct MenuBarContent: View {
         }
     }
     private func app(_ row: MonitorRow) -> some View {
-        Button {
+        let path = monitor.records(for: row).first?.processPath
+        let block = path.flatMap(verdicts.block)
+        return Button {
             navigator.open(.apps(row.subtitle))
         } label: {
             HStack(spacing: 10) {
                 AppIcon(path: row.subtitle ?? "", size: 22)
                 Text(verbatim: row.subtitle.map(AppName.of) ?? row.title).lineLimit(1)
                 Spacer(minLength: 8)
-                Text(verbatim: ByteFormat.string(row.total, bits: bits)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                if block != nil {
+                    Label("Blocked", systemImage: "hand.raised.fill").font(.callout.weight(.medium)).foregroundStyle(Theme.deny).transition(.card)
+                } else {
+                    Text(verbatim: ByteFormat.string(row.total, bits: bits)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                }
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help("Show this app and the places it talks to")
+        .buttonStyle(PressableRow()).panelRow(isSelected: selected == "app:" + row.id).help("Show this app and the places it talks to")
+        .motion(.standard, value: block?.id)
         .contextMenu {
-            Button("Block for 5 Minutes") { if let p = monitor.records(for: row).first?.processPath { verdicts.denyTemporarily(processPath: p) } }
+            if let block {
+                Button("End Block") { end(block.id) }
+            } else if let path {
+                Button("Block for 5 Minutes") { deny(path) }
+            }
         }
+    }
+    private func deny(_ path: String) {
+        history.perform(tr("Block for 5 Minutes"), saying: tr("Blocked %@.", AppName.of(path))) { _ = verdicts.denyTemporarily(processPath: path) }
+    }
+    private func end(_ id: String) {
+        history.perform(tr("End"), saying: tr("The usual rules apply again")) { verdicts.cancel(id) }
     }
 
     // MARK: blocked and temporary
@@ -149,7 +195,7 @@ public struct MenuBarContent: View {
                         Spacer(minLength: 8)
                         AllowMenu(connection: c).controlSize(.small)
                     }
-                    .transition(.card)
+                    .carries(.site(c.displayHost)).panelRow(isSelected: selected == "blocked:" + c.id).transition(.card)
                 }
             }
             .transition(.card)
@@ -159,20 +205,25 @@ public struct MenuBarContent: View {
     @ViewBuilder private var temporary: some View {
         let list = verdicts.active
         if !list.isEmpty {
+            let time = max(now, repository.now)
             VStack(alignment: .leading, spacing: 8) {
                 heading("For Now")
                 ForEach(list) { v in
                     HStack(spacing: 8) {
                         VerdictGlyph(action: v.action, size: 14)
-                        Text(verbatim: v.title).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: (v.action == .deny ? tr("Blocked") : tr("Allowed")) + " · " + v.title).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
-                        Text(verbatim: Self.countdown(v.remaining(at: repository.now))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        Button("End") { verdicts.cancel(v.id) }.controlSize(.small).help("The usual rules apply again")
+                        Text(verbatim: Self.countdown(v.remaining(at: time))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again")
                     }
                     .transition(.card)
                 }
             }
             .transition(.card)
+            // The section, and with it the ticking, goes with the last thing that has an end.
+            .task {
+                while (try? await monitor.feed.clock.sleep(for: 1)) != nil { now = monitor.feed.clock.now() }
+            }
         }
     }
 
@@ -186,6 +237,24 @@ public struct MenuBarContent: View {
     }
     private func heading(_ text: String) -> some View { Text(verbatim: tr(text)).font(.headline).accessibilityAddTraits(.isHeader) }
     private static func countdown(_ t: TimeInterval) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+}
+
+extension View {
+    /// Marks the line of the panel that the pointer is on or the arrow keys picked.
+    fileprivate func panelRow(isSelected: Bool) -> some View { modifier(PanelRow(isSelected: isSelected)) }
+}
+
+private struct PanelRow: ViewModifier {
+    let isSelected: Bool
+    @State private var isHovered = false
+    func body(content: Content) -> some View {
+        content
+            .background {
+                RoundedRectangle(cornerRadius: Theme.Radius.pt6).fill(Color.primary.opacity(isSelected ? 0.12 : isHovered ? 0.05 : 0))
+                    .padding(.horizontal, -Theme.Spacing.pt6).padding(.vertical, -Theme.Spacing.pt3)
+            }
+            .motion(.quick, value: isHovered).motion(.quick, value: isSelected).onHover { isHovered = $0 }
+    }
 }
 
 /// The shield, or the hand while everything is blocked, in the colour of the state.

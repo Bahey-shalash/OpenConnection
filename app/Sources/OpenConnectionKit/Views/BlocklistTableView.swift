@@ -1,0 +1,75 @@
+import SwiftUI
+import PolicyCore
+
+/// The entries of a blocklist. Rows can be dragged out as sites; sites, links and text dropped on a list the person keeps join it.
+struct BlocklistTableView<Empty: View>: View {
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
+    let actions: RuleActions
+    let groupID: String
+    let list: [RuleRow]
+    let selection: Set<String>
+    @ViewBuilder let empty: Empty
+    private var locked: Bool { settingsStore.editingLocked }
+
+    var body: some View {
+        ScrollViewReader { scroll in
+            table
+                .contextMenu(forSelectionType: String.self) { ids in
+                    if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
+                } primaryAction: { _ in
+                    screen.openEditor()
+                }
+                .onDeleteCommand { if !locked { actions.delete(selection) } }
+                .onExitCommand { screen.search = "" }
+                .onChange(of: screen.scrollTarget, initial: true) { _, target in
+                    guard let target else { return }
+                    scroll.scrollTo(target)
+                    screen.scrollTarget = nil
+                }
+        }
+        .overlay { if list.isEmpty { empty } }
+        .takes(
+            "Add to This List", accepting: [.site, .file], own: .entry,
+            isOff: locked || !BlocklistChanges.takesDrops(groupID, repository: repository, mirror: mirror)
+        ) {
+            actions.addSites($0, toBlocklist: groupID)
+        }
+    }
+    private var table: some View {
+        Table(of: RuleRow.self, selection: screen.selectionBinding(actions.item, list: list)) {
+            TableColumn("") { row in BlocklistEntrySwitch(row: row, locked: locked) { actions.setEnabled($0, [row.id]) } }.width(44)
+            TableColumn("Site or Address") { row in
+                HStack(spacing: 6) {
+                    Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16)
+                    Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
+                }.opacity(row.active ? 1 : 0.5)
+            }
+            TableColumn("Last used") { row in
+                Text(verbatim: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")).font(.callout)
+                    .foregroundStyle(.secondary)
+            }.width(min: 100, ideal: 140)
+            TableColumn("Use count") { row in
+                Text(verbatim: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never")).font(.callout.monospacedDigit()).foregroundStyle(
+                    .secondary)
+            }.width(min: 60, ideal: 80)
+        } rows: {
+            ForEach(list) { row in TableRow(row).itemProvider { RowMark.entry.provider(.site(row.endpoint)) } }
+        }
+    }
+}
+
+private struct BlocklistEntrySwitch: View {
+    let row: RuleRow
+    let locked: Bool
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Circle().fill(row.meta.approved ? .clear : .blue).frame(width: 7, height: 7).help("New")
+            Toggle("Enabled", isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) })).labelsHidden().toggleStyle(.checkbox).disabled(locked)
+        }
+    }
+}

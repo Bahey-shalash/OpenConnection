@@ -7,12 +7,13 @@ import PolicyCore
 struct DNSDashboardView: View {
     @Environment(DNSDashboardModel.self) private var dns
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(Simulation.self) private var simulation
-    @Environment(QuickControls.self) private var controls
     @Environment(RuleRepository.self) private var repository
-    @State private var showDetails = false
+    @Environment(ChangeHistory.self) private var history
+    @Environment(Navigator.self) private var navigator
+    @State private var problem: String?
 
     var body: some View {
+        @Bindable var dns = dns
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if dns.snapshot?.report != nil {
@@ -29,7 +30,7 @@ struct DNSDashboardView: View {
                 } else {
                     summaryTiles
                     blockedCard
-                    DisclosureGroup("Details", isExpanded: $showDetails.moving(.standard)) { details.padding(.top, Theme.Spacing.pt10) }
+                    DisclosureGroup("Details", isExpanded: $dns.showsDetails.moving(.standard)) { details.padding(.top, Theme.Spacing.pt10) }
                 }
                 // The empty page says it already.
                 if dns.snapshot != nil { Text(verbatim: dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
@@ -37,6 +38,8 @@ struct DNSDashboardView: View {
             .motion(.standard, value: dns.stale).motion(.quick, value: dns.summary?.queryCount)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
+        .alive()
+        .errorAlert($problem)
         .frame(minWidth: 640, minHeight: 520)
         .navigationTitle("DNS")
         .toolbar {
@@ -108,7 +111,7 @@ struct DNSDashboardView: View {
     }
     /// Pi-hole's "top blocked domains": what the DNS proxy refused to resolve, with a way to let one through.
     @ViewBuilder private var blockedCard: some View {
-        let top = dns.topBlocked
+        let top = dns.shownTopBlocked
         card("Blocked Sites") {
             if !settingsStore.settings.dns.dnsBlocking {
                 Text("DNS blocking is off. Apps can still look up the sites on your lists, but connections to them are blocked.").font(.callout)
@@ -118,29 +121,46 @@ struct DNSDashboardView: View {
                 Text("Nothing has been blocked here yet.").font(.callout)
                     .foregroundStyle(.secondary)
             }
-            ForEach(top.prefix(10), id: \.name) { item in
-                HStack(spacing: 8) {
-                    Image(systemName: "hand.raised.fill").foregroundStyle(Theme.deny)
-                    Text(verbatim: item.name).lineLimit(1).truncationMode(.middle)
-                    Spacer(minLength: 6)
-                    Text("\(item.count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    Button("Allow") { allow(item.name) }.controlSize(.small).disabled(settingsStore.editingLocked)
-                        .help("Allows this site for every app again")
-                }
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(top, id: \.name) { blockedRow($0.name, count: $0.count, ruleID: $0.ruleID) }
             }
+            .onHover { dns.holdTop($0) }
+            .onDisappear { dns.holdTop(false) }
             ValueRow("Block the sites on your lists in DNS as well") {
                 Toggle("Block the sites on your lists in DNS as well", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).toggleStyle(.switch)
                     .labelsHidden()
             }.padding(.top, Theme.Spacing.pt4)
         }
     }
+    private func blockedRow(_ name: String, count: Int, ruleID: String?) -> some View {
+        let access = repository.siteAccess(of: name, blockedBy: ruleID)
+        let title = access == .ownRule ? tr("Show Rule") : access == .allowed ? tr("Allowed") : tr("Allow")
+        return HStack(spacing: 8) {
+            Image(systemName: access == .allowed ? "checkmark.circle.fill" : "hand.raised.fill")
+                .foregroundStyle(access == .allowed ? Theme.allow : Theme.deny).contentTransition(.symbolEffect(.replace)).frame(width: 16)
+            Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name))
+            Spacer(minLength: 6)
+            Text("\(count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
+            Button {
+                if access == .ownRule { navigator.showRules(for: name) } else { allow(name) }
+            } label: {
+                MorphingText(title)
+            }
+            .controlSize(.small).disabled(access == .allowed || access != .ownRule && settingsStore.editingLocked)
+            .motion(.word, value: title)
+            .help(access == .ownRule ? "One of your rules blocks this site" : "Lets this site through your lists")
+        }
+        .carries(.site(name))
+        .contextMenu {
+            Button("Allow") { allow(name) }.disabled(access != .open && access != .blocked || settingsStore.editingLocked)
+            Button("Copy Site") {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(name, forType: .string)
+            }
+        }
+    }
     private func allow(_ name: String) {
-        var r = Rule(id: UUID().uuidString, action: .allow, destination: Destination(.host, name))
-        r.notes = tr("Allowed on the DNS page.")
-        do {
-            _ = try repository.add(r, approved: true)
-            simulation.refresh()
-        } catch { controls.notice = errorText(error) }
+        do { try DNSSiteActions.allow([name], in: repository, history: history) } catch { problem = errorText(error) }
     }
     private var protocolChart: some View {
         card("How Lookups Were Sent") {
@@ -213,7 +233,7 @@ struct DNSDashboardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: Self.symbol(c.kind)).foregroundStyle(Self.tint(c.kind)).accessibilityHidden(true)
-                Text(verbatim: c.title).font(.headline).lineLimit(1)
+                Text(verbatim: c.title).font(.headline).lineLimit(1).help(Text(verbatim: c.title))
                 Spacer(minLength: 4)
                 if let p = c.dnsProtocol { PillBadge(text: p.uppercased(), tint: Self.tint(c.kind)) }
             }
@@ -235,7 +255,7 @@ struct DNSDashboardView: View {
                     Text("\(Int((rate * 100).rounded())) % succeeded").font(.caption2).foregroundStyle(.secondary)
                 }.accessibilityElement(children: .combine)
             }
-            if let e = c.endpoint { LabeledContent("Server", value: e) }
+            if let e = c.endpoint { LabeledContent("Server", value: e).help(Text(verbatim: e)) }
             LabeledContent("Completed", value: "\(c.completed)")
             LabeledContent("Succeeded", value: c.successRate.map { "\(c.succeeded) (\(Int(($0 * 100).rounded())) %)" } ?? "\(c.succeeded)")
             LabeledContent("Failed", value: "\(c.failed)")

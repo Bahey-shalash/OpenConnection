@@ -1,0 +1,111 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// The Blocking page: what may be typed or dropped, moving a site from one card to the other, and lists from files.
+@MainActor struct BlockingActionsTests {
+    private let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: ManualClock())
+    private var repository: RuleRepository { graph.store.repository }
+    private var history: ChangeHistory { graph.history }
+    private var blocked: [String] { repository.myBlockedRules.compactMap { $0.destination?.value } }
+
+    @Test("several pasted sites are told apart at lines, commas and spaces")
+    func severalPastedSitesAreToldApart() {
+        let (hosts, others) = SiteEntry.several(in: "https://a.example.com/x, b.example.com\nhello;a.example.com 198.51.100.7")
+        #expect(hosts == ["a.example.com", "b.example.com", "198.51.100.7"])
+        #expect(others == ["hello"])
+    }
+
+    @Test("the field says what is wrong while the person types, and nothing when the site can be blocked")
+    func fieldSaysWhatIsWrong() throws {
+        #expect(SiteEntry.problem(in: "", covering: repository.blockedSite) == nil)
+        #expect(SiteEntry.problem(in: "example", covering: repository.blockedSite) != nil)
+        #expect(SiteEntry.problem(in: "ads.example.com", covering: repository.blockedSite) == nil)
+        try repository.blockSites(["example.com"])
+        #expect(repository.blockedSite(covering: "ads.example.com") == "example.com")
+        #expect(SiteEntry.problem(in: "ads.example.com", covering: repository.blockedSite) != nil)
+        #expect(SiteEntry.problem(in: "ads.example.com other.example", covering: repository.blockedSite) == nil)
+        #expect(repository.blockedSite(covering: "badexample.com") == nil)
+    }
+
+    @Test("several sites are blocked in one step, each once")
+    func severalSitesAreBlockedInOneStep() throws {
+        try history.perform("Block Site") { _ = try repository.blockSites(["a.example.com", "b.example.com", "a.example.com"]) }
+        #expect(blocked == ["a.example.com", "b.example.com"])
+        #expect(try repository.blockSites(["a.example.com"]).isEmpty)
+        history.undo()
+        #expect(blocked.isEmpty)
+    }
+
+    @Test("a site moved from one card to the other leaves the first, and one undo takes the move back")
+    func siteMovedBetweenCardsIsOneStep() throws {
+        try repository.blockSites(["a.example.com", "198.51.100.7"])
+        try history.perform("Allow Site") { _ = try repository.allowInstead(["a.example.com", "198.51.100.7"]) }
+        #expect(blocked == ["198.51.100.7"])
+        #expect(repository.allowedSites.map(\.name) == ["a.example.com"])
+        #expect(repository.allowedSites.first?.includesSubdomains == true)
+        history.undo()
+        #expect(blocked == ["198.51.100.7", "a.example.com"])
+        #expect(repository.allowedSites.isEmpty)
+        try repository.allowInstead(["a.example.com"])
+        try history.perform("Block Site") { _ = try repository.blockInstead(["a.example.com"]) }
+        #expect(repository.allowedSites.isEmpty)
+        #expect(blocked.contains("a.example.com"))
+        history.undo()
+        #expect(repository.allowedSites.map(\.name) == ["a.example.com"])
+        #expect(!blocked.contains("a.example.com"))
+    }
+
+    @Test("a file becomes a list named after it, and a second one of the same name gets a number")
+    func fileBecomesAListNamedAfterIt() throws {
+        let first = try repository.importList(Data("ads.example.com\n".utf8), fileName: "Ads.txt")
+        let second = try repository.importList(Data("other.example.com\n".utf8), fileName: "Ads.txt")
+        #expect(repository.groupName(first.groupID) == "Ads")
+        #expect(repository.groupName(second.groupID) == "Ads 2")
+        #expect(throws: (any Error).self) { try repository.importList(Data("\n".utf8), fileName: "Empty.txt") }
+        #expect(repository.blocklists.count == 2)
+    }
+
+    @Test("before a file goes into a list the numbers are known, and adding keeps what the list has")
+    func addingToAListKeepsItsEntries() throws {
+        let id = try repository.importList(Data("a.example.com\nb.example.com\n".utf8), fileName: "Ads").groupID
+        let file = Data("b.example.com\nc.example.com\n".utf8)
+        #expect(try repository.listImportPlan(file, into: id) == ListImportPlan(now: 2, inFile: 2, new: 1, missing: 1))
+        try history.perform("Import List File") { _ = try repository.addEntries(file, to: id) }
+        #expect(repository.rules(inGroup: id).count == 3)
+        history.undo()
+        #expect(repository.rules(inGroup: id).count == 2)
+    }
+
+    @Test("text with one site in each line is carried as several, and one drop of them is undone in one step")
+    func severalDroppedSitesAreOneStep() throws {
+        let carried = try #require(Carried("https://a.example.com/x\nb.example.com\n"))
+        #expect(carried.sites == ["a.example.com", "b.example.com"])
+        #expect(Carried("a.example.com\na.example.com")?.site == "a.example.com")
+        #expect(Carried("a.example.com\nand more") == nil)
+        try history.perform("Block Site") { _ = try repository.blockInstead(carried.sites) }
+        #expect(blocked == ["a.example.com", "b.example.com"])
+        history.undo()
+        #expect(blocked.isEmpty)
+    }
+
+    @Test("a site allowed for an hour is not made a permanent exception by allowing it again")
+    func allowingAgainKeepsTheExceptionAsItIs() throws {
+        try repository.blockSites(["other.example"])
+        try repository.allowSite("a.example.com", until: repository.now.addingTimeInterval(3_600))
+        let before = repository.allowedSites
+        #expect(try repository.allowInstead(["a.example.com"]).allowed.isEmpty)
+        #expect(repository.allowedSites == before)
+    }
+
+    @Test("replacing a very long list says beforehand that it cannot be undone")
+    func replacingAVeryLongListWarns() {
+        let long = ChangeHistory.largest
+        #expect(ListImportPlan(now: 10, inFile: 10, new: 5, missing: 5).undoWarning == nil)
+        #expect(ListImportPlan(now: long + 1, inFile: 1, new: 0, missing: long + 1).undoWarning == tr("Replacing cannot be undone."))
+        #expect(ListImportPlan(now: 1, inFile: long + 1, new: long + 1, missing: 1).undoWarning == tr("Neither choice can be undone."))
+    }
+}

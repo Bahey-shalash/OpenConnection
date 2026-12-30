@@ -11,7 +11,13 @@ struct AdvancedPane: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
     @Environment(Navigator.self) private var navigator
+    @Environment(BackupController.self) private var backup
     @State private var message: String?
+    @State private var exported: String?
+    @State private var saved: String?
+    @State private var loadProblem: String?
+    @State private var droppedBackup: DroppedURL?
+    @State private var droppedPolicy: DroppedURL?
     @State private var confirmingDefaults = false
     @State private var restoring = ProcessInfo.processInfo.environment["OPENCONNECTION_SHOW_RESTORE"] == "1"
     private var cannotWatch: Bool { activation.state(.endpointSecurity).isUnavailable }
@@ -73,18 +79,24 @@ struct AdvancedPane: View {
                 CardSection("Backup") {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            BackupExportMenu() { message = $0 }
+                            BackupExportMenu() { exported = $0 }
                             Button("Restore Backup…") { restoring = true }
                         }
+                        if let exported { Note(exported) }
                         Note(
                             "A backup file holds rules, rule groups and profiles. The OpenConnection backup also keeps the fields the standard "
                                 + "format has no place for. Restoring asks for an administrator password and saves a copy of the current configuration "
                                 + "first."
                         )
                     }
-                    HStack {
-                        Button("Save Rules and Settings…") { export() }
-                        Button("Load Rules and Settings…") { importBackup() }.disabled(store.editingLocked)
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Button("Save Rules and Settings…") { export() }
+                            Button("Load Rules and Settings…") { chooseRules() }.disabled(store.editingLocked)
+                        }
+                        if let saved { Note(saved) }
+                        if let loaded = backup.loaded { LoadResult(loaded: loaded, problem: $loadProblem).transition(.card) }
+                        if let loadProblem { ProblemText(loadProblem) }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Button("Restore Default Settings…", role: .destructive) { confirmingDefaults = true }.disabled(store.editingLocked)
@@ -92,9 +104,13 @@ struct AdvancedPane: View {
                     }
                 }
             }
+            .motion(.standard, value: backup.loaded)
+            .takes("Load This File", accepting: [.file], isOff: store.editingLocked) { items in take(items.compactMap(\.file)) }
         }
         .task { await activation.refreshFromSystem() }
         .sheet(isPresented: $restoring) { BackupWizardView() }
+        .sheet(item: $droppedBackup) { BackupWizardView(file: $0.url) }
+        .sheet(item: $droppedPolicy) { PolicyFileSheet(file: $0.url) }
         .confirmationDialog("Restore the default settings?", isPresented: $confirmingDefaults, titleVisibility: .visible) {
             Button("Restore Defaults", role: .destructive) {
                 store.settings = AppSettings()
@@ -113,20 +129,37 @@ struct AdvancedPane: View {
             panel.allowedContentTypes = [.json]
             if panel.runModal() == .OK, let url = panel.url {
                 try data.write(to: url, options: .atomic)
-                message = tr("Exported to %@.", url.lastPathComponent)
+                saved = tr("Exported to %@.", url.lastPathComponent)
             }
-        } catch { message = tr("Export failed: %@", errorText(error)) }
+        } catch { saved = tr("Export failed: %@", errorText(error)) }
     }
-    private func importBackup() {
+    private func chooseRules() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.json]
         guard panel.runModal() == .OK, let url = panel.url else { return }
-        do {
-            try repository.importBackup(Data(contentsOf: url))
-            simulation.refresh()
-            message = tr("Imported %@.", url.lastPathComponent)
-        } catch { message = tr("Import failed: %@", errorText(error)) }
+        load(url)
     }
+    private func load(_ url: URL) {
+        loadProblem = nil
+        do {
+            try backup.loadRules(Data(contentsOf: url), name: url.lastPathComponent)
+            simulation.refresh()
+        } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
+    }
+    /// A file from the Finder goes where its kind belongs.
+    private func take(_ files: [URL]) {
+        guard let url = files.first, let data = try? Data(contentsOf: url) else { return }
+        switch DroppedFile(data) {
+        case .rulesAndSettings: load(url)
+        case .policy: droppedPolicy = DroppedURL(url: url)
+        case .backup: droppedBackup = DroppedURL(url: url)
+        }
+    }
+}
+
+private struct DroppedURL: Identifiable {
+    let url: URL
+    var id: URL { url }
 }
 
 /// The state of the service's statistics, and the way back after an older copy was restored.
@@ -176,13 +209,13 @@ private struct StatisticsSection: View {
 struct EncryptionAndLoggingSection: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @State private var keyIdentifier = ""
-    @State private var showsKey = false
+    @Environment(SettingsStore.self) private var settingsStore
     @State private var confirming = false
     @State private var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
             CardSection("Encryption") {
-                DisclosureGroup("Change the Encryption Key", isExpanded: $showsKey.moving(.standard)) { keyChange }
+                DisclosureGroup("Change the Encryption Key", isExpanded: settingsStore.fold("key").moving(.standard)) { keyChange }
             }
             CardSection("Logging") {
                 if mirror.status.logCategories.isEmpty { Button("Load Categories") { Task { await mirror.refreshLogCategories() } } }
@@ -240,5 +273,43 @@ struct EncryptionAndLoggingSection: View {
             _ = await mirror.recryptConfiguration(newKeyIdentifier: key)
             busy = false
         }
+    }
+}
+
+/// What "Load Rules and Settings…" replaced, with the way back. It asks first when that would lose changes made since.
+private struct LoadResult: View {
+    @Environment(BackupController.self) private var backup
+    @Environment(Simulation.self) private var simulation
+    @Environment(SettingsStore.self) private var settingsStore
+    let loaded: LoadedRules
+    @Binding var problem: String?
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Loaded \(loaded.fileName). Rules before: \(loaded.rulesBefore), now: \(loaded.rulesAfter).")
+                if loaded.changedProtection { Text("It also changed protection settings.").foregroundStyle(Theme.ask) }
+                if settingsStore.editingLocked { Text("Rule editing is off now. To go back, turn it on in Security.").foregroundStyle(Theme.ask) }
+            }
+            .font(.callout).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            Button("Go Back") { goBack(confirmed: false) }.disabled(settingsStore.editingLocked)
+        }
+        .confirmationDialog("Go back to before the file was loaded?", isPresented: asks, titleVisibility: .visible) {
+            Button("Go Back", role: .destructive) { goBack(confirmed: true) }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text(
+                "Rules or settings changed after the file was loaded. Those changes will be lost. A copy of them is at \(backup.goBackCopyPath ?? "")."
+            )
+        }
+    }
+    private var asks: Binding<Bool> { Binding(get: { backup.goBackCopyPath != nil }, set: { if !$0 { backup.keepChanges() } }) }
+    private func goBack(confirmed: Bool) {
+        do {
+            if confirmed { try backup.confirmGoBack() } else { try backup.goBack() }
+            problem = nil
+            simulation.refresh()
+        } catch { problem = errorText(error) }
     }
 }

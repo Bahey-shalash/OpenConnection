@@ -133,6 +133,12 @@ enum LocalRangeEntry {
         let trimmed = text.trimmingCharacters(in: .whitespaces)
         return AppSettings.validRange(trimmed) && !existing.contains(trimmed) ? trimmed : nil
     }
+    /// Why it is not taken, said while typing.
+    static func problem(_ text: String, existing: [String]) -> String? {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        if trimmed.isEmpty || accepted(trimmed, existing: existing) != nil { return nil }
+        return existing.contains(trimmed) ? tr("This range is on the list already.") : tr("Invalid address range.")
+    }
 }
 
 /// The status dot beside a DNS resolver: whether lookups really use it now.

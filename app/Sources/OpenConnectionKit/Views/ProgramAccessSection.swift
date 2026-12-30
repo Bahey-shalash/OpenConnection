@@ -5,7 +5,7 @@ import SwiftUI
 /// change here opens something.
 struct ProgramAccessSection: View {
     @Environment(ProgramAccessModel.self) private var access
-    @State private var showsRecord = false
+    @Environment(SettingsStore.self) private var settingsStore
 
     var body: some View {
         // The access ends by itself, and the page has to notice.
@@ -38,9 +38,15 @@ struct ProgramAccessSection: View {
                         }
                     }.transition(.card)
                 }
-                DisclosureGroup("What Programs Did", isExpanded: $showsRecord.moving(.standard)) { ProgramRecord() }
+                if access.confirming {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Waiting for your confirmation…").font(.callout).foregroundStyle(.secondary)
+                    }.transition(.card)
+                }
+                DisclosureGroup("What Programs Did", isExpanded: settingsStore.fold("programRecord").moving(.standard)) { ProgramRecord() }
             }
-            .motion(.standard, value: access.until != nil)
+            .motion(.standard, value: access.until != nil).motion(.standard, value: access.confirming)
         }
     }
     private var locked: Bool { !access.isAvailable || access.confirming }

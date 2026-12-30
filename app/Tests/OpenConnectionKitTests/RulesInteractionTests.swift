@@ -1,0 +1,312 @@
+import Clocks
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import SharedTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// What the Rules screen remembers, and what it does with a change: half-edited rules, what is selected, drops and undo.
+@MainActor struct RulesInteractionTests {
+    private let clock = ManualClock()
+    private let scratch = ScratchFolder("rules-interaction")
+    private let graph: AppGraph
+    private var screen: RulesScreenModel { graph.rulesScreen }
+    private var repository: RuleRepository { graph.store.repository }
+
+    init() throws {
+        graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        for id in ["a", "b", "c"] { try graph.store.repository.add(Self.allow(id), approved: true) }
+    }
+    private static func allow(_ id: String) -> Rule {
+        var r = Rule(id: id, action: .allow, destination: Destination(.domain, id + ".example.com"))
+        r.process = IdentityPattern(path: "/bin/" + id)
+        return r
+    }
+    private func rule(_ id: String) throws -> Rule { try #require(repository.rule(id)) }
+
+    @Test("a half-edited rule is still there after a look at another one")
+    func halfEditedRuleIsStillThere() throws {
+        var draft = screen.draft(for: try rule("a"))
+        #expect(!screen.hasDraft("a"))
+        draft.notes = "typed"
+        screen.keep(draft, for: try rule("a"))
+        _ = screen.draft(for: try rule("b"))
+        #expect(screen.hasDraft("a"))
+        #expect(!screen.hasDraft("b"))
+        clock.advance(by: 600)
+        #expect(screen.draft(for: try rule("a")).notes == "typed")
+        screen.discardDraft("a")
+        #expect(screen.draft(for: try rule("a")).notes == "")
+    }
+
+    @Test("typing back what was there leaves nothing to save")
+    func typingBackWhatWasThereLeavesNothingToSave() throws {
+        var draft = screen.draft(for: try rule("a"))
+        draft.notes = "typed"
+        screen.keep(draft, for: try rule("a"))
+        clock.advance(by: 60)
+        draft.notes = ""
+        screen.keep(draft, for: try rule("a"))
+        #expect(!screen.hasDraft("a"))
+    }
+
+    @Test("switching a rule in the list keeps what was typed, and saving keeps the switch")
+    func switchingARuleKeepsWhatWasTyped() throws {
+        var draft = screen.draft(for: try rule("a"))
+        draft.notes = "typed"
+        screen.keep(draft, for: try rule("a"))
+        try screen.setEnabled(false, rule: "a")
+        let now = screen.draft(for: try rule("a"))
+        #expect(now.notes == "typed")
+        #expect(!now.enabled)
+        try screen.save(now, isNew: false)
+        #expect(try rule("a").notes == "typed")
+        #expect(try rule("a").enabled == false)
+        #expect(!screen.hasDraft("a"))
+    }
+
+    @Test("a filter and a search stay when the person goes to another list and back")
+    func filterAndSearchStay() {
+        var query = screen.query(.all)
+        query.filter.verdicts = [.deny]
+        screen.setQuery(query, for: .all)
+        screen.search = "b"
+        #expect(screen.query(.denied).filter.verdicts.isEmpty)
+        #expect(screen.query(.all).filter.verdicts == [.deny])
+        #expect(screen.search == "b")
+    }
+
+    @Test("what a search hides is not selected, so nothing is done to it")
+    func whatASearchHidesIsNotSelected() {
+        screen.select(["a", "b"], in: .all)
+        screen.search = "b.example"
+        #expect(screen.selection(.all, list: screen.list(.all)) == ["b"])
+        screen.search = ""
+        #expect(screen.selection(.all, list: screen.list(.all)) == ["a", "b"])
+    }
+
+    @Test("a new rule is selected and scrolled to, and a filter that hides it is cleared")
+    func newRuleIsRevealed() {
+        #expect(screen.reveal("b", in: .all) == .shown)
+        #expect(screen.scrollTarget == "b")
+        screen.search = "a.example"
+        #expect(screen.reveal("c", in: .all) == .cleared)
+        #expect(screen.search == "")
+        #expect(screen.selection(.all, list: screen.list(.all)) == ["c"])
+        screen.search = "a.example"
+        #expect(screen.reveal("c", in: .denied) == .elsewhere)
+        #expect(screen.search == "a.example", "nothing is cleared for a list that cannot show it")
+    }
+
+    @Test("after deleting, the neighbour is selected")
+    func neighbourIsSelectedAfterDeleting() throws {
+        #expect(RulesScreenModel.neighbour(of: ["b"], in: ["a", "b", "c"]) == "c")
+        #expect(RulesScreenModel.neighbour(of: ["c"], in: ["a", "b", "c"]) == "b")
+        #expect(RulesScreenModel.neighbour(of: ["a", "b", "c"], in: ["a", "b", "c"]) == nil)
+        try screen.remove(["b"], from: .all)
+        #expect(screen.selection(.all, list: screen.list(.all)) == ["c"])
+    }
+
+    @Test("dragging a selected row carries the whole selection, another row only itself")
+    func draggingCarriesTheSelection() throws {
+        let list = screen.list(.all)
+        let first = try #require(list.first)
+        #expect(screen.carried(first, selection: ["a", "c"], list: list).ruleIDs == ["a", "c"])
+        #expect(screen.carried(first, selection: ["b"], list: list).ruleIDs == ["a"])
+    }
+
+    @Test("rules move to a group and a profile in one step that can be taken back")
+    func rulesMoveToAGroupAndBack() throws {
+        let group = try repository.addGroup(name: "Work")
+        try repository.addProfile(Profile(id: "p", name: "Home"))
+        try graph.history.perform("Move to Group") { try screen.move(["a", "b"], toGroup: group.id) }
+        try graph.history.perform("Add to Profile") { try screen.add(["a"], toProfile: "p") }
+        #expect(try rule("a").groupID == group.id)
+        #expect(try rule("a").profileID == "p")
+        graph.history.undo()
+        graph.history.undo()
+        #expect(try rule("a").groupID == nil)
+        #expect(try rule("b").groupID == nil)
+    }
+
+    @Test("an entry of a blocklist is not moved out of its list")
+    func blocklistEntryStaysInItsList() throws {
+        let list = try repository.addGroup(name: "List", isBlocklist: true)
+        let entry = try repository.importBlocklist(Data("ads.example.com\n".utf8), name: "List", into: list.id)
+        let id = try #require(repository.rules(inGroup: entry.group.id).first?.id)
+        try screen.move([id], toGroup: nil)
+        #expect(try rule(id).groupID == list.id)
+    }
+
+    @Test("a dismissed expired rule comes back with Undo")
+    func dismissedExpiredRuleComesBack() throws {
+        var temporary = Self.allow("t")
+        temporary.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
+        try repository.add(temporary, approved: true)
+        clock.advance(by: 120)
+        _ = try repository.removeExpiredRules()
+        try graph.history.perform("Dismiss Rules") { try screen.remove(["t"], from: .suggestion(.expiredTemporary)) }
+        #expect(repository.expiredTemporary.isEmpty)
+        graph.history.undo()
+        #expect(repository.expiredTemporary.map(\.id) == ["t"])
+        try graph.history.perform("Make Permanent") { try screen.makeExpiredPermanent(["t"]) }
+        graph.history.undo()
+        #expect(repository.expiredTemporary.map(\.id) == ["t"])
+        #expect(repository.rules.map(\.id) == ["a", "b", "c"])
+    }
+
+    @Test("a dropped app and web address fill in the new rule")
+    func droppedAppAndAddressFillTheRule() {
+        var draft = RuleDraft(now: clock.now())
+        let filled = draft.fill(from: [.app("/usr/bin/curl"), .site("ads.example.com"), .site("192.0.2.1")])
+        #expect(filled)
+        #expect(draft.process.pattern()?.path == "/usr/bin/curl")
+        #expect(draft.destinationKind == .domain)
+        #expect(draft.destinationText == "ads.example.com")
+        var address = RuleDraft(now: clock.now())
+        address.fill(from: [.site("192.0.2.1")])
+        #expect(address.destinationKind == .ip)
+        let used = address.fill(from: [.rules(["a"], text: "a")])
+        #expect(!used)
+    }
+
+    @Test("a file of rules is read, any other file is not")
+    func fileOfRulesIsRead() throws {
+        let folder = try scratch.directory()
+        let rules = folder.appendingPathComponent("rules.json")
+        let other = folder.appendingPathComponent("other.json")
+        let group = try repository.addGroup(name: "Work")
+        try screen.move(["a"], toGroup: group.id)
+        try repository.exportRules(inGroup: group.id).write(to: rules)
+        try Data(#"{"mode":"preview"}"#.utf8).write(to: other)
+        #expect(RuleFile.rules(at: rules)?.map(\.id) == ["a"])
+        #expect(RuleFile.rules(at: other) == nil)
+    }
+
+    @Test("imported rules go into a new group named after the file, and Undo takes both back")
+    func importedRulesGoIntoANewGroup() throws {
+        var rule = Self.allow("n")
+        rule.process = IdentityPattern(path: "/bin/n")
+        let group = try graph.history.perform("Import Rules") { try screen.importRules([rule], into: nil, named: "Office", strategy: .retainExisting) }
+        #expect(repository.groupName(group) == "Office")
+        #expect(repository.rules(inGroup: group).count == 1)
+        graph.history.undo()
+        #expect(repository.groups.isEmpty)
+        #expect(repository.rules.count == 3)
+    }
+
+    @Test("a name that is taken is said while it is typed")
+    func takenNameIsSaidWhileTyped() throws {
+        let group = try repository.addGroup(name: "Work")
+        try repository.addProfile(Profile(id: "p", name: "Home"))
+        #expect(screen.groupNameProblem(" work ") != nil)
+        #expect(screen.groupNameProblem("work", of: group.id) == nil)
+        #expect(screen.groupNameProblem("") == nil)
+        #expect(screen.profileNameProblem("HOME") != nil)
+        #expect(screen.profileNameProblem("Home", of: "p") == nil)
+    }
+
+    @Test("a suggestion taken into use stays a moment, saying so, and then leaves")
+    func usedSuggestionStaysAMoment() async throws {
+        var suggested = suggestedRule()
+        try repository.add(suggested, approved: false)
+        suggested = try #require(repository.proposals.first)
+        try screen.use(suggestion: suggested)
+        #expect(repository.proposals.isEmpty)
+        #expect(screen.suggestions.map(\.id) == [suggested.id])
+        #expect(screen.wasUsed(suggested.id))
+        await clock.waitForSleepers()
+        clock.advance(by: RulesScreenModel.shows)
+        for _ in 0..<100 where !screen.suggestions.isEmpty { await Task.yield() }
+        #expect(screen.suggestions.isEmpty)
+    }
+
+    @Test("taking back a change of the active profile's mode brings the mode back with it")
+    func takingBackAProfileModeBringsTheModeBack() throws {
+        let profile = try graph.profiles.create(name: "Home", mode: .interactive)
+        try graph.profiles.activate(profile.id)
+        try graph.history.perform("Change Profile") { try graph.profiles.setMode(.silentAllow, for: profile.id) }
+        #expect(repository.mode == .silentAllow)
+        graph.history.undo()
+        #expect(repository.mode == .interactive)
+    }
+
+    private func actions(_ item: RuleSidebarItem, report: @escaping (String) -> Void = { _ in }) -> RuleActions {
+        RuleActions(
+            screen: screen, repository: repository, history: graph.history, item: item, report: report, ask: { _ in }, showScope: { _ in })
+    }
+
+    @Test("of several selected rules that left the list none stays selected, so none is deleted unseen")
+    func severalRulesThatLeftTheListAreNotSelected() throws {
+        for id in ["d", "e"] { try repository.add(Self.allow(id), approved: false) }
+        screen.select(["d", "e"], in: .unapproved)
+        repository.approve(ruleIDs: ["d", "e"])
+        #expect(screen.selection(.unapproved, list: screen.list(.unapproved)).isEmpty)
+    }
+
+    @Test("the one rule in the editor stays selected when it leaves the list")
+    func theEditedRuleStaysSelected() throws {
+        try repository.add(Self.allow("d"), approved: false)
+        screen.select(["d"], in: .unapproved)
+        repository.approve(ruleIDs: ["d"])
+        #expect(screen.selection(.unapproved, list: screen.list(.unapproved)) == ["d"])
+    }
+
+    @Test("copying without a selection leaves the clipboard alone")
+    func copyingNothingGivesNothing() {
+        let list = screen.list(.all)
+        #expect(screen.copied([], list: list) == nil)
+        #expect(screen.copied(["a"], list: list)?.contains("a.example.com") == true)
+    }
+
+    @Test("an editor that appears after it was asked for still takes the keyboard, once")
+    func theEditorRequestWaitsForTheEditor() {
+        screen.select(["a"], in: .all)
+        screen.openEditor()
+        screen.select(["a"], in: .all)
+        #expect(screen.takeEditorRequest())
+        #expect(!screen.takeEditorRequest())
+        screen.openEditor()
+        screen.select(["b"], in: .all)
+        #expect(!screen.takeEditorRequest(), "another rule was not asked for")
+    }
+
+    @Test("sites dropped on a local blocklist join it in one step that can be taken back")
+    func droppedSitesJoinALocalList() throws {
+        let list = try repository.addGroup(name: "Mine", isBlocklist: true)
+        #expect(BlocklistChanges.takesDrops(list.id, repository: repository, mirror: graph.store.mirror))
+        actions(.blocklist(list.id)).addSites([.site("one.example.com"), .site("two.example.com"), .app("/bin/a")], toBlocklist: list.id)
+        #expect(repository.rules(inGroup: list.id).count == 2)
+        #expect(graph.history.said?.offersUndo == true)
+        graph.history.undo()
+        #expect(repository.rules(inGroup: list.id).isEmpty)
+    }
+
+    @Test("a list that is read from an address takes no drop")
+    func aSubscribedListTakesNoDrop() throws {
+        let list = try repository.addGroup(name: "Online", kind: .subscribed, isBlocklist: true, subscriptionURL: "https://example.org/list.txt")
+        #expect(!BlocklistChanges.takesDrops(list.id, repository: repository, mirror: graph.store.mirror))
+    }
+
+    @Test("removing a list that is loaded only in part, or is very long, is asked about first")
+    func removingWithoutAWayBackIsAskedAbout() {
+        #expect(BlocklistChanges.noWayBack(entries: 0, notLoaded: 40_000) == .partlyLoaded)
+        #expect(BlocklistChanges.noWayBack(entries: ChangeHistory.largest + 1, notLoaded: nil) == .tooLong)
+        #expect(BlocklistChanges.noWayBack(entries: 10, notLoaded: nil) == nil)
+    }
+
+    @Test("taking back a new profile that was turned on removes it and turns the old one on again")
+    func takingBackANewProfile() throws {
+        let made = try graph.history.perform("New Profile") {
+            let profile = try graph.profiles.create(name: "Road", mode: .interactive)
+            graph.controls.activateProfile(profile.id)
+            return profile
+        }
+        #expect(repository.activeProfileID == made.id)
+        graph.history.undo()
+        #expect(repository.profiles.isEmpty)
+        #expect(repository.activeProfileID == nil)
+    }
+}

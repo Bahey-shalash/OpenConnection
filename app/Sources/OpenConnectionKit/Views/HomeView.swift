@@ -7,6 +7,7 @@ struct HomeView: View {
     @Environment(HomeModel.self) private var home
     @Environment(AppsScreenModel.self) private var apps
     @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(TemporaryVerdicts.self) private var verdicts
     var open: (MainDestination) -> Void
 
     var body: some View {
@@ -24,7 +25,7 @@ struct HomeView: View {
             .motion(.standard, value: home.needs).motion(.standard, value: home.unusual.map(\.process))
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.wide).frame(maxWidth: .infinity)
         }
-        .navigationTitle("Home")
+        .alive().navigationTitle("Home")
         .task {
             monitor.feed.watch()
             monitor.mapOnHome = true
@@ -78,6 +79,7 @@ struct HomeView: View {
                 ForEach(home.unusual, id: \.process) { program in
                     HStack(spacing: 8) {
                         AppAndPlace(path: program.process, place: tr("%lld places it never talked to before", count: program.newServerCount))
+                            .carries(.app(program.process)).contextMenu { AppMenu(path: program.process, open: open) }
                         Spacer(minLength: 8)
                         Button("Look") { open(.apps(program.process)) }
                     }
@@ -99,6 +101,8 @@ struct HomeView: View {
             }
             ZStack(alignment: .topTrailing) {
                 GeoMapView(preview: true)
+                    // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
+                    .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { open(.activity) }.pointerStyle(.link).accessibilityHidden(true) }
                 Button {
                     open(.activity)
                 } label: {
@@ -117,18 +121,24 @@ struct HomeView: View {
     private var blockedCard: some View {
         let blocked = home.blockedLately(limit: 5)
         return PageCard("Blocked Lately") {
-            Button("Show All") { open(.blocklists) }.buttonStyle(.link)
+            Button("Show All") { open(home.showBlocked()) }.buttonStyle(.link).help("Everything blocked in the last 24 hours, on the Map")
         } content: {
             if blocked.isEmpty { EmptyRow("Nothing was blocked in the last 24 hours.") }
             ForEach(blocked) { c in
                 HStack(spacing: 8) {
                     AppAndPlace(path: c.processPath, place: c.displayHost)
+                        .carries(.site(c.displayHost))
+                        .contextMenu {
+                            Button("Copy Address") { copy(c.displayHost) }
+                            AppMenu(path: c.processPath, open: open)
+                        }
                     Spacer(minLength: 8)
                     WhyButton(connection: c)
                     AllowMenu(connection: c)
                 }
                 .transition(.card)
             }
+            if let problem = verdicts.lastError { DismissibleProblem(problem) { verdicts.lastError = nil } }
         }
         .motion(.standard, value: blocked.map(\.id)).frame(maxWidth: .infinity)
     }
@@ -153,22 +163,67 @@ struct HomeView: View {
                     }
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).transition(.card)
+                .buttonStyle(PressableRow()).carries(.app(e.path)).contextMenu { AppMenu(path: e.path, open: open) }.transition(.card)
             }
         }
         .motion(.standard, value: list.map(\.path)).frame(maxWidth: .infinity)
     }
 }
 
-/// "Allow" on something that was blocked: for a moment, or for good.
+/// What a right-click on an app of Home offers: dragging it elsewhere has its menu too.
+private struct AppMenu: View {
+    let path: String
+    let open: (MainDestination) -> Void
+    var body: some View {
+        Button("Show App") { open(.apps(path)) }
+        Button("Copy Path") { copy(path) }
+    }
+}
+
+private func copy(_ text: String) {
+    NSPasteboard.general.clearContents()
+    NSPasteboard.general.setString(text, forType: .string)
+}
+
+/// "Allow" on something that was blocked: for a moment, or for good. Once allowed it says so, and for how long, with the way to end it.
 struct AllowMenu: View {
     @Environment(TemporaryVerdicts.self) private var verdicts
     @Environment(Simulation.self) private var simulation
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
+    @Environment(MonitorScreenModel.self) private var monitor
+    @Environment(ChangeHistory.self) private var history
     let connection: MonitorConnection
     @State private var isListed = false
+    /// Clicked here just now: the word turns from "Allow" into what it did.
+    @State private var justAllowed = false
+    /// Written when the minutes that are left change, and read below, so that they count down and "End" leaves in time.
+    @State private var now = Date.distantPast
+
     var body: some View {
+        let allowance = verdicts.allowance(for: connection, listed: isListed)
+        Group {
+            if let allowance {
+                HStack(spacing: 8) {
+                    AllowedWord(arrives: justAllowed, minutes: allowance.minutesLeft(at: max(now, repository.now)))
+                    Button("End") { end(allowance) }.help("The usual rules apply again").disabled(settingsStore.editingLocked)
+                }
+                .transition(.opacity)
+                // Only while something with an end is shown.
+                .task(id: allowance.deadline) {
+                    while let wait = allowance.untilNextMinute(at: repository.now) {
+                        guard (try? await monitor.feed.clock.sleep(for: wait)) != nil else { return }
+                        now = repository.now
+                    }
+                }
+            } else {
+                menu.transition(.opacity)
+            }
+        }
+        .motion(.standard, value: allowance == nil)
+        .task(id: connection.ruleID) { isListed = connection.host != nil && repository.isOnBlocklist(connection) }
+    }
+    private var menu: some View {
         Menu("Allow") {
             // The lists hold for every app, so an exception from them does too. The menu says so before the click.
             Section(isListed ? tr("For Every App, Because a List Blocks It") : tr("For This App")) {
@@ -176,13 +231,33 @@ struct AllowMenu: View {
                 Button("Always") { allow(.permanent) }
             }
         }
-        .task(id: connection.ruleID) { isListed = connection.host != nil && repository.isOnBlocklist(connection) }
         .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked)
         .help(Text(verbatim: tr("Let %@ connect to %@", AppName.of(connection.processPath), connection.displayHost)))
     }
     private func allow(_ duration: VerdictDuration) {
-        verdicts.allowBlocked(connection, duration: duration)
+        justAllowed = true
+        history.perform(tr("Allow"), saying: tr("Allowed %@.", connection.displayHost)) { _ = verdicts.allowBlocked(connection, duration: duration) }
         simulation.refresh()
+    }
+    private func end(_ allowance: Allowance) {
+        justAllowed = false
+        history.perform(tr("End"), saying: tr("The usual rules apply again")) { verdicts.end(allowance) }
+        simulation.refresh()
+    }
+}
+
+/// "Allowed · 5 min". Right after the click the word starts as "Allow" and turns into it; the minutes count as numbers do.
+private struct AllowedWord: View {
+    let arrives: Bool
+    let minutes: Int?
+    @State private var arrived = false
+    var body: some View {
+        HStack(spacing: 4) {
+            MorphingText(arrives && !arrived ? tr("Allow") : tr("Allowed"))
+            if let minutes { Text(verbatim: "· " + tr("%lld min", minutes)).monospacedDigit().contentTransition(.numericText(countsDown: true)) }
+        }
+        .font(.callout.weight(.medium)).foregroundStyle(Theme.allow).motion(.word, value: arrived).motion(.quick, value: minutes)
+        .onAppear { arrived = true }
     }
 }
 
@@ -198,10 +273,11 @@ struct ProtectionCard: View {
             HStack(alignment: .center, spacing: 16) {
                 ProtectionSymbol(size: Theme.FontSize.pt34).frame(width: 48)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: home.headline).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    MorphingText(home.headline).font(.title.weight(.bold)).accessibilityAddTraits(.isHeader)
                     Text(verbatim: home.explanation).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
                 }
-                .contentTransition(.opacity).motion(.quick, value: home.headline)
+                .motion(.word, value: home.headline)
                 Spacer(minLength: 16)
                 if controls.protection.isBroken { Button("Fix It…", action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
                 Toggle("Protection", isOn: $controls.filterEnabled).toggleStyle(.switch).controlSize(.large).labelsHidden()

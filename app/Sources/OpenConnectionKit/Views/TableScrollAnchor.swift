@@ -6,6 +6,8 @@ import SwiftUI
 struct TableScrollAnchor: NSViewRepresentable {
     /// Changing this value scrolls once. The initial value does not.
     var token: Int
+    /// For a list with its newest row on top.
+    var toFirst = false
 
     final class Coordinator {
         var token: Int
@@ -21,7 +23,10 @@ struct TableScrollAnchor: NSViewRepresentable {
         guard context.coordinator.token != token else { return }
         context.coordinator.token = token
         // After SwiftUI has applied the pending update, so the newest row exists.
-        DispatchQueue.main.async { [weak view] in if let view { _ = Self.scrollToLastRow(near: view) } }
+        DispatchQueue.main.async { [weak view, toFirst] in
+            guard let view else { return }
+            if toFirst { Self.nearestTable(to: view)?.scrollRowToVisible(0) } else { _ = Self.scrollToLastRow(near: view) }
+        }
     }
 
     /// The table nearest to `view`: the first ancestor whose subtree holds one, searched breadth first.

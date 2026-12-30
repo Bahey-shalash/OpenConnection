@@ -101,8 +101,10 @@ import PolicyWire
             }
             let settings = try await backend.settingsSnapshot()
             localBackup = backup
+            let isReturning = serviceAway
             state = .remote(backend)
             applyConfiguration(snap)
+            if !isReturning { repository.onReplaced() }
             settingsSync.apply(settings)
             syncMessage = nil
             await refreshStatus()
@@ -152,6 +154,7 @@ import PolicyWire
         }
         localBackup = nil
         syncMessage = nil
+        repository.onReplaced()
     }
 
     func applyConfiguration(_ snap: ConfigurationSnapshot) {

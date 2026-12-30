@@ -10,9 +10,9 @@ struct AlertCardView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     let request: AlertRequest
-    /// More scope rows (D).
-    @State private var showMoreScopes = false
-    @State private var showDetails = false
+    /// The tallest header seen while questions follow each other: a shorter one takes as much room, so that Block and Allow stay where they were.
+    @Binding var headerRoom: CGFloat
+    @FocusState private var scopesFocused: Bool
     @State private var confirmCancelAll = false
     @State private var confirmDisableIdentity = false
     @FocusState private var noteFieldFocused: Bool
@@ -21,45 +21,35 @@ struct AlertCardView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AlertQuestion(request: request, terminated: terminated, queuedBehind: alerts.queue.queuedBehind)
-            // What is unusual about a connection belongs next to the question, not behind a tab.
-            ForEach(AlertPresentation.warnings(for: request), id: \.self) { Banner(text: $0) }
+            header
             if alerts.identity.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
             if let problem = alerts.problem { ProblemText(problem) }
             countdown
-            DisclosureGroup("More About This Connection", isExpanded: $showDetails.moving(.standard)) {
+            DisclosureGroup("More About This Connection", isExpanded: detailsOpen.moving(.standard)) {
                 AlertConnectionDetails(request: request, noteFieldFocused: $noteFieldFocused).padding(.top, Theme.Spacing.pt6)
             }.font(.callout)
         }
         .motion(.standard, value: alerts.countdown.remainingSeconds == nil).motion(.standard, value: alerts.problem)
+        .motion(.quick, value: alerts.isSettling).task(id: alerts.queue.shownAt) { await alerts.settle() }
         .padding(Theme.Spacing.pt18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: tr("Question about %@", request.processName)))
-        .confirmationDialog("Cancel all \(siblings + 1) attempts?", isPresented: $confirmCancelAll, titleVisibility: .visible) {
-            Button("Cancel All", role: .destructive) { Task { await alerts.cancel(all: true) } }
-            Button("Review Others") { Task { await alerts.cancel(all: false) } }
-            Button("Keep Waiting", role: .cancel) {}
-        } message: {
-            Text(
-                """
-                \(siblings) more questions from \(request.processName) are waiting, but the app has quit. Cancel them all, or look at them one \
-                by one?
-                """
-            )
-        }
-        .confirmationDialog("Turn off identity checks for \(request.processName)?", isPresented: $confirmDisableIdentity, titleVisibility: .visible) {
-            Button("Turn Off Identity Checks", role: .destructive) {
-                if alerts.identity.identityViaService(request) {
-                    Task { await alerts.resolveIdentity(.disableIdentityCheck) }
-                } else {
-                    alerts.disableIdentityCheck()
-                }
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("A replaced or tampered copy of this app would no longer be noticed. Rules made here will match by path only.")
-        }
+        .modifier(
+            AlertConfirmations(
+                request: request, siblings: siblings, confirmCancelAll: $confirmCancelAll, confirmDisableIdentity: $confirmDisableIdentity))
     }
+    /// The question and what is unusual about it.
+    private var header: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            AlertQuestion(request: request, terminated: terminated, queuedBehind: alerts.queue.queuedBehind)
+            // What is unusual about a connection belongs next to the question, not behind a tab.
+            ForEach(AlertPresentation.warnings(for: request), id: \.self) { Banner(text: $0) }
+        }
+        // A height measured at another width (the first layout, a resized window) says nothing about this one.
+        .onGeometryChange(for: CGSize.self, of: \.size) { old, new in headerRoom = old.width == new.width ? max(headerRoom, new.height) : new.height }
+        .frame(minHeight: headerRoom, alignment: .top)
+    }
+    private var detailsOpen: Binding<Bool> { Binding(get: { alerts.queue.detailsOpen }, set: { alerts.queue.detailsOpen = $0 }) }
     private var automaticAction: TimeoutAction {
         AlertPresentation.automaticAction(for: request, configured: settingsStore.settings.alert.timeoutAction)
     }
@@ -83,7 +73,7 @@ struct AlertCardView: View {
     // MARK: reply
 
     private var tokens: [AlertToken] {
-        AlertPresentation.tokens(for: request, revealed: showMoreScopes || settingsStore.settings.alert.alwaysShowPortDetails)
+        AlertPresentation.tokens(for: request, revealed: alerts.queue.moreScopes || settingsStore.settings.alert.alwaysShowPortDetails)
     }
     /// The answer, then how long it lasts and what it covers.
     private var replyPanel: some View {
@@ -101,7 +91,7 @@ struct AlertCardView: View {
     private var lifetimeRow: some View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
-                Picker("How long the answer lasts", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.choice.lifetime = $0 })) {
+                Picker("How long the answer lasts", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.pick($0) })) {
                     ForEach(Array(AlertRuleBuilder.lifetimeGroups(for: request).enumerated()), id: \.offset) { index, group in
                         if index > 0 { Divider() }
                         ForEach(group) { option in Text(option.appTitle).tag(option) }
@@ -130,6 +120,7 @@ struct AlertCardView: View {
                 let selected = alerts.queue.selectedTokenID == t.id
                 Button {
                     Motion.run(.quick) { alerts.queue.select(t) }
+                    scopesFocused = true
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
@@ -140,8 +131,19 @@ struct AlertCardView: View {
                 }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
                     .transition(.card)
             }
-            Button(showMoreScopes ? "Fewer Options" : "More Options") { Motion.run(.standard) { showMoreScopes.toggle() } }.buttonStyle(.link).font(.callout)
-                .keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
+            Button {
+                Motion.run(.standard) { alerts.queue.moreScopes.toggle() }
+            } label: {
+                MorphingText(alerts.queue.moreScopes ? tr("Fewer Options") : tr("More Options"))
+            }
+            .buttonStyle(.link).font(.callout).motion(.word, value: alerts.queue.moreScopes)
+            .keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
+        }
+        // Up and Down pick the row above or below. The picked row is the mark of it, so no ring is drawn around the list.
+        .focusable().focused($scopesFocused).focusEffectDisabled()
+        .onMoveCommand { direction in
+            guard direction == .up || direction == .down else { return }
+            Motion.run(.quick) { alerts.queue.moveSelection(by: direction == .up ? -1 : 1, among: tokens) }
         }
     }
     /// Two buttons of one size: the alert asks, it does not recommend.
@@ -286,6 +288,43 @@ struct AlertCardView: View {
     }
 }
 
+/// What the card asks before it cancels every attempt of an app that quit, or stops checking an app's signature.
+private struct AlertConfirmations: ViewModifier {
+    @Environment(AlertCoordinator.self) private var alerts
+    let request: AlertRequest
+    let siblings: Int
+    @Binding var confirmCancelAll: Bool
+    @Binding var confirmDisableIdentity: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .confirmationDialog("Cancel all \(siblings + 1) attempts?", isPresented: $confirmCancelAll, titleVisibility: .visible) {
+                Button("Cancel All", role: .destructive) { Task { await alerts.cancel(all: true) } }
+                Button("Review Others") { Task { await alerts.cancel(all: false) } }
+                Button("Keep Waiting", role: .cancel) {}
+            } message: {
+                Text(
+                    """
+                    \(siblings) more questions from \(request.processName) are waiting, but the app has quit. Cancel them all, or look at them one \
+                    by one?
+                    """
+                )
+            }
+            .confirmationDialog("Turn off identity checks for \(request.processName)?", isPresented: $confirmDisableIdentity, titleVisibility: .visible) {
+                Button("Turn Off Identity Checks", role: .destructive) {
+                    if alerts.identity.identityViaService(request) {
+                        Task { await alerts.resolveIdentity(.disableIdentityCheck) }
+                    } else {
+                        alerts.disableIdentityCheck()
+                    }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("A replaced or tampered copy of this app would no longer be noticed. Rules made here will match by path only.")
+            }
+    }
+}
+
 /// The answer buttons carry their colour themselves; pressed or switched off, they fade.
 private struct AnswerButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
@@ -357,6 +396,7 @@ struct GeneralAlertCard: View {
 struct NewNetworkAlertCard: View {
     @Environment(ProfileController.self) private var profiles
     @Environment(RuleRepository.self) private var repository
+    @Environment(ChangeHistory.self) private var history
     @State private var choice: String = "none"  // "none", "deactivate", or a profile ID
     @State private var newName = ""
     @State private var error: String?
@@ -376,15 +416,8 @@ struct NewNetworkAlertCard: View {
                 ForEach(repository.profiles, id: \.id) { row($0.id, tr("Turn on “%@”", $0.name)) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             HStack {
-                TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder)
-                Button("Create and Choose") {
-                    do {
-                        let p = try profiles.create(name: newName)
-                        choice = p.id
-                        newName = ""
-                        error = nil
-                    } catch { self.error = errorText(error) }
-                }.disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder).onSubmit(create)
+                Button("Create and Choose", action: create).disabled(isNameEmpty)
             }
             if let error { ProblemText(error) }
             HStack {
@@ -401,6 +434,16 @@ struct NewNetworkAlertCard: View {
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         }.motion(.standard, value: error).padding(Theme.Spacing.pt18)
+    }
+    private var isNameEmpty: Bool { newName.trimmingCharacters(in: .whitespaces).isEmpty }
+    private func create() {
+        guard !isNameEmpty else { return }
+        do {
+            let p = try history.perform(tr("New Profile")) { try profiles.create(name: newName) }
+            Motion.run(.lively) { choice = p.id }
+            newName = ""
+            error = nil
+        } catch { self.error = errorText(error) }
     }
     private func row(_ id: String, _ title: String) -> some View {
         let selected = choice == id
@@ -431,6 +474,7 @@ extension AlertQueue {
 
 public struct AlertWindowView: View {
     @Environment(AlertCoordinator.self) private var alerts
+    @State private var headerRoom: CGFloat = 0
     public var body: some View {
         Group {
             switch alerts.queue.nextKind {
@@ -438,7 +482,14 @@ public struct AlertWindowView: View {
                 if alerts.queue.isMinimized {
                     MinimizedAlertBadge()
                 } else if let request = alerts.queue.current {
-                    AlertCardView(request: request).id(request.id)
+                    VStack(spacing: 0) {
+                        AlertCardView(request: request, headerRoom: $headerRoom).id(request.id)
+                        // Below the question, so that Block and Allow do not move.
+                        if let receipt = alerts.receipt {
+                            Divider()
+                            AlertReceiptLine(receipt: receipt).padding(.horizontal, Theme.Spacing.pt18).padding(.vertical, Theme.Spacing.pt10)
+                        }
+                    }
                 }
             case .general: if let g = alerts.queue.currentGeneral { GeneralAlertCard(alert: g).id(g.id) }
             case .newNetwork: NewNetworkAlertCard()
@@ -447,6 +498,7 @@ public struct AlertWindowView: View {
                     .vertical, Theme.Spacing.pt20)
             }
         }
+        .onChange(of: alerts.queue.current == nil) { _, none in if none { headerRoom = 0 } }
         .transition(.opacity).motion(.standard, value: alerts.queue.shownKey)
         .frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
     }
@@ -455,43 +507,126 @@ public struct AlertWindowView: View {
 /// The Connection Alerts section of the main window: the current alert, then the attempts waiting behind it.
 struct AlertQueueView: View {
     @Environment(AlertCoordinator.self) private var alerts
+    @Environment(Navigator.self) private var navigator
+    @State private var headerRoom: CGFloat = 0
     private var subtitle: String {
         AlertPresentation.pendingSubtitle(count: alerts.queue.pending.count)
     }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                switch alerts.queue.nextKind {
-                case .connection:
-                    if let current = alerts.queue.current { alertBox { AlertCardView(request: current).id(current.id) } }
-                case .general: if let g = alerts.queue.currentGeneral { alertBox { GeneralAlertCard(alert: g).id(g.id) } }
-                case .newNetwork: alertBox { NewNetworkAlertCard() }
-                case nil:
-                    ContentUnavailableView(
-                        "No questions right now", systemImage: "checkmark.bubble",
-                        description: Text("When an app wants to connect and no rule covers it, the question appears here.")
-                    ).frame(maxWidth: .infinity, minHeight: 360)
-                }
+                front
                 if alerts.cancellation.hasEnded { Button("Cancel All Questions of Apps That Quit") { Task { await alerts.cancelAllEnded() } } }
-                if alerts.queue.queuedBehind > 0 {
-                    ToolCard(title: "Next Questions") {
-                        ForEach(alerts.queue.pending.dropFirst(), id: \.id) { r in
-                            HStack {
-                                AppAndPlace(path: r.processPath, place: r.displayHost)
-                                Spacer(minLength: 0)
-                                if alerts.cancellation.isTerminated(r) { Text("This app has quit.").font(.callout).foregroundStyle(Theme.deny) }
-                            }
-                        }
-                    }
-                }
+                if alerts.queue.queuedBehind > 0 { NextQuestions() }
             }
             .motion(.standard, value: alerts.queue.shownKey).motion(.standard, value: alerts.queue.pending.map(\.id))
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.question).frame(maxWidth: .infinity)
-        }.navigationTitle("Questions").navigationSubtitle(subtitle)
+        }.alive().navigationTitle("Questions").navigationSubtitle(subtitle)
+            .onChange(of: alerts.queue.current == nil) { _, none in if none { headerRoom = 0 } }
+    }
+    /// What the alert window would show now.
+    @ViewBuilder private var front: some View {
+        switch alerts.queue.nextKind {
+        case .connection:
+            if let current = alerts.queue.current {
+                alertBox { AlertCardView(request: current, headerRoom: $headerRoom).id(current.id) }
+                receiptLine
+            }
+        case .general: if let g = alerts.queue.currentGeneral { alertBox { GeneralAlertCard(alert: g).id(g.id) } }
+        case .newNetwork: alertBox { NewNetworkAlertCard() }
+        case nil:
+            noQuestions
+            receiptLine
+        }
+    }
+    /// The sidebar has no row for this page now, so the page itself leads on: Return and Escape go Home.
+    private var noQuestions: some View {
+        ContentUnavailableView {
+            if alerts.receipt == nil {
+                Label("No questions right now", systemImage: "checkmark.bubble")
+            } else {
+                Label("No questions left", systemImage: "checkmark.bubble")
+            }
+        } description: {
+            Text("When an app wants to connect and no rule covers it, the question appears here.")
+        } actions: {
+            Button("Go to Home", action: goHome).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+        }
+        .frame(maxWidth: .infinity, minHeight: 360)
+        // A button has one shortcut, so Escape has a button of its own that is not seen.
+        .background { Button("", action: goHome).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+    }
+    private func goHome() { navigator.open(.home) }
+    @ViewBuilder private var receiptLine: some View {
+        if let receipt = alerts.receipt { AlertReceiptLine(receipt: receipt).padding(.horizontal, Theme.Spacing.pt18).transition(.card) }
     }
     private func alertBox<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         content().frame(maxWidth: .infinity, alignment: .leading).transition(.card)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             .overlay(RoundedRectangle(cornerRadius: Theme.cardCorner).strokeBorder(Color.secondary.opacity(0.15)))
+    }
+}
+
+/// The questions behind the one in front. A click brings one forward.
+private struct NextQuestions: View {
+    @Environment(AlertCoordinator.self) private var alerts
+
+    var body: some View {
+        ToolCard(title: "Next Questions") {
+            ForEach(alerts.queue.pending.dropFirst(), id: \.id) { r in
+                Button {
+                    Motion.run(.lively) { alerts.bringForward(r.id) }
+                } label: {
+                    HStack {
+                        AppAndPlace(path: r.processPath, place: r.displayHost)
+                        Spacer(minLength: 0)
+                        if alerts.cancellation.isTerminated(r) { Text("This app has quit.").font(.callout).foregroundStyle(Theme.deny) }
+                    }.contentShape(Rectangle())
+                }.buttonStyle(PressableRow()).help("Answer this one first").transition(.card)
+            }
+        }
+    }
+}
+
+/// "Allowed Safari · apple.com · Change": what the last answer did, and the way to change it.
+private struct AlertReceiptLine: View {
+    @Environment(RuleRepository.self) private var repository
+    @Environment(ChangeHistory.self) private var history
+    @Environment(Simulation.self) private var simulation
+    @Environment(SettingsStore.self) private var settingsStore
+    let receipt: AlertReceipt
+    @State private var problem: String?
+
+    var body: some View {
+        let action = receipt.action(in: repository)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                VerdictGlyph(action: action, size: 14)
+                MorphingText(action == .allow ? tr("Allowed") : tr("Blocked")).fontWeight(.medium)
+                Text(verbatim: receipt.app + " · " + receipt.place).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    .help(Text(verbatim: receipt.place))
+                Spacer(minLength: 8)
+                if receipt.rule(in: repository) != nil {
+                    Menu("Change") {
+                        if receipt.canReverse(in: repository) {
+                            Button(action == .allow ? tr("Block from Now On") : tr("Allow from Now On")) {
+                                change { try receipt.reverse(in: repository, history: history) }
+                            }
+                        }
+                        Button("Forget This Answer") { change { try receipt.forget(in: repository, history: history) } }
+                    }
+                    .menuStyle(.button).controlSize(.small).fixedSize().disabled(settingsStore.editingLocked)
+                }
+            }
+            if let problem { ProblemText(problem) }
+        }
+        .font(.callout).motion(.word, value: action).accessibilityElement(children: .contain)
+    }
+    private func change(_ make: () throws -> Void) {
+        do {
+            try make()
+            problem = nil
+            simulation.refresh()
+        } catch { problem = errorText(error) }
     }
 }

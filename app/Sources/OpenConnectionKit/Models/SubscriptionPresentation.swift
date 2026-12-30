@@ -32,26 +32,36 @@ enum SubscriptionPresentation {
     static func listCountText(_ count: Int) -> String { tr("%lld lists from the web", count: count) }
 }
 
-/// What the online lists page is doing: which lists are being updated and the last message. A command that fails leaves its error in the
-/// message; one that works clears it; an update leaves what the service answered.
+/// What a command said, to be shown where it was started.
+struct CommandOutcome: Equatable, Sendable {
+    let text: String
+    let failed: Bool
+}
+
+/// What the commands of the online lists are doing: which ones run, and what each said last. A command is filed under its list's ID, or
+/// under the address for a list that is being added.
 @MainActor @Observable final class SubscriptionCommands {
     private(set) var busy: Set<String> = []
-    private(set) var message: String?
+    private(set) var results: [String: CommandOutcome] = [:]
 
-    func isBusy(_ info: SubscriptionInfo) -> Bool { busy.contains(info.descriptor.id) }
-    func clearMessage() { message = nil }
+    func isBusy(_ key: String) -> Bool { busy.contains(key) }
 
-    /// Runs a change (switch a list on or off, set its schedule, remove it).
-    func run(_ work: () async throws -> Void) async {
-        do {
-            try await work()
-            message = nil
-        } catch { message = errorText(error) }
+    /// Runs a change (add a list, switch it on or off, set its schedule, remove it). Only a failure says something.
+    func run(_ key: String, _ work: () async throws -> Void) async {
+        busy.insert(key)
+        defer { busy.remove(key) }
+        results[key] = nil
+        do { try await work() } catch { results[key] = CommandOutcome(text: errorText(error), failed: true) }
     }
-    /// Runs Update Now for one list, which stays busy meanwhile, and shows the service's answer.
-    func update(_ info: SubscriptionInfo, _ work: () async throws -> SubscriptionUpdateResult) async {
-        busy.insert(info.descriptor.id)
-        defer { busy.remove(info.descriptor.id) }
-        do { message = SubscriptionText.outcome(try await work()) } catch { message = errorText(error) }
+    /// Runs Update Now for one list, which stays busy meanwhile, and keeps the service's answer.
+    func update(_ key: String, _ work: () async throws -> SubscriptionUpdateResult) async {
+        busy.insert(key)
+        defer { busy.remove(key) }
+        results[key] = nil
+        do {
+            let r = try await work()
+            let failed = r.outcome == .failed || (r.outcome == .updated && !r.applied)
+            results[key] = CommandOutcome(text: SubscriptionText.outcome(r), failed: failed)
+        } catch { results[key] = CommandOutcome(text: errorText(error), failed: true) }
     }
 }

@@ -7,10 +7,10 @@ struct UndoCommands: Commands {
     var body: some Commands {
         CommandGroup(replacing: .undoRedo) {
             Button(history.undoName.map { tr("Undo %@", $0) } ?? tr("Undo")) {
-                if let text = Self.typing, text.canUndo { text.undo() } else { history.undo() }
+                if let text = Self.typing { if text.canUndo { text.undo() } } else { history.undo() }
             }.keyboardShortcut("z", modifiers: .command)
             Button(history.redoName.map { tr("Redo %@", $0) } ?? tr("Redo")) {
-                if let text = Self.typing, text.canRedo { text.redo() } else { history.redo() }
+                if let text = Self.typing { if text.canRedo { text.redo() } } else { history.redo() }
             }.keyboardShortcut("z", modifiers: [.command, .shift])
         }
     }

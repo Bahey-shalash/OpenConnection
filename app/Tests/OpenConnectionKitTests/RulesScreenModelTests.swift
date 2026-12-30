@@ -8,7 +8,6 @@ import Testing
 
 /// What the Rules screen asks of the rules, moved out of the view: the list, its titles and the composed actions.
 @MainActor struct RulesScreenModelTests {
-    private let scratch = ScratchFolder("rules-screen")
 
     private func allow(_ id: String, path: String = "/bin/x") -> Rule {
         var r = Rule(id: id, action: .allow, destination: Destination(.domain, id + ".example.com"))
@@ -59,7 +58,7 @@ import Testing
     func currentUserIsAnInput() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = RulesScreenModel(
-            repository: graph.store.repository, settings: graph.store.settingsStore, simulation: graph.simulation, controls: graph.controls, currentUserID: 777)
+            repository: graph.store.repository, settings: graph.store.settingsStore, simulation: graph.simulation, currentUserID: 777)
         var mine = allow("mine")
         mine.userID = 777
         try graph.store.repository.add(mine, approved: true)
@@ -78,8 +77,6 @@ import Testing
         #expect(screen.title(.profile("p")) == "Work")
         #expect(screen.title(.profile(nil)) == tr("Effective in all profiles"))
         #expect(screen.title(.active) == RuleSidebarItem.active.title)
-        #expect(screen.headerTitle(.active) == tr("Active Rules"))
-        #expect(screen.headerTitle(.group(group.id)) == "Group")
     }
 
     @Test("an action applies to the selection, or to the whole list when nothing is selected")
@@ -151,13 +148,4 @@ import Testing
         #expect(refreshes() == 1)
     }
 
-    @Test("an imported file says what it added and skipped")
-    func importedFileSaysWhatItAddedAndSkipped() throws {
-        let graph = AppGraph.testing(notifier: RecordingNotifier())
-        let list = try graph.store.repository.addGroup(name: "List", isBlocklist: true)
-        let file = try scratch.directory().appendingPathComponent("oc-import.txt")
-        try Data("one.example.com\ntwo.example.com\n".utf8).write(to: file)
-        try graph.rulesScreen.importBlocklist(from: file, into: list.id)
-        #expect(graph.controls.notice == "Imported 2 entries.")
-    }
 }

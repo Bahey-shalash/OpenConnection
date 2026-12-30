@@ -109,10 +109,10 @@ public struct AppPorts {
         monitorActions = MonitorActions(
             verdicts: verdicts, simulation: simulation, monitor: monitor, repository: store.repository, history: history)
         rulesScreen = RulesScreenModel(
-            repository: store.repository, settings: store.settingsStore, simulation: simulation, controls: controls, currentUserID: getuid())
+            repository: store.repository, settings: store.settingsStore, simulation: simulation, currentUserID: getuid())
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
-            clock: clock)
+            history: history, clock: clock)
         appsScreen = AppsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
         home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
@@ -155,6 +155,7 @@ public struct AppPorts {
         alerts.context.source = router
         alerts.context.notifier = notifier
         alerts.context.authoring = store.repository
+        alerts.context.recording = { [history] name, change in try history.perform(name, change) }
         alerts.context.notificationsEnabled = { [store] kind in
             let n = store.settings.notifications
             switch kind {

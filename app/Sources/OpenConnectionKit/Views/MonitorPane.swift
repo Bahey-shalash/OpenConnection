@@ -7,6 +7,7 @@ struct MonitorPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(DestinationLog.self) private var destinations
     @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(DNSDashboardModel.self) private var dns
     @State private var confirmEraseHistory = false
     @State private var eraseMessage: String?
     @State private var newRange = ""
@@ -27,8 +28,8 @@ struct MonitorPane: View {
         } message: {
             Text(
                 """
-                This deletes the recorded connections, charts and places of every user on this Mac, and empties the file. It cannot be undone. \
-                Your rules stay.
+                This deletes the recorded connections, charts, places and DNS lookups of every user on this Mac, and empties the file. It cannot \
+                be undone. Your rules stay.
                 """
             )
         }
@@ -59,7 +60,7 @@ struct MonitorPane: View {
                 isOn: $store.settings.monitor.recordHistory)
             HStack {
                 Button("Erase History…") { confirmEraseHistory = true }.disabled(!mirror.isRemote || mirror.serviceAway)
-                if let eraseMessage { Text(verbatim: eraseMessage).font(.callout).foregroundStyle(.secondary) }
+                if let eraseMessage { Text(verbatim: eraseMessage).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
         }
     }
@@ -97,6 +98,8 @@ struct MonitorPane: View {
                 return
             }
             destinations.clearAndSave()
+            // The service empties its DNS log as well, so an open log window must not keep those rows.
+            dns.clear()
             eraseMessage = tr("%lld connections were erased.", result.connections)
         }
     }
@@ -138,7 +141,7 @@ struct MonitorPane: View {
     }
     private var rangeEditor: some View {
         @Bindable var store = settingsStore
-        let valid = AppSettings.validRange(newRange)
+        let valid = LocalRangeEntry.accepted(newRange, existing: store.settings.monitor.additionalLocalRanges) != nil
         return CardSection("Local Network") {
             Note("Addresses in these ranges count as your local network, for example the devices behind a VPN.")
             if store.settings.monitor.additionalLocalRanges.isEmpty { EmptyRow("Nothing added. Your own network is always included.") }
@@ -151,7 +154,7 @@ struct MonitorPane: View {
                     } label: {
                         Image(systemName: "minus.circle")
                     }
-                    .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(range)"))
+                    .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(range)")).help("Remove")
                 }
             }
             VStack(alignment: .leading, spacing: 4) {
@@ -159,7 +162,9 @@ struct MonitorPane: View {
                     TextField("For example 10.8.0.0/16", text: $newRange).textFieldStyle(.roundedBorder).onSubmit(add)
                     Button("Add", action: add).disabled(!valid)
                 }
-                if !newRange.isEmpty && !valid { Text("Invalid address range.").font(.caption).foregroundStyle(Theme.deny) }
+                if let problem = LocalRangeEntry.problem(newRange, existing: store.settings.monitor.additionalLocalRanges) {
+                    Text(verbatim: problem).font(.caption).foregroundStyle(Theme.deny)
+                }
             }
         }
     }

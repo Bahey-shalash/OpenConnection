@@ -4,46 +4,53 @@ import PolicyCore
 
 /// Every place programs connected to (`DestinationLog`, written to destinations.csv): review it, then block a server for every
 /// program, block it for one program, or allow it in a profile. Whether a row is blocked is worked out from today's rules
-/// (`DestinationsScreenModel`). The view keeps what is typed and picked, and renders rows.
+/// (`DestinationsScreenModel`, which also keeps what is typed and picked). The view renders rows.
 struct DestinationsView: View {
     @Environment(DestinationsScreenModel.self) private var screen
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
-    @State private var state = DestinationsScreenState()
-    @State private var selection = Set<String>()
-    @State private var showInspector = false
+    @State private var pointerOnList = false
     @State private var confirmClear = false
     @State private var columns = TableColumnCustomization<DestinationRow>()
 
     private var log: DestinationLog { screen.log }
-    private var selectedRecords: [DestinationRecord] { records(for: selection) }
+    private var state: DestinationsScreenState { screen.state }
+    private var listedRows: [DestinationRow] { state.visible(state.rows(of: log.records), now: repository.now) }
+    private var selectedRecords: [DestinationRecord] { screen.listedSelection(listedRows) }
+    /// Nothing moves while the pointer is on the list or a listed row is picked.
+    private var holding: Bool { pointerOnList || !selectedRecords.isEmpty }
 
     // MARK: body
 
     var body: some View {
+        @Bindable var screen = screen
         let all = state.rows(of: log.records)
-        let rows = state.visible(all)
+        let rows = state.visible(all, now: repository.now)
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
-            if let notice = state.notice { noticeStrip(notice).transition(.strip) }
             if let problem = log.lastError { Banner(text: problem).transition(.strip) }
             if all.isEmpty { emptyState.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
         }
-        .motion(.standard, value: state.notice)
         .motion(.standard, value: log.lastError)
         .padding([.horizontal, .top], Theme.Spacing.pt12)
         .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
         .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
-        .onAppear { screen.screenAppeared() }.onDisappear { screen.screenDisappeared() }
-        .searchable(text: $state.search, placement: .toolbar, prompt: Text("Search apps, places and countries"))
+        .onAppear { screen.screenAppeared() }
+        .onDisappear {
+            pointerOnList = false
+            screen.state.hold(nil)
+            screen.screenDisappeared()
+        }
+        .onChange(of: holding, initial: true) { _, holds in screen.state.hold(holds ? rows : nil) }
+        .onChange(of: state.arrangement) { if holding { screen.state.hold(state.visible(all, now: repository.now)) } }
+        .searchable(text: $screen.state.search, placement: .toolbar, prompt: Text("Search apps, places and countries"))
         .toolbar { toolbar }
-        .inspector(isPresented: $showInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
+        .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .confirmationDialog("Clear the list of places?", isPresented: $confirmClear, titleVisibility: .visible) {
             Button("Clear", role: .destructive) {
-                state.receive(screen.clear())
-                selection = []
+                take(screen.clear())
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -54,25 +61,8 @@ struct DestinationsView: View {
                 """
             )
         }
-        .errorAlert($state.error)
-        .task(id: screen.statusToken) { await screen.keepStatusesFresh { state.receive(statuses: $0) } }
-    }
-
-    private func noticeStrip(_ text: String) -> some View {
-        HStack {
-            Label {
-                Text(verbatim: text)
-            } icon: {
-                Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.allow)
-            }.font(.callout)
-            Spacer()
-            Button {
-                state.notice = nil
-            } label: {
-                Image(systemName: "xmark")
-            }.buttonStyle(.borderless).accessibilityLabel(Text("Dismiss"))
-        }
-        .padding(Theme.Spacing.pt8).background(Theme.allow.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
+        .errorAlert($screen.state.error)
+        .task(id: screen.statusToken) { await screen.keepStatusesFresh { screen.state.receive(statuses: $0) } }
     }
 
     // MARK: filters
@@ -80,31 +70,36 @@ struct DestinationsView: View {
     private func controlBar(all: [DestinationRow], shown: Int) -> some View {
         let programs = DestinationsScreenModel.programs(in: all)
         let countries = DestinationsScreenModel.countries(in: all)
+        @Bindable var screen = screen
         return HStack(spacing: 10) {
-            Picker("Show", selection: $state.statusFilter) { ForEach(DestinationStatusFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
+            Picker("Show", selection: $screen.state.statusFilter) { ForEach(DestinationStatusFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
                 .pickerStyle(.segmented).labelsHidden().fixedSize()
             Menu {
-                Button("All Apps") { state.programFilter = nil }
+                Button("All Apps") { screen.state.programFilter = nil }
                 Divider()
-                ForEach(programs, id: \.key) { path, name in Button(name) { state.programFilter = path } }
+                ForEach(programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
             } label: {
                 Label(state.programFilter.map(AppName.of) ?? tr("All Apps"), systemImage: "app")
             }
             .fixedSize().help("Show only one app")
             Menu {
-                Button("All Countries") { state.countryFilter = nil }
+                Button("All Countries") { screen.state.countryFilter = nil }
                 Divider()
                 ForEach(countries, id: \.self) { code in
-                    Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { state.countryFilter = code }
+                    Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { screen.state.countryFilter = code }
                 }
             } label: {
                 Label(state.countryFilter.map(DestinationsScreenModel.countryName) ?? tr("All Countries"), systemImage: "globe")
             }
             .fixedSize().help("Show only one country")
+            Picker("Last Seen", selection: $screen.state.timeFilter) {
+                ForEach(DestinationTimeFilter.allCases) { Text(verbatim: $0.title).tag($0) }
+            }
+            .labelsHidden().fixedSize().help("Show only places reached in this time")
             Spacer(minLength: 8)
             if state.filtersActive {
-                Text(verbatim: String(format: tr("%d shown"), shown)).font(.callout).foregroundStyle(.secondary)
-                Button("Reset Filters") { state.resetFilters() }.controlSize(.small)
+                Text(verbatim: String(format: tr("%d shown"), shown)).lineLimit(1).font(.callout).foregroundStyle(.secondary)
+                Button("Reset Filters") { screen.state.resetFilters() }.controlSize(.small)
             }
         }
     }
@@ -112,7 +107,24 @@ struct DestinationsView: View {
     // MARK: table
 
     private func table(_ rows: [DestinationRow]) -> some View {
-        Table(rows, selection: $selection, sortOrder: $state.sortOrder, columnCustomization: $columns) {
+        columnsAndRows(rows)
+            .contextMenu(forSelectionType: String.self) { ids in
+                actionMenu(records: records(for: ids))
+            } primaryAction: { _ in
+                Motion.run(.standard) { screen.showsInspector = true }
+            }
+            .onCopyCommand {
+                let lines = DestinationsScreenModel.serverLines(selectedRecords)
+                return lines.isEmpty ? [] : [NSItemProvider(object: lines.joined(separator: "\n") as NSString)]
+            }
+            .onHover { pointerOnList = $0 }
+            .overlay { if rows.isEmpty { nothingFound } }
+    }
+    private func columnsAndRows(_ rows: [DestinationRow]) -> some View {
+        @Bindable var screen = screen
+        return Table(
+            of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: $columns
+        ) {
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18)
             TableColumn("App", value: \.program) { row in
                 HStack(spacing: 6) {
@@ -141,13 +153,19 @@ struct DestinationsView: View {
                 Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }.width(min: 80, ideal: 92)
             TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 80, ideal: 92)
+        } rows: {
+            draggable(rows)
         }
-        .contextMenu(forSelectionType: String.self) { ids in
-            actionMenu(records: records(for: ids))
-        } primaryAction: { _ in
-            Motion.run(.standard) { showInspector = true }
+    }
+    /// A place can be dragged onto a page that blocks or allows sites.
+    private func draggable(_ rows: [DestinationRow]) -> some TableRowContent<DestinationRow> {
+        ForEach(rows) { row in
+            TableRow(row).itemProvider {
+                let provider = NSItemProvider()
+                provider.register(Carried.site(row.server))
+                return provider
+            }
         }
-        .overlay { if rows.isEmpty { nothingFound } }
     }
     /// A search and a filter each say what can be changed to see something again.
     @ViewBuilder private var nothingFound: some View {
@@ -155,7 +173,7 @@ struct DestinationsView: View {
             ContentUnavailableView {
                 Label("Nothing matches these filters", systemImage: "line.3.horizontal.decrease.circle")
             } actions: {
-                Button("Reset Filters") { state.resetFilters() }
+                Button("Reset Filters") { screen.state.resetFilters() }
             }
         } else {
             ContentUnavailableView.search(text: state.search)
@@ -236,31 +254,31 @@ struct DestinationsView: View {
                 Label("Clear…", systemImage: "trash")
             }.disabled(log.records.isEmpty).help("Forget every place")
             Button {
-                Motion.run(.standard) { showInspector.toggle() }
+                Motion.run(.standard) { screen.showsInspector.toggle() }
             } label: {
                 Label("Inspector", systemImage: "sidebar.right")
             }.help("Show or hide the inspector")
         }
     }
-    private func showInFinder() { if let failed = screen.showInFinder() { state.receive(failed) } }
+    private func showInFinder() { if let failed = screen.showInFinder() { screen.state.receive(failed) } }
     private func exportCopy() {
-        let rows = state.visible(state.rows(of: log.records)).map(\.record)
+        let rows = listedRows.map(\.record)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "destinations.csv"
         panel.canCreateDirectories = true
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }
-            state.receive(screen.export(rows, to: url))
+            take(screen.export(rows, to: url), changesRules: false)
         }
     }
 
     // MARK: actions
 
-    /// Shows how an action ended and, when it changed the rules, re-reads the statuses at once.
-    private func take(_ outcome: DestinationActionOutcome) {
-        state.receive(outcome)
-        if outcome.succeeded { Task { state.receive(statuses: await screen.evaluateStatuses()) } }
+    /// Keeps what went wrong and, when an action changed the rules, re-reads the statuses at once.
+    private func take(_ outcome: DestinationActionOutcome, changesRules: Bool = true) {
+        screen.state.receive(outcome)
+        if outcome.succeeded, changesRules { Task { screen.state.receive(statuses: await screen.evaluateStatuses()) } }
     }
     private func blockEverywhere(_ records: [DestinationRecord]) { take(screen.blockEverywhere(records)) }
     private func blockForProgram(_ records: [DestinationRecord]) { take(screen.blockForProgram(records)) }
@@ -286,6 +304,7 @@ struct DestinationsView: View {
             if records.count == 1 { Button("Show on the Map") { showInMonitor(records[0]) } }
             Button("Copy Place") { copy(DestinationsScreenModel.serverLines(records)) }
             Button("Copy App and Place") { copy(DestinationsScreenModel.programAndServerLines(records)) }
+            Button("Copy Address") { copy(DestinationsScreenModel.addressLines(records)) }.disabled(records.allSatisfy(\.addresses.isEmpty))
         }
     }
 
@@ -308,7 +327,7 @@ struct DestinationsView: View {
                     Text(verbatim: String(format: tr("%d places selected"), chosen.count)).font(.title3.weight(.semibold))
                     actionButtons(chosen)
                 }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
-            }
+            }.alive()
         } else if let r = chosen.first {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
@@ -329,7 +348,7 @@ struct DestinationsView: View {
                     Divider()
                     RuleFactsGrid(facts: screen.facts(r))
                 }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
-            }
+            }.alive()
         }
     }
     private func actionButtons(_ records: [DestinationRecord]) -> some View {
@@ -370,6 +389,11 @@ struct DestinationsView: View {
                 } label: {
                     Label("Copy Place", systemImage: "doc.on.doc")
                 }
+                Button {
+                    copy(DestinationsScreenModel.addressLines(records))
+                } label: {
+                    Label("Copy Address", systemImage: "number")
+                }.disabled(records.allSatisfy(\.addresses.isEmpty))
             }.controlSize(.small)
             if !editable { Note("Rule editing is turned off in Security settings.") }
         }

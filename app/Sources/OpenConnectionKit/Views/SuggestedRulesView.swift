@@ -5,10 +5,12 @@ import SwiftUI
 struct SuggestedRulesView: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
     @State private var problem: String?
 
     var body: some View {
-        let rules = repository.proposals
+        let rules = screen.suggestions
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 if let problem { ProblemText(problem) }
@@ -28,11 +30,13 @@ struct SuggestedRulesView: View {
             .motion(.standard, value: rules.map(\.id)).motion(.standard, value: problem)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column, alignment: .leading).frame(maxWidth: .infinity)
         }
-        .navigationTitle(tr("Rules")).navigationSubtitle(RuleSidebarItem.proposed.countText(rules.count))
+        .alive()
+        .navigationTitle(tr("Rules")).navigationSubtitle(RuleSidebarItem.proposed.countText(repository.proposals.count))
     }
 
     private func row(_ rule: Rule) -> some View {
-        HStack(spacing: 12) {
+        let used = screen.wasUsed(rule.id)
+        return HStack(spacing: 12) {
             AppIcon(path: rule.process?.path ?? "", size: 30)
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: RuleSummary.processName(rule.process)).font(.headline)
@@ -40,14 +44,20 @@ struct SuggestedRulesView: View {
                 if let path = rule.process?.path { Text(verbatim: path).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Button("Discard") { decide { try repository.rejectProposal(rule.id) } }
-            Button("Use This Rule") { decide { try repository.approveProposal(rule.id) } }
+            Button("Discard") {
+                decide(tr("Discard Suggestion"), saying: tr("Suggestion discarded")) { try repository.rejectProposal(rule.id) }
+            }.opacity(used ? 0 : 1)
+            Button {
+                decide(tr("Use Suggested Rule"), saying: tr("Rule added. You find it under All Rules.")) { try screen.use(suggestion: rule) }
+            } label: {
+                MorphingText(used ? tr("Added") : tr("Use This Rule"))
+            }.motion(.word, value: used)
         }
-        .disabled(settingsStore.editingLocked)
+        .disabled(settingsStore.editingLocked || used)
     }
-    private func decide(_ change: () throws -> Void) {
+    private func decide(_ name: String, saying: String, _ change: () throws -> Void) {
         do {
-            try change()
+            try history.perform(name, saying: saying, change)
             problem = nil
         } catch { problem = errorText(error) }
     }

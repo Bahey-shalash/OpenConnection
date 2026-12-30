@@ -17,14 +17,15 @@ import PolicyWire
     /// Why the question in front is still there after an answer. It goes with the question or with the next try.
     public private(set) var problem: String?
     public private(set) var busy = false
+    /// What was answered last, until questions start again after none was waiting.
+    public private(set) var receipt: AlertReceipt?
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
     /// How long Block and Allow take no click after another question came to the front.
     static let settle: TimeInterval = 0.5
     /// True just after another question came to the front: it took the place of the one before, with its buttons under the pointer, so a click
-    /// (or the second half of a double-click) meant for that one must not answer this one. The answer buttons are dimmed meanwhile.
+    /// (or the second half of a double-click) meant for that one must not answer this one. The view dims the buttons and calls `settle()`.
     public private(set) var isSettling = false
-    @ObservationIgnored private var settling: Task<Void, Never>?
 
     public init(clock: any WallClock = SystemClock()) {
         let context = AlertContext(clock: clock)
@@ -42,14 +43,18 @@ import PolicyWire
     public func refresh() async {
         guard let source = context.source else { return }
         do {
+            let wasIdle = queue.current == nil
             let added = queue.merge(try await source.fetchRequests())
+            if wasIdle, !added.isEmpty { receipt = nil }
             status = tr("%lld waiting", queue.pending.count)
             for r in added { queue.announce(r) }
             syncFront()
         } catch { status = tr("The questions could not be read. %@", errorText(error)) }
     }
     public func enqueue(_ request: AlertRequest) {
+        let wasIdle = queue.current == nil
         guard queue.add(request) else { return }
+        if wasIdle { receipt = nil }
         queue.announce(request)
         syncFront()
     }
@@ -58,19 +63,23 @@ import PolicyWire
         case .unchanged: break
         case .emptied:
             countdown.stop()
-            settling?.cancel()
             isSettling = false
         case .shown(let request):
             countdown.restart(for: request, settings: context.settings())
-            settle()
+            isSettling = true
         }
     }
-    private func settle() {
-        isSettling = true
-        settling?.cancel()
-        settling = Task { [weak self, clock = context.clock] in
-            guard (try? await clock.sleep(for: Self.settle)) != nil, !Task.isCancelled else { return }
-            self?.isSettling = false
+    /// Whether the question in front has stood long enough for a click to be meant for it.
+    private var takesClicks: Bool { queue.shownAt.map { context.clock.now().timeIntervalSince($0) >= Self.settle } ?? false }
+    /// Waits until the question in front takes clicks, then stops dimming its buttons.
+    public func settle() async {
+        while isSettling, let shownAt = queue.shownAt {
+            let left = shownAt.addingTimeInterval(Self.settle).timeIntervalSince(context.clock.now())
+            if left <= 0 {
+                isSettling = false
+            } else if (try? await context.clock.sleep(for: left)) == nil {
+                return
+            }
         }
     }
     /// The alert in front left, or changed: what is in front now starts afresh.
@@ -82,15 +91,23 @@ import PolicyWire
 
     // MARK: answering
 
+    /// Puts a waiting question in front.
+    public func bringForward(_ id: UUID) {
+        guard !busy else { return }
+        problem = nil
+        queue.bringForward(id)
+        syncFront()
+    }
+
     /// Keyboard confirmation is ignored for the first second so a key pressed for something else cannot answer an alert.
     public func keyboardConfirm(_ action: Action) async {
         guard let shownAt = queue.shownAt, context.clock.now().timeIntervalSince(shownAt) >= 1 else { return }
         await submit(action)
     }
-    /// A click on Block or Allow of `request`. It does nothing while the question is settling, or when another one is in front by now (the card
+    /// A click on Block or Allow of `request`. It does nothing just after the question came to the front, or when another one is in front by now (the card
     /// of the one before is still fading out).
     public func click(_ action: Action, on request: AlertRequest) async {
-        guard !isSettling, request.id == queue.current?.id else { return }
+        guard takesClicks, request.id == queue.current?.id else { return }
         await submit(action)
     }
     public func submit(_ action: Action) async { await submit(AlertAnswer(action: action)) }
@@ -107,9 +124,12 @@ import PolicyWire
         case .stale(let message):
             frontLeft()
             status = message
-        case .answered(let message, let rule):
+        case .answered(let message, let rule, let storedID):
             status = message
             frontLeft()
+            receipt = AlertReceipt(
+                app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
+                reversible: answer.priority == 0)
             onAnswered?(request, answer.action, rule)
         }
     }
@@ -182,7 +202,10 @@ import PolicyWire
         let outcome = await identity.resolve(request, action: action, source: source)
         if let message = outcome.status { status = message }
         problem = outcome.status
-        if outcome.queueChanged { frontLeft() }
+        if outcome.queueChanged {
+            receipt = nil
+            frontLeft()
+        }
         if let verdict = outcome.answered { onAnswered?(request, verdict, nil) }
     }
     /// Extra-high priority deny rule for every connection of this process, then the verdict.

@@ -23,13 +23,17 @@ struct GroupInspector: View {
     @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
     let groupID: String
     @Binding var error: String?
     @State private var name = ""
     @State private var details = ""
     @State private var importStrategy: RuleImportStrategy?
     @State private var confirmDelete = false
+    @FocusState private var typing: Bool
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
+    private var nameProblem: String? { screen.groupNameProblem(name, of: groupID) }
 
     var body: some View {
         Form {
@@ -42,23 +46,18 @@ struct GroupInspector: View {
                 }
             }
             Section("Group") {
-                TextField("Group name", text: $name).onSubmit(commit)
-                TextField("Description", text: $details, axis: .vertical).lineLimit(2...5).onSubmit(commit)
+                TextField("Group name", text: $name).focused($typing).onSubmit(commit).onExitCommand(perform: load)
+                if let nameProblem { ProblemText(nameProblem) }
+                TextField("Description", text: $details, axis: .vertical).lineLimit(2...5).focused($typing).onSubmit(commit).onExitCommand(perform: load)
                 Toggle(
                     "Active",
                     isOn: Binding(
                         get: { enabled },
                         set: { on in
-                            do {
-                                try repository.setGroupEnabled(on, groupID: groupID)
-                                simulation.refresh()
-                            } catch { self.error = errorText(error) }
+                            run(on ? tr("Turn On Group") : tr("Turn Off Group")) { try repository.setGroupEnabled(on, groupID: groupID) }
                         }))
-                if name != repository.groupName(groupID) || details != (repository.groupMetadata[groupID]?.details ?? "") {
-                    Button("Save Changes", action: commit).buttonStyle(.borderedProminent).disabled(settingsStore.editingLocked)
-                }
                 SubscriptionStatusLine(groupID: groupID)
-            }
+            }.disabled(settingsStore.editingLocked)
             ProfileApplicability(groupID: groupID, error: $error)
             Section("Rules") {
                 LabeledContent("Import rules") {
@@ -66,29 +65,36 @@ struct GroupInspector: View {
                         Button("Merge, prefer existing") { importStrategy = .retainExisting }
                         Button("Merge, prefer imported") { importStrategy = .preferImported }
                         Button("Replace existing rules") { importStrategy = .replaceGroup }
-                    }.fixedSize()
+                    }.fixedSize().disabled(settingsStore.editingLocked)
                 }
                 Button("Export Rules…") { export() }
-                Button("Delete Group…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked)
+                Button("Delete Group", role: .destructive) {
+                    // Only a group with rules leaves something to choose.
+                    if repository.rules(inGroup: groupID).isEmpty { remove(deleteRules: true) } else { confirmDelete = true }
+                }.disabled(settingsStore.editingLocked)
             }
         }
-        .formStyle(.grouped)
-        .onAppear(perform: load).onChange(of: groupID) { load() }
+        .formStyle(.grouped).motion(.standard, value: nameProblem)
+        .onAppear(perform: load)
+        // What was typed is kept when the field or the page is left.
+        .onChange(of: typing) { if !typing { commit() } }
+        .onDisappear(perform: commit)
+        .onChange(of: repository.groupMetadata[groupID]) { load() }
         .fileImporter(isPresented: Binding(get: { importStrategy != nil }, set: { if !$0 { importStrategy = nil } }), allowedContentTypes: [.json]) { result in
             guard let strategy = importStrategy else { return }
             importStrategy = nil
+            guard case .success(let url) = result else { return }
+            guard let rules = RuleFile.rules(at: url) else {
+                error = tr("This file holds no rules.")
+                return
+            }
             do {
-                guard case .success(let url) = result else { return }
-                let accessed = url.startAccessingSecurityScopedResource()
-                defer { if accessed { url.stopAccessingSecurityScopedResource() } }
-                let decoder = JSONDecoder()
-                decoder.dateDecodingStrategy = .iso8601
-                let rules = try decoder.decode([Rule].self, from: Data(contentsOf: url))
-                try repository.importRules(rules, intoGroup: groupID, strategy: strategy)
-                simulation.refresh()
+                try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
+                    _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy)
+                }
             } catch { self.error = tr("Import failed: %@", errorText(error)) }
         }
-        .confirmationDialog("Delete \(name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Delete \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
             Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
             Button("Cancel", role: .cancel) {}
@@ -101,24 +107,34 @@ struct GroupInspector: View {
         details = repository.groupMetadata[groupID]?.details ?? ""
     }
     private func commit() {
-        do { try repository.renameGroup(groupID, name: name, details: details) } catch {
+        guard repository.groups.contains(where: { $0.id == groupID }),
+            name != repository.groupName(groupID) || details != (repository.groupMetadata[groupID]?.details ?? "")
+        else { return }
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, nameProblem == nil else { return load() }
+        run(tr("Rename Group")) { try repository.renameGroup(groupID, name: name, details: details) }
+    }
+    private func remove(deleteRules: Bool) {
+        run(tr("Delete Group"), saying: tr("Group deleted")) { try repository.deleteGroup(groupID, deleteRules: deleteRules) }
+    }
+    private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
+        do {
+            try history.perform(name, saying: saying, change)
+            simulation.refresh()
+        } catch {
             self.error = errorText(error)
             load()
         }
-    }
-    private func remove(deleteRules: Bool) {
-        do {
-            try repository.deleteGroup(groupID, deleteRules: deleteRules)
-            simulation.refresh()
-        } catch { self.error = errorText(error) }
     }
     private func export() {
         do {
             let data = try repository.exportRules(inGroup: groupID)
             let panel = NSSavePanel()
-            panel.nameFieldStringValue = "\(name).json"
+            panel.nameFieldStringValue = "\(repository.groupName(groupID)).json"
             panel.allowedContentTypes = [.json]
-            if panel.runModal() == .OK, let url = panel.url { try data.write(to: url, options: .atomic) }
+            if panel.runModal() == .OK, let url = panel.url {
+                try data.write(to: url, options: .atomic)
+                history.say(tr("Saved %@", url.lastPathComponent))
+            }
         } catch { self.error = errorText(error) }
     }
 }
@@ -126,9 +142,7 @@ struct GroupInspector: View {
 /// "Applies in profiles": one switch per profile. A list or group applies in every profile unless a profile switches it off,
 /// so Work can let Microsoft telemetry through while Home keeps blocking it.
 private struct ProfileApplicability: View {
-    @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
-    @Environment(SettingsStore.self) private var settingsStore
     let groupID: String
     @Binding var error: String?
     private var group: RuleGroup? { repository.groups.first { $0.id == groupID } }
@@ -138,31 +152,7 @@ private struct ProfileApplicability: View {
                 Text("There are no profiles yet, so this applies everywhere. Create a profile to let it through in one situation only.").font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(repository.profiles, id: \.id) { p in
-                    let off = group?.disabledInProfiles?.contains(p.id) ?? false
-                    Toggle(
-                        isOn: Binding(
-                            get: { !off },
-                            set: { on in
-                                do {
-                                    try repository.setGroup(groupID, disabled: !on, inProfile: p.id)
-                                    simulation.refresh()
-                                } catch { self.error = errorText(error) }
-                            })
-                    ) {
-                        HStack(spacing: 6) {
-                            Image(systemName: repository.activeProfileID == p.id ? "person.crop.square.fill" : "person.crop.square").foregroundStyle(
-                                Theme.Kind.profile.tint
-                            )
-                            .accessibilityHidden(true)
-                            Text(verbatim: p.name)
-                            if repository.activeProfileID == p.id { PillBadge(text: tr("active now"), tint: Theme.Kind.profile.tint) }
-                            Spacer(minLength: 0)
-                            Text(verbatim: repository.group(groupID, appliesIn: p.id) ? tr("applies") : tr("let through")).font(.caption).foregroundStyle(
-                                .secondary)
-                        }
-                    }.toggleStyle(.switch).disabled(settingsStore.editingLocked || group?.enabled != true)
-                }
+                ForEach(repository.profiles, id: \.id) { p in ProfileSwitchRow(profile: p, groupID: groupID, error: $error) }
                 Text(
                     group?.enabled == true
                         ? "Switch a profile off to let this through while that profile is active. It keeps applying in every other profile."
@@ -173,12 +163,45 @@ private struct ProfileApplicability: View {
     }
 }
 
+/// Whether a list or group applies while one profile is active.
+private struct ProfileSwitchRow: View {
+    @Environment(Simulation.self) private var simulation
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ChangeHistory.self) private var history
+    let profile: Profile
+    let groupID: String
+    @Binding var error: String?
+    private var group: RuleGroup? { repository.groups.first { $0.id == groupID } }
+    private var applies: Bool { !(group?.disabledInProfiles?.contains(profile.id) ?? false) }
+    var body: some View {
+        Toggle(isOn: Binding(get: { applies }, set: { set($0) })) {
+            HStack(spacing: 6) {
+                Image(systemName: repository.activeProfileID == profile.id ? "person.crop.square.fill" : "person.crop.square")
+                    .foregroundStyle(Theme.Kind.profile.tint).accessibilityHidden(true)
+                Text(verbatim: profile.name)
+                if repository.activeProfileID == profile.id { PillBadge(text: tr("active now"), tint: Theme.Kind.profile.tint) }
+                Spacer(minLength: 0)
+                Text(verbatim: repository.group(groupID, appliesIn: profile.id) ? tr("applies") : tr("let through")).font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }.toggleStyle(.switch).disabled(settingsStore.editingLocked || group?.enabled != true)
+    }
+    private func set(_ on: Bool) {
+        do {
+            try history.perform(tr("Change Profiles of a List")) { try repository.setGroup(groupID, disabled: !on, inProfile: profile.id) }
+            simulation.refresh()
+        } catch { self.error = errorText(error) }
+    }
+}
+
 struct BlocklistInspector: View {
     @Environment(ListDownloader.self) private var lists
     @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(ChangeHistory.self) private var history
     let groupID: String
     @Binding var error: String?
     let importing: () -> Void
@@ -209,10 +232,7 @@ struct BlocklistInspector: View {
                     isOn: Binding(
                         get: { enabled },
                         set: { on in
-                            do {
-                                try repository.setGroupEnabled(on, groupID: groupID)
-                                simulation.refresh()
-                            } catch { self.error = errorText(error) }
+                            run(on ? tr("Turn On Blocklist") : tr("Turn Off Blocklist")) { try repository.setGroupEnabled(on, groupID: groupID) }
                         })
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
@@ -244,26 +264,37 @@ struct BlocklistInspector: View {
                     Button(updating ? "Updating…" : "Update Now") { Task { await update() } }.disabled(updating)
                 }
                 Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
-                Button("Remove…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked)
+                Button("Remove Blocklist", role: .destructive) {
+                    // A list that Undo cannot bring back whole is asked about first.
+                    if noWayBack == nil { remove() } else { confirmDelete = true }
+                }.disabled(settingsStore.editingLocked)
             }
         }
         .formStyle(.grouped)
         .confirmationDialog("Remove \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Remove Blocklist", role: .destructive) {
-                do {
-                    try repository.deleteGroup(groupID, deleteRules: true)
-                    simulation.refresh()
-                } catch { self.error = errorText(error) }
-            }
+            Button("Remove Blocklist", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This removes its \(repository.rules(inGroup: groupID).count) entries.")
+            if noWayBack == .partlyLoaded {
+                Text("Only part of this list is loaded here, so Undo cannot bring it back.")
+            } else {
+                Text("This removes its \(repository.rules(inGroup: groupID).count) entries.")
+            }
         }
     }
 
+    private var noWayBack: BlocklistChanges.NoWayBack? {
+        BlocklistChanges.noWayBack(entries: repository.rules(inGroup: groupID).count, notLoaded: mirror.partialBlocklists[groupID])
+    }
     private func reload(_ item: BuiltInBlocklist) {
+        run(tr("Reload from File"), saying: tr("List read again")) { try repository.installBuiltIn(item) }
+    }
+    private func remove() {
+        run(tr("Remove Blocklist"), saying: tr("Blocklist removed")) { try repository.deleteGroup(groupID, deleteRules: true) }
+    }
+    private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
-            try repository.installBuiltIn(item)
+            try history.perform(name, saying: saying, change)
             simulation.refresh()
         } catch { self.error = errorText(error) }
     }
@@ -283,6 +314,7 @@ struct BlocklistInspector: View {
                     $0.lastChecked = repository.now
                     $0.lastError = r.outcome == .failed ? SubscriptionText.outcome(r) : nil
                 }
+                history.say(SubscriptionText.outcome(r))
             } catch { self.error = errorText(error) }
             return
         }
@@ -292,7 +324,9 @@ struct BlocklistInspector: View {
         do {
             let url = try BlocklistParser.validateSubscriptionURL(text)
             let data = try await lists.fetch(url: url)
-            _ = try repository.importBlocklist(data, name: repository.groupName(groupID), into: groupID, subscriptionURL: text)
+            try history.perform(tr("Update List"), saying: tr("List updated")) {
+                _ = try repository.importBlocklist(data, name: repository.groupName(groupID), into: groupID, subscriptionURL: text)
+            }
             simulation.refresh()
         } catch {
             repository.updateGroupMetadata(groupID) {
@@ -309,13 +343,17 @@ struct ProfileInspector: View {
     @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
     let profileID: String
     @Binding var error: String?
+    @FocusState private var typingName: Bool
     @State private var name = ""
     @State private var newSSID = ""
     @State private var newVPN = ""
     @State private var confirmDelete = false
     private var profile: Profile? { repository.profiles.first { $0.id == profileID } }
+    private var nameProblem: String? { screen.profileNameProblem(name, of: profileID) }
 
     var body: some View {
         if let profile {
@@ -325,12 +363,16 @@ struct ProfileInspector: View {
                     Text("Rules that apply only while this profile is active.").foregroundStyle(.secondary)
                 }
                 Section("Profile") {
-                    TextField("Profile name", text: $name).onSubmit { run { try profiles.rename(profileID, to: name) } }
+                    TextField("Profile name", text: $name).focused($typingName).onSubmit(rename).onExitCommand { name = profile.name }
+                        .disabled(settingsStore.editingLocked)
+                    if let nameProblem { ProblemText(nameProblem) }
                     Toggle(
                         "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
                     )
-                    Picker("When a new app connects", selection: Binding(get: { profile.mode }, set: { m in run { try profiles.setMode(m, for: profileID) } }))
-                    {
+                    Picker(
+                        "When a new app connects",
+                        selection: Binding(get: { profile.mode }, set: { m in run(tr("Change Profile")) { try profiles.setMode(m, for: profileID) } })
+                    ) {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                     }
                 }
@@ -342,72 +384,92 @@ struct ProfileInspector: View {
                             Text(verbatim: SettingsText.networkMatchLine(n)).lineLimit(2)
                             Spacer()
                             Button {
-                                run { try profiles.removeNetwork(at: i, from: profileID) }
+                                run(tr("Remove Network"), saying: tr("Network removed")) { try profiles.removeNetwork(at: i, from: profileID) }
                             } label: {
                                 Image(systemName: "minus.circle")
                             }.buttonStyle(.borderless).accessibilityLabel("Remove network")
                         }
                     }
                     HStack {
-                        TextField("Wi-Fi name", text: $newSSID)
-                        Button("Add Wi-Fi") {
-                            run {
-                                try profiles.addNetwork(NetworkMatch(wifiSSID: newSSID.trimmingCharacters(in: .whitespaces)), to: profileID)
-                                newSSID = ""
-                            }
-                        }.disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                        TextField("Wi-Fi name", text: $newSSID).onSubmit(addWiFi)
+                        Button("Add Wi-Fi", action: addWiFi).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     HStack {
-                        TextField("VPN server", text: $newVPN)
-                        Button("Add VPN") {
-                            run {
-                                try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: newVPN.trimmingCharacters(in: .whitespaces)), to: profileID)
-                                newVPN = ""
-                            }
-                        }.disabled(newVPN.trimmingCharacters(in: .whitespaces).isEmpty)
+                        TextField("VPN server", text: $newVPN).onSubmit(addVPN)
+                        Button("Add VPN", action: addVPN).disabled(newVPN.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
                     Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
                         .foregroundStyle(.secondary)
                 }
-                Section { Button("Delete Profile…", role: .destructive) { confirmDelete = true }.disabled(settingsStore.editingLocked) }
+                Section {
+                    Button("Delete Profile", role: .destructive) {
+                        // Only a profile with rules leaves something to choose.
+                        if repository.rules.contains(where: { $0.profileID == profileID }) { confirmDelete = true } else { delete(rules: true) }
+                    }.disabled(settingsStore.editingLocked)
+                }
             }
-            .formStyle(.grouped)
-            .onAppear { name = profile.name }.onChange(of: profileID) { name = repository.profiles.first { $0.id == profileID }?.name ?? "" }
+            .formStyle(.grouped).motion(.standard, value: nameProblem)
+            .onAppear { name = profile.name }.onChange(of: profile.name) { name = profile.name }
+            .onChange(of: typingName) { if !typingName { rename() } }
+            .onDisappear(perform: rename)
             .confirmationDialog("Delete \(profile.name)?", isPresented: $confirmDelete, titleVisibility: .visible) {
-                Button("Delete Profile and Its Rules", role: .destructive) {
-                    run {
-                        try repository.deleteProfile(profileID, deleteRules: true)
-                        simulation.refresh()
-                    }
-                }
-                Button("Delete Profile, Keep Rules Disabled") {
-                    run {
-                        try repository.deleteProfile(profileID, deleteRules: false)
-                        simulation.refresh()
-                    }
-                }
+                Button("Delete Profile and Its Rules", role: .destructive) { delete(rules: true) }
+                Button("Delete Profile, Keep Rules Disabled") { delete(rules: false) }
                 Button("Cancel", role: .cancel) {}
             }
         }
     }
-    private func run(_ work: () throws -> Void) { do { try work() } catch { self.error = errorText(error) } }
+    private func addWiFi() {
+        let typed = newSSID.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return }
+        run(tr("Add Network")) {
+            try profiles.addNetwork(NetworkMatch(wifiSSID: typed), to: profileID)
+            newSSID = ""
+        }
+    }
+    private func addVPN() {
+        let typed = newVPN.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return }
+        run(tr("Add Network")) {
+            try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: typed), to: profileID)
+            newVPN = ""
+        }
+    }
+    private func rename() {
+        guard let profile, name != profile.name else { return }
+        guard !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, nameProblem == nil else {
+            name = profile.name
+            return
+        }
+        run(tr("Rename Profile")) { try profiles.rename(profileID, to: name) }
+    }
+    private func delete(rules: Bool) {
+        run(tr("Delete Profile"), saying: tr("Profile deleted")) { try repository.deleteProfile(profileID, deleteRules: rules) }
+        simulation.refresh()
+    }
+    private func run(_ name: String, saying: String? = nil, _ work: () throws -> Void) {
+        do { try history.perform(name, saying: saying, work) } catch { self.error = errorText(error) }
+    }
 }
 
 // MARK: creation sheets
 
 struct NewGroupSheet: View {
     @Environment(RuleRepository.self) private var repository
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
+    @FocusState private var nameFocused: Bool
     @Environment(\.dismiss) private var dismiss
     @State private var name = ""
     @State private var details = ""
     @State private var active = true
     @State private var error: String?
     var onCreated: (RuleGroup) -> Void
-    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && screen.groupNameProblem(name) == nil }
     var body: some View {
-        SheetPage("New Rule Group", text: "Rules in this group switch on and off together.", problem: error) {
+        SheetPage("New Rule Group", text: "Rules in this group switch on and off together.", problem: screen.groupNameProblem(name) ?? error) {
             CardSection {
-                RowField("Name", prompt: "Untitled Rule Group", text: $name)
+                RowField("Name", prompt: "Untitled Rule Group", text: $name).focused($nameFocused)
                 ValueRow("Description") {
                     TextField("Description", text: $details, axis: .vertical).labelsHidden().lineLimit(2...5).textFieldStyle(.roundedBorder).frame(width: 260)
                 }
@@ -418,10 +480,11 @@ struct NewGroupSheet: View {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Create Group") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
         }
+        .onAppear { nameFocused = true }
     }
     private func create() {
         do {
-            let group = try repository.addGroup(name: name, details: details, enabled: active)
+            let group = try history.perform(tr("New Rule Group")) { try repository.addGroup(name: name, details: details, enabled: active) }
             onCreated(group)
             dismiss()
         } catch { self.error = errorText(error) }
@@ -432,7 +495,10 @@ struct NewBlocklistSheet: View {
     @Environment(ListDownloader.self) private var lists
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var nameFocused: Bool
     @State private var name: String
     @State private var url: String
     @State private var error: String?
@@ -444,12 +510,20 @@ struct NewBlocklistSheet: View {
         _name = State(initialValue: name)
         _url = State(initialValue: url)
     }
+    /// What is wrong with what is typed so far.
+    private var typedProblem: String? {
+        if let taken = screen.groupNameProblem(name) { return taken }
+        let typed = url.trimmingCharacters(in: .whitespaces)
+        guard !typed.isEmpty else { return nil }
+        do { _ = try BlocklistParser.validateSubscriptionURL(typed) } catch { return errorText(error) }
+        return nil
+    }
     var body: some View {
         SheetPage(
-            "New Blocklist", text: "The list comes from the site that offers it and is kept up to date. It can only block.", problem: error
+            "New Blocklist", text: "The list comes from the site that offers it and is kept up to date. It can only block.", problem: typedProblem ?? error
         ) {
             CardSection {
-                RowField("Name", text: $name)
+                RowField("Name", text: $name).focused($nameFocused)
                 RowField("Web address", prompt: "https://example.com/list.txt", text: $url)
             }
             Note("If the list cannot be downloaded now, it starts empty and you can fill it from a file.")
@@ -458,8 +532,9 @@ struct NewBlocklistSheet: View {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-                busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty)
+                busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty || typedProblem != nil)
         }
+        .onAppear { nameFocused = true }
     }
     private func add() async {
         busy = true
@@ -476,18 +551,25 @@ struct NewBlocklistSheet: View {
         }
         do {
             let valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces))
-            let group = try repository.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
-            do {
-                // Without a downloader the list stays empty, to be filled from a file; no download is tried.
-                if lists.canDownloadLocally {
-                    let data = try await lists.fetch(url: valid)
-                    _ = try repository.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
+            // Fetched first, so that the new list and its entries are one step to undo.
+            var fetched: Result<Data, Error>?
+            // Without a downloader the list stays empty, to be filled from a file; no download is tried.
+            if lists.canDownloadLocally {
+                do { fetched = .success(try await lists.fetch(url: valid)) } catch { fetched = .failure(error) }
+            }
+            let group = try history.perform(tr("New Blocklist")) {
+                let group = try repository.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
+                do {
+                    if let data = try fetched?.get() {
+                        _ = try repository.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
+                    }
+                } catch {
+                    repository.updateGroupMetadata(group.id) {
+                        $0.lastChecked = repository.now
+                        $0.lastError = errorText(error)
+                    }
                 }
-            } catch {
-                repository.updateGroupMetadata(group.id) {
-                    $0.lastChecked = repository.now
-                    $0.lastError = errorText(error)
-                }
+                return group
             }
             onCreated(group)
             dismiss()
@@ -499,7 +581,10 @@ struct NewProfileSheet: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ProfileController.self) private var profiles
     @Environment(QuickControls.self) private var controls
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
     @Environment(\.dismiss) private var dismiss
+    @FocusState private var nameFocused: Bool
     @State private var name = ""
     @State private var mode: OperationMode = .interactive
     @State private var active = false
@@ -507,11 +592,14 @@ struct NewProfileSheet: View {
     @State private var newSSID = ""
     @State private var error: String?
     var onCreated: (Profile) -> Void
-    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && screen.profileNameProblem(name) == nil }
     var body: some View {
-        SheetPage("New Profile", text: "A profile adds its own rules while it is on, for example at work or on the road.", problem: error) {
+        SheetPage(
+            "New Profile", text: "A profile adds its own rules while it is on, for example at work or on the road.",
+            problem: screen.profileNameProblem(name) ?? error
+        ) {
             CardSection {
-                RowField("Name", prompt: "Untitled Profile", text: $name)
+                RowField("Name", prompt: "Untitled Profile", text: $name).focused($nameFocused)
                 ValueRow("When a new app connects") {
                     Picker("When a new app connects", selection: $mode) {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
@@ -525,6 +613,7 @@ struct NewProfileSheet: View {
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
         }
+        .onAppear { nameFocused = true }
     }
     private var networkCard: some View {
         CardSection("Turns On by Itself on These Networks") {
@@ -565,8 +654,12 @@ struct NewProfileSheet: View {
     }
     private func create() {
         do {
-            let profile = try profiles.create(name: name, mode: mode, networks: networks.map { NetworkMatch(wifiSSID: $0) })
-            if active { controls.activateProfile(profile.id) }
+            // Turning it on belongs to the same step, so that Undo does not leave a profile that is gone switched on.
+            let profile = try history.perform(tr("New Profile")) {
+                let profile = try profiles.create(name: name, mode: mode, networks: networks.map { NetworkMatch(wifiSSID: $0) })
+                if active { controls.activateProfile(profile.id) }
+                return profile
+            }
             onCreated(profile)
             dismiss()
         } catch { self.error = errorText(error) }

@@ -115,4 +115,30 @@ extension RealServiceIntegrationTests {
         await model.open(URL(fileURLWithPath: "/nowhere/policy.json"))
         #expect(model.problem == "Connect the background service first." && model.page == .chooseFile)
     }
+
+    @Test("with the service a deleted temporary rule comes back although dates travel in whole seconds, and leaves again")
+    func undoWithTheService() async throws {
+        let h = try await makeHarness()
+        defer { teardown(h) }
+        let store = makeStore(SystemClock())
+        await store.attach(h.client)
+        let history = ChangeHistory(repository: store.repository, clock: SystemClock())
+        var rule = Rule(id: "soon", action: .deny, destination: Destination(.host, "soon.example"))
+        rule.lifetime = Lifetime(.untilDate, deadline: Date().addingTimeInterval(3_600.4))
+        try history.perform("Add Rule") { try store.repository.add(rule) }
+        await store.flushRemote()
+        await store.mirror.reloadConfiguration()
+        history.undo()
+        #expect(store.repository.rule("soon") == nil)
+        #expect(history.redoName == "Add Rule")
+        await store.flushRemote()
+        await store.mirror.reloadConfiguration()
+        #expect(store.repository.rule("soon") == nil)
+        history.redo()
+        await store.flushRemote()
+        await store.mirror.reloadConfiguration()
+        #expect(store.repository.rule("soon") != nil)
+        store.detach()
+        #expect(history.undoName == nil, "the steps belong to the service's rules")
+    }
 }

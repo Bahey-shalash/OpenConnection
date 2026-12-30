@@ -14,6 +14,8 @@ extension UTType {
 /// Restore wizard: choose a file, review what the file holds and what would be lost, confirm, see the result.
 /// There are no options here. The administrator prompt appears when the user confirms.
 struct BackupWizardView: View {
+    /// A file dropped on the settings, to review right away.
+    var file: URL?
     @Environment(BackupController.self) private var backup
     @Environment(\.dismiss) private var dismiss
     var controller: BackupController { backup }
@@ -36,7 +38,15 @@ struct BackupWizardView: View {
         }
         .motion(.standard, value: stepIndex).motion(.standard, value: controller.error)
         .padding(Theme.Spacing.pt20).frame(width: 540, alignment: .topLeading).frame(height: controller.page == .review ? 560 : nil)
-        .onAppear { controller.reset() }
+        .onAppear {
+            controller.reset()
+            if let file { controller.choose(url: file) }
+        }
+        .takes("Review This Backup", accepting: [.file], isOff: controller.page != .chooseFile) { items in
+            guard let url = items.compactMap(\.file).first else { return }
+            controller.choose(url: url)
+        }
+        .onExitCommand { if !controller.busy { dismiss() } }
     }
 
     private var stepIndex: Int {

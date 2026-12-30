@@ -6,19 +6,22 @@ import PolicyCore
 struct AppsView: View {
     @Environment(AppsScreenModel.self) private var apps
     @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ChangeHistory.self) private var history
     @Binding var selection: String?
     var open: (MainDestination) -> Void
-    @State private var filter = AppsFilter.all
-    @State private var search = ""
+    @State private var addingApp = false
+    @FocusState private var searching: Bool
+    @FocusState private var listFocused: Bool
 
     var body: some View {
         let all = apps.entries
-        let shown = apps.visible(all, filter: filter, search: search)
+        let shown = apps.rows(of: all)
         HSplitView {
             list(all: all, shown: shown).frame(minWidth: 270, idealWidth: 320, maxWidth: 420, maxHeight: .infinity)
             Group {
                 if let path = selection, let entry = all.first(where: { $0.path == path }) {
-                    AppDetailView(entry: entry, open: open).id(path)
+                    AppDetailView(entry: entry, open: open)
                 } else {
                     ContentUnavailableView(
                         "Choose an App", systemImage: "square.grid.2x2", description: Text("See where it connects, and decide what it may do."))
@@ -27,53 +30,122 @@ struct AppsView: View {
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
         }
         .navigationTitle("Apps")
-        .searchable(text: $search, placement: .toolbar, prompt: Text("Search apps and places"))
-        .onAppear { apps.appeared() }.onDisappear { apps.disappeared() }
-        .task(id: apps.token + (selection ?? "")) {
+        .searchable(text: Bindable(apps).search, placement: .toolbar, prompt: Text("Search apps and places"))
+        .searchFocused($searching)
+        .onSubmit(of: .search) {
+            if let first = shown.first { selection = first.path }
+            listFocused = true
+        }
+        .background { Button("Search") { searching = true }.keyboardShortcut("f", modifiers: .command).opacity(0).accessibilityHidden(true) }
+        .fileImporter(isPresented: $addingApp, allowedContentTypes: [.applicationBundle]) { result in
+            if case .success(let url) = result { add(url.path) }
+        }
+        .onAppear {
+            apps.appeared()
+            if selection == nil { selection = apps.selected }
+        }
+        .onDisappear {
+            apps.disappeared()
+            apps.hold(false)
+        }
+        .onChange(of: selection, initial: true) { _, new in if let new { apps.selected = new } }
+        // The strip's words change with every undo, so the standings are read again at once.
+        .task(id: apps.token + (selection ?? "") + String(history.said?.id ?? 0)) {
             await apps.keepFresh(showing: selection)
         }
         .errorAlert(Bindable(apps).problem)
     }
 
+    private func add(_ app: String) {
+        if let path = apps.show(app: app) { Motion.run(.lively) { selection = path } }
+    }
+
     private func list(all: [AppEntry], shown: [AppEntry]) -> some View {
         VStack(spacing: 0) {
-            Picker("Show", selection: $filter) { ForEach(AppsFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().padding(Theme.Spacing.pt10)
+            listBar
             Divider()
-            List(shown, selection: $selection) { e in row(e).tag(e.path) }
-                .listStyle(.inset)
-                .overlay {
-                    if all.isEmpty {
-                        ContentUnavailableView(
-                            "No Apps Yet", systemImage: "square.grid.2x2",
-                            description: Text("Every app that connects shows up here, with the places it talks to."))
-                    } else if shown.isEmpty {
-                        ContentUnavailableView("No Matching Apps", systemImage: "magnifyingglass")
+            ScrollViewReader { scroll in
+                List(shown, selection: $selection) { e in row(e).tag(e.path) }
+                    .listStyle(.inset).focused($listFocused)
+                    .onHover { apps.hold($0) }
+                    .onAppear { if let selection { scroll.scrollTo(selection) } }
+                    .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
+                    .overlay {
+                        if all.isEmpty {
+                            ContentUnavailableView(
+                                "No Apps Yet", systemImage: "square.grid.2x2",
+                                description: Text("Every app that connects shows up here, with the places it talks to."))
+                        } else if shown.isEmpty {
+                            ContentUnavailableView("No Matching Apps", systemImage: "magnifyingglass")
+                        }
                     }
-                }
+            }
         }
+        // Its own rows are in it already: taking one back would only clear the search and the filter.
+        .takes("Show This App", accepting: [.app], own: .app, cornerRadius: Theme.Radius.pt6) { items in
+            items.compactMap(\.app).forEach(add)
+        }
+    }
+    /// Which apps the list shows, and in which order.
+    private var listBar: some View {
+        HStack(spacing: 8) {
+            Picker("Show", selection: Bindable(apps).filter) { ForEach(AppsFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
+                .pickerStyle(.segmented).labelsHidden()
+            Menu {
+                Picker("Sort By", selection: Bindable(apps).sort) { ForEach(AppsSort.allCases) { Text(verbatim: $0.title).tag($0) } }
+                    .pickerStyle(.inline)
+                Divider()
+                Button("Add App…") { addingApp = true }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().help("Sort the list or add an app")
+            .accessibilityLabel("Sort the list or add an app")
+        }
+        .padding(Theme.Spacing.pt10)
     }
     private func row(_ e: AppEntry) -> some View {
         HStack(spacing: 10) {
             AppIcon(path: e.path, size: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: e.name).lineLimit(1)
-                Text(verbatim: tr("%lld places", count: e.places.count)).font(.callout).foregroundStyle(.secondary)
+                Text(verbatim: e.name).lineLimit(1).help(e.path)
+                Text(verbatim: e.places.isEmpty ? tr("Has not connected yet") : tr("%lld places", count: e.places.count)).font(.callout)
+                    .foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
             if let standing = apps.standings[e.path] {
                 Image(systemName: standing.access.action.symbol).foregroundStyle(
                     standing.isDefault ? AnyShapeStyle(.tertiary) : AnyShapeStyle(standing.access.action.tint)
                 )
+                .contentTransition(.symbolEffect(.replace)).motion(.quick, value: standing.access)
                 .help(Text(verbatim: standing.access.title)).accessibilityLabel(Text(verbatim: standing.access.title))
             }
         }
         .padding(.vertical, Theme.Spacing.pt3)
+        .rowCarries(from: .app) { .app(e.path) }
         .contextMenu {
-            Button("Allow This App") { apps.setAccess(.allow, for: e.path) }
-            Button("Ask About This App") { apps.setAccess(.ask, for: e.path) }
-            Button("Block This App") { apps.setAccess(.block, for: e.path) }
+            Group {
+                Button("Allow This App") { set(.allow, for: e.path) }
+                Button("Ask About This App") { set(.ask, for: e.path) }
+                Button("Block This App") { set(.block, for: e.path) }
+            }
+            .disabled(settingsStore.editingLocked)
+            Divider()
+            Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: e.path)]) }
+            Button("Copy Path") { Pasteboard.copy(e.path) }
+            Button("Show Rules") { open(.rules(.all, search: e.name)) }
         }
+    }
+    private func set(_ access: AppAccess, for path: String) {
+        history.perform(tr("Change App Access")) { apps.setAccess(access, for: path) }
+    }
+}
+
+/// Text put where Command-V finds it.
+enum Pasteboard {
+    @MainActor static func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
     }
 }
 
@@ -82,31 +154,38 @@ struct AppDetailView: View {
     @Environment(AppsScreenModel.self) private var apps
     @Environment(QuickControls.self) private var controls
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ChangeHistory.self) private var history
     let entry: AppEntry
     var open: (MainDestination) -> Void
-    @State private var signature: CodeSignatureInfo?
+    @State private var read: (path: String, signature: CodeSignatureInfo?)?
+    private var signature: CodeSignatureInfo? { read?.path == entry.path ? read?.signature : nil }
 
     private var standing: AppStanding? { apps.standings[entry.path] }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                header
-                access
-                changes
-                PageCard("Places") {
-                    Text(verbatim: tr("%@ in total", ByteFormat.file(entry.bytes))).font(.callout).foregroundStyle(.secondary)
-                } content: {
-                    ForEach(entry.places.prefix(Self.placeLimit)) { place($0) }
-                    if entry.places.count > Self.placeLimit {
-                        Button("Show All in History") { open(.destinations) }.buttonStyle(.link)
+        ScrollViewReader { scroll in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    header.id("top")
+                    access
+                    changes
+                    PageCard("Places") {
+                        Text(verbatim: tr("%@ in total", ByteFormat.file(entry.bytes))).font(.callout).foregroundStyle(.secondary)
+                    } content: {
+                        if entry.places.isEmpty { EmptyRow("It has not connected anywhere yet. What you choose above holds when it does.") }
+                        ForEach(entry.places.prefix(Self.placeLimit)) { place($0) }
+                        if entry.places.count > Self.placeLimit {
+                            Button("Show All in History") { open(.destinations) }.buttonStyle(.link)
+                        }
                     }
                 }
+                .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
             }
-            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
+            .alive()
+            .onChange(of: entry.path) { scroll.scrollTo("top", anchor: .top) }
         }
-        .task { signature = await apps.readSignature(entry.path) }
-        .task { await apps.readChanges(sinceUpdateOf: entry.path) }
+        .task(id: entry.path) { read = (entry.path, await apps.readSignature(entry.path)) }
+        .task(id: entry.path) { await apps.readChanges(sinceUpdateOf: entry.path) }
     }
     /// What the app does differently since its latest update. A new place is a fact, not a warning, and the card says so.
     @ViewBuilder private var changes: some View {
@@ -121,10 +200,12 @@ struct AppDetailView: View {
                 }
                 ForEach(news.newServers.prefix(Self.newPlaceLimit), id: \.name) { server in
                     HStack {
-                        Text(verbatim: server.name).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                        Text(verbatim: server.name).lineLimit(1).truncationMode(.middle).help(server.name)
                         Spacer(minLength: 8)
                         Text(verbatim: tr("since %@", Self.day(server.firstSeen))).font(.callout).foregroundStyle(.secondary)
                     }
+                    .contentShape(Rectangle()).carries(.site(server.name))
+                    .contextMenu { Button("Copy") { Pasteboard.copy(server.name) } }
                 }
                 if news.newServerCount > Self.newPlaceLimit {
                     Text(verbatim: tr("%lld more places", count: news.newServerCount - Self.newPlaceLimit)).font(.callout).foregroundStyle(.secondary)
@@ -145,15 +226,15 @@ struct AppDetailView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: entry.name).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text(verbatim: maker).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: tr("First seen %@", entry.firstSeen.formatted(.relative(presentation: .named)))).font(.callout).foregroundStyle(.secondary)
+                if !entry.places.isEmpty {
+                    Text(verbatim: tr("First seen %@", entry.firstSeen.formatted(.relative(presentation: .named)))).font(.callout)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 8)
             Menu {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)]) }
-                Button("Copy Path") {
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(entry.path, forType: .string)
-                }
+                Button("Copy Path") { Pasteboard.copy(entry.path) }
                 Button("Show Rules") { open(.rules(.all, search: entry.name)) }
             } label: {
                 Label("More", systemImage: "ellipsis")
@@ -170,8 +251,15 @@ struct AppDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Text("When this app connects").font(.headline)
+                if let access = standing?.access {
+                    HStack(spacing: 4) {
+                        Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
+                        MorphingText(access.title)
+                    }
+                    .font(.callout.weight(.medium)).foregroundStyle(access.action.tint).motion(.word, value: access.title)
+                }
                 Spacer(minLength: 8)
-                Picker("When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { apps.setAccess(a, for: entry.path) } })) {
+                Picker("When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } })) {
                     Text("Ask").tag(AppAccess?.some(.ask))
                     Text("Allow").tag(AppAccess?.some(.allow))
                     Text("Block").tag(AppAccess?.some(.block))
@@ -182,7 +270,7 @@ struct AppDetailView: View {
                 Text(verbatim: reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
                 if standing?.isDefault == false {
-                    Button("Forget This Decision") { apps.setAccess(nil, for: entry.path) }.buttonStyle(.link).font(.callout)
+                    Button("Forget This Decision") { set(nil) }.buttonStyle(.link).font(.callout)
                         .disabled(settingsStore.editingLocked).help("The choice for new apps applies again")
                 }
             }
@@ -202,21 +290,22 @@ struct AppDetailView: View {
         return why + " " + tr("%lld places have their own rule.", count: standing.exceptions)
     }
 
+    private func set(_ access: AppAccess?) {
+        history.perform(tr("Change App Access")) { apps.setAccess(access, for: entry.path) }
+    }
+
     private func place(_ r: DestinationRecord) -> some View {
         let status = apps.placeStatuses[r.key]
         return HStack(spacing: 10) {
             Text(verbatim: r.country.map(DestinationsScreenModel.flag) ?? "").frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: r.destination).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                Text(verbatim: r.destination).lineLimit(1).truncationMode(.middle).help(r.destination)
                 Text(verbatim: DestinationsScreenModel.place(r) + " · " + r.lastSeen.formatted(.relative(presentation: .named))).font(.callout)
                     .foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 8)
             Menu {
-                Button("Allow for This App") { apps.allow(r) }
-                Button("Block for This App") { apps.block(r) }
-                Divider()
-                Button("Block for Every App") { apps.blockForEveryApp(r) }
+                placeActions(r)
             } label: {
                 switch status?.kind {
                 case .blocked?: AccessLabel(access: .block)
@@ -226,6 +315,20 @@ struct AppDetailView: View {
             }
             .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked).help(Text(verbatim: status?.detail ?? ""))
         }
+        .contentShape(Rectangle()).carries(.site(r.destination))
+        .contextMenu {
+            Button("Copy") { Pasteboard.copy(r.destination) }
+            Divider()
+            placeActions(r).disabled(settingsStore.editingLocked)
+        }
         .accessibilityElement(children: .contain)
+    }
+    @ViewBuilder private func placeActions(_ r: DestinationRecord) -> some View {
+        Button("Allow for This App") { history.perform(tr("Allow")) { apps.allow(r) } }
+        Button("Block for This App") { history.perform(tr("Block")) { apps.block(r) } }
+        Divider()
+        Button("Block for Every App") {
+            history.perform(tr("Block for Every App"), saying: tr("%@ is blocked for every app", r.destination)) { apps.blockForEveryApp(r) }
+        }
     }
 }

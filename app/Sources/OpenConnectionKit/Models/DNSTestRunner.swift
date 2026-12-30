@@ -58,13 +58,22 @@ public struct DNSTestResult: Equatable, Sendable {
         let dns = store.settings.dns
         // A made-up name is in nobody's memory, so a server has to be asked.
         let asked = dns.testDomainIsCustom ? dns.testDomain : "random-\(Int.random(in: 100_000...999_999)).example.com"
-        guard let name = SiteEntry.host(in: asked).flatMap({ HostnameNormalizer.aceName($0, trailingDot: .stripOne) }), !IPAddressSyntax.isValid(name) else {
+        guard let name = Self.name(of: asked) else {
             result = DNSTestResult(domain: asked, message: tr("Enter the name of a site, for example example.com."))
             return
         }
         do {
             result = DNSTestResult(domain: asked, message: try await outcome(of: name, isMadeUp: !dns.testDomainIsCustom, source))
         } catch { result = DNSTestResult(domain: asked, message: tr("DNS activity could not be read: %@", errorText(error))) }
+    }
+
+    /// The name that would be looked up for what was typed; nil when it names no site.
+    private static func name(of typed: String) -> String? {
+        SiteEntry.host(in: typed).flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }.flatMap { IPAddressSyntax.isValid($0) ? nil : $0 }
+    }
+    /// Said beside the field while a custom domain is typed.
+    static func domainProblem(_ typed: String) -> String? {
+        name(of: typed) == nil ? tr("Enter the name of a site, for example example.com.") : nil
     }
 
     private func outcome(of name: String, isMadeUp: Bool, _ source: any DNSSource) async throws -> String {

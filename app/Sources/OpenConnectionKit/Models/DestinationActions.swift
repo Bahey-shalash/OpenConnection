@@ -127,6 +127,64 @@ extension RuleRepository {
         let named = exact.kind == .host && exact.value?.contains(".") == true
         return try addToMyBlocklist(named ? Destination(.domain, exact.value) : exact)
     }
+    /// The entries of "My Blocklist" by name, without making the list.
+    public var myBlockedRules: [Rule] {
+        guard let g = blocklists.first(where: { groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return [] }
+        return rules(inGroup: g.id).sorted { ($0.destination?.value ?? "") < ($1.destination?.value ?? "") }
+    }
+    /// The site of "My Blocklist" that already blocks `host`: itself, or a domain above it.
+    public func blockedSite(covering host: String) -> String? {
+        guard blocklists.contains(where: { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return nil }
+        return myBlockedRules.lazy.compactMap { rule -> String? in
+            guard rule.enabled != false, let target = rule.destination, let value = target.value?.lowercased() else { return nil }
+            return value == host || (target.kind == .domain && host.hasSuffix("." + value)) ? value : nil
+        }.first
+    }
+    /// `blockSite` for several at once, saved in one go. Returns the sites that are new on the list.
+    @discardableResult public func blockSites(_ servers: [String]) throws -> [String] {
+        try guardEditing()
+        let targets = servers.map { server -> Destination in
+            let exact = Self.exactDestination(server)
+            return exact.kind == .host && exact.value?.contains(".") == true ? Destination(.domain, exact.value) : exact
+        }.filter { $0.value?.isEmpty == false }
+        guard !targets.isEmpty else { return [] }
+        let group = try myBlocklist()
+        for value in targets.compactMap(\.value) { try dropExceptions(for: value, inList: group.id) }
+        var present = rules(inGroup: group.id).compactMap(\.destination)
+        var added: [Rule] = []
+        for target in targets where !present.contains(where: { Self.same($0, target) }) {
+            present.append(target)
+            var rule = Rule(id: UUID().uuidString, action: .deny, priority: 0, destination: target)
+            rule.groupID = group.id
+            added.append(rule)
+        }
+        _ = try add(added, approved: true)
+        if !group.enabled { try setGroupEnabled(true, groupID: group.id) }
+        return added.compactMap { $0.destination?.value }
+    }
+    /// Sites moved to "Sites You Blocked": what allowed them goes, and they are blocked for every app.
+    @discardableResult public func blockInstead(_ names: [String]) throws -> [String] {
+        try guardEditing()
+        for site in allowedSites where names.contains(site.name) { try removeAllowedSite(site) }
+        return try blockSites(names)
+    }
+    /// Sites moved to "Allowed Anyway": the lists leave them alone, and one of mine leaves "My Blocklist". A list cannot leave out an
+    /// address, so addresses stay as they are and come back in `addresses`.
+    @discardableResult public func allowInstead(_ names: [String]) throws -> (allowed: [String], addresses: [String]) {
+        try guardEditing()
+        let addresses = names.filter(IPAddressSyntax.isValid)
+        var allowed: [String] = []
+        for name in names where !IPAddressSyntax.isValid(name) {
+            let mine = myBlockedRules.filter { $0.destination?.value?.lowercased() == name }
+            // An exception that is there, for an hour or for one profile, was chosen like that: it is not made a permanent one.
+            let isAllowed = allowedSites.contains { $0.name == name }
+            if isAllowed, mine.isEmpty { continue }
+            if !isAllowed { try allowSite(name, includesSubdomains: mine.contains { $0.destination?.kind == .domain }) }
+            if !mine.isEmpty { try delete(ruleIDs: mine.map(\.id)) }
+            allowed.append(name)
+        }
+        return (allowed, addresses)
+    }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
         guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This place has no name or address to block.")) }

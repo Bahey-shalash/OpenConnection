@@ -1,0 +1,69 @@
+import Foundation
+import PolicyWire
+
+/// What a name in the DNS log or on the dashboard can still be told: the lists can leave it out, or it can go on My Blocklist.
+enum DNSSiteAccess: Equatable {
+    /// Blocked by a list, or nothing is known against it.
+    case open
+    /// Left out of the lists by an earlier "Allow".
+    case allowed
+    /// On My Blocklist.
+    case blocked
+    /// A rule of the person's own blocks it. Allowing a site only takes away the lists' word, so the rule has to be changed.
+    case ownRule
+}
+
+extension RuleRepository {
+    func siteAccess(of name: String, blockedBy ruleID: String? = nil) -> DNSSiteAccess {
+        let name = name.lowercased()
+        let covered = { (site: String) in name == site || name.hasSuffix("." + site) }
+        let allowed = allowedSites.contains { site in
+            (site.name == name || site.includesSubdomains && covered(site.name)) && (site.profiles?.contains { $0 == activeProfileID } ?? true)
+        }
+        if allowed { return .allowed }
+        if let rule = ruleID.flatMap({ rule($0) }), rule.action == .deny, !blocklists.contains(where: { $0.id == rule.groupID }) { return .ownRule }
+        let mine = blocklists.first { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }
+        let onIt = mine.map { list in rules(inGroup: list.id).contains { $0.destination?.value.map { covered($0.lowercased()) } == true } }
+        return onIt == true ? .blocked : .open
+    }
+    func siteAccess(of entry: DNSLogEntry) -> DNSSiteAccess { siteAccess(of: entry.name, blockedBy: entry.ruleID) }
+}
+
+/// "Allow" and "Block" for names the DNS pages show. Both can be taken back, and both say what they did.
+@MainActor enum DNSSiteActions {
+    static func allow(_ names: [String], in repository: RuleRepository, history: ChangeHistory) throws {
+        let said = names.count == 1 ? tr("Allowed %@.", names[0]) : tr("Allowed %lld sites.", count: names.count)
+        try act(tr("Allow Site"), saying: said, history: history) { for name in names { try repository.allowSite(name) } }
+    }
+    static func block(_ names: [String], in repository: RuleRepository, history: ChangeHistory) throws {
+        let said =
+            names.count == 1
+            ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), names[0])
+            : String(format: tr("Blocked %d places for every app. They are in My Blocklist."), names.count)
+        try act(tr("Block Site"), saying: said, history: history) { for name in names { try repository.blockSite(name) } }
+    }
+    /// The names of these log entries that "Allow" or "Block" would change. None while editing is locked.
+    static func changeable(_ entries: [DNSLogEntry], block: Bool, in repository: RuleRepository, locked: Bool) -> [String] {
+        guard !locked else { return [] }
+        let useful = entries.filter { entry in
+            let now = repository.siteAccess(of: entry)
+            return SiteEntry.host(in: entry.name) != nil && now != .ownRule && now != (block ? .blocked : .allowed)
+        }
+        return Set(useful.map { $0.name.lowercased() }).sorted()
+    }
+    /// "Allow" or "Block" for picked log entries. Those it would not change are left alone.
+    static func change(_ entries: [DNSLogEntry], block: Bool, in repository: RuleRepository, locked: Bool, history: ChangeHistory) throws {
+        let names = changeable(entries, block: block, in: repository, locked: locked)
+        guard !names.isEmpty else { return }
+        if block {
+            try self.block(names, in: repository, history: history)
+        } else {
+            try allow(names, in: repository, history: history)
+        }
+    }
+    private static func act(_ name: String, saying said: String, history: ChangeHistory, _ change: () throws -> Void) throws {
+        try history.perform(name, saying: said, change)
+        // Answered also when everything was that way already.
+        if history.said?.text != said { history.say(said) }
+    }
+}

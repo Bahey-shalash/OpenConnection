@@ -30,9 +30,19 @@
     "dnsSavedSettingsService": "local.openconnection.filter.dns-saved-settings",
     "account": "master-v1"
   },
-  "dragItemType": "local.openconnection.item",
   "paths": {
     "dataDirectory": "/Library/Application Support/OpenConnection"
+  },
+  "dragTypes": {
+    "item": "local.openconnection.item",
+    "site": "local.openconnection.item.site",
+    "app": "local.openconnection.item.app",
+    "rules": "local.openconnection.item.rules",
+    "ruleRow": "local.openconnection.row.rule",
+    "entryRow": "local.openconnection.row.entry",
+    "blockedRow": "local.openconnection.row.blocked",
+    "allowedRow": "local.openconnection.row.allowed",
+    "appRow": "local.openconnection.row.app"
   },
   "labels": [
     "local.openconnection",

@@ -42,9 +42,9 @@ public struct OpenConnectionScenes: Scene {
         Window("Map", id: AppWindow.monitor.id) { MonitorWindowView().changeStrip().appParts(graph) }.defaultSize(width: 1300, height: 800)
         // The next four are not in the Window menu. The DNS pages have their place in the main window and in Settings, and the last two open by
         // themselves or by a shortcut.
-        Window("DNS Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().appParts(graph) }.defaultSize(width: 900, height: 700)
+        Window("DNS Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().changeStrip().appParts(graph) }.defaultSize(width: 900, height: 700)
             .commandsRemoved()
-        Window("DNS Log", id: AppWindow.dnsLog.id) { DNSLogView().appParts(graph) }.defaultSize(width: 1000, height: 520)
+        Window("DNS Log", id: AppWindow.dnsLog.id) { DNSLogView().changeStrip().appParts(graph) }.defaultSize(width: 1000, height: 520)
             .commandsRemoved()
         Window("OpenConnection Panel", id: AppWindow.controlCenter.id) { MenuBarContent().appParts(graph) }.windowResizability(.contentSize)
             .commandsRemoved()
@@ -63,7 +63,7 @@ public struct OpenConnectionScenes: Scene {
             MenuBarLabel().appParts(graph)
         }
         .menuBarExtraStyle(.window)
-        Settings { SettingsView().appParts(graph) }
+        Settings { SettingsView().changeStrip().appParts(graph) }
     }
 }
 

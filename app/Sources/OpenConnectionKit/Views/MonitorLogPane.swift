@@ -21,7 +21,7 @@ struct MonitorLogPane: View {
                         Section {
                             ForEach(group.items) { c in
                                 LogRow(connection: c, showUser: monitor.userScope == .all).id(c.id)
-                                    .rowCarries(.site(c.displayHost))
+                                    .rowCarries { .site(c.displayHost) }
                                     .contextMenu {
                                         Button("Copy Place") {
                                             NSPasteboard.general.clearContents()

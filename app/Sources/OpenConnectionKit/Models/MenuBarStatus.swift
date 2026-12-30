@@ -1,6 +1,16 @@
 import Foundation
 import PolicyCore
 
+/// The arrow keys in the panel under the menu bar item: the line below or above the one picked, stopping at the ends. With none picked, or one
+/// that has left, Down starts at the top and Up at the bottom.
+enum PanelSelection {
+    static func moved(_ current: String?, by step: Int, in ids: [String]) -> String? {
+        guard !ids.isEmpty else { return nil }
+        guard let current, let at = ids.firstIndex(of: current) else { return step > 0 ? ids.first : ids.last }
+        return ids[min(max(at + step, 0), ids.count - 1)]
+    }
+}
+
 /// What the menu bar item shows: which symbol, whether a denial just happened, and what a screen reader says.
 /// The symbol says the most urgent thing: the filter is off or not working, everything is blocked, an alert waits, a silent mode is on, or all
 /// is well.

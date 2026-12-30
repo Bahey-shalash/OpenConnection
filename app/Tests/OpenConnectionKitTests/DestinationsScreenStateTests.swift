@@ -1,7 +1,8 @@
+import Foundation
 import Testing
 @testable import OpenConnectionKit
 
-/// The Destinations screen's filter, statuses and notices, moved out of the view (SRP-ACT-06).
+/// The History screen's filters, order and statuses, moved out of the view (SRP-ACT-06).
 @Suite(.publicSuffixList)
 struct DestinationsScreenStateTests {
     private func record(
@@ -92,13 +93,52 @@ struct DestinationsScreenStateTests {
         #expect(state.search == "")
     }
 
-    @Test("an outcome becomes a notice or an error")
-    func outcomeBecomesANoticeOrAnError() {
+    @Test("only a failed outcome is kept, as an error")
+    func onlyAFailedOutcomeIsKept() {
         var state = DestinationsScreenState()
         state.receive(.done("saved"))
-        #expect(state.notice == "saved")
         #expect(state.error == nil)
         state.receive(.failed("no"))
         #expect(state.error == "no")
+    }
+
+    @Test("a time filter leaves out places last reached before it")
+    func timeFilterLeavesOutPlacesReachedBeforeIt() {
+        var state = DestinationsScreenState()
+        let now = DestinationsScreenFakes.t0.addingTimeInterval(40 * 86_400)
+        var recent = record("recent.example.com")
+        recent.lastSeen = now.addingTimeInterval(-60)
+        var lastWeek = record("week.example.com")
+        lastWeek.lastSeen = now.addingTimeInterval(-3 * 86_400)
+        var lastMonth = record("month.example.com")
+        lastMonth.lastSeen = now.addingTimeInterval(-20 * 86_400)
+        let rows = [recent, lastWeek, lastMonth, record("old.example.com")].map { DestinationRow(record: $0, status: nil) }
+        #expect(state.visible(rows, now: now).count == 4)
+        state.timeFilter = .week
+        #expect(state.filtersActive)
+        #expect(state.visible(rows, now: now).map(\.server) == ["recent.example.com", "week.example.com"])
+        state.timeFilter = .month
+        #expect(state.visible(rows, now: now).count == 3)
+        state.resetFilters()
+        #expect(state.timeFilter == .all)
+    }
+
+    @Test("a held list keeps its order, puts new places last and sorts again when the person asks")
+    func heldListKeepsItsOrderUntilThePersonSorts() {
+        var state = DestinationsScreenState()
+        var first = record("a.example.com")
+        first.lastSeen = DestinationsScreenFakes.t0.addingTimeInterval(20)
+        var second = record("b.example.com")
+        second.lastSeen = DestinationsScreenFakes.t0.addingTimeInterval(10)
+        state.hold(state.visible([first, second].map { DestinationRow(record: $0, status: nil) }))
+        second.lastSeen = DestinationsScreenFakes.t0.addingTimeInterval(30)
+        var third = record("c.example.com")
+        third.lastSeen = DestinationsScreenFakes.t0.addingTimeInterval(40)
+        let rows = [first, second, third].map { DestinationRow(record: $0, status: nil) }
+        #expect(state.visible(rows).map(\.server) == ["a.example.com", "b.example.com", "c.example.com"])
+        let before = state.arrangement
+        state.sortOrder = [KeyPathComparator(\DestinationRow.server, order: .reverse)]
+        #expect(state.arrangement != before)
+        #expect(state.visible(rows).map(\.server) == ["c.example.com", "b.example.com", "a.example.com"])
     }
 }

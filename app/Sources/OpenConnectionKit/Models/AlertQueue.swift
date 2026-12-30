@@ -21,6 +21,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
 @MainActor public final class AlertContext {
     public var source: (any PromptSource)?
     public var authoring: (any RuleAuthoring)?
+    /// Makes a change that Edit > Undo takes back (`ChangeHistory.perform`), by the name it has there.
+    var recording: (String, () throws -> Void) throws -> Void = { _, change in try change() }
     public var settings: () -> AppSettings.Alert = { AppSettings.Alert() }
     public var activeProfileID: () -> String? = { nil }
     /// The signed-in user. A rule for that user's own process is stored as theirs, not as a global rule.
@@ -46,6 +48,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public private(set) var isMinimized = false
     public var keepMinimized = false
     public private(set) var shownAt: Date?
+    /// Whether "More About This Connection" and "More Options" are open. They stay so for the next question.
+    public var detailsOpen = false
+    public var moreScopes = false
+    /// How long the duration the person picked stays the one the next question starts with.
+    static let remembersPick: TimeInterval = 600
+    @ObservationIgnored private var picked: (lifetime: LifetimeOption, at: Date)?
     private var lastCurrent: UUID?
     private let context: AlertContext
 
@@ -118,7 +126,11 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         let token = AlertRuleBuilder.defaultToken(for: current, choice: next)
         next.scope = token.scope
         next.portDetail = token.detail
-        if !AlertRuleBuilder.lifetimes(for: current).contains(next.lifetime) { next.lifetime = .once }
+        let offered = AlertRuleBuilder.lifetimes(for: current)
+        if let picked, context.clock.now().timeIntervalSince(picked.at) < Self.remembersPick, offered.contains(picked.lifetime) {
+            next.lifetime = picked.lifetime
+        }
+        if !offered.contains(next.lifetime) { next.lifetime = .once }
         choice = next
         return .shown(current)
     }
@@ -126,6 +138,22 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// new, so that `syncFront` reports no change and the countdown fields keep their last values until the next alert.
     func forgetFront() { lastCurrent = nil }
 
+    /// The person picked how long the answer lasts.
+    public func pick(_ lifetime: LifetimeOption) {
+        choice.lifetime = lifetime
+        picked = (lifetime, context.clock.now())
+    }
+    /// Moves a waiting question to the front, keeping the order of the others.
+    func bringForward(_ id: UUID) {
+        guard let i = pending.firstIndex(where: { $0.id == id }), i > 0 else { return }
+        pending.insert(pending.remove(at: i), at: 0)
+    }
+    /// The arrow keys: the row above or below the selected one, stopping at the ends.
+    public func moveSelection(by step: Int, among tokens: [AlertToken]) {
+        guard !tokens.isEmpty else { return }
+        let at = tokens.firstIndex { $0.id == selectedTokenID } ?? 0
+        select(tokens[min(max(at + step, 0), tokens.count - 1)])
+    }
     public func select(_ token: AlertToken) {
         choice.scope = token.scope
         choice.portDetail = token.detail

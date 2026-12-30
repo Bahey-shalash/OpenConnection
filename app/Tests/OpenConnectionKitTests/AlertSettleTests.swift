@@ -17,9 +17,7 @@ extension AlertCoordinatorTests {
         #expect(c.isSettling)
         await c.click(.allow, on: first)
         #expect(await source.answers.isEmpty)
-        await clock.waitForSleepers(1)
         clock.advance(by: 0.5)
-        await until("the buttons to answer") { !c.isSettling }
         await c.click(.allow, on: first)
         #expect(await source.answers.count == 1)
         // The second click of a double-click lands on the next question.
@@ -27,9 +25,12 @@ extension AlertCoordinatorTests {
         await c.click(.allow, on: second)
         #expect(await source.answers.count == 1)
         #expect(c.queue.current?.id == second.id)
+        // The view dims the buttons until then.
+        let dimming = Task { await c.settle() }
         await clock.waitForSleepers(1)
         clock.advance(by: 0.5)
-        await until("the buttons to answer") { !c.isSettling }
+        await dimming.value
+        #expect(!c.isSettling)
         // A click on the card of the question before, which is still fading out, is not one for this question.
         await c.click(.deny, on: first)
         #expect(await source.answers.count == 1)

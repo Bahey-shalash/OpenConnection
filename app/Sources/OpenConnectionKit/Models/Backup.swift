@@ -2,91 +2,8 @@ import Clocks
 import FileSystemPort
 import Foundation
 import Observation
-import Security
 import PolicyCore
 import PolicyWire
-
-/// Asks the system for administrator authority before a restore, as the product we study does. The real one shows the
-/// system's own password sheet; tests answer directly.
-public protocol AdminAuthorizing: Sendable {
-    func authorize(reason: String) async -> Bool
-}
-/// Uses Authorization Services with the administrator right. The prompt text is ours.
-public struct SystemAdminAuthorizer: AdminAuthorizing {
-    public init() {}
-    public func authorize(reason: String) async -> Bool {
-        await Task.detached { () -> Bool in
-            var ref: AuthorizationRef?
-            guard AuthorizationCreate(nil, nil, [], &ref) == errAuthorizationSuccess, let ref else { return false }
-            defer { AuthorizationFree(ref, [.destroyRights]) }
-            return kAuthorizationRightExecute.withCString { rightName in
-                kAuthorizationEnvironmentPrompt.withCString { promptName in
-                    reason.withCString { text -> Bool in
-                        var item = AuthorizationItem(name: rightName, valueLength: 0, value: nil, flags: 0)
-                        return withUnsafeMutablePointer(to: &item) { itemPointer -> Bool in
-                            var rights = AuthorizationRights(count: 1, items: itemPointer)
-                            var promptItem = AuthorizationItem(
-                                name: promptName, valueLength: strlen(text), value: UnsafeMutableRawPointer(mutating: text), flags: 0)
-                            return withUnsafeMutablePointer(to: &promptItem) { promptPointer -> Bool in
-                                var environment = AuthorizationEnvironment(count: 1, items: promptPointer)
-                                return AuthorizationCopyRights(ref, &rights, &environment, [.interactionAllowed, .extendRights, .preAuthorize], nil)
-                                    == errAuthorizationSuccess
-                            }
-                        }
-                    }
-                }
-            }
-        }.value
-    }
-}
-
-/// Keeps a copy of the current configuration before a restore replaces it, newest eight.
-public protocol BackupVaulting: Sendable {
-    func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL
-    func copies() -> [URL]
-}
-public struct DirectoryBackupVault: BackupVaulting {
-    public let directory: URL
-    public let keep: Int
-    private let fileSystem: any FileSystem
-    public init(directory: URL, keep: Int = 8, fileSystem: any FileSystem = LiveFileSystem()) {
-        self.directory = directory
-        self.keep = keep
-        self.fileSystem = fileSystem
-    }
-    private static func stamp(_ now: Date) -> String {
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.timeZone = .current
-        f.dateFormat = "yyyy-MM-dd_HH.mm.ss"
-        return f.string(from: now)
-    }
-    public func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL {
-        try fileSystem.createDirectory(directory, mode: 0o700)
-        var base = "before-restore-" + Self.stamp(now)
-        var n = 1
-        while fileSystem.exists(directory.appendingPathComponent(base + ".lsbackup")) {
-            n += 1
-            base = "before-restore-" + Self.stamp(now) + "-\(n)"
-        }
-        let main = directory.appendingPathComponent(base + ".lsbackup")
-        try fileSystem.replace(main, with: lsbackup, mode: 0o600, durable: false)
-        let state = directory.appendingPathComponent(base + ".app-state.json")
-        try fileSystem.replace(state, with: appState, mode: 0o600, durable: false)
-        for suffix in [".lsbackup", ".app-state.json"] {
-            let old = copiesWithSuffix(suffix)
-            for url in old.dropFirst(keep) { try? fileSystem.remove(url) }
-        }
-        return main
-    }
-    private func copiesWithSuffix(_ suffix: String) -> [URL] {
-        let all = (try? fileSystem.list(directory)) ?? []
-        return all.filter { $0.lastPathComponent.hasPrefix("before-restore-") && $0.lastPathComponent.hasSuffix(suffix) }.sorted {
-            $0.lastPathComponent > $1.lastPathComponent
-        }
-    }
-    public func copies() -> [URL] { copiesWithSuffix(".lsbackup") }
-}
 
 public enum BackupError: Error, Equatable, CustomStringConvertible, Sendable {
     case unreadable(String), notAuthorized, changedSinceReview, tooLarge, refused(String), notJSON(String)
@@ -176,6 +93,37 @@ public struct BackupOutcome: Equatable, Sendable {
     public var copyPath: String?
 }
 
+/// What a file dropped on the settings turns out to be.
+public enum DroppedFile: Equatable, Sendable {
+    /// Written by "Save Rules and Settings…".
+    case rulesAndSettings
+    /// A blocklist policy file, with its lists beside it.
+    case policy
+    /// Anything else is for the restore wizard, which says what is wrong with a file it cannot read.
+    case backup
+
+    init(_ data: Data) {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        if data.count <= LSBackup.maximumBytes, (try? decoder.decode(PersistedState.self, from: data)) != nil {
+            self = .rulesAndSettings
+        } else if let keys = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], keys["lists"] != nil, keys["mode"] != nil {
+            self = .policy
+        } else {
+            self = .backup
+        }
+    }
+}
+
+/// What "Load Rules and Settings…" replaced, so that it can be said and taken back.
+public struct LoadedRules: Equatable, Sendable {
+    public let fileName: String
+    public let rulesBefore: Int
+    public let rulesAfter: Int
+    /// The file also turned a protection on or off.
+    public let changedProtection: Bool
+}
+
 /// The restore and export flow. The restore wizard offers no options: no password, no user mapping, no extra switches.
 @MainActor @Observable public final class BackupController {
     public enum Page: Equatable, Sendable { case chooseFile, review, finished }
@@ -192,6 +140,13 @@ public struct BackupOutcome: Equatable, Sendable {
     /// The user agreed to take the protected switches from the file. Off for every new file.
     public var applyProtectedSettings = false
     public private(set) var lastExportMessage: String?
+    /// The last file loaded, until "Go Back".
+    public private(set) var loaded: LoadedRules?
+    private var beforeLoad: Data?
+    private var afterLoad: Contents?
+    private var copied: Contents?
+    /// Set when "Go Back" would lose changes made since the load: where the copy of them is. Cleared by the answer.
+    public private(set) var goBackCopyPath: String?
     private let store: RuleStore
     private let authorizer: any AdminAuthorizing
     public var vault: any BackupVaulting
@@ -226,6 +181,92 @@ public struct BackupOutcome: Equatable, Sendable {
             tr("%lld / %lld rules are in the file.", result.report.carriedRuleCount, result.report.sourceRuleCount)
             + (result.report.hasLoss ? " " + tr("Some information cannot be stored in this format.") : "")
         return result
+    }
+
+    // MARK: rules and settings
+
+    /// What the person would lose by going back. How often a rule was used, or a list looked for news, is not theirs.
+    private struct Contents: Equatable {
+        let rules: [Rule]
+        let groups: [RuleGroup]
+        /// The rest of the policy (the mode, the filter switch, the local network), written out: `Policy` cannot be compared.
+        let choices: Data?
+        let profiles: [Profile]
+        let ruleMetadata: [String: RuleMetadata]
+        let groupMetadata: [String: GroupMetadata]
+        let activeProfileID: String?
+        let settings: AppSettings
+
+        init(_ state: PersistedState) {
+            var rest = state.configuration.policy
+            rules = rest.rules
+            groups = rest.groups ?? []
+            rest.rules = []
+            rest.groups = nil
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = .sortedKeys
+            choices = try? encoder.encode(rest)
+            profiles = state.configuration.profiles
+            ruleMetadata = state.ruleMetadata.mapValues {
+                var metadata = $0
+                metadata.useCount = 0
+                metadata.lastUsedAt = nil
+                return metadata
+            }
+            groupMetadata = state.groupMetadata.mapValues {
+                var metadata = $0
+                metadata.lastChecked = nil
+                metadata.lastError = nil
+                return metadata
+            }
+            activeProfileID = state.activeProfileID
+            settings = state.settings
+        }
+    }
+    private var contents: Contents { Contents(store.repository.snapshot()) }
+
+    /// Keeps a copy of rules and settings as they are now.
+    private func keepCopy() throws -> URL {
+        let current = try exportBackup(lossless: true)
+        return try vault.saveCopy(lsbackup: current.data, appState: try store.exportBackup(), now: clock.now())
+    }
+
+    /// Replaces rules and settings with the file's. A copy of what is there is kept first, and nothing changes when that cannot be made.
+    public func loadRules(_ data: Data, name: String) throws {
+        let state = try store.exportBackup()
+        _ = try keepCopy()
+        let before = store.settings
+        let count = store.rules.count
+        try store.repository.importBackup(data)
+        beforeLoad = state
+        afterLoad = contents
+        goBackCopyPath = nil
+        loaded = LoadedRules(
+            fileName: name, rulesBefore: count, rulesAfter: store.rules.count, changedProtection: !before.protectedChanges(to: store.settings).isEmpty)
+    }
+    /// Takes the last load back, after keeping a copy of what is there. When rules or settings changed since the load, nothing is
+    /// replaced yet: `goBackCopyPath` asks, and `confirmGoBack` or `keepChanges` answers.
+    public func goBack() throws {
+        guard beforeLoad != nil else { return }
+        try store.repository.guardEditing()
+        let path = try keepCopy().path
+        copied = contents
+        if copied == afterLoad { try restore() } else { goBackCopyPath = path }
+    }
+    /// Goes back although later changes are lost.
+    public func confirmGoBack() throws {
+        if contents != copied { _ = try keepCopy() }
+        try restore()
+    }
+    public func keepChanges() { goBackCopyPath = nil }
+    private func restore() throws {
+        guard let beforeLoad else { return }
+        try store.repository.importBackup(beforeLoad)
+        self.beforeLoad = nil
+        afterLoad = nil
+        copied = nil
+        goBackCopyPath = nil
+        loaded = nil
     }
 
     // MARK: restore wizard

@@ -6,6 +6,8 @@ struct AllowedSiteSheet: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(Simulation.self) private var simulation
     @Environment(\.dismiss) private var dismiss
+    @Environment(ChangeHistory.self) private var history
+    @FocusState private var nameFocused: Bool
     @State private var name = ""
     @State private var includesSubdomains = false
     /// The lists that still block the site.
@@ -18,10 +20,10 @@ struct AllowedSiteSheet: View {
     var body: some View {
         SheetPage(
             "Allow a Site Anyway", text: "The lists you choose no longer block this site, for any app. Your own rules and “Block Everything” still count.",
-            problem: problem
+            problem: problem ?? invalid
         ) {
             CardSection {
-                RowField("Site", prompt: "login.example.com", text: $name)
+                RowField("Site", prompt: "login.example.com", text: $name).focused($nameFocused)
                 RowSwitch("And everything under it", isOn: $includesSubdomains)
                 if !repository.profiles.isEmpty {
                     ValueRow("Holds") {
@@ -38,10 +40,17 @@ struct AllowedSiteSheet: View {
         } buttons: {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button("Allow", action: allow).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(name.isEmpty || chosen.isEmpty)
+            Button("Allow", action: allow).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid || chosen.isEmpty)
         }
-        .onAppear { end = repository.now.addingTimeInterval(86_400) }
+        .onAppear {
+            end = repository.now.addingTimeInterval(86_400)
+            nameFocused = true
+        }
+        .onChange(of: name) { problem = nil }
     }
+    private var valid: Bool { SiteEntry.host(in: name).map { !IPAddressSyntax.isValid($0) } ?? false }
+    /// Said while the person types.
+    private var invalid: String? { name.isEmpty || valid ? nil : tr("Enter the name of a site, like example.com.") }
     /// Scrolls once the lists would make the sheet taller than a small screen.
     private var lists: some View {
         ScrollView {
@@ -57,7 +66,10 @@ struct AllowedSiteSheet: View {
     }
     private func allow() {
         do {
-            try repository.allowSite(name, includesSubdomains: includesSubdomains, lists: chosen, profiles: profile.map { [$0] }, until: ends ? end : nil)
+            let site = SiteEntry.host(in: name) ?? name
+            try history.perform(tr("Allow Site"), saying: tr("%@ allowed", site)) {
+                try repository.allowSite(name, includesSubdomains: includesSubdomains, lists: chosen, profiles: profile.map { [$0] }, until: ends ? end : nil)
+            }
             simulation.refresh()
             dismiss()
         } catch { problem = errorText(error) }

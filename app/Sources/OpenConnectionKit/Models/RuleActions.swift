@@ -1,0 +1,103 @@
+import Foundation
+import PolicyCore
+
+/// What the Rules page does to the rules a person picked: each change as one step that can be taken back, with what the page says about it.
+/// The list, its menus, the inspector and the chips all act through this, so that they do the same.
+@MainActor struct RuleActions {
+    let screen: RulesScreenModel
+    let repository: RuleRepository
+    let history: ChangeHistory
+    let item: RuleSidebarItem
+    /// Says why something did not work.
+    let report: (String) -> Void
+    /// More rules than can be brought back: the page asks first.
+    let ask: (Set<String>) -> Void
+    /// Goes to another list.
+    let showScope: (RuleSidebarItem) -> Void
+
+    private func apply(_ work: () throws -> Void) { do { try work() } catch { report(errorText(error)) } }
+    func perform(_ name: String, saying: String? = nil, _ work: () throws -> Void) {
+        apply { try history.perform(name, saying: saying, work) }
+    }
+    func delete(_ ids: Set<String>, asked: Bool = false) {
+        guard !ids.isEmpty else { return }
+        if ids.count > ChangeHistory.largest && !asked { return ask(ids) }
+        perform(
+            ids.count == 1 ? tr("Delete Rule") : tr("Delete Rules"), saying: ids.count == 1 ? tr("Rule deleted") : tr("%lld rules deleted", count: ids.count)
+        ) { try screen.remove(ids, from: item) }
+    }
+    func dismiss(_ ids: Set<String>) {
+        perform(tr("Dismiss Rules"), saying: tr("%lld rules dismissed", count: ids.count)) { try screen.remove(ids, from: item) }
+    }
+    func approve(_ ids: Set<String>) {
+        repository.approve(ruleIDs: Array(ids))
+        history.say(tr("%lld rules approved", count: ids.count))
+    }
+    func approveAndNext(_ selection: Set<String>, _ list: [RuleRow]) {
+        guard let next = screen.approveAndNext(selection: selection, visible: list) else { return }
+        screen.select(next, in: item)
+        screen.scrollTarget = next.first
+    }
+    func setEnabled(_ on: Bool, _ ids: Set<String>) {
+        // Switched off, a rule leaves the list of active ones.
+        let leaves = ids.count > 1 || (!on && item == .active)
+        perform(
+            on ? tr("Turn On Rule") : tr("Turn Off Rule"),
+            saying: leaves ? (on ? tr("%lld rules turned on", count: ids.count) : tr("%lld rules turned off", count: ids.count)) : nil
+        ) { try screen.setEnabled(on, rules: Array(ids)) }
+    }
+    func makePermanent(_ ids: [String]) {
+        perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: ids.count)) { try screen.makeSuggestedPermanent(ids) }
+    }
+    /// The same for rules that ran out already.
+    func makeExpiredPermanent(_ ids: [String]) {
+        perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: ids.count)) { try screen.makeExpiredPermanent(ids) }
+    }
+    func move(_ ids: Set<String>, toGroup group: String?) {
+        let said =
+            group.map { tr("%lld rules moved to %@", count: ids.count, repository.groupName($0)) }
+            ?? tr("%lld rules taken out of their group", count: ids.count)
+        perform(tr("Move to Group"), saying: said) { try screen.move(Array(ids), toGroup: group) }
+    }
+    func add(_ ids: Set<String>, toProfile profile: String?) {
+        let name = profile.flatMap { id in repository.profiles.first { $0.id == id }?.name }
+        let said = name.map { tr("%lld rules added to %@", count: ids.count, $0) } ?? tr("%lld rules now apply in every profile", count: ids.count)
+        perform(tr("Add to Profile"), saying: said) { try screen.add(Array(ids), toProfile: profile) }
+    }
+    func save(_ id: String) {
+        guard let rule = repository.rule(id) else { return }
+        perform(tr("Change Rule")) { try screen.save(screen.draft(for: rule), isNew: false) }
+        reveal(id)
+    }
+    /// Shows a rule that was made or changed, wherever it went.
+    func reveal(_ id: String) {
+        switch screen.reveal(id, in: item) {
+        case .shown: break
+        case .cleared: history.say(tr("Search and filters cleared to show the rule"))
+        case .elsewhere:
+            // A rule that is gone was not saved.
+            guard repository.rule(id) != nil, screen.reveal(id, in: .all) != .elsewhere else { return }
+            showScope(.all)
+            history.say(tr("The rule is now under All Rules"))
+        }
+    }
+    func setGroup(_ id: String, on: Bool) {
+        perform(on ? tr("Turn On Group") : tr("Turn Off Group")) {
+            try repository.setGroupEnabled(on, groupID: id)
+            screen.ruleEdited()
+        }
+    }
+    /// What is dropped on a blocklist the person keeps joins it. What the list already has stays as it is.
+    func addSites(_ items: [Carried], toBlocklist id: String) {
+        apply {
+            let data = try BlocklistChanges.data(from: items)
+            guard !data.isEmpty else { return }
+            var added = 0
+            try history.perform(tr("Add to This List")) {
+                for data in data { added += try repository.addEntries(data, to: id) }
+                screen.ruleEdited()
+            }
+            history.say(tr("%lld sites added.", count: added), offersUndo: added > 0 && history.undoName == tr("Add to This List"))
+        }
+    }
+}

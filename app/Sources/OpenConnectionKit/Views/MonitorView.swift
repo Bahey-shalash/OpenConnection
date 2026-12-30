@@ -257,7 +257,7 @@ public struct MonitorWindowView: View {
                 toggle: { state.wrappedValue.list.toggle(r.id) },
                 verdict: { actions.apply($0 ? .allow : .deny, to: r, for: .permanent) }
             )
-            .rowCarries(r.carried)
+            .rowCarries { r.carried }
             .contextMenu { MonitorRowMenu(row: r) }
         case .more(let parent, let count, let depth):
             Button {

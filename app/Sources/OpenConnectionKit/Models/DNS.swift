@@ -59,6 +59,33 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     public var id: String { kind.rawValue }
 }
 
+/// One row of the DNS log, with the values it sorts by.
+public struct DNSLogRow: Identifiable, Sendable {
+    public let entry: DNSLogEntry
+    public var id: UInt64 { entry.sequence }
+    public var time: Date { entry.time }
+    public var name: String { entry.name }
+    public var app: String { entry.process.map(AppName.of) ?? "–" }
+    public var answer: String { entry.outcome.title }
+    public var server: String { entry.resolver ?? "–" }
+}
+
+extension DNSLogOutcome {
+    /// How a lookup ended, in words.
+    var title: String {
+        switch self {
+        case .answered, .truncated: tr("Answered")
+        case .timeout: tr("No answer in time")
+        case .serverFailure, .notImplemented: tr("Server error")
+        case .noResolver: tr("No DNS server")
+        case .formatError: tr("Not understood")
+        case .refused: tr("Refused")
+        case .dropped, .cancelled: tr("Given up")
+        case .blocked: tr("Blocked")
+        }
+    }
+}
+
 @MainActor @Observable public final class DNSDashboardModel {
     /// A window that opened before the service connected subscribes as soon as the source arrives.
     public var source: (any DNSSource)? { didSet { if source == nil { subscribed = false } else if users > 0, !subscribed { Task { await start() } } } }
@@ -87,6 +114,14 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     public var errorsOnly = false
     /// Only queries the DNS proxy answered itself because a blocklist or deny rule covers the name.
     public var blockedOnly = false
+    /// What was picked and unfolded on the DNS page, kept while another page shows.
+    public var tab = 0
+    public var showsDetails = false
+    public var selection = Set<UInt64>()
+    public var sortOrder = [KeyPathComparator(\DNSLogRow.time, order: .reverse)]
+    /// While the person is on the list, nothing after this entry is shown, so that no row moves under the pointer.
+    public private(set) var heldThrough: UInt64?
+    private var heldTop: [String]?
 
     public init(clock: any WallClock = SystemClock()) { self.clock = clock }
 
@@ -197,6 +232,51 @@ public struct DNSResolverCard: Identifiable, Equatable, Sendable {
     public func clear() {
         clearedThrough = lastSequence
         entries = []
+        selection = []
+        heldThrough = nil
+    }
+
+    // MARK: a list that holds still
+
+    /// Stops the log from moving while the person is on it, or lets it follow the newest again.
+    public func hold(_ on: Bool) {
+        if !on { heldThrough = nil } else if heldThrough == nil { heldThrough = lastSequence }
+    }
+    /// Whether a picked row is in the list. A pick that a search or a filter hides holds nothing.
+    public var hasListedSelection: Bool {
+        !selection.isEmpty && visibleEntries.contains { selection.contains($0.sequence) && $0.sequence <= (heldThrough ?? .max) }
+    }
+    /// How many entries wait while the list holds still.
+    public var waiting: Int {
+        guard let heldThrough else { return 0 }
+        return visibleEntries.count { $0.sequence > heldThrough }
+    }
+    /// Shows the waiting entries.
+    public func showNew() {
+        selection = []
+        if heldThrough != nil { heldThrough = lastSequence }
+    }
+    /// The log's rows as they show: filtered, held and sorted.
+    public var logRows: [DNSLogRow] {
+        let shown = heldThrough.map { last in visibleEntries.filter { $0.sequence <= last } } ?? visibleEntries
+        return shown.map(DNSLogRow.init).sorted(using: sortOrder)
+    }
+    /// The same for the dashboard's most blocked names: they keep their places while the pointer is on them.
+    public func holdTop(_ on: Bool) {
+        let names = on ? shownTopBlocked.map(\.name) : []
+        heldTop = names.isEmpty ? nil : names
+    }
+    public var shownTopBlocked: [(name: String, count: Int, ruleID: String?)] {
+        let top = topBlocked
+        let held = (heldTop ?? []).compactMap { name in top.first { $0.name == name } }
+        return held.isEmpty ? Array(top.prefix(10)) : held
+    }
+    /// The picked rows as lines of text, for Copy.
+    public func copyLines(_ ids: Set<UInt64>) -> String {
+        logRows.filter { ids.contains($0.id) }.map(\.entry).map {
+            "\($0.time.formatted(.iso8601))\t\($0.name) \($0.queryType)\t\($0.resolver ?? "")\t\($0.dnsProtocol?.rawValue ?? "")"
+                + "\t\($0.outcome.rawValue)\t\($0.message ?? "")"
+        }.joined(separator: "\n")
     }
     public func refreshMetrics() async {
         guard let source else { return }

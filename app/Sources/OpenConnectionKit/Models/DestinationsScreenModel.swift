@@ -39,38 +39,70 @@ public enum DestinationStatusFilter: String, CaseIterable, Identifiable, Sendabl
     }
 }
 
-/// What the Destinations screen has typed, picked and last heard. A value the view keeps, so all of it resets when the view goes.
+/// Which places the list shows by when they were last reached.
+public enum DestinationTimeFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, today, week, month
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .all: tr("Any Time")
+        case .today: tr("Today")
+        case .week: tr("Last 7 Days")
+        case .month: tr("Last 30 Days")
+        }
+    }
+    /// The earliest "last seen" that still counts; nil when every place does.
+    func start(before now: Date, calendar: Calendar = .current) -> Date? {
+        switch self {
+        case .all: nil
+        case .today: calendar.startOfDay(for: now)
+        case .week: now.addingTimeInterval(-7 * 86_400)
+        case .month: now.addingTimeInterval(-30 * 86_400)
+        }
+    }
+}
+
+/// What the History screen has typed, picked and last heard. The screen model keeps it, so it is still there after another page.
 public struct DestinationsScreenState {
-    public var search = ""
-    public var statusFilter = DestinationStatusFilter.all
-    public var programFilter: String?
-    public var countryFilter: String?
-    public var sortOrder = [KeyPathComparator(\DestinationRow.lastSeen, order: .reverse)]
+    public var search = "" { didSet { heldOrder = nil } }
+    public var statusFilter = DestinationStatusFilter.all { didSet { heldOrder = nil } }
+    public var programFilter: String? { didSet { heldOrder = nil } }
+    public var countryFilter: String? { didSet { heldOrder = nil } }
+    public var timeFilter = DestinationTimeFilter.all { didSet { heldOrder = nil } }
+    public var sortOrder = [KeyPathComparator(\DestinationRow.lastSeen, order: .reverse)] { didSet { heldOrder = nil } }
     public private(set) var statuses: [String: DestinationStatus] = [:]
     public private(set) var statusesReady = false
-    public var notice: String?
     public var error: String?
+    /// The rows' order while the person is on the list, so that nothing moves under the pointer.
+    public private(set) var heldOrder: [String]?
 
     public init() {}
+
+    /// Keeps these rows where they are, or lets the list sort itself again.
+    public mutating func hold(_ rows: [DestinationRow]?) { heldOrder = rows?.map(\.id) }
+    /// Changes with every sort, search and filter the person chooses: the order is then theirs to see at once.
+    public var arrangement: [String] {
+        [search, statusFilter.rawValue, programFilter ?? "", countryFilter ?? "", timeFilter.rawValue, String(describing: sortOrder)]
+    }
 
     public mutating func receive(statuses: [String: DestinationStatus]) {
         self.statuses = statuses
         statusesReady = true
     }
+    /// What went well is said by the strip at the bottom of the window; only a failure is kept here.
     public mutating func receive(_ outcome: DestinationActionOutcome) {
-        switch outcome {
-        case .done(let text): notice = text
-        case .failed(let text): error = text
-        }
+        if case .failed(let text) = outcome { error = text }
     }
     /// The status of a record: nil until the first evaluation, then what it found or unknown.
     public func status(of record: DestinationRecord) -> DestinationStatus? { statusesReady ? statuses[record.key] ?? .unknown : nil }
     public func rows(of records: [DestinationRecord]) -> [DestinationRow] { records.map { DestinationRow(record: $0, status: status(of: $0)) } }
 
-    /// The filter and search rule, then the sort.
-    public func visible(_ rows: [DestinationRow]) -> [DestinationRow] {
+    /// The filter and search rule, then the sort. While the order is held, rows stay where they are and new ones come at the end.
+    public func visible(_ rows: [DestinationRow], now: Date = .distantPast) -> [DestinationRow] {
+        let since = timeFilter.start(before: now)
         let q = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        return rows.filter { row in
+        let sorted = rows.filter { row in
+            if let since, row.lastSeen < since { return false }
             switch statusFilter {
             case .all: break
             case .blocked: if row.status?.kind != .blocked { return false }
@@ -83,14 +115,20 @@ public struct DestinationsScreenState {
             let r = row.record
             return ([r.processPath, r.destination, r.country ?? "", r.city ?? "", row.place] + r.addresses).contains { $0.lowercased().contains(q) }
         }.sorted(using: sortOrder)
+        guard let heldOrder else { return sorted }
+        let places = Dictionary(heldOrder.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
+        return sorted.enumerated().sorted { (places[$0.element.id] ?? heldOrder.count, $0.offset) < (places[$1.element.id] ?? heldOrder.count, $1.offset) }
+            .map(\.element)
     }
     public var filtersActive: Bool {
-        statusFilter != .all || programFilter != nil || countryFilter != nil || !search.trimmingCharacters(in: .whitespaces).isEmpty
+        statusFilter != .all || programFilter != nil || countryFilter != nil || timeFilter != .all
+            || !search.trimmingCharacters(in: .whitespaces).isEmpty
     }
     public mutating func resetFilters() {
         statusFilter = .all
         programFilter = nil
         countryFilter = nil
+        timeFilter = .all
         search = ""
     }
 }
@@ -106,6 +144,10 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     /// Seconds between re-reads of the statuses while nothing changes.
     public static let statusInterval: TimeInterval = 10
     public let log: DestinationLog
+    public var state = DestinationsScreenState()
+    public var selection = Set<String>()
+    public var showsInspector = false
+    private let history: ChangeHistory
     private let repository: RuleRepository
     private let settings: SettingsStore
     private let simulation: Simulation
@@ -115,8 +157,9 @@ public enum DestinationActionOutcome: Equatable, Sendable {
 
     public init(
         log: DestinationLog, repository: RuleRepository, settings: SettingsStore, simulation: Simulation, monitor: MonitorScreenModel, navigator: Navigator,
-        clock: any WallClock
+        history: ChangeHistory, clock: any WallClock
     ) {
+        self.history = history
         self.log = log
         self.repository = repository
         self.settings = settings
@@ -125,6 +168,9 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         self.navigator = navigator
         self.clock = clock
     }
+
+    /// The picked places among the listed ones. What a search or a filter hides is not acted on.
+    public func listedSelection(_ rows: [DestinationRow]) -> [DestinationRecord] { rows.filter { selection.contains($0.id) }.map(\.record) }
 
     // MARK: while the screen shows
 
@@ -217,9 +263,11 @@ public enum DestinationActionOutcome: Equatable, Sendable {
 
     // MARK: actions
 
-    private func run(_ success: String, _ work: () throws -> Void) -> DestinationActionOutcome {
+    /// Makes a change that can be taken back and says what was done, also when everything was that way already.
+    private func run(_ name: String, _ success: String, _ work: () throws -> Void) -> DestinationActionOutcome {
         do {
-            try work()
+            try history.perform(name, saying: success) { try work() }
+            if history.said?.text != success { history.say(success) }
             simulation.refresh()
             return .done(success)
         } catch { return .failed(errorText(error)) }
@@ -229,6 +277,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         // The rule covers the server's whole domain, so the message names that and not the server.
         let name = RuleRepository.everywhereDestination(servers.first ?? "").value ?? ""
         return run(
+            tr("Block Everywhere"),
             servers.count == 1
                 ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), name)
                 : String(format: tr("Blocked %d places for every app. They are in My Blocklist."), servers.count)
@@ -238,6 +287,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     public func blockForProgram(_ records: [DestinationRecord]) -> DestinationActionOutcome {
         run(
+            tr("Block for This App"),
             records.count == 1
                 ? String(format: tr("Blocked %@ for %@."), records[0].destination, AppName.of(records[0].processPath))
                 : String(format: tr("Blocked %d places for their apps."), records.count)
@@ -248,6 +298,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public func allow(_ records: [DestinationRecord], profile: Profile?) -> DestinationActionOutcome {
         let where_ = profile.map { String(format: tr("in the profile %@"), $0.name) } ?? tr("in every profile")
         return run(
+            tr("Allow in Profile"),
             records.count == 1
                 ? String(format: tr("Allowed %@ to reach %@ %@."), AppName.of(records[0].processPath), records[0].destination, where_)
                 : String(format: tr("Allowed %d places for their apps %@."), records.count, where_)
@@ -257,12 +308,17 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     public func clear() -> DestinationActionOutcome {
         log.clearAndSave()
-        return .done(tr("The list of places was cleared."))
+        selection = []
+        let done = tr("The list of places was cleared.")
+        history.say(done)
+        return .done(done)
     }
     public func export(_ records: [DestinationRecord], to url: URL) -> DestinationActionOutcome {
         do {
             try log.export(records, to: url)
-            return .done(String(format: tr("Saved %d rows to %@."), records.count, url.lastPathComponent))
+            let done = String(format: tr("Saved %d rows to %@."), records.count, url.lastPathComponent)
+            history.say(done)
+            return .done(done)
         } catch { return .failed(errorText(error)) }
     }
     /// nil when Finder showed the file.
@@ -275,6 +331,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
     /// The lines "Copy Server" copies.
     public static func serverLines(_ records: [DestinationRecord]) -> [String] { Array(Set(records.map(\.destination))).sorted() }
+    /// The lines "Copy Address" copies: the addresses these places were reached at.
+    public static func addressLines(_ records: [DestinationRecord]) -> [String] { Array(Set(records.flatMap(\.addresses))).sorted() }
     /// The lines "Copy Program and Server" copies.
     public static func programAndServerLines(_ records: [DestinationRecord]) -> [String] { records.map { "\(AppName.of($0.processPath)) → \($0.destination)" } }
 }

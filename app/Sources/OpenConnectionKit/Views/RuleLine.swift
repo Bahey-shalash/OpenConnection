@@ -1,0 +1,74 @@
+import SwiftUI
+import PolicyCore
+
+/// One rule in the list: process (first row of a cluster), owner, status, enabled box, verdict, sentence and badges.
+struct RuleLine: View {
+    let row: RuleRow
+    let showProcess: Bool
+    let locked: Bool
+    /// The editor holds changes to it that are not saved.
+    let unsaved: Bool
+    /// Not in the list of that very group, where its name heads the page.
+    let showGroup: Bool
+    let dateText: String?
+    let onToggle: (Bool) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            processCell.frame(width: 150, alignment: .leading)
+            Image(systemName: RuleOwnerInfo.symbol(row.rule.userID)).foregroundStyle(.secondary).frame(width: 20)
+                .help(RuleOwnerInfo.title(row.rule.userID)).accessibilityLabel(Text(verbatim: RuleOwnerInfo.title(row.rule.userID)))
+            statusIcon.frame(width: 18)
+            Toggle("Enabled", isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) })).labelsHidden().toggleStyle(.checkbox).disabled(locked)
+                .help(row.active ? "Active" : "Inactive: disabled, in an inactive group or profile, or the filter is off").frame(width: 20)
+            VerdictGlyph(action: row.rule.action)
+            Image(systemName: directionSymbol).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: row.summary).lineLimit(1).truncationMode(.tail)
+                if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }.layoutPriority(1).help(row.status)
+            Spacer(minLength: 4)
+            if let t = RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) { Text(verbatim: t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).transition(.card) }
+            if let p = row.profileName { PillBadge(text: p, tint: Theme.Kind.profile.tint).frame(maxWidth: 110) }
+            if showGroup, let g = row.groupName { PillBadge(text: g).frame(maxWidth: 140) }
+        }
+        .opacity(row.active ? 1 : 0.5)
+        .padding(.vertical, Theme.Spacing.pt2).padding(.top, showProcess ? Theme.Spacing.pt4 : 0)
+        .motion(.standard, value: unsaved)
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var processCell: some View {
+        if showProcess {
+            HStack(spacing: 6) {
+                RuleProcessIcon(pattern: row.rule.process, size: 22)
+                Text(verbatim: row.processName).font(.headline).lineLimit(1).truncationMode(.tail)
+            }.help(row.rule.process?.path ?? row.processName)
+        } else {
+            Color.clear.frame(height: 1)
+        }
+    }
+    private var directionSymbol: String {
+        switch row.rule.direction {
+        case .some(.incoming): "arrow.down.left"
+        case .some(.outgoing): "arrow.up.right"
+        case .none: "arrow.up.arrow.down"
+        }
+    }
+    @ViewBuilder private var statusIcon: some View {
+        if !row.meta.approved {
+            Image(systemName: "circle.fill").font(.system(size: Theme.FontSize.pt8)).foregroundStyle(.blue).help("New").accessibilityLabel("New")
+        } else if let kind = row.rule.lifetime?.kind, kind != .forever {
+            Image(systemName: "hourglass").foregroundStyle(.secondary).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? tr("Temporary"))
+                .accessibilityLabel("Temporary")
+        } else if (row.rule.priority ?? 0) > 0 {
+            Image(systemName: "arrow.up.circle").foregroundStyle(.secondary).help("Raised priority").accessibilityLabel("Raised priority")
+        } else if locked {
+            Image(systemName: "lock").foregroundStyle(.secondary).help("Rule editing is turned off in Security settings.").accessibilityLabel("Locked")
+        } else {
+            Color.clear
+        }
+    }
+}

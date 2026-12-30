@@ -56,6 +56,15 @@ struct DestinationsScreenModelTests {
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
     }
 
+    @Test("only the picked places that are listed are acted on")
+    func onlyListedPicksAreActedOn() {
+        let screen = AppGraph.testing(notifier: RecordingNotifier()).destinationsScreen
+        let rows = [record("a.example.com"), record("b.example.com")].map { DestinationRow(record: $0, status: nil) }
+        screen.selection = Set(rows.map(\.id))
+        #expect(screen.listedSelection([rows[1]]).map(\.destination) == ["b.example.com"])
+        #expect(screen.listedSelection([]).isEmpty)
+    }
+
     @Test("the facts add what a record has")
     func factsAddWhatARecordHas() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
@@ -86,6 +95,28 @@ struct DestinationsScreenModelTests {
         let records = [record("b"), record("a"), record("a", path: "/bin/other")]
         #expect(DestinationsScreenModel.serverLines(records) == ["a", "b"])
         #expect(DestinationsScreenModel.programAndServerLines(records).first == "app → b")
+    }
+
+    // MARK: changes that can be taken back
+
+    @Test("blocking from the list is said, and undo takes it back")
+    func blockingFromTheListIsSaidAndCanBeUndone() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let outcome = graph.destinationsScreen.blockForProgram([record()])
+        #expect(graph.history.said?.offersUndo == true)
+        #expect(outcome == .done(try #require(graph.history.said?.text)))
+        #expect(graph.store.repository.rules.contains { $0.action == .deny })
+        graph.history.undo()
+        #expect(!graph.store.repository.rules.contains { $0.action == .deny })
+    }
+
+    @Test("blocking what is blocked already is still answered")
+    func blockingWhatIsBlockedAlreadyIsStillAnswered() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        _ = graph.destinationsScreen.blockForProgram([record()])
+        graph.history.hush()
+        _ = graph.destinationsScreen.blockForProgram([record()])
+        #expect(graph.history.said != nil)
     }
 
     // MARK: statuses on a schedule

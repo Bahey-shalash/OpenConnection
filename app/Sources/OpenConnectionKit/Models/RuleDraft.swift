@@ -297,6 +297,64 @@ public struct RuleDraft: Equatable, Sendable {
 }
 
 extension RuleDraft {
+    /// Whether saving this would not leave the rule as `other` has it. The date only counts where the rule ends at one.
+    func differs(from other: RuleDraft) -> Bool {
+        var mine = self
+        if mine.lifetimeKind != .untilDate { mine.deadline = other.deadline }
+        return mine != other
+    }
+
+    /// This draft over a rule that changed meanwhile, say switched off in the list: what the person did not touch since `original` follows.
+    func rebased(from original: RuleDraft, onto new: RuleDraft) -> RuleDraft {
+        var result = self
+        func follow<Value: Equatable>(_ field: WritableKeyPath<RuleDraft, Value>) {
+            if self[keyPath: field] == original[keyPath: field] { result[keyPath: field] = new[keyPath: field] }
+        }
+        follow(\.action)
+        follow(\.enabled)
+        follow(\.priority)
+        follow(\.groupID)
+        follow(\.profileID)
+        follow(\.process)
+        follow(\.via)
+        follow(\.restrictToUser)
+        follow(\.userID)
+        follow(\.direction)
+        follow(\.transport)
+        follow(\.customProtocolNumber)
+        follow(\.notes)
+        follow(\.requiresLocalIdentityBaseline)
+        follow(\.ports)
+        follow(\.destinationKind)
+        follow(\.destinationText)
+        follow(\.lifetimeKind)
+        follow(\.deadline)
+        follow(\.lifetimeToken)
+        follow(\.hideFromMonitor)
+        follow(\.notify)
+        follow(\.playSound)
+        return result
+    }
+
+    /// Fills in the app and the place from what was dropped. Returns whether anything was of use.
+    @discardableResult mutating func fill(from items: [Carried]) -> Bool {
+        var used = false
+        if let path = items.compactMap(\.app).first {
+            // A rule knows an app by its program, and the Finder hands over the bundle around it.
+            let program = path.hasSuffix(".app") ? Bundle(path: path)?.executableURL?.path ?? path : path
+            process = IdentityDraft(IdentityPattern(path: program))
+            used = true
+        }
+        let sites = items.flatMap(\.sites)
+        if !sites.isEmpty {
+            let names = sites.filter { !IPAddressSyntax.isValid($0) }
+            destinationKind = names.isEmpty ? .ip : .domain
+            destinationText = (names.isEmpty ? sites : names).joined(separator: ", ")
+            used = true
+        }
+        return used
+    }
+
     /// The lifetimes the editor offers: the vendor menu's plus a date. A rule that already has Until Login keeps showing it.
     public static func offeredLifetimeKinds(current: LifetimeKind) -> [LifetimeKind] {
         LifetimeKind.selectableKinds + (current == .untilLogin ? [.untilLogin] : [])

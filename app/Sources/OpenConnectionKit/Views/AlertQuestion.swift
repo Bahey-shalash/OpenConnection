@@ -4,6 +4,7 @@ import PolicyCore
 /// The question of a connection alert, readable in one look: the program, what it wants, and the server, from top to bottom in that order.
 struct AlertQuestion: View {
     @Environment(Navigator.self) private var navigator
+    @Environment(MonitorScreenModel.self) private var monitor
     let request: AlertRequest
     /// The program has quit since it asked.
     let terminated: Bool
@@ -56,7 +57,12 @@ struct AlertQuestion: View {
                     NSPasteboard.general.setString(request.processName, forType: .string)
                 }
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: request.processPath)]) }
-                Button("Show on the Map") { navigator.open(.monitor) }
+                Button("Show on the Map") {
+                    // The map's search picks out this app.
+                    monitor.search = request.processName
+                    monitor.filter = .all
+                    navigator.open(.monitor)
+                }
                 Button("Show Rules") { navigator.showRules(for: request.processName) }
             } label: {
                 Text(verbatim: request.processName).font(.title2.weight(.semibold)).lineLimit(1)

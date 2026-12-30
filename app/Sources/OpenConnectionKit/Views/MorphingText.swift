@@ -7,7 +7,7 @@ struct MorphingText: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private let text: String
     @State private var morph: TextMorph?
-    @State private var progress = 1.0
+    /// How often the word changed. The letters move from one number to the next.
     @State private var turn = 0
 
     init(_ text: String) { self.text = text }
@@ -16,7 +16,8 @@ struct MorphingText: View {
         // The text itself is always there: it gives the size, and it is what a screen reader reads.
         Text(verbatim: text).lineLimit(1).opacity(morph == nil ? 1 : 0)
             .overlay(alignment: .leading) {
-                if let morph { MorphingLetters(morph: morph, progress: progress).allowsHitTesting(false).accessibilityHidden(true) }
+                // Always there, so that a change of `turn` is seen moving: a view that has just arrived starts at its end.
+                MorphingLetters(morph: morph, turn: Double(turn), start: Double(turn - 1)).allowsHitTesting(false).accessibilityHidden(true)
             }
             .motion(.word, value: text)
             .onChange(of: text) { old, new in change(old, new) }
@@ -24,12 +25,10 @@ struct MorphingText: View {
 
     private func change(_ old: String, _ new: String) {
         guard !reduceMotion else { return }
-        turn += 1
-        let mine = turn
-        morph = TextMorph(from: old, to: new)
-        progress = 0
+        let mine = turn + 1
+        Motion.still { morph = TextMorph(from: old, to: new) }
         Motion.run(.word) {
-            progress = 1
+            turn = mine
         } then: {
             if mine == turn { morph = nil }
         }
@@ -37,18 +36,24 @@ struct MorphingText: View {
 }
 
 /// Draws the letters between two words. The kept ones slide; the space between two of them opens or closes, and the letters that arrive or
-/// leave there grow and shrink with it. `progress` may swing a little past 1 with the spring, and the kept letters swing with it.
+/// leave there grow and shrink with it. The progress from `start` to the next turn may swing a little past 1 with the spring, and the kept
+/// letters swing with it.
 struct MorphingLetters: View, @preconcurrency Animatable {
-    let morph: TextMorph
-    var progress: Double
+    let morph: TextMorph?
+    var turn: Double
+    let start: Double
     var animatableData: Double {
-        get { progress }
-        set { progress = newValue }
+        get { turn }
+        set { turn = newValue }
     }
+    /// A word that changes again while it still moves starts where its last change began.
+    private var progress: Double { max(0, turn - start) }
     /// Room for letters that are longer than the new word, and for the drop of those that leave.
-    nonisolated private static let margin: CGFloat = 80
+    nonisolated private static let margin: CGFloat = 260
 
-    var body: some View {
+    var body: some View { if let morph { letters(morph, at: progress) } }
+
+    private func letters(_ morph: TextMorph, at progress: Double) -> some View {
         Canvas { context, size in
             let old = Self.edges(morph.old, in: context)
             let new = Self.edges(morph.new, in: context)

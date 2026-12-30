@@ -41,7 +41,7 @@ struct DNSPane: View {
                         "Use a backup server",
                         isOn: Binding(
                             get: { store.settings.dns.secondary != nil },
-                            set: { store.settings.dns.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil }
+                            set: { store.useBackupServer($0) }
                         ).moving(.standard)
                     ).toggleStyle(.checkbox)
                     if store.settings.dns.secondary != nil {
@@ -57,9 +57,10 @@ struct DNSPane: View {
                     if store.settings.dns.exceptions.isEmpty { Note("No exceptions.") }
                     ForEach(store.settings.dns.exceptions) { e in
                         HStack(spacing: 8) {
-                            Text(verbatim: e.domain).lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: e.domain).lineLimit(1).truncationMode(.middle).help(Text(verbatim: e.domain))
                             Spacer()
                             Text(verbatim: e.plainServer.isEmpty ? tr("System DNS") : e.plainServer).foregroundStyle(.secondary).lineLimit(1)
+                                .help(Text(verbatim: e.plainServer))
                             PillBadge(
                                 text: SettingsText.exceptionScope(
                                     profileID: e.profileID, profileName: e.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }))
@@ -68,7 +69,7 @@ struct DNSPane: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                             }
-                            .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(e.domain)"))
+                            .buttonStyle(.borderless).accessibilityLabel(Text("Remove \(e.domain)")).help("Remove")
                         }
                     }
                     VStack(alignment: .leading, spacing: 8) {
@@ -94,7 +95,7 @@ struct DNSPane: View {
                 if dnsTest.canRun {
                     CardSection("Test") {
                         HStack {
-                            Button("Run Test") { Task { await dnsTest.run() } }.disabled(dnsTest.isRunning)
+                            Button("Run Test") { Task { await dnsTest.run() } }.disabled(dnsTest.isRunning || testDomainProblem != nil)
                             if dnsTest.isRunning { ProgressView().controlSize(.small).transition(.opacity) }
                             Picker("Domain", selection: $store.settings.dns.testDomainIsCustom.moving(.standard)) {
                                 Text("Random domain").tag(false)
@@ -102,7 +103,11 @@ struct DNSPane: View {
                             }.labelsHidden().fixedSize()
                         }
                         if store.settings.dns.testDomainIsCustom {
-                            TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
+                            VStack(alignment: .leading, spacing: 4) {
+                                TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
+                                    .onSubmit { if testDomainProblem == nil { Task { await dnsTest.run() } } }
+                                if let testDomainProblem { Text(verbatim: testDomainProblem).font(.caption).foregroundStyle(Theme.deny) }
+                            }
                         }
                         if dnsTest.isRunning {
                             Note("Looking the name up…")
@@ -118,11 +123,15 @@ struct DNSPane: View {
         .motion(.quick, value: dnsTest.isRunning)
         .sheet(isPresented: $showExceptionSheet) { DNSExceptionSheet() }
     }
+    private var testDomainProblem: String? {
+        let dns = settingsStore.settings.dns
+        return dns.testDomainIsCustom ? DNSTestRunner.domainProblem(dns.testDomain) : nil
+    }
     @ViewBuilder private func profileRow(_ p: Profile, store: SettingsStore) -> some View {
         @Bindable var store = store
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text(verbatim: p.name)
+                Text(verbatim: p.name).lineLimit(1).help(Text(verbatim: p.name))
                 Spacer()
                 Picker(
                     p.name,
@@ -144,7 +153,7 @@ struct DNSPane: View {
                     "Backup server for \(p.name)",
                     isOn: Binding(
                         get: { store.settings.dns.profileResolvers[p.id]?.secondary != nil },
-                        set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 ? DNSResolverChoice.secondaryDefault : nil }
+                        set: { store.useBackupServer($0, profile: p.id) }
                     ).moving(.standard)
                 ).toggleStyle(.checkbox)
                 if store.settings.dns.profileResolvers[p.id]?.secondary != nil {
@@ -216,12 +225,19 @@ struct DNSExceptionSheet: View {
     @State private var server = ""
     @State private var profileID: String?
     @State private var error: String?
+    @FocusState private var siteFocused: Bool
+    /// What is wrong with what is typed, said while typing.
+    private var typingProblem: String? {
+        guard !domain.trimmingCharacters(in: .whitespaces).isEmpty else { return nil }
+        return settingsStore.settings.dns.exceptionProblem(domain: domain, plainServer: server, profileID: profileID)
+    }
     var body: some View {
         SheetPage(
-            "Look Up a Site Without Encryption", text: "For names that only a server in your network knows, for example inside a company.", problem: error
+            "Look Up a Site Without Encryption", text: "For names that only a server in your network knows, for example inside a company.",
+            problem: typingProblem ?? error
         ) {
             CardSection {
-                RowField("Site", prompt: "intranet.example.com", text: $domain)
+                RowField("Site", prompt: "intranet.example.com", text: $domain).focused($siteFocused)
                 RowField("DNS server", prompt: "Empty for the one macOS uses", text: $server)
                 ValueRow("Counts") {
                     Picker("Counts", selection: $profileID) {
@@ -239,7 +255,8 @@ struct DNSExceptionSheet: View {
                     dismiss()
                 } catch { self.error = errorText(error) }
             }
-            .keyboardShortcut(.defaultAction).disabled(domain.trimmingCharacters(in: .whitespaces).isEmpty)
+            .keyboardShortcut(.defaultAction).disabled(domain.trimmingCharacters(in: .whitespaces).isEmpty || typingProblem != nil)
         }
+        .onAppear { siteFocused = true }
     }
 }

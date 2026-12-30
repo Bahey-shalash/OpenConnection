@@ -4,6 +4,8 @@ import PolicyWire
 
 /// What one action of the person changed in the rules, groups and profiles. Its inverse takes it back.
 struct PolicyChange {
+    /// How much of a change still fitted what was there.
+    enum Outcome { case whole, part, nothing }
     struct Entry<Value> {
         let id: String
         /// Where the value stood, so that it comes back to its place.
@@ -17,10 +19,17 @@ struct PolicyChange {
     private(set) var profiles: [Entry<Profile>]
     private(set) var ruleMetadata: [Entry<RuleMetadata>]
     private(set) var groupMetadata: [Entry<GroupMetadata>]
+    /// Temporary rules that ran out and still wait to be made permanent or dismissed.
+    private(set) var expired: [Entry<Rule>]
     /// The active profile before and after, when it changed.
     private(set) var activeProfile: (old: String?, new: String?)?
+    /// What happens with new apps, before and after, when the action changed it: switching to a profile does. With the service this follows
+    /// from the profile.
+    private(set) var mode: (old: OperationMode?, new: OperationMode?)?
 
-    var isEmpty: Bool { rules.isEmpty && groups.isEmpty && profiles.isEmpty && groupMetadata.isEmpty && activeProfile == nil }
+    var isEmpty: Bool {
+        rules.isEmpty && groups.isEmpty && profiles.isEmpty && groupMetadata.isEmpty && expired.isEmpty && activeProfile == nil
+    }
     var inverse: PolicyChange {
         var c = self
         c.rules = rules.map(\.inverse)
@@ -28,7 +37,9 @@ struct PolicyChange {
         c.profiles = profiles.map(\.inverse)
         c.ruleMetadata = ruleMetadata.map(\.inverse)
         c.groupMetadata = groupMetadata.map(\.inverse)
+        c.expired = expired.map(\.inverse)
         c.activeProfile = activeProfile.map { ($0.new, $0.old) }
+        c.mode = mode.map { ($0.new, $0.old) }
         return c
     }
 
@@ -39,7 +50,9 @@ struct PolicyChange {
         ruleMetadata = rules.map { Entry(id: $0.id, index: 0, old: a.ruleMetadata[$0.id], new: b.ruleMetadata[$0.id]) }
         groupMetadata = Set(a.groupMetadata.keys).union(b.groupMetadata.keys).filter { a.groupMetadata[$0] != b.groupMetadata[$0] }.sorted()
             .map { Entry(id: $0, index: 0, old: a.groupMetadata[$0], new: b.groupMetadata[$0]) }
+        expired = Self.entries(a.expiredTemporary, b.expiredTemporary, id: \.id)
         activeProfile = a.activeProfileID == b.activeProfileID ? nil : (a.activeProfileID, b.activeProfileID)
+        mode = a.policy.mode == b.policy.mode ? nil : (a.policy.mode, b.policy.mode)
     }
 
     /// The values that are not the same in both lists. What stands unchanged at both ends is skipped first, because a list can hold a hundred
@@ -75,6 +88,43 @@ struct PolicyChange {
         }
         for e in entries where open[e.id] != nil { if let new = e.new { list.insert(new, at: min(e.index, list.count)) } }
     }
+
+    /// The part of the change that still starts from what is there now. Whatever was changed again since (by the service, a list update,
+    /// another program) is left alone, so that an old value never replaces a newer one.
+    func fitting(_ now: RuleRepository.Mark, switchesProfile: Bool) -> PolicyChange {
+        func fits<Value: Codable & Equatable>(_ e: Entry<Value>, _ current: Value?) -> Bool { Self.same(e.old, current) }
+        func current<Value>(_ list: [Value], _ ids: [String], id: (Value) -> String) -> [String: Value] {
+            guard !ids.isEmpty else { return [:] }
+            let wanted = Set(ids)
+            return Dictionary(list.compactMap { wanted.contains(id($0)) ? (id($0), $0) : nil }, uniquingKeysWith: { first, _ in first })
+        }
+        var c = self
+        let (nowRules, nowGroups) = (
+            current(now.policy.rules, rules.map(\.id), id: \.id), current(now.policy.groups ?? [], groups.map(\.id), id: \.id)
+        )
+        let (nowProfiles, nowExpired) = (
+            current(now.profiles, profiles.map(\.id), id: \.id), current(now.expiredTemporary, expired.map(\.id), id: \.id)
+        )
+        c.rules = rules.filter { fits($0, nowRules[$0.id]) }
+        c.groups = groups.filter { fits($0, nowGroups[$0.id]) }
+        c.profiles = profiles.filter { fits($0, nowProfiles[$0.id]) }
+        c.expired = expired.filter { fits($0, nowExpired[$0.id]) }
+        let kept = Set(c.rules.map(\.id))
+        c.ruleMetadata = ruleMetadata.filter { kept.contains($0.id) }
+        c.groupMetadata = groupMetadata.filter { fits($0, now.groupMetadata[$0.id]) }
+        if !switchesProfile || activeProfile.map({ $0.old != now.activeProfileID }) == true { c.activeProfile = nil }
+        if let mode, mode.old != now.policy.mode { c.mode = nil }
+        return c
+    }
+    var size: Int { rules.count + groups.count + profiles.count + groupMetadata.count + expired.count + (activeProfile == nil ? 0 : 1) }
+
+    /// Whether two values are the same after a round trip to the service, which keeps dates in whole seconds.
+    private static func same<Value: Codable & Equatable>(_ a: Value?, _ b: Value?) -> Bool {
+        if a == b { return true }
+        guard let a, let b else { return false }
+        func sent(_ value: Value) -> Value? { (try? WireCoding.encoder.encode(value)).flatMap { try? WireCoding.decoder.decode(Value.self, from: $0) } }
+        return sent(a) == sent(b)
+    }
 }
 
 extension RuleRepository {
@@ -84,15 +134,22 @@ extension RuleRepository {
         let profiles: [Profile]
         let ruleMetadata: [String: RuleMetadata]
         let groupMetadata: [String: GroupMetadata]
+        let expiredTemporary: [Rule]
         let activeProfileID: String?
     }
     var mark: Mark {
-        Mark(policy: policy, profiles: profiles, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, activeProfileID: activeProfileID)
+        Mark(
+            policy: policy, profiles: profiles, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, expiredTemporary: expiredTemporary,
+            activeProfileID: activeProfileID)
     }
 
-    /// Makes a change that was worked out before: the way back of an action, or the way forward again.
-    func apply(_ change: PolicyChange) throws {
+    /// Makes a change that was worked out before: the way back of an action, or the way forward again. What something else changed there since
+    /// stays as it is.
+    func apply(_ whole: PolicyChange) throws -> PolicyChange.Outcome {
         try guardEditing()
+        // The person may have turned the switching of profiles off since.
+        let change = whole.fitting(mark, switchesProfile: settings.security.allowProfileSwitching)
+        guard !change.isEmpty else { return .nothing }
         var candidate = policy
         PolicyChange.apply(change.rules, to: &candidate.rules, id: \.id)
         var newGroups = candidate.groups ?? []
@@ -111,6 +168,7 @@ extension RuleRepository {
             ruleMetadata[e.id] = next
         }
         for e in change.groupMetadata { groupMetadata[e.id] = e.new }
+        PolicyChange.apply(change.expired, to: &expiredTemporary, id: \.id)
         // What others refer to comes first and goes last.
         emit(
             change.profiles.compactMap { $0.new.map { .upsertProfile($0) } } + change.groups.compactMap { $0.new.map { .upsertGroup($0) } }
@@ -118,6 +176,9 @@ extension RuleRepository {
                 + change.groups.filter { $0.new == nil }.map { .deleteGroup(id: $0.id, deleteRules: false) }
                 + change.profiles.filter { $0.new == nil }.map { .deleteProfile(id: $0.id) })
         if let active = change.activeProfile { activeProfileID = active.new }
+        // Without the service the app applies the mode itself.
+        if !isRemote, let mode = change.mode, let new = mode.new { self.mode = new }
         persist()
+        return change.size == whole.size ? .whole : .part
     }
 }

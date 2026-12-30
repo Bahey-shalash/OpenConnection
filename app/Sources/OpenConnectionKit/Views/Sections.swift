@@ -2,12 +2,13 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
-// The smaller pages of the main window (design/DESIGN.md): Rules, DNS, Profiles and System.
+// The smaller pages of the main window (design/DESIGN.md): Rules, DNS and System.
 
 // MARK: Rules with a scope bar
 
 /// Rules with the categories as a scope bar instead of sidebar rows (sidebars show at most two levels).
 struct RulesSection: View {
+    @Environment(RulesScreenModel.self) private var rulesScreen
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Binding var scope: RuleSidebarItem
@@ -34,7 +35,7 @@ struct RulesSection: View {
                         ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
                     }
                 } label: {
-                    Text(Self.primary.contains(scope) || scope == .proposed ? tr("More") : scope.title)
+                    Text(verbatim: Self.primary.contains(scope) || scope == .proposed ? tr("More") : rulesScreen.title(scope))
                 }
                 .menuStyle(.button).fixedSize().help("Rule groups, recent changes and rules to review")
                 Spacer()
@@ -44,10 +45,19 @@ struct RulesSection: View {
             if scope == .proposed {
                 SuggestedRulesView()
             } else {
-                RulesContentView(item: scope, embedded: true, searchRequest: $searchRequest).id(scope)
+                RulesContentView(item: scope, searchRequest: $searchRequest, showScope: { scope = $0 }).id(scope)
             }
         }
         .motion(.standard, value: repository.proposals.isEmpty)
+        .onChange(of: gone, initial: true) { if gone { scope = .all } }
+    }
+    /// The group, list or profile on screen was deleted.
+    private var gone: Bool {
+        switch scope {
+        case .group(let id), .blocklist(let id): !repository.groups.contains { $0.id == id }
+        case .profile(let id?): !repository.profiles.contains { $0.id == id }
+        default: false
+        }
     }
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
         let on = scope == item
@@ -57,6 +67,7 @@ struct RulesSection: View {
             HStack(spacing: 4) {
                 Text(verbatim: item.title)
                 Text(verbatim: RuleQuery.count(in: repository, item: item).formatted()).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
+                    .contentTransition(.numericText()).motion(.quick, value: RuleQuery.count(in: repository, item: item))
             }
             .font(.callout.weight(on ? .semibold : .regular)).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
             .foregroundStyle(on ? .white : .primary)
@@ -69,79 +80,19 @@ struct RulesSection: View {
 // MARK: DNS (dashboard and log in one place)
 
 struct DNSPage: View {
-    @State private var tab = 0
+    @Environment(DNSDashboardModel.self) private var dns
     var body: some View {
+        @Bindable var dns = dns
         VStack(spacing: 0) {
-            Picker("View", selection: $tab) {
+            Picker("View", selection: $dns.tab) {
                 Text("Dashboard").tag(0)
                 Text("Log").tag(1)
             }
             .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.vertical, Theme.Spacing.pt8)
             Divider()
-            if tab == 0 { DNSDashboardView() } else { DNSLogView() }
+            if dns.tab == 0 { DNSDashboardView() } else { DNSLogView() }
         }
         .navigationTitle("DNS")
-    }
-}
-
-// MARK: Profiles
-
-struct ProfilesPage: View {
-    @Environment(QuickControls.self) private var controls
-    @Environment(SettingsStore.self) private var settingsStore
-    @Environment(RuleRepository.self) private var repository
-    @Environment(Navigator.self) private var navigator
-    var open: (MainDestination) -> Void
-    var newProfile: () -> Void
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                HStack(alignment: .firstTextBaseline, spacing: 16) {
-                    Text("A profile adds its own rules while it is on, for example at work or on the road. It can also switch single lists off.")
-                        .font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    Button("New Profile…", action: newProfile).disabled(settingsStore.editingLocked)
-                }
-                PageCard("Profiles") {
-                    profileRow(nil)
-                    ForEach(repository.profiles, id: \.id) { profileRow($0) }
-                }
-                PageCard("Switch with the Network") {
-                    HStack {
-                        Text(
-                            verbatim: settingsStore.settings.profiles.automaticSwitching
-                                ? tr("The profile changes by itself when this Mac joins a network you linked to it.") : tr("You change the profile yourself."))
-                        Spacer(minLength: 8)
-                        Button("Change…") { navigator.showSettings(.profiles) }
-                    }
-                }
-            }
-            .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
-        }
-        .navigationTitle("Profiles")
-    }
-    private func profileRow(_ p: Profile?) -> some View {
-        let active = repository.activeProfileID == p?.id
-        return HStack(spacing: 12) {
-            Image(systemName: p == nil ? "square.stack" : (active ? "person.crop.square.fill" : "person.crop.square")).font(.title3)
-                .foregroundStyle(active && p != nil ? Color.accentColor : .secondary).frame(width: 26).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: p?.name ?? tr("Always")).fontWeight(.medium)
-                Text(
-                    verbatim: p.map { tr("New apps: %@", $0.mode.shortTitle) } ?? tr("Rules that apply whatever profile is on")
-                ).font(.callout).foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button {
-                open(.rules(.profile(p?.id)))
-            } label: {
-                Text("\(RuleQuery.count(in: repository, item: .profile(p?.id))) rules")
-            }.buttonStyle(.link)
-            if let p {
-                Toggle("Active", isOn: Binding(get: { active }, set: { on in controls.activateProfile(on ? p.id : nil) })).toggleStyle(.switch).labelsHidden()
-                    .disabled(!settingsStore.settings.security.allowProfileSwitching)
-            }
-        }
     }
 }
 

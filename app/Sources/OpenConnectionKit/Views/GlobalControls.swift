@@ -29,13 +29,14 @@ private struct ProtectionMenu: View {
             }
         } label: {
             Label {
-                Text(verbatim: blockingAll ? tr("Everything Blocked") : controls.protection.title)
+                MorphingText(blockingAll ? tr("Everything Blocked") : controls.protection.title)
             } icon: {
                 Image(systemName: blockingAll ? "hand.raised.fill" : controls.protection.symbol)
             }
             .labelStyle(.titleAndIcon).foregroundStyle(blockingAll ? Theme.deny : controls.protection.tint)
         }
-        .fixedSize().help(Text(verbatim: controls.protection.detail))
+        .fixedSize().motion(.word, value: blockingAll ? tr("Everything Blocked") : controls.protection.title)
+        .help(Text(verbatim: controls.protection.detail))
     }
 }
 
@@ -91,16 +92,29 @@ struct ProfileMenu: View {
 struct BlockEverythingButton: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
+        let isOn = controls.blockAllTraffic
+        // With protection off nothing would be blocked, so there is nothing to switch on. What is on can still be switched off.
+        let isIdle = !controls.filterEnabled && !isOn
         Button {
             controls.blockAllTraffic.toggle()
         } label: {
-            Label(
-                controls.blockAllTraffic ? tr("Unblock Everything") : tr("Block Everything"),
-                systemImage: controls.blockAllTraffic ? "play.fill" : "hand.raised.fill")
+            Label {
+                // As wide as the longer of the two, so the button does not move when the word changes.
+                ZStack {
+                    Text(verbatim: tr("Block Everything")).hidden()
+                    Text(verbatim: tr("Unblock Everything")).hidden()
+                    MorphingText(isOn ? tr("Unblock Everything") : tr("Block Everything"))
+                }
+            } icon: {
+                Image(systemName: isOn ? "play.fill" : "hand.raised.fill").contentTransition(.symbolEffect(.replace))
+            }
         }
+        .motion(.word, value: isOn).disabled(isIdle)
         .help(
-            controls.blockAllTraffic
-                ? "Let connections through again" : "End every connection and block new ones until you turn this off.")
+            Text(
+                verbatim: isIdle
+                    ? tr("Protection is off, so nothing would be blocked.")
+                    : isOn ? tr("Let connections through again") : tr("End every connection and block new ones until you turn this off.")))
     }
 }
 

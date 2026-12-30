@@ -1,0 +1,28 @@
+import Foundation
+
+/// What a blocklist takes from a drop, and when removing one cannot be taken back.
+@MainActor enum BlocklistChanges {
+    /// Only a list the person keeps themselves takes a drop. One that comes from an address or a file of the app is read again from there,
+    /// which would drop the additions, and one that is not loaded in full cannot say what it has.
+    static func takesDrops(_ groupID: String, repository: RuleRepository, mirror: ConfigurationMirror) -> Bool {
+        let meta = repository.groupMetadata[groupID]
+        return meta?.subscriptionURL == nil && meta?.builtInID == nil && mirror.subscription(forGroup: groupID) == nil
+            && mirror.partialBlocklists[groupID] == nil
+    }
+    /// The dropped sites as one list of lines, and each dropped text file as it is. Apps and rules are of no use here.
+    static func data(from items: [Carried]) throws -> [Data] {
+        let sites = items.compactMap(\.site)
+        let files = try items.compactMap(\.file).map { url in
+            let accessed = url.startAccessingSecurityScopedResource()
+            defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+            return try Data(contentsOf: url)
+        }
+        return (sites.isEmpty ? [] : [Data(sites.joined(separator: "\n").utf8)]) + files
+    }
+    /// Why removing a list has to be asked about first. Nothing for one that Undo brings back whole.
+    enum NoWayBack { case partlyLoaded, tooLong }
+    static func noWayBack(entries: Int, notLoaded: Int?) -> NoWayBack? {
+        if notLoaded != nil { return .partlyLoaded }
+        return entries > ChangeHistory.largest ? .tooLong : nil
+    }
+}

@@ -1,0 +1,122 @@
+import Clocks
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import SharedTestSupport
+import Testing
+@testable import OpenConnectionKit
+
+/// What the DNS pages do with a name, and how their lists hold still.
+@MainActor @Suite(.publicSuffixList)
+struct DNSPagesTests {
+    private func graph(listing lines: String = "ads.example.com\n") throws -> AppGraph {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        _ = try graph.store.repository.importBlocklist(Data(lines.utf8), name: "Ads")
+        return graph
+    }
+
+    @Test("allowing a site leaves it out of the lists once, however often it is asked, and undo takes it back")
+    func allowingASiteIsOneExceptionAndCanBeUndone() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        let rules = repository.rules.count
+        #expect(repository.siteAccess(of: "ads.example.com") == .open)
+        try DNSSiteActions.allow(["ads.example.com"], in: repository, history: graph.history)
+        try DNSSiteActions.allow(["ads.example.com"], in: repository, history: graph.history)
+        #expect(repository.siteAccess(of: "ADS.example.com") == .allowed)
+        #expect(repository.allowedSites.count == 1)
+        #expect(repository.rules.count == rules, "no rule is added")
+        #expect(graph.history.said != nil)
+        graph.history.undo()
+        #expect(repository.siteAccess(of: "ads.example.com") == .open)
+    }
+
+    @Test("blocking a site puts it on My Blocklist and can be undone")
+    func blockingASiteCanBeUndone() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        try DNSSiteActions.block(["tracker.example.org"], in: repository, history: graph.history)
+        #expect(repository.siteAccess(of: "tracker.example.org") == .blocked)
+        #expect(repository.siteAccess(of: "a.tracker.example.org") == .blocked)
+        graph.history.undo()
+        #expect(repository.siteAccess(of: "tracker.example.org") == .open)
+    }
+
+    @Test("Allow and Block on log entries change only what they would, and nothing while editing is locked")
+    func logEntriesChangeOnlyWhatTheyWould() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        let entries = [try FakeDNS.entry(1), try FakeDNS.entry(1), try FakeDNS.entry(2)]
+        #expect(DNSSiteActions.changeable(entries, block: true, in: repository, locked: true) == [])
+        #expect(DNSSiteActions.changeable(entries, block: true, in: repository, locked: false) == ["host1.example.com", "host2.example.com"])
+        try DNSSiteActions.change(entries, block: true, in: repository, locked: false, history: graph.history)
+        #expect(DNSSiteActions.changeable(entries, block: true, in: repository, locked: false) == [])
+        #expect(repository.siteAccess(of: "host2.example.com") == .blocked)
+    }
+
+    @Test("a site a rule of one's own blocks is said to be blocked by that rule")
+    func ownRuleIsToldApartFromAList() throws {
+        let graph = try graph()
+        try graph.store.repository.add(domainRule(.deny, "own.example.com", id: "own"), approved: true)
+        #expect(graph.store.repository.siteAccess(of: "own.example.com", blockedBy: "own") == .ownRule)
+    }
+
+    @Test("the log holds still while the person is on it, counts what waits and shows it when asked")
+    func logHoldsStillAndCountsWhatWaits() throws {
+        let dns = DNSDashboardModel(clock: ManualClock())
+        dns.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(1), try FakeDNS.entry(2)], previous: 0))
+        #expect(dns.logRows.map(\.id) == [2, 1], "newest first")
+        dns.hold(true)
+        dns.selection = [1]
+        dns.handle(try FakeDNS.push(2, entries: [try FakeDNS.entry(3)], previous: 2))
+        dns.hold(true)
+        #expect(dns.logRows.map(\.id) == [2, 1])
+        #expect(dns.waiting == 1)
+        dns.showNew()
+        #expect(dns.selection.isEmpty)
+        #expect(dns.logRows.map(\.id) == [3, 2, 1])
+        dns.hold(false)
+        dns.sortOrder = [KeyPathComparator(\DNSLogRow.name)]
+        #expect(dns.logRows.map(\.name) == ["host1.example.com", "host2.example.com", "host3.example.com"])
+        #expect(dns.copyLines([2]).contains("host2.example.com A"))
+    }
+
+    @Test("only a pick that is listed holds the log, and an empty list of blocked names is never held")
+    func hiddenPicksAndEmptyListsHoldNothing() throws {
+        let dns = try graph().dns
+        dns.holdTop(true)
+        dns.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(1)], previous: 0))
+        dns.selection = [1]
+        #expect(dns.hasListedSelection)
+        dns.filterText = "nothing like this"
+        #expect(!dns.hasListedSelection)
+        dns.filterText = ""
+        dns.selection = [99]
+        #expect(!dns.hasListedSelection)
+        #expect(dns.shownTopBlocked.count == dns.topBlocked.count)
+    }
+
+    @Test("a backup server comes back as typed after its tick was taken away")
+    func backupServerComesBackAsTyped() {
+        let settings = SettingsStore(AppSettings())
+        settings.useBackupServer(true)
+        settings.settings.dns.secondary?.preset = nil
+        settings.settings.dns.secondary?.host = "dns.example.net"
+        settings.useBackupServer(false)
+        #expect(settings.settings.dns.secondary == nil)
+        settings.useBackupServer(true)
+        #expect(settings.settings.dns.secondary?.host == "dns.example.net")
+    }
+
+    @Test("what is wrong with an exception or a test domain is said while typing")
+    func typingProblemsAreSaid() throws {
+        var dns = AppSettings().dns
+        #expect(dns.exceptionProblem(domain: "intranet.example.com", plainServer: "", profileID: nil) == nil)
+        #expect(dns.exceptionProblem(domain: "not a name", plainServer: "", profileID: nil) != nil)
+        try dns.addException(domain: "intranet.example.com")
+        #expect(dns.exceptionProblem(domain: "intranet.example.com", plainServer: "", profileID: nil) != nil)
+        #expect(DNSTestRunner.domainProblem("example.com") == nil)
+        #expect(DNSTestRunner.domainProblem("192.0.2.1") != nil)
+        #expect(DNSTestRunner.domainProblem("nothing") != nil)
+    }
+}

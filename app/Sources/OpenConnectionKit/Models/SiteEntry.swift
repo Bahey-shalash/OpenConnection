@@ -13,4 +13,32 @@ enum SiteEntry {
         // A single word is no site: blocking "com" would block most of the web.
         return host.contains(".") ? host : nil
     }
+
+    /// What was pasted may name several sites, with line ends, commas or spaces between them. `others` names what is no site.
+    static func several(in text: String) -> (hosts: [String], others: [String]) {
+        var hosts: [String] = []
+        var others: [String] = []
+        for part in text.split(whereSeparator: { $0.isWhitespace || $0 == "," || $0 == ";" }).map(String.init) {
+            if let host = host(in: part) {
+                if !hosts.contains(host) { hosts.append(host) }
+            } else {
+                others.append(part)
+            }
+        }
+        return (hosts, others)
+    }
+
+    /// What to say beside the field while the person types; nil when "Block" would do what it says. `covering` names the site that already
+    /// blocks a host.
+    static func problem(in text: String, covering: (String) -> String?) -> String? {
+        let (hosts, others) = several(in: text)
+        if !others.isEmpty {
+            return hosts.isEmpty && others.count == 1
+                ? tr("Enter a site with a dot in it, like example.com.") : tr("Not a site: %@", others.joined(separator: ", "))
+        }
+        guard let host = hosts.first, hosts.allSatisfy({ covering($0) != nil }) else { return nil }
+        if hosts.count > 1 { return tr("All of these are blocked already.") }
+        let by = covering(host) ?? host
+        return by == host ? tr("%@ is already blocked.", host) : tr("%@ is already blocked, because %@ is.", host, by)
+    }
 }

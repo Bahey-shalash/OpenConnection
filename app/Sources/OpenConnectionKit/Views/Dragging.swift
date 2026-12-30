@@ -1,5 +1,7 @@
+import AppKit
 import Clocks
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Dragging: what can be picked up shows a small label under the pointer, and a place that takes it lights up and says what will happen.
 /// Every drag has a menu item or a button that does the same, for the keyboard and for VoiceOver.
@@ -7,24 +9,53 @@ extension View {
     /// Lets the person pick this view up.
     func carries(_ item: Carried) -> some View { draggable(item) { CarriedLabel(item: item) } }
 
-    /// The same for a row of a `List` whose rows can be selected: `draggable` there would take the click that selects.
-    func rowCarries(_ item: Carried) -> some View {
+    /// The same for a row that the list it comes from does not take back.
+    func carries(_ item: Carried, from mark: RowMark) -> some View {
+        onDrag {
+            mark.provider(item)
+        } preview: {
+            CarriedLabel(item: item)
+        }
+    }
+    /// The same for a row of a `List` whose rows can be selected: `draggable` there would take the click that selects. The item is worked out
+    /// when the row is picked up, not for every row that is drawn.
+    func rowCarries(from mark: RowMark? = nil, _ item: @escaping () -> Carried) -> some View {
         itemProvider {
+            let carried = item()
+            if let mark { return mark.provider(carried) }
             let provider = NSItemProvider()
-            provider.register(item)
+            provider.register(carried)
             return provider
         }
     }
 
-    /// Takes what is dropped on this view. `saying` stands on it while something hovers ("Block for Every App"); `take` returns whether the
-    /// items were of use.
-    func takes(_ saying: LocalizedStringKey, isOff: Bool = false, cornerRadius: CGFloat = Theme.Radius.pt14, _ take: @escaping ([Carried]) -> Bool)
-        -> some View
-    { modifier(DropPlace(saying: saying, isOff: isOff, cornerRadius: cornerRadius, take: take)) }
+    /// Takes what is dropped on this view. It lights up only for the kinds in `accepting`, and not for its `own` rows. `saying` stands on it
+    /// while something hovers ("Block for Every App").
+    func takes(
+        _ saying: LocalizedStringKey, accepting: Set<Carried.Kind>, own: RowMark? = nil, isOff: Bool = false,
+        cornerRadius: CGFloat = Theme.Radius.pt14, _ take: @escaping ([Carried]) -> Void
+    ) -> some View { modifier(DropPlace(saying: saying, accepting: accepting, own: own, isOff: isOff, cornerRadius: cornerRadius, take: take)) }
 
     /// A sidebar row that opens while something is held over it, so that a drag can go on to that page, and may take the item itself.
     func opensUnderDrag(_ open: @escaping () -> Void, take: @escaping ([Carried]) -> Bool = { _ in false }) -> some View {
         modifier(SpringLoaded(open: open, take: take))
+    }
+}
+
+extension Carried {
+    /// The kinds of the app's own items, by their marks.
+    static func kinds(marked has: (UTType) -> Bool) -> Set<Kind> {
+        let marks: [(UTType, Kind)] = [(.openConnectionSite, .site), (.openConnectionApp, .app), (.openConnectionRules, .rules)]
+        return Set(marks.filter { has($0.0) }.map(\.1))
+    }
+    /// What lies on the pasteboard of a drag, as far as it can be told before it is dropped; every kind when it cannot.
+    static func kinds(on pasteboard: NSPasteboard) -> Set<Kind> {
+        let own = kinds { pasteboard.types?.contains(NSPasteboard.PasteboardType($0.identifier)) == true }
+        if !own.isEmpty { return own }
+        let links = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).compactMap { Carried($0)?.kind }
+        if !links.isEmpty { return Set(links) }
+        if let text = pasteboard.string(forType: .string) { return Carried(text).map { [$0.kind] } ?? [] }
+        return Set(Kind.allCases)
     }
 }
 
@@ -37,7 +68,7 @@ private struct CarriedLabel: View {
         } icon: {
             switch item {
             case .app(let path): AppIcon(path: path, size: 18)
-            case .site: Image(systemName: "globe")
+            case .site, .sites: Image(systemName: "globe")
             case .rules: Image(systemName: "checklist")
             case .file: Image(systemName: "doc")
             }
@@ -49,6 +80,7 @@ private struct CarriedLabel: View {
         switch item {
         case .app(let path): AppName.ofProcess(path)
         case .site(let name): name
+        case .sites(let names): tr("%lld sites", count: names.count)
         case .rules(let ids, let text): ids.count == 1 ? text : tr("%lld rules", count: ids.count)
         case .file(let url): url.lastPathComponent
         }
@@ -56,19 +88,18 @@ private struct CarriedLabel: View {
 }
 
 private struct DropPlace: ViewModifier {
+    private static let types: [UTType] = [.openConnectionItem, .url, .fileURL, .plainText]
     let saying: LocalizedStringKey
+    let accepting: Set<Carried.Kind>
+    let own: RowMark?
     let isOff: Bool
     let cornerRadius: CGFloat
-    let take: ([Carried]) -> Bool
+    let take: ([Carried]) -> Void
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
         content.contentShape(Rectangle())
-            .dropDestination(for: Carried.self) { items, _ in
-                !isOff && take(items)
-            } isTargeted: {
-                isTargeted = $0 && !isOff
-            }
+            .onDrop(of: Self.types, delegate: Delegate(accepting: accepting, own: own, isOff: isOff, isTargeted: $isTargeted, take: take))
             .overlay {
                 if isTargeted {
                     RoundedRectangle(cornerRadius: cornerRadius).fill(Color.accentColor.opacity(0.10))
@@ -84,6 +115,39 @@ private struct DropPlace: ViewModifier {
             .scaleEffect(isTargeted ? 1.008 : 1)
             .motion(.lively, value: isTargeted)
             .sensoryFeedback(.alignment, trigger: isTargeted) { _, now in now }
+    }
+
+    private struct Delegate: DropDelegate {
+        let accepting: Set<Carried.Kind>
+        let own: RowMark?
+        let isOff: Bool
+        @Binding var isTargeted: Bool
+        let take: ([Carried]) -> Void
+
+        func validateDrop(info: DropInfo) -> Bool {
+            if isOff { return false }
+            if let own, info.hasItemsConforming(to: [own.type]) { return false }
+            let marked = Carried.kinds { info.hasItemsConforming(to: [$0]) }
+            return !accepting.isDisjoint(with: marked.isEmpty ? Carried.kinds(on: NSPasteboard(name: .drag)) : marked)
+        }
+        func dropEntered(info: DropInfo) { isTargeted = true }
+        func dropExited(info: DropInfo) { isTargeted = false }
+        func performDrop(info: DropInfo) -> Bool {
+            isTargeted = false
+            let providers = info.itemProviders(for: DropPlace.types)
+            guard !providers.isEmpty else { return false }
+            Task { @MainActor [accepting, take] in
+                var items: [Carried] = []
+                for provider in providers { if let item = await Self.item(provider), accepting.contains(item.kind) { items.append(item) } }
+                if !items.isEmpty { take(items) }
+            }
+            return true
+        }
+        private static func item(_ provider: NSItemProvider) async -> Carried? {
+            await withCheckedContinuation { done in
+                _ = provider.loadTransferable(type: Carried.self) { done.resume(returning: try? $0.get()) }
+            }
+        }
     }
 }
 

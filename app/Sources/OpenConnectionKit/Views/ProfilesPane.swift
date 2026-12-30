@@ -7,6 +7,7 @@ struct ProfilesPane: View {
     @Environment(ProfileController.self) private var profiles
     @Environment(RuleRepository.self) private var repository
     @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(ChangeHistory.self) private var history
     @State private var answerProblem: String?
     var body: some View {
         @Bindable var store = settingsStore
@@ -54,12 +55,15 @@ struct ProfilesPane: View {
                 }
                 CardSection("Right Now") { NetworkStatusSection() }
             }
+            .motion(.standard, value: profiles.networkQuestion != nil)
         }
     }
     /// A refused answer keeps the question open and says why.
     private func answer(profileID: String?, remember: Bool) {
         answerProblem = nil
-        do { try profiles.answerNetworkQuestion(profileID: profileID, remember: remember) } catch { answerProblem = errorText(error) }
+        do {
+            try history.perform(tr("Remember Network")) { try profiles.answerNetworkQuestion(profileID: profileID, remember: remember) }
+        } catch { answerProblem = errorText(error) }
     }
 }
 

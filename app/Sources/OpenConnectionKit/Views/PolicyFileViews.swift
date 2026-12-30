@@ -24,6 +24,8 @@ struct PolicyFileCard: View {
 
 /// Choose a policy file, look at what it changes, approve it, and go back.
 struct PolicyFileSheet: View {
+    /// A file dropped on the settings, to look at right away.
+    var file: URL?
     @Environment(PolicyFileModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     var body: some View {
@@ -47,7 +49,10 @@ struct PolicyFileSheet: View {
         }
         .padding(Theme.Spacing.pt20).frame(width: 540, height: model.page == .review ? 560 : 170)
         .motion(.standard, value: model.page).motion(.standard, value: model.problem)
-        .onAppear { model.reset() }
+        .onAppear {
+            model.reset()
+            if let file { Task { await model.open(file) } }
+        }
     }
 
     private var start: some View {
@@ -123,6 +128,7 @@ struct PolicyFileReviewView: View {
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }
+        .alive()
     }
 
     private func row(_ change: PolicyFilePlan.ListChange) -> some View {
@@ -224,5 +230,71 @@ struct PolicyFileExportSheet: View {
             let saved = await model.export(chosen, to: url)
             Motion.run(.standard) { losses = saved }
         }
+    }
+}
+
+/// A file dropped on the rules: its rules, or nil for a policy file.
+struct ImportedFile: Identifiable {
+    let url: URL
+    let rules: [Rule]?
+    var id: URL { url }
+}
+
+/// Where the rules of a dropped file go.
+struct RuleImportSheet: View {
+    @Environment(RuleRepository.self) private var repository
+    @Environment(RulesScreenModel.self) private var screen
+    @Environment(ChangeHistory.self) private var history
+    @Environment(\.dismiss) private var dismiss
+    let name: String
+    let rules: [Rule]
+    var onImported: (String) -> Void
+    @State private var target: String?
+    @State private var strategy = RuleImportStrategy.retainExisting
+    @State private var error: String?
+    init(name: String, rules: [Rule], group: String?, onImported: @escaping (String) -> Void) {
+        self.name = name
+        self.rules = rules
+        self.onImported = onImported
+        _target = State(initialValue: group)
+    }
+    private var problem: String? { error ?? (target == nil ? screen.groupNameProblem(name) : nil) }
+
+    var body: some View {
+        SheetPage("Import Rules", problem: problem) {
+            CardSection {
+                ValueRow("File") { Text(verbatim: name).lineLimit(1).truncationMode(.middle) }
+                ValueRow("Rules") { Text(verbatim: rules.count.formatted()) }
+                ValueRow("Into") {
+                    Picker("Into", selection: $target.moving(.standard)) {
+                        Text("A New Group").tag(String?.none)
+                        ForEach(repository.ruleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+                    }.labelsHidden().fixedSize()
+                }
+                if target != nil {
+                    ValueRow("Rules that are there already") {
+                        Picker("Rules that are there already", selection: $strategy) {
+                            Text("Merge, prefer existing").tag(RuleImportStrategy.retainExisting)
+                            Text("Merge, prefer imported").tag(RuleImportStrategy.preferImported)
+                            Text("Replace existing rules").tag(RuleImportStrategy.replaceGroup)
+                        }.labelsHidden().fixedSize()
+                    }
+                }
+            }
+        } buttons: {
+            Spacer()
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            Button("Import", action: take).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                .disabled(problem != nil && error == nil)
+        }
+    }
+    private func take() {
+        do {
+            let group = try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
+                try screen.importRules(rules, into: target, named: name, strategy: strategy)
+            }
+            onImported(group)
+            dismiss()
+        } catch { self.error = tr("Import failed: %@", errorText(error)) }
     }
 }
