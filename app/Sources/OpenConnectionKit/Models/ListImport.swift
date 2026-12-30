@@ -45,6 +45,10 @@ extension RuleRepository {
     @discardableResult func addEntries(_ data: Data, to groupID: String) throws -> Int {
         try guardEditing()
         guard let group = groups.first(where: { $0.id == groupID }) else { throw StoreError.notFound }
+        // One entry would take the place of all those the service has left out.
+        guard link?.pausedLists.contains(groupID) != true else {
+            throw StoreError.invalid(tr("This blocklist is off until you update it or restart the Mac. You can add sites after that."))
+        }
         let incoming = try entries(in: data, for: groupID)
         var entries = rules(inGroup: groupID)
         let new = Set(incoming.ids(missingIn: entries))
@@ -69,7 +73,8 @@ extension RuleRepository {
         let (gone, new) = (old.ids(missingIn: entries), Set(entries.ids(missingIn: old)))
         var operations: [ConfigurationOperation] = isNew ? [.upsertGroup(group)] : []
         let isWhole = link?.isPartial(blocklist: group.id) != true
-        if isWhole, gone.count + new.count > Self.sentWhole, let names = names(giving: entries, in: group, over: old) {
+        let isPaused = link?.pausedLists.contains(group.id) == true
+        if isWhole, isPaused || gone.count + new.count > Self.sentWhole, let names = names(giving: entries, in: group, over: old) {
             // Quotes, a comma and an escaped slash for each, and room for the rest of the change.
             let size = names.reduce(100_000) { $0 + $1.utf8.count + 4 }
             guard size < ConfigurationWire.maximumRequestBytes || !isRemote else {

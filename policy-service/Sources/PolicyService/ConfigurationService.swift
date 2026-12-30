@@ -96,7 +96,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let (shown, omitted) = includeBlocklistRules ? (configuration, [:]) : ConfigurationEdits.withoutBlocklistRules(configuration)
         return ConfigurationSnapshot(
             revision: revision, settingsRevision: enforced.revision, configuration: shown, activeProfileID: activeProfileID(for: userID),
-            effectiveMode: effectiveMode(for: userID), omittedRuleCounts: omitted)
+            effectiveMode: effectiveMode(for: userID), omittedRuleCounts: omitted, pausedLists: openRepairs?.pausedLists)
     }
     /// All rules, when they are still those of `revision`.
     func rules(at wanted: UInt64) throws -> RuleList {
@@ -172,6 +172,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.rule(id) }, as: actor)
         let edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
+        if let paused = openRepairs?.pausedLists { try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: change.operations, in: edit.configuration) }
         var inputs = profiles.inputs
         if case .setActiveProfile(let chosen)? = change.operations.last(where: { if case .setActiveProfile = $0 { true } else { false } }) {
             inputs.choose(chosen)

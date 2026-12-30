@@ -149,9 +149,12 @@ public struct ConfigurationSnapshot: Codable, Sendable {
     public var effectiveMode: OperationMode
     /// Set when `includeBlocklistRules` was false: number of rules left out of each blocklist group.
     public var omittedRuleCounts: [String: Int]
+    /// The blocklists the service left out of memory (`StorageRepairs.pausedLists`): `configuration` has their groups without an entry, whatever was
+    /// asked for. nil when there are none, as from a service of an earlier version.
+    public var pausedLists: [String]?
     public init(
         revision: UInt64, settingsRevision: UInt64, configuration: Configuration, activeProfileID: String? = nil, effectiveMode: OperationMode,
-        omittedRuleCounts: [String: Int]
+        omittedRuleCounts: [String: Int], pausedLists: [String]? = nil
     ) {
         self.revision = revision
         self.settingsRevision = settingsRevision
@@ -159,6 +162,7 @@ public struct ConfigurationSnapshot: Codable, Sendable {
         self.activeProfileID = activeProfileID
         self.effectiveMode = effectiveMode
         self.omittedRuleCounts = omittedRuleCounts
+        self.pausedLists = pausedLists
     }
 }
 

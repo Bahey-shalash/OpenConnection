@@ -14,6 +14,8 @@ import PolicyWire
     /// True when the service sent only part of its blocklists, so a whole configuration cannot be replaced.
     var holdsPartialBlocklists: Bool { get }
     func isPartial(blocklist groupID: String) -> Bool
+    /// The blocklists the service itself has left out until they are updated or the Mac restarts. Their groups look empty.
+    var pausedLists: Set<String> { get }
     /// How many entries of the list the service holds and this app has not loaded.
     func entriesNotLoaded(in groupID: String) -> Int?
     /// Queues operations for the service. Local mode ignores them.

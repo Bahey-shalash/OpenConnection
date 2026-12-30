@@ -76,6 +76,19 @@ struct PolicyFileCommandTests {
         #expect(service.calls.isEmpty)
     }
 
+    /// Such a list looks empty, so the file to go back to would hold no name.
+    @Test("while the service has left a list out, nothing is compared, applied or written")
+    func aPausedListStopsEverything() async {
+        write()
+        service.repairs = StorageRepairs(rules: false, settings: false, emptiedLists: [], pausedLists: ["ads"])
+        let commands = [["policy-file", "f/policy.json", "--diff"], ["policy-file", "f/policy.json", "--apply", "0000000000000000"], ["export-model"]]
+        for command in commands {
+            let result = await invoke(command, service: service, files: files)
+            #expect(result.status == 1 && result.err.contains("the rules are not complete") && result.out.isEmpty, "\(command): \(result.err)")
+        }
+        #expect(service.calls.isEmpty)
+    }
+
     @Test("the names it would newly block are looked for in recent history")
     func recentHistoryIsLookedAt() async {
         write()

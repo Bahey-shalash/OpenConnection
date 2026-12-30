@@ -24,6 +24,7 @@ import PolicyWire
     public internal(set) var syncMessage: String?
     /// Blocklist group id to the number of entries the service did not send (replies stay below the size limit).
     public internal(set) var partialBlocklists: [String: Int] = [:]
+    private(set) var pausedLists: Set<String> = []
     public let status = ServiceStatus()
     /// Whether a window can show how often rules were used. Without one the poll does not ask.
     @ObservationIgnored var showsUsage: () -> Bool = { true }
@@ -164,6 +165,7 @@ import PolicyWire
         pendingOps = []
         remoteEffectiveMode = nil
         partialBlocklists = [:]
+        pausedLists = []
         pushActive = false
         lastPushSequence = nil
         status.clearLive()
@@ -218,6 +220,7 @@ import PolicyWire
             remoteEffectiveMode = snap.effectiveMode
             repository.activeProfileID = snap.activeProfileID
             partialBlocklists = snap.omittedRuleCounts.filter { $0.value > 0 }
+            pausedLists = Set(snap.pausedLists ?? [])
             repository.reconcileMetadata()
         }
     }

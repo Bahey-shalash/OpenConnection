@@ -51,7 +51,7 @@ enum ModelCommands {
             for option in ["clone-extensions", "strict"] where args.flag(option) { throw CLIError.usage("--\(option) only applies to --format lsbackup") }
         }
         let service = try ctx.service()
-        let snapshot = try await service.configuration(includeBlocklistRules: true)
+        let snapshot = try await service.completeConfiguration()
         let settings = try await service.settings()
         if format == "lsbackup" {
             try await exportBackup(snapshot: snapshot, settings: settings, userID: service.principal.userID, args, ctx)
@@ -335,7 +335,7 @@ enum ModelCommands {
 
     /// The vendor daemon copies the current configuration aside before applying a backup. Here the client does it, through the service.
     static func saveCurrent(to path: String, service: any ServiceAPI, _ ctx: CommandContext) async throws {
-        let snapshot = try await service.configuration(includeBlocklistRules: true)
+        let snapshot = try await service.completeConfiguration()
         let settings = try await service.settings()
         let model = ModelFile(
             format: ModelFile.formatName, schema: 1, exportedAt: ctx.env.now(), userID: service.principal.userID,

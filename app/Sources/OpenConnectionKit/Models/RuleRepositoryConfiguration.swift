@@ -51,6 +51,7 @@ extension RuleRepository {
         onReplaced()
     }
     public func exportBackup() throws -> Data {
+        try requireCompleteForBackup()
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
@@ -58,6 +59,7 @@ extension RuleRepository {
     }
     /// The same for `importBackup` of this very app, with long lists as text: what is kept to go back to stays small.
     func compactBackup() throws -> Data {
+        try requireCompleteForBackup()
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         encoder.userInfo[RuleList.compactForm] = true
@@ -79,6 +81,16 @@ extension RuleRepository {
         emit([.replaceConfiguration(configuration)])
         persist()
         onReplaced()
+    }
+    /// A copy that lacks a list would empty it when it is loaded.
+    func requireCompleteForBackup() throws {
+        if link?.holdsPartialBlocklists == true {
+            throw BackupError.refused(tr("The service sent only part of its blocklists, so a complete backup cannot be made from here."))
+        }
+        if link?.pausedLists.isEmpty == false { throw BackupError.refused(Self.pausedListsMessage) }
+    }
+    static var pausedListsMessage: String {
+        tr("Some blocklists are off until you update them or restart the Mac. A complete backup cannot be made before that.")
     }
     func requireCompleteForReplacement() throws {
         if link?.holdsPartialBlocklists == true {

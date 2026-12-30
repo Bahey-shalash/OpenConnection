@@ -40,6 +40,24 @@ enum ConfigurationEdits {
         return (candidate, active, persist)
     }
 
+    /// A list that was left out of memory has no entries here, and the first one it gets takes the place of the whole list on the disk. So it is
+    /// replaced as a whole or left alone.
+    static func checkPausedLists(
+        _ paused: [String], stayWholeAfter operations: [ConfigurationOperation], in edited: Configuration
+    ) throws {
+        var waiting = Set(paused).intersection(edited.policy.rules.countsByGroup.keys)
+        for operation in operations where !waiting.isEmpty {
+            switch operation {
+            case .replaceNameList(let group, _): waiting.remove(group.id)
+            case .replaceConfiguration: waiting = []
+            default: break
+            }
+        }
+        guard waiting.isEmpty else {
+            throw ServiceError.invalidConfiguration("This blocklist is off until it is updated or the Mac restarts. Until then nothing can be added to it")
+        }
+    }
+
     /// The configuration with the rules of one group replaced, for subscription updates. An existing group keeps its own flags; a
     /// missing one is created from `creating`. A rule the user disabled stays disabled when the same rule ID comes back.
     static func replacingGroupRules(

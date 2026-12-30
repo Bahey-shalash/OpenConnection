@@ -118,3 +118,42 @@ extension ConfigurationMirrorTests {
         #expect(await operations(backend).isEmpty)
     }
 }
+
+/// Lists the service itself left out after several crashes.
+extension ConfigurationMirrorTests {
+    @Test("a list the service left out is in no backup, takes no single entry, and an imported file replaces it whole")
+    func aListTheServiceLeftOut() async throws {
+        let backend = FakeBackend(groups: [RuleGroup(id: "ads", isBlocklist: true)])
+        await backend.setRepairs(StorageRepairs(rules: false, settings: false, emptiedLists: [], afterCrashes: true, pausedLists: ["ads"]))
+        let store = await attached(backend)
+        let refusal = BackupError.refused(RuleRepository.pausedListsMessage)
+        #expect(throws: refusal) { try store.exportBackup() }
+        #expect(throws: refusal) { try store.repository.compactBackup() }
+        #expect(throws: StoreError.self) { try store.repository.addEntries(Self.file(0..<1), to: "ads") }
+        #expect(store.rules.isEmpty)
+        try store.importBlocklist(Self.file(0..<10), name: "Ads", into: "ads")
+        await store.flushRemote()
+        let sent = try #require(await backend.applied.last?.operations)
+        #expect(sent.count == 1, "one operation that replaces the list, which the service takes")
+        guard case .replaceNameList(let group, let names) = sent[0] else {
+            Issue.record("sent as single entries: \(sent[0])")
+            return
+        }
+        #expect(group.id == "ads" && names.count == 10)
+    }
+
+    /// Loaded again, such a file would have emptied the list.
+    @Test("a file of rules and settings is not written without the entries of a long list")
+    func noFileWithoutAListsEntries() async throws {
+        let backend = FakeBackend(
+            rules: Array(BlocklistParser.rules(for: (0..<1_200).map { "n\($0).example" }, groupID: "long")), groups: [RuleGroup(id: "long", isBlocklist: true)])
+        await backend.setPush(false)
+        let store = makeStore()
+        store.mirror.showsLists = { false }
+        await store.attach(backend)
+        #expect(throws: BackupError.self) { try store.exportBackup() }
+        store.mirror.showsLists = { true }
+        await store.mirror.loadLists()
+        #expect(throws: Never.self) { try store.exportBackup() }
+    }
+}

@@ -246,7 +246,8 @@ actor FakeBackend: ConfigurationBackend {
             "effectiveMode": (activeProfileID.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
             "omittedRuleCounts": omitted
         ].merging(activeProfileID.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a }
-        let answer = try WireCoding.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        var answer = try WireCoding.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        answer.pausedLists = repairs?.pausedLists
         await onTheWay(.snapshot)
         return answer
     }

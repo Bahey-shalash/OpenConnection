@@ -107,7 +107,7 @@ enum PolicyFileCommand {
 
     private static func compare(_ folder: Folder, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let service = try ctx.service()
-        let snapshot = try await service.configuration(includeBlocklistRules: true)
+        let snapshot = try await service.completeConfiguration()
         let plan = try plan(folder, snapshot)
         noteMissingSuffixes(ctx)
         if args.flag("json") {
@@ -172,7 +172,7 @@ enum PolicyFileCommand {
     private static func apply(_ folder: Folder, _ code: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
         guard folder.file.mode == .enforce else { throw CLIError.failure("the policy file's mode is preview; set it to \"enforce\" to apply it") }
         let service = try ctx.service()
-        let snapshot = try await service.configuration(includeBlocklistRules: true)
+        let snapshot = try await service.completeConfiguration()
         let plan = try plan(folder, snapshot)
         guard !plan.isEmpty else { return ctx.out("Nothing to change.") }
         guard try plan.approvalCode() == code.lowercased() else {
@@ -208,7 +208,7 @@ enum PolicyFileCommand {
 
     private static func export(to path: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let service = try ctx.service()
-        let snapshot = try await service.configuration(includeBlocklistRules: true)
+        let snapshot = try await service.completeConfiguration()
         let all = (snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist)
         let names = try await GroupNames.load(from: service, for: all)
         let wanted = try args.all("list").map { try ManagementCommands.match($0, in: all.map { ($0.id, names[$0.id]) }, what: "blocklist") }

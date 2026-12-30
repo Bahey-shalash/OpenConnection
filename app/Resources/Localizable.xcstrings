@@ -8505,6 +8505,28 @@
         }
       }
     },
+    "Some blocklists are off until you update them or restart the Mac. A complete backup cannot be made before that.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Blocklisten sind ausgeschaltet, bis Sie sie aktualisieren oder den Mac neu starten. Vorher kann kein vollständiges Backup erstellt werden."
+          }
+        }
+      }
+    },
+    "This blocklist is off until you update it or restart the Mac. You can add sites after that.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Blockliste ist ausgeschaltet, bis Sie sie aktualisieren oder den Mac neu starten. Danach können Sie Websites hinzufügen."
+          }
+        }
+      }
+    },
     "The service sent only part of its blocklists, so a complete backup cannot be made from here.": {
       "extractionState": "manual",
       "localizations": {

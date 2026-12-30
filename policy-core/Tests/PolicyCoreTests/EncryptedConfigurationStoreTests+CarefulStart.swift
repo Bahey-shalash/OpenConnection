@@ -87,6 +87,37 @@ struct EncryptedConfigurationStoreCarefulStartTests {
         #expect(try await store(url).load()?.configuration.policy.rules.isEmpty == true)
     }
 
+    /// Long lists are packed in memory, and one that is left out is not there at all. What is saved around it must find its place again.
+    @Test("packed lists beside a paused one are saved around it, and every list is whole at the next start")
+    func packedListsAroundAPausedOne() async throws {
+        let url = try newFile()
+        func entries(_ group: String, _ count: Int) -> RuleList {
+            BlocklistParser.rules(for: (0..<count).map { "\(group)\($0).example" }, groupID: group)
+        }
+        func lists(_ rules: RuleList) -> Configuration {
+            Configuration(policy: Policy(rules: rules, groups: ["ads", "short", "new"].map { RuleGroup(id: $0, isBlocklist: true) }))
+        }
+        var ads = entries("ads", 3_000)
+        ads.switchOff([ads[7].id])
+        let (short, new) = (entries("short", 500), entries("new", 2_000))
+        let mine = Rule(id: "mine", action: .allow)
+        try await store(url).save(lists(short + [mine] + ads), keyIdentifier: "one", expectedRevision: nil)
+
+        let careful = store(url)
+        let stored = try #require(try await careful.loadOrRestore(leavingOutLists: true))
+        #expect(stored.repairs.pausedLists == ["ads"])
+        #expect(stored.configuration.policy.rules == short + [mine], "a list that lies in the file itself is in force")
+        // Another long list comes, and rules move on both sides of it.
+        let edited = new + [Rule(id: "first", action: .deny)] + short + [mine]
+        try await careful.save(lists(edited), keyIdentifier: "one", expectedRevision: 1)
+        try await careful.save(lists(edited + [Rule(id: "last", action: .deny)]), keyIdentifier: "one", expectedRevision: 2)
+
+        let next = try #require(try await store(url).load()).configuration.policy.rules
+        #expect(next == edited + [Rule(id: "last", action: .deny)] + ads)
+        #expect(next.rule(ads[7].id)?.enabled == false)
+        #expect(next.segments.contains { if case .entries(let run) = $0 { run.groupID == "ads" && run.count == 3_000 } else { false } })
+    }
+
     @Test("paused lists move to a new key with everything else")
     func pausedListsMoveToANewKey() async throws {
         let url = try newFile()

@@ -42,6 +42,18 @@ public protocol ServiceAPI: Sendable {
     /// Suggests a rule for the owner to decide about (added 30 December 2026); the default below answers "not supported".
     func proposeRule(_ proposal: RuleProposal) async throws -> RuleProposalResult
 }
+extension ServiceAPI {
+    /// The configuration with every list. One that the service left out would be written to a file as an empty list, and going back to that
+    /// file would empty it.
+    func completeConfiguration() async throws -> ConfigurationSnapshot {
+        let snapshot = try await configuration(includeBlocklistRules: true)
+        guard snapshot.pausedLists?.isEmpty != false else {
+            throw CLIError.failure(
+                "some blocklists are off until they are updated or the Mac restarts (openconnection status names them), so the rules are not complete")
+        }
+        return snapshot
+    }
+}
 
 public extension ServiceAPI {
     func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo {

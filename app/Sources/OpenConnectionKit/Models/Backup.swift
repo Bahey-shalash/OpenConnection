@@ -188,9 +188,7 @@ public struct LoadedRules: Equatable, Sendable {
     }
     /// `lossless` adds the `x-openconnection*` keys so a restore into OpenConnection loses nothing.
     public func exportBackup(lossless: Bool) throws -> LSBackupExportResult {
-        if !store.partialBlocklists.isEmpty {
-            throw BackupError.refused(tr("The service sent only part of its blocklists, so a complete backup cannot be made from here."))
-        }
+        try store.repository.requireCompleteForBackup()
         let options = LSBackupExportOptions(
             exportDate: clock.now(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
         let result = try LSBackup.export(store.configuration, options: options)

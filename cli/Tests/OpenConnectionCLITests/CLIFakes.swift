@@ -118,11 +118,13 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     func filterVerification() async throws -> FilterVerificationStatus { lock.withLock { verification } }
     func configuration(includeBlocklistRules: Bool) async throws -> ConfigurationSnapshot {
         lock.withLock {
-            Wire.make(
+            var snapshot: ConfigurationSnapshot = Wire.make(
                 [
                     "revision": revision, "settingsRevision": settingsRevision, "configuration": Wire.object(configuration),
                     "activeProfileID": activeProfileID as Any? ?? NSNull(), "effectiveMode": "interactive", "omittedRuleCounts": [String: Int]()
                 ] as [String: Any])
+            snapshot.pausedLists = repairs?.pausedLists
+            return snapshot
         }
     }
     func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
