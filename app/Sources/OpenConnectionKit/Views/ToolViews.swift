@@ -159,6 +159,7 @@ struct ActivationView: View {
                     } label: {
                         MorphingText(state.isActive ? tr("Turn Off…") : tr("Turn On…"))
                     }
+                    .accessibilityLabel(Text(verbatim: (state.isActive ? tr("Turn Off…") : tr("Turn On…")) + ", " + c.title))
                     .motion(.word, value: state.isActive).disabled(activation.busy.contains(c))
                 }
             }

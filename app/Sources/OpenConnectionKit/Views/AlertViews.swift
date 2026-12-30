@@ -626,7 +626,7 @@ private struct AlertReceiptLine: View {
         let action = receipt.action(in: repository)
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 6) {
-                VerdictGlyph(action: action, size: 14)
+                VerdictGlyph(action: action, size: 14).accessibilityHidden(true)
                 MorphingText(action == .allow ? tr("Allowed") : tr("Blocked")).fontWeight(.medium)
                 Text(verbatim: receipt.app + " · " + receipt.place).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                     .help(Text(verbatim: receipt.place))

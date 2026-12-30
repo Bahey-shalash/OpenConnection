@@ -208,7 +208,7 @@ public struct MenuBarContent: View {
                 heading("For Now")
                 ForEach(list) { v in
                     HStack(spacing: 8) {
-                        VerdictGlyph(action: v.action, size: 14)
+                        VerdictGlyph(action: v.action, size: 14).accessibilityHidden(true)
                         Text(verbatim: (v.action == .deny ? tr("Blocked") : tr("Allowed")) + " · " + v.title).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Text(verbatim: Self.countdown(v.remaining(at: time))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)

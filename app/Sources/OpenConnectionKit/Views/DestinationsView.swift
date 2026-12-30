@@ -187,8 +187,8 @@ struct DestinationsView: View {
 
     @ViewBuilder private func verdict(_ outcome: MonitorOutcome) -> some View {
         switch outcome {
-        case .allowed: VerdictGlyph(action: .allow, size: 14)
-        case .denied: VerdictGlyph(action: .deny, size: 14)
+        case .allowed: VerdictGlyph(action: .allow, size: 14).accessibilityLabel(Text("Allowed"))
+        case .denied: VerdictGlyph(action: .deny, size: 14).accessibilityLabel(Text("Blocked"))
         case .unknown:
             Image(systemName: "questionmark.circle").font(.system(size: Theme.FontSize.pt14)).foregroundStyle(.secondary).accessibilityLabel(Text("Unknown"))
         }
