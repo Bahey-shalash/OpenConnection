@@ -340,9 +340,13 @@ struct AboutView: View {
     private var acknowledgments: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Acknowledgments").font(.headline)
-            Text(verbatim: GeoAttribution.text + " (CC BY 4.0)").font(.callout)
-            Link(GeoAttribution.url.absoluteString, destination: GeoAttribution.url).font(.callout)
-            Link(GeoAttribution.licenseURL.absoluteString, destination: GeoAttribution.licenseURL).font(.callout)
+            ForEach(Credit.all) { credit in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: "\(credit.name) (\(credit.licence))")
+                    Link(credit.source.absoluteString, destination: credit.source)
+                    Link(credit.licenceText.absoluteString, destination: credit.licenceText)
+                }.font(.callout)
+            }
         }.padding(Theme.Spacing.pt16).frame(width: 320, alignment: .leading)
     }
 }
