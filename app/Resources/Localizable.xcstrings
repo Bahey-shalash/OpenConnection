@@ -23458,13 +23458,13 @@
         }
       }
     },
-    "The lists block this site again": {
+    "The lists apply to this site again": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Listen blockieren diese Website wieder"
+            "value": "Die Listen gelten für diese Website wieder"
           }
         }
       }
@@ -24343,13 +24343,13 @@
         }
       }
     },
-    "The lists block %@ again": {
+    "The lists apply to %@ again": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Listen blockieren %@ wieder"
+            "value": "Die Listen gelten für %@ wieder"
           }
         }
       }

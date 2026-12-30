@@ -39,7 +39,7 @@ struct AllowedSitesCard: View {
     }
     private func remove(_ site: AllowedSite) {
         let next = SiteRows.neighbour(of: "allowed:" + site.id, focused: focusedRow.wrappedValue, in: repository)
-        if changes.act(tr("Remove Allowed Site"), saying: tr("The lists block %@ again", site.name), { try repository.removeAllowedSite(site) }) {
+        if changes.act(tr("Remove Allowed Site"), saying: tr("The lists apply to %@ again", site.name), { try repository.removeAllowedSite(site) }) {
             focusedRow.wrappedValue = next
         }
     }
@@ -64,7 +64,7 @@ struct AllowedSitesCard: View {
                 Text(verbatim: detail(site)).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
-            Button("Remove") { remove(site) }.controlSize(.small).disabled(locked).help("The lists block this site again")
+            Button("Remove") { remove(site) }.controlSize(.small).disabled(locked).help("The lists apply to this site again")
         }
         .siteRow(row, mark: .allowed, focus: focusedRow, lit: page.lit.contains(row), name: site.name, delete: locked ? nil : { remove(site) }) { down in
             focusedRow.wrappedValue = SiteRows.step(from: focusedRow.wrappedValue, down: down, in: repository)

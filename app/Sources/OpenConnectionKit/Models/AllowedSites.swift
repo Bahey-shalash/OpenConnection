@@ -62,7 +62,7 @@ extension RuleRepository {
                     expiresAt: end))
         }
     }
-    /// The lists block the site again.
+    /// The lists apply to the site again.
     public func removeAllowedSite(_ site: AllowedSite) throws {
         try editExceptions { group, exceptions in
             if site.lists.contains(group.id) { exceptions.removeAll(where: site.matches) }
