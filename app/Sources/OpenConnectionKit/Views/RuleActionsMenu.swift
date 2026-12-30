@@ -45,11 +45,11 @@ struct RuleActionsMenu: View {
     @ViewBuilder private var places: some View {
         Menu("Move to Group") {
             Button("No group") { actions.move(ids, toGroup: nil) }
-            ForEach(repository.ruleGroups, id: \.id) { group in Button(repository.groupName(group.id)) { actions.move(ids, toGroup: group.id) } }
+            ForEach(repository.shownRuleGroups, id: \.id) { group in Button(repository.groupName(group.id)) { actions.move(ids, toGroup: group.id) } }
         }.disabled(locked)
         Menu("Add to Profile") {
             Button("Every profile") { actions.add(ids, toProfile: nil) }
-            ForEach(repository.profiles, id: \.id) { profile in Button(profile.name) { actions.add(ids, toProfile: profile.id) } }
+            ForEach(repository.shownProfiles, id: \.id) { profile in Button(profile.name) { actions.add(ids, toProfile: profile.id) } }
         }.disabled(locked)
     }
     private func copy() {

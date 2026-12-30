@@ -225,11 +225,11 @@ struct RuleEditorView: View {
         problems("Lifetime")
         Picker("Profile", selection: form.profileID) {
             Text("Every profile").tag(String?.none)
-            ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+            ForEach(repository.shownProfiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
         }
         Picker("Group", selection: form.groupID) {
             Text("No group").tag(String?.none)
-            ForEach(repository.ruleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+            ForEach(repository.shownRuleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
         }
         Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { form.wrappedValue.priorityLevel = $0 })) {
             ForEach(PriorityLevel.allCases) { Text($0.title).tag($0) }

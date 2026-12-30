@@ -45,7 +45,7 @@ struct ProfilesPage: View {
             focusedRow = nil
         }
         .errorAlert($problem)
-        .onChange(of: repository.profiles.map(\.id)) { old, new in
+        .onChange(of: repository.shownProfiles.map(\.id)) { old, new in
             if let added = new.first(where: { !old.contains($0) }) {
                 Motion.run(.lively) { fresh = added }
                 focusedRow = added
@@ -73,11 +73,11 @@ struct ProfilesPage: View {
             if !settingsStore.settings.security.allowProfileSwitching { Banner(text: ProfileError.switchingNotAllowed.description) }
             PageCard("Profiles") {
                 profileRow(nil)
-                ForEach(repository.profiles, id: \.id) { profileRow($0).transition(.card) }
+                ForEach(repository.shownProfiles, id: \.id) { profileRow($0).transition(.card) }
             }
             networkCard
         }
-        .motion(.standard, value: repository.profiles.map(\.id))
+        .motion(.standard, value: repository.shownProfiles.map(\.id))
         .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
     }
 
@@ -217,7 +217,7 @@ struct ProfilesPage: View {
         }
     }
     private func delete(_ p: Profile, rules: Bool) {
-        let ids = repository.profiles.map(\.id)
+        let ids = repository.shownProfiles.map(\.id)
         let i = ids.firstIndex(of: p.id) ?? 0
         act {
             try history.perform(tr("Delete Profile"), saying: tr("%@ deleted", p.name)) { try repository.deleteProfile(p.id, deleteRules: rules) }
@@ -225,7 +225,7 @@ struct ProfilesPage: View {
         }
     }
     private func move(_ direction: MoveCommandDirection) {
-        let all = [Self.always] + repository.profiles.map(\.id)
+        let all = [Self.always] + repository.shownProfiles.map(\.id)
         guard direction == .up || direction == .down, let row = focusedRow, let i = all.firstIndex(of: row) else { return }
         focusedRow = all[min(max(i + (direction == .down ? 1 : -1), 0), all.count - 1)]
     }

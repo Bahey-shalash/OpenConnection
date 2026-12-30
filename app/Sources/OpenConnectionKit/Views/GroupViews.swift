@@ -149,7 +149,7 @@ private struct ProfileApplicability: View {
                 Text("There are no profiles yet, so this applies everywhere. Create a profile to let it through in one situation only.").font(.callout)
                     .foregroundStyle(.secondary)
             } else {
-                ForEach(repository.profiles, id: \.id) { p in ProfileSwitchRow(profile: p, groupID: groupID, error: $error) }
+                ForEach(repository.shownProfiles, id: \.id) { p in ProfileSwitchRow(profile: p, groupID: groupID, error: $error) }
                 Text(
                     group?.enabled == true
                         ? "Switch a profile off to let this through while that profile is active. It keeps applying in every other profile."

@@ -69,16 +69,18 @@ extension RuleRepository {
     /// that Undo brings back at the end of its own order, and here it returns to its place.
     var shownBlocklists: [RuleGroup] {
         let catalogue = BuiltInBlocklists.catalogue.map(\.id)
-        return blocklists.map { list in
-            let shipped = groupMetadata[list.id]?.builtInID.flatMap { catalogue.firstIndex(of: $0) }
-            return (list: list, place: shipped ?? catalogue.count, name: groupName(list.id))
-        }
-        .sorted { a, b in
-            if a.place != b.place { return a.place < b.place }
-            let byName = a.name.localizedStandardCompare(b.name)
-            return byName == .orderedSame ? a.list.id < b.list.id : byName == .orderedAscending
-        }
-        .map(\.list)
+        func place(_ list: RuleGroup) -> Int? { groupMetadata[list.id]?.builtInID.flatMap { catalogue.firstIndex(of: $0) } }
+        let shipped = blocklists.compactMap { list in place(list).map { (list: list, place: $0) } }.sorted { $0.place < $1.place }.map(\.list)
+        return shipped + Self.byName(blocklists.filter { place($0) == nil }, id: \.id) { groupName($0.id) }
+    }
+    /// The rule groups and the profiles as the pages show them, by name, for the same reason.
+    var shownRuleGroups: [RuleGroup] { Self.byName(ruleGroups, id: \.id) { groupName($0.id) } }
+    var shownProfiles: [Profile] { Self.byName(profiles, id: \.id, name: \.name) }
+    private static func byName<Item>(_ items: [Item], id: (Item) -> String, name: (Item) -> String) -> [Item] {
+        items.map { (item: $0, name: name($0)) }.sorted { a, b in
+            let order = a.name.localizedStandardCompare(b.name)
+            return order == .orderedSame ? id(a.item) < id(b.item) : order == .orderedAscending
+        }.map(\.item)
     }
     /// The group installed from a shipped list, if any.
     public func builtInGroup(_ id: String) -> RuleGroup? {

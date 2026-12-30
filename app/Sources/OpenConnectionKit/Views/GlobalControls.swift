@@ -24,7 +24,7 @@ private struct ProtectionMenu: View {
             if !repository.profiles.isEmpty {
                 Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
                     Text("No Profile").tag(String?.none)
-                    ForEach(repository.profiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+                    ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
                 }.pickerStyle(.inline).disabled(!settingsStore.settings.security.allowProfileSwitching)
             }
         } label: {
@@ -81,7 +81,7 @@ struct ProfileMenu: View {
         if !repository.profiles.isEmpty {
             Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
                 Text("No Profile").tag(String?.none)
-                ForEach(repository.profiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+                ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
             }
             .fixedSize().disabled(!settingsStore.settings.security.allowProfileSwitching).help("The profile adds its own rules while it is active")
         }

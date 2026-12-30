@@ -25,7 +25,7 @@ struct RulesSection: View {
                 Menu {
                     Button(RuleSidebarItem.recentChanges.title) { scope = .recentChanges }
                     Section("Rule Groups") {
-                        ForEach(repository.ruleGroups, id: \.id) { g in Button(repository.groupName(g.id)) { scope = .group(g.id) } }
+                        ForEach(repository.shownRuleGroups, id: \.id) { g in Button(repository.groupName(g.id)) { scope = .group(g.id) } }
                         Button("New Rule Group…", action: newGroup).disabled(settingsStore.editingLocked)
                     }
                     Section("Review") {

@@ -29,7 +29,7 @@ struct AllowedSiteSheet: View {
                     ValueRow("Holds") {
                         Picker("Holds", selection: $profile) {
                             Text("Always").tag(String?.none)
-                            ForEach(repository.profiles, id: \.id) { p in Text(verbatim: tr("while %@ is in use", p.name)).tag(String?.some(p.id)) }
+                            ForEach(repository.shownProfiles, id: \.id) { p in Text(verbatim: tr("while %@ is in use", p.name)).tag(String?.some(p.id)) }
                         }.labelsHidden().fixedSize()
                     }
                 }

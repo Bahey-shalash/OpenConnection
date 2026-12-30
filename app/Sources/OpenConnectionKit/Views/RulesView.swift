@@ -104,7 +104,7 @@ struct RulesContentView: View {
             }
         }
         .padding([.horizontal, .top], Theme.Spacing.pt12)
-        .motion(.standard, value: repository.ruleGroups.map(\.id) + repository.profiles.map(\.id))
+        .motion(.standard, value: repository.shownRuleGroups.map(\.id) + repository.shownProfiles.map(\.id))
     }
     private var empty: some View { RulesEmptyView(actions: actions, newRule: { newRule = NewRule() }, importing: startImport) }
 

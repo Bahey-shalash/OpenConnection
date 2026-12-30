@@ -62,7 +62,7 @@ struct DNSPane: View {
                 exceptions(store)
                 if !repository.profiles.isEmpty {
                     CardSection("Profiles") {
-                        ForEach(repository.profiles, id: \.id) { p in profileRow(p, store: store) }
+                        ForEach(repository.shownProfiles, id: \.id) { p in profileRow(p, store: store) }
                         Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
                     }
                 }
@@ -284,7 +284,7 @@ struct DNSExceptionSheet: View {
                 ValueRow("Counts") {
                     Picker("Counts", selection: $profileID) {
                         Text("In every profile").tag(String?.none)
-                        ForEach(repository.profiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
+                        ForEach(repository.shownProfiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
                     }.labelsHidden().fixedSize()
                 }
             }

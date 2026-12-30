@@ -106,7 +106,7 @@ struct BlockingListRow: View {
         Button(needsAsking ? tr("Remove…") : tr("Remove"), role: .destructive) { if needsAsking { isRemoving = true } else { remove() } }.disabled(locked)
         if !repository.profiles.isEmpty {
             Section("Applies In") {
-                ForEach(repository.profiles, id: \.id) { p in
+                ForEach(repository.shownProfiles, id: \.id) { p in
                     Toggle(
                         p.name,
                         isOn: Binding(

@@ -10,12 +10,12 @@ struct RuleShelf: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 Text("Drag rules onto").font(.caption).foregroundStyle(.secondary)
-                ForEach(repository.ruleGroups, id: \.id) { group in
+                ForEach(repository.shownRuleGroups, id: \.id) { group in
                     chip(repository.groupName(group.id), symbol: "folder", tint: Theme.Kind.group.tint, to: .group(group.id)) { ids in
                         actions.move(ids, toGroup: group.id)
                     }
                 }
-                ForEach(repository.profiles, id: \.id) { profile in
+                ForEach(repository.shownProfiles, id: \.id) { profile in
                     chip(profile.name, symbol: "person.crop.square", tint: Theme.Kind.profile.tint, to: .profile(profile.id)) { ids in
                         actions.add(ids, toProfile: profile.id)
                     }

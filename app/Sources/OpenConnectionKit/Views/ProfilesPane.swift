@@ -38,7 +38,7 @@ struct ProfilesPane: View {
                         ValueRow("Profile") {
                             Picker("Profile", selection: $store.settings.profiles.unknownNetworkProfileID) {
                                 Text("None").tag(String?.none)
-                                ForEach(repository.profiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
+                                ForEach(repository.shownProfiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                             }.labelsHidden().fixedSize().disabled(!on)
                         }
                     }
@@ -46,7 +46,7 @@ struct ProfilesPane: View {
                 if let q = profiles.networkQuestion {
                     CardSection("A Network It Does Not Know") {
                         Text(verbatim: SettingsText.unknownNetworkQuestion(ssid: q.wifiSSID))
-                        ForEach(repository.profiles, id: \.id) { p in
+                        ForEach(repository.shownProfiles, id: \.id) { p in
                             Button("Turn On \(p.name) and Remember") { answer(profileID: p.id, remember: true) }
                         }
                         Button("Turn the Profile Off") { answer(profileID: nil, remember: false) }

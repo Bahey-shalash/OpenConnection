@@ -300,7 +300,7 @@ struct DestinationsView: View {
             Menu("Allow in Profile") {
                 Button("All Profiles") { allow(records, profile: nil) }
                 if !repository.profiles.isEmpty { Divider() }
-                ForEach(repository.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
+                ForEach(repository.shownProfiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
             }.disabled(!editable)
             Divider()
             if records.count == 1 { Button("Show on the Map") { showInMonitor(records[0]) } }
@@ -373,7 +373,7 @@ struct DestinationsView: View {
                 Menu {
                     Button("All Profiles") { allow(records, profile: nil) }
                     if !repository.profiles.isEmpty { Divider() }
-                    ForEach(repository.profiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
+                    ForEach(repository.shownProfiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
                 } label: {
                     Label("Allow in Profile", systemImage: "checkmark.circle")
                 }.fixedSize().disabled(!editable)

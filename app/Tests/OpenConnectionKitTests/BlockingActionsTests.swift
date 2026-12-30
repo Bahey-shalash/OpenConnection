@@ -47,6 +47,27 @@ import Testing
         #expect(names() == ["analytics", "google", "ads", "Trackers"])
     }
 
+    @Test("a removed profile and a removed rule group return to their place")
+    func profilesAndGroupsKeepTheirPlace() throws {
+        for name in ["Travel", "Home", "work"] {
+            _ = try repository.addGroup(name: name)
+            _ = try graph.profiles.create(name: name, mode: .silentAllow, networks: [])
+        }
+        func names() -> [String] { repository.shownProfiles.map(\.name) }
+        func groups() -> [String] { repository.shownRuleGroups.map { repository.groupName($0.id) } }
+        #expect(names() == ["Home", "Travel", "work"])
+        #expect(groups() == ["Home", "Travel", "work"])
+        let group = try #require(repository.shownRuleGroups.first)
+        let profile = try #require(repository.shownProfiles.first)
+        try history.perform("Delete Group") { try repository.deleteGroup(group.id, deleteRules: true) }
+        try history.perform("Delete Profile") { try repository.deleteProfile(profile.id, deleteRules: true) }
+        #expect(names() == ["Travel", "work"])
+        history.undo()
+        history.undo()
+        #expect(names() == ["Home", "Travel", "work"])
+        #expect(groups() == ["Home", "Travel", "work"])
+    }
+
     @Test("several sites are blocked in one step, each once")
     func severalSitesAreBlockedInOneStep() throws {
         try history.perform("Block Site") { _ = try repository.blockSites(["a.example.com", "b.example.com", "a.example.com"]) }

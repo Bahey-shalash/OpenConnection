@@ -229,7 +229,8 @@ struct DNSDashboardView: View {
                     } icon: {
                         Image(systemName: series.symbol)
                     }
-                    .font(.caption2.weight(.bold)).foregroundStyle(series == .failed ? Color.primary : .white).accessibilityHidden(true)
+                    .font(.caption2.weight(.bold)).foregroundStyle(series == .failed ? Color.primary : Color(nsColor: .textBackgroundColor))
+                    .accessibilityHidden(true)
                 }
             }
             .accessibilityLabel(Text(verbatim: "\(server), \(series.title)")).accessibilityValue(Text(verbatim: "\(count)"))

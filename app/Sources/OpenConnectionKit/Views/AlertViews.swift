@@ -439,7 +439,7 @@ struct NewNetworkAlertCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 row("none", "Do Nothing")
                 row("deactivate", "Turn the Profile Off")
-                ForEach(repository.profiles, id: \.id) { row($0.id, tr("Turn On “%@”", $0.name)) }
+                ForEach(repository.shownProfiles, id: \.id) { row($0.id, tr("Turn On “%@”", $0.name)) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
                 // Up and Down pick the row above or below, as in the question about a connection.
                 .focusable().focused($choicesFocused).focusEffectDisabled().onMoveCommand(perform: move).onAppear { choicesFocused = true }
@@ -466,7 +466,7 @@ struct NewNetworkAlertCard: View {
     private var isNameEmpty: Bool { newName.trimmingCharacters(in: .whitespaces).isEmpty }
     private func move(_ direction: MoveCommandDirection) {
         guard direction == .up || direction == .down else { return }
-        let rows = ["none", "deactivate"] + repository.profiles.map(\.id)
+        let rows = ["none", "deactivate"] + repository.shownProfiles.map(\.id)
         let next = PanelSelection.moved(choice, by: direction == .up ? -1 : 1, in: rows)
         if let next { Motion.run(.quick) { choice = next } }
     }
