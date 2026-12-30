@@ -7,6 +7,33 @@ import Testing
 struct RuleDraftTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
 
+    @Test(
+        "everything dropped on the place is in the field, once each",
+        arguments: [
+            (["ads.example.com", "example.org"], DestinationKind.domain, "ads.example.com, example.org"),
+            (["192.0.2.1", "2001:db8::1"], .ip, "192.0.2.1, 2001:db8::1"),
+            (["ads.example.com", "ads.example.com", "192.0.2.1", "192.0.2.1"], .domain, "ads.example.com, 192.0.2.1")
+        ])
+    func everythingDroppedIsInTheField(sites: [String], kind: DestinationKind, text: String) {
+        for items in [sites.map(Carried.site), [.sites(sites)]] {
+            var draft = RuleDraft(now: now)
+            draft.fill(from: items)
+            #expect(draft.destinationKind == kind)
+            #expect(draft.destinationText == text)
+        }
+    }
+
+    @Test("an address dropped together with a name is marked, and the rule waits until it is taken out")
+    func addressAmongNamesIsMarked() throws {
+        var draft = RuleDraft(now: now)
+        draft.fill(from: [.site("ads.example.com"), .site("192.0.2.1")])
+        let problems = draft.validate(now: now).filter { $0.severity == .error }
+        #expect(problems.map(\.field) == ["Remote"])
+        #expect(problems.first?.message.contains("192.0.2.1") == true)
+        draft.destinationText = "ads.example.com"
+        #expect(try draft.makeRule().destination == Destination(.domain, "ads.example.com"))
+    }
+
     @Test("every field round-trips through the draft")
     func everyFieldRoundTripsThroughTheDraft() throws {
         var rule = Rule(id: "r1", action: .deny, priority: 2, destination: Destination(.cidr, "10.0.0.0/8"))

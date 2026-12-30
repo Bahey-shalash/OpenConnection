@@ -160,7 +160,7 @@ import Testing
     @Test("a dropped app and web address fill in the new rule")
     func droppedAppAndAddressFillTheRule() {
         var draft = RuleDraft(now: clock.now())
-        let filled = draft.fill(from: [.app("/usr/bin/curl"), .site("ads.example.com"), .site("192.0.2.1")])
+        let filled = draft.fill(from: [.app("/usr/bin/curl"), .site("ads.example.com")])
         #expect(filled)
         #expect(draft.process.pattern()?.path == "/usr/bin/curl")
         #expect(draft.destinationKind == .domain)

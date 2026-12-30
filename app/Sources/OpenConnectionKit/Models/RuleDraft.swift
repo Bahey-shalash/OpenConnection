@@ -205,6 +205,12 @@ public struct RuleDraft: Equatable, Sendable {
         default: tr("IP range")
         }
     }
+    /// Whether the value is one of the chosen kind. An address is spelled like a name but never is one, so a rule for names would keep it and
+    /// never apply to it. The imports refuse it as well.
+    private func fits(_ value: String) -> Bool {
+        if [.host, .domain].contains(destinationKind) && IPAddressSyntax.isValid(value) { return false }
+        return PolicyValidator.isValid(Destination(destinationKind, value))
+    }
     public func validate(now: Date) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
         issues += process.issues("App")
@@ -218,7 +224,7 @@ public struct RuleDraft: Equatable, Sendable {
         if needsDestinationText {
             let values = destinationValues
             if values.isEmpty { issues.append(.init(field: "Remote", message: tr("Enter at least one %@.", destinationWord), severity: .error)) }
-            for value in values where !PolicyValidator.isValid(Destination(destinationKind, value)) {
+            for value in values where !fits(value) {
                 issues.append(.init(field: "Remote", message: tr("'%@' is not a valid %@.", value, destinationWord), severity: .error))
             }
             if values.count > 1 {
@@ -354,11 +360,13 @@ extension RuleDraft {
             process = IdentityDraft(IdentityPattern(path: program))
             used = true
         }
-        let sites = items.flatMap(\.sites)
+        var seen: Set<String> = []
+        let sites = items.flatMap(\.sites).filter { seen.insert($0).inserted }
         if !sites.isEmpty {
-            let names = sites.filter { !IPAddressSyntax.isValid($0) }
-            destinationKind = names.isEmpty ? .ip : .domain
-            destinationText = (names.isEmpty ? sites : names).joined(separator: ", ")
+            // A rule takes names or addresses, not both. Dropped together they all go into the field: the check of the draft marks the
+            // addresses, so nothing that was dropped goes missing unseen.
+            destinationKind = sites.allSatisfy(IPAddressSyntax.isValid) ? .ip : .domain
+            destinationText = sites.joined(separator: ", ")
             used = true
         }
         return used
