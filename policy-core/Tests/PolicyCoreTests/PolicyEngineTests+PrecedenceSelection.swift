@@ -65,7 +65,7 @@ extension PolicyEngineTests {
         var code = Rule(id: "z-code", action: .deny)
         code.process = IdentityPattern(codeIdentifier: "example.app")
         for rules in [[path, code], [code, path]] {
-            var engine = try PolicyEngine(policy: Policy(rules: rules, mode: .silentAllow))
+            var engine = try PolicyEngine(policy: Policy(rules: rules))
             let result = engine.evaluate(precedenceFlow())
             #expect(result.action == .ask)
             #expect(result.selectionStatus == .unresolved)

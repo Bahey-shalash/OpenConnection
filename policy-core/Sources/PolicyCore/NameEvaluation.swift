@@ -38,10 +38,9 @@ struct NameEvaluation {
             ordinary: ordinary, blocklist: blocklist, position: { positions[$0.id] ?? .max }, strength: strength,
             outranks: ranking.outranksForCertain, replaces: { try ranking.blocklistHitReplaces($0, hitKind: $1.destination?.kind) })
         self.name = name
-        outcomes = credit.outcomes
         candidateIDs = (ordinary + blocklist).map(\.id)
         alternates = Self.alternates(failedTrust, winners: credit.winners, ranking: ranking)
-        (kind, limitations) = Self.classify(credit, flow)
+        (kind, outcomes, limitations) = Self.classify(credit, flow, mode: matcher.compiled.policy.mode ?? .interactive)
     }
 
     /// Row 9: the longest of the rule's enabled domain values that `name` equals or lies below.
@@ -72,10 +71,12 @@ struct NameEvaluation {
         return Array(live.sorted { (dominators($0), $0.id) < (dominators($1), $1.id) }.prefix(2))
     }
 
-    /// The result kind of the credited outcomes, and why it is unresolved when it is.
-    private static func classify(_ credit: CandidateRanking.Credit<Rule>, _ flow: Flow) -> (EvaluationKind, [String]) {
+    /// The result kind of the credited outcomes with the rules it rests on, and what was uncertain about it.
+    private static func classify(
+        _ credit: CandidateRanking.Credit<Rule>, _ flow: Flow, mode: OperationMode
+    ) -> (EvaluationKind, [Rule], [String]) {
         let outcomes = credit.outcomes
-        guard let first = outcomes.first else { return (.noMatch, []) }
+        guard let first = outcomes.first else { return (.noMatch, [], []) }
         let unknownTrust = outcomes.contains { rule in
             (rule.process?.requireTrustedSignature == true && flow.process.signatureTrusted == nil)
                 || (rule.helper?.requireTrustedSignature == true && flow.helper?.signatureTrusted == nil)
@@ -94,7 +95,26 @@ struct NameEvaluation {
         }) {
             limitations.append("Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained")
         }
-        if unknownTrust || actions.count > 1 || tiedOnce { return (.unresolved, limitations) }
-        return (first.action == .allow ? .allow : (first.action == .deny ? .deny : .ask), limitations)
+        if mode != .interactive, outcomes.count > 1, let (kind, rules) = settledSilently(outcomes, unknownTrust: unknownTrust) {
+            return (kind, rules, limitations)
+        }
+        if unknownTrust || actions.count > 1 || tiedOnce { return (.unresolved, outcomes, limitations) }
+        return (kind(of: first.action), outcomes, limitations)
+    }
+    /// A tie while nobody is to be asked: the refusing rules win, between Allow and Ask the mode decides as it does for every Ask rule, and a verdict
+    /// they share is applied. nil when all of them allow and one needs a signature nobody could check: that is a missing fact, not a tie.
+    private static func settledSilently(_ outcomes: [Rule], unknownTrust: Bool) -> (EvaluationKind, [Rule])? {
+        for action in [Action.deny, .ask] {
+            let rules = outcomes.filter { $0.action == action }
+            if !rules.isEmpty { return (kind(of: action), rules) }
+        }
+        return unknownTrust ? nil : (.allow, outcomes)
+    }
+    private static func kind(of action: Action) -> EvaluationKind {
+        switch action {
+        case .allow: .allow
+        case .deny: .deny
+        case .ask: .ask
+        }
     }
 }

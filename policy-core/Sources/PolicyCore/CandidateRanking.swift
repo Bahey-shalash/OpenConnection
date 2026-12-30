@@ -73,13 +73,13 @@ struct CandidateRanking: Sendable {
             && PrecedenceBlocklistGateway.shouldPreserveSearchResult(candidate: projected, resultTag: Self.blocklistTag(hitKind))
     }
 
-    /// The comparator's possible answers. A pattern carrying a valid identifying-property string has a determined class; others stay unknown.
+    /// The comparator's possible answers. A pattern carrying a valid identifying-property string has a determined class, and so have two of the
+    /// app's own that are plain about how they recognise a program (`classes`); others stay unknown.
     func possibleOrderings(_ lhs: Rule, _ rhs: Rule) throws -> Set<PrecedenceRuleOrdering> {
-        func ranks(_ pattern: IdentityPattern?) -> [UInt8] { ExecutableIdentifyingProperty.rank(pattern).map { [$0] } ?? [1, 2, 3] }
-        let leftPrimary = ranks(lhs.process)
-        let rightPrimary = ranks(rhs.process)
-        let leftVia = ranks(lhs.helper)
-        let rightVia = ranks(rhs.helper)
+        // A rule about a program and one about what it does through a helper are not equally narrow: how each knows the program settles nothing.
+        let alike = (lhs.helper == nil) == (rhs.helper == nil)
+        let (leftPrimary, rightPrimary) = Self.classes(lhs.process, rhs.process, comparable: alike)
+        let (leftVia, rightVia) = Self.classes(lhs.helper, rhs.helper, comparable: alike)
         var orders: Set<PrecedenceRuleOrdering> = []
         for lp in leftPrimary {
             for rp in rightPrimary {
@@ -93,6 +93,12 @@ struct CandidateRanking: Sendable {
             }
         }
         return orders
+    }
+    /// The pattern classes each side can have. A verified developer and identifier is more specific than a path, which any file can take.
+    private static func classes(_ lhs: IdentityPattern?, _ rhs: IdentityPattern?, comparable: Bool) -> (left: [UInt8], right: [UInt8]) {
+        let (left, right) = (ExecutableIdentifyingProperty.rank(lhs), ExecutableIdentifyingProperty.rank(rhs))
+        if comparable, let left = left ?? lhs?.ownClass, let right = right ?? rhs?.ownClass { return ([left], [right]) }
+        return (left.map { [$0] } ?? [1, 2, 3], right.map { [$0] } ?? [1, 2, 3])
     }
 
     /// The vendor's blocklist result tag: 2 for addresses, 0 for hosts, 1 for domains.

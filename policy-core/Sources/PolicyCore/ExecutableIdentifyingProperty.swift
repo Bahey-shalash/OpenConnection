@@ -49,3 +49,13 @@ enum ExecutableIdentifyingProperty {
         return keys(actual).contains(wanted)
     }
 }
+
+extension IdentityPattern {
+    /// The class of a pattern without an identifying property, as the app writes it: 1 for a path alone, 2 for a developer and an identifier whose
+    /// signature has to be trusted. nil for everything between, such as an identifier anyone can sign with.
+    var ownClass: UInt8? {
+        guard identifyingProperty == nil else { return nil }
+        if codeIdentifier != nil, teamIdentifier != nil, requireTrustedSignature == true { return 2 }
+        return path != nil && codeIdentifier == nil && teamIdentifier == nil && requireTrustedSignature != true ? 1 : nil
+    }
+}
