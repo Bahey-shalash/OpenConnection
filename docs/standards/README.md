@@ -110,7 +110,7 @@ Finding IDs read `<PRINCIPLE>-<AREA>-<NN>`: SRP, OCP, LSP, ISP, DIP (the five SO
 | Platform adapters (FR-32) | NetworkExtension, Endpoint Security, XPC, Security, CoreWLAN, Network.framework, MapKit, AppKit, `FileManager`, `ServiceManagement` |
 | Core, domain (FR-10, FR-34) | `PolicyCore` and other pure logic |
 | Providers and their transport (FR-35, FR-37) | DoH, DoT and DoQ servers, subscription hosts, the update feed, the geo download, and XPC peers as transports |
-| Persisted formats (FR-23, FR-40) | The configuration store, `.lsrules` and backups, traffic snapshots and journal, `destinations.csv`, `.ocgeo`, XPC payloads, service names |
+| Persisted formats (FR-23, FR-40) | The configuration store, `.lsrules` and backups, traffic snapshots and journal, the CSV copy of the list of places, `.ocgeo`, XPC payloads, service names |
 | String catalogue (FR-46), design tokens (FR-44) | `Localizable.xcstrings` with `tr`, `Theme.swift` |
 | Sample mode (FR-36) | `Simulation`, `DemoData`, the `OPENCONNECTION_*` switches |
 | Page scripts (FR-48), widgets, App Intents | No counterpart: N/A |

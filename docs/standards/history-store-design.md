@@ -199,7 +199,7 @@ How `HistorySnapshotProjection` builds the `history` reply:
   `ProviderDNSHandler` and `recordRuleMatch`. When off, the hub journals `.ruleMatch(ruleID, at, user)` only, which
   carries no destination.
 - **Hide rules.** "Hide from monitor" rules still apply to the in-memory live view.
-- **The app's `destinations.csv`.** This setting does not cover it; see question 5.
+- **The app's `destinations.csv`.** Gone since merge `c6123ef`: the app writes no list file, so this setting has nothing else to cover.
 
 ## 4. Files on disk
 
@@ -472,5 +472,6 @@ parallel.
 3. **Connection rows are kept 3 days**, as today.
 4. **The destination table** (program and server, first and last seen, counts) is kept from now on, capped at 200,000
    pairs per user, with its list call.
-5. **The switch governs `destinations.csv`** (answer 1).
+5. **The switch governs `destinations.csv`** (answer 1). Since merge `c6123ef` the file is no longer written; the
+   service's destination table replaced it, as question 5 proposed.
 6. **`history.enc` is deleted after the import** (answer 2).

@@ -52,7 +52,7 @@
       ],
       "open": [
         "The app keeps copies of DNS resolver validation and the user-ID rule; the DNS matcher keeps its own 306-line projection;",
-        "app destinations.csv is a second history record."
+        "the app has its own registrable-domain policy beside traffic-stats."
       ],
       "evidence": [
         "policy-core/Tests/PolicyCoreTests/DNSBlockMatcherTests+ParityTable.swift",
