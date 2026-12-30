@@ -70,20 +70,22 @@ private struct UndecidedSection: View {
                 Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Text("Block mode and Block Everything stay in force either way.").font(.callout).foregroundStyle(.secondary)
-                ValueRow("If the filter's saved state is damaged") {
+                ValueRow("If the saved state is damaged") {
                     // Unanswered means allow, the default; the launch question sets the answer.
                     Picker(
-                        "If the filter's saved state is damaged",
+                        "If the saved state is damaged",
                         selection: Binding(
                             get: { store.settings.general.filterDamagedStateDefault ?? .allow },
                             set: { store.settings.general.filterDamagedStateDefault = $0 })
                     ) {
-                        Text("Allow until the service answers").tag(FilterDamagedDefault.allow)
-                        Text("Block until the service answers").tag(FilterDamagedDefault.block)
+                        Text("Let connections pass").tag(FilterDamagedDefault.allow)
+                        Text("Block until protection runs").tag(FilterDamagedDefault.block)
                     }.labelsHidden().fixedSize()
                 }
-                Text(verbatim: SettingsText.damagedDefaultDetail(store.settings.general.filterDamagedStateDefault)).font(.callout)
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(
+                    "OpenConnection remembers between restarts whether everything was blocked. If that note is damaged, this applies for the "
+                        + "moment until protection runs."
+                ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }

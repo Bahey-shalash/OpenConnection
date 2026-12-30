@@ -97,6 +97,8 @@ final class FailModeState: Sendable {
         var damagedDefault: FilterDamagedDefault?
         /// The damaged state started this run, and the owner has not answered yet.
         var savedStatePending = false
+        /// The copy on disk is damaged and not yet replaced: the next answer of the service is saved even when it changes nothing.
+        var copyIsDamaged = false
     }
     private let state = Mutex(State())
     private let saved: SavedFailMode?
@@ -119,8 +121,9 @@ final class FailModeState: Sendable {
             state.withLock {
                 $0.mode = start
                 $0.savedStatePending = damagedDefault == nil
+                $0.copyIsDamaged = true
             }
-            Log.error(.filter, "the saved filter state is damaged; until the owner answers, the filter uses: \(damagedDefault?.rawValue ?? "allow (unanswered)")")
+            Log.error(.filter, "starting without a saved filter state: \(damagedDefault?.rawValue ?? "allow, not chosen yet") until the service answers")
         }
     }
 
@@ -141,8 +144,9 @@ final class FailModeState: Sendable {
     func learn(_ setting: FilterFailMode, protection: FilterProtection? = nil, damagedDefault: FilterDamagedDefault? = nil) {
         let changed = state.withLock { state -> FailMode? in
             let next = FailMode(setting, protection: protection ?? state.mode.protection)
-            guard state.mode != next else { return nil }
+            guard state.mode != next || state.copyIsDamaged else { return nil }
             state.mode = next
+            state.copyIsDamaged = false
             return next
         }
         let damagedChanged = state.withLock { state -> Bool in

@@ -116,7 +116,8 @@ public struct ServiceSettings: Equatable, Sendable {
         filterEnabled = flag(general, "filterEnabled", "filterEnabled", true)
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
-        filterDamagedStateDefault = (general?["filterDamagedStateDefault"] as? String).map(FilterDamagedDefault.init(rawValue:)).flatMap { $0.isKnown ? $0 : nil }
+        filterDamagedStateDefault = (general?["filterDamagedStateDefault"] as? String).map(FilterDamagedDefault.init(rawValue:))
+            .flatMap { $0.isKnown ? $0 : nil }
         dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty ? nil : Data($0.utf8) }
         if let alert = inner?["alert"] as? [String: Any], alert["timeoutEnabled"] as? Bool == true, alert["timeoutAction"] as? String == "allow" {
             automaticAllow = try? JSONSerialization.data(withJSONObject: alert, options: .sortedKeys)
@@ -136,9 +137,6 @@ public struct ServiceSettings: Equatable, Sendable {
     }
 }
 
-/// What the filter does with a flow that ends without a policy decision: no service, a service that failed or stayed silent, a reply
-/// it cannot use, a flow it cannot describe, or a full table (owner decision 1, 29 October 2026). The filter's `FailMode` maps each
-/// situation to allow or deny from this value; a value this build does not know, and a filter that never learned one, mean `allow`.
 /// What the filter does with a flow without a decision while no valid saved state exists (the copy it keeps is damaged or unreadable), F-02.
 /// `allow` (the default): allow until the service answers. `block`: block until the service answers. A valid saved closed state (Block
 /// Everything or Silent Deny) denies either way.
@@ -157,6 +155,9 @@ public enum FilterDamagedDefault: WireVocabulary {
     }
 }
 
+/// What the filter does with a flow that ends without a policy decision: no service, a service that failed or stayed silent, a reply
+/// it cannot use, a flow it cannot describe, or a full table (owner decision 1, 29 October 2026). The filter's `FailMode` maps each
+/// situation to allow or deny from this value; a value this build does not know, and a filter that never learned one, mean `allow`.
 public enum FilterFailMode: WireVocabulary {
     /// Every such flow is allowed: the behaviour before the setting, chosen after a live outage on 27 October 2026, when failing
     /// closed blocked every connection on the machine while the service was down.

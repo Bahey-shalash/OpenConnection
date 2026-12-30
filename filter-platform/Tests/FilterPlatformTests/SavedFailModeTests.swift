@@ -8,6 +8,7 @@ import Testing
 
 /// The fail mode across a restart of the extension, on the in-memory file system. Two states on one file stand for two runs.
 struct SavedFailModeTests {
+    private static let damagedCopies = ["", "denyall", "{", #"{"protection":"sometimes","failMode":"allow"}"#, "long"]
     private let file = URL(fileURLWithPath: "/data/filter-fail-mode")
     private let fileSystem = InMemoryFileSystem()
     private let damagedDefaultFile = URL(fileURLWithPath: "/data/filter-damaged-state-default")
@@ -37,20 +38,20 @@ struct SavedFailModeTests {
     }
 
     /// F-02, owner decision: a damaged copy starts by allowing until the service answers, by default.
-    @Test("a damaged saved state with the default setting allows until the service answers", arguments: ["", "denyall", "{", #"{"protection":"sometimes","failMode":"allow"}"#, "long"])
+    @Test("a damaged saved state with the default setting allows until the service answers", arguments: SavedFailModeTests.damagedCopies)
     func aDamagedSavedStateWithTheDefaultAllows(content: String) {
         fileSystem.seed(file, Data((content == "long" ? String(repeating: "x", count: 300) : content).utf8))
         let state = FailModeState(saved: saved)
         #expect(state.current == .allowAlways, "the default start allows")
         #expect(state.verdict(for: .noBridge) == .allow)
         #expect(state.verdict(for: .transportError) == .allow)
-        // Main's check: a valid answer from the service replaces the damaged copy.
+        // A valid answer from the service replaces the damaged copy.
         state.learn(.allow, protection: .closed)
         #expect(FailModeState(saved: saved).current.protection == .closed, "the next answer replaces the damaged copy")
     }
 
     /// F-02, owner decision: with `block` chosen, a damaged copy blocks until the service answers.
-    @Test("a damaged saved state with the block setting blocks until the service answers", arguments: ["", "denyall", "{", #"{"protection":"sometimes","failMode":"allow"}"#, "long"])
+    @Test("a damaged saved state with the block setting blocks until the service answers", arguments: SavedFailModeTests.damagedCopies)
     func aDamagedSavedStateWithTheBlockSettingBlocks(content: String) {
         fileSystem.seed(file, Data((content == "long" ? String(repeating: "x", count: 300) : content).utf8))
         fileSystem.seed(damagedDefaultFile, Data("block".utf8))
@@ -91,8 +92,16 @@ struct SavedFailModeTests {
         #expect(state.takeReport().savedStatePending == true, "the app is told")
     }
 
-    /// Answering clears the pending flag and is kept, so the question is not asked again. The answer takes effect at the next start while the
-    /// damaged copy stays; the service's own reply governs the mode once it has answered.
+    /// An answer that changes nothing was not saved, so the copy stayed damaged and every later start began without one.
+    @Test("the first answer of the service replaces a damaged copy, also when it changes nothing")
+    func theFirstAnswerRepairsTheCopy() throws {
+        fileSystem.seed(file, Data("{".utf8))
+        FailModeState(saved: saved).learn(.allow, protection: .open)
+        #expect(saved.load() == .valid(SavedFailMode.Record(protection: .open, setting: .allow)))
+        #expect(!FailModeState(saved: saved).savedStatePending)
+    }
+
+    /// Answering clears the pending flag and is kept, so the question is not asked again. It applies when the copy is damaged once more.
     @Test("an answer clears the pending flag and is kept for the next start")
     func anAnswerClearsThePendingFlag() {
         fileSystem.seed(file, Data("{".utf8))
@@ -100,9 +109,10 @@ struct SavedFailModeTests {
         first.learn(.allow, damagedDefault: .block)
         #expect(!first.savedStatePending)
         #expect(first.takeReport().savedStatePending == nil)
+        fileSystem.seed(file, Data("{".utf8))
         let next = FailModeState(saved: saved)
         #expect(!next.savedStatePending, "not asked again")
-        #expect(next.verdict(for: .noBridge) == .deny, "the block answer applies to the damaged copy at the next start")
+        #expect(next.verdict(for: .noBridge) == .deny, "the block answer applies to the next damaged copy")
     }
 
     /// Once the service has answered, the owner's answer never turns a reported closed state into an allow.

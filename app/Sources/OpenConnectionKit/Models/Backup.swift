@@ -78,7 +78,7 @@ extension AppSettings {
         if damagedNow != damagedTheirs {
             changes.append(
                 BackupSettingChange(
-                    id: "general.filterDamagedStateDefault", title: "Damaged filter state", current: Self.damagedDefaultLabel(damagedNow),
+                    id: "general.filterDamagedStateDefault", title: "If the saved state is damaged", current: Self.damagedDefaultLabel(damagedNow),
                     backup: Self.damagedDefaultLabel(damagedTheirs)))
         }
         return changes
@@ -87,9 +87,8 @@ extension AppSettings {
     /// The name of the damaged-state default as the Security settings show it.
     static func damagedDefaultLabel(_ value: FilterDamagedDefault?) -> String {
         switch value {
-        case nil: "Not answered yet"
-        case .allow?, .unknown?: "Allow until the service answers"
-        case .block?: "Block until the service answers"
+        case nil, .allow?, .unknown?: "Let connections pass"
+        case .block?: "Block until protection runs"
         }
     }
 

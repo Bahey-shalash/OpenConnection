@@ -136,13 +136,13 @@ private struct DamagedStateQuestion: ViewModifier {
     @State private var isAsking = false
     func body(content: Content) -> some View {
         content
-            .alert("The saved filter state is damaged", isPresented: $isAsking) {
-                Button("Allow until the service answers") { settingsStore.settings.general.filterDamagedStateDefault = .allow }
-                Button("Block until the service answers") { settingsStore.settings.general.filterDamagedStateDefault = .block }
+            .alert("A file OpenConnection needs at startup was damaged", isPresented: $isAsking) {
+                Button("Let Them Pass") { settingsStore.settings.general.filterDamagedStateDefault = .allow }
+                Button("Block Them") { settingsStore.settings.general.filterDamagedStateDefault = .block }
             } message: {
                 Text(
-                    "Until the background service answers, should connections pass or be blocked? A saved Block Everything or Silent Deny stays on "
-                        + "either way. Allowing is the default if you do not answer.")
+                    "It is repaired, and nothing else was lost. Connections passed for a moment, until protection was running. If it happens "
+                        + "again, should they pass or be blocked for that moment?")
             }
             .onChange(of: DamagedStatePrompt.isPending(settings: settingsStore.settings, filter: mirror.status.filterVerification), initial: true) {
                 _, pending in
