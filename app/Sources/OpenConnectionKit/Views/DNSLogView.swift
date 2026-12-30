@@ -44,9 +44,9 @@ private struct DNSLogBar: View {
             actionButton(picked, block: false)
             actionButton(picked, block: true)
             Divider().frame(height: 16)
-            Toggle(isOn: Bindable(dns).blockedOnly) { Label("Blocked", systemImage: "hand.raised") }.toggleStyle(.button).help(
+            Toggle(isOn: Bindable(dns).blockedOnly) { Label("Only Blocked", systemImage: "hand.raised") }.toggleStyle(.button).help(
                 "Show only names the DNS proxy blocked")
-            Toggle(isOn: Bindable(dns).errorsOnly) { Label("Errors", systemImage: "exclamationmark.triangle") }.toggleStyle(.button).help(
+            Toggle(isOn: Bindable(dns).errorsOnly) { Label("Only Errors", systemImage: "exclamationmark.triangle") }.toggleStyle(.button).help(
                 "Show only failed requests")
             Button("Clear") { dns.clear() }
             pauseButton

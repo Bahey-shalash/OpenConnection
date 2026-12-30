@@ -40,13 +40,18 @@ import Testing
         await store.attach(backend)
         #expect(graph.controls.protection == .protected, "no list needs names yet")
         graph.controls.blockAllTraffic = true
-        #expect(graph.controls.everythingBlocked)
+        #expect(graph.controls.everythingBlocked && graph.controls.canSwitch)
+        store.settings.general.filterEnabled = false  // by the command line tool, say
+        #expect(graph.controls.everythingBlocked, "the service looks at this first")
+        #expect(graph.home.headline == "Every new connection is blocked")
+        store.settings.general.filterEnabled = true
         await backend.setVerification(reported(filter: false, proxy: false))
         await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.filterVerification]))
         #expect(graph.controls.protection == .filterMissing)
         #expect(!graph.controls.everythingBlocked, "nothing is blocked while no filter asks")
         store.mirror.suspendRemote()
         #expect(graph.controls.protection == .noService)
+        #expect(!graph.controls.canSwitch, "nobody would carry it out")
         graph.controls.filterEnabled = false
         #expect(graph.controls.protection == .off)
     }

@@ -48,15 +48,19 @@ struct PaneScaffold<Content: View>: View {
 struct CheckBlock: View {
     let title: String
     var detail: String?
+    /// The words of the heading, for a title that only finishes its sentence. VoiceOver reads both when Tab lands on the box.
+    var heading: String?
     @Binding var isOn: Bool
-    init(_ title: String, detail: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, detail: String? = nil, heading: String? = nil, isOn: Binding<Bool>) {
         self.title = title
         self.detail = detail
+        self.heading = heading
         _isOn = isOn
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
             Toggle(isOn: $isOn) { Text(verbatim: tr(title)) }.toggleStyle(.checkbox)
+                .accessibilityLabel(Text(verbatim: [heading, title].compactMap { $0 }.map { tr($0) }.joined(separator: " ")))
             if let detail {
                 Text(verbatim: tr(detail)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).padding(
                     .leading, Theme.Spacing.pt22)

@@ -54,7 +54,7 @@ struct StoppedSitesCard: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(name)
                 Text(verbatim: tr("looked up %lld times", count: count)).font(.callout).foregroundStyle(.secondary)
-            }
+            }.accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             if allowed {
                 AllowedWord(turns: justAllowed.contains(name))

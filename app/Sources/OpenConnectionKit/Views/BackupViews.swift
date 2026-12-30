@@ -61,7 +61,7 @@ struct BackupWizardView: View {
             ForEach(0..<3, id: \.self) { i in
                 Capsule().fill(i <= stepIndex ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == stepIndex ? 22 : 8, height: 8)
             }
-        }.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: tr("Step %lld of 3", stepIndex + 1)))
+        }.readsAs(tr("Step %lld of 3", stepIndex + 1))
     }
 
     private var chooseFile: some View {
@@ -117,8 +117,8 @@ struct BackupWizardView: View {
                         VStack(alignment: .leading, spacing: 1) {
                             Text(verbatim: f.message).font(.callout)
                             Text(verbatim: f.path + (f.count > 1 ? " (\(f.count))" : "")).font(.caption2).foregroundStyle(.secondary)
-                        }
-                    }.listStyle(.inset).frame(minHeight: 120)
+                        }.accessibilityElement(children: .combine)
+                    }.listStyle(.inset).accessibilityLabel("Some information cannot be restored:").frame(minHeight: 120)
                 }
             }
             if !controller.settingChanges.isEmpty { protectedSettings }
@@ -148,8 +148,7 @@ struct BackupWizardView: View {
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
                     Text(verbatim: tr(change.backup)).fontWeight(.semibold)
                 }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(Text(verbatim: [tr(change.title), tr("Before"), tr(change.current), tr("Now"), tr(change.backup)].joined(separator: ", ")))
+                .readsAs([tr(change.title), tr("Before"), tr(change.current), tr("Now"), tr(change.backup)].joined(separator: ", "))
             }
             Toggle("Apply these settings from the file", isOn: $controller.applyProtectedSettings)
             ToolNote("Without this they stay as they are now. The rules and the other settings are restored either way.")

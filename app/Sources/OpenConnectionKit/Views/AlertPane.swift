@@ -56,7 +56,7 @@ struct AlertPane: View {
                         Text("Allow").tag(TimeoutAction.allow)
                         Text("Block").tag(TimeoutAction.deny)
                         Text("Close the question").tag(TimeoutAction.cancel)
-                    }.labelsHidden().fixedSize()
+                    }.labelsHidden().fixedSize().accessibilityLabel("Without an Answer")
                 }
                 ValueRow("After") {
                     HStack(spacing: 10) {

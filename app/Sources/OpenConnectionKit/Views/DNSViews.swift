@@ -65,7 +65,8 @@ struct DNSDashboardView: View {
             content()
         }
         .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading).background(
-            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)
+        ).onePart()
     }
     private func figure(_ title: LocalizedStringKey, _ value: String, tint: Color = .primary) -> some View {
         VStack(alignment: .leading, spacing: 1) {
@@ -92,7 +93,7 @@ struct DNSDashboardView: View {
     private var details: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let s = dns.summary {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 120), spacing: 8)], alignment: .leading, spacing: 8) {
+                AsManyColumns(narrowest: 120, spacing: 8) {
                     figure("Answered", "\(s.answeredCount)")
                     figure("Backup server used", "\(dns.failovers)", tint: dns.failovers > 0 ? Theme.ask : .primary)
                     figure("Exceptions", "\(s.exceptionRouteCount)")
@@ -101,11 +102,11 @@ struct DNSDashboardView: View {
                 }
             }
             if !dns.cards.isEmpty {
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 290), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+                AsManyColumns(narrowest: 290, spacing: 14) {
                     ForEach(dns.cards) { resolverCard($0) }
                 }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+            AsManyColumns(narrowest: 300, spacing: 14) {
                 protocolChart
                 routeChart
             }
@@ -130,10 +131,7 @@ struct DNSDashboardView: View {
             }
             .onHover { dns.holdTop($0) }
             .onDisappear { dns.holdTop(false) }
-            ValueRow("Block the sites on your lists in DNS as well") {
-                Toggle("Block the sites on your lists in DNS as well", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).toggleStyle(.switch)
-                    .labelsHidden()
-            }.padding(.top, Theme.Spacing.pt4)
+            RowSwitch("Block the sites on your lists in DNS as well", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).padding(.top, Theme.Spacing.pt4)
         }
     }
     private func blockedRow(_ name: String, count: Int, ruleID: String?) -> some View {
@@ -144,8 +142,9 @@ struct DNSDashboardView: View {
                 .foregroundStyle(access == .allowed ? Theme.allow : Theme.deny).contentTransition(.symbolEffect(.replace)).frame(width: 16)
                 .accessibilityHidden(true)
             Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name))
+                .accessibilityLabel(Text(verbatim: "\(name), \(tr("%lld times", count: count))"))
             Spacer(minLength: 6)
-            Text("\(count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
+            Text("\(count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText()).accessibilityHidden(true)
             Button {
                 if access == .ownRule { navigator.showRules(for: name) } else { allow(name) }
             } label: {
@@ -183,16 +182,17 @@ struct DNSDashboardView: View {
             Chart(rows, id: \.name) { r in
                 BarMark(x: .value("Lookups", r.count), y: .value(axis, r.name)).foregroundStyle(Color.accentColor)
                     .annotation(position: .trailing) { Text(verbatim: "\(r.count)").font(.caption.monospacedDigit()) }
-                    .accessibilityLabel(Text(verbatim: r.name)).accessibilityValue(Text(verbatim: "\(r.count)"))
             }
             .chartYAxis { AxisMarks(preset: .aligned, position: .leading) { AxisValueLabel() } }  // beside the bars, never across them
+            .chartXScale(domain: Self.room(beyond: rows.map { Double($0.count) }.max()))
             .chartXAxis(.hidden).chartLegend(.hidden).frame(height: max(80, CGFloat(rows.count) * 34))
+            .readsAs(rows.map { "\($0.name) \($0.count)" }.joined(separator: ", "))
         }
     }
     @ViewBuilder private var latencyCharts: some View {
         let cards = dns.cards.filter { $0.completed > 0 }
         if !cards.isEmpty {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
+            AsManyColumns(narrowest: 300, spacing: 14) {
                 card("Speed of Each DNS Server") { speedChart(cards) }
                 card("Results of Each DNS Server") { resultsChart(cards) }
             }
@@ -207,13 +207,14 @@ struct DNSDashboardView: View {
             }
         }
         .chartForegroundStyleScale(domain: DNSSpeedSeries.allCases.map(\.title), range: DNSSpeedSeries.allCases.map { Color.accentColor.opacity($0.opacity) })
+        .chartYScale(domain: Self.room(beyond: cards.compactMap(\.maximumMilliseconds).max()))
         .chartYAxisLabel("milliseconds").frame(height: 150)
+        .readsAs(cards.map { "\($0.title): \(Self.spoken(average: $0.averageMilliseconds, slowest: $0.maximumMilliseconds))" }.joined(separator: ". "))
     }
     private func speedBar(_ server: String, _ milliseconds: Double, _ series: DNSSpeedSeries) -> some ChartContent {
         BarMark(x: .value("DNS Server", server), y: .value("ms", milliseconds)).foregroundStyle(by: .value("Kind", series.title))
             .position(by: .value("Kind", series.title))
-            .annotation(position: .top) { Text(verbatim: series.mark).font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true) }
-            .accessibilityLabel(Text(verbatim: "\(server), \(series.title)")).accessibilityValue(Text(verbatim: Self.ms(milliseconds)))
+            .annotation(position: .top) { Text(verbatim: series.mark).font(.caption2).foregroundStyle(.secondary) }
     }
     private func resultsChart(_ cards: [DNSResolverCard]) -> some View {
         Chart {
@@ -222,8 +223,13 @@ struct DNSDashboardView: View {
                 resultBar(c.title, c.failed, .failed)
             }
         }
-        .chartForegroundStyleScale(domain: DNSOutcomeSeries.allCases.map(\.title), range: [Theme.allow, Theme.deny]).frame(height: 150)
+        .chartForegroundStyleScale(domain: DNSOutcomeSeries.allCases.map(\.title), range: [Theme.allow, Theme.deny])
+        .chartYScale(domain: Self.room(beyond: cards.map { Double($0.completed) }.max())).frame(height: 150)
+        .readsAs(cards.map { "\($0.title): \(tr("Succeeded")) \($0.succeeded), \(tr("Failed")) \($0.failed)" }.joined(separator: ". "))
     }
+    /// The scale of a bar chart with marks at the end of its bars. A chart that finds the room for them itself moves its bars to do so, and the marks with
+    /// them: at some sizes that never ended, and the app stopped answering.
+    static func room(beyond longest: Double?) -> ClosedRange<Double> { 0...max(longest ?? 0, 1) * 1.2 }
     /// A tick inside the part that succeeded and a cross with the number above the part that failed say which is which without colour.
     private func resultBar(_ server: String, _ count: Int, _ series: DNSOutcomeSeries) -> some ChartContent {
         BarMark(x: .value("DNS Server", server), y: .value("Lookups", count)).foregroundStyle(by: .value("Outcome", series.title))
@@ -235,10 +241,8 @@ struct DNSDashboardView: View {
                         Image(systemName: series.symbol)
                     }
                     .font(.caption2.weight(.bold)).foregroundStyle(series == .failed ? Color.primary : Color(nsColor: .textBackgroundColor))
-                    .accessibilityHidden(true)
                 }
             }
-            .accessibilityLabel(Text(verbatim: "\(server), \(series.title)")).accessibilityValue(Text(verbatim: "\(count)"))
     }
     @ViewBuilder private var timeChart: some View {
         let points = dns.samples.filter { $0.averageMilliseconds != nil }
@@ -247,17 +251,24 @@ struct DNSDashboardView: View {
                 Chart(points) { p in
                     LineMark(x: .value("Time", p.date), y: .value("ms", p.averageMilliseconds ?? 0))
                     PointMark(x: .value("Time", p.date), y: .value("ms", p.averageMilliseconds ?? 0))
-                }.frame(height: 120)
+                }.frame(height: 120).readsAs(Self.spoken(points.compactMap(\.averageMilliseconds)))
             }
         }
+    }
+    /// A chart in a few figures. Mark by mark it was a row of ranges, each ending in "empty".
+    private static func spoken(_ times: [Double]) -> String {
+        spoken(average: times.reduce(0, +) / Double(max(times.count, 1)), slowest: times.max())
+    }
+    private static func spoken(average: Double?, slowest: Double?) -> String {
+        "\(tr("Average")) \(ms(average)), \(tr("Slowest")) \(ms(slowest))"
     }
     private func resolverCard(_ c: DNSResolverCard) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                Image(systemName: Self.symbol(c.kind)).foregroundStyle(Self.tint(c.kind)).accessibilityHidden(true)
+                Image(systemName: c.kind.symbol).foregroundStyle(c.kind.tint).accessibilityHidden(true)
                 Text(verbatim: c.title).accessibilityAddTraits(.isHeader).font(.headline).lineLimit(1).help(Text(verbatim: c.title))
                 Spacer(minLength: 4)
-                if let p = c.dnsProtocol { PillBadge(text: p.uppercased(), tint: Self.tint(c.kind)) }
+                if let p = c.dnsProtocol { PillBadge(text: p.uppercased(), tint: c.kind.tint) }
             }
             Text(
                 c.kind == .primary
@@ -277,13 +288,13 @@ struct DNSDashboardView: View {
                     Text("\(Int((rate * 100).rounded())) % succeeded").font(.caption2).foregroundStyle(.secondary)
                 }.accessibilityElement(children: .combine)
             }
-            if let e = c.endpoint { LabeledContent("Server", value: e).help(Text(verbatim: e)) }
-            LabeledContent("Completed", value: "\(c.completed)")
-            LabeledContent("Succeeded", value: c.successRate.map { "\(c.succeeded) (\(Int(($0 * 100).rounded())) %)" } ?? "\(c.succeeded)")
-            LabeledContent("Failed", value: "\(c.failed)")
-            LabeledContent("Average / slowest", value: "\(Self.ms(c.averageMilliseconds)) / \(Self.ms(c.maximumMilliseconds))")
-            if c.kind == .secondary { LabeledContent("Used as failover", value: "\(c.failovers)") }
-            if c.running > 0 || c.aborted > 0 { LabeledContent("Running / aborted", value: "\(c.running) / \(c.aborted)") }
+            if let e = c.endpoint { ValueLine("Server", e).help(Text(verbatim: e)) }
+            ValueLine("Completed", "\(c.completed)")
+            ValueLine("Succeeded", c.successRate.map { "\(c.succeeded) (\(Int(($0 * 100).rounded())) %)" } ?? "\(c.succeeded)")
+            ValueLine("Failed", "\(c.failed)")
+            ValueLine("Average / slowest", "\(Self.ms(c.averageMilliseconds)) / \(Self.ms(c.maximumMilliseconds))")
+            if c.kind == .secondary { ValueLine("Used as failover", "\(c.failovers)") }
+            if c.running > 0 || c.aborted > 0 { ValueLine("Running / aborted", "\(c.running) / \(c.aborted)") }
             if let err = c.lastError {
                 Label {
                     Text(err).lineLimit(3)
@@ -293,17 +304,21 @@ struct DNSDashboardView: View {
             }
         }
         .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading).background(
-            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+            Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)
+        ).onePart()
     }
-    private static func symbol(_ k: DNSResolverCard.Kind) -> String {
-        switch k {
+}
+
+extension DNSResolverCard.Kind {
+    fileprivate var symbol: String {
+        switch self {
         case .primary: "1.circle.fill"
         case .secondary: "arrow.triangle.branch"
         case .exception: "exclamationmark.shield.fill"
         }
     }
-    private static func tint(_ k: DNSResolverCard.Kind) -> Color {
-        switch k {
+    fileprivate var tint: Color {
+        switch self {
         case .primary: .teal
         case .secondary: Theme.ask
         case .exception: Theme.sent

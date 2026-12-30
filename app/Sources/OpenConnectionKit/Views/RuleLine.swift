@@ -22,8 +22,11 @@ struct RuleLine: View {
                 .help(RuleOwnerInfo.title(row.rule.userID)).accessibilityLabel(Text(verbatim: RuleOwnerInfo.title(row.rule.userID)))
             statusIcon.frame(width: 18)
             Toggle(row.processName + ": " + row.summary, isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) }))
-                .labelsHidden().toggleStyle(.checkbox).disabled(locked)
+                // Not a stop of its own for the Tab key: Space on the row does the same.
+                .labelsHidden().toggleStyle(.checkbox).focusable(false).disabled(locked)
                 .help(row.active ? "Active" : "Inactive: disabled, in an inactive group or profile, or the filter is off").frame(width: 20)
+                // Neither on nor off.
+                .opacity(row.expired ? 0 : 1)
             VerdictGlyph(action: row.rule.action)
             Image(systemName: directionSymbol).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
@@ -38,7 +41,7 @@ struct RuleLine: View {
                 if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }.help(row.status)
         }
-        .opacity(row.active ? 1 : 0.5)
+        .opacity(row.active || row.expired ? 1 : 0.5)
         .padding(.vertical, Theme.Spacing.pt2).padding(.top, showProcess ? Theme.Spacing.pt4 : 0)
         .motion(.standard, value: unsaved)
         // One element: read piece by piece, a rule was up to ten stops, and one switched off was only paler.
@@ -52,7 +55,7 @@ struct RuleLine: View {
         var facts = row.spokenFacts(owner: RuleOwnerInfo.title(row.rule.userID), showGroup: showGroup)
         if let dateText { facts.append(dateName + ": " + dateText) }
         if unsaved { facts.append(tr("Not saved")) }
-        if locked { facts.append(tr("Locked")) }
+        if locked, !row.expired { facts.append(tr("Locked")) }
         return facts
     }
 
@@ -100,7 +103,9 @@ struct RuleLine: View {
         }
     }
     @ViewBuilder private var statusIcon: some View {
-        if !row.meta.approved {
+        if row.expired {
+            Image(systemName: "hourglass.bottomhalf.filled").foregroundStyle(.secondary).help("Expired").accessibilityLabel("Expired")
+        } else if !row.meta.approved {
             Image(systemName: "circle.fill").font(.system(size: Theme.FontSize.pt8)).foregroundStyle(.blue).help("New").accessibilityLabel("New")
         } else if let kind = row.rule.lifetime?.kind, kind != .forever {
             Image(systemName: "hourglass").foregroundStyle(.secondary).help(RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) ?? tr("Temporary"))

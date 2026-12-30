@@ -96,6 +96,7 @@ extension View {
             .onMoveCommand { direction in if direction == .up || direction == .down { move(direction == .down) } }
             .onDeleteCommand(perform: delete)
             .onCopyCommand { [NSItemProvider(object: name as NSString)] }
+            .spokenGroup(name)
             .carries(.site(name), from: mark)
     }
 }

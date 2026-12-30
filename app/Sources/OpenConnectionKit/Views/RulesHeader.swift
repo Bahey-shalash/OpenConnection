@@ -42,14 +42,15 @@ private struct RulesScopeSwitch: View {
         switch actions.item {
         case .group(let id), .blocklist(let id):
             if let group = repository.groups.first(where: { $0.id == id }) {
-                Toggle("Active", isOn: Binding(get: { group.enabled }, set: { actions.setGroup(id, on: $0) })).toggleStyle(.switch).controlSize(.small)
-                    .labelsHidden().disabled(settingsStore.editingLocked)
-                    .named(tr("Active"), for: repository.groupName(id))
+                NamedSwitch(tr("Active") + ", " + repository.groupName(id), isOn: Binding(get: { group.enabled }, set: { actions.setGroup(id, on: $0) }))
+                    .controlSize(.small).disabled(settingsStore.editingLocked)
             }
         case .profile(let id?):
-            Toggle("Active", isOn: Binding(get: { repository.activeProfileID == id }, set: { controls.activateProfile($0 ? id : nil) }))
-                .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(!settingsStore.settings.security.allowProfileSwitching)
-                .named(tr("Active"), for: repository.profiles.first { $0.id == id }?.name ?? "")
+            NamedSwitch(
+                tr("Active") + ", " + (repository.profiles.first { $0.id == id }?.name ?? ""),
+                isOn: Binding(get: { repository.activeProfileID == id }, set: { controls.activateProfile($0 ? id : nil) })
+            )
+            .controlSize(.small).disabled(!settingsStore.settings.security.allowProfileSwitching)
         default: EmptyView()
         }
     }

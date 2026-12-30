@@ -37,6 +37,15 @@ enum Motion {
     @MainActor static func run(_ motion: Motion, _ change: () -> Void, then: @escaping () -> Void) {
         withAnimation(motion.curve(reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), completionCriteria: .removed, change, completion: then)
     }
+    /// Brings a window to another size or place, together with a `standard` change of what is in it.
+    @MainActor static func move(_ window: NSWindow, to frame: NSRect) {
+        guard window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return window.setFrame(frame, display: true) }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            window.animator().setFrame(frame, display: true)
+        }
+    }
     /// Makes a change that is not seen moving, whatever happens around it: the first measurement of a page, for example.
     @MainActor static func still(_ change: () -> Void) {
         var transaction = Transaction()

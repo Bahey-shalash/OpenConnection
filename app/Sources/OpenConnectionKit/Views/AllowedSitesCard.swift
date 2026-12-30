@@ -22,7 +22,7 @@ struct AllowedSitesCard: View {
     var body: some View {
         let sites = repository.allowedSites
         return PageCard("Allowed Anyway") {
-            Button("Add…", action: add).disabled(locked || repository.blocklists.isEmpty)
+            Button("Add…", action: add).disabled(locked || repository.blocklists.isEmpty).named(tr("Add…"), for: tr("Allowed Anyway"))
         } content: {
             if sites.isEmpty { EmptyRow("A list can block a site by mistake. Allow it here, and the lists leave it alone. Your own rules still count.") }
             ForEach(sites) { siteLine($0) }
@@ -63,6 +63,7 @@ struct AllowedSitesCard: View {
                 Text(verbatim: site.name).lineLimit(1).truncationMode(.middle).help(site.name)
                 Text(verbatim: detail(site)).font(.callout).foregroundStyle(.secondary).lineLimit(2)
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             Button("Remove") { remove(site) }.controlSize(.small).disabled(locked).help("The lists apply to this site again")
                 .named(tr("Remove"), for: site.name)

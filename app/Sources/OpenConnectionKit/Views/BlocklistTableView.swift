@@ -16,11 +16,16 @@ struct BlocklistTableView<Empty: View>: View {
 
     var body: some View {
         ScrollViewReader { scroll in
-            table
+            table.accessibilityLabel("Entries")
                 .contextMenu(forSelectionType: String.self) { ids in
                     if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
                 } primaryAction: { _ in
                     screen.openEditor()
+                }
+                .onKeyPress(.space) {
+                    guard !selection.isEmpty, !locked else { return .ignored }
+                    actions.switchOver(selection, in: list)
+                    return .handled
                 }
                 .onDeleteCommand { if !locked { actions.delete(selection) } }
                 .onExitCommand { screen.search = "" }
@@ -30,7 +35,7 @@ struct BlocklistTableView<Empty: View>: View {
                     screen.scrollTarget = nil
                 }
         }
-        .overlay { if list.isEmpty { empty } }
+        .replaced(when: list.isEmpty) { empty }
         .takes(
             "Add to This List", accepting: [.site, .file], own: .entry,
             isOff: locked || !BlocklistChanges.takesDrops(groupID, repository: repository, mirror: mirror)
@@ -43,17 +48,17 @@ struct BlocklistTableView<Empty: View>: View {
             TableColumn("") { row in BlocklistEntrySwitch(row: row, locked: locked) { actions.setEnabled($0, [row.id]) } }.width(44)
             TableColumn("Site or Address") { row in
                 HStack(spacing: 6) {
-                    Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16)
+                    Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
                     Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
                 }.opacity(row.active ? 1 : 0.5)
             }
             TableColumn("Last used") { row in
-                Text(verbatim: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")).font(.callout)
+                Text(value: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never"), of: "Last used").font(.callout)
                     .foregroundStyle(.secondary)
             }.width(min: 100, ideal: 140)
             TableColumn("Use count") { row in
-                Text(verbatim: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never")).font(.callout.monospacedDigit()).foregroundStyle(
-                    .secondary)
+                Text(value: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never"), of: "Use count").font(.callout.monospacedDigit())
+                    .foregroundStyle(.secondary)
             }.width(min: 60, ideal: 80)
         } rows: {
             ForEach(list) { row in TableRow(row).itemProvider { RowMark.entry.provider(.site(row.endpoint)) } }
@@ -73,8 +78,8 @@ private struct BlocklistEntrySwitch: View {
             } else {
                 Circle().fill(.blue).frame(width: 7, height: 7).help("New").accessibilityLabel("New")
             }
-            Toggle(row.endpoint, isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) })).labelsHidden().toggleStyle(.checkbox).disabled(
-                locked)
+            Toggle(row.endpoint, isOn: Binding(get: { row.rule.enabled != false }, set: { onToggle($0) })).labelsHidden().toggleStyle(.checkbox)
+                .focusable(false).disabled(locked)
         }
     }
 }

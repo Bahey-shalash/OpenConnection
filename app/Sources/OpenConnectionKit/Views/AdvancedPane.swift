@@ -236,8 +236,10 @@ struct EncryptionAndLoggingSection: View {
         VStack(alignment: .leading, spacing: 8) {
             Note("Your rules and settings are saved encrypted. Here they are saved again with another key that is already on this Mac.")
             HStack {
-                TextField("Name of the new key", text: $keyIdentifier).textFieldStyle(.roundedBorder).frame(maxWidth: 300)
-                    .onSubmit { if !key.isEmpty, !busy { confirming = true } }
+                TextField("Name of the new key", text: $keyIdentifier).accessibilityLabel("Name of the new key").textFieldStyle(.roundedBorder).frame(
+                    maxWidth: 300
+                )
+                .onSubmit { if !key.isEmpty, !busy { confirming = true } }
                 if busy { ProgressView().controlSize(.small) }
                 Button("Use New Key…") { confirming = true }.disabled(busy || key.isEmpty)
             }

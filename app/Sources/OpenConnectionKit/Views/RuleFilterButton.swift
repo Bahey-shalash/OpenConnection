@@ -49,6 +49,7 @@ private struct RuleFilterList: View {
             Button("Reset Filters") { filter = RuleFilter() }.disabled(!filter.isActive)
         }
         .toggleStyle(.checkbox).padding(Theme.Spacing.pt14).frame(minWidth: 230)
+        .accessibilityElement(children: .contain).accessibilityLabel("Filter")
     }
     private func heading(_ text: LocalizedStringKey) -> some View {
         Text(text).font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)

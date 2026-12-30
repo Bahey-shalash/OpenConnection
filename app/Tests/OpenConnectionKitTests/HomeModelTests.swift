@@ -1,3 +1,4 @@
+import AgentClient
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -50,6 +51,22 @@ import Testing
         #expect(needs.map(\.title) == ["1 rule suggested by a program"])
         #expect(needs.map(\.destination) == [.rules(.proposed)])
         #expect(needs.map(\.isUrgent) == [false])
+    }
+
+    @Test("a history that is not recorded is listed until it is again, with the way to the settings that help", .shippedCatalogue())
+    func stoppedHistoryIsListed() async {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let traffic = FakeTraffic()
+        traffic.failure = AgentClientError.service(.invalid("statistics-unavailable"))
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        #expect(graph.home.needs.map(\.title) == ["Your history is not being recorded"])
+        graph.navigator.open(graph.home.needs[0])
+        #expect(graph.navigator.settingsPane == .monitor)
+        #expect(HomeNeed.historyStopped(olderCopy: true).pane == .advanced)
+        traffic.failure = nil
+        await graph.monitor.refresh()
+        #expect(graph.home.needs.isEmpty)
     }
 
     @Test("one question names the app and the place, several are counted", .shippedCatalogue())

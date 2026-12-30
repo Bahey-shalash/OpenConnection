@@ -7,6 +7,7 @@ import PolicyCore
 public struct OpenConnectionScenes: Scene {
     private let graph: AppGraph
     private let start: MainDestination
+    @State private var itemMenu = MenuBarItemMenu()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
@@ -24,10 +25,11 @@ public struct OpenConnectionScenes: Scene {
             .restorationBehavior(.disabled)
             // The scene, not a window or the menu bar label, hands the window actions to the navigator when the app starts.
             .onChange(of: ObjectIdentifier(graph), initial: true) {
-                [open = openWindow, dismiss = dismissWindow, settings = openSettings, navigator = graph.navigator] _, _ in
+                [open = openWindow, dismiss = dismissWindow, settings = openSettings, navigator = graph.navigator, graph, itemMenu] _, _ in
                 navigator.settingsOpener = { settings() }
                 navigator.activator = { NSApp.activate(ignoringOtherApps: true) }
                 navigator.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
+                itemMenu.start(closePanel: { navigator.closePanel() }, menu: { MenuBarItemMenuContent().appParts(graph) })
             }
     }
 
@@ -56,9 +58,10 @@ public struct OpenConnectionScenes: Scene {
             .commandsRemoved()
         Window("DNS Log", id: AppWindow.dnsLog.id) { released { DNSLogView().changeStrip() } }.defaultSize(width: 1000, height: 520)
             .commandsRemoved()
-        Window("OpenConnection Panel", id: AppWindow.controlCenter.id) { MenuBarContent().appParts(graph) }.windowResizability(.contentSize)
+        Window("OpenConnection Panel", id: AppWindow.controlCenter.id) { MenuBarContent().sizesItsWindow().appParts(graph) }.windowResizability(.contentMinSize)
             .commandsRemoved()
-        Window("Connection Alert", id: AppWindow.alert.id) { AlertWindowView().appParts(graph) }.windowResizability(.contentSize).defaultPosition(.top)
+        Window("Connection Alert", id: AppWindow.alert.id) { AlertWindowView().sizesItsWindow().appParts(graph) }.windowResizability(.contentMinSize)
+            .defaultPosition(.top)
             .commandsRemoved()
         MenuBarExtra(
             isInserted: Binding(
@@ -70,7 +73,7 @@ public struct OpenConnectionScenes: Scene {
                     if newValue != graph.store.settings.general.showMenuBarExtra { graph.store.settings.general.showMenuBarExtra = newValue }
                 })
         ) {
-            MenuBarContent().appParts(graph)
+            MenuBarContent().sizesItsWindow().appParts(graph)
         } label: {
             MenuBarLabel().appParts(graph)
         }

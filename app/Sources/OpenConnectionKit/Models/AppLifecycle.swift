@@ -117,7 +117,7 @@ import PolicyCore
 
     /// True once the housekeeping runs.
     public var backgroundTasksRunning: Bool { housekeeping != nil }
-    /// Expired temporary rules and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
+    /// Expired temporary rules, the end of a pause and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
     private func startHousekeeping() {
         guard housekeeping == nil else { return }
         housekeeping = Task { [weak self, clock] in
@@ -128,6 +128,7 @@ import PolicyCore
                 try? await clock.sleep(for: Self.interval)
                 guard let self else { return }
                 _ = try? self.store.removeExpiredRules()
+                self.controls.resumeIfDue()
                 sinceCheck += Self.interval
                 if sinceCheck >= Self.updateCheckInterval {
                     sinceCheck = 0

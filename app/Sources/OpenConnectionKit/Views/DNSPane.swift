@@ -83,8 +83,10 @@ struct DNSPane: View {
                         }
                         if store.settings.dns.testDomainIsCustom {
                             VStack(alignment: .leading, spacing: 4) {
-                                TextField("Domain to look up", text: $store.settings.dns.testDomain).textFieldStyle(.roundedBorder)
-                                    .onSubmit { if testDomainProblem == nil { Task { await dnsTest.run() } } }
+                                TextField("Domain to look up", text: $store.settings.dns.testDomain).accessibilityLabel("Domain to look up").textFieldStyle(
+                                    .roundedBorder
+                                )
+                                .onSubmit { if testDomainProblem == nil { Task { await dnsTest.run() } } }
                                 if let testDomainProblem { Text(verbatim: testDomainProblem).font(.caption).foregroundStyle(Theme.deny) }
                             }
                         }
@@ -193,7 +195,6 @@ private struct ResolverEditor: View {
             HStack(spacing: 10) {
                 Image(systemName: "\(number).circle").font(.title3).foregroundStyle(.secondary).accessibilityHidden(true)
                 Picker(
-                    "DNS Server",
                     selection: Binding(
                         get: { choice.preset ?? "custom" },
                         set: { v in
@@ -208,26 +209,39 @@ private struct ResolverEditor: View {
                 ) {
                     ForEach(DNSPresets.all, id: \.name) { Text(verbatim: tr("%@ (%@)", $0.name, tr($0.jurisdiction))).tag($0.name) }
                     Text("Custom…").tag("custom")
-                }.labelsHidden().fixedSize().named(tr("DNS Server"), for: number.formatted())
-                Picker("Protocol", selection: $choice.dnsProtocol.moving(.standard)) {
+                } label: {
+                    Text(verbatim: "\(tr("DNS Server")), \(number)")
+                }.labelsHidden().fixedSize()
+                Picker(selection: $choice.dnsProtocol.moving(.standard)) {
                     let allowed = choice.preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.protocols } ?? DNSProtocolChoice.allCases
                     ForEach(allowed) { Text($0.short).tag($0).help($0.title) }
-                }.labelsHidden().fixedSize().named(tr("Protocol"), for: number.formatted())
+                } label: {
+                    Text(verbatim: "\(tr("Protocol")), \(number)")
+                }.labelsHidden().fixedSize()
                 if let status { ResolverDot(status: status, isEncrypted: choice.dnsProtocol.isEncrypted) }
                 Spacer(minLength: 0)
             }
             if choice.preset == nil {
-                VStack(alignment: .leading, spacing: 6) {
-                    TextField("Server host or name", text: $choice.host)
-                    TextField(
-                        "IP address to reach it by (optional, for servers given by name)",
-                        text: Binding(get: { choice.bootstrapAddress ?? "" }, set: { choice.bootstrapAddress = $0.isEmpty ? nil : $0 }))
-                    TextField("Server port", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
-                    if choice.dnsProtocol == .https { TextField("Server URL", text: $choice.url) }
-                    if choice.dnsProtocol.isEncrypted { TextField("Server SPKI pin (base64 SHA-256, optional)", text: $choice.spkiBase64) }
+                VStack(alignment: .leading, spacing: 8) {
+                    field("Server host or name") { TextField("", text: $choice.host) }
+                    field("IP address to reach it by (optional, for servers given by name)") {
+                        TextField("", text: Binding(get: { choice.bootstrapAddress ?? "" }, set: { choice.bootstrapAddress = $0.isEmpty ? nil : $0 }))
+                    }
+                    field("Server port") {
+                        TextField("", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
+                    }
+                    if choice.dnsProtocol == .https { field("Server URL") { TextField("", text: $choice.url) } }
+                    if choice.dnsProtocol.isEncrypted { field("Server SPKI pin (base64 SHA-256, optional)") { TextField("", text: $choice.spkiBase64) } }
                 }.textFieldStyle(.roundedBorder).frame(maxWidth: 460).padding(.leading, Theme.Spacing.pt30)
             }
             ResolverNotes(choice: choice, status: status).padding(.leading, Theme.Spacing.pt30)
+        }
+    }
+    /// The name stands above its field: inside the field it was gone once something was typed.
+    private func field(_ name: LocalizedStringKey, @ViewBuilder _ content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(name).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
+            content().accessibilityLabel(Text(name))
         }
     }
 }

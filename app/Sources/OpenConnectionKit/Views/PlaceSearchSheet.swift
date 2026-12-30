@@ -18,7 +18,7 @@ struct PlaceSearchSheet: View {
     var body: some View {
         SheetPage("Where Is This Mac?", text: "The map draws every connection from here. The place stays on this Mac.") {
             HStack {
-                TextField("City or address", text: $query).textFieldStyle(.roundedBorder).labelsHidden().focused($typing)
+                TextField("City or address", text: $query).accessibilityLabel("City or address").textFieldStyle(.roundedBorder).labelsHidden().focused($typing)
                     .onKeyPress(.downArrow) { move(1) }.onKeyPress(.upArrow) { move(-1) }
                 Button("Search") { Task { await search() } }.disabled(words.isEmpty)
             }
@@ -33,10 +33,12 @@ struct PlaceSearchSheet: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-                }.buttonStyle(.plain)
+                }.buttonStyle(.plain).focusable(false)
             }
-            .listStyle(.inset).frame(height: 200).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt8))
-            .overlay { if results.isEmpty { Text(verbatim: problem ?? tr("Matching places show up here.")).font(.callout).foregroundStyle(.secondary) } }
+            .listStyle(.inset).accessibilityLabel("Places").frame(height: 200).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+            .replaced(when: results.isEmpty) {
+                Text(verbatim: problem ?? tr("Matching places show up here.")).font(.callout).foregroundStyle(.secondary)
+            }
             .motion(.quick, value: results).spoken(problem)
         } buttons: {
             Spacer()
@@ -54,7 +56,7 @@ struct PlaceSearchSheet: View {
         let next = results[min(max(now + step, 0), results.count - 1)]
         picked = next
         // The cursor stays in the field.
-        if let name = next.name { SpokenNews.say(name) }
+        if let name = next.name { SpokenNews.sayAtOnce(name) }
         return .handled
     }
     private var words: String { query.trimmingCharacters(in: .whitespaces) }

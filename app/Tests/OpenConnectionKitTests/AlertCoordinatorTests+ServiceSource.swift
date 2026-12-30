@@ -65,6 +65,8 @@ extension AlertCoordinatorTests {
         #expect(c.problem == reason, "the question itself says why it is still there")
         await c.refresh()
         #expect(c.problem == reason, "the next look at the service does not wipe the reason away")
+        await c.submit(.allow)
+        #expect(c.answersFailed == 2, "the same reason again is shown and said again")
         await source.setFailure(nil)
         await c.submit(.allow)
         #expect(c.problem == nil)

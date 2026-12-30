@@ -48,7 +48,7 @@ struct InstalledAppsSheet: View {
     }
     /// The search field and the apps to tick.
     @ViewBuilder private var choices: some View {
-        TextField("Search apps", text: $search).textFieldStyle(.roundedBorder).focused($focus, equals: .search)
+        TextField("Search apps", text: $search).accessibilityLabel("Search apps").textFieldStyle(.roundedBorder).focused($focus, equals: .search)
             .onKeyPress(.downArrow) {
                 picked = apps.first { InstalledAppsAllowing.matches($0, search) }?.id
                 focus = .list
@@ -68,15 +68,21 @@ struct InstalledAppsSheet: View {
                         }
                         .padding(.leading, Theme.Spacing.pt4)
                     }
+                    .focusable(false)
                     .tag(app.id)
                 }
             }
         }
-        .frame(height: 280).focused($focus, equals: .list)
+        .accessibilityLabel("Apps").frame(height: 280).focused($focus, equals: .list)
         .onKeyPress(.space) {
             guard let i = apps.firstIndex(where: { $0.id == picked }) else { return .ignored }
             apps[i].chosen.toggle()
             return .handled
+        }
+        // The row that has the keyboard is not read again when its tick changes.
+        .onChange(of: apps.map(\.chosen)) { before, now in
+            guard before.count == now.count, let changed = zip(before, now).first(where: { $0 != $1 }) else { return }
+            SpokenNews.say(SpokenNews.sentences([changed.1 ? tr("On") : tr("Off"), tr("%lld of %lld ticked", now.filter { $0 }.count, now.count)]))
         }
     }
     private func load() async {

@@ -67,6 +67,12 @@ import Observation
         }
     }
 
+    /// Closes the menu bar panel, if it is open, for something else that opens from the item.
+    func closePanel() {
+        panelCloser?()
+        panelCloser = nil
+    }
+
     public func dismissLinkMessage() { linkMessage = nil }
     private func refuseLink(_ message: String) {
         linkMessage = message
@@ -82,6 +88,10 @@ import Observation
     /// Opens Rules searched for a program or server name.
     public func showRules(for name: String) { open(.rules(.all, search: name)) }
 
+    /// Opens what Home or the panel says is waiting.
+    func open(_ need: HomeNeed) {
+        if let pane = need.pane { showSettings(pane) } else if let page = need.destination { open(page) }
+    }
     /// Opens the settings window on a pane.
     public func showSettings(_ pane: SettingsPane) {
         settingsPane = pane

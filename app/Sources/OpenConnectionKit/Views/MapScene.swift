@@ -169,7 +169,7 @@ struct MyPin: View {
             .frame(width: 36, height: 36).background(Theme.Map.me, in: Circle())
             .overlay(Circle().strokeBorder(Color.white.opacity(0.75), lineWidth: 2.5)).shadow(color: .black.opacity(0.4), radius: 3)
             .help(me.title + (me.city.isEmpty ? "" : ": " + me.city) + "\n" + sourceHelp)
-            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title + (me.city.isEmpty ? "" : ": " + me.city)))
+            .readsAs(me.title + (me.city.isEmpty ? "" : ": " + me.city))
     }
     private var sourceHelp: String {
         me.approximate ? tr("Worked out from the time zone. Set it in the map menu.") : tr("Set by hand in the map menu.")
@@ -190,7 +190,8 @@ struct MapPin: View {
             } label: {
                 face
             }
-            .buttonStyle(.plain)
+            // Not in the Tab order: from an annotation of MapKit the keyboard and VoiceOver did not get out again. The inspector lists the same places.
+            .buttonStyle(.plain).focusable(false)
             .modifier(PlaceWords(id: pin.id, geo: geo, bits: bits))
             .accessibilityAddTraits(pin.isChosen ? .isSelected : [])
         } else {
@@ -288,7 +289,7 @@ struct MapPill: View {
             .background(pill.isChosen ? Color.accentColor : (pill.isDenied ? Theme.denyFill : Theme.Map.pill), in: shape)
             .overlay(shape.strokeBorder(Color.white.opacity(rounded ? 0.25 : 0)))
             .shadow(color: .black.opacity(0.35), radius: 2, y: 1).fixedSize()
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).focusable(false)
             .help(help).accessibilityLabel(Text(verbatim: spoken)).accessibilityAddTraits(pill.isChosen ? .isSelected : [])
     }
 }

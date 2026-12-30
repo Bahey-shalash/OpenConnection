@@ -145,8 +145,8 @@ public struct AppPorts {
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
         home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
-        spokenNews = SpokenNews { [alerts, home] in
-            [alerts.spokenAnswer, alerts.spokenQuestion, SpokenNews.Item(key: home.headline, text: home.headline)]
+        spokenNews = SpokenNews { [alerts, home, network] in
+            [alerts.spokenAnswer, network.naming(alerts.spokenQuestion), SpokenNews.Item(key: home.headline, text: home.headline)]
         }
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, service: service, activation: activation,

@@ -222,12 +222,6 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         guard let i = pending.firstIndex(where: { $0.id == id }), i > 0 else { return }
         pending.insert(pending.remove(at: i), at: 0)
     }
-    /// The arrow keys: the row above or below the selected one, stopping at the ends.
-    public func moveSelection(by step: Int, among tokens: [AlertToken]) {
-        guard !tokens.isEmpty else { return }
-        let at = tokens.firstIndex { $0.id == selectedTokenID } ?? 0
-        select(tokens[min(max(at + step, 0), tokens.count - 1)])
-    }
     public func select(_ token: AlertToken) {
         choice.scope = token.scope
         choice.portDetail = token.detail

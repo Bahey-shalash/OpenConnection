@@ -74,7 +74,7 @@ struct ProgramRecord: View {
                     VStack(alignment: .leading, spacing: 1) {
                         Text(verbatim: entry.title)
                         Text(verbatim: entry.detail).font(.callout).foregroundStyle(.secondary)
-                    }
+                    }.accessibilityElement(children: .combine)
                 } icon: {
                     Image(systemName: Self.symbol(entry)).foregroundStyle(entry.outcome == .done ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ask))
                         .frame(width: 18)

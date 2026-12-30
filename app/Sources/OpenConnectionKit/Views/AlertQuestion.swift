@@ -10,10 +10,14 @@ struct AlertQuestion: View {
     let terminated: Bool
     /// How many other alerts wait behind this one.
     let queuedBehind: Int
+    /// The whole question in a sentence, with what is unusual about it and the time there is to answer.
+    let spoken: String
+    /// The question has a window of its own.
+    let isInWindow: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            icon
+            icon.saidFirst(spoken, startsWithKeyboard: isInWindow)
             VStack(alignment: .leading, spacing: 2) {
                 program
                 Text(verbatim: AlertPresentation.requestText(for: request)).font(.callout).foregroundStyle(.secondary)
@@ -44,7 +48,7 @@ struct AlertQuestion: View {
             } else if request.direction == .incoming {
                 Image(systemName: "arrow.down.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Theme.received).background(
                     Circle().fill(.background)
-                ).accessibilityLabel(Text("Incoming"))
+                )
             }
         }.frame(width: 52, height: 52)
     }

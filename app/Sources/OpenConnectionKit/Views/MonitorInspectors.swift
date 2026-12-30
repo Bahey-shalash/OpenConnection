@@ -173,11 +173,11 @@ private struct MonitorPlaceInspector: View {
                     ForEach(chosen) { m in
                         VStack(alignment: .leading, spacing: 4) {
                             if chosen.count > 1 { Text(m.title).font(.callout.bold()).lineLimit(1) }
-                            LabeledContent("Connections", value: "\(m.connections)")
-                            LabeledContent("Open now", value: "\(m.active)")
-                            LabeledContent("Allowed / blocked", value: "\(m.allowed) / \(m.denied)")
-                            LabeledContent("Last activity", value: m.lastSeen.formatted(date: .abbreviated, time: .standard))
-                            if let lat = m.latitude, let lon = m.longitude { LabeledContent("Coordinates", value: String(format: "%.2f, %.2f", lat, lon)) }
+                            ValueLine("Connections", "\(m.connections)")
+                            ValueLine("Open now", "\(m.active)")
+                            ValueLine("Allowed / blocked", "\(m.allowed) / \(m.denied)")
+                            ValueLine("Last activity", m.lastSeen.formatted(date: .abbreviated, time: .standard))
+                            if let lat = m.latitude, let lon = m.longitude { ValueLine("Coordinates", String(format: "%.2f, %.2f", lat, lon)) }
                         }
                     }
                 }
@@ -240,9 +240,11 @@ private struct MonitorRowInspector: View {
                     if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
                     ForEach(Array(shown)) { r in
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                            Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
-                                r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
+                            VStack(alignment: .leading, spacing: 1) {
+                                Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                                Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
+                                    r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
+                            }.accessibilityElement(children: .combine)
                             WhyButton(connection: r).buttonStyle(.link).font(.caption)
                             if r.host == nil, let a = r.assertedHostname {
                                 Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
@@ -260,7 +262,7 @@ private struct MonitorRowInspector: View {
                             Label(place.name, systemImage: "mappin").font(.callout).lineLimit(1)
                             Spacer(minLength: 4)
                             Text("\(place.count)").font(.callout.monospacedDigit()).foregroundStyle(.quiet)
-                        }
+                        }.accessibilityElement(children: .combine)
                     }
                 }
                 Divider()
@@ -286,11 +288,13 @@ private struct MonitorRowInspector: View {
         if !found.missing.isEmpty {
             Text(verbatim: tr("%lld rules that no longer exist", count: found.missing.count)).font(.caption).foregroundStyle(.quiet)
         }
-        HStack {
-            Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
-            Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
-            Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link)
-        }.fixedSize().disabled(settingsStore.editingLocked)
+        FittingRow {
+            HStack {
+                Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
+                Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
+            }.fixedSize()
+            Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link).fixedSize()
+        }.disabled(settingsStore.editingLocked)
     }
 }
 

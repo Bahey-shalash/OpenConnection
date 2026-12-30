@@ -32,6 +32,15 @@ import Testing
 
     // MARK: the question
 
+    @Test("VoiceOver hears which network is new and what is asked about it", .shippedCatalogue())
+    func spokenQuestionNamesTheNetwork() {
+        report(snapshot("Library"))
+        let spoken = network.naming(model.alerts.spokenQuestion)
+        #expect(spoken.text == "A New Network. “Library”. What should happen whenever this Mac joins this network?")
+        let other = SpokenNews.Item(key: "none", text: nil)
+        #expect(network.naming(other) == other)
+    }
+
     @Test("a push about an unknown network opens the question window without any other window, once for several reports")
     func aPushAboutAnUnknownNetworkOpensTheQuestionWindowOnce() async throws {
         var opened = 0

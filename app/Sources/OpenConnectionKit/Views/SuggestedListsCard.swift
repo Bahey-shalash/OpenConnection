@@ -26,7 +26,7 @@ struct SuggestedListsCard: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: item.name).font(.callout.weight(.semibold)).lineLimit(1).help(item.name)
                     Text(verbatim: tr(item.summary)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                }
+                }.accessibilityElement(children: .combine)
                 Spacer(minLength: 8)
                 if subscribed {
                     Label("Added", systemImage: "checkmark.circle.fill").font(.callout).foregroundStyle(Theme.allow).transition(.card)

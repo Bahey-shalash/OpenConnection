@@ -99,12 +99,12 @@ struct TrafficCapsule: View {
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
         .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: direction.spokenName)).accessibilityValue(Text(verbatim: Theme.bytes(bytes)))
+        .readsAs(direction.spokenName + " " + Theme.bytes(bytes))
     }
 }
 
 /// Two-part deny / allow switch shown next to a process or connection. `nil` state means "no rule yet" (both halves dim).
+/// The Tab key passes over it: it stands in every row of a list.
 struct AllowDenyChip: View {
     let allowed: Bool?
     var onChange: ((Bool) -> Void)?
@@ -121,7 +121,7 @@ struct AllowDenyChip: View {
             Image(systemName: symbol).font(.caption.weight(.bold)).frame(width: 22, height: 18)
                 .foregroundStyle(active ? .white : .secondary).background(active ? tint : .clear)
         }
-        .buttonStyle(.plain).disabled(onChange == nil)
+        .buttonStyle(.plain).focusable(false).disabled(onChange == nil)
     }
 }
 
@@ -159,7 +159,9 @@ struct SectionBar: View {
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(Text(expanded ? "Open" : "Closed"))
+        .buttonStyle(.plain).accessibilityAddTraits(.isHeader)
+        // In the name and not as a value: "Open Connections, button" sounded like what a click does.
+        .named(tr(title), for: expanded ? tr("Expanded") : tr("Collapsed"))
     }
 }
 

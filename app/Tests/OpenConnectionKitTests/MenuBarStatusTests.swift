@@ -35,7 +35,7 @@ struct MenuBarStatusTests {
         #expect(status(pending: true, mode: .silentAllow).symbol == "bell.badge", "an alert outranks the silent-mode symbol")
     }
 
-    @Test("everything blocked shows a raised hand, also over a waiting question, but not over a filter that is off or broken")
+    @Test("everything blocked shows a raised hand, also over a waiting question and a filter that is off, but not over a broken one")
     func everythingBlockedShowsARaisedHand() {
         func blocked(_ protection: ProtectionState, pending: Bool = false) -> MenuBarStatus {
             MenuBarStatus(
@@ -45,7 +45,7 @@ struct MenuBarStatusTests {
         #expect(blocked(.protected).symbol == "hand.raised.fill")
         #expect(blocked(.protected, pending: true).symbol == "hand.raised.fill")
         #expect(blocked(.protected).showsSymbol(besideRates: true))
-        #expect(blocked(.off).symbol == "exclamationmark.shield")
+        #expect(blocked(.off).symbol == "hand.raised.fill", "the service blocks everything whether the filter is on or off")
         #expect(blocked(.noService).symbol == "exclamationmark.shield")
     }
 

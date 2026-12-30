@@ -31,13 +31,13 @@ struct MonitorLogPane: View {
                         }
                     }
                 }
-                .listStyle(.plain)
+                .listStyle(.plain).accessibilityLabel("Connection Log")
                 .contextMenu(forSelectionType: MonitorConnection.ID.self) { ids in
                     let chosen = entries.filter { ids.contains($0.id) }
                     if !chosen.isEmpty { menu(chosen) }
                 }
                 .onCopyCommand { picked.isEmpty ? [] : [NSItemProvider(object: Self.places(entries.filter { picked.contains($0.id) }) as NSString)] }
-                .overlay { if entries.isEmpty { Text("No connections to show.").font(.callout).foregroundStyle(.secondary) } }
+                .replaced(when: entries.isEmpty) { Text("No connections to show.").font(.callout).foregroundStyle(.secondary) }
                 .overlay(alignment: .bottomTrailing) {
                     if let first = entries.first {
                         Button {
@@ -93,7 +93,7 @@ private struct LogRow: View {
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1)
                 .frame(width: narrow ? 58 : 100, alignment: .leading)
             if let u = c.userID, showUser || SystemAccounts.contains(u) {
-                Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary)
+                Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                 .accessibilityLabel(Text(c.direction == .incoming ? "Incoming" : "Outgoing"))

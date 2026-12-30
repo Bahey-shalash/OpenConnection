@@ -94,17 +94,4 @@ import Testing
         #expect(alerts.queue.pending.map(\.id) == [requests[2].id, requests[0].id, requests[1].id])
         #expect(alerts.isSettling)
     }
-
-    @Test("the arrow keys move through what the answer counts for and stop at the ends")
-    func arrowKeysMoveThroughTheScopes() async {
-        await ask([sampleRequest()])
-        let tokens = AlertPresentation.tokens(for: alerts.queue.current!, revealed: false)
-        alerts.queue.select(tokens[0])
-        alerts.queue.moveSelection(by: -1, among: tokens)
-        #expect(alerts.queue.selectedTokenID == tokens[0].id)
-        alerts.queue.moveSelection(by: 1, among: tokens)
-        #expect(alerts.queue.selectedTokenID == tokens[1].id)
-        for _ in tokens { alerts.queue.moveSelection(by: 1, among: tokens) }
-        #expect(alerts.queue.selectedTokenID == tokens.last?.id)
-    }
 }

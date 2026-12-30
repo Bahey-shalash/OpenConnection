@@ -31,6 +31,13 @@ struct DNSPagesTests {
         #expect(repository.siteAccess(of: "ads.example.com") == .open)
     }
 
+    @Test("a bar chart has a scale of its own with room for the mark beyond its longest bar", arguments: [nil, 0, 0.4, 1, 6, 12_345] as [Double?])
+    func barChartsLeaveRoomForTheirMarks(longest: Double?) {
+        let scale = DNSDashboardView.room(beyond: longest)
+        #expect(scale.lowerBound == 0)
+        #expect(scale.upperBound >= (longest ?? 0) * 1.15 && scale.upperBound > 0)
+    }
+
     @Test("blocking a site puts it on My Blocklist and can be undone")
     func blockingASiteCanBeUndone() throws {
         let graph = try graph()

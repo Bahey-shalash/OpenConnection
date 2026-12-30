@@ -71,9 +71,39 @@
       "extractionState": "manual",
       "localizations": {
         "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld weitere …"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weiterer …"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere …"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more…"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more…"
+                }
+              }
+            }
           }
         }
       }
@@ -2944,17 +2974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einträge dieser Blockliste. Alle Einträge blockieren."
-          }
-        }
-      }
-    },
-    "Errors": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Fehler"
           }
         }
       }
@@ -14724,6 +14743,28 @@
         }
       }
     },
+    "What the answer counts for": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wofür die Antwort gilt"
+          }
+        }
+      }
+    },
+    "What happens on this network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was in diesem Netzwerk geschieht"
+          }
+        }
+      }
+    },
     "How long the answer lasts": {
       "extractionState": "manual",
       "localizations": {
@@ -19680,17 +19721,6 @@
         }
       }
     },
-    "Protection is off, so nothing would be blocked.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Schutz ist aus, deshalb würde nichts blockiert."
-          }
-        }
-      }
-    },
     "Your Mac is not protected": {
       "extractionState": "manual",
       "localizations": {
@@ -21238,17 +21268,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was geschehen würde"
-          }
-        }
-      }
-    },
-    "Connected Now": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jetzt verbunden"
           }
         }
       }
@@ -25471,13 +25490,13 @@
         }
       }
     },
-    "The service did not confirm your answer. Refresh before you answer again. (%@)": {
+    "The service did not confirm your answer. Try again. (%@)": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Dienst hat Ihre Antwort nicht bestätigt. Aktualisieren Sie, bevor Sie erneut antworten. (%@)"
+            "value": "Der Dienst hat Ihre Antwort nicht bestätigt. Versuchen Sie es noch einmal. (%@)"
           }
         }
       }
@@ -27015,22 +27034,189 @@
         }
       }
     },
-    "If the filter's saved state cannot be read, connections pass until the service answers. A saved Block Everything or Silent Deny still blocks.": {
+    "Your history is not being recorded": {
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn der gespeicherte Filterzustand nicht gelesen werden kann, werden Verbindungen durchgelassen, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert weiterhin."
+            "value": "Ihr Verlauf wird nicht aufgezeichnet"
           }
         }
       }
     },
-    "If the filter's saved state cannot be read, every connection is blocked until the service answers. A saved Block Everything or Silent Deny always blocks, whatever this is set to.": {
+    "The numbers in this app stand still. Your rules keep working.": {
+      "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wenn der gespeicherte Filterzustand nicht gelesen werden kann, werden alle Verbindungen blockiert, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert immer, unabhängig von dieser Einstellung."
+            "value": "Die Zahlen in dieser App bleiben stehen. Ihre Regeln gelten weiter."
+          }
+        }
+      }
+    },
+    "Open Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen öffnen …"
+          }
+        }
+      }
+    },
+    "The history was erased.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verlauf wurde gelöscht."
+          }
+        }
+      }
+    },
+    "For 15 Minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Minuten"
+          }
+        }
+      }
+    },
+    "For 1 Hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Stunde"
+          }
+        }
+      }
+    },
+    "Until Morning": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis morgen früh"
+          }
+        }
+      }
+    },
+    "Keep it off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet lassen"
+          }
+        }
+      }
+    },
+    "Keep It Off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet lassen"
+          }
+        }
+      }
+    },
+    "Until I Turn It On": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis ich ihn einschalte"
+          }
+        }
+      }
+    },
+    "Turn Off Protection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schutz ausschalten"
+          }
+        }
+      }
+    },
+    "Turn On Protection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schutz einschalten"
+          }
+        }
+      }
+    },
+    "It turns itself on again at %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er schaltet sich um %@ wieder ein."
+          }
+        }
+      }
+    },
+    "Last 5 Minutes": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzte 5 Minuten"
+          }
+        }
+      }
+    },
+    "Blocklists do not count: they block all day.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blocklisten zählen nicht: Sie blockieren den ganzen Tag."
+          }
+        }
+      }
+    },
+    "Only Blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur blockierte"
+          }
+        }
+      }
+    },
+    "Only Errors": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Fehler"
           }
         }
       }
@@ -27065,22 +27251,22 @@
         }
       }
     },
-    "Block until the service answers": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bis zur Antwort des Dienstes blockieren"
-          }
-        }
-      }
-    },
     "Damaged filter state": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Beschädigter Filterzustand"
+          }
+        }
+      }
+    },
+    "If the filter's saved state cannot be read, every connection is blocked until the service answers. A saved Block Everything or Silent Deny always blocks, whatever this is set to.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der gespeicherte Filterzustand nicht gelesen werden kann, werden alle Verbindungen blockiert, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert immer, unabhängig von dieser Einstellung."
           }
         }
       }
@@ -27095,12 +27281,32 @@
         }
       }
     },
+    "If the filter's saved state cannot be read, connections pass until the service answers. A saved Block Everything or Silent Deny still blocks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der gespeicherte Filterzustand nicht gelesen werden kann, werden Verbindungen durchgelassen, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert weiterhin."
+          }
+        }
+      }
+    },
     "Until the background service answers, should connections pass or be blocked? A saved Block Everything or Silent Deny stays on either way. Allowing is the default if you do not answer.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Sollen Verbindungen durchgelassen oder blockiert werden, bis der Hintergrunddienst antwortet? Ein gespeichertes Alles blockieren oder Stumm verweigern bleibt in jedem Fall aktiv. Ohne Antwort wird Zulassen verwendet."
+          }
+        }
+      }
+    },
+    "Block until the service answers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zur Antwort des Dienstes blockieren"
           }
         }
       }

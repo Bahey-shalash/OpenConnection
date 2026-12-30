@@ -151,6 +151,9 @@ import Testing
         #expect(repository.expiredTemporary.isEmpty)
         graph.history.undo()
         #expect(repository.expiredTemporary.map(\.id) == ["t"])
+        #expect(
+            screen.list(.suggestion(.expiredTemporary)).map { $0.spokenFacts(owner: "Me", showGroup: true) } == [["Expired"]],
+            "neither active nor off, and said once")
         try graph.history.perform("Make Permanent") { try screen.makeExpiredPermanent(["t"]) }
         graph.history.undo()
         #expect(repository.expiredTemporary.map(\.id) == ["t"])
@@ -246,6 +249,17 @@ import Testing
             screen: screen, repository: repository, history: graph.history, item: item, report: report, ask: { _ in }, showScope: { _ in })
     }
 
+    @Test("Space on one rule says whether it is on now, and a rule that leaves the list is not told twice")
+    func spaceSaysWhatItDid() throws {
+        try repository.add(Self.allow("d"))
+        var heard: [String] = []
+        graph.history.speak = { heard.append($0) }
+        for _ in 0..<2 { actions(.all).switchOver(["d"], in: screen.list(.all)) }
+        #expect(heard == ["Off", "On"])
+        actions(.active).switchOver(["d"], in: screen.list(.active))
+        #expect(heard.count == 3)
+    }
+
     @Test("of several selected rules that left the list none stays selected, so none is deleted unseen")
     func severalRulesThatLeftTheListAreNotSelected() throws {
         for id in ["d", "e"] { try repository.add(Self.allow(id), approved: false) }
@@ -281,6 +295,10 @@ import Testing
         #expect(!screen.takeEditorRequest(), "another rule was not asked for")
     }
 
+}
+
+/// The same with whole lists and profiles.
+extension RulesInteractionTests {
     @Test("sites dropped on a local blocklist join it in one step that can be taken back")
     func droppedSitesJoinALocalList() throws {
         let list = try repository.addGroup(name: "Mine", isBlocklist: true)

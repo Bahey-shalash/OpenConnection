@@ -16,7 +16,7 @@ struct WholeRowDisclosure: DisclosureGroupStyle {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(PressableRow()).accessibilityValue(Text(configuration.isExpanded ? "Open" : "Closed"))
+        .buttonStyle(PressableRow())  // VoiceOver knows it as a fold, and says by itself whether it is open
         if configuration.isExpanded { configuration.content.transition(.card) }
     }
 }

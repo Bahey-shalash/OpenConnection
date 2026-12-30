@@ -37,31 +37,7 @@ struct SecurityPane: View {
                         isOn: $store.settings.security.allowGlobalRuleEditing)
                 }
                 ProgramAccessSection()
-                CardSection("If OpenConnection Cannot Decide") {
-                    VStack(alignment: .leading, spacing: 4) {
-                        ValueRow("Then") {
-                            Picker("Then", selection: $store.settings.general.filterFailMode) {
-                                Text("Allow the connection").tag(FilterFailMode.allow)
-                                Text("Block only when overloaded").tag(FilterFailMode.denyOnOverload)
-                                Text("Block the connection").tag(FilterFailMode.denyAll)
-                            }.labelsHidden().fixedSize()
-                        }
-                        Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        Text("Block mode and Block Everything stay in force either way.").font(.callout).foregroundStyle(.secondary)
-                        ValueRow("If the filter's saved state is damaged") {
-                            // Unanswered means allow, the default; the launch question sets the answer.
-                            Picker("If the filter's saved state is damaged", selection: Binding(
-                                get: { store.settings.general.filterDamagedStateDefault ?? .allow },
-                                set: { store.settings.general.filterDamagedStateDefault = $0 })) {
-                                Text("Allow until the service answers").tag(FilterDamagedDefault.allow)
-                                Text("Block until the service answers").tag(FilterDamagedDefault.block)
-                            }.labelsHidden().fixedSize()
-                        }
-                        Text(verbatim: SettingsText.damagedDefaultDetail(store.settings.general.filterDamagedStateDefault)).font(.callout)
-                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    }
-                }
+                UndecidedSection()
                 CardSection("Privacy and Verification") {
                     CheckBlock(
                         "Hide my connections from other users", detail: "Even an administrator then sees only their own connections on the Map.",
@@ -72,6 +48,42 @@ struct SecurityPane: View {
                     }
                 }
                 CardSection("Remembered App Signatures") { CodeRequirementsSection() }
+            }
+        }
+    }
+}
+
+/// What happens to a connection while the service cannot be asked.
+private struct UndecidedSection: View {
+    @Environment(SettingsStore.self) private var settingsStore
+    var body: some View {
+        @Bindable var store = settingsStore
+        CardSection("If OpenConnection Cannot Decide") {
+            VStack(alignment: .leading, spacing: 4) {
+                ValueRow("Then") {
+                    Picker("Then", selection: $store.settings.general.filterFailMode) {
+                        Text("Allow the connection").tag(FilterFailMode.allow)
+                        Text("Block only when overloaded").tag(FilterFailMode.denyOnOverload)
+                        Text("Block the connection").tag(FilterFailMode.denyAll)
+                    }.labelsHidden().fixedSize().accessibilityLabel("If OpenConnection Cannot Decide")
+                }
+                Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Block mode and Block Everything stay in force either way.").font(.callout).foregroundStyle(.secondary)
+                ValueRow("If the filter's saved state is damaged") {
+                    // Unanswered means allow, the default; the launch question sets the answer.
+                    Picker(
+                        "If the filter's saved state is damaged",
+                        selection: Binding(
+                            get: { store.settings.general.filterDamagedStateDefault ?? .allow },
+                            set: { store.settings.general.filterDamagedStateDefault = $0 })
+                    ) {
+                        Text("Allow until the service answers").tag(FilterDamagedDefault.allow)
+                        Text("Block until the service answers").tag(FilterDamagedDefault.block)
+                    }.labelsHidden().fixedSize()
+                }
+                Text(verbatim: SettingsText.damagedDefaultDetail(store.settings.general.filterDamagedStateDefault)).font(.callout)
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
@@ -127,7 +139,7 @@ struct CodeRequirementsSection: View {
                             Text(verbatim: SettingsText.signatureLine(r)).font(.caption)
                             Text(verbatim: tr("Remembered %@", r.updatedAt.formatted(date: .abbreviated, time: .shortened))).font(.caption2).foregroundStyle(
                                 .secondary)
-                        }
+                        }.accessibilityElement(children: .combine)
                         Spacer()
                         Button("Remove…", role: .destructive) { removing = r }.named(tr("Remove"), for: (r.path as NSString).lastPathComponent)
                     }

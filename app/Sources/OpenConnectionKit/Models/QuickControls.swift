@@ -24,13 +24,31 @@ import PolicyCore
     }
     public var filterEnabled: Bool {
         get { store.settings.general.filterEnabled }
-        set {
-            store.settings.general.filterEnabled = newValue
-            simulation.refresh()
-        }
+        set { setFilter(on: newValue, resumesAt: nil) }
+    }
+    /// When protection turns itself on again, or nil while it is on and when it stays off until the person switches it on.
+    public var resumesAt: Date? { filterEnabled ? nil : store.settings.general.filterResumesAt }
+    /// Switches protection off for a while, or until the person switches it on.
+    public func pause(_ pause: ProtectionPause?) { setFilter(on: false, resumesAt: pause?.end(from: clock.now())) }
+    /// Ends a pause whose time has come. Asked for by the housekeeping, so it also holds after the Mac slept or the app was closed meanwhile.
+    func resumeIfDue() {
+        guard let end = store.settings.general.filterResumesAt else { return }
+        // Switched on from elsewhere: the end of that pause must not outlive it.
+        if filterEnabled || end <= clock.now() { filterEnabled = true }
+    }
+    private func setFilter(on: Bool, resumesAt: Date?) {
+        var general = store.settings.general
+        general.filterEnabled = on
+        general.filterResumesAt = resumesAt
+        // Off means off: the service would keep everything blocked, and this Mac offline with its protection switched off.
+        if !on { general.blockAllTraffic = false }
+        store.settings.general = general
+        simulation.refresh()
     }
     /// What the switch achieves. Read from the service, never from the switch alone.
-    public var protection: ProtectionState {
+    public var protection: ProtectionState { state(filterEnabled: filterEnabled) }
+    /// The state with the switch in this position. "Block Everything" holds in both: the service looks at it first.
+    private func state(filterEnabled: Bool) -> ProtectionState {
         let dns = store.settings.dns
         let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
         return ProtectionState(
@@ -40,8 +58,10 @@ import PolicyCore
     /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left. The switches
     /// here cannot change that, because the service carries them out.
     public var isHeldClosed: Bool {
-        protection == .noService && filterRuns() && (blockAllTraffic || filterEnabled && operationMode == .silentDeny)
+        state(filterEnabled: true) == .noService && filterRuns() && (blockAllTraffic || filterEnabled && operationMode == .silentDeny)
     }
+    /// The switches do something now. The service carries them out, so while it is away they would only say what is not so.
+    public var canSwitch: Bool { !store.mirror.serviceAway && !isHeldClosed }
     /// What is wrong with the protection, or what it does.
     public var protectionDetail: String {
         isHeldClosed ? tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") : protection.detail
@@ -70,12 +90,15 @@ import PolicyCore
     public var blockAllTraffic: Bool {
         get { store.settings.general.blockAllTraffic }
         set {
-            store.settings.general.blockAllTraffic = newValue
+            var general = store.settings.general
+            general.blockAllTraffic = newValue
+            if newValue { (general.filterEnabled, general.filterResumesAt) = (true, nil) }
+            store.settings.general = general
             simulation.refresh()
         }
     }
-    /// "Block Everything" is on and something enforces it. With the filter off or missing nothing is blocked, whatever the switch says.
-    public var everythingBlocked: Bool { blockAllTraffic && protection.isFiltering }
+    /// "Block Everything" is on and something enforces it. With the filter missing nothing is blocked, whatever the switch says.
+    public var everythingBlocked: Bool { blockAllTraffic && state(filterEnabled: true).isFiltering }
     public var operationMode: OperationMode {
         get { store.mode }
         set {

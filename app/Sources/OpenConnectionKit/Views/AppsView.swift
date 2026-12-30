@@ -18,7 +18,7 @@ struct AppsView: View {
         let all = apps.entries
         let shown = apps.rows(of: all)
         HSplitView {
-            list(all: all, shown: shown).frame(minWidth: 270, idealWidth: 320, maxWidth: 420, maxHeight: .infinity)
+            list(all: all, shown: shown).frame(minWidth: 270, idealWidth: 320, maxWidth: 420, maxHeight: .infinity).focusSection()
             Group {
                 if let path = selection, let entry = all.first(where: { $0.path == path }) {
                     AppDetailView(entry: entry, open: open)
@@ -27,7 +27,7 @@ struct AppsView: View {
                         "Choose an App", systemImage: "square.grid.2x2", description: Text("See where it connects, and decide what it may do."))
                 }
             }
-            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity)
+            .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity).focusSection()
         }
         .navigationTitle("Apps")
         .searchable(text: Bindable(apps).search, placement: .toolbar, prompt: Text("Search apps and places"))
@@ -63,16 +63,16 @@ struct AppsView: View {
             Divider()
             ScrollViewReader { scroll in
                 List(shown, selection: $selection) { e in row(e).tag(e.path) }
-                    .listStyle(.inset).focused($listFocused)
+                    .listStyle(.inset).accessibilityLabel("Apps").focused($listFocused)
                     .onHover { apps.hold($0) }
                     .onAppear { if let selection { scroll.scrollTo(selection) } }
                     .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
-                    .overlay {
+                    .replaced(when: shown.isEmpty) {
                         if all.isEmpty {
                             ContentUnavailableView(
                                 "No Apps Yet", systemImage: "square.grid.2x2",
                                 description: Text("Every app that connects shows up here, with the places it talks to."))
-                        } else if shown.isEmpty {
+                        } else {
                             ContentUnavailableView("No Matching Apps", systemImage: "magnifyingglass")
                         }
                     }
@@ -86,8 +86,7 @@ struct AppsView: View {
     /// Which apps the list shows, and in which order.
     private var listBar: some View {
         HStack(spacing: 8) {
-            Picker("Show", selection: Bindable(apps).filter) { ForEach(AppsFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden()
+            SegmentedChoice("Show", selection: Bindable(apps).filter, options: AppsFilter.allCases.map { ($0, $0.title) })
             Menu {
                 Picker("Sort By", selection: Bindable(apps).sort) { ForEach(AppsSort.allCases) { Text(verbatim: $0.title).tag($0) } }
                     .pickerStyle(.inline)
@@ -138,7 +137,7 @@ struct AppsView: View {
                 .foregroundStyle(standing.isDefault ? AnyShapeStyle(.tertiary) : AnyShapeStyle(standing.access.action.tint))
                 .contentTransition(.symbolEffect(.replace)).motion(.quick, value: standing.access)
         }
-        .help(Text(verbatim: spoken)).accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: spoken))
+        .help(Text(verbatim: spoken)).readsAs(spoken)
     }
     private func set(_ access: AppAccess, for path: String) {
         history.perform(tr("Change App Access")) { apps.setAccess(access, for: path) }
@@ -235,6 +234,8 @@ struct AppDetailView: View {
                         .foregroundStyle(.secondary)
                 }
             }
+            // Three lines of one card: read apart, the menu beside them came before the last.
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             Menu {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: entry.path)]) }
@@ -263,12 +264,11 @@ struct AppDetailView: View {
                     .font(.callout.weight(.medium)).foregroundStyle(access.action.tint).motion(.word, value: access.title)
                 }
                 Spacer(minLength: 8)
-                Picker("When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } })) {
-                    Text("Ask").tag(AppAccess?.some(.ask))
-                    Text("Allow").tag(AppAccess?.some(.allow))
-                    Text("Block").tag(AppAccess?.some(.block))
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().disabled(settingsStore.editingLocked || standing == nil)
+                SegmentedChoice(
+                    "When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } }),
+                    options: [(.ask, tr("Ask")), (.allow, tr("Allow")), (.block, tr("Block"))]
+                )
+                .fixedSize().disabled(settingsStore.editingLocked || standing == nil)
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -307,6 +307,7 @@ struct AppDetailView: View {
                 Text(verbatim: DestinationsScreenModel.place(r) + " · " + r.lastSeen.formatted(.relative(presentation: .named))).font(.callout)
                     .foregroundStyle(.secondary).lineLimit(1)
             }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
             Menu {
                 placeActions(r)

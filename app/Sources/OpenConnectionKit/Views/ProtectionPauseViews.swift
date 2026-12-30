@@ -1,0 +1,91 @@
+import PolicyCore
+import SwiftUI
+
+/// Under the switch while protection is off: when it turns itself on again. One click, and only asked once it matters.
+struct PauseChoice: View {
+    @Environment(QuickControls.self) private var controls
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if controls.protection == .off && controls.canSwitch {
+                Group {
+                    if controls.resumesAt == nil { offers } else { Button("Keep It Off") { controls.pause(nil) } }
+                }
+                .padding(.top, Theme.Spacing.pt8).transition(.card)
+            }
+        }
+        .controlSize(.small).motion(.standard, value: controls.resumesAt).motion(.standard, value: controls.protection == .off)
+    }
+    private var offers: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text("Keep it off").font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)  // each button says it
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { buttons }
+                VStack(alignment: .leading, spacing: 6) { buttons }
+            }
+        }
+    }
+    private var buttons: some View {
+        ForEach(ProtectionPause.allCases, id: \.self) { pause in
+            Button(pause.title) { controls.pause(pause) }.fixedSize().accessibilityLabel(Text(verbatim: tr("Keep it off") + " " + pause.title))
+        }
+    }
+}
+
+/// The way back online while the filter keeps everything blocked and the service that could change that does not answer.
+struct LetEverythingThroughButton: View {
+    @Environment(QuickControls.self) private var controls
+    var body: some View {
+        Button("Let Everything Through") { Task { await controls.letEverythingThrough() } }
+            .help("Turns the filter off, so this Mac is online again without protection")
+    }
+}
+
+/// The controls of protection as the lines of a menu: in the toolbar of every page and on a right click on the menu bar item.
+struct ProtectionMenuItems: View {
+    @Environment(QuickControls.self) private var controls
+    @Environment(Navigator.self) private var navigator
+    @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
+    var body: some View {
+        if controls.protection.isBroken {
+            Button("Fix It…") {
+                navigator.activator()
+                navigator.open(.status())
+            }
+        }
+        if controls.isHeldClosed { LetEverythingThroughButton() }
+        // What can do nothing now is left out, except where nothing would be left.
+        if controls.canSwitch {
+            switches
+            Divider()
+            choices
+        } else if !controls.protection.isBroken {
+            Button("Turn Off Protection") {}.disabled(true)
+        }
+    }
+    @ViewBuilder private var switches: some View {
+        @Bindable var controls = controls
+        if controls.filterEnabled {
+            Menu("Turn Off Protection") {
+                ForEach(ProtectionPause.allCases, id: \.self) { pause in Button(pause.title) { controls.pause(pause) } }
+                Divider()
+                Button("Until I Turn It On") { controls.pause(nil) }
+            }
+        } else {
+            Button("Turn On Protection") { controls.filterEnabled = true }
+        }
+        Toggle("Block Everything", isOn: $controls.blockAllTraffic)
+    }
+    @ViewBuilder private var choices: some View {
+        @Bindable var controls = controls
+        Picker("When a New App Connects", selection: $controls.operationMode) {
+            ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
+        }.pickerStyle(.inline)
+        if !repository.profiles.isEmpty {
+            Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
+                Text("No Profile").tag(String?.none)
+                ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+            }.pickerStyle(.inline).disabled(!settingsStore.settings.security.allowProfileSwitching)
+        }
+    }
+}

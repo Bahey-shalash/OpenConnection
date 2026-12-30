@@ -74,37 +74,32 @@ struct AlertConnectionDetails: View {
     /// below the box.
     private var details: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
-            GridRow {
-                Text("Address").foregroundStyle(.secondary)
-                Text(verbatim: AlertPresentation.addressText(for: request)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            fact("Address") { Text(verbatim: address).textSelection(.enabled).readsAs(address, of: "Address") }
+            fact("Connection") { Text(value: AlertPresentation.connectionText(for: request), of: "Connection") }
+            fact("Made by") {
+                Text(value: AlertPresentation.codeText(for: request), of: "Made by").fixedSize(horizontal: false, vertical: true)
             }
-            GridRow {
-                Text("Connection").foregroundStyle(.secondary)
-                Text(verbatim: AlertPresentation.connectionText(for: request)).frame(maxWidth: .infinity, alignment: .leading)
-            }
-            GridRow {
-                Text("Made by").foregroundStyle(.secondary)
-                Text(verbatim: AlertPresentation.codeText(for: request)).fixedSize(horizontal: false, vertical: true).frame(
-                    maxWidth: .infinity, alignment: .leading)
-            }
-            GridRow {
-                Text("Path").foregroundStyle(.secondary)
-                Text(verbatim: request.processPath).lineLimit(1).truncationMode(.middle).textSelection(.enabled).help(Text(verbatim: request.processPath))
-                    .frame(maxWidth: .infinity, alignment: .leading)
+            fact("Path") {
+                Text(verbatim: request.processPath).lineLimit(1).truncationMode(.middle).textSelection(.enabled).readsAs(request.processPath, of: "Path")
+                    .help(Text(verbatim: request.processPath))
             }
             if let a = request.assertedHostname, request.verifiedHostnames.isEmpty {
-                GridRow {
-                    Text("The app says").foregroundStyle(.secondary)
-                    Text(verbatim: tr("%@ (not confirmed by DNS)", a)).foregroundStyle(Theme.ask).frame(maxWidth: .infinity, alignment: .leading)
-                }
+                fact("The app says") { Text(value: tr("%@ (not confirmed by DNS)", a), of: "The app says").foregroundStyle(Theme.ask) }
             }
             if request.verifiedHostnames.count > 1 {
-                GridRow {
-                    Text("Other names").foregroundStyle(.secondary)
-                    Text(verbatim: request.verifiedHostnames.dropFirst().joined(separator: ", ")).fixedSize(horizontal: false, vertical: true).frame(
-                        maxWidth: .infinity, alignment: .leading)
+                fact("Other names") {
+                    Text(value: request.verifiedHostnames.dropFirst().joined(separator: ", "), of: "Other names")
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
         }.font(.callout)
+    }
+    private var address: String { AlertPresentation.addressText(for: request) }
+    /// A name and what it is. VoiceOver reads the name with the value, so the name alone is no stop of its own.
+    private func fact(_ name: String, @ViewBuilder _ value: () -> some View) -> some View {
+        GridRow {
+            Text(verbatim: tr(name)).foregroundStyle(.secondary).accessibilityHidden(true)
+            value().frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 }

@@ -34,8 +34,10 @@ struct BlockedSitesCard: View {
     private func field(_ problemText: String?) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
-                TextField("Site to block", text: $newSite, prompt: Text(verbatim: "ads.example.com")).textFieldStyle(.roundedBorder)
-                    .focused($fieldFocused).onSubmit(blockTyped).onExitCommand { newSite = "" }
+                TextField("Site to block", text: $newSite, prompt: Text(verbatim: "ads.example.com")).accessibilityLabel("Site to block").textFieldStyle(
+                    .roundedBorder
+                )
+                .focused($fieldFocused).onSubmit(blockTyped).onExitCommand { newSite = "" }
                 Button("Block", action: blockTyped).disabled(toBlock.isEmpty || locked)
             }
             if let problemText {

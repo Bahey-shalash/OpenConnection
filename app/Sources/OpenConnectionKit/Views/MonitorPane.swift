@@ -82,7 +82,8 @@ struct MonitorPane: View {
                 eraseMessage = mirror.syncMessage
                 return
             }
-            eraseMessage = tr("%lld connections were erased.", count: Int(result.connections))
+            // After a start afresh from damaged files there was nothing to count.
+            eraseMessage = result.connections == 0 ? tr("The history was erased.") : tr("%lld connections were erased.", count: Int(result.connections))
         }
     }
     private var rangeEditor: some View {
@@ -105,7 +106,7 @@ struct MonitorPane: View {
             }
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    TextField("For example 10.8.0.0/16", text: $newRange).textFieldStyle(.roundedBorder).onSubmit(add)
+                    TextField("For example 10.8.0.0/16", text: $newRange).accessibilityLabel("Addresses").textFieldStyle(.roundedBorder).onSubmit(add)
                     Button("Add", action: add).disabled(!valid)
                 }
                 if let problem = LocalRangeEntry.problem(newRange, existing: store.settings.monitor.additionalLocalRanges) {

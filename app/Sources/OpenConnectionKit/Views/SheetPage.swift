@@ -67,7 +67,8 @@ struct RowField: View {
     }
     var body: some View {
         ValueRow(title) {
-            TextField(tr(title), text: $text, prompt: Text(verbatim: tr(prompt))).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 260)
+            TextField(tr(title), text: $text, prompt: Text(verbatim: tr(prompt))).labelsHidden().accessibilityLabel(Text(verbatim: tr(title)))
+                .textFieldStyle(.roundedBorder).frame(width: 260)
         }
     }
 }
@@ -80,5 +81,9 @@ struct RowSwitch: View {
         self.title = title
         _isOn = isOn
     }
-    var body: some View { ValueRow(title) { Toggle(tr(title), isOn: $isOn).toggleStyle(.switch).controlSize(.small).labelsHidden() } }
+    var body: some View {
+        // The words belong to the switch: a click on them turns it too, and VoiceOver calls it by them.
+        Toggle(isOn: $isOn) { Text(verbatim: tr(title)).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.toggleStyle(.switch)
+            .controlSize(.small)
+    }
 }

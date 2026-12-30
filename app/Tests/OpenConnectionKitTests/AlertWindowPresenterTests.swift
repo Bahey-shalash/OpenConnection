@@ -1,4 +1,5 @@
 import Observation
+import PortsTestSupport
 @testable import OpenConnectionKit
 import Foundation
 import Testing
@@ -41,17 +42,18 @@ import Testing
         ])
     func windowOpensClearOfTheNotificationsInTheTopRightCorner(area: CGRect) {
         let size = CGSize(width: 480, height: 450)
-        let corner = AlertWindowPlacement.topLeft(of: size, on: area)
+        let corner = AlertWindowPlacement.topLeft(ofWidth: size.width, on: area)
         let window = CGRect(x: corner.x, y: corner.y - size.height, width: size.width, height: size.height)
         #expect(area.contains(window))
         #expect(window.maxX <= area.maxX - AlertWindowPlacement.bannerWidth)
         #expect(area.maxY - window.maxY == AlertWindowPlacement.topMargin, "near the top")
         if area.width > 1300 { #expect(window.midX == area.midX) }
+        #expect(AlertWindowPlacement.topLeft(ofWidth: 900, on: area).x + 450 == window.midX, "a window not fitted yet has the same middle")
     }
 
     @Test("on a very narrow screen the window stays on the screen")
     func onAVeryNarrowScreenTheWindowStaysOnTheScreen() {
-        let corner = AlertWindowPlacement.topLeft(of: CGSize(width: 480, height: 450), on: CGRect(x: 100, y: 0, width: 640, height: 480))
+        let corner = AlertWindowPlacement.topLeft(ofWidth: 480, on: CGRect(x: 100, y: 0, width: 640, height: 480))
         #expect(corner.x == 100 + AlertWindowPlacement.sideMargin)
     }
 
@@ -71,7 +73,7 @@ import Testing
         #expect(said == ["Your Mac is protected", "Protection is off"])
     }
 
-    @Test("the question in front is news, and its badge is not", .shippedCatalogue())
+    @Test("the question in front is news, and of its badge how many wait", .shippedCatalogue())
     func questionInFrontIsNews() async {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         #expect(graph.alerts.queue.spoken.text == nil)
@@ -82,7 +84,17 @@ import Testing
         graph.alerts.enqueue(sampleRequest(host: "b.example.org"))
         #expect(graph.alerts.queue.spoken == shown, "one that waits behind it is not said yet")
         graph.alerts.queue.minimize()
-        #expect(graph.alerts.queue.spoken.text == nil)
+        let badge = graph.alerts.spokenQuestion
+        #expect(badge.text == "2 questions waiting")
+        graph.alerts.enqueue(sampleRequest(host: "c.example.org"))
+        #expect(graph.alerts.spokenQuestion.key != badge.key)
+    }
+
+    @Test("a message is said with a stop between its title and its text")
+    func messageIsSaidInSentences() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.alerts.queue.post(GeneralAlert(title: "The filter stopped", message: "Connections pass."))
+        #expect(graph.alerts.spokenQuestion.text == "The filter stopped. Connections pass.")
     }
 
     @Test("changes that come together are said in one breath, because each announcement cuts off the one before")
@@ -95,6 +107,25 @@ import Testing
         source.text = "changed"
         await until("the change is said") { !said.isEmpty }
         #expect(said == ["Blocked curl. Is this right? Mail"])
+    }
+
+    @Test("news waits until the press that brought it about has been read, and what comes meanwhile joins it")
+    func newsWaitsForThePress() async {
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 0))
+        var said: [String] = []
+        let announcer = Announcer(clock: clock) { said.append($0) }
+        announcer.say("The rule was not saved")
+        announcer.say("Try again")
+        await clock.waitForSleepers()
+        #expect(said.isEmpty)
+        clock.advance(by: Announcer.pause)
+        await until("the news is said") { !said.isEmpty }
+        #expect(said == ["The rule was not saved. Try again"])
+        announcer.say("Saved")
+        await clock.waitForSleepers()
+        clock.advance(by: Announcer.pause)
+        await until("the next news is said") { said.count == 2 }
+        #expect(said.last == "Saved")
     }
 
     @Test("a question that is answered by itself says so when it opens, and the seconds that pass are not news", .shippedCatalogue())

@@ -102,7 +102,7 @@ extension RuleSidebarItem {
     public func rows(item: RuleSidebarItem, search: String, changeKind: RecentChangeKind, unusedPeriod: UnusedPeriod, query: RuleListQuery) -> [RuleRow] {
         _ = programsFound
         let rules = RuleQuery.rules(in: repository, item: item, search: search, changeKind: changeKind, unusedPeriod: unusedPeriod)
-        let rows = query.filtered(rules, item: item, currentUserID: currentUserID).map(row)
+        let rows = query.filtered(rules, item: item, currentUserID: currentUserID).map { row($0, expired: item == .suggestion(.expiredTemporary)) }
         return query.arranged(rows, item: item)
     }
     /// Finds the programs that rules name only by their signature, so that the list can say "Chrome" and not "com.google.Chrome".
@@ -126,10 +126,10 @@ extension RuleSidebarItem {
         guard item == .recentChanges, changeKind != .all, !RuleQuery.rules(in: repository, item: item).isEmpty else { return nil }
         return changeKind == .added ? tr("No rule was added this week") : tr("No rule was modified this week")
     }
-    private func row(_ r: Rule) -> RuleRow {
+    private func row(_ r: Rule, expired: Bool) -> RuleRow {
         RuleRow(
             rule: r, meta: repository.metadata(for: r.id), active: repository.isActive(r), groupName: r.groupID.map(repository.groupName),
-            profileName: r.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }, now: repository.now)
+            profileName: r.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }, now: repository.now, expired: expired)
     }
     /// What the window calls a list.
     public func title(_ item: RuleSidebarItem) -> String {

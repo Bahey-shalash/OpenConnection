@@ -21,6 +21,8 @@ import PolicyWire
     public private(set) var receipt: AlertReceipt?
     /// Tells two answers apart that did the same.
     private(set) var answersGiven = 0
+    /// How many answers did not go through. The same reason twice is still news: without it a second press would seem to do nothing.
+    private(set) var answersFailed = 0
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
     /// How long Block and Allow take no click after another question came to the front, or after the answer came to count for longer.
@@ -130,6 +132,7 @@ import PolicyWire
         case .kept(let message):
             status = message
             problem = message
+            answersFailed += 1
             syncFront()
         case .stale(let message):
             frontLeft()
@@ -220,6 +223,8 @@ import PolicyWire
         if outcome.queueChanged {
             receipt = nil
             frontLeft()
+        } else {
+            answersFailed += 1
         }
         if let verdict = outcome.answered { onAnswered?(request, verdict, nil) }
     }

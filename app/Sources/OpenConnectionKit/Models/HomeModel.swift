@@ -7,6 +7,8 @@ import PolicyWire
 public enum HomeNeed: Identifiable, Equatable, Sendable {
     case questions(count: Int, app: String, place: String)
     case listFailed(name: String, reason: String)
+    /// The service records nothing: its files are damaged, or they are an older copy that someone has to accept.
+    case historyStopped(olderCopy: Bool)
     case rulesToReview(Int)
     /// Programs suggested them; they are off.
     case rulesSuggested(Int)
@@ -15,6 +17,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: "questions"
         case .listFailed(let name, _): "list:" + name
+        case .historyStopped: "history"
         case .rulesToReview: "rules"
         case .rulesSuggested: "suggestions"
         }
@@ -24,6 +27,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .questions(let count, let app, let place):
             count == 1 ? tr("%@ wants to connect to %@", app, place) : tr("%lld connections are waiting for your answer", count: count)
         case .listFailed(let name, _): tr("“%@” could not be updated", name)
+        case .historyStopped: tr("Your history is not being recorded")
         case .rulesToReview(let count): tr("%lld new rules to look over", count: count)
         case .rulesSuggested(let count): tr("%lld rules suggested by programs", count: count)
         }
@@ -32,6 +36,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: tr("Nothing gets through until you answer.")
         case .listFailed(_, let reason): reason
+        case .historyStopped: tr("The numbers in this app stand still. Your rules keep working.")
         case .rulesToReview: tr("Already in force. Check that you agree.")
         case .rulesSuggested: tr("Nothing changes until you use them.")
         }
@@ -41,21 +46,26 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: "Answer Now"
         case .listFailed: "Show List"
+        case .historyStopped: "Open Settings…"
         case .rulesToReview, .rulesSuggested: "Show Rules"
         }
     }
-    var destination: MainDestination {
+    /// The page it is about, or nil for one that Settings has.
+    var destination: MainDestination? {
         switch self {
         case .questions: .alerts
         case .listFailed: .blocklists
+        case .historyStopped: nil
         case .rulesToReview: .rules(.unapproved)
         case .rulesSuggested: .rules(.proposed)
         }
     }
+    /// Where Settings has the way out: starting afresh, or accepting the older copy.
+    var pane: SettingsPane? { if case .historyStopped(let olderCopy) = self { olderCopy ? .advanced : .monitor } else { nil } }
     /// Whether something stands still or fails until the person acts.
     var isUrgent: Bool {
         switch self {
-        case .questions, .listFailed: true
+        case .questions, .listFailed, .historyStopped: true
         case .rulesToReview, .rulesSuggested: false
         }
     }
@@ -106,6 +116,9 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         for g in repository.blocklists where g.enabled {
             if let problem = mirror.subscription(forGroup: g.id)?.lastError { needs.append(.listFailed(name: repository.groupName(g.id), reason: problem)) }
         }
+        if monitor.feed.statisticsProblem != nil {
+            needs.append(.historyStopped(olderCopy: mirror.status.trafficStatus?.state == .rollbackDetected))
+        }
         let review = RuleQuery.count(in: repository, item: .unapproved)
         if review > 0 { needs.append(.rulesToReview(review)) }
         let suggested = repository.proposals.count
@@ -128,6 +141,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if controls.everythingBlocked {
             return tr("Open connections were ended too. Click “Unblock Everything” to let apps connect again.")
         }
+        if let end = controls.resumesAt { return tr("It turns itself on again at %@.", end.formatted(date: .omitted, time: .shortened)) }
         return controls.protection == .protected ? controls.operationMode.promise : controls.protectionDetail
     }
 
@@ -153,6 +167,9 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         monitor.search = ""
         return .activity
     }
+    /// When something was blocked last that no list stopped. What a list stops was meant to be stopped, and happens all day: a menu bar item
+    /// that shows each would be red for good.
+    func lastUnexpectedDenial(now: Date) -> Date? { monitor.recentlyDenied(now: now).first { !repository.isOnBlocklist($0) }?.lastSeen }
     /// Blocked connections of the last day, one per app and place, newest first.
     public func blockedLately(limit: Int) -> [MonitorConnection] {
         let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)

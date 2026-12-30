@@ -9,34 +9,46 @@ public struct MenuBarLabel: View {
     @Environment(Navigator.self) private var navigator
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
+    @Environment(HomeModel.self) private var home
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    /// The denial whose flash is over. On a quiet Mac nothing else would draw the item again, and the crossed shield would stay.
+    @State private var flashed: Date?
     public var body: some View {
         let cc = settingsStore.settings.controlCenter
+        let denial = home.lastUnexpectedDenial(now: repository.now)
         let status = MenuBarStatus(
             protection: controls.protection, inactivityWarning: cc.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
             operationMode: controls.operationMode, silentModeSymbol: cc.silentModeSymbol, flashOnBlocked: cc.flashOnBlocked,
-            lastDeniedAt: monitor.recentlyDenied(now: repository.now).first?.lastSeen, now: repository.now,
+            lastDeniedAt: denial == flashed ? nil : denial, now: repository.now,
             everythingBlocked: controls.everythingBlocked)
-        HStack(spacing: 3) {
-            if cc.menuBarStyle == .rates {
-                // The symbol only when something needs attention (filter off, an alert, a denial just now).
-                if status.showsSymbol(besideRates: true) {
-                    Image(systemName: status.drawnSymbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
-                }
-                let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
-                Image(nsImage: MenuBarRates.image(sent: r.sent, received: r.received, bits: cc.rateUnit == .bits))
-            } else {
-                Image(systemName: status.drawnSymbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
-                if cc.numericRates { Text(rateText).font(.caption.monospacedDigit()) }
+        picture(status, cc)
+            .onChange(of: [home.headline, spokenName(status, cc)], initial: true) { _, words in
+                Task { MenuBarItemMenu.describe(tip: words[0], name: words[1]) }
             }
+            .task(id: denial) {
+                guard let denial, (try? await monitor.feed.clock.sleep(for: MenuBarStatus.flashSeconds)) != nil else { return }
+                flashed = denial
+            }
+            // The scenes attach the window actions and the model opens the alert window and registers shortcuts at launch. This
+            // only repeats the attach, which replaces the actions and starts nothing.
+            .task { navigator.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }
+    }
+    /// Always one picture: of several, macOS shows the first and leaves out the others.
+    @ViewBuilder private func picture(_ status: MenuBarStatus, _ cc: AppSettings.ControlCenter) -> some View {
+        if cc.menuBarStyle == .rates {
+            let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
+            Image(
+                nsImage: MenuBarRates.image(
+                    sent: r.sent, received: r.received, bits: cc.rateUnit == .bits, warning: status.showsSymbol(besideRates: true) ? status.drawnSymbol : nil))
+        } else if cc.numericRates {
+            Image(nsImage: MenuBarRates.image(symbol: status.drawnSymbol, total: rateText))
+        } else {
+            Image(systemName: status.drawnSymbol)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(Text(verbatim: status.accessibilityDescription))
-        .accessibilityValue(Text(verbatim: cc.menuBarStyle == .rates || cc.numericRates ? rateText : ""))
-        // The scenes attach the window actions and the model opens the alert window and registers shortcuts at launch. This
-        // only repeats the attach, which replaces the actions and starts nothing.
-        .task { navigator.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }
+    }
+    private func spokenName(_ status: MenuBarStatus, _ cc: AppSettings.ControlCenter) -> String {
+        status.accessibilityDescription + (cc.menuBarStyle == .rates || cc.numericRates ? ", " + rateText : "")
     }
     private var rateText: String {
         let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
@@ -72,36 +84,45 @@ extension MenuBarStatus {
     }
     /// What the item shows.
     private struct Shown: Equatable {
-        let sent, received: String
-        let sentLevel, receivedLevel: Int
-        let scale: CGFloat
+        var symbol: String?
+        var figures: [String]
+        var levels: [Int] = []
+        let scale = NSScreen.main?.backingScaleFactor ?? 2
     }
     private static var last: (shown: Shown, image: NSImage)?
+    /// Upload over download. A `warning` takes the place of the level cells while there is one, so that the item keeps its width and the items beside
+    /// it stay where they are.
+    static func image(sent: UInt64, received: UInt64, bits: Bool, warning: String? = nil) -> NSImage {
+        let figures = ["↑ " + ByteFormat.string(sent, bits: bits) + "/s", "↓ " + ByteFormat.string(received, bits: bits) + "/s"]
+        return kept(Shown(symbol: warning, figures: figures, levels: [level(sent), level(received)])) { shown in
+            HStack(spacing: 4) {
+                VStack(alignment: .trailing, spacing: -1) { ForEach(shown.figures, id: \.self) { Text(verbatim: $0) } }
+                    .font(.system(size: Theme.FontSize.pt10, weight: .bold).monospacedDigit()).frame(width: 74, alignment: .trailing)
+                VStack(spacing: 2) { ForEach(shown.levels.indices, id: \.self) { cells(shown.levels[$0]) } }
+                    .opacity(shown.symbol == nil ? 1 : 0).overlay { if let symbol = shown.symbol { drawn(symbol) } }
+            }
+        }
+    }
+    /// One figure beside the shield, with room for the longest.
+    static func image(symbol: String, total: String) -> NSImage {
+        kept(Shown(symbol: symbol, figures: [total])) { shown in
+            HStack(spacing: 4) {
+                drawn(symbol).frame(width: 18)
+                Text(verbatim: total).font(.system(size: Theme.FontSize.pt10).monospacedDigit()).frame(width: 62, alignment: .leading)
+            }
+        }
+    }
+    private static func drawn(_ symbol: String) -> some View { Image(systemName: symbol).font(.system(size: Theme.FontSize.pt15)) }
     /// The item is asked for every few seconds, all day, and on a quiet Mac it mostly shows the same: then the last picture is used again.
-    static func image(sent: UInt64, received: UInt64, bits: Bool) -> NSImage {
-        let shown = Shown(
-            sent: "↑ " + ByteFormat.string(sent, bits: bits) + "/s", received: "↓ " + ByteFormat.string(received, bits: bits) + "/s",
-            sentLevel: level(sent), receivedLevel: level(received), scale: NSScreen.main?.backingScaleFactor ?? 2)
+    private static func kept(_ shown: Shown, draw: (Shown) -> some View) -> NSImage {
         if let last, last.shown == shown { return last.image }
-        let image = draw(shown)
+        let image = render(draw(shown).frame(height: 22), scale: shown.scale)
         last = (shown, image)
         return image
     }
-    private static func draw(_ shown: Shown) -> NSImage {
-        let view = HStack(spacing: 4) {
-            VStack(alignment: .trailing, spacing: -1) {
-                Text(verbatim: shown.sent)
-                Text(verbatim: shown.received)
-            }
-            .font(.system(size: Theme.FontSize.pt10, weight: .bold).monospacedDigit()).frame(width: 74, alignment: .trailing)
-            VStack(spacing: 2) {
-                cells(shown.sentLevel)
-                cells(shown.receivedLevel)
-            }
-        }
-        .foregroundStyle(.black).frame(height: 22)
-        let renderer = ImageRenderer(content: view)
-        renderer.scale = shown.scale
+    private static func render(_ view: some View, scale: CGFloat) -> NSImage {
+        let renderer = ImageRenderer(content: view.foregroundStyle(.black))
+        renderer.scale = scale
         let image = renderer.nsImage ?? NSImage()
         image.isTemplate = true
         return image

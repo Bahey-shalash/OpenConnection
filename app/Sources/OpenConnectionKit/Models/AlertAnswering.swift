@@ -137,9 +137,9 @@ struct AlertAnswer: Equatable {
             case .unauthorized: return tr("The service refused this change: this user may not write rules. The connection is still waiting.")
             case .storageFailure: return tr("The service could not save the answer. The connection is still waiting.")
             case .stopped, .unavailable: return tr("The service is not available. The connection is still waiting.")
-            default: return tr("The service did not confirm your answer. Refresh before you answer again. (%@)", ServiceText.describe(reply))
+            default: return tr("The service did not confirm your answer. Try again. (%@)", ServiceText.describe(reply))
             }
         }
-        return tr("The service did not confirm your answer. Refresh before you answer again. (%@)", errorText(error))
+        return tr("The service did not confirm your answer. Try again. (%@)", errorText(error))
     }
 }

@@ -142,26 +142,15 @@ struct GeoMapView: View {
                 if !preview { lookMenu.padding(Theme.Spacing.pt10) }
             }
             .overlay(alignment: .bottomTrailing) {
-                if look != .plot && !preview { zoomButtons.padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34) }
+                if look != .plot && !preview {
+                    zoomButtons.onePart().padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34)
+                }
             }
             .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, Theme.Spacing.pt10) } }
             .onGeometryChange(for: CGSize.self) {
                 $0.size
-            } action: { new in
-                let isResized = sized && new != size
-                size = new
-                // What was framed for the size before lies under the inspector in a narrower map.
-                if isResized, !movedByHand { fit(flying: false) }
-                if !sized {
-                    sized = true
-                    // The page opens with the places already in view, or as a person left it. Only later changes are flights.
-                    if !preview, let last = monitor.camera {
-                        zoomedByHand = true
-                        position = .rect(MKMapRect(x: last.x, y: last.y, width: last.width, height: last.height))
-                    } else {
-                        fit(flying: false)
-                    }
-                }
+            } action: {
+                measured($0)
             }
             .environment(\.colorScheme, .dark)
             .clipShape(RoundedRectangle(cornerRadius: preview ? Theme.Radius.pt14 : 0))
@@ -178,6 +167,22 @@ struct GeoMapView: View {
         .background { if !preview { RelayCountReader(count: $relayCount) } }
         .onAppear { monitor.here.refresh() }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
+    }
+
+    private func measured(_ new: CGSize) {
+        let isResized = sized && new != size
+        size = new
+        // What was framed for the size before lies under the inspector in a narrower map.
+        if isResized, !movedByHand { fit(flying: false) }
+        guard !sized else { return }
+        sized = true
+        // The page opens with the places already in view, or as a person left it. Only later changes are flights.
+        if !preview, let last = monitor.camera {
+            zoomedByHand = true
+            position = .rect(MKMapRect(x: last.x, y: last.y, width: last.width, height: last.height))
+        } else {
+            fit(flying: false)
+        }
     }
 
     /// The centre of the part of the map the inspector does not cover.

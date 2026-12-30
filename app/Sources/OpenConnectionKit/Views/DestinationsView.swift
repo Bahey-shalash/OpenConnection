@@ -55,47 +55,59 @@ struct DestinationsView: View {
 
     // MARK: filters
 
+    /// On two lines beside the inspector in a small window.
     private func controlBar(all: [DestinationRow], shown: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 10) {
+                outcomeFilter
+                menus(all: all, shown: shown)
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                outcomeFilter
+                HStack(spacing: 10) { menus(all: all, shown: shown) }
+            }
+        }
+    }
+    private var outcomeFilter: some View {
+        SegmentedChoice("Show", selection: Bindable(screen).state.statusFilter, options: DestinationStatusFilter.allCases.map { ($0, $0.title) })
+            .fixedSize()
+    }
+    @ViewBuilder private func menus(all: [DestinationRow], shown: Int) -> some View {
         let programs = DestinationsScreenModel.programs(in: all)
         let countries = DestinationsScreenModel.countries(in: all)
-        @Bindable var screen = screen
-        return HStack(spacing: 10) {
-            Picker("Show", selection: $screen.state.statusFilter) { ForEach(DestinationStatusFilter.allCases) { Text(verbatim: $0.title).tag($0) } }
-                .pickerStyle(.segmented).labelsHidden().fixedSize()
-            Menu {
-                Button("All Apps") { screen.state.programFilter = nil }
-                Divider()
-                ForEach(programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
-            } label: {
-                Label(state.programFilter.map(AppName.of) ?? tr("All Apps"), systemImage: "app")
+        Menu {
+            Button("All Apps") { screen.state.programFilter = nil }
+            Divider()
+            ForEach(programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
+        } label: {
+            Label(state.programFilter.map(AppName.of) ?? tr("All Apps"), systemImage: "app")
+        }
+        .fixedSize().help("Show only one app")
+        Menu {
+            Button("All Countries") { screen.state.countryFilter = nil }
+            Divider()
+            ForEach(countries, id: \.self) { code in
+                Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { screen.state.countryFilter = code }
             }
-            .fixedSize().help("Show only one app")
-            Menu {
-                Button("All Countries") { screen.state.countryFilter = nil }
-                Divider()
-                ForEach(countries, id: \.self) { code in
-                    Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { screen.state.countryFilter = code }
-                }
-            } label: {
-                Label(state.countryFilter.map(DestinationsScreenModel.countryName) ?? tr("All Countries"), systemImage: "globe")
-            }
-            .fixedSize().help("Show only one country")
-            Picker("Last Seen", selection: $screen.state.timeFilter) {
-                ForEach(DestinationTimeFilter.allCases) { Text(verbatim: $0.title).tag($0) }
-            }
-            .labelsHidden().fixedSize().help("Show only places reached in this time")
-            Spacer(minLength: 8)
-            if state.filtersActive {
-                Text(verbatim: String(format: tr("%d shown"), shown)).lineLimit(1).font(.callout).foregroundStyle(.secondary)
-                Button("Reset Filters") { screen.state.resetFilters() }.controlSize(.small)
-            }
+        } label: {
+            Label(state.countryFilter.map(DestinationsScreenModel.countryName) ?? tr("All Countries"), systemImage: "globe")
+        }
+        .fixedSize().help("Show only one country")
+        Picker("Last Seen", selection: Bindable(screen).state.timeFilter) {
+            ForEach(DestinationTimeFilter.allCases) { Text(verbatim: $0.title).tag($0) }
+        }
+        .labelsHidden().fixedSize().help("Show only places reached in this time")
+        Spacer(minLength: 8)
+        if state.filtersActive {
+            Text(verbatim: String(format: tr("%d shown"), shown)).lineLimit(1).font(.callout).foregroundStyle(.secondary)
+            Button("Reset Filters") { screen.state.resetFilters() }.controlSize(.small)
         }
     }
 
     // MARK: table
 
     private func table(_ rows: [DestinationRow]) -> some View {
-        columnsAndRows(rows)
+        columnsAndRows(rows).accessibilityLabel("Places")
             .contextMenu(forSelectionType: String.self) { ids in
                 actionMenu(records: records(for: ids))
             } primaryAction: { _ in
@@ -106,7 +118,7 @@ struct DestinationsView: View {
                 return lines.isEmpty ? [] : [NSItemProvider(object: lines.joined(separator: "\n") as NSString)]
             }
             .onHover { pointerOnList = $0 }
-            .overlay { if rows.isEmpty { nothingFound } }
+            .replaced(when: rows.isEmpty) { nothingFound }
     }
     private func columnsAndRows(_ rows: [DestinationRow]) -> some View {
         @Bindable var screen = screen
@@ -123,16 +135,20 @@ struct DestinationsView: View {
             TableColumn("Place", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
                 min: 110, ideal: 160)
             TableColumn("Location", value: \.place) { row in
-                Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).foregroundStyle(
-                    .secondary)
+                Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1)
+                    .foregroundStyle(.secondary)
+                    // Without the flag, which would be read as another name of the country.
+                    .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
             }.width(min: 80, ideal: 110)
-            TableColumn("Connections", value: \.connections) { row in Text(verbatim: row.connections.formatted()).monospacedDigit() }.width(min: 56, ideal: 70)
+            TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
+                min: 56, ideal: 70)
             TableColumn("Blocked", value: \.denied) { row in
-                Text(verbatim: row.denied.formatted()).monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
+                Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
             }.width(min: 44, ideal: 56).customizationID("blocked").defaultVisibility(.hidden)
             TableColumn("Data", value: \.data) { row in
                 Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
                     .foregroundStyle(.secondary)
+                    .accessibilityLabel(Text(verbatim: tr("Sent %@, received %@", bytes(row.record.bytesSent), bytes(row.record.bytesReceived))))
             }.width(min: 104, ideal: 120)
             TableColumn("First seen", value: \.firstSeen) { row in
                 Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
@@ -229,11 +245,7 @@ struct DestinationsView: View {
             } label: {
                 Label("Export Copy…", systemImage: "square.and.arrow.up")
             }.disabled(log.records.isEmpty).help("Save a copy of the rows shown as a CSV file")
-            Button {
-                Motion.run(.standard) { screen.showsInspector.toggle() }
-            } label: {
-                Label("Inspector", systemImage: "sidebar.right")
-            }.help("Show or hide the inspector")
+            InspectorToggle(isShown: Bindable(screen).showsInspector)
         }
     }
     private func exportCopy() {
@@ -329,7 +341,7 @@ struct DestinationsView: View {
     private func actionButtons(_ records: [DestinationRecord]) -> some View {
         let editable = !settingsStore.editingLocked
         return VStack(alignment: .leading, spacing: 6) {
-            HStack {
+            FittingRow {
                 Button {
                     blockEverywhere(records)
                 } label: {
@@ -342,7 +354,7 @@ struct DestinationsView: View {
                 }.disabled(!editable)
             }
             .labelStyle(.titleAndIcon).controlSize(.small)
-            HStack {
+            FittingRow {
                 Menu {
                     Button("All Profiles") { allow(records, profile: nil) }
                     if !repository.profiles.isEmpty { Divider() }
@@ -358,7 +370,7 @@ struct DestinationsView: View {
                     }
                 }
             }.controlSize(.small)
-            HStack {
+            FittingRow {
                 Button {
                     copy(DestinationsScreenModel.serverLines(records))
                 } label: {

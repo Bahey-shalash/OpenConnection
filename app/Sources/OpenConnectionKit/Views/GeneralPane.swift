@@ -92,6 +92,7 @@ private struct MenuBarSection: View {
                     Toggle("Show the traffic speed beside it", isOn: $store.settings.controlCenter.numericRates)
                 }
                 Toggle("Flash when something is blocked", isOn: $store.settings.controlCenter.flashOnBlocked)
+                    .help("Blocklists do not count: they block all day.")
                 Toggle("Warn when protection is off", isOn: $store.settings.controlCenter.inactivityWarning)
                 Toggle("Show when new apps are allowed or blocked without asking", isOn: $store.settings.controlCenter.silentModeSymbol)
             }

@@ -69,6 +69,7 @@ struct BlockingListRow: View {
                 }
             }
         }
+        .accessibilityElement(children: isRenaming ? .contain : .combine)
     }
     @ViewBuilder private var controls: some View {
         if commands.isBusy(key) {
@@ -82,13 +83,13 @@ struct BlockingListRow: View {
             Image(systemName: "ellipsis")
         }
         .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text(verbatim: tr("More for %@", shortName)))
-        Toggle(
+        NamedSwitch(
             shortName,
             isOn: Binding(
                 get: { g.enabled },
                 set: { on in changes.act(on ? tr("Turn On List") : tr("Turn Off List")) { try repository.setGroupEnabled(on, groupID: g.id) } })
         )
-        .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(locked)
+        .controlSize(.small).disabled(locked)
     }
     @ViewBuilder private var actions: some View {
         Button("Show Entries") { open(.rules(.blocklist(g.id))) }
@@ -118,7 +119,7 @@ struct BlockingListRow: View {
     }
     /// The name, changed in its place: Return and leaving the field keep it, Escape does not.
     private var nameField: some View {
-        TextField("Name", text: $newName).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 260).focused($nameFocused)
+        TextField("Name", text: $newName).labelsHidden().accessibilityLabel("Name").textFieldStyle(.roundedBorder).frame(maxWidth: 260).focused($nameFocused)
             .onSubmit(rename).onExitCommand { isRenaming = false }
             .onChange(of: nameFocused) { _, focused in if !focused { rename() } }
             .onAppear { nameFocused = true }

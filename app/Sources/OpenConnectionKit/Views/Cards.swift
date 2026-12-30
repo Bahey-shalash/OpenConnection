@@ -30,6 +30,7 @@ struct PageCard<Content: View, Accessory: View>: View {
             .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt4)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
         }
+        .onePart()
     }
 }
 extension PageCard where Accessory == EmptyView {
@@ -88,5 +89,50 @@ struct AccessLabel: View {
             Image(systemName: access.action.symbol)
         }
         .foregroundStyle(access.action.tint).labelStyle(.titleAndIcon)
+    }
+}
+
+/// Cards of one width, as many beside each other as fit. SwiftUI's lazy grid is made for long lists: VoiceOver stops at it, says no more than
+/// "grid", and has to be told to go in.
+struct AsManyColumns: Layout {
+    let narrowest: CGFloat
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let width = proposal.width ?? narrowest
+        let heights = rowHeights(width: width, subviews)
+        return CGSize(width: width, height: heights.reduce(0, +) + spacing * CGFloat(max(heights.count - 1, 0)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let (count, each) = columns(in: bounds.width)
+        var top = bounds.minY
+        for (row, height) in rowHeights(width: bounds.width, subviews).enumerated() {
+            for (column, card) in subviews.dropFirst(row * count).prefix(count).enumerated() {
+                card.place(at: CGPoint(x: bounds.minX + CGFloat(column) * (each + spacing), y: top), proposal: ProposedViewSize(width: each, height: nil))
+            }
+            top += height + spacing
+        }
+    }
+    private func columns(in width: CGFloat) -> (count: Int, each: CGFloat) {
+        let count = max(1, Int((width + spacing) / (narrowest + spacing)))
+        return (count, max(0, (width - spacing * CGFloat(count - 1)) / CGFloat(count)))
+    }
+    private func rowHeights(width: CGFloat, _ cards: Subviews) -> [CGFloat] {
+        let (count, each) = columns(in: width)
+        return stride(from: 0, to: cards.count, by: count).map { first in
+            cards.dropFirst(first).prefix(count).map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
+        }
+    }
+}
+
+/// Controls side by side, or one under the other where they are wider than their place. A row that insists on its width pushes the whole
+/// inspector, and the sidebar with it, over the edge of the window.
+struct FittingRow<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack { content() }
+            VStack(alignment: .leading) { content() }
+        }
     }
 }

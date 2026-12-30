@@ -101,7 +101,7 @@ struct WelcomeTourView: View {
                 Capsule().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == page ? 20 : 8, height: 8)
             }
         }
-        .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: tr("Step %lld of %lld", page + 1, Self.pageCount)))
+        .readsAs(tr("Step %lld of %lld", page + 1, Self.pageCount))
     }
     private var arrowKeys: some View {
         HStack(spacing: 0) {
@@ -263,7 +263,7 @@ private struct ComponentLine: View {
                 if !state.isActive, state != .notInstalled {
                     Text(verbatim: state.title).font(.callout).foregroundStyle(Theme.ask).fixedSize(horizontal: false, vertical: true)
                 }
-            }
+            }.accessibilityElement(children: .combine)
             Spacer(minLength: 12)
             if activation.busy.contains(component) {
                 ProgressView().controlSize(.small)

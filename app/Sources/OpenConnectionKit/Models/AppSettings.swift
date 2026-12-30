@@ -194,6 +194,8 @@ extension KeyedDecodingContainer {
 public struct AppSettings: Codable, Equatable, Sendable {
     public struct General: Codable, Equatable, Sendable {
         public var filterEnabled = true
+        /// While the filter is off: when the app turns it on again. Nil until the person does.
+        public var filterResumesAt: Date?
         public var showMenuBarExtra = true
         /// The welcome tour was shown (finished or skipped).
         public var welcomeShown = false
@@ -216,6 +218,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             filterEnabled = try c.decodeIfPresent(Bool.self, forKey: .filterEnabled) ?? true
+            filterResumesAt = try c.decodeIfPresent(Date.self, forKey: .filterResumesAt)
             allowApplePrograms = try c.decodeIfPresent(Bool.self, forKey: .allowApplePrograms) ?? true
             blockAllTraffic = try c.decodeIfPresent(Bool.self, forKey: .blockAllTraffic) ?? false
             filterFailMode = try c.decodeIfPresent(FilterFailMode.self, forKey: .filterFailMode) ?? .allow
@@ -225,7 +228,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
         }
         enum Keys: String, CodingKey {
-            case filterEnabled, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic, filterFailMode, filterDamagedStateDefault
+            case filterEnabled, filterResumesAt, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic
+            case filterFailMode, filterDamagedStateDefault
         }
     }
     public struct HotKeys: Codable, Equatable, Sendable {

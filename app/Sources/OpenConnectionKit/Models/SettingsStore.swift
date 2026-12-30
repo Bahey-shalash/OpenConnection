@@ -70,6 +70,7 @@ extension AppSettings {
         result = result.keepingProgramAccess(of: AppSettings())
         result.security.allowGlobalRuleEditing = false
         result.general.filterEnabled = true
+        result.general.filterResumesAt = nil
         return result
     }
     /// What the file may decide: display, sounds and shortcuts. Nothing here changes what is let through, recorded, asked or reported.

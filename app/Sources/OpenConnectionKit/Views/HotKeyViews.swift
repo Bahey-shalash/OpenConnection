@@ -44,7 +44,8 @@ struct HotKeyRecorder: View {
     }
     /// What is stored, or that the keys are awaited.
     private var field: some View {
-        Text(verbatim: recording ? tr("Press the keys…") : (combo?.display ?? tr("Not set")))
+        let shown = recording ? tr("Press the keys…") : (combo?.display ?? tr("Not set"))
+        return Text(verbatim: shown)
             .font(.body.monospaced()).foregroundStyle(combo == nil && !recording ? .secondary : .primary)
             .lineLimit(1).frame(minWidth: 130).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
             .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
@@ -52,8 +53,6 @@ struct HotKeyRecorder: View {
                 RoundedRectangle(cornerRadius: Theme.Radius.pt6).strokeBorder(
                     recording ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: recording ? 2 : 1)
             )
-            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: action.title)).accessibilityValue(
-                Text(verbatim: recording ? tr("Press the keys…") : (combo?.display ?? tr("Not set"))))
     }
     private func start() {
         removeMonitor()

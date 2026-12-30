@@ -18,11 +18,11 @@ struct DNSLogTable: View {
     private var showUser: Bool { monitor.userScope == .all }
 
     var body: some View {
-        list
+        list.accessibilityLabel("Lookups")
             .contextMenu(forSelectionType: UInt64.self) { menu($0) }
             .onCopyCommand { dns.selection.isEmpty ? [] : [NSItemProvider(object: dns.copyLines(dns.selection) as NSString)] }
             .onHover { pointerOnList = $0 }
-            .overlay { nothingToShow }
+            .replaced(when: rows.isEmpty) { nothingToShow }
             .overlay(alignment: .top) { newEntries }
             .motion(.lively, value: dns.waiting > 0)
             .background(TableScrollAnchor(token: scrollToNewest, toFirst: dns.sortOrder.first?.order == .reverse))
@@ -103,12 +103,10 @@ struct DNSLogTable: View {
         }
     }
 
-    @ViewBuilder private var nothingToShow: some View {
-        if rows.isEmpty {
-            ContentUnavailableView(
-                dns.entries.isEmpty ? tr("No DNS requests yet") : tr("No matching requests"), systemImage: "list.bullet.rectangle",
-                description: Text(dns.entries.isEmpty ? dns.status : tr("Change the search or turn off Errors.")))
-        }
+    private var nothingToShow: some View {
+        ContentUnavailableView(
+            dns.entries.isEmpty ? tr("No DNS requests yet") : tr("No matching requests"), systemImage: "list.bullet.rectangle",
+            description: Text(dns.entries.isEmpty ? dns.status : tr("Change the search or turn off Errors.")))
     }
 
     @ViewBuilder private var newEntries: some View {

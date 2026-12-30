@@ -46,6 +46,14 @@ import PolicyCore
             saying: leaves ? (on ? tr("%lld rules turned on", count: ids.count) : tr("%lld rules turned off", count: ids.count)) : nil
         ) { try screen.setEnabled(on, rules: Array(ids)) }
     }
+    /// What Space does to the selected rows. Off only when all of them are on, as a checkbox over several does.
+    func switchOver(_ ids: Set<String>, in list: [RuleRow]) {
+        let on = list.contains { ids.contains($0.id) && $0.rule.enabled == false }
+        setEnabled(on, ids)
+        // VoiceOver does not read a row again that changes under it, and one rule that stays in the list shows nothing in the strip.
+        guard ids.count == 1, history.said == nil, let rule = ids.first.flatMap(repository.rule), (rule.enabled != false) == on else { return }
+        history.speak(on ? tr("On") : tr("Off"))
+    }
     func makePermanent(_ ids: [String]) {
         perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: ids.count)) { try screen.makeSuggestedPermanent(ids) }
     }

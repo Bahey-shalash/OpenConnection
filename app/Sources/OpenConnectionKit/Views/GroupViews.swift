@@ -469,7 +469,9 @@ struct NewGroupSheet: View {
             CardSection {
                 RowField("Name", prompt: "Untitled Rule Group", text: $name).focused($nameFocused)
                 ValueRow("Description") {
-                    TextField("Description", text: $details, axis: .vertical).labelsHidden().lineLimit(2...5).textFieldStyle(.roundedBorder).frame(width: 260)
+                    TextField("Description", text: $details, axis: .vertical).labelsHidden().accessibilityLabel("Description").lineLimit(2...5).textFieldStyle(
+                        .roundedBorder
+                    ).frame(width: 260)
                 }
                 RowSwitch("Active", isOn: $active)
             }
@@ -631,7 +633,8 @@ struct NewProfileSheet: View {
                 }
             }
             HStack {
-                TextField("Name of a Wi-Fi network", text: $newSSID).textFieldStyle(.roundedBorder).onSubmit(addSSID)
+                TextField("Name of a Wi-Fi network", text: $newSSID).accessibilityLabel("Name of a Wi-Fi network").textFieldStyle(.roundedBorder).onSubmit(
+                    addSSID)
                 Button("Add", action: addSSID).accessibilityLabel("Add Network").disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if !settingsStore.settings.profiles.automaticSwitching {

@@ -74,11 +74,12 @@ struct RulesContentView: View {
         // The inspector is a plain column: the system `.inspector` drew its own title-bar glass across the top of this view,
         // which blurred the sort row under the Rules scope bar.
         return HStack(spacing: 0) {
-            listColumn(list, selection)
+            // Each a section: without that, Tab went round the page over the list and never came to the rule beside it, nor to the sidebar.
+            listColumn(list, selection).focusSection()
             if screen.showsInspector {
                 Divider()
                 RulesInspector(actions: actions, selection: selection, error: $error, importing: startImport)
-                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 340).background(.background.secondary)
+                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 340).background(.background.secondary).focusSection()
             }
         }
         .navigationTitle(named ? screen.title(item) : tr("Rules"))
@@ -131,11 +132,7 @@ struct RulesContentView: View {
             } label: {
                 Label("Delete", systemImage: "trash")
             }.disabled(selection.isEmpty || locked).help("Delete selected rules")
-            Button {
-                Motion.run(.standard) { screen.showsInspector.toggle() }
-            } label: {
-                Label("Inspector", systemImage: "sidebar.right")
-            }.help("Show or hide the inspector").accessibilityAddTraits(screen.showsInspector ? .isSelected : [])
+            InspectorToggle(isShown: Bindable(screen).showsInspector)
         }
     }
     private var filter: Binding<RuleFilter> {

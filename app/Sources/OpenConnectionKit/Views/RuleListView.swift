@@ -33,7 +33,7 @@ struct RuleListView<Empty: View>: View {
                     }
                     .motion(.standard, value: list.map(\.id))
             }
-            .overlay { if list.isEmpty { empty } }
+            .replaced(when: list.isEmpty) { empty }
             .takes("Make a Rule", accepting: [.site, .app, .file], own: .rule, isOff: locked, drop)
         }
     }
@@ -49,7 +49,7 @@ struct RuleListView<Empty: View>: View {
                 .rowCarries(from: .rule) { screen.carried(e.row, selection: selection, list: list) }
             }
         }
-        .listStyle(.plain)
+        .listStyle(.plain).accessibilityLabel("Rules")
         .contextMenu(forSelectionType: String.self) { ids in
             if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
         } primaryAction: { _ in
@@ -62,8 +62,7 @@ struct RuleListView<Empty: View>: View {
     }
     private func toggleSelected() -> KeyPress.Result {
         guard !selection.isEmpty, !locked, item != .suggestion(.expiredTemporary) else { return .ignored }
-        // Off only when all of them are on, as a checkbox over several does.
-        actions.setEnabled(list.contains { selection.contains($0.id) && $0.rule.enabled == false }, selection)
+        actions.switchOver(selection, in: list)
         return .handled
     }
 }

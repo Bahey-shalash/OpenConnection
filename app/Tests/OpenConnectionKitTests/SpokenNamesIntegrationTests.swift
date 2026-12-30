@@ -1,0 +1,159 @@
+import AppKit
+import SharedTestSupport
+import SwiftUI
+import Testing
+
+@testable import OpenConnectionKit
+
+/// What VoiceOver finds on each page and sheet: every control has a name, and nothing is an element of no kind, which it ends with "empty".
+///
+/// It reads the accessibility tree that AppKit builds for a window that never comes on screen, so it needs a window-server session: an
+/// integration suite.
+@Suite(.tags(.integration), .serialized) @MainActor struct SpokenNamesIntegrationTests {
+    private func graph() -> AppGraph {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.store.settings.general.welcomeShown = true
+        return graph
+    }
+
+    @Test(
+        "every control of the main window has a name",
+        arguments: [
+            MainDestination.home, .activity, .apps("/usr/bin/curl"), .destinations, .alerts, .rules(.all), .blocklists, .subscriptions(), .dns, .profiles,
+            .status(.components), .status(.service), .status(.simulation)
+        ])
+    func mainWindowControlsHaveNames(page: MainDestination) {
+        #expect(SpokenTree.faults(in: MainWindowView(start: page).appParts(graph())) == [])
+    }
+
+    @Test("every control of Settings has a name")
+    func settingsControlsHaveNames() {
+        let graph = graph()
+        for tab in SettingsPane.tabs {
+            graph.navigator.settingsPane = tab.pane
+            #expect(SpokenTree.faults(in: SettingsView().appParts(graph)) == [], "\(tab.pane)")
+        }
+    }
+
+    @Test("the fields of a DNS server of one's own have names")
+    func customServerFieldsHaveNames() {
+        let graph = graph()
+        graph.store.settings.dns.primary.preset = nil
+        graph.navigator.settingsPane = .dns
+        #expect(SpokenTree.faults(in: SettingsView().appParts(graph)) == [])
+    }
+
+    @Test("every control of the sheets has a name")
+    func sheetControlsHaveNames() {
+        let graph = graph()
+        let sheets: [(String, AnyView)] = [
+            ("group", AnyView(NewGroupSheet { _ in })), ("list", AnyView(NewBlocklistSheet { _ in })), ("profile", AnyView(NewProfileSheet { _ in })),
+            ("rule", AnyView(RuleEditorView(now: graph.store.now, rule: nil, style: .sheet) { _ in })), ("site", AnyView(AllowedSiteSheet())),
+            ("exception", AnyView(DNSExceptionSheet())), ("apps", AnyView(InstalledAppsSheet())), ("backup", AnyView(BackupWizardView())),
+            ("place", AnyView(PlaceSearchSheet { _ in })), ("tour", AnyView(WelcomeTourView())),
+            ("online list", AnyView(AddSubscriptionSheet())), ("policy", AnyView(PolicyFileSheet())), ("export", AnyView(PolicyFileExportSheet())),
+            ("import", AnyView(RuleImportSheet(name: "Shop", rules: [], group: nil) { _ in }))
+        ]
+        for (name, sheet) in sheets { #expect(SpokenTree.faults(in: sheet.appParts(graph)) == [], "\(name)") }
+    }
+
+    @Test("every control of the menu bar panel and the DNS log has a name")
+    func panelAndLogControlsHaveNames() {
+        #expect(SpokenTree.faults(in: MenuBarContent().appParts(graph())) == [])
+        #expect(SpokenTree.faults(in: DNSLogView().appParts(graph())) == [])
+    }
+
+    @Test("every control of the question window has a name, and the question is there in one sentence")
+    func questionControlsHaveNames() {
+        let graph = graph()
+        #expect(SpokenTree.faults(in: AlertWindowView().appParts(graph)) == [])
+        let request = sampleRequest()
+        graph.alerts.enqueue(request)
+        graph.alerts.enqueue(sampleRequest(host: "b.example.org"))
+        graph.alerts.queue.detailsOpen = true
+        #expect(SpokenTree.faults(in: AlertWindowView().appParts(graph)) == [])
+        #expect(SpokenTree.names(in: AlertWindowView().appParts(graph)).contains(graph.alerts.sentence(for: request)))
+        graph.alerts.queue.minimize()
+        #expect(SpokenTree.faults(in: AlertWindowView().appParts(graph)) == [])
+    }
+
+    @Test("a fact is read with what it is, although it can be selected")
+    func factsAreReadWithTheirNames() {
+        #expect(SpokenTree.names(in: RuleFactsGrid(facts: [("Used", "never")])).contains("Used, never"))
+    }
+
+    @Test("a control without a name and an element of no kind are found")
+    func faultsAreFound() {
+        let view = VStack {
+            TextField(text: .constant(""), prompt: nil) { EmptyView() }
+            HStack { Text(verbatim: "3") }.accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: "three"))
+        }
+        #expect(SpokenTree.faults(in: view) == ["AXTextField without a name", "“three” is of no kind"])
+    }
+}
+
+/// Reads the accessibility tree by selector: SwiftUI's elements answer the accessibility messages without adopting the protocol, and some of
+/// them with attributed strings.
+@MainActor private enum SpokenTree {
+    private static let named: Set<String> = [
+        "AXButton", "AXMenuButton", "AXPopUpButton", "AXCheckBox", "AXTextField", "AXSlider", "AXLink", "AXRadioGroup", "AXOutline", "AXTable"
+    ]
+    /// Drawn and named by macOS: the buttons of the window, the arrows of scroll bars and steppers, the search field of a toolbar.
+    private static let ofTheSystem: Set<String> = [
+        "AXCloseButton", "AXMinimizeButton", "AXZoomButton", "AXFullScreenButton", "AXIncrementArrow", "AXDecrementArrow", "AXIncrementPage",
+        "AXDecrementPage", "AXSearchField"
+    ]
+
+    static func faults(in view: some View) -> [String] { read(view) { faults(of: $0, depth: 0) } }
+    /// What the elements are called, from top to bottom.
+    static func names(in view: some View) -> [String] { read(view) { names(of: $0, depth: 0) } }
+    private static func read(_ view: some View, _ look: (NSWindow) -> [String]) -> [String] {
+        // SwiftUI builds the tree only for a reader.
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        let size = NSSize(width: 1200, height: 1000)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            window.contentViewController = nil
+            window.close()
+        }
+        window.contentViewController = NSHostingController(rootView: view)
+        window.setContentSize(size)
+        window.layoutIfNeeded()
+        // The first reading makes the elements, the second one finds them filled.
+        _ = look(window)
+        window.layoutIfNeeded()
+        return look(window)
+    }
+
+    private static func names(of element: NSObject, depth: Int) -> [String] {
+        guard depth < 60 else { return [] }
+        let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
+        let name = text(element, "accessibilityLabel")
+        // A line of text has its words as its value.
+        return [name.isEmpty ? text(element, "accessibilityValue") : name] + children.flatMap { names(of: $0, depth: depth + 1) }
+    }
+
+    private static func faults(of element: NSObject, depth: Int) -> [String] {
+        guard depth < 60 else { return [] }
+        let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
+        return (fault(of: element).map { [$0] } ?? []) + children.flatMap { faults(of: $0, depth: depth + 1) }
+    }
+    private static func fault(of element: NSObject) -> String? {
+        let role = text(element, "accessibilityRole")
+        let name = text(element, "accessibilityLabel") + text(element, "accessibilityTitle")
+        if role == "AXUnknown", !name.isEmpty { return "“\(name)” is of no kind" }
+        guard named.contains(role), name.isEmpty, !ofTheSystem.contains(text(element, "accessibilitySubrole")),
+            ask(element, "accessibilityTitleUIElement") == nil
+        else { return nil }
+        return role + " without a name"
+    }
+    private static func ask(_ element: NSObject, _ message: String) -> Any? {
+        let selector = NSSelectorFromString(message)
+        return element.responds(to: selector) ? element.perform(selector)?.takeUnretainedValue() : nil
+    }
+    private static func text(_ element: NSObject, _ message: String) -> String {
+        let answer = ask(element, message)
+        return (answer as? NSAttributedString)?.string ?? (answer as? String) ?? ""
+    }
+}

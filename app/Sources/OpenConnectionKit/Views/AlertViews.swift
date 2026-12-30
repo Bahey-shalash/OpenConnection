@@ -14,7 +14,6 @@ struct AlertCardView: View {
     let isInWindow: Bool
     /// The tallest header seen while questions follow each other: a shorter one takes as much room, so that Block and Allow stay where they were.
     @Binding var headerRoom: CGFloat
-    @FocusState private var scopesFocused: Bool
     @State private var confirmCancelAll = false
     @State private var confirmDisableIdentity = false
     @FocusState private var noteFieldFocused: Bool
@@ -25,14 +24,14 @@ struct AlertCardView: View {
         VStack(alignment: .leading, spacing: 14) {
             header
             if alerts.identity.identityPanelVisible(request), let issue = request.signatureIssue { identityPanel(issue) } else { replyPanel }
-            if let problem = alerts.problem { ProblemText(problem) }
+            if let problem = alerts.problem { ProblemText(problem).id(alerts.answersFailed) }
             countdown
             DisclosureGroup("More About This Connection", isExpanded: detailsOpen.moving(.standard)) {
                 AlertConnectionDetails(request: request, noteFieldFocused: $noteFieldFocused).padding(.top, Theme.Spacing.pt6)
             }.font(.callout)
         }
         .motion(.standard, value: alerts.countdown.remainingSeconds == nil).motion(.standard, value: alerts.problem)
-        .motion(.quick, value: alerts.isSettling).task(id: alerts.queue.shownAt) { await alerts.settle() }
+        .motion(.standard, value: alerts.answersFailed).motion(.quick, value: alerts.isSettling).task(id: alerts.queue.shownAt) { await alerts.settle() }
         .padding(Theme.Spacing.pt18)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: tr("Question about %@", request.processName)))
@@ -43,7 +42,9 @@ struct AlertCardView: View {
     /// The question and what is unusual about it.
     private var header: some View {
         VStack(alignment: .leading, spacing: 14) {
-            AlertQuestion(request: request, terminated: terminated, queuedBehind: alerts.queue.queuedBehind)
+            AlertQuestion(
+                request: request, terminated: terminated, queuedBehind: alerts.queue.queuedBehind,
+                spoken: alerts.sentence(for: request), isInWindow: isInWindow)
             // What is unusual about a connection belongs next to the question, not behind a tab.
             ForEach(AlertPresentation.warnings(for: request), id: \.self) { Banner(text: $0) }
         }
@@ -81,15 +82,17 @@ struct AlertCardView: View {
     /// The answer, then how long it lasts and what it covers.
     private var replyPanel: some View {
         VStack(alignment: .leading, spacing: 14) {
-            answerButtons
-            VStack(alignment: .leading, spacing: 8) {
-                lifetimeRow
-                Divider()
-                scopeRows
-            }
-            .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
-            otherButtons.background(shortcuts)
-        }.disabled(alerts.busy)
+            answerButtons.keepsKeyboard(whileSending: alerts.busy)
+            VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 8) {
+                    lifetimeRow
+                    Divider()
+                    scopeRows
+                }
+                .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+                otherButtons.background(shortcuts)
+            }.disabled(alerts.busy)
+        }
     }
     private var lifetimeRow: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -119,22 +122,12 @@ struct AlertCardView: View {
     }
     private var scopeRows: some View {
         VStack(alignment: .leading, spacing: 1) {
-            ForEach(tokens) { t in
-                let selected = alerts.queue.selectedTokenID == t.id
-                Button {
-                    Motion.run(.quick) { alerts.queue.select(t) }
-                    scopesFocused = true
-                } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
-                            .accessibilityHidden(true)
-                        Text(verbatim: t.title).lineLimit(1).truncationMode(.middle)
-                        Spacer(minLength: 0)
-                    }.padding(.vertical, Theme.Spacing.pt3).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
-                        .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
-                }.buttonStyle(.plain).font(.callout).accessibilityAddTraits(selected ? .isSelected : [])
-                    .transition(.card)
-            }
+            ChoiceRows(
+                name: "What the answer counts for", rows: tokens.map { .init(id: $0.id, title: $0.title) }, picked: alerts.queue.selectedTokenID
+            ) { id in
+                guard let token = tokens.first(where: { $0.id == id }) else { return }
+                Motion.run(.quick) { alerts.queue.select(token) }
+            }.font(.callout)
             Button {
                 Motion.run(.standard) { alerts.queue.moreScopes.toggle() }
             } label: {
@@ -142,14 +135,6 @@ struct AlertCardView: View {
             }
             .buttonStyle(.link).font(.callout).motion(.word, value: alerts.queue.moreScopes)
             .keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
-        }
-        // Up and Down pick the row above or below. The picked row is the mark of it, so no ring is drawn around the list.
-        .focusable().focused($scopesFocused).focusEffectDisabled()
-        .onMoveCommand { direction in
-            guard direction == .up || direction == .down else { return }
-            Motion.run(.quick) { alerts.queue.moveSelection(by: direction == .up ? -1 : 1, among: tokens) }
-            // The keyboard stays on the list, so its cursor does not say the row.
-            if let picked = tokens.first(where: { $0.id == alerts.queue.selectedTokenID }) { SpokenNews.say(picked.title) }
         }
     }
     /// Two buttons of one size: the alert asks, it does not recommend.
@@ -226,8 +211,8 @@ struct AlertCardView: View {
                     Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 2) {
                         GridRow {
                             Text("").gridColumnAlignment(.leading)
-                            Text("Before").foregroundStyle(.secondary)
-                            Text("Now").foregroundStyle(.secondary)
+                            Text("Before").foregroundStyle(.secondary).accessibilityHidden(true)
+                            Text("Now").foregroundStyle(.secondary).accessibilityHidden(true)
                         }
                         GridRow {
                             Text("Signature").foregroundStyle(.secondary)
@@ -249,12 +234,13 @@ struct AlertCardView: View {
                         }
                         GridRow {
                             Text("Fingerprint").foregroundStyle(.secondary)
-                            Text(verbatim: IdentityText.hash(subject.stored.cdHash)).font(.caption.monospaced())
-                            Text(verbatim: IdentityText.hash(subject.current?.cdHash)).font(.caption.monospaced())
+                            Text(value: IdentityText.hash(subject.stored.cdHash), of: "Before").font(.caption.monospaced())
+                            Text(value: IdentityText.hash(subject.current?.cdHash), of: "Now").font(.caption.monospaced())
                         }
                     }.font(.callout)
                     ForEach(subject.issues, id: \.rawValue) {
                         Text(verbatim: "• " + IdentityText.issue($0)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .readsAs(IdentityText.issue($0))
                     }
                     if !subject.acceptable {
                         Text("This app cannot be accepted: it does not pass a signature check right now.").font(.caption).foregroundStyle(Theme.ask)
@@ -266,15 +252,16 @@ struct AlertCardView: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
-                    .modifier(EscapeCancels(isOff: noteFieldFocused))
-                Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature."))
+                    .modifier(EscapeCancels(isOff: noteFieldFocused)).disabled(alerts.busy)
+                Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature.")).disabled(alerts.busy)
                 Button("It Is Fine") { Task { await alerts.resolveIdentity(.acceptModification) } }.disabled(!change.subjects.allSatisfy(\.acceptable))
-                    .help(Text("Remember the signature the app has now."))
+                    .help(Text("Remember the signature the app has now.")).keepsKeyboard(whileSending: alerts.busy)
                 Spacer(minLength: 0)
                 Button("Block This App", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
                     .tint(Theme.deny)
                     .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
-            }.disabled(alerts.busy || alerts.isSettling)
+                    .keepsKeyboard(whileSending: alerts.busy)
+            }.disabled(alerts.isSettling)
         }
     }
 
@@ -316,8 +303,8 @@ private struct NowValue: View {
                 Label("changed", systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon).font(.caption.weight(.medium)).fixedSize()
             }
         }
-        .foregroundStyle(now == before ? Color.primary : Theme.deny).accessibilityElement(children: .ignore)
-        .named(tr("Now"), for: (now ?? "-") + (now == before ? "" : ", " + tr("changed")))
+        .foregroundStyle(now == before ? Color.primary : Theme.deny)
+        .readsAs(tr("Now") + ", " + (now ?? "-") + (now == before ? "" : ", " + tr("changed")))
     }
 }
 
@@ -418,6 +405,7 @@ struct GeneralAlertCard: View {
         VStack(alignment: .leading, spacing: 12) {
             AlertHeading(symbol: "exclamationmark.triangle.fill", tint: Theme.ask, title: alert.title)
             Text(verbatim: alert.message).font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                .saidFirst(SpokenNews.sentences([alert.title, alert.message]))
             HStack {
                 Spacer()
                 Button("OK") { alerts.queue.dismissGeneral(alert.id) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
@@ -432,10 +420,10 @@ struct NewNetworkAlertCard: View {
     @Environment(NetworkFollower.self) private var network
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @State private var choice: String = "none"  // "none", "deactivate", or a profile ID
     @State private var newName = ""
     @State private var error: String?
-    @FocusState private var choicesFocused: Bool
     var body: some View {
         let joined = network.question
         VStack(alignment: .leading, spacing: 12) {
@@ -445,15 +433,15 @@ struct NewNetworkAlertCard: View {
                 Banner(text: "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it.", kind: .news)
             }
             Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
-            VStack(alignment: .leading, spacing: 1) {
-                row("none")
-                row("deactivate")
-                ForEach(repository.shownProfiles, id: \.id) { row($0.id) }
-            }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
-                // Up and Down pick the row above or below, as in the question about a connection.
-                .focusable().focused($choicesFocused).focusEffectDisabled().onMoveCommand(perform: move).onAppear { choicesFocused = true }
+                .saidFirst(network.sentence)
+            ChoiceRows(
+                name: "What happens on this network",
+                rows: (["none", "deactivate"] + repository.shownProfiles.map(\.id)).map { .init(id: $0, title: title(of: $0)) }, picked: choice,
+                rowPadding: Theme.Spacing.pt4, startsWithKeyboard: !voiceOver
+            ) { id in Motion.run(.quick) { choice = id } }
+            .padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
             HStack {
-                TextField("New profile name", text: $newName).textFieldStyle(.roundedBorder).onSubmit(create)
+                TextField("New profile name", text: $newName).accessibilityLabel("New profile name").textFieldStyle(.roundedBorder).onSubmit(create)
                 Button("Create and Choose", action: create).disabled(isNameEmpty)
             }
             if let error { ProblemText(error) }
@@ -473,14 +461,6 @@ struct NewNetworkAlertCard: View {
         }.motion(.standard, value: error).padding(Theme.Spacing.pt18)
     }
     private var isNameEmpty: Bool { newName.trimmingCharacters(in: .whitespaces).isEmpty }
-    private func move(_ direction: MoveCommandDirection) {
-        guard direction == .up || direction == .down else { return }
-        let rows = ["none", "deactivate"] + repository.shownProfiles.map(\.id)
-        let next = PanelSelection.moved(choice, by: direction == .up ? -1 : 1, in: rows)
-        guard let next else { return }
-        Motion.run(.quick) { choice = next }
-        SpokenNews.say(title(of: next))
-    }
     private func create() {
         guard !isNameEmpty else { return }
         do {
@@ -496,21 +476,6 @@ struct NewNetworkAlertCard: View {
         case "deactivate": tr("Turn the Profile Off")
         default: tr("Turn On “%@”", repository.profiles.first { $0.id == id }?.name ?? "")
         }
-    }
-    private func row(_ id: String) -> some View {
-        let selected = choice == id
-        return Button {
-            Motion.run(.quick) { choice = id }
-            choicesFocused = true
-        } label: {
-            HStack(spacing: 8) {
-                Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
-                Text(verbatim: title(of: id)).lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 0)
-            }.padding(.vertical, Theme.Spacing.pt4).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
-                .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
-        }.buttonStyle(.plain).accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
 
@@ -542,7 +507,9 @@ public struct AlertWindowView: View {
         }
         .onChange(of: alerts.queue.current == nil) { _, none in if none { headerRoom = 0 } }
         .transition(.opacity).motion(.standard, value: alerts.queue.shownKey)
-        .frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : 480).fixedSize(horizontal: false, vertical: true)
+        .frame(width: alerts.queue.isMinimized && alerts.queue.nextKind == .connection ? 94 : AlertWindowPlacement.questionWidth).fixedSize(
+            horizontal: false, vertical: true
+        )
         .navigationTitle(alerts.queue.nextKind == .newNetwork || alerts.queue.nextKind == .general ? tr("Questions") : tr("Connection Alert"))
     }
 }

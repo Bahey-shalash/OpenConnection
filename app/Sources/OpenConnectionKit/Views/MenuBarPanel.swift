@@ -18,6 +18,12 @@ public struct MenuBarContent: View {
     @FocusState private var focused: Bool
     /// Written every second while something counts down, and read there, so that it does.
     @State private var now = Date.distantPast
+    /// The lines as they stood when the pointer came to them (`SteadyLines`).
+    @State private var held: (apps: [MonitorRow], blocked: [MonitorConnection])?
+    @State private var pointer = PointerWatch()
+    /// The panel shows the first of each; the window has them all.
+    private let shown = PanelLines(screenHeight: NSScreen.main?.frame.height ?? 1000)
+    private static let shieldWidth: CGFloat = 34, shieldGap: CGFloat = 12
     public init() {}
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
@@ -25,23 +31,34 @@ public struct MenuBarContent: View {
         VStack(alignment: .leading, spacing: 14) {
             status
             needs
-            choices
+            // Without the service these would do nothing, and here is no room for that.
+            if controls.canSwitch { choices.transition(.card) }
             Divider()
-            talking
-            blocked
+            VStack(alignment: .leading, spacing: 14) {
+                talking
+                blocked
+            }
+            // The gaps between the lines count too: the pointer crosses them on its way.
+            .contentShape(Rectangle()).onHover { held = $0 ? (freshApps, freshBlocked) : nil }
+            .background(PointerReader { [pointer] in pointer.isUnderPointer = $1 }.accessibilityHidden(true))
+            .task(id: held == nil) {
+                while held != nil, (try? await monitor.feed.clock.sleep(for: 1)) != nil {
+                    if pointer.isUnderPointer?() != true { held = nil }
+                }
+            }
             temporary
             Divider()
             footer
         }
         .motion(.standard, value: arrangement)
         .padding(Theme.Spacing.pt14).frame(width: 340)
-        .focusable().focused($focused).focusEffectDisabled()
         .onKeyPress(.upArrow) { move(-1) }
         .onKeyPress(.downArrow) { move(1) }
         .onKeyPress(.return) { openSelected() }
         .onAppear {
             focused = true
             selected = nil
+            held = nil
             navigator.panelCloser = { dismiss() }
             monitor.feed.watch()
             Task { await monitor.refresh() }
@@ -54,26 +71,31 @@ public struct MenuBarContent: View {
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
     private var arrangement: [String] {
-        home.needs.prefix(2).map(\.id) + [controls.notice ?? verdicts.lastError ?? ""] + monitor.topApps(now: repository.now).prefix(4).map(\.id)
-            + home.blockedLately(limit: 3).map(\.id) + verdicts.active.map { "\($0.id)" }
+        home.needs.prefix(shown.needs).map(\.id) + [controls.notice ?? verdicts.lastError ?? "", home.explanation, "\(controls.canSwitch)"] + apps.map(\.id)
+            + blockedLines.map(\.id) + verdicts.active.map { "\($0.id)" }
     }
+
+    private var freshApps: [MonitorRow] { Array(monitor.topApps(now: repository.now).prefix(shown.apps)) }
+    private var freshBlocked: [MonitorConnection] { home.blockedLately(limit: shown.blocked) }
+    private var apps: [MonitorRow] { SteadyLines.shown(freshApps, held: held?.apps) }
+    private var blockedLines: [MonitorConnection] { SteadyLines.shown(freshBlocked, held: held?.blocked) }
 
     // MARK: the keyboard
 
     /// What Return does on each line the arrows can reach, from top to bottom.
     private var lines: [(id: String, name: String, open: () -> Void)] {
-        home.needs.prefix(2).map { need in ("need:" + need.id, need.title, { open(need) }) }
-            + monitor.topApps(now: repository.now).prefix(4).map { row in
+        home.needs.prefix(shown.needs).map { need in ("need:" + need.id, need.title, { open(need) }) }
+            + apps.map { row in
                 ("app:" + row.id, row.subtitle.map(AppName.of) ?? row.title, { navigator.open(.apps(row.subtitle)) })
             }
-            + home.blockedLately(limit: 3).map { c in
+            + blockedLines.map { c in
                 ("blocked:" + c.id, AppName.of(c.processPath) + ", " + c.displayHost, { navigator.open(.apps(c.processPath)) })
             }
     }
     private func move(_ step: Int) -> KeyPress.Result {
         let lines = lines
         selected = PanelSelection.moved(selected, by: step, in: lines.map(\.id))
-        if let name = lines.first(where: { $0.id == selected })?.name { SpokenNews.say(name) }
+        if let name = lines.first(where: { $0.id == selected })?.name { SpokenNews.sayAtOnce(name) }
         return .handled
     }
     private func openSelected() -> KeyPress.Result {
@@ -82,38 +104,65 @@ public struct MenuBarContent: View {
         return .handled
     }
     private func open(_ need: HomeNeed) {
-        if case .questions = need { navigator.open(.alert) } else { navigator.open(need.destination) }
+        if case .questions = need { navigator.open(.alert) } else { navigator.open(need) }
     }
 
     // MARK: protection
 
+    /// The shield and the switch keep to the top, so the switch stays under the pointer that flipped it while the text below changes.
     private var status: some View {
         @Bindable var controls = controls
-        return HStack(alignment: .center, spacing: 12) {
-            ProtectionSymbol(size: Theme.FontSize.pt26).frame(width: 34)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity).motion(.quick, value: home.headline)
-                Text(verbatim: home.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                if controls.protection.isBroken { Button("Fix It…") { navigator.open(.status()) }.padding(.top, Theme.Spacing.pt4) }
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .top, spacing: Self.shieldGap) {
+                ProtectionSymbol(size: Theme.FontSize.pt26).frame(width: Self.shieldWidth, height: 34)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                        // The keyboard starts here, so VoiceOver reads the panel from its top. The arrow keys go to the panel around it.
+                        .focusable().focused($focused).focusEffectDisabled()
+                        .contentTransition(.opacity).motion(.quick, value: home.headline)
+                    Text(verbatim: home.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 4)
+                NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).help("Turn all checking on or off").disabled(!controls.canSwitch)
+                    .frame(height: 34)
             }
-            Spacer(minLength: 4)
-            Toggle("Protection", isOn: $controls.filterEnabled).toggleStyle(.switch).labelsHidden().help("Turn all checking on or off")
+            Group {
+                if controls.protection.isBroken { repairs.padding(.top, Theme.Spacing.pt8).transition(.card) }
+                PauseChoice()
+            }
+            .padding(.leading, Self.shieldWidth + Self.shieldGap)
         }
+    }
+
+    /// Beside each other while both fit, which they do not in every language.
+    private var repairs: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { repairButtons }
+            VStack(alignment: .leading, spacing: 6) { repairButtons }
+        }
+    }
+    @ViewBuilder private var repairButtons: some View {
+        Button("Fix It…") { navigator.open(.status()) }.buttonStyle(.borderedProminent).fixedSize()
+        if controls.isHeldClosed { LetEverythingThroughButton().fixedSize() }
     }
 
     /// What waits for the person. The panel shows the first things; the window has them all.
     @ViewBuilder private var needs: some View {
-        ForEach(home.needs.prefix(2)) { need in
+        ForEach(home.needs.prefix(shown.needs)) { need in
             strip(need.title, tint: need.isUrgent ? Theme.ask : .secondary, action: need.action) { open(need) }
                 .panelRow(isSelected: selected == "need:" + need.id).transition(.card)
         }
+        if home.needs.count > shown.needs { more(home.needs.count - shown.needs) { navigator.open(.home) } }
         if let problem = controls.notice ?? verdicts.lastError {
             DismissibleProblem(problem) {
                 controls.notice = nil
                 verdicts.lastError = nil
             }
         }
+    }
+    /// The rest of a list, which has its place in the window.
+    private func more(_ count: Int, open: @escaping () -> Void) -> some View {
+        Button(tr("%lld more…", count: count), action: open).buttonStyle(.link).font(.callout).transition(.card)
     }
     private func strip(_ text: String, tint: Color, action: String, perform: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
@@ -146,11 +195,11 @@ public struct MenuBarContent: View {
     // MARK: who is talking
 
     private var talking: some View {
-        let apps = monitor.topApps(now: repository.now).prefix(4)
+        let apps = apps
         let rate = MenuBarRates.current(monitor.feed.recent, now: repository.now)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                heading("Connected Now")
+                heading("Last 5 Minutes")
                 Spacer(minLength: 8)
                 Text(verbatim: "↑ " + ByteFormat.string(rate.sent, bits: bits) + "/s  ↓ " + ByteFormat.string(rate.received, bits: bits) + "/s")
                     .font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
@@ -189,10 +238,15 @@ public struct MenuBarContent: View {
     // MARK: blocked and temporary
 
     @ViewBuilder private var blocked: some View {
-        let list = home.blockedLately(limit: 3)
+        let list = blockedLines
         if !list.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                heading("Blocked Lately")
+                HStack(alignment: .firstTextBaseline) {
+                    heading("Blocked Lately")
+                    Spacer(minLength: 8)
+                    Button("Show All") { navigator.open(home.showBlocked()) }.buttonStyle(.link).font(.callout)
+                        .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + tr("Blocked Lately")))
+                }
                 ForEach(list) { c in
                     HStack(spacing: 8) {
                         AppAndPlace(path: c.processPath, place: c.displayHost, size: 22)
@@ -212,7 +266,7 @@ public struct MenuBarContent: View {
             let time = max(now, repository.now)
             VStack(alignment: .leading, spacing: 8) {
                 heading("For Now")
-                ForEach(list) { v in
+                ForEach(list.prefix(shown.answers)) { v in
                     HStack(spacing: 8) {
                         VerdictGlyph(action: v.action, size: 14).accessibilityHidden(true)
                         Text(verbatim: (v.action == .deny ? tr("Blocked") : tr("Allowed")) + " · " + v.title).lineLimit(1).truncationMode(.middle)
@@ -222,6 +276,7 @@ public struct MenuBarContent: View {
                     }
                     .transition(.card)
                 }
+                if list.count > shown.answers { more(list.count - shown.answers) { navigator.open(.rules(.temporary)) } }
             }
             .transition(.card)
             // The section, and with it the ticking, goes with the last thing that has an end.
@@ -235,7 +290,7 @@ public struct MenuBarContent: View {
         HStack(spacing: 8) {
             Button("Open App") { navigator.open(.main) }.help("Opens the window where you left it")
             Spacer(minLength: 0)
-            Button("Settings…") { navigator.openSettings() }
+            Button("Settings…") { navigator.openSettings() }.keyboardShortcut(",")
             Button("Quit") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q").help("Closes this app. Your rules keep working.")
         }
     }

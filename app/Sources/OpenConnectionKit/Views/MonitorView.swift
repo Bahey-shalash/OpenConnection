@@ -210,7 +210,7 @@ public struct MonitorWindowView: View {
                 MonitorChartPanel(window: state.chart).transition(.panel(from: .bottom))
             }
         }
-        .clipped()
+        .clipped().focusSection()
     }
     /// What stands between the search field and the list. A change of it is seen moving; the list itself never moves (see `connectionList`).
     private var notices: [Bool] { [monitor.geo.hasSelection, monitor.placeListIsCut, monitor.onlyPrivateRelay, monitor.feed.statisticsProblem != nil] }
@@ -238,7 +238,7 @@ public struct MonitorWindowView: View {
         return List(items, selection: state.list.selection) { item in
             listItem(item, selected: selected, peak: peak)
         }
-        .listStyle(.plain).focused($focus, equals: .list)
+        .listStyle(.plain).accessibilityLabel("Connections").focused($focus, equals: .list)
         .onGeometryChange(for: Bool.self) {
             $0.size.width < WindowLayout.monitorListWithBars
         } action: {
@@ -255,11 +255,9 @@ public struct MonitorWindowView: View {
         .onExitCommand { state.wrappedValue.list.selection = nil }
         // Rows keep their identity and height, and nothing animates while the list changes: animated rows were drawn on top of each other.
         .transaction { $0.animation = nil }
-        .overlay {
-            if rows.isEmpty {
-                ContentUnavailableView(
-                    "No matching connections", systemImage: "line.3.horizontal.decrease.circle", description: Text("Change the time range or filters."))
-            }
+        .replaced(when: rows.isEmpty) {
+            ContentUnavailableView(
+                "No matching connections", systemImage: "line.3.horizontal.decrease.circle", description: Text("Change the time range or filters."))
         }
     }
 
@@ -324,7 +322,7 @@ public struct MonitorWindowView: View {
                 if mapIsWide == nil { Motion.still { mapIsWide = wide } } else { mapIsWide = wide }
             }
         } else {
-            MonitorLogPane(row: selected)
+            MonitorLogPane(row: selected).focusSection()
         }
     }
 
@@ -337,7 +335,8 @@ public struct MonitorWindowView: View {
                     monitor.geo.clearSelection()
                     state.wrappedValue.list.show(title, in: monitor.rows)
                 }
-            })
+            }
+        ).focusSection()
     }
 }
 
@@ -411,8 +410,9 @@ private struct MonitorChartPanel: View {
             HStack(spacing: 2) {
                 chartButton("minus.magnifyingglass", "Zoom Out", disabled: !window.canZoomOut(longer: longer)) {
                     if !window.zoomOut(count: count), let longer { monitor.range = longer }
-                }
+                }.accessibilityLabel(Text(verbatim: "\(tr("Traffic Chart")), \(tr("Zoom Out"))"))
                 chartButton("plus.magnifyingglass", "Zoom In", disabled: !window.canZoomIn(count: count)) { window.zoomIn() }
+                    .accessibilityLabel(Text(verbatim: "\(tr("Traffic Chart")), \(tr("Zoom In"))"))
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("chevron.left", "Earlier", disabled: !window.canPageEarlier(count: count)) { window.pageEarlier(count: count) }
@@ -499,7 +499,7 @@ private struct FilterBar: View {
                 .foregroundStyle(on ? Color.white : .secondary).background(
                     on ? Color.accentColor : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
         }
-        .buttonStyle(.plain).help(help).accessibilityLabel(Text(help)).accessibilityAddTraits(on ? .isSelected : [])
+        .buttonStyle(.plain).help(help).accessibilityLabel(Text(help)).accessibilityAddTraits(on ? [.isToggle, .isSelected] : .isToggle)
     }
 }
 
@@ -619,9 +619,9 @@ private struct ConnectionListRow: View {
     let verdict: (Bool) -> Void
     static let indent: CGFloat = 16
     private var expandable: Bool { row.children?.isEmpty == false }
-    /// The verdict given here, else what happened at the time: all allowed, all denied, or mixed (neither half lit).
     /// Whether the rows under it show.
     private var spokenFold: String { expandable ? ", " + (expanded ? tr("Expanded") : tr("Collapsed")) : "" }
+    /// The verdict given here, else what happened at the time: all allowed, all denied, or mixed (neither half lit).
     private var allowed: Bool? { given.map { $0 == .allow } ?? row.uniformOutcome }
     var body: some View {
         HStack(spacing: 6) {
@@ -630,7 +630,7 @@ private struct ConnectionListRow: View {
                 Image(systemName: "chevron.right").font(.caption2.weight(.bold)).foregroundStyle(.secondary).rotationEffect(.degrees(expanded ? 90 : 0)).frame(
                     width: 12, height: 20
                 ).contentShape(Rectangle())
-            }.buttonStyle(.plain).opacity(expandable ? 1 : 0).disabled(!expandable)
+            }.buttonStyle(.plain).focusable(false).opacity(expandable ? 1 : 0).disabled(!expandable)
             EntityIcon(level: row.level, path: row.subtitle, size: depth == 0 ? 20 : 16)
             HStack(spacing: 4) {
                 Text(row.title).font(.system(size: depth == 0 ? Theme.FontSize.pt13_5 : Theme.FontSize.pt12_5, weight: depth == 0 ? .semibold : .regular))
@@ -649,6 +649,8 @@ private struct ConnectionListRow: View {
                 .motion(.lively, value: allowed).help("Allow or block permanently")
         }
         .frame(height: 24)
+        // Its buttons are for the pointer. As three stops for the Tab key in each row they kept the keyboard in the list for good; the arrow keys
+        // fold a row, and the inspector allows and blocks.
         // One element: read piece by piece, the row said its traffic twice and "Expand, button" between the name and the numbers.
         .accessibilityElement(children: .ignore)
         // All of it is the label: of a table cell VoiceOver does not say the value.
@@ -710,10 +712,10 @@ private struct TrafficChart: View {
         Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
     }
-    private var summary: Text {
+    private var summary: String {
         let sent = points.reduce(0) { $0 + $1.sent }
         let received = points.reduce(0) { $0 + $1.received }
-        return Text("Sent \(ByteFormat.string(sent, bits: bits)), received \(ByteFormat.string(received, bits: bits))")
+        return tr("Sent %@, received %@", ByteFormat.string(sent, bits: bits), ByteFormat.string(received, bits: bits))
     }
     var body: some View {
         if points.isEmpty {
@@ -751,8 +753,8 @@ private struct TrafficChart: View {
                         .caption2)
                 }
             }
-            .accessibilityLabel("Traffic chart")
-            .accessibilityValue(summary)
+            // The sums in one line. The bars were read one by one, each as a range of bytes below and above zero.
+            .readsAs(tr("Traffic chart") + ", " + summary)
         }
     }
 }

@@ -7,12 +7,14 @@ public struct ProtectionCommands: Commands {
     @Bindable var settings: SettingsStore
     public var body: some Commands {
         CommandMenu("Protection") {
-            Toggle("Protection", isOn: $controls.filterEnabled).keyboardShortcut("f", modifiers: [.command, .shift])
+            Toggle("Protection", isOn: $controls.filterEnabled).keyboardShortcut("f", modifiers: [.command, .shift]).disabled(!controls.canSwitch)
             Picker("When a New App Connects", selection: $controls.operationMode) {
                 ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
             }
+            .disabled(!controls.canSwitch)
             Divider()
             Toggle("Block Everything", isOn: $controls.blockAllTraffic).keyboardShortcut("b", modifiers: [.command, .shift])
+                .disabled(!controls.canSwitch)
             Toggle("Block Lists by Name", isOn: $settings.settings.dns.dnsBlocking)
         }
     }

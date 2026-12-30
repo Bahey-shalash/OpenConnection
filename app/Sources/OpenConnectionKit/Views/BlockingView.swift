@@ -43,7 +43,7 @@ struct BlockingView: View {
                     AllowedSitesCard(page: page, focusedRow: $focusedRow) { addingException = true }
                     StoppedSitesCard(page: page)
                 }
-                .frame(maxWidth: .infinity)
+                .frame(maxWidth: .infinity).onePart()
             }
         }
         .motion(.standard, value: arrangement)
@@ -73,7 +73,7 @@ struct BlockingView: View {
                     Label("Some sites can still get through, because one part of OpenConnection is not running.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.ask)
                     Spacer(minLength: 8)
-                    Button("Fix It…") { open(.status(.components)) }
+                    Button("Fix It…") { open(.status(.components)) }.named(tr("Fix It…"), for: tr("DNS proxy"))
                 }
                 .font(.callout)
             }

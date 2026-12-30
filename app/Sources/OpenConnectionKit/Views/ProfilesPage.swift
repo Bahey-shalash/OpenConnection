@@ -89,7 +89,7 @@ struct ProfilesPage: View {
                         ? tr("The profile changes by itself when this Mac joins a network you linked to it.")
                         : tr("You change the profile yourself."))
                 Spacer(minLength: 8)
-                Button("Change…") { navigator.showSettings(.profiles) }
+                Button("Change…") { navigator.showSettings(.profiles) }.named(tr("Change…"), for: tr("Switch with the Network"))
             }
         }
     }
@@ -122,6 +122,7 @@ struct ProfilesPage: View {
             return .handled
         }
         .onDeleteCommand { if let p, !locked { askToDelete(p) } }
+        .spokenGroup(p.map { "\($0.name), \(active ? tr("On") : tr("Off"))" } ?? tr("Always"))
         .contextMenu { if let p { actions(p) } }
         .takes("Add to This Profile", accepting: [.rules], isOff: locked, cornerRadius: Theme.Radius.pt6) { items in
             add(items.compactMap(\.ruleIDs).flatMap { $0 }, to: p)
@@ -144,6 +145,8 @@ struct ProfilesPage: View {
                 verbatim: p.map { tr("New apps: %@", $0.mode.shortTitle) } ?? tr("Rules that apply whatever profile is on")
             ).font(.callout).foregroundStyle(.secondary)
         }
+        // One stop: with two, VoiceOver landed on the second one when the row took the keyboard, and left out the name.
+        .accessibilityElement(children: p != nil && renaming == p?.id ? .contain : .combine)
     }
     /// How many rules it has, and for a profile the menu and the switch.
     @ViewBuilder private func controls(_ p: Profile?, active: Bool) -> some View {
@@ -162,7 +165,7 @@ struct ProfilesPage: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text(verbatim: tr("More for %@", p.name)))
             MorphingText(active ? tr("On") : tr("Off")).font(.callout).foregroundStyle(active ? Color.accentColor : .secondary)
                 .frame(width: 34, alignment: .trailing).accessibilityHidden(true)  // the switch says it
-            Toggle(p.name, isOn: Binding(get: { active }, set: { on in activate(on ? p : nil) })).toggleStyle(.switch).labelsHidden()
+            NamedSwitch(p.name, isOn: Binding(get: { active }, set: { on in activate(on ? p : nil) }))
                 .disabled(!settingsStore.settings.security.allowProfileSwitching)
         }
     }
@@ -176,7 +179,8 @@ struct ProfilesPage: View {
 
     private func nameField(_ p: Profile) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            TextField("Profile name", text: $newName).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 260).focused($nameFocused)
+            TextField("Profile name", text: $newName).labelsHidden().accessibilityLabel("Profile name").textFieldStyle(.roundedBorder).frame(maxWidth: 260)
+                .focused($nameFocused)
                 // Only Return keeps the focus here: a click on another row has already given it to that one.
                 .onSubmit {
                     finishRenaming(p)

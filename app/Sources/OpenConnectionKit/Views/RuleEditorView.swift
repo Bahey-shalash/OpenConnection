@@ -46,8 +46,8 @@ struct RuleFactsGrid: View {
             ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
                 GridRow {
                     Text(verbatim: fact.0 + ":").foregroundStyle(.secondary).gridColumnAlignment(.trailing).accessibilityHidden(true)
-                    Text(verbatim: fact.1).named(fact.0, for: fact.1).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).fixedSize(
-                        horizontal: false, vertical: true)
+                    Text(verbatim: fact.1).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+                        .fixedSize(horizontal: false, vertical: true).readsAs(fact.1, of: fact.0)
                 }
             }
         }.font(.callout)
@@ -162,7 +162,11 @@ struct RuleEditorView: View {
                 } else {
                     Section { DisclosureGroup("More Options", isExpanded: $showOptions.moving(.standard)) { options } }
                 }
-                Section("Notes") { TextField("Notes", text: form.notes, axis: .vertical).lineLimit(2...6).focused($focus, equals: .notes) }
+                Section("Notes") {
+                    // Over the whole row. Beside its name the empty field was a few points wide.
+                    TextField("Notes", text: form.notes, axis: .vertical).labelsHidden().lineLimit(2...6)
+                        .focused($focus, equals: .notes)
+                }
             }
             .formStyle(.grouped).disabled(locked).motion(.standard, value: issues.map(\.id))
             // Return in a field saves. In the sheet the main button does that.

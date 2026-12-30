@@ -76,7 +76,9 @@ public final class RoutingPromptSource: PromptSource {
     public var address = "203.0.113.10"
     public var port = "443"
     /// What went wrong, or how many connections were tried. Empty until the rules were asked once.
-    public var notice = ""
+    public private(set) var notice = ""
+    /// What went wrong, alone: the page says it aloud, and the number of tries never, which would drown the answer.
+    public private(set) var problem: String?
     public var selectedAction: Action = .deny
     private var answers: [String: Action] = [:]
     public var onDecision: ((Flow, Decision) -> Void)?
@@ -113,11 +115,11 @@ public final class RoutingPromptSource: PromptSource {
         do {
             _ = try store.add(rule)
             refresh()
-        } catch { notice = errorText(error) }
+        } catch { fail(errorText(error)) }
     }
     public func simulate() {
         guard let remotePort = UInt16(port) else {
-            notice = tr("Port must be 0-65535.")
+            fail(tr("Port must be 0-65535."))
             return
         }
         var flow = Flow(
@@ -140,6 +142,7 @@ public final class RoutingPromptSource: PromptSource {
         guard !flows.isEmpty else {
             entries = []
             notice = tr("Tried nothing yet. No real connection is ever touched.")
+            problem = nil
             return
         }
         do {
@@ -156,7 +159,12 @@ public final class RoutingPromptSource: PromptSource {
             let pending = list.filter { $0.decision.action == .ask && $0.answeredAs == nil && $0.flow.id == flows.first?.id && store.mode == .interactive }
             for p in pending { enqueueAlert(for: p.flow, evidence: p.decision) }
             notice = tr("Tried %lld made-up connections. No real connection was touched.", count: flows.count)
-        } catch { notice = errorText(error) }
+            problem = nil
+        } catch { fail(errorText(error)) }
+    }
+    private func fail(_ text: String) {
+        notice = text
+        problem = text
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {
         let request = AlertRequest(

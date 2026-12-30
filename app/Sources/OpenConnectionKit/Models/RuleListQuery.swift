@@ -10,6 +10,8 @@ public struct RuleRow: Identifiable, Sendable {
     public let profileName: String?
     /// The time the row was built for: expiry texts are relative to it.
     public let now: Date
+    /// It ran out and is kept only to look at: neither on nor off.
+    public var expired = false
     public var id: String { rule.id }
     public var processName: String { RuleSummary.processName(rule.process) }
     public var summary: String { RuleSummary.describe(rule) }
@@ -23,8 +25,8 @@ public struct RuleRow: Identifiable, Sendable {
     }
     /// What VoiceOver says of the row after its sentence: what the eye gets from the pale row, the symbols and the badges.
     func spokenFacts(owner: String, showGroup: Bool) -> [String] {
-        var facts = [active ? tr("Active") : rule.enabled == false ? tr("Off") : tr("Inactive")]
-        if !status.isEmpty { facts.append(contentsOf: status.components(separatedBy: " · ")) }
+        var facts = [expired ? tr("Expired") : active ? tr("Active") : rule.enabled == false ? tr("Off") : tr("Inactive")]
+        if !status.isEmpty { facts.append(contentsOf: status.components(separatedBy: " · ").filter { $0 != facts[0] }) }
         if rule.userID != nil { facts.append(tr("User") + ": " + owner) }
         if let profileName { facts.append(tr("Profile") + ": " + profileName) }
         if showGroup, let groupName { facts.append(tr("Group") + ": " + groupName) }

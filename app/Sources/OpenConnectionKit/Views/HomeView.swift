@@ -6,6 +6,7 @@ import PolicyCore
 ///
 /// Each card with live numbers is a view of its own, so that a new number lays out one card and not the whole page with its map.
 struct HomeView: View {
+    @Environment(Navigator.self) private var navigator
     @Environment(HomeModel.self) private var home
     @Environment(MonitorScreenModel.self) private var monitor
     var open: (MainDestination) -> Void
@@ -52,9 +53,9 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: n.title).fontWeight(.medium)
                 Text(verbatim: n.detail).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-            }
+            }.accessibilityElement(children: .combine)
             Spacer(minLength: 12)
-            Button(tr(n.action)) { open(n.destination) }.fixedSize()
+            Button(tr(n.action)) { navigator.open(n) }.fixedSize().named(tr(n.action), for: n.title)
         }
         .accessibilityElement(children: .contain)
     }
@@ -62,6 +63,7 @@ struct HomeView: View {
         switch n {
         case .questions: "questionmark.bubble.fill"
         case .listFailed: "arrow.triangle.2.circlepath"
+        case .historyStopped: "clock.badge.exclamationmark"
         case .rulesToReview: "checklist"
         case .rulesSuggested: RuleSidebarItem.proposed.symbol
         }
@@ -303,15 +305,15 @@ struct ProtectionCard: View {
                 }
                 .motion(.word, value: home.headline)
                 Spacer(minLength: 16)
-                if controls.isHeldClosed {
-                    Button("Let Everything Through") { Task { await controls.letEverythingThrough() } }.controlSize(.large)
-                        .help("Turns the filter off, so this Mac is online again without protection")
-                }
+                if controls.isHeldClosed { LetEverythingThroughButton().controlSize(.large) }
                 if controls.protection.isBroken { Button("Fix It…", action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
-                Toggle("Protection", isOn: $controls.filterEnabled).toggleStyle(.switch).controlSize(.large).labelsHidden()
-                    .help("Turn all checking on or off")
+                NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).controlSize(.large)
+                    .help("Turn all checking on or off").disabled(!controls.canSwitch)
             }
             .padding(Theme.Spacing.pt20)
+            // Under the row and not in it: the switch stays where it was clicked.
+            PauseChoice().padding(.leading, Theme.Spacing.pt20 + 64).padding(.bottom, controls.protection == .off ? Theme.Spacing.pt20 : 0)
+                .padding(.top, controls.protection == .off ? -Theme.Spacing.pt14 : 0)
             Divider()
             HStack(spacing: 14) {
                 NewAppsPicker()
@@ -319,6 +321,7 @@ struct ProtectionCard: View {
                 ProfileMenu()
                 BlockEverythingButton()
             }
+            .disabled(!controls.canSwitch)
             .padding(.horizontal, Theme.Spacing.pt20).padding(.vertical, Theme.Spacing.pt12)
         }
         .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))

@@ -8,12 +8,17 @@ enum AlertWindowPlacement {
     /// The width macOS uses for a banner, with its margins.
     static let bannerWidth: CGFloat = 376
     static let topMargin: CGFloat = 40, sideMargin: CGFloat = 12
+    /// The width of every question.
+    static let questionWidth: CGFloat = 480
 
-    /// The window's top left corner in screen coordinates, where y grows upwards. `area` is the screen without menu bar and Dock.
-    static func topLeft(of size: CGSize, on area: CGRect) -> CGPoint {
-        let clearOfBanners = area.maxX - bannerWidth - size.width
-        // On a screen too narrow for both, the window keeps to the left edge.
-        return CGPoint(x: max(min(area.midX - size.width / 2, clearOfBanners), area.minX + sideMargin), y: area.maxY - topMargin)
+    /// The top left corner, in screen coordinates where y grows upwards, of a window `width` wide. `area` is the screen without menu bar and Dock.
+    /// A window that has just been made still has a width of its own, and keeps its middle as it takes the width of the question. So it is the
+    /// question that is put in its place, whatever the window measures.
+    static func topLeft(ofWidth width: CGFloat, on area: CGRect) -> CGPoint {
+        let clearOfBanners = area.maxX - bannerWidth - questionWidth
+        // On a screen too narrow for both, the question keeps to the left edge.
+        let question = max(min(area.midX - questionWidth / 2, clearOfBanners), area.minX + sideMargin)
+        return CGPoint(x: question + (questionWidth - width) / 2, y: area.maxY - topMargin)
     }
 }
 
@@ -46,7 +51,7 @@ enum AlertWindowPlacement {
             for window in app.windows where window.identifier?.rawValue.hasPrefix(windowID) == true {
                 // The screen the person is looking at.
                 let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-                if let screen { window.setFrameTopLeftPoint(AlertWindowPlacement.topLeft(of: window.frame.size, on: screen.visibleFrame)) }
+                if let screen { window.setFrameTopLeftPoint(AlertWindowPlacement.topLeft(ofWidth: window.frame.width, on: screen.visibleFrame)) }
                 window.orderFrontRegardless()
             }
         }

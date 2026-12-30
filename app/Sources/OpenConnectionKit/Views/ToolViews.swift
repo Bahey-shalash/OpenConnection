@@ -162,7 +162,6 @@ struct ActivationView: View {
                 }
             }
         }
-        .accessibilityElement(children: .contain)
     }
     private static func symbol(_ c: ActivationComponent) -> String {
         switch c {
@@ -223,6 +222,7 @@ struct ServicePanel: View {
                         MorphingText(showDetails ? tr("Hide") : tr("Change…"))
                     }
                     .motion(.word, value: showDetails).buttonStyle(.link)
+                    .named(showDetails ? tr("Hide") : tr("Change…"), for: tr("How the Service Is Found"))
                 } content: {
                     EmptyRow("OpenConnection finds its own service. Change this only to connect to another one.")
                     if showDetails { details(agent).transition(.card) }
@@ -268,10 +268,8 @@ struct ServicePanel: View {
         @Bindable var agent = service
         return VStack(alignment: .leading, spacing: 10) {
             ValueRow("Service name") { field("Service name", $agent.serviceName) }
-            ValueRow("Runs for the whole Mac") { Toggle("Runs for the whole Mac", isOn: $agent.privilegedService).toggleStyle(.switch).labelsHidden() }
-            ValueRow("Recognise it by an exact fingerprint") {
-                Toggle("Recognise it by an exact fingerprint", isOn: $agent.useExactDevelopmentHash.moving()).toggleStyle(.switch).labelsHidden()
-            }
+            RowSwitch("Runs for the whole Mac", isOn: $agent.privilegedService)
+            RowSwitch("Recognise it by an exact fingerprint", isOn: $agent.useExactDevelopmentHash.moving())
             if agent.useExactDevelopmentHash {
                 ValueRow("Fingerprint (40 characters)") { field("Fingerprint (40 characters)", $agent.developmentHash) }
                 ToolNote("The code hash of one build, for development. The next update has another one.")
@@ -282,7 +280,7 @@ struct ServicePanel: View {
         }
     }
     private func field(_ label: LocalizedStringKey, _ text: Binding<String>) -> some View {
-        TextField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: 380)
+        TextField(label, text: text).labelsHidden().accessibilityLabel(label).textFieldStyle(.roundedBorder).frame(maxWidth: 380)
     }
 }
 
@@ -298,7 +296,7 @@ struct SimulationView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 SimulationForm()
                 SimulationResults()
-                if !sim.notice.isEmpty { Text(verbatim: sim.notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).spoken(sim.notice) }
+                if !sim.notice.isEmpty { Text(verbatim: sim.notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).spoken(sim.problem) }
             }
             .motion(.lively, value: sim.entries.first?.id)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
@@ -362,7 +360,8 @@ private struct SimulationForm: View {
         }
     }
     private func field(_ label: LocalizedStringKey, _ text: Binding<String>, _ which: Field, width: CGFloat = 380) -> some View {
-        TextField(label, text: text).labelsHidden().textFieldStyle(.roundedBorder).frame(maxWidth: width).focused($focus, equals: which)
+        TextField(label, text: text).labelsHidden().accessibilityLabel(label).textFieldStyle(.roundedBorder).frame(maxWidth: width)
+            .focused($focus, equals: which)
             .onSubmit { tryIt() }
     }
     /// A field's row with what is wrong with it underneath.

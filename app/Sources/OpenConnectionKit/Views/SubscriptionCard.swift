@@ -46,42 +46,41 @@ struct SubscriptionCard: View {
             }
             Spacer(minLength: 8)
             PillBadge(text: tr(SubscriptionText.phase(info)), tint: phaseTint)
-            Toggle(
-                "Active",
+            NamedSwitch(
+                tr("Active") + ", " + name,
                 isOn: Binding(
                     get: { info.descriptor.active },
                     set: { on in run { try await mirror.setSubscriptionActive(info, active: on) } })
             )
-            .toggleStyle(.switch).labelsHidden().named(tr("Active"), for: name)
         }
     }
     private var facts: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 2) {
             GridRow {
-                Text("Rules").foregroundStyle(.secondary)
-                Text(verbatim: SubscriptionPresentation.rulesText(info))
+                Text("Rules").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(value: SubscriptionPresentation.rulesText(info), of: "Rules")
             }
             GridRow {
-                Text("Last success").foregroundStyle(.secondary)
-                Text(verbatim: SubscriptionPresentation.lastSuccessText(info))
+                Text("Last success").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(value: SubscriptionPresentation.lastSuccessText(info), of: "Last success")
             }
             GridRow {
-                Text("Next update").foregroundStyle(.secondary)
-                Text(verbatim: SubscriptionPresentation.nextUpdateText(info))
+                Text("Next update").foregroundStyle(.secondary).accessibilityHidden(true)
+                Text(value: SubscriptionPresentation.nextUpdateText(info), of: "Next update")
             }
             GridRow {
-                Text("Schedule").foregroundStyle(.secondary)
+                Text("Schedule").foregroundStyle(.secondary).accessibilityHidden(true)
                 schedulePicker
             }
             if let counts = Optional(SubscriptionText.parseCounts(info)), !counts.isEmpty {
                 GridRow {
-                    Text("Parsed").foregroundStyle(.secondary)
-                    Text(verbatim: counts.joined(separator: " · "))
+                    Text("Parsed").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(value: counts.joined(separator: " · "), of: "Parsed")
                 }
             }
             if info.descriptor.disableNewAllowRules {
                 GridRow {
-                    Text("Review").foregroundStyle(.secondary)
+                    Text("Review").foregroundStyle(.secondary).accessibilityHidden(true)
                     Text("New allow rules arrive disabled.")
                 }
             }

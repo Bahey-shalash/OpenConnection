@@ -38,7 +38,12 @@ struct FilterProtectionTests {
         _ = try await h.configuration.apply(
             ConfigurationChange(expectedRevision: await h.configuration.revisions().revision, operations: [.setOperationMode(.silentDeny)]))
         #expect(await h.configuration.filterProtection() == .closed, "Block mode is closed")
-        for (general, expected) in [(#""filterEnabled":false"#, FilterProtection.open), (#""filterEnabled":false,"blockAllTraffic":true"#, .closed)] {
+        let steps = [
+            (#""filterEnabled":false"#, FilterProtection.open), (#""filterEnabled":false,"blockAllTraffic":true"#, .closed),
+            // Back on after a while: Block mode holds again.
+            (#""filterEnabled":true"#, .closed)
+        ]
+        for (general, expected) in steps {
             let revision = await h.configuration.settings().revision
             _ = try await h.configuration.updateSettings(
                 SettingsChange(expectedRevision: revision, data: Data(#"{"schema":1,"settings":{"general":{\#(general)}}}"#.utf8)))
@@ -58,5 +63,11 @@ struct FilterProtectionTests {
         try await Task.sleep(for: .milliseconds(50))
         try await coordinator.replacePolicy(Policy(rules: [], mode: .silentDeny))
         #expect(await second.isEmpty)
+        for isOn in [false, true] {  // switched off for a while, and on again
+            async let next = coordinator.flowsToEnd(owner: owner) { true }
+            try await Task.sleep(for: .milliseconds(50))
+            await coordinator.setControls(TrafficControls(filterEnabled: isOn))
+            #expect(await next.isEmpty)
+        }
     }
 }

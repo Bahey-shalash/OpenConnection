@@ -43,7 +43,7 @@ struct SuggestedRulesView: View {
                 Text(verbatim: app).font(.headline)
                 Text(verbatim: RuleSummary.describe(rule))
                 if let path = rule.process?.path { Text(verbatim: path).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
-            }.fixedSize(horizontal: false, vertical: true)
+            }.accessibilityElement(children: .combine).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Discard") {
                 decide(tr("Discard Suggestion"), saying: tr("Suggestion discarded")) { try repository.rejectProposal(rule.id) }

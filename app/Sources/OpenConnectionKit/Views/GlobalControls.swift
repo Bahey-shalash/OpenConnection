@@ -9,24 +9,10 @@ struct GlobalControls: ToolbarContent {
 
 private struct ProtectionMenu: View {
     @Environment(QuickControls.self) private var controls
-    @Environment(RuleRepository.self) private var repository
-    @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        @Bindable var controls = controls
         let blockingAll = controls.everythingBlocked
         Menu {
-            Toggle("Protection", isOn: $controls.filterEnabled)
-            Toggle("Block Everything", isOn: $controls.blockAllTraffic)
-            Divider()
-            Picker("When a New App Connects", selection: $controls.operationMode) {
-                ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
-            }.pickerStyle(.inline)
-            if !repository.profiles.isEmpty {
-                Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
-                    Text("No Profile").tag(String?.none)
-                    ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
-                }.pickerStyle(.inline).disabled(!settingsStore.settings.security.allowProfileSwitching)
-            }
+            ProtectionMenuItems()
         } label: {
             Label {
                 MorphingText(blockingAll ? tr("Everything Blocked") : controls.protection.title)
@@ -36,7 +22,7 @@ private struct ProtectionMenu: View {
             .labelStyle(.titleAndIcon).foregroundStyle(blockingAll ? Theme.deny : controls.protection.tint)
         }
         .fixedSize().motion(.word, value: blockingAll ? tr("Everything Blocked") : controls.protection.title)
-        .help(Text(verbatim: controls.protection.detail))
+        .help(Text(verbatim: controls.protectionDetail))
     }
 }
 
@@ -63,10 +49,8 @@ struct NewAppsPicker: View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             Text("When a new app connects").accessibilityHidden(true)  // the choice is called so
-            Picker("When a new app connects", selection: $controls.operationMode) {
-                ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
-            }
-            .pickerStyle(.segmented).labelsHidden().fixedSize()
+            SegmentedChoice("When a new app connects", selection: $controls.operationMode, options: OperationMode.allCases.map { ($0, $0.shortTitle) })
+                .fixedSize()
         }
         .help(Text(verbatim: controls.operationMode.promise))
     }
@@ -93,8 +77,6 @@ struct BlockEverythingButton: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
         let isOn = controls.blockAllTraffic
-        // With protection off nothing would be blocked, so there is nothing to switch on. What is on can still be switched off.
-        let isIdle = !controls.filterEnabled && !isOn
         Button {
             controls.blockAllTraffic.toggle()
         } label: {
@@ -109,12 +91,10 @@ struct BlockEverythingButton: View {
                 Image(systemName: isOn ? "play.fill" : "hand.raised.fill").contentTransition(.symbolEffect(.replace))
             }
         }
-        .motion(.word, value: isOn).disabled(isIdle)
+        .motion(.word, value: isOn)
         .help(
             Text(
-                verbatim: isIdle
-                    ? tr("Protection is off, so nothing would be blocked.")
-                    : isOn ? tr("Let connections through again") : tr("End every connection and block new ones until you turn this off.")))
+                verbatim: isOn ? tr("Let connections through again") : tr("End every connection and block new ones until you turn this off.")))
     }
 }
 
@@ -122,7 +102,8 @@ struct BlockEverythingButton: View {
 private struct WindowStrip: View {
     let symbol: String
     let text: String
-    let button: LocalizedStringKey
+    /// A key of the catalogue.
+    let button: String
     /// Red for something that keeps the Mac from being online or protected.
     let isAlarm: Bool
     let action: () -> Void
@@ -131,7 +112,7 @@ private struct WindowStrip: View {
             Image(systemName: symbol).foregroundStyle(isAlarm ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.secondary)).accessibilityHidden(true)
             Text(verbatim: text).font(.callout.weight(.medium)).lineLimit(2).truncationMode(.middle)
             Spacer()
-            Button(button, action: action).controlSize(.small).fixedSize()
+            Button(tr(button), action: action).controlSize(.small).fixedSize().named(tr(button), for: text)
         }
         .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7)
         .background(isAlarm ? AnyShapeStyle(Theme.deny.opacity(0.14)) : AnyShapeStyle(.quaternary))
