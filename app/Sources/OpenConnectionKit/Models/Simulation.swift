@@ -136,6 +136,12 @@ public final class RoutingPromptSource: PromptSource {
 
     /// Re-evaluates every synthetic flow. Ask results become pending alerts in simulated mode.
     public func refresh() {
+        // Called after every change of the rules, and building the engine for nothing costs a quiet app time and memory.
+        guard !flows.isEmpty else {
+            entries = []
+            notice = tr("Tried nothing yet. No real connection is ever touched.")
+            return
+        }
         do {
             let policy = try store.configuration.policy(forProfile: store.activeProfileID)
             var engine = try PolicyEngine(policy: policy)
@@ -149,10 +155,7 @@ public final class RoutingPromptSource: PromptSource {
             entries = list
             let pending = list.filter { $0.decision.action == .ask && $0.answeredAs == nil && $0.flow.id == flows.first?.id && store.mode == .interactive }
             for p in pending { enqueueAlert(for: p.flow, evidence: p.decision) }
-            notice =
-                flows.isEmpty
-                ? tr("Tried nothing yet. No real connection is ever touched.")
-                : tr("Tried %lld made-up connections. No real connection was touched.", count: flows.count)
+            notice = tr("Tried %lld made-up connections. No real connection was touched.", count: flows.count)
         } catch { notice = errorText(error) }
     }
     private func enqueueAlert(for flow: Flow, evidence: Decision) {

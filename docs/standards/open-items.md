@@ -6,7 +6,7 @@
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
 The list has 100 items in four groups: 24 need an owner decision, 30 are real defects or gaps, 16 are left from the UI rebuild and
-30 are remaining refactors (updated 30 December 2026: demonstration content and developer switches are out of distribution builds, and the
+30 are remaining refactors (updated 30 December 2026: an uninstall can take all data along, demonstration content and developer switches are out of distribution builds, and the
 question about a new network and what it is answered with work). Each item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
@@ -138,8 +138,7 @@ in rule-status.md.
 - `check.py` gaps: Python scripts are not line-checked (`build.py` and `make_frames.py` exceed 160), the identities step proves names are listed but
   not that Swift reads the file, and the package builds only 5 of 9 deployment files in Swift 5 mode. Recorded in areas/deployment.md; rule-status.md
   FR-41, FR-40.
-- Stale documents: `filter-platform/README.md:138-148`, `geo-lookup/README.md`,
-  the `ThemeTokens.swift:5` comment, `policy-service/WORKLOG.md`, and the area docs' code links for service, daemon and platform. Recorded in
+- Stale documents: `policy-service/WORKLOG.md` and the area docs' code links for service, daemon and platform. Recorded in
   fix-waves.md wave 5 "Still open"; cli.md CC-CLI-06; platform.md CC-PLAT-10.
 - Three integration tests assert wall-clock bounds, and test helpers still sleep for real (`ServiceHarness`, `HostEnvironmentFakes`, `Occurrence`,
   `CodeSignatureFixtures`, two app and one resolver integration test). Recorded in platform.md TST-PLAT-02; cross-cutting.md TST-ARCH-02.

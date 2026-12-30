@@ -52,4 +52,19 @@ import Testing
         #expect(sim.entries.first?.decision.action == .allow)
         #expect(sim.notice == "Tried 2 made-up connections. No real connection was touched.")
     }
+
+    @Test("with nothing tried a change of the rules leaves the page empty, and taking the tries away empties it again")
+    func withNothingTriedThePageIsEmpty() throws {
+        let model = AppGraph.testing()
+        let sim = model.simulation
+        _ = try model.store.add(Rule(id: UUID().uuidString, action: .deny, destination: Destination(.domain, "example.com")))
+        sim.refresh()
+        #expect(sim.entries.isEmpty)
+        #expect(sim.notice == "Tried nothing yet. No real connection is ever touched.")
+        sim.simulate()
+        #expect(sim.entries.count == 1)
+        sim.flows = []
+        sim.refresh()
+        #expect(sim.entries.isEmpty)
+    }
 }

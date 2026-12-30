@@ -1,8 +1,7 @@
 import SwiftUI
 
-// The views' numbers and colours, named once. Each token carries a value the views used before the tokens existed, so nothing moved.
-// Where views used two values a point or two apart for the same purpose, both are kept and the difference is written down next to them,
-// for the interface rebuild to merge. A test (`ThemeTokensTests`) holds the views to these tokens.
+// The views' numbers and colours, named once. Where views use two values a point or two apart for the same purpose, both are kept and the
+// difference is written down next to them. A test (`ThemeTokensTests`) holds the views to these tokens.
 
 extension Theme {
     /// Paddings, in points. Same purpose, different value:
