@@ -35,7 +35,7 @@ extension DNSSettingsTests {
         #expect(dns.problems().isEmpty, "nothing is encrypted, so it is as good as any")
         dns.enabled = true
         #expect(dns.problems().count == 4)
-        #expect(dns.problems().allSatisfy { $0.contains("not encrypted") })
+        #expect(dns.problems().allSatisfy { $0.hasSuffix("This protocol does not encrypt lookups. Choose HTTPS, TLS or QUIC.") })
         #expect(!dns.isEncrypting(activeProfileID: nil))
         #expect(!dns.isEncrypting(activeProfileID: "work"))
     }

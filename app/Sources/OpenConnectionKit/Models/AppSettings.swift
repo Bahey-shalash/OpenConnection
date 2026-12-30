@@ -577,7 +577,9 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         return out
     }
     /// What is wrong with it as a server for "Encrypt lookups", first or backup: that it does not encrypt is one more problem there.
-    public func encryptionProblems() -> [String] { validate() + (dnsProtocol.isEncrypted ? [] : [tr("Lookups are not encrypted.")]) }
+    public func encryptionProblems() -> [String] {
+        validate() + (dnsProtocol.isEncrypted ? [] : [tr("This protocol does not encrypt lookups. Choose HTTPS, TLS or QUIC.")])
+    }
     public var displayName: String { preset ?? (host.isEmpty ? tr("Custom") : host) }
 }
 public struct DNSPreset: Sendable {
