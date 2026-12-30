@@ -33,4 +33,53 @@ extension MonitorScreenModelTests {
         let local = MonitorScreenModel()
         #expect(local.availableFilters.count == 3)
     }
+
+    @Test("a filter also narrows the chart, the map and its number")
+    func filterAlsoNarrowsTheChartAndTheMap() async throws {
+        let now = GeoMapFakes.now
+        let at = Int64(now.timeIntervalSince1970)
+        let model = MonitorScreenModel(clock: ManualClock(now: now))
+        let berlin: [String: Any] = ["kind": "located", "countryCode": "DE", "city": "Berlin", "latitude": 52.5, "longitude": 13.4]
+        let ashburn: [String: Any] = ["kind": "located", "countryCode": "US", "city": "Ashburn", "latitude": 39.0, "longitude": -77.5]
+        let traffic = FakeTraffic()
+        traffic.rows = [
+            try FakeTraffic.row("in", process: "/bin/a", host: nil, domain: nil, lastSeen: at, bytesIn: 40, bytesOut: 4, location: berlin),
+            try FakeTraffic.row(
+                "out", process: "/bin/b", host: nil, domain: nil, outcome: .denied, lastSeen: at - 60, bytesIn: 500, bytesOut: 50, location: ashburn)
+        ]
+        traffic.rows[0].direction = .incoming
+        traffic.rows[1].direction = .outgoing
+        traffic.geo = try GeoMapFakes.standard()
+        model.feed.trafficSource = traffic
+        model.geo.source = traffic
+        model.geo.visible = true
+        await model.refresh()
+        #expect(model.chart == model.feed.chart)
+        #expect(model.geo.markers.count == 4, "without a filter the service's own sums")
+        model.geo.toggle("DE||Berlin")
+        model.toggleFilter(.incoming)
+        #expect(model.geo.markers.map(\.id) == ["DE||Berlin"])
+        #expect(model.geo.markers.first?.bytesIn == 40 && model.geo.markers.first?.connections == 1)
+        #expect(model.records.map(\.id) == ["in"], "the place that was picked stays picked")
+        #expect(model.geo.caption == tr("%lld connections", count: 1))
+        model.mapOnHome = true
+        #expect(model.geo.markers.count == 4, "Home's map knows no filter")
+    }
+
+    @Test("bars from single connections add up to them and carry what was blocked")
+    func barsFromSingleConnections() {
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let like = (0..<6).map { ChartPoint(date: start.addingTimeInterval(Double($0) * 60), sent: 9_999, received: 9_999) }
+        func connection(_ id: String, from: TimeInterval, to: TimeInterval, _ outcome: MonitorOutcome = .allowed) -> MonitorConnection {
+            MonitorConnection(
+                id: id, processPath: "/bin/a", remoteAddress: "192.0.2.1", outcome: outcome, firstSeen: start.addingTimeInterval(from),
+                lastSeen: start.addingTimeInterval(to), sent: 100, received: 200)
+        }
+        let bars = MonitorAggregator.chart(of: [connection("a", from: 0, to: 119), connection("b", from: 300, to: 310, .denied)], like: like)
+        #expect(bars.map(\.date) == like.map(\.date))
+        #expect(bars.reduce(0) { $0 + $1.sent } == 200 && bars.reduce(0) { $0 + $1.received } == 400)
+        #expect(bars[0].sent > 0 && bars[1].sent > 0 && bars[2].sent == 0 && bars[5].sent == 100)
+        #expect(bars.map(\.denied) == [0, 0, 0, 0, 0, 1])
+        #expect(MonitorAggregator.chart(of: [], like: []).isEmpty)
+    }
 }

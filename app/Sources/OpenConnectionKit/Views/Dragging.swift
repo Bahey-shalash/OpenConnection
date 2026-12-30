@@ -36,10 +36,12 @@ extension View {
         cornerRadius: CGFloat = Theme.Radius.pt14, _ take: @escaping ([Carried]) -> Void
     ) -> some View { modifier(DropPlace(saying: saying, accepting: accepting, own: own, isOff: isOff, cornerRadius: cornerRadius, take: take)) }
 
-    /// A sidebar row that opens while something is held over it, so that a drag can go on to that page, and may take the item itself.
-    func opensUnderDrag(_ open: @escaping () -> Void, take: @escaping ([Carried]) -> Bool = { _ in false }) -> some View {
-        modifier(SpringLoaded(open: open, take: take))
-    }
+    /// A sidebar row that opens while something is held over it that its page can take, so that a drag can go on there. What the row `takes`
+    /// can be dropped on the row itself: only then does it light up. Nothing happens for anything else.
+    func opensUnderDrag(
+        for kinds: Set<Carried.Kind>, open: @escaping () -> Void, takes: Set<Carried.Kind> = [], isOff: Bool = false,
+        _ take: @escaping ([Carried]) -> Void = { _ in }
+    ) -> some View { modifier(SpringLoaded(kinds: kinds, open: open, takes: isOff ? [] : takes, take: take)) }
 }
 
 extension Carried {
@@ -87,8 +89,33 @@ private struct CarriedLabel: View {
     }
 }
 
+/// What hovers over a place, and what was dropped on it.
+private extension DropInfo {
+    static let types: [UTType] = [.openConnectionItem, .url, .fileURL, .plainText]
+
+    @MainActor var kinds: Set<Carried.Kind> {
+        let marked = Carried.kinds { hasItemsConforming(to: [$0]) }
+        return marked.isEmpty ? Carried.kinds(on: NSPasteboard(name: .drag)) : marked
+    }
+    /// Reads what was dropped and hands on what is of these kinds.
+    @MainActor func read(_ kinds: Set<Carried.Kind>, _ take: @escaping ([Carried]) -> Void) -> Bool {
+        let providers = itemProviders(for: Self.types)
+        guard !providers.isEmpty else { return false }
+        Task { @MainActor in
+            var items: [Carried] = []
+            for provider in providers { if let item = await Self.item(provider), kinds.contains(item.kind) { items.append(item) } }
+            if !items.isEmpty { take(items) }
+        }
+        return true
+    }
+    @MainActor private static func item(_ provider: NSItemProvider) async -> Carried? {
+        await withCheckedContinuation { done in
+            _ = provider.loadTransferable(type: Carried.self) { done.resume(returning: try? $0.get()) }
+        }
+    }
+}
+
 private struct DropPlace: ViewModifier {
-    private static let types: [UTType] = [.openConnectionItem, .url, .fileURL, .plainText]
     let saying: LocalizedStringKey
     let accepting: Set<Carried.Kind>
     let own: RowMark?
@@ -99,7 +126,7 @@ private struct DropPlace: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contentShape(Rectangle())
-            .onDrop(of: Self.types, delegate: Delegate(accepting: accepting, own: own, isOff: isOff, isTargeted: $isTargeted, take: take))
+            .onDrop(of: DropInfo.types, delegate: Delegate(accepting: accepting, own: own, isOff: isOff, isTargeted: $isTargeted, take: take))
             .overlay {
                 if isTargeted {
                     RoundedRectangle(cornerRadius: cornerRadius).fill(Color.accentColor.opacity(0.10))
@@ -127,26 +154,13 @@ private struct DropPlace: ViewModifier {
         func validateDrop(info: DropInfo) -> Bool {
             if isOff { return false }
             if let own, info.hasItemsConforming(to: [own.type]) { return false }
-            let marked = Carried.kinds { info.hasItemsConforming(to: [$0]) }
-            return !accepting.isDisjoint(with: marked.isEmpty ? Carried.kinds(on: NSPasteboard(name: .drag)) : marked)
+            return !accepting.isDisjoint(with: info.kinds)
         }
         func dropEntered(info: DropInfo) { isTargeted = true }
         func dropExited(info: DropInfo) { isTargeted = false }
         func performDrop(info: DropInfo) -> Bool {
             isTargeted = false
-            let providers = info.itemProviders(for: DropPlace.types)
-            guard !providers.isEmpty else { return false }
-            Task { @MainActor [accepting, take] in
-                var items: [Carried] = []
-                for provider in providers { if let item = await Self.item(provider), accepting.contains(item.kind) { items.append(item) } }
-                if !items.isEmpty { take(items) }
-            }
-            return true
-        }
-        private static func item(_ provider: NSItemProvider) async -> Carried? {
-            await withCheckedContinuation { done in
-                _ = provider.loadTransferable(type: Carried.self) { done.resume(returning: try? $0.get()) }
-            }
+            return info.read(accepting, take)
         }
     }
 }
@@ -155,28 +169,46 @@ private struct SpringLoaded: ViewModifier {
     /// As long as the Finder waits before a folder opens under a drag.
     private static let wait: TimeInterval = 0.7
     private let clock: any WallClock = SystemClock()
+    let kinds: Set<Carried.Kind>
     let open: () -> Void
-    let take: ([Carried]) -> Bool
-    @State private var isTargeted = false
+    let takes: Set<Carried.Kind>
+    let take: ([Carried]) -> Void
+    @State private var hover: Hover?
+
+    /// Something is over the row: it may be dropped here, or only waits for the page to open.
+    enum Hover { case takes, opens }
 
     func body(content: Content) -> some View {
         content.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            .dropDestination(for: Carried.self) { items, _ in
-                take(items)
-            } isTargeted: {
-                isTargeted = $0
-            }
+            .onDrop(of: DropInfo.types, delegate: Delegate(kinds: kinds, takes: takes, hover: $hover, take: take))
             .background {
-                if isTargeted {
-                    RoundedRectangle(cornerRadius: Theme.Radius.pt6).fill(Color.accentColor.opacity(0.25)).padding(.horizontal, -Theme.Spacing.pt6)
+                if let hover {
+                    RoundedRectangle(cornerRadius: Theme.Radius.pt6).fill(Color.accentColor.opacity(hover == .takes ? 0.25 : 0))
+                        .strokeBorder(Color.accentColor.opacity(hover == .takes ? 0 : 0.6)).padding(.horizontal, -Theme.Spacing.pt6)
                         .padding(.vertical, -Theme.Spacing.pt4)
                 }
             }
-            .motion(.quick, value: isTargeted)
-            .sensoryFeedback(.alignment, trigger: isTargeted) { _, now in now }
-            .task(id: isTargeted) {
-                guard isTargeted, (try? await clock.sleep(for: Self.wait)) != nil else { return }
+            .motion(.quick, value: hover)
+            .sensoryFeedback(.alignment, trigger: hover) { _, now in now == .takes }
+            .task(id: hover) {
+                guard hover != nil, (try? await clock.sleep(for: Self.wait)) != nil else { return }
                 open()
             }
+    }
+
+    private struct Delegate: DropDelegate {
+        let kinds: Set<Carried.Kind>
+        let takes: Set<Carried.Kind>
+        @Binding var hover: Hover?
+        let take: ([Carried]) -> Void
+
+        func validateDrop(info: DropInfo) -> Bool { !kinds.union(takes).isDisjoint(with: info.kinds) }
+        func dropEntered(info: DropInfo) { hover = takes.isDisjoint(with: info.kinds) ? .opens : .takes }
+        func dropExited(info: DropInfo) { hover = nil }
+        func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: hover == .takes ? .copy : .cancel) }
+        func performDrop(info: DropInfo) -> Bool {
+            hover = nil
+            return info.read(takes, take)
+        }
     }
 }

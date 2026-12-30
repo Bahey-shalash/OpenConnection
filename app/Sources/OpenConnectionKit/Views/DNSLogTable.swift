@@ -1,4 +1,5 @@
 import PolicyWire
+import PolicyCore
 import SwiftUI
 
 /// The requests themselves. The list holds still while the pointer is on it or rows are picked, and says how many came in since.
@@ -144,7 +145,7 @@ struct DNSLogTable: View {
     }
     private func app(_ e: DNSLogEntry) -> String {
         var parts = [e.process.map(AppName.of) ?? "–"]
-        if showUser, let u = e.userID { parts.append(tr("User %lld", Int(u))) }
+        if let u = e.userID, showUser || SystemAccounts.contains(u) { parts.append(CodeSignatureInfo.userName(u)) }
         return parts.joined(separator: " · ")
     }
     /// The server's name with how the lookup went there: "dns.quad9.net · DOH · exception".

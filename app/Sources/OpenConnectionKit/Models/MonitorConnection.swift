@@ -44,7 +44,7 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
         guard direction == .incoming else { return "\(displayHost):\(port ?? "?")" }
         return port.map { tr("%@ on port %@", displayHost, $0) } ?? displayHost
     }
-    public var viaName: String? { via.map { ($0 as NSString).lastPathComponent } }
+    public var viaName: String? { via.map(AppName.ofProcess) }
     /// A connection to an iCloud Private Relay ingress server: where it really goes is hidden from this Mac.
     public var throughPrivateRelay: Bool { (host ?? domain).map(PrivateRelay.isIngress) ?? false }
 

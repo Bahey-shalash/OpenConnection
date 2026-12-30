@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import PortsTestSupport
 import Testing
 
 @testable import OpenConnectionKit
@@ -48,5 +49,26 @@ import Testing
         #expect(graph.controls.protection == .noService)
         graph.controls.filterEnabled = false
         #expect(graph.controls.protection == .off)
+    }
+
+    @Test("a missing part is no fault while the app or the service starts, and one that was there and went is")
+    func aMissingPartIsNoFaultWhileStarting() async throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(clock: clock)
+        let controls = graph.controls
+        controls.beginStart()
+        #expect(controls.protection == .starting && !controls.protection.isBroken && !controls.protection.isFiltering)
+        #expect(graph.home.headline == tr("Starting up…"))
+        await clock.waitForSleepers()
+        clock.advance(by: QuickControls.startTime - 1)
+        #expect(controls.protection == .starting)
+        clock.advance(by: 1)
+        await until("the start is over") { controls.protection == .noService }
+        controls.beginStart()
+        controls.endStart()
+        #expect(controls.protection == .noService, "the service was there and went away")
+        controls.beginStart()
+        controls.filterEnabled = false
+        #expect(controls.protection == .off, "switched off is not starting")
     }
 }

@@ -7804,6 +7804,28 @@
         }
       }
     },
+    "Starting up…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gestartet …"
+          }
+        }
+      }
+    },
+    "Starting Up…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gestartet …"
+          }
+        }
+      }
+    },
     "Statistics": {
       "extractionState": "manual",
       "localizations": {
@@ -17528,6 +17550,17 @@
         }
       }
     },
+    "The background service and the filter are starting. That takes less than a minute.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst und der Filter starten gerade. Das dauert weniger als eine Minute."
+          }
+        }
+      }
+    },
     "The background service checks every connection, also while this app is closed. This app only shows what it does and changes its rules.": {
       "extractionState": "manual",
       "localizations": {
@@ -22197,6 +22230,47 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld Apps erlaubt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld apps are blocked from now on": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld app is blocked from now on"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld apps are blocked from now on"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld App ist ab jetzt blockiert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Apps sind ab jetzt blockiert"
                 }
               }
             }

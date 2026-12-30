@@ -44,7 +44,7 @@ extension ProtectionState {
     /// The colour of the state. The words beside it say the same.
     var tint: Color {
         switch self {
-        case .off: .secondary
+        case .off, .starting: .secondary
         case .noService, .filterMissing: Theme.deny
         case .namesUnchecked: Theme.ask
         case .protected: Theme.allow

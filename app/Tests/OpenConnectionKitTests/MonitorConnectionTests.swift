@@ -34,4 +34,13 @@ struct MonitorConnectionTests {
         row.direction = .outgoing
         #expect(MonitorConnection(traffic: row).direction == .outgoing)
     }
+
+    @Test("a helper that is a part of macOS goes by its plain name")
+    func helperOfMacOSGoesByItsPlainName() {
+        func connection(via: String) -> MonitorConnection {
+            MonitorConnection(id: "1", processPath: "/bin/a", remoteAddress: "192.0.2.1", firstSeen: Date(timeIntervalSince1970: 0), via: via)
+        }
+        #expect(connection(via: "/usr/sbin/mDNSResponder").viaName == tr("Name Lookup"))
+        #expect(connection(via: "/usr/bin/ssh").viaName == "ssh")
+    }
 }

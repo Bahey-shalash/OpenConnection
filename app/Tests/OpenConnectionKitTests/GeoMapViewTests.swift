@@ -115,4 +115,16 @@ import Testing
         #expect(zoom.monitor != nil, "one stop too many does not count against the next map")
         zoom.stop()
     }
+
+    @Test("the pills under this Mac stay beside the inspector")
+    func pillsUnderThisMacStayBesideTheInspector() {
+        let size = CGSize(width: 1_000, height: 600)
+        let rect = MKMapRect(x: 0, y: 0, width: 1_000, height: 600)
+        func x(_ point: Double, in r: MKMapRect) -> Double { (point - r.minX) / r.width * 1_000 }
+        let near = GeoMapView.withRoom(rect, beside: MKMapPoint(x: 640, y: 300), in: size, trailingInset: 346)
+        #expect(x(640, in: near) <= 1_000 - 346 - 99 && near.minX == 0 && near.midY == rect.midY)
+        let far = GeoMapView.withRoom(rect, beside: MKMapPoint(x: 300, y: 300), in: size, trailingInset: 346)
+        #expect(far.width == rect.width, "with room nothing changes")
+        #expect(GeoMapView.withRoom(rect, beside: MKMapPoint(x: 990, y: 300), in: size, trailingInset: 0).width == rect.width, "no inspector")
+    }
 }

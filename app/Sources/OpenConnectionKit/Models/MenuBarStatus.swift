@@ -43,7 +43,7 @@ public struct MenuBarStatus: Equatable, Sendable {
             symbol = "shield"
         }
         flashing = flashOnBlocked && (lastDeniedAt.map { now.timeIntervalSince($0) < Self.flashSeconds } ?? false)
-        if protection.isBroken {
+        if protection.isBroken || protection == .starting {
             accessibilityDescription = tr("OpenConnection, %@", protection.title)
         } else if protection == .off {
             accessibilityDescription = tr("OpenConnection, network filter off")

@@ -126,13 +126,9 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
 
     /// Shows an app from the Finder, ready to be blocked or allowed. Returns the path of its program, or nil when it has none.
     public func show(app: String) -> String? {
-        var path = app
-        if app.hasSuffix(".app") {
-            guard let program = Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path else {
-                problem = tr("%@ is not an app that can be run.", (app as NSString).lastPathComponent)
-                return nil
-            }
-            path = program
+        guard let path = Self.program(of: app) else {
+            problem = Self.notAnApp(app)
+            return nil
         }
         if !pinned.contains(path), !log.records.contains(where: { $0.processPath == path }) { pinned.append(path) }
         search = ""
@@ -140,6 +136,17 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         held = nil
         changes += 1
         return path
+    }
+    /// The program inside an app from the Finder, or the program itself. nil for an app without one.
+    static func program(of app: String) -> String? {
+        app.hasSuffix(".app") ? Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path : app
+    }
+    static func notAnApp(_ app: String) -> String { tr("%@ is not an app that can be run.", (app as NSString).lastPathComponent) }
+    /// Blocks programs, whatever was allowed for single places of theirs.
+    func block(_ programs: [String]) throws {
+        let pathOnly = settings.settings.alert.preferPathBasedRules
+        for path in programs { try repository.setAccess(.block, for: subject(of: path), pathOnly: pathOnly) }
+        changes += 1
     }
     public func subject(of path: String) -> AppSubject { subjects[path] ?? AppSubject(path: path) }
 

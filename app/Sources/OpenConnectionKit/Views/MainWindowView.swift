@@ -100,27 +100,19 @@ public struct MainWindowView: View {
                 }
                 Label("Map", systemImage: "globe.europe.africa").tag(MainSection.activity).help("Where apps connect right now")
                 Label("Apps", systemImage: "square.grid.2x2").tag(MainSection.apps).help("What each app may do, and where it goes")
-                    .opensUnderDrag {
-                        location.go(.page(.apps))
-                    } take: { items in
-                        guard let app = items.compactMap(\.app).first else { return false }
-                        location.go(.apps(app))
-                        return true
+                    .opensUnderDrag(for: [.app], open: { location.go(.page(.apps)) }, takes: [.app]) { items in
+                        if let app = items.compactMap(\.app).first { location.go(.apps(app)) }
                     }
                 Label("Blocking", systemImage: "hand.raised").tag(MainSection.blocklists).help("Lists and sites that are blocked for every app")
-                    .opensUnderDrag {
-                        location.go(.blocklists)
-                    } take: { items in
-                        let sites = items.flatMap(\.sites)
-                        actions.blockForEveryApp(sites)
-                        return !sites.isEmpty
+                    .opensUnderDrag(for: [.file], open: { location.go(.blocklists) }, takes: [.site, .app], isOff: settingsStore.editingLocked) { items in
+                        actions.block(items)
                     }
                 Label("Profiles", systemImage: "person.crop.square").tag(MainSection.profiles).help("Different rules for home, work and travel")
-                    .opensUnderDrag { location.go(.profiles) }
+                    .opensUnderDrag(for: [.rules], open: { location.go(.profiles) })
             }
             Section("Advanced") {
                 Label("Rules", systemImage: "checklist").tag(MainSection.rules).help("Every rule, one by one")
-                    .opensUnderDrag { location.go(.page(.rules)) }
+                    .opensUnderDrag(for: Set(Carried.Kind.allCases), open: { location.go(.page(.rules)) })
                 Label("History", systemImage: "clock.arrow.circlepath").tag(MainSection.destinations).help("Every place each app has connected to")
                 Label("DNS", systemImage: "character.book.closed").tag(MainSection.dns).help("How names are looked up, and through whom")
                 Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").tag(MainSection.status)

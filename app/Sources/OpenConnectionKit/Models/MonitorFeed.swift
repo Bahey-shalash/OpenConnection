@@ -54,6 +54,9 @@ import PolicyWire
     private var lastFull = Date.distantPast
     private var lastScheduled = Date.distantPast
     private static let pollSeconds: TimeInterval = 2
+    private static let mostConnections = 1000
+    /// There are more connections in the range than were fetched.
+    var isCut: Bool { trafficSource != nil && connections.count >= Self.mostConnections }
     private static let blockedPageSize = 1000
     private static let blockedMaxPages = 10
 
@@ -101,7 +104,7 @@ import PolicyWire
         lastFull = now
         let preferences = readPreferences()
         do {
-            var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: 1000)
+            var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.mostConnections)
             if preferences.userScope == .all { query.includeOtherUsers = true }
             if let seconds = preferences.range.seconds { query.seenSince = Int64(now.timeIntervalSince1970 - seconds) }
             async let rows = traffic.connections(query)

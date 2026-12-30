@@ -183,11 +183,11 @@ extension AppGraphTests {
         model.monitor.feed.trafficSource = traffic
         await model.monitor.refresh()
         model.lifecycle.start()
-        // The housekeeping and the countdown both have to wait again, or the one that does not misses a second.
+        // The housekeeping and the countdown both have to wait again, or the one that does not misses a second. The third is the time to start.
         func runTick() async {
-            await clock.waitForSleepers(2)
+            await clock.waitForSleepers(3)
             clock.advance(by: 1)
-            await clock.waitForSleepers(2)
+            await clock.waitForSleepers(3)
         }
         for _ in 1...4 { await runTick() }
         #expect(model.alerts.countdown.remainingSeconds == 96, "the alert counts down every second")
@@ -209,10 +209,9 @@ extension AppGraphTests {
         model.store.settings.alert.timeoutEnabled = true
         model.store.settings.alert.timeoutSeconds = 2
         model.lifecycle.start()
-        await clock.waitForSleepers()
-        clock.advance(by: 5)
-        await clock.waitForSleepers()
-        #expect(clock.sleeperCount == 1, "only the housekeeping waits")
+        await clock.waitForSleepers(2)
+        clock.advance(by: QuickControls.startTime)
+        await until("only the housekeeping waits") { clock.sleeperCount == 1 && model.controls.protection != .starting }
         model.alerts.enqueue(sampleRequest())
         await until("the countdown waits for its second") { clock.sleeperCount == 2 }
         clock.advance(by: 1)

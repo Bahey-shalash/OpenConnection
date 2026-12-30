@@ -103,18 +103,18 @@ public struct AppPorts {
         policyFile = PolicyFileModel(mirror: store.mirror, feed: monitor.feed)
         lists = ListDownloader(fetcher: ports.fetcher)
         navigator = Navigator(monitor: monitor, repository: store.repository)
-        controls = QuickControls(store: store, simulation: simulation, profiles: profiles)
+        controls = QuickControls(store: store, simulation: simulation, profiles: profiles, clock: clock)
         dnsTest = DNSTestRunner(store: store, lookup: ports.nameLookup, clock: clock)
         history = ChangeHistory(repository: store.repository, clock: clock)
+        appsScreen = AppsScreenModel(
+            log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
         monitorActions = MonitorActions(
-            verdicts: verdicts, simulation: simulation, monitor: monitor, repository: store.repository, history: history)
+            verdicts: verdicts, simulation: simulation, monitor: monitor, repository: store.repository, history: history, apps: appsScreen)
         rulesScreen = RulesScreenModel(
             repository: store.repository, settings: store.settingsStore, simulation: simulation, currentUserID: getuid())
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
-        appsScreen = AppsScreenModel(
-            log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
         home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
@@ -218,10 +218,13 @@ public struct AppPorts {
             if let client {
                 Task {
                     await self.store.attach(client)
+                    // The service may have started just now, and the filter finds it a little later.
+                    if self.controls.protection.isBroken { self.controls.beginStart() }
                     self.lifecycle.installBuiltInBlocklistsOnce()
                     self.simulation.refresh()
                 }
             } else {
+                if self.store.isRemote { self.controls.endStart() }
                 // A drop that is being retried keeps the service's snapshot read-only. Anything else returns to the local file.
                 if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
                 self.simulation.refresh()

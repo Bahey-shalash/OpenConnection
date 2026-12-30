@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PolicyCore
 import PortsTestSupport
@@ -196,5 +197,15 @@ import Testing
         clock.advance(by: ChangeHistory.shows)
         await until("the strip to leave") { history.said == nil }
         #expect(history.said == nil)
+    }
+
+    @Test("the menu offers Undo while a text is changed, and not after it was left")
+    func menuOffersUndoWhileATextIsChanged() {
+        let watch = TypingWatch()
+        #expect(!watch.isTyping)
+        NotificationCenter.default.post(name: NSText.didBeginEditingNotification, object: nil)
+        #expect(watch.isTyping)
+        NotificationCenter.default.post(name: NSText.didEndEditingNotification, object: nil)
+        #expect(!watch.isTyping)
     }
 }

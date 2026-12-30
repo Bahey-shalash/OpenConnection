@@ -6,6 +6,8 @@ import PolicyWire
 public enum ProtectionState: Equatable, Sendable, CaseIterable {
     /// The user switched the filter off.
     case off
+    /// The app or the service has only just started: what is missing may still be on its way.
+    case starting
     /// The background service is not there, so no rule is applied.
     case noService
     /// The service runs, but no filter asks it.
@@ -16,13 +18,14 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
 
     /// - Parameter connected: the app talks to the service now. The last status is worth nothing without it.
     /// - Parameter needsDNSProxy: something the user has switched on works only through the DNS proxy.
-    init(filterEnabled: Bool, connected: Bool, status: FilterVerificationStatus?, needsDNSProxy: Bool) {
+    /// - Parameter isStarting: the app or the service started a moment ago, so a missing part is no fault yet.
+    init(filterEnabled: Bool, connected: Bool, status: FilterVerificationStatus?, needsDNSProxy: Bool, isStarting: Bool = false) {
         if !filterEnabled {
             self = .off
         } else if !connected {
-            self = .noService
+            self = isStarting ? .starting : .noService
         } else if status?.filterConnected != true {
-            self = .filterMissing
+            self = isStarting ? .starting : .filterMissing
         } else {
             self = needsDNSProxy && status?.dnsProxyConnected != true ? .namesUnchecked : .protected
         }
@@ -37,6 +40,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     var title: String {
         switch self {
         case .off: tr("Not Filtering")
+        case .starting: tr("Starting Up…")
         case .noService: tr("Service Not Running")
         case .filterMissing: tr("Filter Not Connected")
         case .namesUnchecked: tr("Partly Protected")
@@ -46,6 +50,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     var detail: String {
         switch self {
         case .off: tr("Nothing is filtered. Switch on to check every connection.")
+        case .starting: tr("The background service and the filter are starting. That takes less than a minute.")
         case .noService: tr("The background service is not answering, so your rules are not applied.")
         case .filterMissing: tr("The network filter is not connected to the service, so your rules are not applied.")
         case .namesUnchecked: tr("Connections are checked. The DNS proxy is not connected, so blocked names still resolve and encrypted DNS is off.")
@@ -55,6 +60,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     var symbol: String {
         switch self {
         case .off: "shield.slash"
+        case .starting: "hourglass"
         case .noService, .filterMissing: "exclamationmark.shield.fill"
         case .namesUnchecked: "shield.lefthalf.filled"
         case .protected: "checkmark.shield.fill"

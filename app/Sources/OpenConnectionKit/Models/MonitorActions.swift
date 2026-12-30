@@ -8,15 +8,20 @@ import PolicyCore
     private let monitor: MonitorScreenModel
     private let repository: RuleRepository
     private let history: ChangeHistory
+    private let apps: AppsScreenModel
     /// The rules made from a row, so that the row shows the new verdict at once, and not only after the next connection.
     private var given: [String: (rule: String, action: Action)] = [:]
 
-    init(verdicts: TemporaryVerdicts, simulation: Simulation, monitor: MonitorScreenModel, repository: RuleRepository, history: ChangeHistory) {
+    init(
+        verdicts: TemporaryVerdicts, simulation: Simulation, monitor: MonitorScreenModel, repository: RuleRepository, history: ChangeHistory,
+        apps: AppsScreenModel
+    ) {
         self.verdicts = verdicts
         self.simulation = simulation
         self.monitor = monitor
         self.repository = repository
         self.history = history
+        self.apps = apps
     }
 
     /// The verdict a person gave this row, while its rule is there.
@@ -37,6 +42,21 @@ import PolicyCore
             _ = verdicts.allowBlocked(connection, duration: .fiveMinutes)
         }
         simulation.refresh()
+    }
+    /// Blocks what was dropped on Blocking: sites for every app, and apps altogether.
+    public func block(_ items: [Carried]) {
+        blockForEveryApp(items.flatMap(\.sites))
+        let dropped = items.compactMap(\.app)
+        let programs = dropped.compactMap(AppsScreenModel.program)
+        guard let first = programs.first else {
+            if let app = dropped.first { history.say(AppsScreenModel.notAnApp(app)) }
+            return
+        }
+        do {
+            let text = programs.count == 1 ? Self.said(.deny, AppName.of(first), .permanent) : tr("%lld apps are blocked from now on", count: programs.count)
+            try history.perform(Self.name(.deny), saying: text) { try apps.block(programs) }
+            simulation.refresh()
+        } catch { history.say(errorText(error)) }
     }
     /// Puts sites on the person's own list, which holds for every app.
     public func blockForEveryApp(_ sites: [String]) {

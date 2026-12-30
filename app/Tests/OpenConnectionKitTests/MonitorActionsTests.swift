@@ -58,4 +58,23 @@ import Testing
         #expect(graph.store.rules.isEmpty)
         #expect(graph.store.blocklists.isEmpty)
     }
+
+    @Test("an app dropped on Blocking is blocked, and Undo lets it connect again")
+    func anAppDroppedOnBlockingIsBlocked() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let refreshes = graph.countingSimulationRefreshes()
+        graph.monitorActions.block([.app("/usr/bin/curl")])
+        let rule = graph.store.rules.first
+        #expect(rule?.action == .deny && rule?.process?.path == "/usr/bin/curl" && rule?.destination == nil)
+        #expect(graph.history.said?.text == tr("%@ is blocked from now on", "curl"))
+        #expect(refreshes() == 1)
+        graph.monitorActions.block([.app("/usr/bin/curl")])
+        #expect(graph.store.rules.count == 1, "a second time replaces the rule")
+        graph.history.undo()
+        graph.history.undo()
+        #expect(graph.store.rules.isEmpty)
+        graph.monitorActions.block([.app("/oc-test/Nothing.app")])
+        #expect(graph.store.rules.isEmpty)
+        #expect(graph.history.said?.text == tr("%@ is not an app that can be run.", "Nothing.app"))
+    }
 }

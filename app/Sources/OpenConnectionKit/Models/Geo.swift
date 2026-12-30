@@ -50,13 +50,44 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     public var attributionURL: URL { summary?.attributionURL.flatMap(URL.init(string:)) ?? GeoAttribution.url }
     public var databaseAvailable: Bool { summary?.databaseAvailable ?? false }
 
+    /// The connections that a filter leaves over, or nil without one. The places and the numbers on the map are then worked out from them.
+    @ObservationIgnored var narrowed: () -> [MonitorConnection]? = { nil }
+    /// Whether older connections than these were left out.
+    @ObservationIgnored var isCut: () -> Bool = { false }
+
     public var markers: [GeoMarker] {
-        (summary?.groups ?? []).map { g in
+        if let narrowed = narrowed() { return Self.markers(of: narrowed, databaseAvailable: databaseAvailable) }
+        return (summary?.groups ?? []).map { g in
             GeoMarker(
                 id: g.key, location: g.location, title: Self.title(for: g.location), connections: g.connections, active: g.activeConnections,
                 allowed: g.allowed, denied: g.denied,
                 bytesIn: g.bytesIn, bytesOut: g.bytesOut, lastSeen: Date(timeIntervalSince1970: TimeInterval(g.lastSeen)))
-        }.sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.title < $1.title }
+        }.sorted(by: Self.isBusier)
+    }
+    private static func isBusier(_ a: GeoMarker, _ b: GeoMarker) -> Bool { a.bytes != b.bytes ? a.bytes > b.bytes : a.title < b.title }
+    /// The service's groups, from single connections. The keys are the service's too, so a picked place stays picked when a filter comes.
+    static func markers(of connections: [MonitorConnection], databaseAvailable: Bool) -> [GeoMarker] {
+        Dictionary(grouping: connections) { $0.location ?? (databaseAvailable ? .unknown : nil) }.compactMap { place, those in
+            guard let place else { return nil }
+            return GeoMarker(
+                id: key(of: place), location: place, title: title(for: place), connections: those.count, active: those.filter { !$0.closed }.count,
+                allowed: those.filter { $0.outcome == .allowed }.count, denied: those.filter { $0.outcome == .denied }.count,
+                bytesIn: those.reduce(0) { $0 + $1.received }, bytesOut: those.reduce(0) { $0 + $1.sent }, lastSeen: those.map(\.lastSeen).max() ?? .distantPast
+            )
+        }.sorted(by: isBusier)
+    }
+    private static func key(of place: TrafficLocation) -> String {
+        switch place.kind {
+        case .localNetwork: "local"
+        case .unknown: "unknown"
+        case .located: "\(place.countryCode ?? "??")|\(place.region ?? "")|\(place.city ?? "")"
+        }
+    }
+    /// The line under the map: how many connections it shows, and what it could not tell.
+    public var caption: String {
+        guard summary != nil, let narrowed = narrowed() else { return status }
+        let text = tr("%lld connections", count: narrowed.count)
+        return isCut() ? text + ". " + tr("Only the most recent connections were examined.") : text
     }
     /// Places with coordinates, drawn on the map.
     public var placed: [GeoMarker] { markers.filter(\.isPlaced) }

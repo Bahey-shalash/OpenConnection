@@ -365,7 +365,7 @@ private struct MonitorChartPanel: View {
     @State private var hovered: Date?
 
     var body: some View {
-        let all = monitor.feed.chart
+        let all = monitor.chart
         let pts = window.visible(of: all)
         let point = hovered.flatMap { ChartWindow.point(at: $0, in: pts) }
         let sent = point?.sent ?? pts.reduce(UInt64(0)) { $0 + $1.sent }

@@ -59,6 +59,7 @@ import PolicyCore
     @discardableResult public func start(activating components: [ActivationComponent] = []) -> Bool {
         guard !started else { return false }
         started = true
+        controls.beginStart()
         startHousekeeping()
         alerts.countdown.onStart = { [weak self] in self?.countDown() }
         countDown()

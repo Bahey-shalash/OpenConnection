@@ -176,8 +176,11 @@ struct GeoMapView: View {
             .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, Theme.Spacing.pt10) } }
             .onGeometryChange(for: CGSize.self) {
                 $0.size
-            } action: {
-                size = $0
+            } action: { new in
+                let isResized = sized && new != size
+                size = new
+                // What was framed for the size before lies under the inspector in a narrower map.
+                if isResized, !movedByHand { fit(flying: false) }
                 if !sized {
                     sized = true
                     // The page opens with the places already in view, or as a person left it. Only later changes are flights.
@@ -317,7 +320,7 @@ struct GeoMapView: View {
     }
     private var footer: some View {
         HStack(spacing: 8) {
-            if !preview { Text(geo.status).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.status) }
+            if !preview { Text(geo.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.caption) }
             Spacer(minLength: 4)
             if geo.hasSelection { Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link).font(.caption).fixedSize() }
             attribution.fixedSize().layoutPriority(2)
@@ -425,7 +428,10 @@ struct GeoMapView: View {
             rect = Self.rect(fitting: coordinates)
         }
         // A map rect, unlike a region, is always shown whole whatever the pane's aspect ratio (a region was clipped at the sides).
-        let framed = Self.rect(rect, in: size, trailingInset: trailingInset)
+        var framed = Self.rect(rect, in: size, trailingInset: trailingInset)
+        if !dockItems.isEmpty, highlightedMarkers.isEmpty {
+            framed = Self.withRoom(framed, beside: MKMapPoint(me.coordinate), in: size, trailingInset: trailingInset)
+        }
         placeDock(in: framed)
         move(to: .rect(framed), flying: flying)
     }
@@ -488,6 +494,19 @@ struct GeoMapView: View {
             r = MKMapRect(x: r.minX, y: r.midY - h / 2, width: r.width, height: h)
         }
         return MKMapRect(x: r.minX, y: r.minY, width: r.width * Double(size.width) / open, height: r.height)
+    }
+
+    /// Half of a pill under this Mac's pin, with a little air.
+    private static let pillRoom: Double = 100
+    /// The rect, a little wider when `point` is so close to the inspector that the pills hanging from it would end under it.
+    static func withRoom(_ rect: MKMapRect, beside point: MKMapPoint, in size: CGSize, trailingInset: CGFloat) -> MKMapRect {
+        let open = Double(size.width - trailingInset)
+        guard trailingInset > 0, open > 2 * pillRoom, rect.width > 0 else { return rect }
+        let x = (point.x - rect.minX) / rect.width * Double(size.width)
+        let wider = x / (open - pillRoom)
+        guard wider > 1, x < Double(size.width) else { return rect }
+        // The left edge stays, so everything moves to the left and nothing leaves the picture.
+        return MKMapRect(x: rect.minX, y: rect.midY - rect.height * wider / 2, width: rect.width * wider, height: rect.height * wider)
     }
 
     // MARK: map

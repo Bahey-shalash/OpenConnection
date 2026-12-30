@@ -67,7 +67,9 @@ private struct LogRow: View {
             Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(
                 width: 78, alignment: .leading)
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1).frame(minWidth: 50, idealWidth: 110, maxWidth: 140, alignment: .leading)
-            if showUser, let u = c.userID { Text("User \(u)").font(.caption2).foregroundStyle(.secondary) }
+            if let u = c.userID, showUser || SystemAccounts.contains(u) {
+                Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary)
+            }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             Text(verbatim: c.place).lineLimit(1).truncationMode(.middle).layoutPriority(1)
             Spacer(minLength: 4)

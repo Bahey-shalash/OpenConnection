@@ -38,6 +38,8 @@ public enum MonitorCentre: Sendable { case map, log, none }
         feed = MonitorFeed(clock: clock)
         geo = GeoMapModel(clock: clock)
         here.manual = { [unowned self] in self.myLocation }
+        geo.narrowed = { [unowned self] in self.isNarrowed && !self.mapOnHome ? self.beforePlaces : nil }
+        geo.isCut = { [feed] in feed.isCut }
     }
 
     // MARK: preferences
@@ -114,12 +116,23 @@ public enum MonitorCentre: Sendable { case map, log, none }
         return MonitorFilter.allCases.filter { hasDirection || $0 == filter || ($0 != .incoming && $0 != .outgoing) }
     }
     public var records: [MonitorConnection] {
+        let places = geo.selectedLocations
+        return places.isEmpty ? beforePlaces : beforePlaces.filter { $0.location.map(places.contains) ?? false }
+    }
+    /// The same before the places picked on the map narrow it further. The map shows these.
+    private var beforePlaces: [MonitorConnection] {
         let all = MonitorAggregator.visible(
             feed.connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
             additionalLocalRanges: feed.readPreferences().additionalLocalRanges, now: feed.clock.now())
-        let places = geo.selectedLocations
-        let placed = places.isEmpty ? all : all.filter { $0.location.map(places.contains) ?? false }
-        return onlyPrivateRelay ? placed.filter(\.throughPrivateRelay) : placed
+        return onlyPrivateRelay ? all.filter(\.throughPrivateRelay) : all
+    }
+    /// Whether the list leaves out connections of the range. The chart and the map then show what the list shows, and not the service's sums.
+    var isNarrowed: Bool {
+        filter != .all || onlyPrivateRelay || !includeLocalNetwork || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    /// The bars under the list.
+    public var chart: [ChartPoint] {
+        isNarrowed || geo.hasSelection ? MonitorAggregator.chart(of: records, like: feed.chart) : feed.chart
     }
     /// Connections through iCloud Private Relay in the current range and filters (the count on its pill).
     public var privateRelayCount: Int {

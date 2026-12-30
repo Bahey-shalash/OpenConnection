@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import Observation
 import PolicyCore
@@ -8,8 +9,15 @@ import PolicyCore
     private let store: RuleStore
     private let simulation: Simulation
     private let profiles: ProfileController
+    private let clock: any WallClock
+    /// The app or the service started less than `startTime` ago, so nothing is called broken yet.
+    private var isStarting = false
+    @ObservationIgnored private var starting: Task<Void, Never>?
+    /// How long the service and the filter may take to find each other.
+    static let startTime: TimeInterval = 45
 
-    public init(store: RuleStore, simulation: Simulation, profiles: ProfileController) {
+    init(store: RuleStore, simulation: Simulation, profiles: ProfileController, clock: any WallClock) {
+        self.clock = clock
         self.store = store
         self.simulation = simulation
         self.profiles = profiles
@@ -27,7 +35,21 @@ import PolicyCore
         let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
         return ProtectionState(
             filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
-            needsDNSProxy: dns.enabled || listsNeedNames)
+            needsDNSProxy: dns.enabled || listsNeedNames, isStarting: isStarting)
+    }
+    /// The app or the service has just started.
+    func beginStart() {
+        isStarting = true
+        starting?.cancel()
+        starting = Task { [weak self, clock] in
+            guard (try? await clock.sleep(for: Self.startTime)) != nil else { return }
+            self?.isStarting = false
+        }
+    }
+    /// The service was there and went away: that is no start, and has to be said at once.
+    func endStart() {
+        starting?.cancel()
+        isStarting = false
     }
     /// The internet kill switch (LuLu's block mode). The service denies every new connection while it is on.
     public var blockAllTraffic: Bool {

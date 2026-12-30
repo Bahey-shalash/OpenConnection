@@ -170,6 +170,27 @@ public enum MonitorAggregator {
                 date: Date(timeIntervalSince1970: TimeInterval($0.start)), sent: $0.totals.bytesOut, received: $0.totals.bytesIn, denied: Int($0.totals.denied))
         }
     }
+    /// The same bars from single connections, for a filter: the service adds up only whole ranges. Each connection is spread evenly over the
+    /// time it was open.
+    static func chart(of connections: [MonitorConnection], like points: [ChartPoint]) -> [ChartPoint] {
+        guard let first = points.first?.date, let last = points.last?.date else { return [] }
+        let step = ChartWindow.step(points)
+        let count = min(Self.mostBars, Int((last.timeIntervalSince(first) / step).rounded()) + 1)
+        let window = ActivityWindow(start: first, end: first.addingTimeInterval(step * Double(count)), count: count)
+        var sums = MonitorRow(id: "", level: .process, title: "")
+        var denied = Array(repeating: 0, count: count)
+        for c in connections {
+            spread(c, over: window, into: &sums)
+            let bar = Int((c.lastSeen.timeIntervalSince(first) / step).rounded(.down))
+            if c.outcome == .denied, denied.indices.contains(bar) { denied[bar] += 1 }
+        }
+        return denied.indices.map { i in
+            ChartPoint(
+                date: first.addingTimeInterval(step * Double(i)), sent: sums.activitySent.isEmpty ? 0 : sums.activitySent[i],
+                received: sums.activityReceived.isEmpty ? 0 : sums.activityReceived[i], denied: denied[i])
+        }
+    }
+    private static let mostBars = 2_000
     /// Series window for a range: step sized to give about 30 to 170 points, up to all time as the last ten years in 30-day steps (the
     /// service's last tier).
     public static func seriesQuery(range: MonitorRange, now: Date) -> TrafficSeriesQuery {
