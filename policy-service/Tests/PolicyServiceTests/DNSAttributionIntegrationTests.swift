@@ -254,10 +254,11 @@ struct DNSAttributionIntegrationTests {
         let site = [DNSPacketFixture.a("site.example", [192, 0, 2, 9]), DNSPacketFixture.a("site.example", [192, 0, 2, 10])]
         _ = try await dns.record(envelope(browser, host: "site.example", answers: site))
         _ = try await dns.record(envelope(browser, host: "other.example"))
+        let decisions = DecisionRecorder()
         func action(_ rule: Action, _ mode: OperationMode, _ address: String, name: String? = nil) async throws -> Action? {
             let rules = [Rule(id: "site", action: rule, destination: Destination(.host, "site.example"))]
             let session = ProviderFlowSession(
-                admission: try PolicyCoordinator(policy: Policy(rules: rules, mode: mode), clock: clock),
+                admission: try PolicyCoordinator(policy: Policy(rules: rules, mode: mode), clock: clock, observer: decisions),
                 flowResolver: TrustedFlowResolver(identity: identity, responsible: ResponsibleAttribution { _ in nil }), dns: dns)
             let flow = ProviderFlowEnvelope(
                 id: UUID(), sourceAppAuditToken: program, direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443,
@@ -268,6 +269,11 @@ struct DNSAttributionIntegrationTests {
         clock.advance(by: 3_600)
         #expect(try await action(.allow, .silentDeny, "192.0.2.10") == .allow, "no other site is known there")
         #expect(try await action(.allow, .silentDeny, "192.0.2.9") == .deny, "it may mean the other site")
+        let unnamed = try #require(decisions.events.last)
+        #expect(TrafficRecorder.openEvent(for: unnamed).host == "192.0.2.9", "no rule named a site")
         #expect(try await action(.deny, .silentAllow, "192.0.2.9") == .deny, "the blocked site is the one it used")
+        let refused = TrafficRecorder.openEvent(for: try #require(decisions.events.last))
+        #expect(refused.host == "site.example" && refused.remoteAddress == "192.0.2.9", "the history says which site was refused")
+        #expect(refused.detail?.verifiedHostnames.isEmpty == true, "and does not claim that the connection had this name")
     }
 }

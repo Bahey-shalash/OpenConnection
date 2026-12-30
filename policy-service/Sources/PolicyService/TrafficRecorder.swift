@@ -227,13 +227,17 @@ actor TrafficRecorder {
 
     /// The open event of a decided flow. Timestamps are the service clock at the decision, never a provider claim.
     static func openEvent(for event: DecisionEvent) -> TrafficEvent {
-        openEvent(flow: event.flow, ruleID: event.decision.ruleID, outcome: event.decision.action == .allow ? .allowed : .denied, at: event.at)
+        let denied = event.decision.action != .allow
+        return openEvent(
+            flow: event.flow, ruleID: event.decision.ruleID, outcome: denied ? .denied : .allowed, at: event.at,
+            refused: denied ? event.decision.policyEvidence?.deniedHostname : nil)
     }
 
-    /// The open event of `flow` with the given verdict at `at`.
-    static func openEvent(flow: Flow, ruleID: String?, outcome: Outcome, at: Date) -> TrafficEvent {
-        // Verified DNS names only; an unverified assertion never becomes the host. Without one, the address.
-        let host = flow.verifiedHostnames?.sorted().first ?? flow.remoteAddress
+    /// The open event of `flow` with the given verdict at `at`. `refused` is the site it was denied for when it carries no name.
+    static func openEvent(flow: Flow, ruleID: String?, outcome: Outcome, at: Date, refused: String? = nil) -> TrafficEvent {
+        // Verified DNS names, or the site a rule refused, so that a program that tries again and again is one blocked site and not a list
+        // of numbers. An unverified assertion never becomes the host. Without a name, the address.
+        let host = flow.verifiedHostnames?.sorted().first ?? refused ?? flow.remoteAddress
         // The responsible app stays the counter key; the helper that really opened the socket (when different) is metadata for "App via
         // helper" rows. The UID is the kernel-attested one the flow was admitted with, never a caller claim.
         let via = flow.helper.map(\.path).flatMap { $0 == flow.process.path ? nil : $0 }

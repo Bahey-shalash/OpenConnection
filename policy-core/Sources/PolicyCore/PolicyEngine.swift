@@ -129,13 +129,20 @@ public struct PolicyEngine {
         let named =
             evaluations.count > 1
             ? evaluations.map { NameResult(name: $0.name, kind: $0.kind, ruleID: $0.outcomes.count == 1 ? $0.outcomes[0].id : nil) } : nil
+        var refused: String? = nil
+        if verdict.action == .deny, flow.connectName == nil, flow.verifiedHostnames?.isEmpty != false, flow.assertedHostname == nil,
+            [.host, .domain].contains(primary.outcomes.first?.destination?.kind)
+        {
+            refused = primary.name
+        }
         return Decision(
             flowID: flow.id, action: verdict.action, ruleID: verdict.ruleID, matchingRuleIDs: matched.sorted(), reason: verdict.reason,
             hideFromMonitor: !presentation.hide.isEmpty, notify: !presentation.notify.isEmpty, playSound: !presentation.sound.isEmpty,
             selectionStatus: verdict.status, unresolvedRuleIDs: verdict.unresolvedIDs, limitations: verdict.limitations.nonEmpty,
             alternateRuleIDs: alternates.isEmpty ? nil : alternates.map(\.id), warnings: verdict.warnings.nonEmpty, nameResults: named,
             hidingRuleIDs: presentation.hide.nonEmpty, notifyingRuleIDs: presentation.notify.nonEmpty, soundRuleIDs: presentation.sound.nonEmpty,
-            blocklistHit: hit, noRuleMatched: (!verdict.contradictory && verdict.combined == .noMatch) ? true : nil)
+            blocklistHit: hit, noRuleMatched: (!verdict.contradictory && verdict.combined == .noMatch) ? true : nil,
+            deniedHostname: refused)
     }
 }
 

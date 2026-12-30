@@ -122,10 +122,23 @@ extension PolicyEngineTests {
             return engine.evaluate(input)
         }
         #expect(try decision(["a.example.com"]).ruleID == "deny-a")
+        #expect(try decision(["A.example.com."]).deniedHostname == "a.example.com")
+        #expect(try decision(["a.example.com", "c.example.com"]).deniedHostname == nil)
         #expect(try decision(["b.example.com", "a.example.com"]).ruleID == "deny-b", "the site seen last is named as the reason")
         #expect(try decision(["a.example.com", "c.example.com"]).action == .allow, "it may be the other site")
         #expect(try decision(["c.example.com", "a.example.com"]).action == .allow)
         #expect(try decision([]).action == .allow)
+    }
+
+    @Test("only a rule for a site says which site was refused")
+    func onlyARuleForASiteSaysWhichSiteWasRefused() throws {
+        var input = rowFlow(names: [])
+        input.suspectedHostnames = ["a.example.com"]
+        var everything = try makeEngine([Rule(id: "all", action: .deny)], mode: .silentAllow)
+        let decision = everything.evaluate(input)
+        #expect(decision.action == .deny && decision.deniedHostname == nil, "the site had no part in it")
+        var site = try makeEngine([hostRule("deny-a", .deny, "a.example.com")], mode: .silentAllow)
+        #expect(site.evaluate(rowFlow(names: ["a.example.com"])).deniedHostname == nil, "the connection has its own name")
     }
 
     // MARK: Row 14
