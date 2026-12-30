@@ -62,7 +62,8 @@ import Observation
         isPerforming = true
         defer { isPerforming = false }
         let before = repository.mark
-        let partial = Set((before.policy.groups ?? []).map(\.id).filter { repository.link?.isPartial(blocklist: $0) == true })
+        let link = repository.link
+        let partial = Set((before.policy.groups ?? []).map(\.id).filter { link?.isPartial(blocklist: $0) == true }).union(link?.pausedLists ?? [])
         let result: Result
         do { result = try change() } catch {
             // What was done before it failed can be taken back as well.
@@ -75,7 +76,7 @@ import Observation
     private func remember(_ made: PolicyChange, as name: String, saying text: String?, partial: Set<String>) {
         guard !made.isEmpty else { return }
         undone = []
-        // Of a list that the service sent only in part, the rest of the entries is not known here and could not come back.
+        // Of a list that the service sent only in part, or left out itself, the rest of the entries is not known here and could not come back.
         let canGoBack = made.rules.count <= Self.largest && !made.groups.contains { $0.new == nil && partial.contains($0.id) }
         if canGoBack { done = Array((done + [Step(name: name, change: made)]).suffix(Self.steps)) } else { done = [] }
         if let text { say(text, offersUndo: canGoBack) } else { hush() }

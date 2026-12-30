@@ -277,7 +277,7 @@ struct BlocklistInspector: View {
     }
 
     private var noWayBack: BlocklistChanges.NoWayBack? {
-        BlocklistChanges.noWayBack(entries: repository.rules(inGroup: groupID).count, notLoaded: mirror.partialBlocklists[groupID])
+        BlocklistChanges.noWayBack(groupID, repository: repository, mirror: mirror)
     }
     private func reload(_ item: BuiltInBlocklist) {
         run(tr("Reload from File"), saying: tr("List read again")) { try repository.installBuiltIn(item) }

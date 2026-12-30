@@ -12,9 +12,11 @@ extension ConfigurationServiceTests {
     private static let short = BlocklistParser.rules(for: (0..<500).map { "short\($0).example" }, groupID: "short")
     private static let mine = Rule(id: "mine", action: .allow)
 
-    private func carefulStart() async throws -> (service: ConfigurationService, onDisk: () async throws -> RuleList?) {
+    private func carefulStart(switchedOff: Set<String> = []) async throws -> (service: ConfigurationService, onDisk: () async throws -> RuleList?) {
         let groups = [RuleGroup(id: "ads", isBlocklist: true), RuleGroup(id: "short", isBlocklist: true)]
-        let first = try await fixture(Configuration(policy: Policy(rules: Self.ads + [Self.mine] + Self.short, groups: groups)))
+        var policy = Policy(rules: Self.ads + [Self.mine] + Self.short, groups: groups)
+        policy.rules.switchOff(switchedOff)
+        let first = try await fixture(Configuration(policy: policy))
         let url = first.directory.appendingPathComponent("configuration.enc")
         let store = EncryptedConfigurationStore(url: url, keys: keys)
         let loaded = try #require(try await store.loadOrRestore(leavingOutLists: true))
@@ -63,5 +65,21 @@ extension ConfigurationServiceTests {
         #expect(try await onDisk()?.rules(inGroup: "ads").map(\.destination?.value) == ["only.example"])
         try await change(service, .upsertRule(entry))
         #expect(try await onDisk()?.rules(inGroup: "ads").count == 2)
+    }
+
+    /// Blocking again what the person had allowed, without a word.
+    @Test("an entry the person had switched off stays off in the next version of a paused list", arguments: [true, false])
+    func switchedOffEntriesStayOff(isImport: Bool) async throws {
+        let off = [Self.ads[2].id, Self.ads[5].id]
+        let (service, onDisk) = try await carefulStart(switchedOff: Set(off))
+        // The new version has the first of them and not the second.
+        let names = ["ads0.example", "ads2.example", "new.example"]
+        if isImport {
+            try await change(service, .replaceNameList(group: RuleGroup(id: "ads", isBlocklist: true), names: names))
+        } else {
+            _ = try await service.replaceGroupRules(groupID: "ads", rules: BlocklistParser.rules(for: names, groupID: "ads"), creating: nil)
+        }
+        let stored = try #require(try await onDisk()).rules(inGroup: "ads")
+        #expect(stored.count == 3 && stored.switchedOffIDs == [off[0]])
     }
 }

@@ -171,8 +171,11 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.rule(id) }, as: actor)
-        let edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
-        if let paused = openRepairs?.pausedLists { try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: change.operations, in: edit.configuration) }
+        var edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
+        if let paused = openRepairs?.pausedLists {
+            try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: change.operations, in: edit.configuration)
+            edit.configuration.policy.rules.switchOff(await switchedOffIDs(inListsReplacedBy: change.operations))
+        }
         var inputs = profiles.inputs
         if case .setActiveProfile(let chosen)? = change.operations.last(where: { if case .setActiveProfile = $0 { true } else { false } }) {
             inputs.choose(chosen)
@@ -221,7 +224,22 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
     /// The change itself. The caller holds the turn (`acquire`).
     private func setGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup?) async throws -> UInt64 {
-        try await replaceRules(with: try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration))
+        var candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration)
+        candidate.policy.rules.switchOff(await switchedOffIDs(inPausedList: groupID))
+        return try await replaceRules(with: candidate)
+    }
+    private func switchedOffIDs(inListsReplacedBy operations: [ConfigurationOperation]) async -> Set<String> {
+        var ids: Set<String> = []
+        for case .replaceNameList(let group, _) in operations { ids.formUnion(await switchedOffIDs(inPausedList: group.id)) }
+        return ids
+    }
+    /// What the person had switched off in a list that was left out of memory: it has no entries here that could say so.
+    private func switchedOffIDs(inPausedList groupID: String) async -> Set<String> {
+        guard openRepairs?.pausedLists?.contains(groupID) == true else { return [] }
+        do { return try await store.switchedOffIDs(inPausedList: groupID) } catch {
+            Log.error(.config, "Entries that were switched off in a blocklist are on again, because its last version could not be read", detail: groupID)
+            return []
+        }
     }
     /// Saves a configuration whose rules changed and puts it in force. The caller holds the turn (`acquire`).
     private func replaceRules(with candidate: Configuration) async throws -> UInt64 {

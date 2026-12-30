@@ -1,6 +1,7 @@
 import Clocks
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import SharedTestSupport
 import Testing
@@ -328,6 +329,16 @@ extension RulesInteractionTests {
         #expect(BlocklistChanges.noWayBack(entries: 0, notLoaded: 40_000) == .partlyLoaded)
         #expect(BlocklistChanges.noWayBack(entries: ChangeHistory.largest + 1, notLoaded: nil) == .tooLong)
         #expect(BlocklistChanges.noWayBack(entries: 10, notLoaded: nil) == nil)
+    }
+
+    @Test("removing a list that the service left out is asked about, and offers no way back")
+    func removingAListTheServiceLeftOut() async throws {
+        let backend = FakeBackend(groups: [RuleGroup(id: "ads", isBlocklist: true)])
+        await backend.setRepairs(StorageRepairs(rules: false, settings: false, emptiedLists: [], afterCrashes: true, pausedLists: ["ads"]))
+        await graph.store.attach(backend)
+        #expect(BlocklistChanges.noWayBack("ads", repository: repository, mirror: graph.store.mirror) == .partlyLoaded)
+        try graph.history.perform("Remove List", saying: "Removed") { try repository.deleteGroup("ads", deleteRules: true) }
+        #expect(graph.history.said?.offersUndo == false)
     }
 
     @Test("taking back a new profile that was turned on removes it and turns the old one on again")

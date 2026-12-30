@@ -21,8 +21,13 @@ import Foundation
     }
     /// Why removing a list has to be asked about first. Nothing for one that Undo brings back whole.
     enum NoWayBack { case partlyLoaded, tooLong }
-    static func noWayBack(entries: Int, notLoaded: Int?) -> NoWayBack? {
-        if notLoaded != nil { return .partlyLoaded }
+    static func noWayBack(_ groupID: String, repository: RuleRepository, mirror: ConfigurationMirror) -> NoWayBack? {
+        noWayBack(
+            entries: repository.rules(inGroup: groupID).count, notLoaded: mirror.partialBlocklists[groupID],
+            isPaused: mirror.pausedLists.contains(groupID))
+    }
+    static func noWayBack(entries: Int, notLoaded: Int?, isPaused: Bool = false) -> NoWayBack? {
+        if notLoaded != nil || isPaused { return .partlyLoaded }
         return entries > ChangeHistory.largest ? .tooLong : nil
     }
 }

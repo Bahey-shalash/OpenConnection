@@ -42,6 +42,19 @@ import Testing
         #expect(!store.rules(inGroup: google.id).isEmpty)
     }
 
+    /// Seen on a Mac whose language was changed after the installation.
+    @Test("a shipped list is shown without its prefix, in whatever language it was installed, and a list of the person whole")
+    func shippedListsAreShownWithoutTheirPrefix() throws {
+        let store = makeStore()
+        try store.installMissingBuiltInBlocklists(from: listsFolder)
+        let google = try #require(store.repository.builtInGroup("google"))
+        #expect(store.repository.shortName(ofBlocklist: google.id) == "Google Telemetry")
+        try store.repository.renameGroup(google.id, name: "Telemetrie · Google-Telemetrie", details: "")
+        #expect(store.repository.shortName(ofBlocklist: google.id) == "Google-Telemetrie")
+        let mine = try store.repository.addGroup(name: "Ads · Home", isBlocklist: true)
+        #expect(store.repository.shortName(ofBlocklist: mine.id) == "Ads · Home")
+    }
+
     @Test("a profile can let a blocklist through")
     func profileCanLetABlocklistThrough() throws {
         let store = makeStore()

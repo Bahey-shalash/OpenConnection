@@ -137,7 +137,7 @@ struct BlockingListRow: View {
 
     /// A list from the web may leave its entries behind, and one that Undo cannot bring back whole goes only after a question.
     private var needsAsking: Bool {
-        sub != nil || BlocklistChanges.noWayBack(entries: repository.rules(inGroup: g.id).count, notLoaded: mirror.partialBlocklists[g.id]) != nil
+        sub != nil || BlocklistChanges.noWayBack(g.id, repository: repository, mirror: mirror) != nil
     }
     @ViewBuilder private var removal: some View {
         if let sub {
@@ -157,12 +157,7 @@ struct BlockingListRow: View {
     private func update(_ sub: SubscriptionInfo) {
         Task { await commands.update(sub.descriptor.id) { try await mirror.updateSubscription(sub, force: false) } }
     }
-    /// The list's name without the "Telemetry · " that sorts the built-in ones together elsewhere.
-    private var shortName: String {
-        let name = repository.groupName(g.id)
-        let prefix = tr("Telemetry") + " · "
-        return name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
-    }
+    private var shortName: String { repository.shortName(ofBlocklist: g.id) }
     private var detail: String {
         var parts = [tr("%lld sites", count: repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0))]
         if let updated = sub?.lastSuccess { parts.append(tr("updated %@", updated.formatted(.relative(presentation: .named)))) }

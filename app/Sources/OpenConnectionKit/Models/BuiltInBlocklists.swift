@@ -82,6 +82,13 @@ extension RuleRepository {
             return order == .orderedSame ? id(a.item) < id(b.item) : order == .orderedAscending
         }.map(\.item)
     }
+    /// The list's name without the "Telemetry · " that sorts the shipped ones together elsewhere. The word is in the language the list was
+    /// installed in, which need not be the one the app now speaks.
+    func shortName(ofBlocklist id: String) -> String {
+        let name = groupName(id)
+        guard groupMetadata[id]?.builtInID != nil, let mark = name.range(of: " · ") else { return name }
+        return String(name[mark.upperBound...])
+    }
     /// The group installed from a shipped list, if any.
     public func builtInGroup(_ id: String) -> RuleGroup? {
         groups.first { $0.isBlocklist && groupMetadata[$0.id]?.builtInID == id }
