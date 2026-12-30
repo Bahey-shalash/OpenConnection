@@ -96,6 +96,11 @@ GEO_DOWNLOAD_HOST = 'download.db-ip.com'
 GEO_SEED_MAGIC = b'OCGEOIP1'
 MINIMUM_GERMAN_ENTRIES = 600
 
+# A name only the demonstration content has, which is compiled in and out together with the developer switches (deployment/README.md). The names of
+# the switches do not tell: they are in every build, and a distribution build answers nothing for them.
+DEVELOPMENT_MARKER = 'Example Blocklist'
+DEVELOPMENT_MARKER_SOURCE = 'app/Sources/OpenConnectionKit/Models/DemoData.swift'
+
 # Recorded in the JSON. The verifier does run one executable, the built daemon with --default-settings and --validate-settings
 # (daemon_default_settings), and says so here (audit finding BUG-DEP-01).
 LIMITATIONS = [
@@ -290,6 +295,19 @@ def check_signature(binary_name, signature_details, signed_team, binary):
     if 'Authority=Developer ID' in signature_details:
         require(re.search(r'^CodeDirectory .*flags=0x[0-9a-f]+\([^)]*runtime', signature_details, re.M), binary_name + ' is signed without the hardened runtime')
         require(re.search(r'^Timestamp=', signature_details, re.M), binary_name + ' is signed without a secure timestamp')
+
+
+def check_developer_switches(app_bytes, signature_details):
+    """An app signed for distribution has no developer switches and no made-up content. One signed for development has them, which shows that the
+    marker still tells the two apart."""
+    require(DEVELOPMENT_MARKER in (REPOSITORY_DIRECTORY / DEVELOPMENT_MARKER_SOURCE).read_text(encoding='utf-8'),
+            DEVELOPMENT_MARKER_SOURCE + ' no longer contains ' + repr(DEVELOPMENT_MARKER) + ': choose another DEVELOPMENT_MARKER')
+    present = DEVELOPMENT_MARKER.encode() in app_bytes
+    if 'Authority=Developer ID' in signature_details:
+        require(not present, 'the app is signed for distribution and has the developer switches: build it with --configuration Release')
+    else:
+        require(present, 'the app is signed for development and lacks ' + repr(DEVELOPMENT_MARKER)
+                + ', so this check could not find it in a distribution build either')
 
 
 def embedded_entitlements(binary):
@@ -668,6 +686,7 @@ def verify(app_path, signed_team):
     check_app_icon(app)
     check_daemon_embedded_info_plist(app)
     if signed_team:
+        check_developer_switches(app.binary_bytes('app'), artifacts['app']['signature'])
         check_signed_bundle(app, signed_team)
     return report
 

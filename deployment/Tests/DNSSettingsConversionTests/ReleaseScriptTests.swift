@@ -27,6 +27,31 @@ struct ReleaseScriptTests {
         #expect(try !accepts("{'group': ['ABCDE12345.local'], 'com.apple.security.cs.disable-library-validation': True}", distribution: true))
     }
 
+    /// What `verify.py` says about an app with these bytes and this line of its signature, or "accepted".
+    private func developerSwitches(_ app: String, _ signature: String) throws -> String {
+        try DeploymentFiles.python(
+            """
+            import verify
+            try:
+                verify.check_developer_switches(\(app), '\(signature)')
+                print('accepted')
+            except verify.VerificationFailed as failure:
+                print(failure)
+            """)
+    }
+
+    @Test("an app signed for distribution is refused when it has the developer switches")
+    func aReleaseHasNoDeveloperSwitches() throws {
+        let with = "b'..' + verify.DEVELOPMENT_MARKER.encode() + b'..'"
+        let without = "b'OPENCONNECTION_DEMO'"
+        let distribution = "Authority=Developer ID Application: Someone (ABCDE12345)"
+        let development = "Authority=Apple Development: Someone (ABCDE12345)"
+        #expect(try developerSwitches(without, distribution) == "accepted", "the names of the switches are in every build")
+        #expect(try developerSwitches(with, distribution).contains("has the developer switches"))
+        #expect(try developerSwitches(with, development) == "accepted")
+        #expect(try developerSwitches(without, development).contains("could not find it"), "a marker that no build contains would pass every release")
+    }
+
     @Test("a debugger may attach to a development build and never to a release")
     func aReleaseLetsNoDebuggerAttach() throws {
         let debuggable = "{'group': ['ABCDE12345.local'], 'com.apple.security.get-task-allow': True}"
