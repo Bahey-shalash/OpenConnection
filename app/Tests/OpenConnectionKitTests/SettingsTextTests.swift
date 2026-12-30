@@ -26,9 +26,24 @@ struct SettingsTextTests {
     @Test("the network line names the interface, the network and the name")
     func networkLineNamesTheInterfaceTheNetworkAndTheName() {
         let wifi = NetworkSnapshot(satisfied: true, interfaceName: "en0", interfaceKind: .wifi, ssid: "Home", observedAt: t0)
-        #expect(SettingsText.networkLine(wifi) == "wifi · “Home” · en0")
+        #expect(SettingsText.networkLine(wifi) == "Wi-Fi · “Home” · en0")
+        let odd = NetworkSnapshot(satisfied: true, interfaceName: "utun3", interfaceKind: .other, observedAt: t0)
+        #expect(SettingsText.networkLine(odd) == "utun3")
         #expect(SettingsText.networkLine(NetworkSnapshot(satisfied: false, observedAt: t0)) == "No usable connection")
         #expect(SettingsText.networkLine(NetworkSnapshot(satisfied: true, interfaceName: "utun3", observedAt: t0)) == "utun3")
+    }
+
+    @Test("a mismatch says its verdicts in the app's language", .shippedCatalogue("de"))
+    func mismatchSaysItsVerdictsInTheAppsLanguage() {
+        let line = SettingsText.filterMismatchLine(FilterMismatch(flowID: "f", kind: .deniedAllowedFlow, decided: .allow, reported: .deny, at: t0))
+        #expect(line.contains("erlaubt") && line.contains("blockiert"), "\(line)")
+        #expect(!line.contains("allow") && !line.contains("deny"), "\(line)")
+    }
+
+    @Test("the network is named in the app's language", .shippedCatalogue("de"))
+    func networkIsNamedInTheAppsLanguage() {
+        let cable = NetworkSnapshot(satisfied: true, interfaceName: "en0", interfaceKind: .wired, observedAt: t0)
+        #expect(SettingsText.networkLine(cable) == "Kabel · en0")
     }
 
     @Test("the active profile line names how the profile became active")

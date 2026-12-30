@@ -78,7 +78,7 @@ struct RulesContentView: View {
             if screen.showsInspector {
                 Divider()
                 RulesInspector(actions: actions, selection: selection, error: $error, importing: startImport)
-                    .frame(minWidth: 300, idealWidth: 360, maxWidth: 460).background(.background.secondary)
+                    .frame(minWidth: 300, idealWidth: 340, maxWidth: 340).background(.background.secondary)
             }
         }
         .navigationTitle(named ? screen.title(item) : tr("Rules"))

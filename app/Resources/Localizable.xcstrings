@@ -1587,6 +1587,17 @@
         }
       }
     },
+    "Cable": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kabel"
+          }
+        }
+      }
+    },
     "Calendar": {
       "extractionState": "manual",
       "localizations": {
@@ -23630,6 +23641,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Warum? %@"
+          }
+        }
+      }
+    },
+    "Mobile network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mobilfunk"
           }
         }
       }

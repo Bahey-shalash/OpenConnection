@@ -36,9 +36,18 @@ enum SettingsText {
 
     /// The network as the Profiles pane names it: "Wi-Fi · “Home” · en0", or that there is no usable connection.
     static func networkLine(_ snapshot: NetworkSnapshot) -> String {
-        snapshot.satisfied
-            ? [snapshot.interfaceKind?.rawValue, snapshot.ssid.map { tr("“%@”", $0) }, snapshot.interfaceName].compactMap { $0 }.joined(separator: " · ")
-            : tr("No usable connection")
+        guard snapshot.satisfied else { return tr("No usable connection") }
+        let parts = [snapshot.interfaceKind.flatMap(networkKind), snapshot.ssid.map { tr("“%@”", $0) }, snapshot.interfaceName]
+        return parts.compactMap { $0 }.joined(separator: " · ")
+    }
+    /// nil for a kind that says nothing to a person; the interface's own name follows it anyway.
+    private static func networkKind(_ kind: NetworkInterfaceKind) -> String? {
+        switch kind {
+        case .wifi: tr("Wi-Fi")
+        case .wired: tr("Cable")
+        case .cellular: tr("Mobile network")
+        case .loopback, .other, .unknown: nil
+        }
     }
     /// "Home (chosen by you)": the active profile and, once the service says, how it became active.
     static func activeProfileLine(name: String, source: ActiveProfileSource?) -> String {
@@ -74,12 +83,13 @@ enum SettingsText {
         case .unknownFlow: tr("report for a flow the service never admitted")
         }
     }
-    /// One recent mismatch: "14:02:11 · deny reported for an allowed flow · decided allow, reported deny".
+    /// One recent mismatch: "14:02:11 · deny reported for an allowed flow · decided allowed, reported blocked".
     static func filterMismatchLine(_ mismatch: FilterMismatch) -> String {
         tr(
             "%@ · %@ · decided %@, reported %@", mismatch.at.formatted(date: .omitted, time: .standard), filterMismatchKind(mismatch.kind),
-            mismatch.decided?.rawValue ?? tr("nothing"), mismatch.reported.rawValue)
+            mismatch.decided.map(verdict) ?? tr("nothing"), verdict(mismatch.reported))
     }
+    private static func verdict(_ action: Action) -> String { AppAccess(action).title.lowercased() }
     static func statisticsState(_ state: TrafficStoreState) -> String {
         switch state {
         case .ok: tr("Working")
