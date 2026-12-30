@@ -11362,6 +11362,47 @@
         }
       }
     },
+    "%lld more connections by %@, the last one to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more connection by %@, to %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more connections by %@, the last one to %@."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Verbindung von %@, zu %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Verbindungen von %@, die letzte zu %@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%@, no developer team": {
       "extractionState": "manual",
       "localizations": {

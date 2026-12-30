@@ -25,9 +25,9 @@ import Testing
     func notificationsContinueAfterTheRememberedIDsFillUp() throws {
         let (dispatcher, notifier) = try rig()
         dispatcher.maximumSeen = 10
-        for n in 0..<35 { dispatcher.connectionSeen(id: "c\(n)", ruleID: "r1", process: "curl", host: "ads.example.net", outcome: "denied") }
-        #expect(notifier.posted.count == 35, "every distinct connection notified, also after the cap")
-        dispatcher.connectionSeen(id: "c34", ruleID: "r1", process: "curl", host: "ads.example.net", outcome: "denied")
+        for n in 0..<35 { dispatcher.connectionSeen(id: "c\(n)", ruleID: "r1", process: "tool \(n)", host: "ads.example.net", outcome: "denied") }
+        #expect(notifier.posted.count == 35, "every program notified, also after the cap")
+        dispatcher.connectionSeen(id: "c34", ruleID: "r1", process: "another", host: "ads.example.net", outcome: "denied")
         #expect(notifier.posted.count == 35, "a recent connection is still remembered")
     }
 
@@ -46,7 +46,7 @@ import Testing
         #expect(n.sounds == ["Default"])
         #expect(n.posted[0].kind == .ruleNotification)
         store.settings.notifications.soundName = "Pop"
-        d.connectionSeen(id: "c2", ruleID: "r1", process: "curl", host: "x", outcome: "denied")
+        d.connectionSeen(id: "c2", ruleID: "r1", process: "wget", host: "x", outcome: "denied")
         #expect(n.sounds.last == "Pop")
         #expect(n.posted.count == 2)
     }
