@@ -14,15 +14,46 @@ struct ProtectionState {
         var rule: Data
         var reach: Reach
     }
+    /// What the network decides by itself, nil while automatic switching is off.
+    private struct Switching: Equatable {
+        struct Link: Equatable {
+            var id: String
+            var networks: [NetworkMatch]
+            var priority: Int
+        }
+        var links: [Link]
+        var unknownNetwork: UnknownNetworkSetting
+        var unknownNetworkProfileID: String?
+        var remembered: RememberedNetworks
+
+        init?(_ configuration: Configuration, _ settings: ServiceSettings) {
+            guard settings.automaticProfileSwitching else { return nil }
+            links = configuration.profiles.filter { !$0.networks.isEmpty }.map { Link(id: $0.id, networks: $0.networks, priority: $0.priority) }
+            unknownNetwork = settings.unknownNetwork
+            unknownNetworkProfileID = settings.unknownNetworkProfileID
+            remembered = settings.rememberedNetworks
+        }
+    }
+    /// How much is open with one profile, or none, active.
+    private struct Openness: Hashable {
+        var strictness: Int
+        var wideRules = Set<Data>()
+        func isLooser(than other: Openness) -> Bool { strictness < other.strictness || !wideRules.isSubset(of: other.wideRules) }
+    }
     private let strictness: Int
     /// The least strict of the mode now and those a change of network can bring.
     private let loosest: Int
     private let openings: Set<Opening>
+    private let switching: Switching?
+    /// Now, and with each profile the network can bring.
+    private let outcomes: Set<Openness>
 
     init(_ configuration: Configuration, activeProfileID: String?, settings: ServiceSettings, at now: Date) throws {
         let reachable = Self.automaticTargets(configuration, settings)
         strictness = Self.strictness(configuration, activeProfileID)
         loosest = reachable.map { Self.strictness(configuration, $0) }.reduce(strictness, min)
+        switching = Switching(configuration, settings)
+        var possible = ([activeProfileID] + reachable).map { Openness(strictness: Self.strictness(configuration, $0)) }
         let groups = configuration.policy.groups ?? []
         var found = Set<Opening>()
         for rule in configuration.policy.rules where Self.isWide(rule) {
@@ -33,14 +64,21 @@ struct ProtectionState {
             // One that waits in another profile opens as soon as the owner goes there, so it counts already.
             found.insert(Opening(rule: written, reach: .waiting))
             let places = reachable.map { RuleActivity.inactiveReasons(of: rule, groups: groups, activeProfileID: $0, at: now) }
+            for (index, reasons) in ([reasons] + places).enumerated() where Self.isInForce(reasons) { possible[index].wideRules.insert(written) }
             if Self.isInForce(reasons) { found.insert(Opening(rule: written, reach: .now)) }
             if Self.isInForce(reasons) || places.contains(where: Self.isInForce) { found.insert(Opening(rule: written, reach: .byItself)) }
         }
         openings = found
+        outcomes = Set(possible)
     }
 
     func opensMore(than other: ProtectionState) -> Bool {
-        strictness < other.strictness || loosest < other.loosest || !openings.isSubset(of: other.openings)
+        strictness < other.strictness || loosest < other.loosest || !openings.isSubset(of: other.openings) || switchesToMore(than: other)
+    }
+    /// Another network can bring another profile now, and one of those that can come opens more than one that came before. Which network the Mac
+    /// joins next is not known, so this counts even when the more open profile was already within reach.
+    private func switchesToMore(than other: ProtectionState) -> Bool {
+        switching != other.switching && outcomes.contains { now in other.outcomes.contains { now.isLooser(than: $0) } }
     }
 
     private static func strictness(_ configuration: Configuration, _ profileID: String?) -> Int {
@@ -75,8 +113,11 @@ struct ProtectionState {
         case .host: return false
         case .ip: return destination.allValues.contains { $0.contains("-") || $0.contains("/") }
         case .domain:
-            let names = destination.allValues.map { $0.trimmingCharacters(in: CharacterSet(charactersIn: ".")) }
-            return names.contains { !$0.contains(".") || PublicSuffixList.bundled?.isPublicSuffix($0) == true }
+            return destination.allValues.contains { written in
+                // Written as the matcher reads it: "CO.UK" and an international name mean the same as their plain form.
+                guard let name = HostnameNormalizer.aceName(written.trimmingCharacters(in: CharacterSet(charactersIn: "."))) else { return true }
+                return !name.contains(".") || PublicSuffixList.bundled?.isPublicSuffix(name) == true
+            }
         case .any, .cidr, .localNetwork, .multicast, .broadcast, .bonjour: return true
         }
     }

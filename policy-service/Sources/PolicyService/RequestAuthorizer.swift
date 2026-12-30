@@ -119,14 +119,14 @@ public struct RequestAuthorizer: Sendable {
         if kind != .blocklist { try requireAccess([.reduceProtection], actor) }
     }
 
-    /// New settings. A program that may change settings still cannot give programs more than they have or have questions answer themselves,
-    /// and needs a permission of its own for a change that lets more through (`ServiceSettings.opensProgramAccess`, `answersMoreQuestions`,
-    /// `reducesProtection`).
+    /// New settings. A program that may change settings still cannot give programs more than they have, have questions answer themselves
+    /// or suggest rules, and needs a permission of its own for a change that lets more through (`ServiceSettings.opensProgramAccess`, `answersMoreQuestions`,
+    /// `plantsSuggestions`, `reducesProtection`).
     func authorizeSettings(_ proposed: ServiceSettings, as actor: ConfigurationActor) throws {
         try authorize(.updateSettings, as: actor)
-        guard actor.origin == .direct || !(proposed.opensProgramAccess(beyond: settings) || proposed.answersMoreQuestions(than: settings)) else {
-            throw ServiceError.unauthorized
-        }
+        let forTheAppAlone =
+            proposed.opensProgramAccess(beyond: settings) || proposed.answersMoreQuestions(than: settings) || proposed.plantsSuggestions(beyond: settings)
+        guard actor.origin == .direct || !forTheAppAlone else { throw ServiceError.unauthorized }
         if proposed.reducesProtection(of: settings) { try requireAccess([.reduceProtection], actor) }
     }
 

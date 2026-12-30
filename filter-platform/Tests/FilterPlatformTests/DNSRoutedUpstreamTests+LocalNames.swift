@@ -24,7 +24,8 @@ extension DNSRoutedUpstreamTests {
         "an ordinary name stays encrypted",
         arguments: [
             "example.com", "home.arpa.example", "internal.example", "myinternal.example", "x.ipv4only.arpa", "8.8.8.8.in-addr.arpa", "1.1.32.172.in-addr.arpa",
-            "1.1.15.172.in-addr.arpa", "1.0.0.2.ip6.arpa", "lan.example", "atlan", "myfritz.box", "other.box", "example.ip", "nas", "headache"
+            "1.1.15.172.in-addr.arpa", "1.0.0.2.ip6.arpa", "lan.example", "atlan", "myfritz.box", "other.box", "example.ip", "nas", "headache", "home", "corp",
+            "private", "internal"
         ])
     func ordinaryNamesStayEncrypted(name: String) async throws {
         let (_, handler, log) = make(DNSRoutingTable(base: base), system: (router, nil))

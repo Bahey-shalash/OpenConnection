@@ -47,12 +47,16 @@ extension ServiceSettings {
     /// would be the program's own answer, so only the app may save such a change.
     public func answersMoreQuestions(than current: ServiceSettings) -> Bool { automaticAllow != nil && automaticAllow != current.automaticAllow }
 
+    /// Whether these settings bring rules under Suggestions that `current` does not have there. One click of the owner stores such a rule with the
+    /// owner's rights, so only the app may put it there.
+    public func plantsSuggestions(beyond current: ServiceSettings) -> Bool { suggestedRules != nil && suggestedRules != current.suggestedRules }
+
     /// Whether these settings let connections or names through that `current` stops. Who answers the lookups counts too: a rule for a site
     /// holds for the addresses its name leads to. What automatic switching can lead to depends on the profiles (`ProtectionState`).
     public func reducesProtection(of current: ServiceSettings) -> Bool {
         (current.filterEnabled && !filterEnabled) || (current.dnsBlocking && !dnsBlocking) || (current.blockAllTraffic && !blockAllTraffic)
             || filterFailMode.strictness < current.filterFailMode.strictness || (allowApplePrograms && !current.allowApplePrograms)
-            || !Set(additionalLocalRanges).isSubset(of: current.additionalLocalRanges) || dnsProxy != current.dnsProxy
+            || !Set(additionalLocalRanges).isSubset(of: current.additionalLocalRanges) || dnsProxy != current.dnsProxy || dnsChoices != current.dnsChoices
             || (allowGlobalRuleEditing && !current.allowGlobalRuleEditing) || (allowProfileSwitching && !current.allowProfileSwitching)
     }
 }

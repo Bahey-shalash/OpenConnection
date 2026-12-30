@@ -29,7 +29,7 @@ enum DNSLocalNames {
     ) -> (zone: DNSDomain, resolvers: DNSRoutedUpstream.SystemResolvers)? {
         guard let system else { return nil }
         if name == translation { return (name, system) }
-        guard let zone = all.first(where: { $0.covers(name) }) else { return nil }
+        guard name.labels.count > 1, let zone = all.first(where: { $0.covers(name) }) else { return nil }
         // When the Mac was given a public server, these names would reach it readable. They are better off encrypted then.
         let local = [system.primary, system.secondary].compactMap { $0 }.filter(isOnLocalNetwork)
         guard let first = local.first else { return nil }

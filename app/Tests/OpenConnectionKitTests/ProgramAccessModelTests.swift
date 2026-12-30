@@ -124,7 +124,7 @@ import Testing
         clock.advance(by: 0.4)
         await push.value
         let held = await backend.settingsData
-        #expect(ServiceSettings(json: held) == ServiceSettings())
+        #expect(try ServiceSettings(json: held) == .ofANewApp)
         #expect(try SettingsEnvelope.decode(held).settings.alert.timeoutSeconds == 55, "the rest is taken")
     }
 

@@ -67,7 +67,7 @@ import Testing
     func aFileDecidesNothingTheServiceEnforces() async throws {
         let (settings, enforced) = try await received(planted: hostile())
         #expect(settings == AppSettings())
-        #expect(enforced == ServiceSettings())
+        #expect(try enforced == .ofANewApp)
     }
 
     /// Every switch and number of the saved form is turned to another value, so a setting added later is in this test by itself.
@@ -136,5 +136,18 @@ import Testing
     func aChoiceTakenAwayStaysAway() async throws {
         let (settings, _) = try await received(planted: AppSettings()) { $0.dns.secondary = nil }
         #expect(settings.dns.secondary == nil)
+    }
+}
+
+extension ServiceSettings {
+    /// What the service enforces of the settings a new app writes: its own defaults, and the app's plain choice of DNS servers.
+    static var ofANewApp: ServiceSettings {
+        get throws {
+            let written = ServiceSettings(json: try SettingsEnvelope(settings: AppSettings(), groups: [:], rules: [:]).encoded())
+            var rest = written
+            rest.dnsChoices = nil
+            #expect(rest == ServiceSettings())
+            return written
+        }
     }
 }

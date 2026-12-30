@@ -62,6 +62,9 @@ public struct ServiceSettings: Equatable, Sendable {
     /// The DNS proxy's settings dictionary as JSON (`settings.dnsProxy`, a JSON text the app writes from `DNSProxySettings`). The service
     /// does not interpret it; the proxy validates it strictly. Its size is bounded by `ConfigurationWire.maximumSettingsBytes`, like the whole object's.
     public var dnsProxy: Data?
+    /// What the person chose about lookups (`settings.dns`), without the switch below and the test page's fields: the app makes `dnsProxy` from it
+    /// and saves that with its own rights, so a change here is a change there.
+    public var dnsChoices: Data?
     /// Whether blocked names are answered by the DNS proxy (see `DNSBlockMatcher`). On by default.
     public var dnsBlocking = true
     /// See `allowApplePrograms` above. On by default.
@@ -75,6 +78,8 @@ public struct ServiceSettings: Equatable, Sendable {
     /// The app's question settings (`settings.alert`) while they have it answer Allow when nobody does, nil otherwise. The app acts on them;
     /// the service only sees to it that no program switches this on (`answersMoreQuestions`).
     public var automaticAllow: Data?
+    /// The temporary rules that ran out, which the app offers to make permanent (`expiredRules` beside `settings`). For the app alone.
+    public var suggestedRules: Data?
     /// See `recordHistory` above. On by default.
     public var recordHistory = true
     /// Whether the DNS proxy answers blocked names itself.
@@ -103,6 +108,7 @@ public struct ServiceSettings: Equatable, Sendable {
         unknownNetworkProfileID = profiles?["unknownNetworkProfileID"] as? String
         rememberedNetworks = RememberedNetworks(settingsValue: profiles?["rememberedNetworks"])
         dnsBlocking = ((inner?["dns"] as? [String: Any])?["dnsBlocking"] as? Bool) ?? (inner?["dnsBlocking"] as? Bool) ?? (root["dnsBlocking"] as? Bool) ?? true
+        (dnsChoices, suggestedRules) = (Self.dnsChoices(inner?["dns"]), Self.written(root["expiredRules"] as? [Any]))
         let general = inner?["general"] as? [String: Any]
         allowApplePrograms = flag(general, "allowApplePrograms", "allowApplePrograms", true)
         filterEnabled = flag(general, "filterEnabled", "filterEnabled", true)
@@ -116,7 +122,15 @@ public struct ServiceSettings: Equatable, Sendable {
         additionalLocalRanges = ((monitor?["additionalLocalRanges"] ?? root["additionalLocalnetAddresses"]) as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
     }
-
+    private static func dnsChoices(_ dns: Any?) -> Data? {
+        guard var choices = dns as? [String: Any] else { return nil }
+        for key in ["dnsBlocking", "testDomain", "testDomainIsCustom"] { choices[key] = nil }
+        return choices.isEmpty ? nil : try? JSONSerialization.data(withJSONObject: choices, options: .sortedKeys)
+    }
+    private static func written(_ list: [Any]?) -> Data? {
+        guard let list, !list.isEmpty else { return nil }
+        return try? JSONSerialization.data(withJSONObject: list, options: .sortedKeys)
+    }
 }
 
 /// What the filter does with a flow that ends without a policy decision: no service, a service that failed or stayed silent, a reply
