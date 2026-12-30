@@ -34,6 +34,9 @@ public struct MainWindowView: View {
                 }
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity).changeStrip()
             }
+            // The window is as low as it says below. Without this a page's own least height counts: a notice that wraps to one word a line at the
+            // narrowest width made the Rules page higher than the window, which then slid the sidebar and the page's top out of sight.
+            .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         }
         .toolbar { GlobalControls() }
         .sheet(item: $sheet) { s in

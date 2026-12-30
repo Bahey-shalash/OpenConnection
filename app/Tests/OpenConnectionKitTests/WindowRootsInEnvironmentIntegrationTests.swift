@@ -68,6 +68,25 @@ import Testing
         #expect(heights.count == 10, "nine pages and the title Advanced")
         #expect(heights.allSatisfy { $0 > 0 })
     }
+    /// A notice wraps to one word a line at the narrowest width SwiftUI asks for, and that height became the least height of the page: with
+    /// protection off, the Rules page pushed the sidebar and its own first rows out of the top of the window.
+    @Test("a page with a long notice stays inside the window")
+    func pageWithLongNoticeStaysInsideTheWindow() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.store.settings.general.welcomeShown = true
+        graph.store.settings.general.filterEnabled = false
+        let size = NSSize(width: WindowLayout.main, height: 640)
+        for page in [MainDestination.rules(.all), .blocklists, .profiles, .dns, .status(.service)] {
+            let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            let host = NSHostingView(rootView: MainWindowView(start: page).appParts(graph))
+            window.contentView = host
+            window.setContentSize(size)
+            window.layoutIfNeeded()
+            #expect(host.fittingSize.height <= size.height, "\(page)")
+        }
+    }
     private func outlines(in view: NSView) -> [NSOutlineView] { (view as? NSOutlineView).map { [$0] } ?? view.subviews.flatMap(outlines) }
 
     @Test("the Monitor window draws")
