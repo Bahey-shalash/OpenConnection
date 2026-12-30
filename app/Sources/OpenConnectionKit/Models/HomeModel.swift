@@ -7,6 +7,10 @@ import PolicyWire
 public enum HomeNeed: Identifiable, Equatable, Sendable {
     case questions(count: Int, app: String, place: String)
     case listFailed(name: String, reason: String)
+    /// Lists that block nothing, because the service found them damaged or left them out after it had crashed several times.
+    case listsOff(count: Int, notice: String)
+    /// The rules or settings are the version before the last change.
+    case changeMissing
     /// The service records nothing: its files are damaged, or they are an older copy that someone has to accept.
     case historyStopped(olderCopy: Bool)
     case rulesToReview(Int)
@@ -17,6 +21,8 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: "questions"
         case .listFailed(let name, _): "list:" + name
+        case .listsOff: "lists"
+        case .changeMissing: "change"
         case .historyStopped: "history"
         case .rulesToReview: "rules"
         case .rulesSuggested: "suggestions"
@@ -27,6 +33,8 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .questions(let count, let app, let place):
             count == 1 ? tr("%@ wants to connect to %@", app, place) : tr("%lld connections are waiting for your answer", count: count)
         case .listFailed(let name, _): tr("“%@” could not be updated", name)
+        case .listsOff(let count, _): tr("%lld blocklists are off", count: count)
+        case .changeMissing: tr("Your last change may be missing")
         case .historyStopped: tr("Your history is not being recorded")
         case .rulesToReview(let count): tr("%lld new rules to look over", count: count)
         case .rulesSuggested(let count): tr("%lld rules suggested by programs", count: count)
@@ -36,6 +44,8 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: tr("Nothing gets through until you answer.")
         case .listFailed(_, let reason): reason
+        case .listsOff(_, let notice): notice
+        case .changeMissing: tr("An earlier version is in force. Check your latest rules and settings.")
         case .historyStopped: tr("The numbers in this app stand still. Your rules keep working.")
         case .rulesToReview: tr("Already in force. Check that you agree.")
         case .rulesSuggested: tr("Nothing changes until you use them.")
@@ -46,15 +56,17 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch self {
         case .questions: "Answer Now"
         case .listFailed: "Show List"
+        case .listsOff: "Show Lists"
         case .historyStopped: "Open Settings…"
-        case .rulesToReview, .rulesSuggested: "Show Rules"
+        case .changeMissing, .rulesToReview, .rulesSuggested: "Show Rules"
         }
     }
     /// The page it is about, or nil for one that Settings has.
     var destination: MainDestination? {
         switch self {
         case .questions: .alerts
-        case .listFailed: .blocklists
+        case .listFailed, .listsOff: .blocklists
+        case .changeMissing: .rules(.all)
         case .historyStopped: nil
         case .rulesToReview: .rules(.unapproved)
         case .rulesSuggested: .rules(.proposed)
@@ -65,7 +77,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     /// Whether something stands still or fails until the person acts.
     var isUrgent: Bool {
         switch self {
-        case .questions, .listFailed, .historyStopped: true
+        case .questions, .listFailed, .listsOff, .changeMissing, .historyStopped: true
         case .rulesToReview, .rulesSuggested: false
         }
     }
@@ -113,6 +125,10 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if let first = alerts.queue.current {
             needs.append(.questions(count: alerts.queue.pending.count, app: AppName.of(first.processPath), place: first.displayHost))
         }
+        let status = mirror.status
+        if status.missesAChange, !status.sawMissingChange { needs.append(.changeMissing) }
+        let off = repository.blocklists.filter { $0.enabled && status.listsOff.contains($0.id) }.count
+        if off > 0, let notice = status.listNotice(groupName: repository.groupName) { needs.append(.listsOff(count: off, notice: notice)) }
         for g in repository.blocklists where g.enabled {
             if let problem = mirror.subscription(forGroup: g.id)?.lastError { needs.append(.listFailed(name: repository.groupName(g.id), reason: problem)) }
         }

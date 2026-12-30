@@ -19861,6 +19861,17 @@
         }
       }
     },
+    "Show Lists": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen anzeigen"
+          }
+        }
+      }
+    },
     "Show List": {
       "extractionState": "manual",
       "localizations": {
@@ -27500,6 +27511,69 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS öffnet OpenConnection, wenn sich Ihr Fokus ändert. Bis dahin gilt weiter, was der letzte Fokus verlangt hat."
+          }
+        }
+      }
+    },
+    "Your last change may be missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre letzte Änderung fehlt vielleicht"
+          }
+        }
+      }
+    },
+    "An earlier version is in force. Check your latest rules and settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine frühere Version gilt. Prüfen Sie Ihre letzten Regeln und Einstellungen."
+          }
+        }
+      }
+    },
+    "%lld blocklists are off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Blockliste ist aus"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Blocklisten sind aus"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld blocklist is off"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld blocklists are off"
+                }
+              }
+            }
           }
         }
       }

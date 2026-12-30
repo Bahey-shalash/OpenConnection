@@ -63,6 +63,8 @@ struct HomeView: View {
         switch n {
         case .questions: "questionmark.bubble.fill"
         case .listFailed: "arrow.triangle.2.circlepath"
+        case .listsOff: "hand.raised.slash"
+        case .changeMissing: "clock.arrow.circlepath"
         case .historyStopped: "clock.badge.exclamationmark"
         case .rulesToReview: "checklist"
         case .rulesSuggested: RuleSidebarItem.proposed.symbol

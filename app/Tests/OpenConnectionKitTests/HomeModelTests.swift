@@ -69,6 +69,39 @@ import Testing
         #expect(graph.home.needs.isEmpty)
     }
 
+    @Test("lists the service left out are listed until they block again, but not those that are switched off", .shippedCatalogue())
+    func listsThatAreOffAreListed() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.store.repository.policy.groups = [
+            RuleGroup(id: "ads", enabled: true, isBlocklist: true), RuleGroup(id: "old", enabled: false, isBlocklist: true)
+        ]
+        let status = graph.store.mirror.status
+        status.repairs = StorageRepairs(rules: false, settings: false, emptiedLists: ["old"], afterCrashes: true, pausedLists: ["ads"])
+        let need = try #require(graph.home.needs.first)
+        #expect(need.title == "1 blocklist is off" && need.isUrgent && need.destination == .blocklists)
+        #expect(need.detail.contains("restart the Mac: "))
+        status.repairs = nil
+        #expect(graph.home.needs.isEmpty)
+    }
+
+    @Test("a change that may be missing is listed until the person has read about it, and again the next time", .shippedCatalogue())
+    func missingChangeIsListedOnce() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let status = graph.store.mirror.status
+        let wentBack = StorageRepairs(rules: true, settings: false, emptiedLists: [], afterCrashes: true)
+        status.repairs = wentBack
+        #expect(graph.home.needs.map(\.title) == ["Your last change may be missing"])
+        #expect(graph.home.needs.map(\.destination) == [.rules(.all)])
+        status.sawMissingChange = true
+        status.repairs = wentBack
+        #expect(graph.home.needs.isEmpty, "the service says it again with every answer")
+        status.repairs = nil
+        status.repairs = wentBack
+        #expect(graph.home.needs.count == 1)
+        status.repairs = StorageRepairs(rules: false, settings: false, emptiedLists: [], serviceFile: true)
+        #expect(graph.home.needs.isEmpty, "there is nothing for the person to check")
+    }
+
     @Test("one question names the app and the place, several are counted", .shippedCatalogue())
     func oneQuestionNamesTheAppAndThePlace() {
         #expect(HomeNeed.questions(count: 1, app: "Mail", place: "imap.example.com").title == "Mail wants to connect to imap.example.com")

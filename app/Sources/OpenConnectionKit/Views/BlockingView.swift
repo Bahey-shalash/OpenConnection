@@ -8,6 +8,7 @@ struct BlockingView: View {
     @Environment(ActivationModel.self) private var activation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
     var open: (MainDestination) -> Void
     var addList: (_ name: String, _ url: String) -> Void
     @State private var page = BlockingPageState()
@@ -36,6 +37,7 @@ struct BlockingView: View {
     private var columns: some View {
         VStack(alignment: .leading, spacing: 22) {
             header
+            if let notice = mirror.status.listNotice(groupName: repository.groupName) { Banner(text: notice).transition(.strip) }
             HStack(alignment: .top, spacing: 22) {
                 BlockingListsCard(page: page, open: open, addList: addList).frame(maxWidth: .infinity)
                 VStack(spacing: 22) {
@@ -53,7 +55,7 @@ struct BlockingView: View {
     /// What stands on the page. A row that comes or goes is seen moving; the figures in the rows are not part of it.
     private var arrangement: [String] {
         repository.blocklists.map(\.id) + repository.myBlockedRules.map(\.id) + repository.allowedSites.map { "allowed:" + $0.name }
-            + [String(activation.state(.dnsProxy).isActive)]
+            + [String(activation.state(.dnsProxy).isActive)] + mirror.status.listsOff
     }
 
     // MARK: the day in one line

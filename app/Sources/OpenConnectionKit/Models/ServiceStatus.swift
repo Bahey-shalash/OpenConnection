@@ -22,7 +22,14 @@ import PolicyWire
     public internal(set) var lastRecrypt: RecryptResult?
 
     /// Damaged files the service made good when it started; nil when there were none.
-    public internal(set) var repairs: StorageRepairs?
+    public internal(set) var repairs: StorageRepairs? { didSet { if !missesAChange { sawMissingChange = false } } }
+    /// The last change to the rules or the settings may be missing.
+    var missesAChange: Bool { repairs?.rules == true || repairs?.settings == true }
+    /// The person has read which change that is, so nothing points there any more.
+    var sawMissingChange = false
+    /// The lists that block nothing now, because they were damaged or left out.
+    var listsOff: [String] { (repairs?.emptiedLists ?? []) + (repairs?.pausedLists ?? []) }
+
     /// What the user has to know about `repairs`: which change may be missing and which lists do not block yet.
     public func repairNotice(groupName: (String) -> String) -> String? {
         guard let repairs else { return nil }
@@ -40,6 +47,13 @@ import PolicyWire
         if repairs.serviceFile == true {
             parts.append(tr("The background service could not use its own setup file, so an earlier copy of it is in force."))
         }
+        if let lists = listNotice(groupName: groupName) { parts.append(lists) }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
+    }
+    /// The part about the lists.
+    func listNotice(groupName: (String) -> String) -> String? {
+        guard let repairs else { return nil }
+        var parts: [String] = []
         if !repairs.emptiedLists.isEmpty {
             let names = repairs.emptiedLists.map(groupName).formatted(.list(type: .and))
             parts.append(tr("These blocklists were damaged and block nothing until you update or import them again: %@.", names))

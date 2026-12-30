@@ -135,7 +135,9 @@ struct RulesNotices: View {
     var body: some View {
         if settingsStore.editingLocked { Banner(text: "Rule editing is turned off in Security settings.") }
         if !controls.filterEnabled { Banner(text: "The filter is off, so no rule applies.", kind: .problem) }
-        if let notice = mirror.status.repairNotice(groupName: repository.groupName) { Banner(text: notice) }
+        if let notice = mirror.status.repairNotice(groupName: repository.groupName) {
+            Banner(text: notice).onAppear { mirror.status.sawMissingChange = true }
+        }
         if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
     }
 }
