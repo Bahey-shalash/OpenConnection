@@ -120,10 +120,10 @@ private struct MonitorSummaryInspector: View {
                 }
                 InspectorSection("Statistics", collapsed: $collapsed) {
                     VStack(alignment: .leading, spacing: 10) {
-                        Text("Busiest Apps").font(.callout).foregroundStyle(.quiet)
+                        Text("Busiest Apps").font(.callout).foregroundStyle(.quiet).accessibilityAddTraits(.isHeader)
                         if facts.topProcesses.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet) }
                         ForEach(facts.topProcesses) { MonitorTopRow(row: $0, open: open) }
-                        Text("Busiest Sites").font(.callout).foregroundStyle(.quiet).padding(.top, Theme.Spacing.pt6)
+                        Text("Busiest Sites").font(.callout).foregroundStyle(.quiet).accessibilityAddTraits(.isHeader).padding(.top, Theme.Spacing.pt6)
                         if facts.topDomains.isEmpty { Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet) }
                         ForEach(facts.topDomains) { MonitorTopRow(row: $0, open: open) }
                     }
@@ -134,7 +134,7 @@ private struct MonitorSummaryInspector: View {
 
     @ViewBuilder private func statLine(_ symbol: String, _ text: String, active: Bool, action: (() -> Void)?) -> some View {
         let content = HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(.quiet).frame(width: 26)
+            Image(systemName: symbol).font(.title3).foregroundStyle(.quiet).frame(width: 26).accessibilityHidden(true)
             Text(verbatim: text).font(.title3).monospacedDigit()
             Spacer(minLength: 0)
             if active { Image(systemName: "checkmark").font(.caption.weight(.bold)).foregroundStyle(Color.accentColor) }
@@ -213,6 +213,7 @@ private struct MonitorRowInspector: View {
                     EntityIcon(level: row.level, path: row.subtitle, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(row.title).font(.title3.bold()).lineLimit(2).truncationMode(.middle).textSelection(.enabled)
+                            .accessibilityAddTraits(.isHeader)
                         Text("\(row.connections) connections").font(.callout).foregroundStyle(.quiet)
                     }
                     Spacer(minLength: 0)
@@ -279,6 +280,7 @@ private struct MonitorRowInspector: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Circle().fill(r.action.tint).frame(width: 8, height: 8)
                 Text(verbatim: RuleSummary.describe(r)).font(.callout).lineLimit(2).opacity(r.enabled == false ? 0.5 : 1)
+                    .accessibilityLabel(Text(verbatim: RuleSummary.describe(r) + (r.enabled == false ? ", " + tr("Off") : "")))
             }
         }
         if !found.missing.isEmpty {
@@ -306,6 +308,7 @@ struct Fact: View {
             Text(verbatim: value).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(
                 maxWidth: .infinity, alignment: .leading)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 

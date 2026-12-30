@@ -84,4 +84,30 @@ import Testing
         graph.alerts.queue.minimize()
         #expect(graph.alerts.queue.spoken.text == nil)
     }
+
+    @Test("changes that come together are said in one breath, because each announcement cuts off the one before")
+    func changesThatComeTogetherAreSaidInOneBreath() async {
+        let source = Headline()
+        var said: [String] = []
+        let news = SpokenNews(
+            news: { ["Blocked curl", "Is this right?", "Mail"].map { SpokenNews.Item(key: source.text, text: $0) } }, say: { said.append($0) })
+        news.start()
+        source.text = "changed"
+        await until("the change is said") { !said.isEmpty }
+        #expect(said == ["Blocked curl. Is this right? Mail"])
+    }
+
+    @Test("a question that is answered by itself says so when it opens, and the seconds that pass are not news", .shippedCatalogue())
+    func questionThatIsAnsweredByItselfSaysSo() async {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.store.settings.alert.timeoutEnabled = true
+        graph.store.settings.alert.timeoutSeconds = 20
+        graph.store.settings.alert.timeoutAction = .deny
+        let request = sampleRequest()
+        graph.alerts.enqueue(request)
+        let opened = graph.alerts.spokenQuestion
+        #expect(opened.text == AlertRuleBuilder.summary(for: request) + ". Automatically blocked in 20 seconds")
+        await graph.alerts.tick()
+        #expect(graph.alerts.spokenQuestion.key == opened.key)
+    }
 }

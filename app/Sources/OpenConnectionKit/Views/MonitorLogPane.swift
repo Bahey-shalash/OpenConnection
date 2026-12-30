@@ -96,6 +96,7 @@ private struct LogRow: View {
                 Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary)
             }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                .accessibilityLabel(Text(c.direction == .incoming ? "Incoming" : "Outgoing"))
             Text(verbatim: narrow ? c.displayHost : c.place).lineLimit(1).truncationMode(.middle).layoutPriority(1).help(Text(verbatim: c.place))
             Spacer(minLength: narrow ? 0 : 4)
             if !narrow, let place = GeoMapModel.caption(for: c.location) {

@@ -54,8 +54,8 @@ enum GeoPlaceText {
     static func connections(_ place: GeoMarker) -> String { tr("%lld connections", count: place.connections) }
     /// The tooltip of a pin or a docked pill: "Berlin, Germany: 3 connections, 1.2 MB".
     static func help(_ place: GeoMarker, bytes: String) -> String { tr("%@: %@, %@", place.title, connections(place), bytes) }
-    /// What a screen reader says for a pin: "Berlin, Germany, 3 connections, 1.2 MB".
-    static func accessibilityLabel(_ place: GeoMarker, bytes: String) -> String { tr("%@, %@, %@", place.title, connections(place), bytes) }
+    /// What a screen reader says for a pin: "Berlin, Germany, 3 connections, 1 blocked, 1.2 MB". The colour of the ring says nothing to it.
+    static func accessibilityLabel(_ place: GeoMarker, bytes: String) -> String { tr("%@, %@, %@", place.title, rowDetail(place), bytes) }
     /// The second line of a row in the places list: the connections and, when some were denied, how many.
     static func rowDetail(_ place: GeoMarker) -> String {
         place.denied > 0 ? tr("%@, %@", connections(place), tr("%lld blocked", place.denied)) : connections(place)

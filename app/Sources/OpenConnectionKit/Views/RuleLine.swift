@@ -11,6 +11,8 @@ struct RuleLine: View {
     /// Not in the list of that very group, where its name heads the page.
     let showGroup: Bool
     let dateText: String?
+    /// What the date says: when the rule was last used, or changed.
+    let dateName: String
     let onToggle: (Bool) -> Void
 
     var body: some View {
@@ -39,7 +41,19 @@ struct RuleLine: View {
         .opacity(row.active ? 1 : 0.5)
         .padding(.vertical, Theme.Spacing.pt2).padding(.top, showProcess ? Theme.Spacing.pt4 : 0)
         .motion(.standard, value: unsaved)
-        .accessibilityElement(children: .contain)
+        // One element: read piece by piece, a rule was up to ten stops, and one switched off was only paler.
+        .accessibilityElement(children: .ignore)
+        // All of it is the label: of a table cell VoiceOver does not say the value.
+        .accessibilityLabel(Text(verbatim: ([row.processName, row.summary] + spokenFacts).joined(separator: ", ")))
+        .accessibilityActions { if !locked { Button(isOn ? "Disable" : "Enable") { onToggle(!isOn) } } }
+    }
+    private var isOn: Bool { row.rule.enabled != false }
+    private var spokenFacts: [String] {
+        var facts = row.spokenFacts(owner: RuleOwnerInfo.title(row.rule.userID), showGroup: showGroup)
+        if let dateText { facts.append(dateName + ": " + dateText) }
+        if unsaved { facts.append(tr("Not saved")) }
+        if locked { facts.append(tr("Locked")) }
+        return facts
     }
 
     /// How long it lasts, its profile and its group. What does not fit beside the sentence is left out whole: a badge cut to

@@ -61,13 +61,19 @@ public struct MenuBarContent: View {
     // MARK: the keyboard
 
     /// What Return does on each line the arrows can reach, from top to bottom.
-    private var lines: [(id: String, open: () -> Void)] {
-        home.needs.prefix(2).map { need in ("need:" + need.id, { open(need) }) }
-            + monitor.topApps(now: repository.now).prefix(4).map { row in ("app:" + row.id, { navigator.open(.apps(row.subtitle)) }) }
-            + home.blockedLately(limit: 3).map { c in ("blocked:" + c.id, { navigator.open(.apps(c.processPath)) }) }
+    private var lines: [(id: String, name: String, open: () -> Void)] {
+        home.needs.prefix(2).map { need in ("need:" + need.id, need.title, { open(need) }) }
+            + monitor.topApps(now: repository.now).prefix(4).map { row in
+                ("app:" + row.id, row.subtitle.map(AppName.of) ?? row.title, { navigator.open(.apps(row.subtitle)) })
+            }
+            + home.blockedLately(limit: 3).map { c in
+                ("blocked:" + c.id, AppName.of(c.processPath) + ", " + c.displayHost, { navigator.open(.apps(c.processPath)) })
+            }
     }
     private func move(_ step: Int) -> KeyPress.Result {
+        let lines = lines
         selected = PanelSelection.moved(selected, by: step, in: lines.map(\.id))
+        if let name = lines.first(where: { $0.id == selected })?.name { SpokenNews.say(name) }
         return .handled
     }
     private func openSelected() -> KeyPress.Result {
@@ -113,7 +119,7 @@ public struct MenuBarContent: View {
         HStack(spacing: 8) {
             Text(verbatim: text).font(.callout.weight(.medium)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 4)
-            Button(tr(action), action: perform).controlSize(.small).fixedSize()
+            Button(tr(action), action: perform).controlSize(.small).fixedSize().named(tr(action), for: text)
         }
         .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt8)
         .background(tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.cardCorner))
@@ -212,7 +218,7 @@ public struct MenuBarContent: View {
                         Text(verbatim: (v.action == .deny ? tr("Blocked") : tr("Allowed")) + " · " + v.title).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Text(verbatim: Self.countdown(v.remaining(at: time))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again")
+                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again").named(tr("End"), for: v.title)
                     }
                     .transition(.card)
                 }

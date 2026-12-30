@@ -254,7 +254,7 @@ struct AppDetailView: View {
     private var access: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
-                Text("When this app connects").font(.headline)
+                Text("When this app connects").font(.headline).accessibilityAddTraits(.isHeader)
                 if let access = standing?.access {
                     HStack(spacing: 4) {
                         Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
@@ -318,6 +318,7 @@ struct AppDetailView: View {
                 }
             }
             .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked).help(Text(verbatim: status?.detail ?? ""))
+            .named(spokenAccess(status?.kind), for: r.destination)
         }
         .contentShape(Rectangle()).carries(.site(r.destination))
         .contextMenu {
@@ -326,6 +327,13 @@ struct AppDetailView: View {
             placeActions(r).disabled(settingsStore.editingLocked)
         }
         .accessibilityElement(children: .contain)
+    }
+    private func spokenAccess(_ kind: DestinationStatus.Kind?) -> String {
+        switch kind {
+        case .blocked?: tr("Blocked")
+        case .allowed?: tr("Allowed")
+        default: standing?.access.title ?? ""
+        }
     }
     @ViewBuilder private func placeActions(_ r: DestinationRecord) -> some View {
         Button("Allow for This App") { history.perform(tr("Allow")) { apps.allow(r) } }

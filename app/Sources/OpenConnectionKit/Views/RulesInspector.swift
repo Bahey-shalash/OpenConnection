@@ -49,7 +49,7 @@ private struct ExpiredRuleInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Label {
-                Text("Expired").font(.title3.weight(.semibold))
+                Text("Expired").font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
             } icon: {
                 Image(systemName: "hourglass.bottomhalf.filled").foregroundStyle(.secondary)
             }
@@ -72,7 +72,7 @@ private struct SeveralRulesInspector: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Label {
-                Text("\(selection.count) rules selected").font(.title3.weight(.semibold)).contentTransition(.numericText())
+                Text("\(selection.count) rules selected").font(.title3.weight(.semibold)).contentTransition(.numericText()).accessibilityAddTraits(.isHeader)
             } icon: {
                 Image(systemName: "checklist")
             }

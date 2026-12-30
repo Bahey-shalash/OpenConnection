@@ -19,8 +19,9 @@ struct CategoryHeader: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: Theme.FontSize.pt22, weight: .semibold)).foregroundStyle(.white)
                 .frame(width: 44, height: 44).background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: tr(title)).font(.title2.weight(.semibold))
+                Text(verbatim: tr(title)).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 if let subtitle { Text(verbatim: subtitle).font(.callout).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
@@ -42,9 +43,9 @@ struct InfoPanel: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 Label {
-                    Text(verbatim: tr(title)).font(.title2.weight(.semibold))
+                    Text(verbatim: tr(title)).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
                 } icon: {
-                    Image(systemName: symbol).font(.system(size: Theme.FontSize.pt26, weight: .light))
+                    Image(systemName: symbol).font(.system(size: Theme.FontSize.pt26, weight: .light)).accessibilityHidden(true)
                 }
                 Text(verbatim: tr(text)).foregroundStyle(.secondary)
             }

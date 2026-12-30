@@ -74,7 +74,7 @@ struct BlockingListRow: View {
         if commands.isBusy(key) {
             ProgressView().controlSize(.small)
         } else if let sub, sub.lastError != nil {
-            Button("Try Again") { update(sub) }.controlSize(.small).disabled(locked)
+            Button("Try Again") { update(sub) }.controlSize(.small).disabled(locked).named(tr("Try Again"), for: shortName)
         }
         Menu {
             actions
@@ -183,7 +183,7 @@ struct OutcomeLine: View {
             } icon: {
                 Image(systemName: "checkmark.circle.fill").foregroundStyle(Theme.allow)
             }
-            .font(.callout).transition(.card)
+            .font(.callout).transition(.card).spoken(outcome.text)
         }
     }
 }

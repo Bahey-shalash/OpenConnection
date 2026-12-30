@@ -71,7 +71,7 @@ struct SubscriptionsView: View {
                     stay in force but no longer update. Add the lists again to keep them up to date.
                     """, copy))
         }
-        if let m = mirror.syncMessage { Banner(text: m) }
+        if let m = mirror.syncMessage { Banner(text: m).spoken(tr(m)) }
     }
 
     private var page: some View {

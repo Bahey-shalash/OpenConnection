@@ -67,7 +67,7 @@ struct AlertCardView: View {
                         .help("Stops the countdown. If you do not answer at all, macOS gives up after a while and the connection is blocked.")
                 }
                 ProgressView(value: Double(total - remaining), total: Double(max(total, 1))).progressViewStyle(.linear).controlSize(.small)
-                    .accessibilityLabel(Text("Time left to answer")).accessibilityValue(Text(verbatim: tr("%lld seconds left", count: remaining)))
+                    .accessibilityHidden(true)  // the line above says it
             }
             .motion(.quick, value: remaining)
         }
@@ -127,6 +127,7 @@ struct AlertCardView: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
+                            .accessibilityHidden(true)
                         Text(verbatim: t.title).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 0)
                     }.padding(.vertical, Theme.Spacing.pt3).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
@@ -147,6 +148,8 @@ struct AlertCardView: View {
         .onMoveCommand { direction in
             guard direction == .up || direction == .down else { return }
             Motion.run(.quick) { alerts.queue.moveSelection(by: direction == .up ? -1 : 1, among: tokens) }
+            // The keyboard stays on the list, so its cursor does not say the row.
+            if let picked = tokens.first(where: { $0.id == alerts.queue.selectedTokenID }) { SpokenNews.say(picked.title) }
         }
     }
     /// Two buttons of one size: the alert asks, it does not recommend.
@@ -228,17 +231,20 @@ struct AlertCardView: View {
                         }
                         GridRow {
                             Text("Signature").foregroundStyle(.secondary)
-                            Text(verbatim: IdentityText.kind(subject.stored.signatureKind))
-                            Text(verbatim: subject.current.map { IdentityText.kind($0.signatureKind) } ?? "-")
+                            Text(verbatim: IdentityText.kind(subject.stored.signatureKind)).named(
+                                tr("Before"), for: IdentityText.kind(subject.stored.signatureKind))
+                            Text(verbatim: subject.current.map { IdentityText.kind($0.signatureKind) } ?? "-").named(
+                                tr("Now"), for: subject.current.map { IdentityText.kind($0.signatureKind) } ?? "-")
                         }
                         GridRow {
                             Text("Developer team").foregroundStyle(.secondary)
-                            Text(verbatim: subject.stored.teamIdentifier ?? "-")
+                            Text(verbatim: subject.stored.teamIdentifier ?? "-").named(tr("Before"), for: subject.stored.teamIdentifier ?? "-")
                             NowValue(now: subject.current?.teamIdentifier, before: subject.stored.teamIdentifier)
                         }
                         GridRow {
                             Text("Identifier").foregroundStyle(.secondary)
-                            Text(verbatim: subject.stored.identifier ?? "-").lineLimit(1).truncationMode(.middle)
+                            Text(verbatim: subject.stored.identifier ?? "-").named(tr("Before"), for: subject.stored.identifier ?? "-").lineLimit(1)
+                                .truncationMode(.middle)
                             NowValue(now: subject.current?.identifier, before: subject.stored.identifier)
                         }
                         GridRow {
@@ -310,7 +316,8 @@ private struct NowValue: View {
                 Label("changed", systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon).font(.caption.weight(.medium)).fixedSize()
             }
         }
-        .foregroundStyle(now == before ? Color.primary : Theme.deny).accessibilityElement(children: .combine)
+        .foregroundStyle(now == before ? Color.primary : Theme.deny).accessibilityElement(children: .ignore)
+        .named(tr("Now"), for: (now ?? "-") + (now == before ? "" : ", " + tr("changed")))
     }
 }
 
@@ -393,10 +400,11 @@ private struct AlertHeading: View {
         HStack(spacing: 12) {
             Image(systemName: symbol).font(.system(size: Theme.FontSize.pt20, weight: .semibold)).foregroundStyle(.white).frame(width: 40, height: 40)
                 .background(
-                    tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+                    tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9)
+                ).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 if let caption { Text(verbatim: tr(caption)).font(.caption).foregroundStyle(.secondary) }
-                Text(verbatim: title).font(.title3.bold()).lineLimit(2)
+                Text(verbatim: title).font(.title3.bold()).lineLimit(2).accessibilityAddTraits(.isHeader)
             }
             Spacer(minLength: 0)
         }
@@ -438,9 +446,9 @@ struct NewNetworkAlertCard: View {
             }
             Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 1) {
-                row("none", "Do Nothing")
-                row("deactivate", "Turn the Profile Off")
-                ForEach(repository.shownProfiles, id: \.id) { row($0.id, tr("Turn On “%@”", $0.name)) }
+                row("none")
+                row("deactivate")
+                ForEach(repository.shownProfiles, id: \.id) { row($0.id) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
                 // Up and Down pick the row above or below, as in the question about a connection.
                 .focusable().focused($choicesFocused).focusEffectDisabled().onMoveCommand(perform: move).onAppear { choicesFocused = true }
@@ -469,7 +477,9 @@ struct NewNetworkAlertCard: View {
         guard direction == .up || direction == .down else { return }
         let rows = ["none", "deactivate"] + repository.shownProfiles.map(\.id)
         let next = PanelSelection.moved(choice, by: direction == .up ? -1 : 1, in: rows)
-        if let next { Motion.run(.quick) { choice = next } }
+        guard let next else { return }
+        Motion.run(.quick) { choice = next }
+        SpokenNews.say(title(of: next))
     }
     private func create() {
         guard !isNameEmpty else { return }
@@ -480,7 +490,14 @@ struct NewNetworkAlertCard: View {
             error = nil
         } catch { self.error = errorText(error) }
     }
-    private func row(_ id: String, _ title: String) -> some View {
+    private func title(of id: String) -> String {
+        switch id {
+        case "none": tr("Do Nothing")
+        case "deactivate": tr("Turn the Profile Off")
+        default: tr("Turn On “%@”", repository.profiles.first { $0.id == id }?.name ?? "")
+        }
+    }
+    private func row(_ id: String) -> some View {
         let selected = choice == id
         return Button {
             Motion.run(.quick) { choice = id }
@@ -488,7 +505,8 @@ struct NewNetworkAlertCard: View {
         } label: {
             HStack(spacing: 8) {
                 Image(systemName: selected ? "largecircle.fill.circle" : "circle").foregroundStyle(selected ? Color.accentColor : .secondary)
-                Text(verbatim: tr(title)).lineLimit(1).truncationMode(.middle)
+                    .accessibilityHidden(true)
+                Text(verbatim: title(of: id)).lineLimit(1).truncationMode(.middle)
                 Spacer(minLength: 0)
             }.padding(.vertical, Theme.Spacing.pt4).padding(.horizontal, Theme.Spacing.pt6).contentShape(Rectangle())
                 .background(selected ? Color.accentColor.opacity(0.12) : .clear, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))

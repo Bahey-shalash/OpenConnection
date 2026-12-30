@@ -120,6 +120,7 @@ public struct MainWindowView: View {
                 Label("DNS", systemImage: "character.book.closed").tag(MainSection.dns).help("How names are looked up, and through whom")
                 Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").tag(MainSection.status)
                     .help("What OpenConnection installed on this Mac, and whether it runs")
+                    .accessibilityLabel(Text(verbatim: activation.canRunFilter ? tr("System") : tr("System") + ", " + tr("Warning")))
             }
         }
         // A sidebar draws its sections as folds. Our own fold would give them arrows and another inset.

@@ -219,7 +219,7 @@ public struct MonitorWindowView: View {
     private var placeFilterChip: some View {
         let names = monitor.geo.markers.filter { monitor.geo.selection.contains($0.id) }.map(\.title)
         return HStack(spacing: 6) {
-            Image(systemName: "mappin.circle.fill").foregroundStyle(Color.accentColor)
+            Image(systemName: "mappin.circle.fill").foregroundStyle(Color.accentColor).accessibilityHidden(true)
             Text(verbatim: names.count == 1 ? names[0] : tr("%lld places", count: names.count)).font(.callout.weight(.medium)).lineLimit(1).truncationMode(
                 .tail)
             Spacer(minLength: 4)
@@ -458,7 +458,7 @@ private struct FilterBar: View {
     var body: some View {
         @Bindable var monitor = monitor
         HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+            Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
             TextField("Search", text: $monitor.search).textFieldStyle(.plain).focused(focus, equals: .search).accessibilityLabel("Search connections")
                 .onExitCommand {
                     if monitor.search.isEmpty { focus.wrappedValue = .list } else { monitor.search = "" }
@@ -513,7 +513,7 @@ struct EntityIcon: View {
             AppIcon(path: path, size: size)
         } else {
             Image(systemName: symbol).font(.system(size: size * 0.5, weight: .medium)).foregroundStyle(.white)
-                .frame(width: size, height: size).background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.24))
+                .frame(width: size, height: size).background(tint.gradient, in: RoundedRectangle(cornerRadius: size * 0.24)).accessibilityHidden(true)
         }
     }
     private var symbol: String {
@@ -620,6 +620,8 @@ private struct ConnectionListRow: View {
     static let indent: CGFloat = 16
     private var expandable: Bool { row.children?.isEmpty == false }
     /// The verdict given here, else what happened at the time: all allowed, all denied, or mixed (neither half lit).
+    /// Whether the rows under it show.
+    private var spokenFold: String { expandable ? ", " + (expanded ? tr("Expanded") : tr("Collapsed")) : "" }
     private var allowed: Bool? { given.map { $0 == .allow } ?? row.uniformOutcome }
     var body: some View {
         HStack(spacing: 6) {
@@ -650,7 +652,7 @@ private struct ConnectionListRow: View {
         // One element: read piece by piece, the row said its traffic twice and "Expand, button" between the name and the numbers.
         .accessibilityElement(children: .ignore)
         // All of it is the label: of a table cell VoiceOver does not say the value.
-        .accessibilityLabel(Text(verbatim: row.title + ", " + row.spokenFacts(outcome: allowed, isOnMap: onMap, bits: bits)))
+        .accessibilityLabel(Text(verbatim: row.title + ", " + row.spokenFacts(outcome: allowed, isOnMap: onMap, bits: bits) + spokenFold))
         .accessibilityActions {
             if expandable { Button(expanded ? "Collapse" : "Expand", action: toggle) }
             Button("Allow Permanently") { verdict(true) }
@@ -667,7 +669,8 @@ private struct HiddenRow: View {
         HStack(spacing: 6) {
             Color.clear.frame(width: 12, height: 1)
             Image(systemName: "eye.slash").font(.caption).foregroundStyle(.white).frame(width: 20, height: 20).background(
-                Color.gray.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt5))
+                Color.gray.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt5)
+            ).accessibilityHidden(true)
             Text("Hidden Connections").font(.system(size: Theme.FontSize.pt13_5, weight: .semibold)).lineLimit(1)
             if connections > 0 { Text("(\(connections))").font(.caption).foregroundStyle(.secondary) }
             Spacer(minLength: 6)
@@ -685,14 +688,16 @@ struct PaneHeader: View {
     var padded = true
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt24, weight: .regular)).foregroundStyle(.quiet).frame(width: 36)
+            Image(systemName: symbol).font(.system(size: Theme.FontSize.pt24, weight: .regular)).foregroundStyle(.quiet).frame(width: 36).accessibilityHidden(
+                true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: title).font(.title2.weight(.bold)).lineLimit(1).truncationMode(.middle)
                 Text(verbatim: subtitle).font(.callout).foregroundStyle(.quiet).lineLimit(1)
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, padded ? Theme.Spacing.pt14 : 0).padding(.vertical, padded ? Theme.Spacing.pt10 : 0).accessibilityElement(children: .combine)
+        .padding(.horizontal, padded ? Theme.Spacing.pt14 : 0).padding(.vertical, padded ? Theme.Spacing.pt10 : 0)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
     }
 }
 

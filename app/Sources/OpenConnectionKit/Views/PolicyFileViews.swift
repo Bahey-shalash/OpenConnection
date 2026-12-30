@@ -61,7 +61,7 @@ struct PolicyFileSheet: View {
     }
     private var finished: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label("The change is in use.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow)
+            Label("The change is in use.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).spoken(tr("The change is in use."))
             Note("The lists from before are in the folder “previous” beside the file. Opening the policy file in it goes back.")
         }
     }
@@ -101,7 +101,7 @@ struct PolicyFileReviewView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                Text(verbatim: review.url.lastPathComponent).font(.headline)
+                Text(verbatim: review.url.lastPathComponent).font(.headline).accessibilityAddTraits(.isHeader)
                 ToolCard {
                     ForEach(plan.lists, id: \.group.id, content: row)
                     ForEach(plan.removedLists, id: \.id) { list in
@@ -137,8 +137,14 @@ struct PolicyFileReviewView: View {
                 HStack(spacing: 8) {
                     if change.isNew { Text("New list") }
                     if !change.isChange { Text("No change") }
-                    if !change.added.isEmpty { Text(verbatim: "+" + change.added.count.formatted()).foregroundStyle(Theme.allow) }
-                    if !change.removed.isEmpty { Text(verbatim: "−" + change.removed.count.formatted()).foregroundStyle(Theme.deny) }
+                    if !change.added.isEmpty {
+                        Text(verbatim: "+" + change.added.count.formatted()).foregroundStyle(Theme.allow).named(
+                            tr("Added"), for: change.added.count.formatted())
+                    }
+                    if !change.removed.isEmpty {
+                        Text(verbatim: "−" + change.removed.count.formatted()).foregroundStyle(Theme.deny).named(
+                            tr("Removed"), for: change.removed.count.formatted())
+                    }
                 }.monospacedDigit()
             }
             if !change.profilesLost.isEmpty { Note(tr("Not in use in: %@", profiles(change.profilesLost))) }
@@ -214,7 +220,7 @@ struct PolicyFileExportSheet: View {
         }
     }
     @ViewBuilder private func saved(_ losses: [String]) -> some View {
-        Label("The lists were saved.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow)
+        Label("The lists were saved.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).spoken(tr("The lists were saved."))
         if !losses.isEmpty {
             Text("Not in the files:")
             ForEach(losses, id: \.self) { Note($0) }

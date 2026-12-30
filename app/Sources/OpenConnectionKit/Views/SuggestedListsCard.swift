@@ -21,7 +21,8 @@ struct SuggestedListsCard: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 10) {
                 Image(systemName: "hand.raised.fill").foregroundStyle(.white).frame(width: 28, height: 28).background(
-                    Theme.Kind.blocklist.tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
+                    Theme.Kind.blocklist.tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7)
+                ).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(verbatim: item.name).font(.callout.weight(.semibold)).lineLimit(1).help(item.name)
                     Text(verbatim: tr(item.summary)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -35,6 +36,7 @@ struct SuggestedListsCard: View {
                 } else {
                     Button(commands.results[item.url] == nil ? tr("Add") : tr("Try Again")) { add(item) }
                         .disabled(!mirror.isRemote || settingsStore.editingLocked)
+                        .named(commands.results[item.url] == nil ? tr("Add") : tr("Try Again"), for: item.name)
                 }
             }
             if !subscribed, let outcome = commands.results[item.url] { ProblemText(outcome.text) }

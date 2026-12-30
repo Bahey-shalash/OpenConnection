@@ -33,14 +33,14 @@ struct AlertQuestion: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: AlertRuleBuilder.summary(for: request)))
+        .onChange(of: terminated) { if terminated { SpokenNews.say(tr("This app has quit.")) } }
     }
 
     private var icon: some View {
         ZStack(alignment: .bottomTrailing) {
             AppIcon(path: request.processPath, size: 48)
             if terminated {
-                Image(systemName: "xmark.octagon.fill").foregroundStyle(Theme.deny).background(Circle().fill(.background)).accessibilityLabel(
-                    Text("This app has quit."))
+                Image(systemName: "xmark.octagon.fill").foregroundStyle(Theme.deny).background(Circle().fill(.background)).accessibilityHidden(true)
             } else if request.direction == .incoming {
                 Image(systemName: "arrow.down.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, Theme.received).background(
                     Circle().fill(.background)

@@ -53,7 +53,7 @@ struct AlertConnectionDetails: View {
             if let chain = request.ancestry, !chain.isEmpty {
                 ForEach(Array(chain.enumerated()), id: \.offset) { i, parent in
                     HStack(spacing: 4) {
-                        Text(verbatim: String(repeating: "  ", count: i) + "└ ").foregroundStyle(.tertiary)
+                        Text(verbatim: String(repeating: "  ", count: i) + "└ ").foregroundStyle(.tertiary).accessibilityHidden(true)
                         Text(verbatim: parent.path.map { ($0 as NSString).lastPathComponent } ?? tr("unknown")).font(.callout)
                         Text(verbatim: tr("pid %lld", Int(parent.pid))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }.help(Text(verbatim: parent.path ?? ""))

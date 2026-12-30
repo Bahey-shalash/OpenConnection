@@ -63,7 +63,7 @@ struct StoppedSitesCard: View {
                     Button("For an Hour") { allow(name, until: repository.now.addingTimeInterval(3_600)) }
                     Button("Always") { allow(name, until: nil) }
                 }
-                .menuStyle(.button).fixedSize().disabled(locked)
+                .menuStyle(.button).fixedSize().disabled(locked).named(tr("Allow"), for: name)
                 .help("The lists no longer block this site. Your own rules still count.")
             }
         }

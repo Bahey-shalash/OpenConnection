@@ -1,3 +1,4 @@
+import Foundation
 import PolicyCore
 import Testing
 
@@ -17,5 +18,22 @@ struct RuleRowTests {
         #expect(RuleListQueryFakes.row(rule("a", kind: .host)).endpointSymbol == "server.rack")
         #expect(RuleListQueryFakes.row(rule("a", kind: .cidr)).endpointSymbol == "network")
         #expect(RuleListQueryFakes.row(rule("a")).endpointSymbol == "asterisk")
+    }
+
+    @Test("VoiceOver hears of a rule what the eye gets from the pale row, the symbols and the badges")
+    func spokenFactsOfARow() {
+        var r = rule("a")
+        r.userID = RuleListQueryFakes.me
+        r.notes = "For work"
+        r.enabled = false
+        let meta = RuleMetadata(createdAt: Date(timeIntervalSince1970: 0))
+        let row = RuleRow(rule: r, meta: meta, active: false, groupName: "Office", profileName: "Work", now: Date(timeIntervalSince1970: 0))
+        let facts = row.spokenFacts(owner: "Me", showGroup: true)
+        #expect(facts.first == "Off")
+        #expect(Array(facts.suffix(4)) == ["User: Me", "Profile: Work", "Group: Office", "For work"])
+        #expect(!row.spokenFacts(owner: "Me", showGroup: false).contains("Group: Office"), "the list of that very group says it already")
+        r.enabled = nil
+        let paused = RuleRow(rule: r, meta: meta, active: false, groupName: nil, profileName: nil, now: Date(timeIntervalSince1970: 0))
+        #expect(paused.spokenFacts(owner: "Me", showGroup: true).first == "Inactive", "on itself, but its group or the filter is off")
     }
 }

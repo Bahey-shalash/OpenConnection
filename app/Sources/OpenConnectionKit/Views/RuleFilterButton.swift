@@ -50,6 +50,8 @@ private struct RuleFilterList: View {
         }
         .toggleStyle(.checkbox).padding(Theme.Spacing.pt14).frame(minWidth: 230)
     }
-    private func heading(_ text: LocalizedStringKey) -> some View { Text(text).font(.caption.weight(.semibold)).foregroundStyle(.secondary) }
+    private func heading(_ text: LocalizedStringKey) -> some View {
+        Text(text).font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+    }
     private var divider: some View { Divider().padding(.vertical, Theme.Spacing.pt2) }
 }

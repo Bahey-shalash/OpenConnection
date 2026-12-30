@@ -135,7 +135,7 @@ struct RulesContentView: View {
                 Motion.run(.standard) { screen.showsInspector.toggle() }
             } label: {
                 Label("Inspector", systemImage: "sidebar.right")
-            }.help("Show or hide the inspector")
+            }.help("Show or hide the inspector").accessibilityAddTraits(screen.showsInspector ? .isSelected : [])
         }
     }
     private var filter: Binding<RuleFilter> {

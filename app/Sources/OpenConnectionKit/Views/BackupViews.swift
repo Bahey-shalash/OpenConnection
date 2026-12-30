@@ -148,6 +148,8 @@ struct BackupWizardView: View {
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
                     Text(verbatim: tr(change.backup)).fontWeight(.semibold)
                 }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(verbatim: [tr(change.title), tr("Before"), tr(change.current), tr("Now"), tr(change.backup)].joined(separator: ", ")))
             }
             Toggle("Apply these settings from the file", isOn: $controller.applyProtectedSettings)
             ToolNote("Without this they stay as they are now. The rules and the other settings are restored either way.")
@@ -163,7 +165,7 @@ struct BackupWizardView: View {
                     } icon: {
                         Image(systemName: o.success ? "checkmark.circle.fill" : "xmark.octagon.fill")
                     }
-                    .foregroundStyle(o.success ? Theme.allow : Theme.deny)
+                    .foregroundStyle(o.success ? Theme.allow : Theme.deny).spoken(o.message)
                 }
                 if let path = o.copyPath { ToolNote("The configuration from before the restore was saved to \(path).") }
             }

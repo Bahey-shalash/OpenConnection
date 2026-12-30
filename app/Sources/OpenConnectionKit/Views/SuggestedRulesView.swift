@@ -36,22 +36,23 @@ struct SuggestedRulesView: View {
 
     private func row(_ rule: Rule) -> some View {
         let used = screen.wasUsed(rule.id)
+        let app = RuleSummary.processName(rule.process)
         return HStack(spacing: 12) {
             AppIcon(path: KnownPrograms.shared.path(of: rule.process) ?? "", size: 30)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: RuleSummary.processName(rule.process)).font(.headline)
+                Text(verbatim: app).font(.headline)
                 Text(verbatim: RuleSummary.describe(rule))
                 if let path = rule.process?.path { Text(verbatim: path).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
             }.fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
             Button("Discard") {
                 decide(tr("Discard Suggestion"), saying: tr("Suggestion discarded")) { try repository.rejectProposal(rule.id) }
-            }.opacity(used ? 0 : 1)
+            }.opacity(used ? 0 : 1).named(tr("Discard"), for: app)
             Button {
                 decide(tr("Use Suggested Rule"), saying: tr("Rule added. You find it under All Rules.")) { try screen.use(suggestion: rule) }
             } label: {
                 MorphingText(used ? tr("Added") : tr("Use This Rule"))
-            }.motion(.word, value: used)
+            }.motion(.word, value: used).named(used ? tr("Added") : tr("Use This Rule"), for: app)
         }
         .disabled(settingsStore.editingLocked || used)
     }

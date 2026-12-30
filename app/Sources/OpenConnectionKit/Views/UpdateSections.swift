@@ -15,6 +15,7 @@ struct UpdateSections: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: version)
                     Text(verbatim: statusLine).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                        .onChange(of: statusLine) { SpokenNews.say(statusLine) }
                 }
                 Spacer(minLength: 8)
                 if updates.isBusy { ProgressView().controlSize(.small) }

@@ -45,8 +45,9 @@ struct RuleFactsGrid: View {
         Grid(alignment: .topLeading, horizontalSpacing: 8, verticalSpacing: 4) {
             ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
                 GridRow {
-                    Text(verbatim: fact.0 + ":").foregroundStyle(.secondary).gridColumnAlignment(.trailing)
-                    Text(verbatim: fact.1).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
+                    Text(verbatim: fact.0 + ":").foregroundStyle(.secondary).gridColumnAlignment(.trailing).accessibilityHidden(true)
+                    Text(verbatim: fact.1).named(fact.0, for: fact.1).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).fixedSize(
+                        horizontal: false, vertical: true)
                 }
             }
         }.font(.callout)
@@ -168,7 +169,7 @@ struct RuleEditorView: View {
             .onSubmit { if style == .inspector && maySave { save() } }
             Divider()
             HStack {
-                if let error { Text(error).foregroundStyle(Theme.deny).font(.callout).lineLimit(3) }
+                if let error { ProblemText(error).lineLimit(3) }
                 Spacer()
                 if isNew {
                     Button("Cancel") { onDone?(nil) }.keyboardShortcut(.cancelAction)
@@ -209,6 +210,7 @@ struct RuleEditorView: View {
         ForEach(issues.filter { $0.field == field }) { issue in
             Label(issue.message, systemImage: issue.severity == .error ? "xmark.octagon" : "exclamationmark.triangle")
                 .foregroundStyle(issue.severity == .error ? Theme.deny : Theme.ask).font(.callout).transition(.card)
+                .named(issue.severity == .error ? tr("Error") : tr("Warning"), for: issue.message)
         }
     }
 
@@ -351,14 +353,16 @@ private struct IdentityEditor: View {
         switch draft.mode {
         case .path:
             if label == "Which app" {
-                TextField("Location of the program", text: $draft.path).focused(focus, equals: .path)
+                TextField("Location of the program", text: $draft.path).focused(focus, equals: .path).named(tr(label), for: tr("Location of the program"))
             } else {
-                TextField("Location of the program", text: $draft.path)
+                TextField("Location of the program", text: $draft.path).named(tr(label), for: tr("Location of the program"))
             }
-        case .codeID: TextField("Code identifier (for example com.example.app)", text: $draft.codeIdentifier)
+        case .codeID:
+            TextField("Code identifier (for example com.example.app)", text: $draft.codeIdentifier).named(
+                tr(label), for: tr("Code identifier (for example com.example.app)"))
         case .teamAndCodeID:
-            TextField("Developer team", text: $draft.teamIdentifier)
-            TextField("Code identifier", text: $draft.codeIdentifier)
+            TextField("Developer team", text: $draft.teamIdentifier).named(tr(label), for: tr("Developer team"))
+            TextField("Code identifier", text: $draft.codeIdentifier).named(tr(label), for: tr("Code identifier"))
         case .any, .trustedSignature: EmptyView()
         }
     }

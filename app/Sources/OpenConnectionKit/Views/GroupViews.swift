@@ -13,7 +13,7 @@ private struct GroupInspectorTitle: View {
         HStack(spacing: 10) {
             Image(systemName: symbol).font(.title3.weight(.semibold)).foregroundStyle(.white).frame(width: 34, height: 34)
                 .background(tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).accessibilityHidden(true)
-            Text(verbatim: title).font(.title3.weight(.semibold)).lineLimit(2).truncationMode(.tail)
+            Text(verbatim: title).font(.title3.weight(.semibold)).lineLimit(2).truncationMode(.tail).accessibilityAddTraits(.isHeader)
             Spacer(minLength: 0)
         }
     }
@@ -330,6 +330,7 @@ struct BlocklistInspector: View {
                 $0.lastChecked = repository.now
                 $0.lastError = errorText(error)
             }
+            history.say(errorText(error))
         }
     }
 }
@@ -384,7 +385,7 @@ struct ProfileInspector: View {
                                 run(tr("Remove Network"), saying: tr("Network removed")) { try profiles.removeNetwork(at: i, from: profileID) }
                             } label: {
                                 Image(systemName: "minus.circle")
-                            }.buttonStyle(.borderless).accessibilityLabel("Remove Network")
+                            }.buttonStyle(.borderless).named(tr("Remove Network"), for: SettingsText.networkMatchLine(n))
                         }
                     }
                     HStack {
@@ -626,12 +627,12 @@ struct NewProfileSheet: View {
                         Motion.run(.standard) { networks.removeAll { $0 == ssid } }
                     } label: {
                         Image(systemName: "minus.circle")
-                    }.buttonStyle(.borderless).accessibilityLabel("Remove Network")
+                    }.buttonStyle(.borderless).named(tr("Remove Network"), for: ssid)
                 }
             }
             HStack {
                 TextField("Name of a Wi-Fi network", text: $newSSID).textFieldStyle(.roundedBorder).onSubmit(addSSID)
-                Button("Add", action: addSSID).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                Button("Add", action: addSSID).accessibilityLabel("Add Network").disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
             }
             if !settingsStore.settings.profiles.automaticSwitching {
                 HStack {

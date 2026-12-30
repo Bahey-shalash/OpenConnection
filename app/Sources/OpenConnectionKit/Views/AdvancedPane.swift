@@ -82,7 +82,7 @@ struct AdvancedPane: View {
                             BackupExportMenu() { exported = $0 }
                             Button("Restore Backup…") { restoring = true }
                         }
-                        if let exported { Note(exported) }
+                        if let exported { Note(exported).spoken(exported) }
                         Note(
                             "A backup file holds rules, rule groups and profiles. The OpenConnection backup also keeps the fields the standard "
                                 + "format has no place for. Restoring asks for an administrator password and saves a copy of the current configuration "
@@ -94,13 +94,13 @@ struct AdvancedPane: View {
                             Button("Save Rules and Settings…") { export() }
                             Button("Load Rules and Settings…") { chooseRules() }.disabled(store.editingLocked)
                         }
-                        if let saved { Note(saved) }
+                        if let saved { Note(saved).spoken(saved) }
                         if let loaded = backup.loaded { LoadResult(loaded: loaded, problem: $loadProblem).transition(.card) }
                         if let loadProblem { ProblemText(loadProblem) }
                     }
                     VStack(alignment: .leading, spacing: 6) {
                         Button("Restore Default Settings…", role: .destructive) { confirmingDefaults = true }.disabled(store.editingLocked)
-                        if let message { Note(message) }
+                        if let message { Note(message).spoken(message) }
                     }
                 }
             }

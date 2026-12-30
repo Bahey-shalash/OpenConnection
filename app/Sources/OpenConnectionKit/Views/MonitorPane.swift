@@ -60,7 +60,9 @@ struct MonitorPane: View {
                 isOn: $store.settings.monitor.recordHistory)
             HStack {
                 Button("Erase History…") { confirmEraseHistory = true }.disabled(!mirror.isRemote || mirror.serviceAway)
-                if let eraseMessage { Text(verbatim: eraseMessage).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                if let eraseMessage {
+                    Text(verbatim: eraseMessage).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).spoken(eraseMessage)
+                }
             }
         }
     }
@@ -132,7 +134,9 @@ struct MonitorPane: View {
                     .disabled(!log.fileExists)
                     Button("Clear List…", role: .destructive) { confirmClearDestinations = true }.disabled(log.records.isEmpty && !log.fileExists)
                 }
-                if let destinationsMessage { Text(verbatim: destinationsMessage).font(.callout).foregroundStyle(.secondary) }
+                if let destinationsMessage {
+                    Text(verbatim: destinationsMessage).font(.callout).foregroundStyle(.secondary).spoken(destinationsMessage)
+                }
             }
         }
     }

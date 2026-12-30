@@ -21,7 +21,7 @@ struct DNSPane: View {
                     Banner(text: "The DNS proxy is not running. You can turn it on from the System page. What you set here is kept until then.")
                 }
                 // Why a change made here does not arrive.
-                if let message = mirror.syncMessage { Banner(text: message) }
+                if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
                 CardSection("Lookups") {
                     CheckBlock(
                         "Encrypt lookups",
@@ -89,9 +89,10 @@ struct DNSPane: View {
                             }
                         }
                         if dnsTest.isRunning {
-                            Note("Looking the name up…")
+                            Note("Looking the name up…").spoken(tr("Looking the name up…"))
                         } else if let r = dnsTest.result {
                             Text(verbatim: "\(r.domain): \(r.message)").font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                                .spoken("\(r.domain): \(r.message)")
                         } else {
                             Note("Looks up a domain with the servers above and shows the result.")
                         }
@@ -207,11 +208,11 @@ private struct ResolverEditor: View {
                 ) {
                     ForEach(DNSPresets.all, id: \.name) { Text(verbatim: tr("%@ (%@)", $0.name, tr($0.jurisdiction))).tag($0.name) }
                     Text("Custom…").tag("custom")
-                }.labelsHidden().fixedSize()
+                }.labelsHidden().fixedSize().named(tr("DNS Server"), for: number.formatted())
                 Picker("Protocol", selection: $choice.dnsProtocol.moving(.standard)) {
                     let allowed = choice.preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.protocols } ?? DNSProtocolChoice.allCases
                     ForEach(allowed) { Text($0.short).tag($0).help($0.title) }
-                }.labelsHidden().fixedSize()
+                }.labelsHidden().fixedSize().named(tr("Protocol"), for: number.formatted())
                 if let status { ResolverDot(status: status, isEncrypted: choice.dnsProtocol.isEncrypted) }
                 Spacer(minLength: 0)
             }

@@ -155,6 +155,8 @@ struct WelcomeTourView: View {
     private func go(_ next: Int) {
         forward = next > page
         Motion.run(.standard) { page = next }
+        // The cursor stays on the button that turned the page.
+        SpokenNews.say(tr(["See what your Mac talks to. Decide once.", "Turn on protection", "When a new app connects"][next]))
     }
     private func finish() {
         modeChoice.apply(to: controls)
@@ -201,6 +203,7 @@ struct WelcomeTourView: View {
             .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
             if activation.canRunFilter {
                 Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
+                    .spoken(tr("Everything is running."))
             } else {
                 // One button: once macOS waits for the person's word, it turns into the way there.
                 HStack(spacing: 12) {
@@ -259,6 +262,7 @@ struct WelcomeTourView: View {
         } label: {
             HStack(spacing: 14) {
                 Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.title2).foregroundStyle(on ? Color.accentColor : .secondary)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: tr(title)).font(.headline)
                     Text(verbatim: tr(detail)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

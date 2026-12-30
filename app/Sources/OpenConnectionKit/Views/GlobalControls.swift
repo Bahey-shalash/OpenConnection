@@ -62,7 +62,7 @@ struct NewAppsPicker: View {
         // The panel is too narrow for one line in most languages.
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            Text("When a new app connects")
+            Text("When a new app connects").accessibilityHidden(true)  // the choice is called so
             Picker("When a new app connects", selection: $controls.operationMode) {
                 ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
             }
@@ -160,6 +160,7 @@ struct LinkBanner: View {
         VStack(spacing: 0) {
             if let message = navigator.linkMessage {
                 WindowStrip(symbol: "link", text: message, button: "Dismiss", isAlarm: false) { navigator.dismissLinkMessage() }
+                    .spoken(message)
             }
         }
         .clipped().motion(.standard, value: navigator.linkMessage)

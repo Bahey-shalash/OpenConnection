@@ -65,6 +65,7 @@ struct AllowedSitesCard: View {
             }
             Spacer(minLength: 8)
             Button("Remove") { remove(site) }.controlSize(.small).disabled(locked).help("The lists apply to this site again")
+                .named(tr("Remove"), for: site.name)
         }
         .siteRow(row, mark: .allowed, focus: focusedRow, lit: page.lit.contains(row), name: site.name, delete: locked ? nil : { remove(site) }) { down in
             focusedRow.wrappedValue = SiteRows.step(from: focusedRow.wrappedValue, down: down, in: repository)

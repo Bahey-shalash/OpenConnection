@@ -61,7 +61,7 @@ struct DNSDashboardView: View {
 
     private func card<C: View>(_ title: LocalizedStringKey, @ViewBuilder _ content: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.headline)
+            Text(title).font(.headline).accessibilityAddTraits(.isHeader)
             content()
         }
         .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading).background(
@@ -142,6 +142,7 @@ struct DNSDashboardView: View {
         return HStack(spacing: 8) {
             Image(systemName: access == .allowed ? "checkmark.circle.fill" : "hand.raised.fill")
                 .foregroundStyle(access == .allowed ? Theme.allow : Theme.deny).contentTransition(.symbolEffect(.replace)).frame(width: 16)
+                .accessibilityHidden(true)
             Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name))
             Spacer(minLength: 6)
             Text("\(count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
@@ -151,7 +152,7 @@ struct DNSDashboardView: View {
                 MorphingText(title)
             }
             .controlSize(.small).disabled(access == .allowed || access != .ownRule && settingsStore.editingLocked)
-            .motion(.word, value: title)
+            .motion(.word, value: title).named(title, for: name)
             .help(access == .ownRule ? "One of your rules blocks this site" : "Lets this site through your lists")
         }
         .carries(.site(name))
@@ -254,7 +255,7 @@ struct DNSDashboardView: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Image(systemName: Self.symbol(c.kind)).foregroundStyle(Self.tint(c.kind)).accessibilityHidden(true)
-                Text(verbatim: c.title).font(.headline).lineLimit(1).help(Text(verbatim: c.title))
+                Text(verbatim: c.title).accessibilityAddTraits(.isHeader).font(.headline).lineLimit(1).help(Text(verbatim: c.title))
                 Spacer(minLength: 4)
                 if let p = c.dnsProtocol { PillBadge(text: p.uppercased(), tint: Self.tint(c.kind)) }
             }

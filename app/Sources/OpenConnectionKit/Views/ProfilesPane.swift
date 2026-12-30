@@ -95,7 +95,7 @@ private struct RememberedNetworksSection: View {
                             settingsStore.settings.profiles.rememberedNetworks.forget(entry.network)
                         } label: {
                             Image(systemName: "minus.circle")
-                        }.buttonStyle(.borderless).accessibilityLabel("Remove Network")
+                        }.buttonStyle(.borderless).named(tr("Remove Network"), for: SettingsText.networkMatchLine(entry.network))
                     }
                 }
             }

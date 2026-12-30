@@ -152,6 +152,7 @@ struct ProfilesPage: View {
         } label: {
             Text("\(RuleQuery.count(in: repository, item: .profile(p?.id))) rules").contentTransition(.numericText())
         }.buttonStyle(.link)
+            .named(p?.name ?? tr("Always"), for: tr("%lld rules", count: RuleQuery.count(in: repository, item: .profile(p?.id))))
         if let p {
             Menu {
                 actions(p)
@@ -160,7 +161,7 @@ struct ProfilesPage: View {
             }
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel(Text(verbatim: tr("More for %@", p.name)))
             MorphingText(active ? tr("On") : tr("Off")).font(.callout).foregroundStyle(active ? Color.accentColor : .secondary)
-                .frame(width: 34, alignment: .trailing)
+                .frame(width: 34, alignment: .trailing).accessibilityHidden(true)  // the switch says it
             Toggle(p.name, isOn: Binding(get: { active }, set: { on in activate(on ? p : nil) })).toggleStyle(.switch).labelsHidden()
                 .disabled(!settingsStore.settings.security.allowProfileSwitching)
         }
@@ -184,7 +185,9 @@ struct ProfilesPage: View {
                 .onExitCommand { renaming = nil }
                 .onChange(of: nameFocused) { _, focused in if !focused { finishRenaming(p) } }
                 .onAppear { nameFocused = true }
-            if let problem = profiles.nameProblem(newName, for: p.id) { Text(verbatim: problem.description).font(.callout).foregroundStyle(Theme.deny) }
+            if let problem = profiles.nameProblem(newName, for: p.id) {
+                Text(verbatim: problem.description).font(.callout).foregroundStyle(Theme.deny).spoken(problem.description)
+            }
         }
     }
     private func rename(_ p: Profile) {

@@ -21,6 +21,16 @@ public struct RuleRow: Identifiable, Sendable {
         if meta.useCount > 0 { parts.append(tr("Used %lld×", meta.useCount)) }
         return parts.joined(separator: " · ")
     }
+    /// What VoiceOver says of the row after its sentence: what the eye gets from the pale row, the symbols and the badges.
+    func spokenFacts(owner: String, showGroup: Bool) -> [String] {
+        var facts = [active ? tr("Active") : rule.enabled == false ? tr("Off") : tr("Inactive")]
+        if !status.isEmpty { facts.append(contentsOf: status.components(separatedBy: " · ")) }
+        if rule.userID != nil { facts.append(tr("User") + ": " + owner) }
+        if let profileName { facts.append(tr("Profile") + ": " + profileName) }
+        if showGroup, let groupName { facts.append(tr("Group") + ": " + groupName) }
+        if let notes = rule.notes, !notes.isEmpty { facts.append(notes) }
+        return facts
+    }
     /// The server text of a rule ("doubleclick.net"), used by blocklist entries.
     public var endpoint: String {
         let d = rule.destination

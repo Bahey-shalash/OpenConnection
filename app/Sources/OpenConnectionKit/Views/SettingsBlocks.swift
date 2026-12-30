@@ -119,6 +119,7 @@ struct ValueAtTheEndStyle: LabeledContentStyle {
             Spacer(minLength: 16)
             configuration.content.foregroundStyle(.secondary).multilineTextAlignment(.trailing)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 extension LabeledContentStyle where Self == ValueAtTheEndStyle {

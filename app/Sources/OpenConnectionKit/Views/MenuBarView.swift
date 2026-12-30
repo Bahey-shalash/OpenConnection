@@ -33,6 +33,7 @@ public struct MenuBarLabel: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(Text(verbatim: status.accessibilityDescription))
+        .accessibilityValue(Text(verbatim: cc.menuBarStyle == .rates || cc.numericRates ? rateText : ""))
         // The scenes attach the window actions and the model opens the alert window and registers shortcuts at launch. This
         // only repeats the attach, which replaces the actions and starts nothing.
         .task { navigator.attachWindows(open: { openWindow(id: $0) }, dismiss: { dismissWindow(id: $0) }) }

@@ -40,7 +40,7 @@ struct BlockedSitesCard: View {
             }
             if let problemText {
                 Text(verbatim: problemText).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    .transition(.card)
+                    .transition(.card).spoken(problemText)
             }
         }
         .motion(.quick, value: problemText)
@@ -51,7 +51,7 @@ struct BlockedSitesCard: View {
         return HStack {
             Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(name)
             Spacer(minLength: 8)
-            Button("Unblock") { unblock(rule) }.controlSize(.small).disabled(locked)
+            Button("Unblock") { unblock(rule) }.controlSize(.small).disabled(locked).named(tr("Unblock"), for: name)
         }
         .siteRow(row, mark: .blocked, focus: focusedRow, lit: page.lit.contains(row), name: name, delete: locked ? nil : { unblock(rule) }) { down in
             focusedRow.wrappedValue = SiteRows.step(from: focusedRow.wrappedValue, down: down, in: repository)

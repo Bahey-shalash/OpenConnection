@@ -24,18 +24,15 @@ struct HotKeyRecorder: View {
                     } label: {
                         MorphingText(recording ? tr("Cancel") : tr("Record"))
                     }
-                    .motion(.word, value: recording)
-                    Button("Clear") { combo = nil }.disabled(combo == nil)
+                    .motion(.word, value: recording).named(recording ? tr("Cancel") : tr("Record"), for: action.title)
+                    Button("Clear") { combo = nil }.disabled(combo == nil).named(tr("Clear"), for: action.title)
                 }
                 if recording {
                     Text("Escape cancels. Delete clears.").font(.caption).foregroundStyle(.secondary)
+                        .spoken(tr("Press the keys…") + " " + tr("Escape cancels. Delete clears."))
                 }
                 if let problem = refused ?? problem {
-                    Label {
-                        Text(verbatim: String(describing: problem))
-                    } icon: {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                    }.font(.callout).foregroundStyle(Theme.deny).fixedSize(horizontal: false, vertical: true)
+                    ProblemText(String(describing: problem))
                 }
             }
         }
@@ -56,7 +53,7 @@ struct HotKeyRecorder: View {
                     recording ? Color.accentColor : Color.secondary.opacity(0.35), lineWidth: recording ? 2 : 1)
             )
             .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: action.title)).accessibilityValue(
-                Text(verbatim: combo?.display ?? tr("Not set")))
+                Text(verbatim: recording ? tr("Press the keys…") : (combo?.display ?? tr("Not set"))))
     }
     private func start() {
         removeMonitor()

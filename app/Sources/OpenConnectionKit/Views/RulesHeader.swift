@@ -12,6 +12,7 @@ struct RulesScopeHeader: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(verbatim: screen.title(item)).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.tail)
+                .accessibilityAddTraits(.isHeader)
             RulesScopeSwitch(actions: actions)
             Spacer()
             if item.isBlocklist {
@@ -25,7 +26,7 @@ struct RulesScopeHeader: View {
                         screen.select([], in: item)
                         screen.showsInspector = true
                     }
-                }
+                }.named(tr("Edit"), for: screen.title(item))
             }
         }
     }
@@ -43,10 +44,12 @@ private struct RulesScopeSwitch: View {
             if let group = repository.groups.first(where: { $0.id == id }) {
                 Toggle("Active", isOn: Binding(get: { group.enabled }, set: { actions.setGroup(id, on: $0) })).toggleStyle(.switch).controlSize(.small)
                     .labelsHidden().disabled(settingsStore.editingLocked)
+                    .named(tr("Active"), for: repository.groupName(id))
             }
         case .profile(let id?):
             Toggle("Active", isOn: Binding(get: { repository.activeProfileID == id }, set: { controls.activateProfile($0 ? id : nil) }))
                 .toggleStyle(.switch).controlSize(.small).labelsHidden().disabled(!settingsStore.settings.security.allowProfileSwitching)
+                .named(tr("Active"), for: repository.profiles.first { $0.id == id }?.name ?? "")
         default: EmptyView()
         }
     }
@@ -132,6 +135,6 @@ struct RulesNotices: View {
         if settingsStore.editingLocked { Banner(text: "Rule editing is turned off in Security settings.") }
         if !controls.filterEnabled { Banner(text: "The filter is off, so no rule applies.", kind: .problem) }
         if let notice = mirror.status.repairNotice(groupName: repository.groupName) { Banner(text: notice) }
-        if let message = mirror.syncMessage { Banner(text: message) }
+        if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
     }
 }

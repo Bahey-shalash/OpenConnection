@@ -19,6 +19,8 @@ import PolicyWire
     public private(set) var busy = false
     /// What was answered last, until questions start again after none was waiting.
     public private(set) var receipt: AlertReceipt?
+    /// Tells two answers apart that did the same.
+    private(set) var answersGiven = 0
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
     /// How long Block and Allow take no click after another question came to the front, or after the answer came to count for longer.
@@ -139,6 +141,7 @@ import PolicyWire
             receipt = AlertReceipt(
                 app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
                 reversible: answer.priority == 0)
+            answersGiven += 1
             onAnswered?(request, answer.action, rule)
         }
     }

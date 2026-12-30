@@ -37,7 +37,7 @@ struct PlaceSearchSheet: View {
             }
             .listStyle(.inset).frame(height: 200).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt8))
             .overlay { if results.isEmpty { Text(verbatim: problem ?? tr("Matching places show up here.")).font(.callout).foregroundStyle(.secondary) } }
-            .motion(.quick, value: results)
+            .motion(.quick, value: results).spoken(problem)
         } buttons: {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -51,7 +51,10 @@ struct PlaceSearchSheet: View {
     private func move(_ step: Int) -> KeyPress.Result {
         guard !results.isEmpty else { return .ignored }
         let now = picked.flatMap { results.firstIndex(of: $0) } ?? 0
-        picked = results[min(max(now + step, 0), results.count - 1)]
+        let next = results[min(max(now + step, 0), results.count - 1)]
+        picked = next
+        // The cursor stays in the field.
+        if let name = next.name { SpokenNews.say(name) }
         return .handled
     }
     private var words: String { query.trimmingCharacters(in: .whitespaces) }

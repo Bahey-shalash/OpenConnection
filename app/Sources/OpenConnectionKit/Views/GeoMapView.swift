@@ -285,6 +285,7 @@ struct GeoMapView: View {
             RoundedRectangle(cornerRadius: Theme.Radius.pt8).strokeBorder(Color.white.opacity(0.12))
         )
         .help("Map style. Plot draws the places on a plain grid without map tiles, for use offline.").accessibilityLabel("Map style")
+        .accessibilityValue(Text(look.title))
     }
 
     private var zoomButtons: some View {
@@ -551,7 +552,7 @@ struct GeoMapView: View {
                 }
                 MyPin(me: me).position(point(me.latitude, me.longitude))
             }
-        }.background(Color.black.opacity(0.35)).accessibilityLabel("Plot of connections by longitude and latitude")
+        }.background(Color.black.opacity(0.35)).accessibilityElement(children: .contain).accessibilityLabel("Plot of connections by longitude and latitude")
     }
 }
 
@@ -607,6 +608,7 @@ struct GeoPlacesList: View {
                 } label: {
                     HStack(spacing: 8) {
                         Image(systemName: icon(m)).foregroundStyle(m.onlyDenied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet)).frame(width: 20)
+                            .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(m.title).lineLimit(1).truncationMode(.tail)
                             Text(verbatim: GeoPlaceText.rowDetail(m)).font(.caption2).foregroundStyle(

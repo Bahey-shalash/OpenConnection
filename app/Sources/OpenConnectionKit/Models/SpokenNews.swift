@@ -35,10 +35,16 @@ import Observation
     }
     private func changed() {
         let now = observed()
-        for (old, new) in zip(last, now) where old.key != new.key { if let text = new.text { say(text) } }
+        // In one breath: each announcement cuts off the one before.
+        let texts = zip(last, now).compactMap { old, new in old.key == new.key ? nil : new.text }
         last = now
+        if !texts.isEmpty { say(Self.sentences(texts)) }
     }
 
+    /// "Mail wants to connect. Automatically blocked in 25 seconds." One alone stays as it is.
+    static func sentences(_ texts: [String]) -> String {
+        texts.enumerated().map { i, text in i == texts.count - 1 || text.last.map(".!?".contains) == true ? text : text + "." }.joined(separator: " ")
+    }
     /// Says `text` even while VoiceOver is reading something else.
     static func say(_ text: String) {
         var spoken = AttributedString(text)
@@ -67,5 +73,26 @@ extension AlertQueue {
             case nil: nil
             }
         return SpokenNews.Item(key: shownKey, text: text)
+    }
+}
+
+extension AlertCoordinator {
+    /// The question in front with what is unusual about it, and that an answer is given for the person when they give none. The seconds that
+    /// pass are not news.
+    var spokenQuestion: SpokenNews.Item {
+        let front = queue.spoken
+        guard let text = front.text, queue.nextKind == .connection, let request = queue.current else { return front }
+        var texts = [text]
+        if let issue = request.signatureIssue { texts.append(issue.headline) }
+        texts += AlertPresentation.warnings(for: request)
+        if let seconds = countdown.remainingSeconds {
+            let action = AlertPresentation.automaticAction(for: request, configured: context.settings().timeoutAction)
+            texts.append(AlertPresentation.countdownText(action, seconds: seconds))
+        }
+        return SpokenNews.Item(key: front.key, text: SpokenNews.sentences(texts))
+    }
+    /// What the last answer did, given by the person or by the countdown.
+    var spokenAnswer: SpokenNews.Item {
+        SpokenNews.Item(key: "\(answersGiven)", text: receipt.map { ($0.answered == .allow ? tr("Allowed") : tr("Blocked")) + " " + $0.app + ", " + $0.place })
     }
 }

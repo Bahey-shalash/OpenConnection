@@ -15,7 +15,7 @@ struct SecurityPane: View {
                             "These settings are enforced by the background service. While it is not connected, only the rule, profile and settings "
                             + "locks in this app apply.")
                 }
-                if let m = mirror.syncMessage { Banner(text: m) }
+                if let m = mirror.syncMessage { Banner(text: m).spoken(tr(m)) }
                 CardSection("Editing") {
                     CheckBlock(
                         "Allow rule editing",
@@ -117,7 +117,7 @@ struct CodeRequirementsSection: View {
                                 .secondary)
                         }
                         Spacer()
-                        Button("Remove…", role: .destructive) { removing = r }
+                        Button("Remove…", role: .destructive) { removing = r }.named(tr("Remove"), for: (r.path as NSString).lastPathComponent)
                     }
                 }
                 HStack {

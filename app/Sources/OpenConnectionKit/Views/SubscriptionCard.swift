@@ -11,6 +11,8 @@ struct SubscriptionCard: View {
     /// Asks whether to remove it.
     let remove: () -> Void
 
+    private var name: String { repository.groupName(info.descriptor.groupID) }
+
     var body: some View {
         ToolCard {
             title
@@ -35,9 +37,11 @@ struct SubscriptionCard: View {
             )
             .foregroundStyle(.white)
             .frame(width: 32, height: 32).background(
-                (info.descriptor.kind == .blocklist ? Theme.Kind.blocklist : .group).tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+                (info.descriptor.kind == .blocklist ? Theme.Kind.blocklist : .group).tint.gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)
+            )
+            .accessibilityLabel(info.descriptor.kind == .blocklist ? "Blocklist" : "Rule Group")
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: repository.groupName(info.descriptor.groupID)).font(.headline).lineLimit(1)
+                Text(verbatim: name).font(.headline).lineLimit(1).accessibilityAddTraits(.isHeader)
                 Text(verbatim: info.descriptor.url).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
             }
             Spacer(minLength: 8)
@@ -48,7 +52,7 @@ struct SubscriptionCard: View {
                     get: { info.descriptor.active },
                     set: { on in run { try await mirror.setSubscriptionActive(info, active: on) } })
             )
-            .toggleStyle(.switch).labelsHidden()
+            .toggleStyle(.switch).labelsHidden().named(tr("Active"), for: name)
         }
     }
     private var facts: some View {
@@ -85,10 +89,9 @@ struct SubscriptionCard: View {
     }
     private var actions: some View {
         HStack {
-            Button(info.lastError == nil && commands.results[info.descriptor.id]?.failed != true ? tr("Update Now") : tr("Try Again")) {
-                update(force: false)
-            }
-            Button("Update Without Cache") { update(force: true) }
+            let updateWord = info.lastError == nil && commands.results[info.descriptor.id]?.failed != true ? tr("Update Now") : tr("Try Again")
+            Button(updateWord) { update(force: false) }.named(updateWord, for: name)
+            Button("Update Without Cache") { update(force: true) }.named(tr("Update Without Cache"), for: name)
             if commands.isBusy(info.descriptor.id) {
                 ProgressView().controlSize(.small)
             } else if let outcome = commands.results[info.descriptor.id] {
@@ -97,10 +100,10 @@ struct SubscriptionCard: View {
                 } icon: {
                     Image(systemName: outcome.failed ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
                 }
-                .font(.callout).foregroundStyle(outcome.failed ? Theme.deny : Theme.allow).transition(.card)
+                .font(.callout).foregroundStyle(outcome.failed ? Theme.deny : Theme.allow).transition(.card).spoken(outcome.text)
             }
             Spacer()
-            Button("Remove…", role: .destructive) { remove() }
+            Button("Remove…", role: .destructive) { remove() }.named(tr("Remove"), for: name)
         }.disabled(commands.isBusy(info.descriptor.id))
     }
 
@@ -126,7 +129,7 @@ struct SubscriptionCard: View {
         ) {
             ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0.rawValue) }
             if SubscriptionInterval(rawValue: seconds) == nil { Text(verbatim: SubscriptionPresentation.customIntervalText(seconds: seconds)).tag(seconds) }
-        }.labelsHidden().fixedSize()
+        }.labelsHidden().fixedSize().named(tr("Schedule"), for: name)
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

@@ -43,7 +43,7 @@ struct RuleListView<Empty: View>: View {
                 RuleLine(
                     row: e.row, showProcess: e.showProcess, locked: locked || item == .suggestion(.expiredTemporary),
                     unsaved: screen.hasDraft(e.row.id), showGroup: item != .group(e.row.rule.groupID ?? ""),
-                    dateText: screen.dateText(e.row, item: item),
+                    dateText: screen.dateText(e.row, item: item), dateName: item == .recentlyUsed ? tr("Last used") : tr("Modified"),
                     onToggle: { actions.setEnabled($0, [e.row.id]) }
                 )
                 .rowCarries(from: .rule) { screen.carried(e.row, selection: selection, list: list) }
@@ -77,10 +77,13 @@ private struct RuleListHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             sortMenu
-            Image(systemName: "person").frame(width: 20).help("User").accessibilityLabel("User")
-            Image(systemName: "circle.dotted").frame(width: 18).help("Status").accessibilityLabel("Status")
-            Image(systemName: "checkmark").frame(width: 20).help("Enabled").accessibilityLabel("Enabled")
-            Text("Rule")
+            // The heads of columns. A rule says these things by itself.
+            Group {
+                Image(systemName: "person").frame(width: 20).help("User")
+                Image(systemName: "circle.dotted").frame(width: 18).help("Status")
+                Image(systemName: "checkmark").frame(width: 20).help("Enabled")
+                Text("Rule")
+            }.accessibilityHidden(true)
             Spacer()
             Menu {
                 RuleActionsMenu(actions: actions, ids: selection, list: list)
@@ -96,20 +99,17 @@ private struct RuleListHeader: View {
         let item = actions.item
         let current = screen.query(item).sort
         let dated = item.isDateOrdered
+        let sort = Binding(
+            get: { current },
+            set: { picked in
+                var query = screen.query(item)
+                query.sort = picked
+                screen.setQuery(query, for: item)
+            })
         return Menu {
-            ForEach(RuleSort.allCases) { s in
-                Button {
-                    var query = screen.query(item)
-                    query.sort = s
-                    screen.setQuery(query, for: item)
-                } label: {
-                    if current == s {
-                        Label(s.title(dateOrdered: dated), systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: s.title(dateOrdered: dated))
-                    }
-                }
-            }
+            // A picker, so that the menu marks its own choice and VoiceOver says which one it is.
+            Picker("Sort rules", selection: sort) { ForEach(RuleSort.allCases) { Text(verbatim: $0.title(dateOrdered: dated)).tag($0) } }
+                .pickerStyle(.inline).labelsHidden()
         } label: {
             Text(verbatim: tr("Sort: %@", current.title(dateOrdered: dated))).lineLimit(1)
         }

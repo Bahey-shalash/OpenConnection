@@ -49,6 +49,7 @@ import Testing
         #expect(receipt.rule(in: repository) == nil)
         #expect(receipt.action(in: repository) == .deny)
         #expect(!receipt.canReverse(in: repository))
+        #expect(alerts.spokenAnswer.text == "Blocked curl, files.example.org", "VoiceOver says it, also when the countdown answered")
     }
 
     @Test("blocking a whole app is not turned into its opposite by one click")

@@ -10,7 +10,7 @@ struct ToolCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if let title { Text(verbatim: tr(title)).font(.callout.weight(.semibold)).foregroundStyle(.secondary) }
+            if let title { Text(verbatim: tr(title)).font(.callout.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader) }
             content()
         }
         .padding(Theme.Spacing.pt12).frame(maxWidth: .infinity, alignment: .leading)
@@ -69,7 +69,7 @@ struct ActivationView: View {
                     Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }
                         .disabled(activation.uninstalling || !activation.busy.isEmpty)
                 }
-                if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news) }
+                if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news).spoken(tr(result)) }
                 if !activation.log.isEmpty {
                     ToolCard {
                         DisclosureGroup("Log", isExpanded: settingsStore.fold("installLog").moving(.standard)) {
@@ -133,16 +133,17 @@ struct ActivationView: View {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: Self.symbol(c)).font(.system(size: Theme.FontSize.pt17, weight: .semibold)).foregroundStyle(.white)
                     .frame(width: 36, height: 36).background((calm ? Color.gray : color(state)).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
-                        Text(verbatim: c.title).font(.headline)
+                        Text(verbatim: c.title).font(.headline).accessibilityAddTraits(.isHeader)
                         if !c.required { PillBadge(text: tr("Optional")) }
                     }
                     Text(verbatim: c.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Label {
                         Text(verbatim: state.title).fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: calm ? "minus.circle" : symbol(state))
+                        Image(systemName: calm ? "minus.circle" : symbol(state)).accessibilityHidden(true)
                     }
                     .font(.callout).foregroundStyle(calm ? .secondary : textColor(state))
                 }
@@ -150,9 +151,9 @@ struct ActivationView: View {
                 if activation.busy.contains(c) { ProgressView().controlSize(.small) }
                 // No button that could only refuse: a part this copy can never add, and one that only goes with Uninstall.
                 if state == .awaitingUserApproval {
-                    Button("Open System Settings") { activation.openApprovalSettings() }
+                    Button("Open System Settings") { activation.openApprovalSettings() }.named(tr("Open System Settings"), for: c.title)
                 } else if state == .notAnswering {
-                    Button("Restart") { Task { await activation.restart(c) } }.buttonStyle(.borderedProminent)
+                    Button("Restart") { Task { await activation.restart(c) } }.buttonStyle(.borderedProminent).named(tr("Restart"), for: c.title)
                 } else if state.isActive ? c.canTurnOff : (c.required || !state.isUnavailable) {
                     Button {
                         confirming = c
@@ -217,7 +218,7 @@ struct ServicePanel: View {
                 Text("The background service checks every connection, also while this app is closed. This app only shows what it does and changes its rules.")
                     .font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if let notice = mirror.status.repairNotice(groupName: mirror.repository.groupName) { Banner(text: notice).transition(.strip) }
-                if let message = mirror.syncMessage { Banner(text: message).transition(.strip) }
+                if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)).transition(.strip) }
                 state
                 PageCard("How the Service Is Found") {
                     Button {
@@ -301,7 +302,7 @@ struct SimulationView: View {
                     .fixedSize(horizontal: false, vertical: true)
                 SimulationForm()
                 SimulationResults()
-                if !sim.notice.isEmpty { Text(verbatim: sim.notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled) }
+                if !sim.notice.isEmpty { Text(verbatim: sim.notice).font(.callout).foregroundStyle(.secondary).textSelection(.enabled).spoken(sim.notice) }
             }
             .motion(.lively, value: sim.entries.first?.id)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
@@ -372,12 +373,14 @@ private struct SimulationForm: View {
     private func checked(_ problem: String?, @ViewBuilder _ row: () -> some View) -> some View {
         VStack(alignment: .trailing, spacing: 3) {
             row()
-            if let problem { Text(verbatim: problem).font(.caption).foregroundStyle(Theme.deny) }
+            if let problem { Text(verbatim: problem).font(.caption).foregroundStyle(Theme.deny).spoken(problem) }
         }
     }
     private func tryIt() {
         guard sim.canSimulate else { return }
         Motion.run(.lively) { sim.simulate() }
+        // The answer shows up in another card.
+        if let new = sim.entries.first { SpokenNews.say(SpokenNews.sentences([new.answer, new.why])) }
     }
     private func chooseApp() {
         let panel = NSOpenPanel()
@@ -404,15 +407,19 @@ private struct SimulationResults: View {
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 1) {
                 Label {
-                    Text(verbatim: e.answeredAs.map { tr("Answered %@", $0.title) } ?? e.decision.action.title).fontWeight(.medium)
+                    Text(verbatim: e.answer).fontWeight(.medium)
                 } icon: {
                     Image(systemName: e.decision.action.symbol)
                 }
                 .foregroundStyle(e.decision.action.tint)
-                Text(verbatim: e.decision.ruleID == nil ? tr("The choice for new apps applies") : tr("One of your rules decided this")).font(.callout)
-                    .foregroundStyle(.secondary)
+                Text(verbatim: e.why).font(.callout).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
     }
+}
+
+extension Simulation.Entry {
+    fileprivate var answer: String { answeredAs.map { tr("Answered %@", $0.title) } ?? decision.action.title }
+    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for new apps applies") : tr("One of your rules decided this") }
 }

@@ -326,7 +326,7 @@ struct DestinationsView: View {
         } else if chosen.count > 1 {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: String(format: tr("%d places selected"), chosen.count)).font(.title3.weight(.semibold))
+                    Text(verbatim: String(format: tr("%d places selected"), chosen.count)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     actionButtons(chosen)
                 }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
             }.alive()
@@ -336,7 +336,7 @@ struct DestinationsView: View {
                     HStack(spacing: 10) {
                         AppIcon(path: r.processPath, size: 36)
                         VStack(alignment: .leading, spacing: 2) {
-                            Text(verbatim: AppName.of(r.processPath)).font(.title3.weight(.semibold)).lineLimit(1)
+                            Text(verbatim: AppName.of(r.processPath)).font(.title3.weight(.semibold)).lineLimit(1).accessibilityAddTraits(.isHeader)
                             Text(verbatim: r.destination).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
                         }
                     }

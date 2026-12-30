@@ -57,6 +57,7 @@ struct WhyContent: View {
                 ProgressView().controlSize(.small)
             }
         }
+        .spoken(reason?.title ?? problem)
     }
 }
 

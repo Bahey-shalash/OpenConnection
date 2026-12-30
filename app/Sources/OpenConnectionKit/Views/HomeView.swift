@@ -78,7 +78,7 @@ struct HomeView: View {
                         AppAndPlace(path: program.process, place: tr("%lld places it never talked to before", count: program.newServerCount))
                             .carries(.app(program.process)).contextMenu { AppMenu(path: program.process, open: open) }
                         Spacer(minLength: 8)
-                        Button("Look") { open(.apps(program.process)) }
+                        Button("Look") { open(.apps(program.process)) }.named(tr("Look"), for: AppName.of(program.process))
                     }
                 }
             }
@@ -229,6 +229,7 @@ struct AllowMenu: View {
                 HStack(spacing: 8) {
                     AllowedWord(arrives: justAllowed, minutes: allowance.minutesLeft(at: max(now, repository.now)))
                     Button("End") { end(allowance) }.help("The usual rules apply again").disabled(settingsStore.editingLocked)
+                        .named(tr("End"), for: connection.displayHost)
                 }
                 .transition(.opacity)
                 // Only while something with an end is shown.

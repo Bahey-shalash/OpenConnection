@@ -51,6 +51,8 @@ struct ProblemText: View {
 extension View {
     /// VoiceOver says `text` when this shows up and when it changes, wherever its cursor is.
     func spoken(_ text: String?) -> some View { onChange(of: text, initial: true) { if let text { SpokenNews.say(text) } } }
+    /// Tells apart the buttons of a list that all show the same word: VoiceOver says "Allow, example.org".
+    func named(_ word: String, for subject: String) -> some View { accessibilityLabel(Text(verbatim: "\(word), \(subject)")) }
 }
 
 /// A text field at the end of its row, as wide in every sheet.

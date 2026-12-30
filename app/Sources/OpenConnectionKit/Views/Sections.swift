@@ -38,6 +38,7 @@ struct RulesSection: View {
                     Text(verbatim: Self.primary.contains(scope) || scope == .proposed ? tr("More") : rulesScreen.title(scope))
                 }
                 .menuStyle(.button).fixedSize().help("Rule groups, recent changes and rules to review")
+                .accessibilityAddTraits(Self.primary.contains(scope) || scope == .proposed ? [] : .isSelected)
                 Spacer()
             }
             .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt8)

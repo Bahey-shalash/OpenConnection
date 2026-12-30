@@ -63,8 +63,8 @@ struct AlertPane: View {
                         Slider(
                             value: Binding(get: { Double(seconds) }, set: { store.settings.alert.timeoutSeconds = Int($0) }),
                             in: Double(AlertCountdown.choices.lowerBound)...Double(AlertCountdown.choices.upperBound), step: 5
-                        ).frame(width: 240).accessibilityLabel(Text("After"))
-                        Text("\(seconds) seconds").monospacedDigit().foregroundStyle(.secondary)
+                        ).frame(width: 240).accessibilityLabel(Text("After")).accessibilityValue(Text("\(seconds) seconds"))
+                        Text("\(seconds) seconds").monospacedDigit().foregroundStyle(.secondary).accessibilityHidden(true)
                     }
                 }
                 Note("macOS holds a connection back for less than half a minute, and some for a few seconds only. Those are answered sooner.")

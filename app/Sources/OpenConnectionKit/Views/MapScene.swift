@@ -169,7 +169,7 @@ struct MyPin: View {
             .frame(width: 36, height: 36).background(Theme.Map.me, in: Circle())
             .overlay(Circle().strokeBorder(Color.white.opacity(0.75), lineWidth: 2.5)).shadow(color: .black.opacity(0.4), radius: 3)
             .help(me.title + (me.city.isEmpty ? "" : ": " + me.city) + "\n" + sourceHelp)
-            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title))
+            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title + (me.city.isEmpty ? "" : ": " + me.city)))
     }
     private var sourceHelp: String {
         me.approximate ? tr("Worked out from the time zone. Set it in the map menu.") : tr("Set by hand in the map menu.")
@@ -258,6 +258,12 @@ struct MapPill: View {
         }
         return monitor.geo.place(pill.id).map { GeoPlaceText.help($0, bytes: ByteFormat.string($0.bytes, bits: bits)) } ?? ""
     }
+    private var spoken: String {
+        guard pill.id != MapScene.Pill.relayID, let place = monitor.geo.place(pill.id) else {
+            return pill.title + ", " + tr("%lld connections", count: pill.count)
+        }
+        return GeoPlaceText.accessibilityLabel(place, bytes: ByteFormat.string(place.bytes, bits: bits))
+    }
     private func pick() {
         if pill.id == MapScene.Pill.relayID {
             monitor.onlyPrivateRelay.toggle()
@@ -283,7 +289,7 @@ struct MapPill: View {
             .overlay(shape.strokeBorder(Color.white.opacity(rounded ? 0.25 : 0)))
             .shadow(color: .black.opacity(0.35), radius: 2, y: 1).fixedSize()
         }.buttonStyle(.plain)
-            .help(help).accessibilityLabel(Text(verbatim: "\(pill.title), \(pill.count)")).accessibilityAddTraits(pill.isChosen ? .isSelected : [])
+            .help(help).accessibilityLabel(Text(verbatim: spoken)).accessibilityAddTraits(pill.isChosen ? .isSelected : [])
     }
 }
 
