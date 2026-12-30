@@ -11,38 +11,50 @@ import AppKit
         var isMiniaturized: Bool
         /// A window with a title bar that can be the main one, unlike the menu bar item's or a tooltip's.
         var isOrdinary: Bool
+        /// It gets what is typed.
+        var isKey = false
     }
 
     private let windows: @MainActor () -> [WindowFacts]
     private let isHidden: @MainActor () -> Bool
     private let show: @MainActor (Bool) -> Void
+    private let isActive: @MainActor () -> Bool
+    private let focus: @MainActor () -> Void
     /// Told when the first of these windows opened (true) or the last one closed (false).
     public var onChange: @MainActor (Bool) -> Void = { _ in }
     private var isShown = true
+    /// The app has just joined the Dock and none of its windows got the keyboard yet.
+    private var awaitsKeyboard = false
     private var observers: [any NSObjectProtocol] = []
 
-    /// `windows` and `isHidden` report the app's state, `show` puts the app in the Dock (with its menus) or takes it out.
-    init(windows: @escaping @MainActor () -> [WindowFacts], isHidden: @escaping @MainActor () -> Bool, show: @escaping @MainActor (Bool) -> Void) {
+    /// `windows`, `isHidden` and `isActive` report the app's state, `show` puts the app in the Dock (with its menus) or takes it out, and
+    /// `focus` gives the front window the keyboard.
+    init(
+        windows: @escaping @MainActor () -> [WindowFacts], isHidden: @escaping @MainActor () -> Bool, show: @escaping @MainActor (Bool) -> Void,
+        isActive: @escaping @MainActor () -> Bool = { true }, focus: @escaping @MainActor () -> Void = {}
+    ) {
         self.windows = windows
         self.isHidden = isHidden
         self.show = show
+        self.isActive = isActive
+        self.focus = focus
     }
 
     /// For the running app.
     public convenience init() {
         self.init(
-            windows: {
-                NSApplication.shared.windows.map {
-                    WindowFacts(
-                        identifier: $0.identifier?.rawValue, isVisible: $0.isVisible, isMiniaturized: $0.isMiniaturized,
-                        isOrdinary: $0.styleMask.contains(.titled) && $0.canBecomeMain)
-                }
-            }, isHidden: { NSApplication.shared.isHidden },
+            windows: { NSApplication.shared.windows.map(Self.facts) }, isHidden: { NSApplication.shared.isHidden },
             show: { shown in
                 NSApplication.shared.setActivationPolicy(shown ? .regular : .accessory)
                 // The menus of an app that joins the Dock appear once it is activated.
                 if shown { NSApplication.shared.activate(ignoringOtherApps: true) }
-            })
+            }, isActive: { NSApplication.shared.isActive },
+            focus: { NSApplication.shared.orderedWindows.first { Self.counts(Self.facts($0)) && $0.isVisible }?.makeKey() })
+    }
+    private static func facts(_ window: NSWindow) -> WindowFacts {
+        WindowFacts(
+            identifier: window.identifier?.rawValue, isVisible: window.isVisible, isMiniaturized: window.isMiniaturized,
+            isOrdinary: window.styleMask.contains(.titled) && window.canBecomeMain, isKey: window.isKeyWindow)
     }
 
     /// Follows the windows from now on. `withoutWindow`: the app starts without one, so it leaves the Dock at once. Otherwise its window is
@@ -52,7 +64,7 @@ import AppKit
         if withoutWindow { set(false) }
         let changes = [
             NSWindow.didBecomeMainNotification, NSWindow.didBecomeKeyNotification, NSWindow.didChangeOcclusionStateNotification,
-            NSWindow.willCloseNotification
+            NSWindow.willCloseNotification, NSWindow.didResignKeyNotification, NSApplication.didBecomeActiveNotification
         ]
         observers = changes.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -65,7 +77,20 @@ import AppKit
     func update() {
         // A hidden app shows no window and must stay in the Dock, where the person brings it back.
         guard !isHidden() else { return }
-        set(windows().contains(where: Self.counts))
+        let windows = windows()
+        set(windows.contains(where: Self.counts))
+        handKeyboardOver(to: windows)
+    }
+
+    /// macOS gives the keyboard back to the window that had it before the app came forward. For a window opened from the menu bar panel that
+    /// is the panel, which is gone by then, and the new window would need a click before it takes what is typed.
+    private func handKeyboardOver(to windows: [WindowFacts]) {
+        guard awaitsKeyboard else { return }
+        if windows.contains(where: { Self.counts($0) && $0.isKey }) {
+            awaitsKeyboard = false
+        } else if isActive(), !windows.contains(where: \.isKey) {
+            focus()
+        }
     }
 
     private static func counts(_ window: WindowFacts) -> Bool {
@@ -76,6 +101,7 @@ import AppKit
     private func set(_ shown: Bool) {
         guard shown != isShown else { return }
         isShown = shown
+        awaitsKeyboard = shown
         show(shown)
         onChange(shown)
     }

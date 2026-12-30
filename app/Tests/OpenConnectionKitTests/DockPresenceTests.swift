@@ -9,7 +9,11 @@ import Testing
         var windows: [DockPresence.WindowFacts] = []
         var isHidden = false
         var changes: [Bool] = []
-        lazy var dock = DockPresence(windows: { self.windows }, isHidden: { self.isHidden }, show: { self.changes.append($0) })
+        var isActive = true
+        var timesFocused = 0
+        lazy var dock = DockPresence(
+            windows: { self.windows }, isHidden: { self.isHidden }, show: { self.changes.append($0) }, isActive: { self.isActive },
+            focus: { self.timesFocused += 1 })
     }
 
     private func window(_ id: String?, visible: Bool = true, miniaturized: Bool = false, ordinary: Bool = true) -> DockPresence.WindowFacts {
@@ -28,6 +32,32 @@ import Testing
         screen.windows = [window("main-AppWindow-1", visible: false)]
         screen.dock.update()
         #expect(screen.changes == [false, true, false])
+    }
+
+    @Test("a window opened from the menu bar panel gets the keyboard once the panel is gone and the app is in front")
+    func aWindowOpenedFromThePanelGetsTheKeyboard() {
+        let screen = Screen()
+        screen.dock.start(withoutWindow: true)
+        var panel = window(nil, ordinary: false)
+        panel.isKey = true
+        var main = window("main-AppWindow-1")
+        screen.isActive = false
+        screen.windows = [panel, main]
+        screen.dock.update()
+        #expect(screen.timesFocused == 0, "the panel still has it")
+        screen.windows = [main]
+        screen.dock.update()
+        #expect(screen.timesFocused == 0, "the app is not in front yet")
+        screen.isActive = true
+        screen.dock.update()
+        #expect(screen.timesFocused == 1)
+        main.isKey = true
+        screen.windows = [main]
+        screen.dock.update()
+        main.isKey = false
+        screen.windows = [main]
+        screen.dock.update()
+        #expect(screen.timesFocused == 1, "from then on the person decides which window has it")
     }
 
     @Test("an app the person opened stays in the Dock until its window was there")
