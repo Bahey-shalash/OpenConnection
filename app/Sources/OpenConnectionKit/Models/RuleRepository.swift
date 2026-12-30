@@ -272,12 +272,20 @@ import PolicyWire
     }
     /// Service-counted usage replaces the local counters, so "last used" reflects real decisions.
     public func applyUsage(_ entries: [RuleUsageEntry]) {
-        let known = Set(policy.rules.map(\.id))
-        for e in entries where known.contains(e.ruleID) {
+        // The service sends every rule's usage every few seconds, mostly as before. Going through all rules, which blocklists make many, and
+        // telling every view about each entry is only for what is new.
+        var fresh: [String: RuleMetadata] = [:]
+        for e in entries {
             var m = ruleMetadata[e.ruleID] ?? RuleMetadata(createdAt: .distantPast)
             m.lastUsedAt = e.lastMatch > 0 ? Date(timeIntervalSince1970: TimeInterval(e.lastMatch)) : nil
             m.useCount = Int(min(e.matchCount, UInt64(Int.max)))
-            ruleMetadata[e.ruleID] = m
+            if m != ruleMetadata[e.ruleID] { fresh[e.ruleID] = m }
         }
+        guard !fresh.isEmpty else { return }
+        let known = policy.rules.compactMap { fresh[$0.id] == nil ? nil : $0.id }
+        guard !known.isEmpty else { return }
+        var all = ruleMetadata
+        for id in known { all[id] = fresh[id] }
+        ruleMetadata = all
     }
 }

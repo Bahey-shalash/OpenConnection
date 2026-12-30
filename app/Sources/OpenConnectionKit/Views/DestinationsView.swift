@@ -18,8 +18,6 @@ struct DestinationsView: View {
     private var state: DestinationsScreenState { screen.state }
     private var listedRows: [DestinationRow] { state.visible(state.rows(of: log.records), now: repository.now) }
     private var selectedRecords: [DestinationRecord] { screen.listedSelection(listedRows) }
-    /// Nothing moves while the pointer is on the list or a listed row is picked.
-    private var holding: Bool { pointerOnList || !selectedRecords.isEmpty }
 
     // MARK: body
 
@@ -27,6 +25,9 @@ struct DestinationsView: View {
         @Bindable var screen = screen
         let all = state.rows(of: log.records)
         let rows = state.visible(all, now: repository.now)
+        // Nothing moves while the pointer is on the list or a listed row is picked. Asked of the rows at hand: making them again means going
+        // through every recorded place.
+        let holding = pointerOnList || !screen.listedSelection(rows).isEmpty
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
             if let problem = log.lastError { Banner(text: problem).transition(.strip) }
@@ -38,11 +39,10 @@ struct DestinationsView: View {
         .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
         .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
-        .onAppear { screen.screenAppeared() }
+        .whileSeen({ screen.screenAppeared() }, stop: { screen.screenDisappeared() })
         .onDisappear {
             pointerOnList = false
             screen.state.hold(nil)
-            screen.screenDisappeared()
         }
         .onChange(of: holding, initial: true) { _, holds in screen.state.hold(holds ? rows : nil) }
         .onChange(of: state.arrangement) { if holding { screen.state.hold(state.visible(all, now: repository.now)) } }
@@ -64,7 +64,7 @@ struct DestinationsView: View {
             )
         }
         .errorAlert($screen.state.error)
-        .task(id: screen.statusToken) { await screen.keepStatusesFresh { screen.state.receive(statuses: $0) } }
+        .task(id: screen.statusToken) { await screen.keepStatusesFresh { if screen.state.isNews($0) { screen.state.receive(statuses: $0) } } }
     }
 
     // MARK: filters

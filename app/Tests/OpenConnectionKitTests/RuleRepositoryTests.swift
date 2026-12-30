@@ -1,5 +1,6 @@
 import TrafficStats
 import PolicyCore
+import PolicyWire
 @testable import OpenConnectionKit
 import Foundation
 import Testing
@@ -116,5 +117,22 @@ import Testing
         _ = try store.addGroup(name: "My Blocklist")  // an ordinary group with that name
         #expect(throws: (any Error).self) { try store.repository.blockEverywhere(destination: "a.example.com") }
         #expect(store.rules.isEmpty)
+    }
+
+    @Test("usage that the service sends again tells no view anything")
+    func sameUsageTellsNoViewAnything() throws {
+        let store = RuleStore(persistence: InMemoryPersistence())
+        let repository = store.repository
+        try repository.add(Rule(id: "a", action: .allow), approved: true)
+        let usage = [RuleUsageEntry(ruleID: "a", lastMatch: 1_000, matchCount: 3), RuleUsageEntry(ruleID: "gone", lastMatch: 5, matchCount: 1)]
+        repository.applyUsage(usage)
+        #expect(repository.metadata(for: "a").useCount == 3)
+        #expect(repository.ruleMetadata["gone"] == nil)
+        let calls = Calls.ofChange { _ = repository.ruleMetadata }
+        repository.applyUsage(usage)
+        #expect(calls.count == 0)
+        repository.applyUsage([RuleUsageEntry(ruleID: "a", lastMatch: 1_001, matchCount: 4)])
+        #expect(calls.count == 1)
+        #expect(repository.metadata(for: "a").useCount == 4)
     }
 }

@@ -51,11 +51,14 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         return rows
     }
     var seriesCalls = 0
+    /// Periods start at multiples of their length, as the service's do, and not at the moment that was asked for.
+    var alignsSeries = false
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
         lock.withLock { seriesCalls += 1 }
+        let start = alignsSeries ? query.from / query.step * query.step : query.from
         return [
-            try FakeBackend.decode(["start": query.from, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50)]),
-            try FakeBackend.decode(["start": query.from + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
+            try FakeBackend.decode(["start": start, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50)]),
+            try FakeBackend.decode(["start": start + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
         ]
     }
     func hide(flowIDs: [String]) async throws -> HideResult {

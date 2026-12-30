@@ -96,14 +96,6 @@ struct GeoMapView: View {
         let f = monitor.here.fix
         return MyLocation(latitude: f.latitude, longitude: f.longitude, city: f.name, approximate: f.source == .timeZone)
     }
-    /// The pin's tooltip: how the place was found.
-    private var sourceHelp: String {
-        let f = monitor.here.fix
-        switch f.source {
-        case .manual: return tr("Set by hand in the map menu.")
-        case .timeZone: return tr("Worked out from the time zone. Set it in the map menu.")
-        }
-    }
     @State private var searchingPlace = false
     /// The map view exists only while its window is open. SwiftUI keeps the content of a closed window, and giving up the map frees about
     /// 70 MB, which counts for an app that sits in the menu bar all day.
@@ -140,27 +132,6 @@ struct GeoMapView: View {
     private var docked: [GeoMarker] { geo.unplaced }
     /// Kept here by `RelayCountReader`, see there.
     @State private var relayCount = 0
-
-    private struct Arc: Identifiable {
-        let id: String
-        let segments: [[CLLocationCoordinate2D]]
-        let strong: Bool
-        let denied: Bool
-        let mixed: Bool
-    }
-    private func arc(to m: GeoMarker, strong: Bool) -> Arc? {
-        guard let lat = m.latitude, let lon = m.longitude else { return nil }
-        let segments = GeoArc.segments(from: me.coordinate, to: CLLocationCoordinate2D(latitude: lat, longitude: lon))
-        return segments.isEmpty
-            ? nil
-            : Arc(id: (strong ? "strong:" : "thin:") + m.id, segments: segments, strong: strong, denied: m.onlyDenied, mixed: m.denied > 0 && m.allowed > 0)
-    }
-    /// A thin pale arc to every place (up to 150), and on top of them the thick ones.
-    private var arcs: [Arc] {
-        let focus = mapFocus
-        return focus.thinTargets.compactMap { arc(to: $0, strong: false) } + focus.strongTargets.compactMap { arc(to: $0, strong: true) }
-    }
-    private static let tropics: [Double] = [66.56, 23.44, 0, -23.44, -66.56]
 
     // MARK: body
 
@@ -230,59 +201,23 @@ struct GeoMapView: View {
     }
 
     /// Places without coordinates (Local Network, Unknown Location) and Private Relay, as pills that select like a pin.
-    private struct DockItem: Identifiable {
-        let id: String, title: String, symbol: String?, count: Int, chosen: Bool, denied: Bool, active: Bool, help: String
-        let action: () -> Void
-    }
-    private var dockItems: [DockItem] {
+    private var dockItems: [MapScene.Pill] {
         guard !preview else { return [] }
-        var items: [DockItem] = []
+        var items: [MapScene.Pill] = []
+        func add(_ id: String, _ title: String, symbol: String? = nil, count: Int, isChosen: Bool, isDenied: Bool) {
+            let c = dockCoordinate(items.count)
+            items.append(
+                MapScene.Pill(
+                    id: id, title: title, symbol: symbol, count: count, isChosen: isChosen, isDenied: isDenied,
+                    coordinate: MyLocation(latitude: c.latitude, longitude: c.longitude, city: "")))
+        }
         let relay = relayCount
         if relay > 0 || monitor.onlyPrivateRelay {
-            items.append(
-                DockItem(
-                    id: "relay", title: tr("Private Relay"), symbol: "lock.icloud.fill", count: relay, chosen: monitor.onlyPrivateRelay, denied: false,
-                    active: false,
-                    help: tr("Connections through iCloud Private Relay. Where they really go is hidden from this Mac. Click to list only them.")
-                ) { monitor.onlyPrivateRelay.toggle() })
+            add(
+                MapScene.Pill.relayID, tr("Private Relay"), symbol: "lock.icloud.fill", count: relay, isChosen: monitor.onlyPrivateRelay, isDenied: false)
         }
-        for m in docked {
-            items.append(
-                DockItem(
-                    id: m.id, title: m.title, symbol: nil, count: m.connections, chosen: geo.selection.contains(m.id), denied: m.onlyDenied,
-                    active: m.active > 0,
-                    help: GeoPlaceText.help(m, bytes: ByteFormat.string(m.bytes, bits: bits))
-                ) { geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command)) })
-        }
+        for m in docked { add(m.id, m.title, count: m.connections, isChosen: geo.selection.contains(m.id), isDenied: m.onlyDenied) }
         return items
-    }
-    private func dockPill(_ item: DockItem, rounded: Bool) -> some View {
-        Button(action: item.action) {
-            HStack(spacing: 5) {
-                if let symbol = item.symbol { Image(systemName: symbol).font(.caption) }
-                Text(verbatim: item.title).font(.callout.weight(.semibold)).lineLimit(1)
-                Text("\(item.count)").font(.caption.monospacedDigit()).opacity(0.75)
-            }
-            .foregroundStyle(.white).padding(.horizontal, rounded ? Theme.Spacing.pt12 : 0).padding(.leading, rounded ? 0 : Theme.Spacing.pt8).padding(
-                .trailing, rounded ? 0 : Theme.Spacing.pt12
-            ).padding(
-                .vertical, 4
-            )
-            .background(
-                item.chosen ? Color.accentColor : (item.denied ? Theme.denyFill : Theme.Map.pill),
-                in: UnevenRoundedRectangle(
-                    topLeadingRadius: rounded ? Theme.Radius.pt12 : 0, bottomLeadingRadius: rounded ? Theme.Radius.pt12 : 0,
-                    bottomTrailingRadius: Theme.Radius.pt12, topTrailingRadius: Theme.Radius.pt12)
-            )
-            .overlay(
-                UnevenRoundedRectangle(
-                    topLeadingRadius: rounded ? Theme.Radius.pt12 : 0, bottomLeadingRadius: rounded ? Theme.Radius.pt12 : 0,
-                    bottomTrailingRadius: Theme.Radius.pt12, topTrailingRadius: Theme.Radius.pt12
-                ).strokeBorder(Color.white.opacity(rounded ? 0.25 : 0))
-            )
-            .shadow(color: .black.opacity(0.35), radius: 2, y: 1).fixedSize()
-        }.buttonStyle(.plain)
-            .help(item.help).accessibilityLabel(Text(verbatim: "\(item.title), \(item.count)")).accessibilityAddTraits(item.chosen ? .isSelected : [])
     }
     /// The place of hanging pill `index` on the map, straight below (or above) My Location.
     private func dockCoordinate(_ index: Int) -> CLLocationCoordinate2D {
@@ -316,7 +251,7 @@ struct GeoMapView: View {
                 Text("Not on the map").font(.caption.weight(.medium)).foregroundStyle(.white.opacity(0.8)).shadow(color: .black, radius: 2)
                     .padding(.leading, Theme.Spacing.pt8)
             }
-            ForEach(items) { dockPill($0, rounded: false) }
+            ForEach(items) { MapPill(pill: $0, rounded: false, bits: bits, monitor: monitor) }
         }
     }
     private var footer: some View {
@@ -516,77 +451,31 @@ struct GeoMapView: View {
         mapContent.overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, Theme.Spacing.pt34) } }
     }
     private var mapContent: some View {
-        Map(position: $position, interactionModes: preview ? [] : [.pan, .zoom]) {
-            // Arctic circle, tropics, equator and Antarctic circle as thin dashed lines.
-            ForEach(Self.tropics, id: \.self) { lat in
-                MapPolyline(coordinates: stride(from: -180.0, through: 180.0, by: 60.0).map { CLLocationCoordinate2D(latitude: lat, longitude: $0) })
-                    .stroke(Color.white.opacity(0.35), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+        MapCanvas(scene: scene, isInteractive: !preview, camera: position, position: $position, monitor: monitor) { context in
+            // MapKit also reports a rest after it drew the same place again.
+            if visibleRect.map({ !MKMapRectEqualToRect($0, context.rect) }) ?? true {
+                visibleRegion = context.region
+                visibleRect = context.rect
             }
-            ForEach(arcs) { arc in
-                ForEach(Array(arc.segments.enumerated()), id: \.offset) { _, points in
-                    if arc.strong {
-                        MapPolyline(coordinates: points).stroke(Color.black.opacity(0.35), lineWidth: 6)
-                        // Dashed as well as red, so a denial is not told by colour alone.
-                        if arc.denied {
-                            MapPolyline(coordinates: points).stroke(
-                                Theme.Map.blocked, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: PinVerdict.blocked.arcDash))
-                        } else if arc.mixed {
-                            MapPolyline(coordinates: points).stroke(
-                                Gradient(colors: [Theme.Map.allowed, .yellow, Theme.Map.blocked]),
-                                style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: PinVerdict.mixed.arcDash))
-                        } else {
-                            MapPolyline(coordinates: points).stroke(Theme.Map.allowed, lineWidth: 3)
-                        }
-                    } else {
-                        MapPolyline(coordinates: points).stroke(Theme.Map.arc.opacity(0.5), lineWidth: 1.4)
-                    }
-                }
-            }
-            let names = nameSides
-            // The hanging pills, on the map itself so that they move with it exactly. A selected pill keeps its line alone.
-            let items = dockItems
-            let anyChosen = items.contains(where: \.chosen)
-            ForEach(Array(items.enumerated()), id: \.element.id) { i, item in
-                if !anyChosen || item.chosen {
-                    MapPolyline(coordinates: [me.coordinate, dockCoordinate(i)])
-                        .stroke(
-                            item.chosen ? Color.accentColor.opacity(0.9) : Theme.Map.arc.opacity(0.55),
-                            lineWidth: item.chosen ? 2 : 1.6)
-                }
-                Annotation(item.title, coordinate: dockCoordinate(i), anchor: dockBelow ? .top : .bottom) { dockPill(item, rounded: true) }.annotationTitles(
-                    .hidden)
-            }
-            ForEach(drawingOrder(names)) { m in
-                if let lat = m.latitude, let lon = m.longitude {
-                    Annotation(m.title, coordinate: CLLocationCoordinate2D(latitude: lat, longitude: lon), anchor: .center) { pin(m, name: names[m.id]) }
-                        .annotationTitles(.hidden)
-                }
-            }
-            // Last, so it stays on top of server pins nearby (with a server next door it was hidden under the pin).
-            Annotation(me.title, coordinate: me.coordinate, anchor: .center) { myPin }.annotationTitles(.hidden)
-        }
-        .mapStyle(
-            look == .satellite
-                ? .hybrid(elevation: elevation, pointsOfInterest: .excludingAll) : .standard(elevation: elevation, emphasis: .automatic, pointsOfInterest: .all)
-        )
-        .mapControls {}
-        .onMapCameraChange(frequency: .onEnd) { context in
-            visibleRegion = context.region
-            visibleRect = context.rect
             meOnScreen = shows(context.region)
             if !preview {
                 let r = context.rect
                 monitor.camera = movedByHand ? MapCameraMemory(x: r.minX, y: r.minY, width: r.width, height: r.height) : nil
             }
         }
+        .equatable()
         .onAppear { if !preview { MapScrollZoom.shared.start() } }
         .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
         .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
-        .accessibilityLabel("World map of connections")
     }
-
-    /// The terrain relief is drawn when zoomed in. Zoomed far out, MapKit turns a relief map into a globe, which hides the pins and bends the arcs.
-    private var elevation: MapStyle.Elevation { visibleRegion.span.longitudeDelta > 100 ? .flat : .realistic }
+    private var scene: MapScene {
+        let focus = mapFocus
+        return MapScene(
+            me: me, arcs: MapScene.arcs(focus), pins: pins(nameSides, focus: focus), pills: dockItems, pillsHangBelow: dockBelow,
+            isSatellite: look == .satellite,
+            // Zoomed far out, MapKit turns a relief map into a globe, which hides the pins and bends the arcs.
+            showsRelief: visibleRegion.span.longitudeDelta <= 100, trailingInset: trailingInset, bits: bits)
+    }
 
     private var emptyNote: some View {
         Text(geo.databaseAvailable ? "No located connections in this range." : "No locations to show.")
@@ -594,21 +483,15 @@ struct GeoMapView: View {
                 .regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt6))
     }
 
-    /// My Location: a round dark-blue pin with a laptop and a light ring, without a caption, as in the reference. Where it
-    /// was found (set by hand, or the time zone) is in the tooltip; setting it by hand is in the map menu.
-    private var myPin: some View {
-        Image(systemName: "laptopcomputer").font(.system(size: Theme.FontSize.pt15, weight: .semibold)).foregroundStyle(.white)
-            .frame(width: 36, height: 36).background(Theme.Map.me, in: Circle())
-            .overlay(Circle().strokeBorder(Color.white.opacity(0.75), lineWidth: 2.5)).shadow(color: .black.opacity(0.4), radius: 3)
-            .help(me.title + (me.city.isEmpty ? "" : ": " + me.city) + "\n" + sourceHelp)
-            .accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: me.title))
-    }
-
-    private func radius(_ m: GeoMarker) -> CGFloat { GeoMapModel.radius(bytes: m.bytes, maximum: geo.maximumBytes, smallest: 7, largest: 14) }
+    private func radius(_ m: GeoMarker) -> CGFloat { MapScene.radius(m, maximum: geo.maximumBytes) }
 
     /// The pins with a name come last and the most important one on top, so that no other pin is drawn over a name.
-    private func drawingOrder(_ names: [String: GeoLabelLayout.Side]) -> [GeoMarker] {
-        geo.placed.filter { names[$0.id] == nil } + geo.placed.reversed().filter { names[$0.id] != nil }
+    private func pins(_ names: [String: GeoLabelLayout.Side], focus: GeoMapFocus) -> [MapScene.Pin] {
+        let hasFocus = focus.hasFocus
+        return (focus.placed.filter { names[$0.id] == nil } + focus.placed.reversed().filter { names[$0.id] != nil }).compactMap { m in
+            let isChosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
+            return MapScene.Pin(m, radius: radius(m), isChosen: isChosen, isFaded: hasFocus && !isChosen, name: names[m.id])
+        }
     }
     /// Which places show their name, and on which side of the pin.
     private var nameSides: [String: GeoLabelLayout.Side] {
@@ -641,39 +524,6 @@ struct GeoMapView: View {
         return layout.sides(for: pins, among: focus.placed.prefix(GeoMapFocus.thinArcLimit).map { square(point($0), radius($0)) }, limit: focus.nameLimit)
     }
 
-    /// A light disc with a blue ring, a little larger with more traffic. The ring turns orange or red when connections were denied,
-    /// and a symbol on the disc says the same without colour. In the preview it is no button, so that the keyboard cannot reach it.
-    @ViewBuilder private func pin(_ m: GeoMarker, name: GeoLabelLayout.Side?) -> some View {
-        let chosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
-        if preview {
-            pinFace(m, name: name, chosen: chosen)
-        } else {
-            Button {
-                geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))
-            } label: {
-                pinFace(m, name: name, chosen: chosen)
-            }
-            .buttonStyle(.plain)
-            .help(Text(verbatim: GeoPlaceText.help(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
-            .accessibilityLabel(Text(verbatim: GeoPlaceText.accessibilityLabel(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
-            .accessibilityAddTraits(chosen ? .isSelected : [])
-        }
-    }
-    private func pinFace(_ m: GeoMarker, name: GeoLabelLayout.Side?, chosen: Bool) -> some View {
-        let r = radius(m)
-        let verdict = PinVerdict(denied: m.denied, allowed: m.allowed, onlyDenied: m.onlyDenied)
-        let ring: Color = verdict == .blocked ? Theme.denyFill : verdict == .mixed ? Theme.askFill : Theme.Map.ring
-        return ZStack {
-            Circle().fill(ring.opacity(0.35)).frame(width: r * 2 + 6, height: r * 2 + 6)
-            Circle().fill(Theme.Map.disc).frame(width: r * 2, height: r * 2)
-            Circle().strokeBorder(chosen ? Color.white : ring, lineWidth: chosen ? 3.5 : 3).frame(width: r * 2 + 1, height: r * 2 + 1)
-            if let symbol = verdict.symbol { Image(systemName: symbol).font(.system(size: r, weight: .heavy)).foregroundStyle(ring) }
-        }
-        .shadow(color: .black.opacity(0.35), radius: 3)
-        .modifier(PinName(text: GeoPlaceText.pillCaption(m), side: name, radius: r))
-        .opacity(hasFocus && !chosen ? 0.5 : 1)
-    }
-
     /// The same places on a plain longitude and latitude grid. It needs no map tiles, so it works offline.
     private var plot: some View {
         GeometryReader { box in
@@ -696,10 +546,10 @@ struct GeoMapView: View {
                         context.stroke(line, with: .color(.secondary.opacity(lat == 0 ? 0.6 : 0.25)), lineWidth: lat == 0 ? 1.2 : 0.6)
                     }
                 }
-                ForEach(drawingOrder(names)) { m in
-                    if let lat = m.latitude, let lon = m.longitude { pin(m, name: names[m.id]).position(point(lat, lon)) }
+                ForEach(pins(names, focus: mapFocus)) { pin in
+                    MapPin(pin: pin, geo: geo, isButton: !preview, bits: bits).position(point(pin.latitude, pin.longitude))
                 }
-                myPin.position(point(me.latitude, me.longitude))
+                MyPin(me: me).position(point(me.latitude, me.longitude))
             }
         }.background(Color.black.opacity(0.35)).accessibilityLabel("Plot of connections by longitude and latitude")
     }
@@ -726,35 +576,6 @@ enum PinVerdict: CaseIterable {
         case .mixed: [14, 6, 1, 6]
         case .blocked: [7, 5]
         }
-    }
-}
-
-/// The name beside a pin, on the side where there is room for it.
-private struct PinName: ViewModifier {
-    let text: String
-    let side: GeoLabelLayout.Side?
-    let radius: CGFloat
-    /// How much room a name needs, with its pill.
-    static func size(_ text: String, style: NSFont.TextStyle) -> CGSize {
-        let font = NSFont.systemFont(ofSize: NSFont.preferredFont(forTextStyle: style).pointSize, weight: .semibold)
-        let size = (text as NSString).size(withAttributes: [.font: font])
-        return CGSize(width: ceil(size.width) + 2 * Theme.Spacing.pt9, height: ceil(size.height) + 2 * Theme.Spacing.pt3)
-    }
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                if let side {
-                    let away = GeoLabelLayout.offset(of: Self.size(text, style: .caption1), radius: radius, side: side)
-                    name.offset(away).transition(.opacity)
-                }
-            }
-            .motion(.quick, value: side)
-    }
-    private var name: some View {
-        Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(.white).lineLimit(1).fixedSize()
-            .padding(.horizontal, Theme.Spacing.pt9).padding(.vertical, Theme.Spacing.pt3)
-            .background(Theme.Map.pill, in: Capsule()).overlay(Capsule().strokeBorder(Color.white.opacity(0.25)))
-            .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
     }
 }
 

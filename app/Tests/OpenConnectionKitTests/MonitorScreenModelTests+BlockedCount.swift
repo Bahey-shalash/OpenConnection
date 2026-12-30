@@ -83,4 +83,35 @@ extension MonitorScreenModelTests {
         #expect(!model.feed.connections.contains { $0.outcome == .denied })
         #expect(model.feed.denials.map(\.id) == ["d0"])
     }
+
+    @Test("the poll asks for the day's denials again after a new one or a minute, and not every time")
+    func pollAsksForTheDaysDenialsOnlyAfterANewOne() async throws {
+        let ts = Int64(blockedCountNow.timeIntervalSince1970)
+        func denial(_ id: String, _ time: Int64) throws -> TrafficConnectionRow {
+            try FakeTraffic.row(id, process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: time)
+        }
+        let traffic = PagedTraffic()
+        traffic.rows = [try denial("a", ts - 10)]
+        let clock = ManualClock(now: blockedCountNow)
+        let model = MonitorScreenModel(clock: clock)
+        model.feed.trafficSource = traffic
+        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.watch()
+        func poll() async {
+            clock.advance(by: 5)
+            await model.refresh(background: true)
+        }
+        await poll()
+        #expect(traffic.denialRequests == 1 && model.feed.daily.blocked == 1)
+        await poll()
+        #expect(traffic.denialRequests == 1, "nothing new was denied")
+        traffic.rows.insert(try denial("b", ts + 9), at: 0)
+        await poll()
+        #expect(traffic.denialRequests == 2 && model.feed.daily.blocked == 2)
+        clock.advance(by: 60)
+        await poll()
+        #expect(traffic.denialRequests == 3, "old ones may have left the day")
+        await model.refresh()
+        #expect(traffic.denialRequests == 4, "asked for by hand")
+    }
 }

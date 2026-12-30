@@ -11,7 +11,7 @@ import PolicyWire
     /// Local history store (demonstration and tests).
     public var source: (any HistorySource)?
     /// The policy service's statistics. When set it is used instead of `source`.
-    public var trafficSource: (any TrafficSource)?
+    public var trafficSource: (any TrafficSource)? { didSet { lastDenials = nil } }
     public private(set) var connections: [MonitorConnection] = []
     /// What was blocked in the last 24 hours, the newest of each app and place, newest first. Asked for by itself: on a busy day the blocked ones
     /// are not among the newest connections, and the pages would say that nothing was blocked.
@@ -22,9 +22,12 @@ import PolicyWire
     public private(set) var hasData = false
     /// Set when the service reports that its statistics are paused (rollback detected) or unavailable.
     public private(set) var statisticsProblem: String?
-    public private(set) var status = tr("Not connected to the background service.") { didSet { statusIsRoutine = false } }
+    public private(set) var status = tr("Not connected to the background service.")
     /// The status says only that the numbers arrived, so the window leaves the line out.
     public private(set) var statusIsRoutine = false
+    /// The time that lists limited to a time range are made for. It moves on in steps that can be seen in such a list and not with every
+    /// poll, so that a list of the same connections is made again, and drawn again, only now and then.
+    public private(set) var moment: Date
     /// A refresh or a change the user asked for is under way.
     public private(set) var busy = false
     /// The regular poll is under way. Not observed: it starts and ends every few seconds, and each time every view that reads `busy` (the
@@ -35,7 +38,7 @@ import PolicyWire
     public private(set) var recent: [ChartPoint] = []
     /// Totals for the last 24 hours, for the Control Center widgets.
     public private(set) var daily = DailySummary()
-    public var clock: any WallClock
+    public var clock: any WallClock { didSet { moment = clock.now() } }
     /// Display preferences live in `AppSettings.Monitor`, so the Monitor pane in Settings and the window stay one state. What a fetch asks
     /// the service for depends on them.
     public var readPreferences: () -> AppSettings.Monitor = { AppSettings.Monitor() }
@@ -69,8 +72,37 @@ import PolicyWire
     private static let blockedPageSize = 1000
     private static let blockedMaxPages = 10
     private static let mostDenials = 50
+    /// What the day's denials were last read for. The service is asked for them again only after a new one, or when some may have grown older
+    /// than a day: on a Mac that blocks a lot they are thousands of rows, too many for every poll.
+    private struct DenialsBasis: Equatable {
+        let ruleIDs: Set<String>, scope: MonitorUserScope, deniedInADay: Int, deniedInList: Int, newestDenial: Date?
+    }
+    private typealias DayDenials = (newest: [MonitorConnection], byLists: Int)
+    @ObservationIgnored private var lastDenials: (basis: DenialsBasis, answer: DayDenials, at: Date)?
+    private static let longestDenialsAge: TimeInterval = 60
 
-    public init(clock: any WallClock) { self.clock = clock }
+    public init(clock: any WallClock) {
+        self.clock = clock
+        moment = clock.now()
+    }
+    /// Sets the line under the list. Both properties are written once: a routine line that was not routine for an instant had the whole
+    /// monitor laid out again with every poll.
+    private func say(_ text: String, isRoutine: Bool = false) {
+        status = text
+        statusIsRoutine = isRoutine
+    }
+    /// A list with something new in it is a list of now.
+    private func take(_ new: [MonitorConnection]) {
+        guard new != connections else { return }
+        moment = clock.now()
+        connections = new
+    }
+    /// A hundredth of the range or so, at least a poll and at most a minute.
+    private func moveOn() {
+        let now = clock.now()
+        let step = readPreferences().range.seconds.map { min(60, max(Self.pollSeconds, $0 / 120)) } ?? 60
+        if abs(now.timeIntervalSince(moment)) >= step { moment = now }
+    }
     public var hasSource: Bool { trafficSource != nil || source != nil }
     public func watch() {
         watchers += 1
@@ -98,6 +130,7 @@ import PolicyWire
         guard !refreshing else { return }
         if background { polling = true } else { busy = true }
         defer { if background { polling = false } else { busy = false } }
+        if !isLight(background: background) { moveOn() }
         if let trafficSource {
             await refresh(traffic: trafficSource, light: isLight(background: background))
         } else if let source {
@@ -124,11 +157,11 @@ import PolicyWire
             async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
-            await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now)
+            await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
         } catch { failed(error) }
     }
     private func failed(_ error: any Error) {
-        status = tr("The statistics could not be read. %@", errorText(error))
+        say(tr("The statistics could not be read. %@", errorText(error)))
         if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = errorText(error) }
     }
     /// What the app needs with no view watching.
@@ -138,6 +171,7 @@ import PolicyWire
         }
         guard !hasData || now.timeIntervalSince(lastFull) >= idleFullRefresh else { return }
         lastFull = now
+        moveOn()
         let preferences = readPreferences()
         // The first reading catches up on the time before the app ran. A later one goes back far enough to miss nothing.
         let since =
@@ -146,7 +180,7 @@ import PolicyWire
             let list = try await traffic.connections(Self.connectionsQuery(preferences, since: since)).map(MonitorConnection.init(traffic:))
             connectionsReadAt = now
             onConnections?(list)
-            connections = Self.forPanel(list, before: connections, now: now)
+            take(Self.forPanel(list, before: connections, now: now))
             fetched()
         } catch { failed(error) }
     }
@@ -162,11 +196,12 @@ import PolicyWire
     func rest() {
         connections = Self.forPanel(connections, now: clock.now())
         chart = []
+        lastDenials = nil
     }
     /// A full fetch came back: fills everything the views read from it.
     private func adopt(
         rows: [TrafficConnectionRow], overview: TrafficOverview, series: [TrafficSeriesPoint], recent recentSeries: [TrafficSeriesPoint],
-        day daySeries: [TrafficSeriesPoint], from traffic: any TrafficSource, now: Date
+        day daySeries: [TrafficSeriesPoint], from traffic: any TrafficSource, now: Date, mayReuse: Bool
     ) async {
         recent = MonitorAggregator.chart(recentSeries)
         var day = DailySummary()
@@ -175,15 +210,13 @@ import PolicyWire
             day.received += p.totals.bytesIn
             day.denied += Int(p.totals.denied)
         }
-        connections = rows.map(MonitorConnection.init(traffic:))
+        take(rows.map(MonitorConnection.init(traffic:)))
         connectionsReadAt = now
         onConnections?(connections)
         // Written once: a day without its blocked count first would be two changes for the views, even with the same numbers as before.
-        // Asked for only when there is something to list: the totals already say whether anything was blocked.
-        let isAnyBlocked = day.denied > 0 || !blocklistRuleIDs().isEmpty
-        let blocked = isAnyBlocked ? await dayDenials(from: traffic, now: now) : ([], 0)
+        let blocked = await dayDenials(from: traffic, deniedInADay: day.denied, now: now, mayReuse: mayReuse)
         day.blocked = blocked?.byLists ?? blockedCount(now: now)
-        denials = Self.newestOfEachPlace(blocked?.newest ?? connections, since: now.addingTimeInterval(-86_400))
+        denials = blocked?.newest ?? Self.newestOfEachPlace(connections, since: now.addingTimeInterval(-86_400))
         daily = day
         chart = MonitorAggregator.chart(series)
         hiddenTraffic = TrafficCounter(sent: overview.hidden.bytesOut, received: overview.hidden.bytesIn)
@@ -193,28 +226,28 @@ import PolicyWire
     private func fetched() {
         hasData = true
         statisticsProblem = nil
-        status =
+        say(
             readPreferences().userScope == .all
-            ? tr("Connections of all users, as they happened. Rules you changed since then are not applied to them.")
-            : tr("Your connections, as they happened. Rules you changed since then are not applied to them.")
-        statusIsRoutine = true
+                ? tr("Connections of all users, as they happened. Rules you changed since then are not applied to them.")
+                : tr("Your connections, as they happened. Rules you changed since then are not applied to them."), isRoutine: true)
     }
     private func refresh(history source: any HistorySource) async {
         do {
             let s = try await source.fetchHistory()
             apply(s)
-            status = tr("Shows what happened at the time. Rules you changed since then are not applied to it.")
+            say(tr("Shows what happened at the time. Rules you changed since then are not applied to it."))
             var used: [String: Date] = [:]
             for c in connections { if let id = c.ruleID { used[id] = max(used[id] ?? .distantPast, c.lastSeen) } }
             if !used.isEmpty { onRuleUse?(used) }
-        } catch { status = tr("The history could not be read. %@", errorText(error)) }
+        } catch { say(tr("The history could not be read. %@", errorText(error))) }
     }
     private func apply(_ s: UserHistorySnapshot) {
-        connections = s.connections.map(MonitorConnection.init(history:)).map {
-            var c = $0
-            c.location = locate?(c.remoteAddress)
-            return c
-        }
+        take(
+            s.connections.map(MonitorConnection.init(history:)).map {
+                var c = $0
+                c.location = locate?(c.remoteAddress)
+                return c
+            })
         onConnections?(connections)
         denials = Self.newestOfEachPlace(connections, since: clock.now().addingTimeInterval(-86_400))
         let range = readPreferences().range
@@ -227,8 +260,8 @@ import PolicyWire
             day.denied += p.denied
         }
         day.denied = max(day.denied, connections.filter { $0.outcome == .denied && clock.now().timeIntervalSince($0.lastSeen) <= 86_400 }.count)
+        day.blocked = blockedCount(now: clock.now())
         daily = day
-        daily.blocked = blockedCount(now: clock.now())
         hiddenConnections = s.hiddenConnections
         hiddenTraffic = s.hiddenTraffic
         hasData = true
@@ -239,10 +272,19 @@ import PolicyWire
         let ids = blocklistRuleIDs()
         return connections.filter { $0.outcome == .denied && ($0.ruleID.map(ids.contains) ?? false) && now.timeIntervalSince($0.lastSeen) <= 86_400 }.count
     }
-    /// The day's denials as the service lists them, so the Monitor range and its row limit do not shrink them: the newest ones, and how many of all
-    /// a blocklist decided. Without a blocklist the first page is enough. nil when the service does not answer.
-    private func dayDenials(from traffic: any TrafficSource, now: Date) async -> (newest: [MonitorConnection], byLists: Int)? {
+    /// The day's denials as the service lists them, so the Monitor range and its row limit do not shrink them: the newest of each app and place,
+    /// and how many of all a blocklist decided. Without a blocklist the first page is enough. nil when the service does not answer.
+    private func dayDenials(from traffic: any TrafficSource, deniedInADay: Int, now: Date, mayReuse: Bool) async -> DayDenials? {
         let ids = blocklistRuleIDs()
+        // Asked for only when there is something to list: the totals already say whether anything was blocked.
+        guard deniedInADay > 0 || !ids.isEmpty else { return ([], 0) }
+        let listed = connections.lazy.filter { $0.outcome == .denied }
+        let basis = DenialsBasis(
+            ruleIDs: ids, scope: readPreferences().userScope, deniedInADay: deniedInADay, deniedInList: listed.count,
+            newestDenial: listed.map(\.lastSeen).max())
+        if mayReuse, let lastDenials, lastDenials.basis == basis, abs(now.timeIntervalSince(lastDenials.at)) < Self.longestDenialsAge {
+            return lastDenials.answer
+        }
         let since = Int64(now.timeIntervalSince1970 - 86_400)
         var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.blockedPageSize)
         query.outcome = .denied
@@ -259,7 +301,9 @@ import PolicyWire
             count += fresh.filter { $0.outcome == .denied && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
             if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
         }
-        return (newest, count)
+        let answer = (Self.newestOfEachPlace(newest, since: now.addingTimeInterval(-86_400)), count)
+        lastDenials = (basis, answer, now)
+        return answer
     }
     /// The newest blocked connection of each app and place since `cutoff`, newest first, no more than any page shows.
     private static func newestOfEachPlace(_ connections: [MonitorConnection], since cutoff: Date) -> [MonitorConnection] {
@@ -277,16 +321,16 @@ import PolicyWire
             if let trafficSource {
                 let r = try await trafficSource.hide(flowIDs: flowIDs)
                 await refresh(traffic: trafficSource, light: false)
-                status = tr("Identifying details for %lld connections were removed from the service's statistics.", count: r.hiddenInTraffic)
+                say(tr("Identifying details for %lld connections were removed from the service's statistics.", count: r.hiddenInTraffic))
             } else if let source {
                 for id in flowIDs { try await source.hide(flowID: id) }
                 apply(try await source.fetchHistory())
-                status = tr("Identifying details for %lld connections were removed from current history and aggregated.", count: flowIDs.count)
+                say(tr("Identifying details for %lld connections were removed from current history and aggregated.", count: flowIDs.count))
             } else {
-                status = tr("Not connected.")
+                say(tr("Not connected."))
             }
         } catch {
-            status = tr("This may not have been hidden. Refresh before you try again. (%@)", errorText(error))
+            say(tr("This may not have been hidden. Refresh before you try again. (%@)", errorText(error)))
             if let source, trafficSource == nil, let s = try? await source.fetchHistory() { apply(s) }
         }
     }

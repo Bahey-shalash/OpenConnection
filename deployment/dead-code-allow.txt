@@ -130,3 +130,4 @@ traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.evictedDe
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.hiddenCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/AppsScreenModel.swift:AppsScreenModel.timesEvaluated | how the tests see that a poll with nothing new does not ask the policy engine again

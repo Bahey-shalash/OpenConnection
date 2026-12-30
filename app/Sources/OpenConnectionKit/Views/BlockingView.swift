@@ -28,14 +28,9 @@ struct BlockingView: View {
         .navigationTitle("Blocking")
         .errorAlert(Bindable(page).problem)
         .sheet(isPresented: $addingException) { AllowedSiteSheet() }
-        .task {
-            monitor.feed.watch()
-            await dns.acquire()
-        }
-        .onDisappear {
-            monitor.feed.unwatch()
-            Task { await dns.release() }
-        }
+        .whileSeen({ monitor.feed.watch() }, stop: { monitor.feed.unwatch() })
+        .task { await dns.acquire() }
+        .onDisappear { Task { await dns.release() } }
     }
 
     private var columns: some View {

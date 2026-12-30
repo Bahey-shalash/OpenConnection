@@ -85,4 +85,27 @@ import Testing
         await graph.monitor.refresh()
         #expect(graph.home.daySummary.contains("blocked"))
     }
+
+    @Test("what Home shows is worked out once per change, however often it is read", .shippedCatalogue())
+    func workedOutOncePerChange() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let now = graph.monitor.feed.moment
+        func see(_ id: String) {
+            graph.destinations.merge([
+                MonitorConnection(id: id, processPath: "/bin/" + id, host: id + ".example.com", remoteAddress: "192.0.2.1", firstSeen: now)
+            ])
+        }
+        func read() { for _ in 0..<4 { _ = (graph.home.needs, graph.home.daySummary, graph.home.blockedLately(limit: 5), graph.home.blockedLately(limit: 3)) } }
+        see("a")
+        read()
+        #expect(graph.home.timesWorkedOut == (1, 1))
+        let calls = Calls.ofChange { _ = graph.home.lastDay }
+        see("b")
+        #expect(calls.count == 1)
+        #expect(graph.home.lastDay == (2, 2))
+        try graph.store.repository.add(Rule(id: "new", action: .allow), approved: false)
+        #expect(graph.home.needs.map(\.id) == ["rules"])
+        read()
+        #expect(graph.home.timesWorkedOut == (2, 2), "a new place and a new rule each cost only what is made from them")
+    }
 }

@@ -88,7 +88,7 @@ public struct MonitorWindowView: View {
         // Screenshots and checks: start with the row of this name selected, its parents open, once the rows have arrived.
         .onChange(of: rows.count, initial: true) { _, _ in state.wrappedValue.list.selectPending(in: rows) }
         .frame(minWidth: WindowLayout.monitor, idealWidth: 1300, minHeight: 560, idealHeight: 800)
-        .onAppear { monitor.feed.watch() }.onDisappear { monitor.feed.unwatch() }
+        .whileSeen({ monitor.feed.watch() }, stop: { monitor.feed.unwatch() })
     }
 
     // MARK: toolbar

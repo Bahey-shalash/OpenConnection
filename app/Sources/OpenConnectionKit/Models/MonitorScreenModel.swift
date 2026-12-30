@@ -115,16 +115,39 @@ public enum MonitorCentre: Sendable { case map, log, none }
         let hasDirection = feed.connections.contains { $0.direction != nil }
         return MonitorFilter.allCases.filter { hasDirection || $0 == filter || ($0 != .incoming && $0 != .outgoing) }
     }
+    /// What the lists depend on besides the feed: every filter and preference.
+    private struct Asked: Equatable {
+        let preferences: AppSettings.Monitor, filter: MonitorFilter, search: String, onlyPrivateRelay: Bool
+    }
+    private var asked: Asked { Asked(preferences: feed.readPreferences(), filter: filter, search: search, onlyPrivateRelay: onlyPrivateRelay) }
+    // Several views and the map ask for the same lists while one page is laid out. Each is made once per change.
+    @ObservationIgnored private let keptInRange = Kept<Asked, [MonitorConnection]>()
+    @ObservationIgnored private let keptRelay = Kept<Asked, [MonitorConnection]>()
+    @ObservationIgnored private let keptRecords = Kept<Asked, [MonitorConnection]>()
+    @ObservationIgnored private let keptRows = Kept<Asked, [MonitorRow]>()
+    @ObservationIgnored private let keptChart = Kept<Asked, [ChartPoint]>()
+    @ObservationIgnored private let keptFacts = Kept<Asked, MonitorSummaryFacts>()
+    /// How often each list was made. For tests.
+    var timesWorkedOut: (inRange: Int, records: Int, rows: Int, chart: Int, facts: Int) {
+        (keptInRange.timesWorkedOut, keptRecords.timesWorkedOut, keptRows.timesWorkedOut, keptChart.timesWorkedOut, keptFacts.timesWorkedOut)
+    }
+
     public var records: [MonitorConnection] {
-        let places = geo.selectedLocations
-        return places.isEmpty ? beforePlaces : beforePlaces.filter { $0.location.map(places.contains) ?? false }
+        keptRecords.value(for: asked) {
+            let places = geo.selectedLocations
+            return places.isEmpty ? beforePlaces : beforePlaces.filter { $0.location.map(places.contains) ?? false }
+        }
     }
     /// The same before the places picked on the map narrow it further. The map shows these.
-    private var beforePlaces: [MonitorConnection] {
-        let all = MonitorAggregator.visible(
-            feed.connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
-            additionalLocalRanges: feed.readPreferences().additionalLocalRanges, now: feed.clock.now())
-        return onlyPrivateRelay ? all.filter(\.throughPrivateRelay) : all
+    private var beforePlaces: [MonitorConnection] { onlyPrivateRelay ? throughRelay : inRange }
+    private var throughRelay: [MonitorConnection] { keptRelay.value(for: asked) { inRange.filter(\.throughPrivateRelay) } }
+    /// What the time range, the search and the filter leave over.
+    private var inRange: [MonitorConnection] {
+        keptInRange.value(for: asked) {
+            MonitorAggregator.visible(
+                feed.connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
+                additionalLocalRanges: feed.readPreferences().additionalLocalRanges, now: feed.moment)
+        }
     }
     /// Whether the list leaves out connections of the range. The chart and the map then show what the list shows, and not the service's sums.
     var isNarrowed: Bool {
@@ -132,21 +155,21 @@ public enum MonitorCentre: Sendable { case map, log, none }
     }
     /// The bars under the list.
     public var chart: [ChartPoint] {
-        isNarrowed || geo.hasSelection ? MonitorAggregator.chart(of: records, like: feed.chart) : feed.chart
+        guard isNarrowed || geo.hasSelection else { return feed.chart }
+        return keptChart.value(for: asked) { MonitorAggregator.chart(of: records, like: feed.chart) }
     }
     /// Connections through iCloud Private Relay in the current range and filters (the count on its pill).
-    public var privateRelayCount: Int {
-        MonitorAggregator.visible(
-            feed.connections, filter: filter, search: search, range: range, includeLocal: includeLocalNetwork,
-            additionalLocalRanges: feed.readPreferences().additionalLocalRanges, now: feed.clock.now()
-        ).filter(\.throughPrivateRelay).count
-    }
+    public var privateRelayCount: Int { throughRelay.count }
     public var rows: [MonitorRow] {
-        let rs = records
-        let now = feed.clock.now()
-        let start = range.seconds.map { now.addingTimeInterval(-$0) } ?? rs.map(\.firstSeen).min() ?? now.addingTimeInterval(-3600)
-        return MonitorAggregator.sorted(MonitorAggregator.rows(rs, hierarchy: hierarchy, window: ActivityWindow(start: start, end: now)), by: sort)
+        keptRows.value(for: asked) {
+            let rs = records
+            let now = feed.moment
+            let start = range.seconds.map { now.addingTimeInterval(-$0) } ?? rs.map(\.firstSeen).min() ?? now.addingTimeInterval(-3600)
+            return MonitorAggregator.sorted(MonitorAggregator.rows(rs, hierarchy: hierarchy, window: ActivityWindow(start: start, end: now)), by: sort)
+        }
     }
+    /// What the Summary inspector counts in `records`.
+    var summaryFacts: MonitorSummaryFacts { keptFacts.value(for: asked) { MonitorSummaryFacts(records: records) } }
     /// Newest first, for the connection log. Limited to the rows selected, when a selection is given.
     public func logEntries(limitTo ids: Set<String>? = nil, limit: Int = 500) -> [MonitorConnection] {
         let all = records.sorted { $0.lastSeen > $1.lastSeen }

@@ -95,6 +95,8 @@ public struct DestinationsScreenState {
         statusesReady = false
         heldOrder = nil
     }
+    /// Whether these statuses are other ones than the page shows. The page and all its rows are laid out again with each it receives.
+    func isNews(_ new: [String: DestinationStatus]) -> Bool { !statusesReady || new != statuses }
     /// What went well is said by the strip at the bottom of the window; only a failure is kept here.
     public mutating func receive(_ outcome: DestinationActionOutcome) {
         if case .failed(let text) = outcome { error = text }

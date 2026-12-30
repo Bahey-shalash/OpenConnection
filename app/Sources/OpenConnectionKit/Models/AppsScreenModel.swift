@@ -99,11 +99,17 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         self.clock = clock
     }
 
+    /// Grouping every recorded place was half of what Home cost while it stood open, so it is done once per change of the places.
+    @ObservationIgnored private let keptEntries = Kept<Bool, [AppEntry]>()
+    /// How often the places were grouped. For tests.
+    var timesWorkedOut: Int { keptEntries.timesWorkedOut }
     public var entries: [AppEntry] {
-        let seen = AppEntry.entries(of: log.records)
-        let known = Set(seen.map(\.path))
-        let now = repository.now
-        return seen + pinned.filter { !known.contains($0) }.map { AppEntry(path: $0, places: [], firstSeen: now, lastSeen: now, bytes: 0) }
+        keptEntries.value {
+            let seen = AppEntry.entries(of: log.records)
+            let known = Set(seen.map(\.path))
+            let now = repository.now
+            return seen + pinned.filter { !known.contains($0) }.map { AppEntry(path: $0, places: [], firstSeen: now, lastSeen: now, bytes: 0) }
+        }
     }
     public func entry(_ path: String) -> AppEntry? { entries.first { $0.path == path } }
 
@@ -179,15 +185,43 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         let choice = "\(repository.activeProfileID ?? "")|\(repository.mode.rawValue)|\(g.allowApplePrograms)"
         return "\(log.records.count)|\(pinned.count)|\(repository.rules.count)|\(changes)|\(choice)|\(groups)"
     }
-    /// Keeps the standings current until cancelled.
+    /// Keeps the standings current until cancelled. Asking the rules about every app is a pass over all of them, so it is left out while the
+    /// same rules would be asked about the same apps and places; a rule with an end may run out meanwhile, hence the longest pause.
     public func keepFresh(showing path: String?) async {
+        var last: (question: Question, at: Date)?
         while !Task.isCancelled {
-            await evaluate(showing: path)
+            let question = question(showing: path)
+            let now = repository.now
+            if last?.question != question || abs(now.timeIntervalSince(last?.at ?? .distantPast)) >= Self.longestPause {
+                last = (question, now)
+                await evaluate(showing: path)
+            }
             try? await clock.sleep(for: 5)
         }
     }
+    static let longestPause: TimeInterval = 30
+    /// What the standings follow from, without the times and amounts that change with every connection.
+    private struct Question: Equatable {
+        struct Place: Equatable { let key: String, address: String?, port: UInt16? }
+        let apps: Set<String>, places: [Place], rules: Int, profile: String?, allowsApple: Bool
+    }
+    /// Counts how often the rules were written: comparing them would take as long as asking them.
+    @ObservationIgnored private let keptRules = Kept<Bool, Void>()
+    private func question(showing path: String?) -> Question {
+        keptRules.value { _ = (repository.policy, repository.profiles, repository.groupMetadata) }
+        let entries = entries
+        let places = (entries.first { $0.path == path }?.places ?? []).map {
+            Question.Place(key: $0.key, address: $0.addresses.first, port: $0.ports.first)
+        }
+        return Question(
+            apps: Set(entries.map(\.path)), places: places.sorted { $0.key < $1.key }, rules: keptRules.timesWorkedOut, profile: repository.activeProfileID,
+            allowsApple: settings.settings.general.allowApplePrograms)
+    }
+    /// How often the rules were asked. For tests.
+    @ObservationIgnored private(set) var timesEvaluated = 0
     /// Works out every app's standing, and the status of the places of the app that shows on the right.
     public func evaluate(showing path: String?) async {
+        timesEvaluated += 1
         let entries = entries
         for e in entries where subjects[e.path] == nil { subjects[e.path] = AppSubject(path: e.path, signature: await readSignature(e.path)) }
         let configuration = repository.configuration
@@ -222,6 +256,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         placeStatuses = [:]
         subjects = [:]
         sinceUpdate = nil
+        keptEntries.forget()
     }
 
     // MARK: actions

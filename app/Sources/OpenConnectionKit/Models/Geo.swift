@@ -55,7 +55,24 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     /// Whether older connections than these were left out.
     @ObservationIgnored var isCut: () -> Bool = { false }
 
-    public var markers: [GeoMarker] {
+    /// The places, sorted and split the ways the map asks for them.
+    private struct Places {
+        let all: [GeoMarker], placed: [GeoMarker], unplaced: [GeoMarker], maximumBytes: UInt64, byID: [String: GeoMarker]
+        init(_ all: [GeoMarker]) {
+            self.all = all
+            placed = all.filter(\.isPlaced)
+            unplaced = all.filter { !$0.isPlaced }
+            maximumBytes = placed.map(\.bytes).max() ?? 0
+            byID = Dictionary(all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+    }
+    @ObservationIgnored private let keptPlaces = Kept<Bool, Places>()
+    private var places: Places { keptPlaces.value { Places(workedOutMarkers()) } }
+    /// How often the places were worked out. For tests.
+    var timesWorkedOut: Int { keptPlaces.timesWorkedOut }
+
+    public var markers: [GeoMarker] { places.all }
+    private func workedOutMarkers() -> [GeoMarker] {
         if let narrowed = narrowed() { return Self.markers(of: narrowed, databaseAvailable: databaseAvailable) }
         return (summary?.groups ?? []).map { g in
             GeoMarker(
@@ -90,14 +107,15 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
         return isCut() ? text + ". " + tr("Only the most recent connections were examined.") : text
     }
     /// Places with coordinates, drawn on the map.
-    public var placed: [GeoMarker] { markers.filter(\.isPlaced) }
+    public var placed: [GeoMarker] { places.placed }
     /// Local network and unknown places: listed beside the map, not drawn.
-    public var unplaced: [GeoMarker] { markers.filter { !$0.isPlaced } }
-    public var maximumBytes: UInt64 { placed.map(\.bytes).max() ?? 0 }
+    public var unplaced: [GeoMarker] { places.unplaced }
+    public var maximumBytes: UInt64 { places.maximumBytes }
+    func place(_ id: String) -> GeoMarker? { places.byID[id] }
 
     /// The places the user selected, as locations, for filtering connection rows.
     public var selectedLocations: Set<TrafficLocation> {
-        Set(markers.filter { selection.contains($0.id) }.map(\.location))
+        selection.isEmpty ? [] : Set(markers.filter { selection.contains($0.id) }.map(\.location))
     }
     public var hasSelection: Bool { !selection.isEmpty }
     public func toggle(_ id: String, extend: Bool = false) {
@@ -113,7 +131,7 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     func rest() { summary = nil }
 
     /// Marker radius in points: the area follows the bytes, within limits, and a place with no bytes still shows.
-    public static func radius(bytes: UInt64, maximum: UInt64, smallest: Double = 7, largest: Double = 30) -> Double {
+    public nonisolated static func radius(bytes: UInt64, maximum: UInt64, smallest: Double = 7, largest: Double = 30) -> Double {
         guard maximum > 0, bytes > 0 else { return smallest }
         return smallest + (largest - smallest) * (Double(bytes) / Double(maximum)).squareRoot()
     }

@@ -39,6 +39,28 @@ extension AppGraphTests {
         #expect(model.monitor.page.list.selection == "row")
     }
 
+    /// `KeptTests` checks that an outdated list leaves the memory. The apps come from the recorded places, which resting leaves alone.
+    @Test("resting lets go of the lists that were made for the pages")
+    func restingLetsGoOfTheListsMadeForPages() async throws {
+        let model = AppGraph.testing()
+        let traffic = FakeTraffic()
+        let now = Int64(model.monitor.feed.moment.timeIntervalSince1970)
+        traffic.geo = try GeoMapFakes.standard()
+        traffic.rows = [try FakeTraffic.row("old", process: "/usr/bin/curl", host: "b.example", domain: nil, lastSeen: now - 3000)]
+        model.monitor.feed.trafficSource = traffic
+        model.monitor.geo.source = traffic
+        model.monitor.geo.visible = true
+        await model.monitor.refresh()
+        func read() { _ = (model.monitor.rows, model.monitor.geo.markers, model.appsScreen.entries) }
+        read()
+        read()
+        #expect(model.monitor.timesWorkedOut.rows == 1 && model.monitor.geo.timesWorkedOut == 1 && model.appsScreen.timesWorkedOut == 1)
+        model.rest.onRest()
+        read()
+        #expect(model.monitor.timesWorkedOut.rows == 2 && model.monitor.geo.timesWorkedOut == 2 && model.appsScreen.timesWorkedOut == 2)
+        #expect(model.monitor.rows.isEmpty && model.monitor.geo.markers.isEmpty)
+    }
+
     @Test("a window that is asked for finds its content already there")
     func aWindowThatIsAskedForFindsItsContent() async {
         let clock = ManualClock()

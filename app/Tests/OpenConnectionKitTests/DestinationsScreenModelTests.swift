@@ -258,4 +258,13 @@ struct DestinationsScreenModelTests {
         graph.destinationsScreen.screenDisappeared()
         #expect(graph.monitor.feed.watchers == 0)
     }
+
+    @Test("the same statuses again are no news to the page")
+    func sameStatusesAreNoNews() {
+        var state = DestinationsScreenState()
+        #expect(state.isNews([:]), "the first answer always is, or the page would say that it is still reading")
+        state.receive(statuses: ["a": .unknown])
+        #expect(!state.isNews(["a": .unknown]))
+        #expect(state.isNews(["a": DestinationStatus(kind: .blocked, blocklistName: nil, ruleID: nil, detail: "")]))
+    }
 }

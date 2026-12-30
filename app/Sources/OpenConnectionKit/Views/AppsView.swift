@@ -40,14 +40,11 @@ struct AppsView: View {
         .fileImporter(isPresented: $addingApp, allowedContentTypes: [.applicationBundle]) { result in
             if case .success(let url) = result { add(url.path) }
         }
+        .whileSeen({ apps.appeared() }, stop: { apps.disappeared() })
         .onAppear {
-            apps.appeared()
             if selection == nil { selection = apps.selected }
         }
-        .onDisappear {
-            apps.disappeared()
-            apps.hold(false)
-        }
+        .onDisappear { apps.hold(false) }
         .onChange(of: selection, initial: true) { _, new in if let new { apps.selected = new } }
         // The strip's words change with every undo, so the standings are read again at once.
         .task(id: apps.token + (selection ?? "") + String(history.said?.id ?? 0)) {

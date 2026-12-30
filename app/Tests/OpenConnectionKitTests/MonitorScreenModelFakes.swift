@@ -24,7 +24,10 @@ final class PagedTraffic: TrafficSource, @unchecked Sendable {
         set { base.rows = newValue }
     }
     func overview() async throws -> TrafficOverview { try await base.overview() }
+    /// How often the day's denials were asked for.
+    private(set) var denialRequests = 0
     func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
+        if query.outcome == .denied { denialRequests += 1 }
         let matching = base.rows.filter { row in row.lastSeen >= (query.seenSince ?? .min) && (query.outcome.map { $0 == row.outcome } ?? true) }
         return Array(matching.dropFirst(query.offset).prefix(query.limit))
     }

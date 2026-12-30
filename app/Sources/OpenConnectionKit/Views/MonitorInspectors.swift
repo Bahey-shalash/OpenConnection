@@ -93,7 +93,7 @@ private struct MonitorSummaryInspector: View {
 
     var body: some View {
         let t = monitor.totals
-        let facts = MonitorSummaryFacts(records: monitor.records)
+        let facts = monitor.summaryFacts
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 PaneHeader(

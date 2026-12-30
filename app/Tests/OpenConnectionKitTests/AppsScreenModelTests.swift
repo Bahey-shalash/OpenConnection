@@ -96,4 +96,53 @@ import Testing
         await screen.readChanges(sinceUpdateOf: "/bin/two")
         #expect(screen.sinceUpdate == nil, "another app's update is not this one's")
     }
+
+    @Test("the places are grouped once per change of them")
+    func placesAreGroupedOncePerChange() {
+        let graph = graph([record("a.example.com", "/bin/one", first: 9, last: 8)])
+        let screen = graph.appsScreen
+        for _ in 0..<4 { _ = (screen.entries, screen.newApps(), screen.entry("/bin/one")) }
+        #expect(screen.timesWorkedOut == 1)
+        let calls = Calls.ofChange { _ = screen.entries }
+        graph.destinations.merge([MonitorConnection(id: "x", processPath: "/bin/two", host: "b.example.com", remoteAddress: "192.0.2.1", firstSeen: Date())])
+        #expect(calls.count == 1)
+        #expect(screen.entries.count == 2 && screen.timesWorkedOut == 2)
+    }
+
+    @Test("the rules are asked again after a change or a while, and not every few seconds")
+    func rulesAreAskedAgainOnlyAfterAChange() async throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        let screen = graph.appsScreen
+        screen.readSignature = { _ in nil }
+        func see(_ host: String, _ path: String, bytes: UInt64) {
+            graph.destinations.merge([
+                MonitorConnection(id: host, processPath: path, host: host, remoteAddress: "192.0.2.1", firstSeen: clock.now(), received: bytes)
+            ])
+        }
+        see("a.example.com", "/bin/one", bytes: 1)
+        let task = Task { await screen.keepFresh(showing: "/bin/one") }
+        defer { task.cancel() }
+        /// Lets one round pass.
+        func round() async {
+            await clock.waitForSleepers(1)
+            clock.advance(by: 5)
+            for _ in 0..<20 { await Task.yield() }
+            await clock.waitForSleepers(1)
+        }
+        await round()
+        #expect(screen.timesEvaluated == 1)
+        see("a.example.com", "/bin/one", bytes: 900)
+        await round()
+        #expect(screen.timesEvaluated == 1, "more bytes to the same place ask nothing new")
+        see("b.example.com", "/bin/one", bytes: 1)
+        await round()
+        #expect(screen.timesEvaluated == 2, "a new place of the app that shows")
+        try graph.store.repository.add(Rule(id: "r", action: .deny), approved: true)
+        await round()
+        #expect(screen.timesEvaluated == 3, "a new rule")
+        #expect(screen.standings["/bin/one"]?.access == .block)
+        for _ in 0..<6 { await round() }
+        #expect(screen.timesEvaluated == 4, "a rule with an end may have run out")
+    }
 }

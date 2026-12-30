@@ -91,7 +91,14 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         unusual = Array((reply?.programs ?? []).filter { $0.kind == .notable }.prefix(3))
     }
 
-    public var needs: [HomeNeed] {
+    // Home asks for each of these several times while it is laid out, and they go through every rule, place or connection.
+    @ObservationIgnored private let keptNeeds = Kept<Bool, [HomeNeed]>()
+    @ObservationIgnored private let keptDay = Kept<Bool, (apps: Int, places: Int)>()
+    /// How often each was worked out. For tests.
+    var timesWorkedOut: (needs: Int, day: Int) { (keptNeeds.timesWorkedOut, keptDay.timesWorkedOut) }
+
+    public var needs: [HomeNeed] { keptNeeds.value { workedOutNeeds() } }
+    private func workedOutNeeds() -> [HomeNeed] {
         var needs: [HomeNeed] = []
         if let first = alerts.queue.current {
             needs.append(.questions(count: alerts.queue.pending.count, app: AppName.of(first.processPath), place: first.displayHost))
@@ -126,9 +133,11 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     /// How many apps talked to how many places since yesterday at this time, from the recorded list.
     public var lastDay: (apps: Int, places: Int) {
-        let cutoff = repository.now.addingTimeInterval(-86_400)
-        let recent = log.records.filter { $0.lastSeen >= cutoff }
-        return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
+        keptDay.value {
+            let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
+            let recent = log.records.filter { $0.lastSeen >= cutoff }
+            return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
+        }
     }
     /// "14 apps, 212 places, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers.
     public var daySummary: String {
@@ -146,7 +155,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     }
     /// Blocked connections of the last day, one per app and place, newest first.
     public func blockedLately(limit: Int) -> [MonitorConnection] {
-        let cutoff = repository.now.addingTimeInterval(-86_400)
+        let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
         return Array(monitor.feed.denials.filter { $0.lastSeen >= cutoff }.prefix(limit))
     }
 }

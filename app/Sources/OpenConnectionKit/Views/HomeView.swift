@@ -3,11 +3,11 @@ import PolicyCore
 
 /// The first page: is this Mac protected, does anything need an answer, and where did the Mac connect. In that order, because that is the
 /// order in which people ask.
+///
+/// Each card with live numbers is a view of its own, so that a new number lays out one card and not the whole page with its map.
 struct HomeView: View {
     @Environment(HomeModel.self) private var home
-    @Environment(AppsScreenModel.self) private var apps
     @Environment(MonitorScreenModel.self) private var monitor
-    @Environment(TemporaryVerdicts.self) private var verdicts
     var open: (MainDestination) -> Void
 
     var body: some View {
@@ -16,23 +16,20 @@ struct HomeView: View {
                 ProtectionCard(repair: { open(.status(.components)) })
                 needs
                 unusual
-                mapCard
+                HomeMapCard(open: open)
                 HStack(alignment: .top, spacing: 22) {
-                    blockedCard
-                    recentCard
+                    HomeBlockedCard(open: open)
+                    HomeRecentCard(open: open)
                 }
             }
             .motion(.standard, value: home.needs).motion(.standard, value: home.unusual.map(\.process))
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.wide).frame(maxWidth: .infinity)
         }
         .alive().navigationTitle("Home")
+        .whileSeen({ monitor.feed.watch() }, stop: { monitor.feed.unwatch() })
         .task {
-            monitor.feed.watch()
             monitor.mapOnHome = true
-            defer {
-                monitor.feed.unwatch()
-                monitor.mapOnHome = false
-            }
+            defer { monitor.mapOnHome = false }
             await monitor.refresh()
             while !Task.isCancelled {
                 await home.readUnusual()
@@ -88,16 +85,18 @@ struct HomeView: View {
             .transition(.card)
         }
     }
+}
 
-    // MARK: the map
+// MARK: the map
 
-    private var mapCard: some View {
+private struct HomeMapCard: View {
+    let open: (MainDestination) -> Void
+    var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 Text("Where Your Mac Connects").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 8)
-                Text(verbatim: home.daySummary).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    .contentTransition(.numericText()).motion(.quick, value: home.daySummary)
+                HomeDaySummary()
             }
             ZStack(alignment: .topTrailing) {
                 GeoMapView(preview: true)
@@ -115,10 +114,24 @@ struct HomeView: View {
             .frame(height: 320)
         }
     }
+}
 
-    // MARK: blocked and recent
+/// The day in numbers. Apart from the map under it, which has nothing to do with a new number.
+private struct HomeDaySummary: View {
+    @Environment(HomeModel.self) private var home
+    var body: some View {
+        let summary = home.daySummary
+        Text(verbatim: summary).font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText()).motion(.quick, value: summary)
+    }
+}
 
-    private var blockedCard: some View {
+// MARK: blocked and recent
+
+private struct HomeBlockedCard: View {
+    @Environment(HomeModel.self) private var home
+    @Environment(TemporaryVerdicts.self) private var verdicts
+    let open: (MainDestination) -> Void
+    var body: some View {
         let blocked = home.blockedLately(limit: 5)
         return PageCard("Blocked Lately") {
             Button("Show All") { open(home.showBlocked()) }.buttonStyle(.link).help("Everything blocked in the last 24 hours, on the Map")
@@ -142,9 +155,13 @@ struct HomeView: View {
         }
         .motion(.standard, value: blocked.map(\.id)).frame(maxWidth: .infinity)
     }
+}
 
-    /// New apps when there are any, else the busiest ones: a new app is the more useful thing to notice.
-    private var recentCard: some View {
+/// New apps when there are any, else the busiest ones: a new app is the more useful thing to notice.
+private struct HomeRecentCard: View {
+    @Environment(AppsScreenModel.self) private var apps
+    let open: (MainDestination) -> Void
+    var body: some View {
         let new = Array(apps.newApps().prefix(5))
         let list = new.isEmpty ? Array(apps.entries.prefix(5)) : new
         return PageCard(new.isEmpty ? "Active Apps" : "New Apps Today") {
