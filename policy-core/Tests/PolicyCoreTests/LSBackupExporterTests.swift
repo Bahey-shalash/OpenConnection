@@ -94,6 +94,19 @@ struct LSBackupExporterTests {
 
     // MARK: Round trips
 
+    @Test("a router's hardware address goes along with our extension keys, and is reported as dropped without them")
+    func aRoutersHardwareAddressGoesAlong() throws {
+        let network = NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")
+        let configuration = Configuration(policy: Policy(rules: []), profiles: [Profile(id: "home", name: "Home", networks: [network])])
+        let date = Date(timeIntervalSince1970: 1_790_000_000)
+        let whole = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: date, includeCloneExtensions: true))
+        #expect(try LSBackup.import(whole.data, options: LSBackupImportOptions(now: date)).configuration.profiles.first?.networks == [network])
+        #expect(!whole.report.findings.contains { $0.key == "routerHardwareAddress" })
+        let plain = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: date))
+        #expect(!String(decoding: plain.data, as: UTF8.self).contains("10:00:00:00:00:01"))
+        #expect(plain.report.findings.contains { $0.key == "routerHardwareAddress" })
+    }
+
     @Test("the export omits rules that cannot be stated and says why")
     func theExportOmitsRulesThatCannotBeStatedAndSaysWhy() throws {
         func rule(_ id: String, _ edit: (inout Rule) -> Void) -> Rule {

@@ -6,6 +6,7 @@ import Testing
 
 /// The answers about single networks: what is kept, what is found again and what a settings file may hold.
 struct RememberedNetworksTests {
+    private let router = "10:00:00:00:00:01"
     private let cafe = NetworkMatch(networkFingerprint: "gw:10.0.0.1", wifiSSID: "Cafe")
 
     private func read(_ list: String) -> RememberedNetworks {
@@ -16,16 +17,16 @@ struct RememberedNetworksTests {
     func anAnswerIsFoundAgainOnItsNetworkOnly() {
         var networks = RememberedNetworks()
         networks.remember(.nothing, on: cafe)
-        networks.remember(.deactivate, on: NetworkMatch(networkFingerprint: "gw:172.16.0.1"))
+        networks.remember(.deactivate, on: NetworkMatch(networkFingerprint: "gw:172.16.0.1", routerHardwareAddress: router))
         #expect(networks.action(for: NetworkContext(interfaceName: "en0", networkFingerprint: "gw:10.0.0.1", wifiSSID: "Cafe")) == .nothing)
         #expect(networks.action(for: NetworkContext(networkFingerprint: "gw:10.0.0.2", wifiSSID: "Cafe")) == nil, "another router")
-        #expect(networks.action(for: NetworkContext(networkFingerprint: "gw:172.16.0.1", wifiSSID: "Office")) == .deactivate)
+        #expect(networks.action(for: NetworkContext(networkFingerprint: "gw:172.16.0.1", routerHardwareAddress: router, wifiSSID: "Office")) == .deactivate)
         #expect(networks.action(for: NetworkContext()) == nil)
         networks.remember(.deactivate, on: cafe)
         #expect(networks.entries.count == 2)
         #expect(networks.action(for: NetworkContext(networkFingerprint: "gw:10.0.0.1", wifiSSID: "Cafe")) == .deactivate)
         networks.forget(cafe)
-        #expect(networks.entries.map(\.network) == [NetworkMatch(networkFingerprint: "gw:172.16.0.1")])
+        #expect(networks.entries.map(\.network) == [NetworkMatch(networkFingerprint: "gw:172.16.0.1", routerHardwareAddress: router)])
     }
 
     @Test("a network without anything to know it by is not remembered, and neither is an action that needs more")

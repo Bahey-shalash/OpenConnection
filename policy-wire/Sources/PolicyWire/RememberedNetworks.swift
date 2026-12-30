@@ -37,11 +37,13 @@ public struct RememberedNetworks: Codable, Equatable, Sendable {
         self = read
     }
 
-    /// Replaces an earlier answer for the same network. A network without anything to know it by is not remembered.
-    public mutating func remember(_ action: UnknownNetworkSetting, on network: NetworkMatch) {
+    /// Replaces an earlier answer for the same network. A network without anything to know it by is not remembered. An older entry that may mean
+    /// `current`, where the person gave this answer, goes when it held the same answer: the new one completes it.
+    public mutating func remember(_ action: UnknownNetworkSetting, on network: NetworkMatch, confirming current: NetworkContext? = nil) {
         let entry = Entry(network: network, action: action)
         guard Self.isUsable(entry) else { return }
         forget(network)
+        if let current { entries.removeAll { $0.action == action && $0.network.mayMean(current) } }
         entries = (entries + [entry]).suffix(Self.limit)
     }
     public mutating func forget(_ network: NetworkMatch) { entries.removeAll { $0.network == network } }
@@ -53,6 +55,9 @@ public struct RememberedNetworks: Codable, Equatable, Sendable {
         let match = Configuration(policy: Policy(rules: []), profiles: candidates).automaticProfile(for: network)
         return match.flatMap { Int($0.id) }.map { entries[$0].action }
     }
+
+    /// Whether an answer from before routers were told apart may be about this network (`NetworkMatch.mayMean`).
+    public func mayMean(_ network: NetworkContext) -> Bool { entries.contains { $0.network.mayMean(network) } }
 
     private static func isUsable(_ entry: Entry) -> Bool {
         entry.network != NetworkMatch() && (entry.action == .deactivate || entry.action == .nothing)

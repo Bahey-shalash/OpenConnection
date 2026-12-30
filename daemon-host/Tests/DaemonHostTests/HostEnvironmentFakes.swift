@@ -8,6 +8,7 @@ import PolicyWireTestSupport
 import PortsTestSupport
 import ProcessIdentityBoundary
 import SharedTestSupport
+import Synchronization
 import TrafficStats
 import TrafficStatsTestSupport
 
@@ -65,7 +66,7 @@ extension HostEnvironment {
     static func testing(clock: TestClock = TestClock(), network: StubNetwork = StubNetwork(), admins: Set<UInt32> = [geteuid()]) -> HostEnvironment {
         HostEnvironment(
             clock: clock.manual, fileSystem: LiveFileSystem(), transport: network.transport, codeSigning: SecurityCodeSigning.shared,
-            groupMembership: FixedGroupMembership.admins(admins))
+            groupMembership: FixedGroupMembership.admins(admins), routers: FakeRouters())
     }
 
     /// `testing` with the seams every host test replaces: no network monitor, no Wi-Fi names, an in-memory generation counter and a
@@ -195,6 +196,32 @@ struct NoWiFiNames: WiFiNetworkNaming {
 struct FakeWiFi: WiFiNetworkNaming {
     let names: [String: String]
     func ssid(forInterface name: String?) -> String? { name.flatMap { names[$0] } }
+}
+
+/// The routers' hardware addresses by their address, as a test sets them, and how often they were asked for.
+final class FakeRouters: RouterIdentifying {
+    private struct State {
+        var known: [String: String]
+        var looks = 0
+    }
+    private let state: Mutex<State>
+    private let signal = EventSignal()
+    init(_ known: [String: String] = [:]) { state = Mutex(State(known: known)) }
+    subscript(router: String) -> String? {
+        get { state.withLock { $0.known[router] } }
+        set { state.withLock { $0.known[router] = newValue } }
+    }
+    var looks: Int { state.withLock { $0.looks } }
+    func hardwareAddress(ofRouter address: String, onInterface interface: String?) -> String? {
+        let found = state.withLock { state in
+            state.looks += 1
+            return state.known[address]
+        }
+        signal.notify()
+        return found
+    }
+    /// Returns once it was asked `count` times, or after five seconds.
+    func waitFor(_ count: Int) async { _ = await signal.wait { [unowned self] in looks >= count } }
 }
 
 final class Recorder: NSObject, AgentChangeReceiver, @unchecked Sendable {

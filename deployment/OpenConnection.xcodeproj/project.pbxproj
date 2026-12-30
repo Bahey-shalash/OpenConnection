@@ -89,6 +89,7 @@
 		1984EC27A25D2FC188352E9F /* PolicyService.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBB3171B020B393947D92A72 /* PolicyService.framework */; };
 		1A2272D10BC0A306EEACB07E /* BlockingListsCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E375B292A09E707E124C98B /* BlockingListsCard.swift */; };
 		1AC7807FCD2BDCD094D95099 /* ProgramAccessModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5C939EE496EB894BA63B934 /* ProgramAccessModel.swift */; };
+		1B860929F288C01FA64FE0A7 /* RouterIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A2A071B568E0AFED3ECA7B3 /* RouterIdentity.swift */; };
 		1BA6437C660F2C00105250BE /* HostFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD70195909636E85532C1BF0 /* HostFeatures.swift */; };
 		1C57545DE8EE2C86F17564C6 /* RegistrableDomain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0594B12A39B190F967CF143 /* RegistrableDomain.swift */; };
 		1CFB9E41CD0AB7C5C4BC0A5E /* BlockingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 893901069268A673590177D5 /* BlockingView.swift */; };
@@ -1500,6 +1501,7 @@
 		0798BD37306BF5BF578E18A2 /* SubscriptionCard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SubscriptionCard.swift; sourceTree = "<group>"; };
 		089BA20A21C86C8C3DED92C2 /* FilterDataProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FilterDataProvider.swift; sourceTree = "<group>"; };
 		0931402D0A665C972EA85533 /* Appcast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Appcast.swift; sourceTree = "<group>"; };
+		0A2A071B568E0AFED3ECA7B3 /* RouterIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouterIdentity.swift; sourceTree = "<group>"; };
 		0A93CA96F67D8F41B6295F96 /* HostPreflight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostPreflight.swift; sourceTree = "<group>"; };
 		0A9AD21ECF471A0DF599DEF4 /* IPAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IPAddress.swift; sourceTree = "<group>"; };
 		0AE617CCD1EAD9DBC8DCF5A0 /* CLI.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CLI.swift; sourceTree = "<group>"; };
@@ -3239,6 +3241,7 @@
 				4AF578A46D04EE2A2D1EE75B /* NetworkDiscovery.swift */,
 				10AF983D032B1E7E34BF21B8 /* OptionalHostFeatures.swift */,
 				2CD5C2BB80512442127A73BE /* ReviewedSendables.swift */,
+				0A2A071B568E0AFED3ECA7B3 /* RouterIdentity.swift */,
 				E83B7F60272A7A25A33A36C0 /* ScheduledLoop.swift */,
 				7CCE194D67D844AACE7274B5 /* SubscriptionManager.swift */,
 				6B299EB8854027DF40C9C742 /* SubscriptionScheduler.swift */,
@@ -4945,6 +4948,7 @@
 				DAA6D338F0495ADF92157621 /* NetworkDiscovery.swift in Sources */,
 				211CF92E656732AC4D185C74 /* OptionalHostFeatures.swift in Sources */,
 				A01968797DD2A383611C1CF7 /* ReviewedSendables.swift in Sources */,
+				1B860929F288C01FA64FE0A7 /* RouterIdentity.swift in Sources */,
 				3709843711D72CF9C052B875 /* ScheduledLoop.swift in Sources */,
 				9C3E87E60D7AE5A2D5DFC881 /* SubscriptionManager.swift in Sources */,
 				C8761AB57450F40949721D9F /* SubscriptionScheduler.swift in Sources */,

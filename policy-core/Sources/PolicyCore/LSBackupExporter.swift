@@ -73,12 +73,7 @@ struct LSBackupExporter {
                 }
             }
             document.profiles[profile.id] = backup
-            for network in profile.networks {
-                document.networkTriggers.append(
-                    LSBackupNetworkTrigger(
-                        profile: profile.id, interfaceName: network.interfaceName, networkFingerprint: network.networkFingerprint,
-                        wifiSSID: network.wifiSSID, vpnRemoteHostname: network.vpnRemoteHostname))
-            }
+            document.networkTriggers += triggers(of: profile)
         }
         if !configuration.profiles.isEmpty {
             findings.add(
@@ -200,6 +195,21 @@ struct LSBackupExporter {
             return .failure(Problem(reason: "\"\(value)\" is not a valid executable identifying property"))
         }
         return .success(value)
+    }
+
+    private mutating func triggers(of profile: Profile) -> [LSBackupNetworkTrigger] {
+        if !options.includeCloneExtensions, profile.networks.contains(where: { $0.routerHardwareAddress != nil }) {
+            findings.add(
+                .lossy, path: "profile \(profile.id)", key: "routerHardwareAddress", scope: "profiles.routerHardwareAddress",
+                "a router's hardware address has no .lsbackup key and was dropped")
+        }
+        return profile.networks.map { network in
+            var trigger = LSBackupNetworkTrigger(
+                profile: profile.id, interfaceName: network.interfaceName, networkFingerprint: network.networkFingerprint, wifiSSID: network.wifiSSID,
+                vpnRemoteHostname: network.vpnRemoteHostname)
+            if options.includeCloneExtensions { trigger.cloneRouterHardwareAddress = network.routerHardwareAddress }
+            return trigger
+        }
     }
 
     private mutating func convert(_ rule: Rule) -> [LSBackupRule]? {

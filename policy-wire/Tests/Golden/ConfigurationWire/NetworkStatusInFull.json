@@ -1,0 +1,1 @@
+{"matchedProfileID":"work","outcome":"switched","snapshot":{"gateway":"192.168.1.1","interfaceKind":"wifi","interfaceName":"en0","isSettling":true,"observedAt":"2027-01-15T08:00:00Z","routerHardwareAddress":"10:00:00:00:00:01","satisfied":true,"ssid":"Office","vpnRemoteHostname":"vpn.example"},"switchedAt":"2027-01-15T08:01:00Z"}

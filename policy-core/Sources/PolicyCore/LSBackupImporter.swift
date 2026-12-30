@@ -71,11 +71,9 @@ struct LSBackupImporter {
                 continue
             }
             let match = NetworkMatch(
-                interfaceName: trigger.interfaceName, networkFingerprint: trigger.networkFingerprint, wifiSSID: trigger.wifiSSID,
-                vpnRemoteHostname: trigger.vpnRemoteHostname)
-            guard match.specificity > 0,
-                [match.interfaceName, match.networkFingerprint, match.wifiSSID, match.vpnRemoteHostname].compactMap({ $0 }).allSatisfy({ !$0.isEmpty })
-            else {
+                interfaceName: trigger.interfaceName, networkFingerprint: trigger.networkFingerprint,
+                routerHardwareAddress: trigger.cloneRouterHardwareAddress, wifiSSID: trigger.wifiSSID, vpnRemoteHostname: trigger.vpnRemoteHostname)
+            guard match.isWellFormed else {
                 findings.add(
                     .unsupported, path: path, key: "networkTriggers", scope: "networkTriggers.empty",
                     "the trigger has none of the four conditions the clone can match (interface, fingerprint, SSID, VPN host); dropped")

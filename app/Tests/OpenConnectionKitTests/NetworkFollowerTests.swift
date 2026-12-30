@@ -18,8 +18,10 @@ import Testing
     }
 
     private var network: NetworkFollower { model.network }
-    private func snapshot(_ ssid: String?, gateway: String? = nil, satisfied: Bool = true) -> NetworkSnapshot {
-        NetworkSnapshot(satisfied: satisfied, interfaceName: nil, interfaceKind: .wifi, gateway: gateway, ssid: ssid, observedAt: start)
+    private func snapshot(_ ssid: String?, gateway: String? = nil, router: String? = nil, settling: Bool? = nil, satisfied: Bool = true) -> NetworkSnapshot {
+        NetworkSnapshot(
+            satisfied: satisfied, interfaceName: "en0", interfaceKind: .wifi, gateway: gateway, routerHardwareAddress: router, isSettling: settling,
+            ssid: ssid, observedAt: start)
     }
     /// The service's next report, as the mirror stores it.
     private func report(_ snapshot: NetworkSnapshot, _ outcome: NetworkSwitchOutcome = .noMatch, profile: String? = nil, switched: TimeInterval? = nil) {
@@ -171,6 +173,72 @@ import Testing
         #expect(model.store.activeProfileID == nil)
         #expect(network.question == nil)
         #expect(model.store.settings.profiles.rememberedNetworks.entries.isEmpty)
+    }
+
+    // MARK: routers with the same address (F-14)
+
+    @Test("a network without a name is remembered by its router, not by the address many routers share")
+    func aNetworkWithoutANameIsRememberedByItsRouter() throws {
+        let home = try model.profiles.create(name: "Home")
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:01"))
+        #expect(network.remembersAnswer)
+        try network.turnOn(profileID: home.id)
+        #expect(
+            model.store.profiles.first?.networks == [NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")])
+        #expect(network.question == nil)
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:02"))
+        #expect(network.question != nil, "another router with the same address")
+        report(snapshot(nil, gateway: "192.168.1.1"))
+        #expect(network.question != nil)
+        #expect(!network.remembersAnswer, "the address alone would fit other networks too")
+    }
+
+    @Test("it does not ask while the router is still being found out, and a question put off stays so when it is known")
+    func itWaitsForTheRouter() throws {
+        report(snapshot(nil, gateway: "192.168.1.1", settling: true))
+        #expect(network.question == nil)
+        report(snapshot(nil, gateway: "192.168.1.1"))
+        #expect(network.question != nil)
+        network.decideLater()
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:01"))
+        #expect(network.question == nil, "the same stay")
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:02"))
+        #expect(network.question != nil, "another network")
+    }
+
+    @Test("an old entry by the address alone is asked about once, whatever the setting for unknown networks, and is completed by the answer")
+    func anOldEntryIsAskedAboutAndCompleted() throws {
+        let old = NetworkMatch(networkFingerprint: "gw:192.168.1.1")
+        let (cafe, home) = (try model.profiles.create(name: "Café"), try model.profiles.create(name: "Home", networks: [old]))
+        model.store.settings.profiles.unknownNetwork = .deactivate
+        report(snapshot(nil, gateway: "10.0.0.7", router: "10:00:00:00:00:07"), .unknownNetworkProfile)
+        #expect(network.question == nil, "no entry fits")
+        // In a café with the same address the old entry stays, because it may still mean the network at home.
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:02"), .unknownNetworkProfile)
+        #expect(network.questionText.hasPrefix("You already chose for a network with this router address"))
+        try network.turnOn(profileID: cafe.id)
+        #expect(network.question == nil)
+        func networks(_ id: String) -> [NetworkMatch]? { model.store.profiles.first { $0.id == id }?.networks }
+        #expect(networks(home.id) == [old])
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:01"), .unknownNetworkProfile)
+        #expect(network.question != nil)
+        try network.turnOn(profileID: home.id)
+        #expect(networks(home.id) == [NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")])
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:03"), .unknownNetworkProfile)
+        #expect(network.question == nil, "no old entry is left, so the setting decides")
+    }
+
+    @Test("an old answer by the address alone is completed the same way")
+    func anOldAnswerIsCompleted() {
+        model.store.settings.profiles.rememberedNetworks.remember(.nothing, on: NetworkMatch(networkFingerprint: "gw:192.168.1.1"))
+        report(snapshot(nil, gateway: "192.168.1.1", router: "10:00:00:00:00:01"))
+        #expect(network.question != nil)
+        network.doNothing()
+        #expect(network.question == nil)
+        #expect(
+            model.store.settings.profiles.rememberedNetworks.entries.map(\.network) == [
+                NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")
+            ])
     }
 
     @Test("an answer that is refused keeps the question")

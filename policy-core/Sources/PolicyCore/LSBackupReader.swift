@@ -281,7 +281,7 @@ struct LSBackupReader {
     private static let triggerAliases: [(canonical: String, names: [String])] = [
         ("profile", ["profile", "profileID", "profileIdentifier"]), ("interfaceName", ["interfaceName", "interface"]),
         ("networkFingerprint", ["networkFingerprint", "fingerprint", "networkIdentifier"]), ("wifiSSID", ["wifiSSID", "ssid", "SSID", "networkName"]),
-        ("vpnRemoteHostname", ["vpnRemoteHostname", "vpnHostname"])
+        ("vpnRemoteHostname", ["vpnRemoteHostname", "vpnHostname"]), ("router", ["x-openconnection-router"])
     ]
 
     private mutating func trigger(_ value: JSONValue, path: String) -> LSBackupNetworkTrigger? {
@@ -297,6 +297,7 @@ struct LSBackupReader {
         trigger.profile = first("profile", &self)
         trigger.interfaceName = first("interfaceName", &self)
         trigger.networkFingerprint = first("networkFingerprint", &self)
+        trigger.cloneRouterHardwareAddress = first("router", &self)
         trigger.wifiSSID = first("wifiSSID", &self)
         trigger.vpnRemoteHostname = first("vpnRemoteHostname", &self)
         return trigger

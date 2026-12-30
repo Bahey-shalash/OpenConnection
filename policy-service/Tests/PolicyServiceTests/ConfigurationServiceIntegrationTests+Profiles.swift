@@ -12,9 +12,9 @@ extension ConfigurationServiceIntegrationTests {
         _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: current.revision, data: data))
     }
 
-    func networkSnapshot(_ ssid: String? = nil, gateway: String? = nil, satisfied: Bool = true) -> NetworkSnapshot {
+    func networkSnapshot(_ ssid: String? = nil, gateway: String? = nil, router: String? = nil, satisfied: Bool = true) -> NetworkSnapshot {
         NetworkSnapshot(
-            satisfied: satisfied, interfaceName: "en0", interfaceKind: .wifi, gateway: gateway, ssid: ssid,
+            satisfied: satisfied, interfaceName: "en0", interfaceKind: .wifi, gateway: gateway, routerHardwareAddress: router, ssid: ssid,
             observedAt: Date(timeIntervalSince1970: 1_800_000_000))
     }
 
@@ -136,7 +136,7 @@ extension ConfigurationServiceIntegrationTests {
         #expect(active.source == .automatic)
         recorder.clear()
         // A different Wi-Fi network with a matching gateway.
-        status = try await h.configuration.networkChanged(networkSnapshot("Guest", gateway: "192.168.1.1"))
+        status = try await h.configuration.networkChanged(networkSnapshot("Guest", gateway: "192.168.1.1", router: homeRouter))
         #expect(status.outcome == .switched)
         #expect(status.matchedProfileID == "home")
         #expect(status.switchedAt != nil)
@@ -147,7 +147,7 @@ extension ConfigurationServiceIntegrationTests {
         #expect(announced)
         #expect(recorder.received.last?.state?.activeProfileID == "home")
         // The same network again changes nothing.
-        status = try await h.configuration.networkChanged(networkSnapshot("Guest", gateway: "192.168.1.1"))
+        status = try await h.configuration.networkChanged(networkSnapshot("Guest", gateway: "192.168.1.1", router: homeRouter))
         #expect(status.outcome == .unchanged)
         // A transient offline moment never switches (and does not forget the profile).
         status = try await h.configuration.networkChanged(networkSnapshot(satisfied: false))
@@ -272,6 +272,33 @@ extension ConfigurationServiceIntegrationTests {
         #expect(status.matchedProfileID == "specific")
         status = try await h.configuration.networkChanged(networkSnapshot("Net", gateway: "10.0.0.2"))
         #expect(status.matchedProfileID == "loose")
+        await h.shutdown()
+    }
+
+    /// F-14: without a Wi-Fi name the address was all that told networks apart.
+    @Test("a router with the same address opens a profile only when it is the linked one, and answers follow the same rule")
+    func anotherRouterWithTheSameAddressOpensNothing() async throws {
+        let old = Profile(id: "old", name: "Old", mode: .silentAllow, networks: [NetworkMatch(networkFingerprint: "gw:10.0.0.1")])
+        let h = try await ServiceHarness.make(profiles: [work, home, old])
+        try await setSettings(
+            h,
+            profileSettings(
+                """
+                "automaticSwitching":true,"unknownNetwork":"deactivate","rememberedNetworks":[\
+                {"network":{"networkFingerprint":"gw:10.0.0.9"},"action":"nothing"},\
+                {"network":{"networkFingerprint":"gw:10.0.0.8","routerHardwareAddress":"\(homeRouter)"},"action":"nothing"}]
+                """))
+        func active(on snapshot: NetworkSnapshot) async throws -> String? {
+            _ = try await h.configuration.networkChanged(networkSnapshot("Office"))
+            _ = try await h.configuration.networkChanged(snapshot)
+            return await h.configuration.activeProfileState().profileID
+        }
+        #expect(try await active(on: networkSnapshot(gateway: "192.168.1.1", router: homeRouter)) == "home")
+        #expect(try await active(on: networkSnapshot(gateway: "192.168.1.1", router: "10:00:00:00:00:99")) == nil, "the café")
+        #expect(try await active(on: networkSnapshot(gateway: "192.168.1.1")) == nil, "not known yet")
+        #expect(try await active(on: networkSnapshot(gateway: "10.0.0.1", router: homeRouter)) == nil, "an entry by the address alone")
+        #expect(try await active(on: networkSnapshot(gateway: "10.0.0.8", router: homeRouter)) == "work", "this answer leaves the profile alone")
+        #expect(try await active(on: networkSnapshot(gateway: "10.0.0.9", router: homeRouter)) == nil, "an answer by the address alone")
         await h.shutdown()
     }
 

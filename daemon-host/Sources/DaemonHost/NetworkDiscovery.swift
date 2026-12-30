@@ -108,18 +108,28 @@ extension ConfigurationService: NetworkChangeHandling {}
 ///
 /// A change that fails is tried again until it succeeds: otherwise the profile of the last network would stay on in this one. The wait doubles
 /// from one second up to `HostPolicy.networkRetryLimit`. A newer network takes its place, and nothing waits while nothing failed.
+///
+/// macOS learns which device the router is a moment after joining, and can still hold the last network's until then. So the discovery reports
+/// a network at once and looks a few times more in the first seconds (`HostPolicy.routerLooks`). After that it looks only when macOS reports
+/// something. Each look that finds something else is a change like any other.
 public actor NetworkDiscovery {
     /// What the one ordered stream carries: the source's reports, and the discovery's own reminders to itself.
     private enum Event: Sendable {
         case path(ObservedPath)
         case retry
+        /// `last`: no further look follows by itself.
+        case routerLook(last: Bool)
     }
     private let source: any NetworkPathSource
     private let wifi: any WiFiNetworkNaming
+    private let routers: any RouterIdentifying
     private let target: any NetworkChangeHandling
     private let clock: any WallClock
     private var running = false
     private var path: ObservedPath?
+    private var router: String?
+    private var routerLooks: Task<Void, Never>?
+    private var isLooking = false
     /// The last change that took effect. nil until one did, and after a failure, which may have taken effect in part: whatever network
     /// comes next, also the one before, is then handed over.
     private var applied: NetworkSnapshot?
@@ -136,9 +146,12 @@ public actor NetworkDiscovery {
     /// Snapshots the configuration service took over so far (repeats are not counted).
     public private(set) var reported = 0
 
-    public init(source: any NetworkPathSource, wifi: any WiFiNetworkNaming, target: any NetworkChangeHandling, clock: any WallClock) {
+    public init(
+        source: any NetworkPathSource, wifi: any WiFiNetworkNaming, routers: any RouterIdentifying, target: any NetworkChangeHandling, clock: any WallClock
+    ) {
         self.source = source
         self.wifi = wifi
+        self.routers = routers
         self.target = target
         self.clock = clock
     }
@@ -168,7 +181,9 @@ public actor NetworkDiscovery {
         await consumer?.value
         consumer = nil
         cancelRetry()
+        stopLooking()
         path = nil
+        router = nil
         applied = nil
         let backlog = accepted.value
         delivered = max(delivered, backlog)
@@ -177,11 +192,44 @@ public actor NetworkDiscovery {
 
     private func consume(_ event: Event) async {
         if running {
-            if case .path(let reported) = event { path = reported }
+            switch event {
+            case .path(let seen): enter(seen)
+            case .routerLook(let last):
+                look()
+                if last { stopLooking() }
+            case .retry: break
+            }
             await apply()
         }
         delivered += 1
         resumeIdleWaiters()
+    }
+
+    /// Takes over what the source reported and starts looking for the router. In a network that is left, its router is forgotten.
+    private func enter(_ seen: ObservedPath) {
+        if seen != path { router = nil }
+        path = seen
+        stopLooking()
+        guard seen.satisfied, seen.gateway != nil else { return }
+        look()
+        isLooking = true
+        routerLooks = Task { [clock, accepted, inbox] in
+            for (number, wait) in HostPolicy.routerLooks.enumerated() {
+                guard (try? await clock.sleep(for: wait)) != nil, !Task.isCancelled else { return }
+                accepted.increment()
+                inbox?.yield(.routerLook(last: number == HostPolicy.routerLooks.count - 1))
+            }
+        }
+    }
+    private func stopLooking() {
+        routerLooks?.cancel()
+        routerLooks = nil
+        isLooking = false
+    }
+    /// An entry the kernel dropped because nothing was sent for a while says nothing new about a network this Mac did not leave.
+    private func look() {
+        guard let path, path.satisfied, let gateway = path.gateway else { return }
+        if let found = routers.hardwareAddress(ofRouter: gateway, onInterface: path.interfaceName) { router = found }
     }
 
     /// Hands the network over, unless it is the one that is in force: the monitor repeats itself on many unrelated changes.
@@ -204,6 +252,7 @@ public actor NetworkDiscovery {
         return NetworkSnapshot(
             satisfied: path.satisfied, interfaceName: path.interfaceName,
             interfaceKind: path.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: path.gateway,
+            routerHardwareAddress: router, isSettling: isLooking && router == nil ? true : nil,
             ssid: path.satisfied && path.interfaceKind == .wifi ? wifi.ssid(forInterface: path.interfaceName) : nil, observedAt: clock.now())
     }
 

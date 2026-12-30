@@ -7064,6 +7064,17 @@
         }
       }
     },
+    "Router %@, to be confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Router %@, noch zu bestätigen"
+          }
+        }
+      }
+    },
     "Rules": {
       "extractionState": "manual",
       "localizations": {
@@ -21246,6 +21257,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was soll geschehen, wenn dieser Mac diesem Netzwerk beitritt?"
+          }
+        }
+      }
+    },
+    "You already chose for a network with this router address, but many networks use the same one. What should happen whenever this Mac joins this network?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben schon für ein Netzwerk mit dieser Routeradresse gewählt, aber viele Netzwerke verwenden dieselbe. Was soll geschehen, wenn dieser Mac diesem Netzwerk beitritt?"
           }
         }
       }

@@ -19,6 +19,7 @@ struct FeatureHost {
     var clock: TestClock
     var network: StubNetwork
     var source: FakePathSource
+    var routers: FakeRouters
     var keys: KeychainKeyProvider
     var listeners: ListenerOverride?
 }
@@ -26,7 +27,9 @@ struct FeatureHost {
 extension DaemonRuntimeIntegrationTests {
     var work: Profile { Profile(id: "work", name: "Work", mode: .silentDeny, priority: 1, networks: [NetworkMatch(wifiSSID: "Office")]) }
     var home: Profile {
-        Profile(id: "home", name: "Home", mode: .silentAllow, priority: 0, networks: [NetworkMatch(networkFingerprint: "gw:192.168.1.1")])
+        Profile(
+            id: "home", name: "Home", mode: .silentAllow, priority: 0,
+            networks: [NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")])
     }
 
     func options(_ folder: URL, writers: [UInt32]? = nil, extra: ((inout [String: Any]) -> Void)? = nil) throws -> DaemonSettings {
@@ -63,14 +66,17 @@ extension DaemonRuntimeIntegrationTests {
         let clock = existing?.clock ?? TestClock()
         let network = existing?.network ?? StubNetwork()
         let source = FakePathSource()
+        let routers = FakeRouters(["192.168.1.1": "10:00:00:00:00:01"])
         var environment = HostEnvironment.testing(clock: clock, network: network)
         environment.networkSource = source
         environment.wifiNames = FakeWiFi(names: wifi)
+        environment.routers = routers
         environment.liveness = liveness
         environment.generationCounter = counter ?? InMemoryGenerationCounter()
         environment.originClassifier = FixedClientOrigin(.direct)
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: environment)
-        var result = FeatureHost(folder: folder, settings: opts, runtime: runtime, clock: clock, network: network, source: source, keys: keys, listeners: nil)
+        var result = FeatureHost(
+            folder: folder, settings: opts, runtime: runtime, clock: clock, network: network, source: source, routers: routers, keys: keys, listeners: nil)
         if start {
             let listeners = try overrideListeners()
             try await runtime.start(listeners: listeners)

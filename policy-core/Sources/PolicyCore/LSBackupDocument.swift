@@ -157,6 +157,8 @@ public struct LSBackupNetworkTrigger: Equatable, Sendable {
     public var profile: String?
     public var interfaceName: String?
     public var networkFingerprint: String?
+    /// `x-openconnection-router`, an extension key of ours: `NetworkMatch.routerHardwareAddress`.
+    public var cloneRouterHardwareAddress: String?
     public var wifiSSID: String?
     public var vpnRemoteHostname: String?
     public var unmappedKeys: [String] = []
@@ -416,6 +418,7 @@ extension LSBackupNetworkTrigger: Encodable {
         try c.encodeIfPresent(profile, forKey: BackupKey("profile"))
         try c.encodeIfPresent(interfaceName, forKey: BackupKey("interfaceName"))
         try c.encodeIfPresent(networkFingerprint, forKey: BackupKey("networkFingerprint"))
+        try c.encodeIfPresent(cloneRouterHardwareAddress, forKey: BackupKey("x-openconnection-router"))
         try c.encodeIfPresent(wifiSSID, forKey: BackupKey("wifiSSID"))
         try c.encodeIfPresent(vpnRemoteHostname, forKey: BackupKey("vpnRemoteHostname"))
     }

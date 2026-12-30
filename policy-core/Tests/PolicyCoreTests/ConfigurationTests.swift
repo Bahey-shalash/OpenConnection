@@ -22,6 +22,45 @@ struct ConfigurationTests {
         }
     }
 
+    /// F-14: many routers have the address 192.168.1.1.
+    @Test("a router's address alone matches nothing, and a router that is unknown or another one does not match an entry with one")
+    func aRoutersAddressAloneMatchesNothing() throws {
+        let address = "gw:192.168.1.1"
+        let router = "10:00:00:00:00:01"
+        func picked(_ entry: NetworkMatch, _ router: String?, ssid: String? = nil) -> Bool {
+            let configuration = Configuration(policy: Policy(rules: []), profiles: [Profile(id: "home", name: "Home", networks: [entry])])
+            let network = NetworkContext(interfaceName: "en0", networkFingerprint: address, routerHardwareAddress: router, wifiSSID: ssid)
+            return configuration.automaticProfile(for: network) != nil
+        }
+        let known = NetworkMatch(networkFingerprint: address, routerHardwareAddress: router)
+        #expect(picked(known, router))
+        #expect(!picked(known, "10:00:00:00:00:02"))
+        #expect(!picked(known, nil))
+        let old = NetworkMatch(networkFingerprint: address)
+        #expect(!picked(old, router) && !picked(old, nil))
+        let named = NetworkMatch(networkFingerprint: address, wifiSSID: "Home")
+        #expect(picked(named, router, ssid: "Home") && picked(named, nil, ssid: "Home"), "the name tells it from others, as before")
+        let both = NetworkMatch(networkFingerprint: address, routerHardwareAddress: router, wifiSSID: "Home")
+        #expect(!picked(both, "10:00:00:00:00:02", ssid: "Home") && !picked(both, nil, ssid: "Home"))
+        // Only the old entry may mean the network, and only where the answer can be remembered.
+        let here = NetworkContext(networkFingerprint: address, routerHardwareAddress: router)
+        #expect(old.mayMean(here))
+        #expect(!old.mayMean(NetworkContext(networkFingerprint: address)) && !known.mayMean(here) && !named.mayMean(here))
+        #expect(!old.mayMean(NetworkContext(networkFingerprint: "gw:10.0.0.1", routerHardwareAddress: router)))
+    }
+
+    @Test("an entry with a router reads in an older version, and one with a router but no address is refused")
+    func anEntryWithARouterReadsInAnOlderVersion() throws {
+        let entry = NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")
+        let written = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: String])
+        #expect(written == ["networkFingerprint": "gw:192.168.1.1", "routerHardwareAddress": "10:00:00:00:00:01"])
+        let old = try JSONDecoder().decode(NetworkMatch.self, from: Data(#"{"networkFingerprint":"gw:192.168.1.1"}"#.utf8))
+        #expect(old == NetworkMatch(networkFingerprint: "gw:192.168.1.1"))
+        #expect(entry.isWellFormed && old.isWellFormed)
+        #expect(!NetworkMatch(routerHardwareAddress: "10:00:00:00:00:01").isWellFormed, "an older version would find it empty and refuse everything")
+        #expect(!NetworkMatch().isWellFormed && !NetworkMatch(networkFingerprint: "gw:1", wifiSSID: "").isWellFormed)
+    }
+
     @Test("scoping to a profile keeps the unscoped rules and that profile's own")
     func scopingToAProfileKeepsTheUnscopedRulesAndThatProfilesOwn() {
         var work = Rule(id: "work", action: .allow)

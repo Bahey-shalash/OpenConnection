@@ -88,6 +88,14 @@ public enum WireGoldenFixtures {
                 observedAt: date),
             matchedProfileID: "work", outcome: .switched, switchedAt: later)
     }
+    /// Every field a later version added, none of which an older one needs.
+    public static var fullNetworkStatus: NetworkStatus {
+        NetworkStatus(
+            snapshot: NetworkSnapshot(
+                satisfied: true, interfaceName: "en0", interfaceKind: .wifi, gateway: "192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01",
+                isSettling: true, ssid: "Office", vpnRemoteHostname: "vpn.example", observedAt: date),
+            matchedProfileID: "work", outcome: .switched, switchedAt: later)
+    }
     public static var totals: TrafficTotals { TrafficTotals(bytesIn: 10, bytesOut: 20, connections: 3, allowed: 2, denied: 1) }
     public static var location: TrafficLocation {
         TrafficLocation(kind: .located, countryCode: "CH", continentCode: "EU", region: "Zurich", city: "Zurich", latitude: 47.375, longitude: 8.5)

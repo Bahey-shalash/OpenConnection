@@ -19,7 +19,10 @@ let package = Package(
                 .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports"),
                 .product(name: "HTTPTransport", package: "ports"), .product(name: "GroupMembershipPort", package: "ports")
             ],
-            linkerSettings: [.linkedFramework("Security"), .linkedFramework("LocalAuthentication"), .linkedFramework("Network"), .linkedFramework("CoreWLAN")]),
+            linkerSettings: [
+                .linkedFramework("Security"), .linkedFramework("LocalAuthentication"), .linkedFramework("Network"), .linkedFramework("CoreWLAN"),
+                .linkedFramework("SystemConfiguration")
+            ]),
         // The composition root: the one place that builds the live clock, file system, HTTP transport, code-signing and group-membership adapters.
         .executableTarget(
             name: "OpenConnectionDaemon",

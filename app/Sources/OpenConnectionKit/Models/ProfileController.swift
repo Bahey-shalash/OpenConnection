@@ -66,8 +66,11 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         try store.updateProfile(p)
         if store.activeProfileID == id && !store.isRemote { store.mode = mode }
     }
-    public func addNetwork(_ match: NetworkMatch, to id: String) throws {
+    /// `current` is the network this Mac is in when the person links it from there: an older entry of the profile that may mean it
+    /// (`NetworkMatch.mayMean`) goes, because the new one completes it.
+    public func addNetwork(_ match: NetworkMatch, to id: String, confirming current: NetworkContext? = nil) throws {
         guard var p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
+        if let current { p.networks.removeAll { $0.mayMean(current) } }
         p.networks.append(match)
         try store.updateProfile(p)
     }

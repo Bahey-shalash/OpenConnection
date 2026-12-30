@@ -66,9 +66,10 @@ public struct HostEnvironment: Sendable {
     public var groupMembership: any GroupMembership
     /// The online-list fetcher. Default: `HTTPSFetcher` over `transport`.
     public var fetcher: (any SubscriptionFetching)?
-    /// Network discovery seams. Default: `NWPathMonitor` and CoreWLAN.
+    /// Network discovery seams. Default: `NWPathMonitor`, CoreWLAN and the kernel's neighbour table.
     public var networkSource: (any NetworkPathSource)?
     public var wifiNames: (any WiFiNetworkNaming)?
+    public var routers: (any RouterIdentifying)?
     /// Decides whether a prompt's process has ended. Default: the audit-token check.
     public var liveness: (any ProcessLivenessChecking)?
     /// Anti-rollback counter for the statistics. Default: from the daemon settings (outside the directory when configured).
@@ -92,7 +93,8 @@ public struct HostEnvironment: Sendable {
     public init(
         clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
         groupMembership: any GroupMembership, fetcher: (any SubscriptionFetching)? = nil,
-        networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, liveness: (any ProcessLivenessChecking)? = nil,
+        networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, routers: (any RouterIdentifying)? = nil,
+        liveness: (any ProcessLivenessChecking)? = nil,
         generationCounter: (any GenerationCounterStore)? = nil, originClassifier: (any ClientOriginClassifying)? = nil,
         persistConfigurationKey: (@Sendable (String) async throws -> Void)? = nil,
         forgetSystemNames: (@Sendable () -> Void)? = nil, geoDownloader: (any GeoDownloading)? = nil, geoStartDelay: TimeInterval? = nil,
@@ -112,6 +114,7 @@ public struct HostEnvironment: Sendable {
         self.fetcher = fetcher
         self.networkSource = networkSource
         self.wifiNames = wifiNames
+        self.routers = routers
         self.liveness = liveness
         self.generationCounter = generationCounter
         self.originClassifier = originClassifier

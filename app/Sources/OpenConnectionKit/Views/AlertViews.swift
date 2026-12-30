@@ -432,7 +432,7 @@ struct NewNetworkAlertCard: View {
             if joined?.ssid == nil, joined?.interfaceKind == .wifi {
                 Banner(text: "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it.", kind: .news)
             }
-            Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: network.questionText).fixedSize(horizontal: false, vertical: true)
                 .saidFirst(network.sentence)
             ChoiceRows(
                 name: "What happens on this network",

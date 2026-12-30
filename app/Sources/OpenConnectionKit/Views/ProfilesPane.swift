@@ -62,7 +62,7 @@ private struct NetworkQuestionSection: View {
         CardSection("A Network It Does Not Know") {
             VStack(alignment: .leading, spacing: 3) {
                 Text(verbatim: SettingsText.networkName(ssid: ssid))
-                Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
+                Text(verbatim: network.questionText).fixedSize(horizontal: false, vertical: true)
             }
             Button("Do Nothing") { network.doNothing() }
             Button("Turn the Profile Off") { answer { try network.turnProfileOff() } }

@@ -66,6 +66,22 @@ extension DaemonRuntimeIntegrationTests {
         try await again.runtime.stop()
     }
 
+    @Test("a café whose router has the address of the one at home does not open the home profile")
+    func aCafeWithTheHomeAddressDoesNotOpenTheHomeProfile() async throws {
+        let settings = #"{"schema":1,"settings":{"profiles":{"automaticSwitching":true,"unknownNetwork":"deactivate"}}}"#
+        let h = try await host(profiles: [home], settingsJSON: settings)
+        h.source.emit(wifi("192.168.1.1"))
+        await h.runtime.discovery?.idle()
+        #expect(await h.runtime.configuration.activeProfileState().profileID == "home")
+        h.source.emit(ObservedPath(satisfied: false))
+        h.routers["192.168.1.1"] = "10:00:00:00:00:02"
+        h.source.emit(wifi("192.168.1.1"))
+        await h.runtime.discovery?.idle()
+        #expect(await h.runtime.configuration.activeProfileState().profileID == nil)
+        #expect(await h.runtime.configuration.networkStatus().outcome == .unknownNetworkProfile)
+        try await h.runtime.stop()
+    }
+
     @Test("discovery only records while automatic switching is off and the host can disable it")
     func discoveryOnlyRecordsWhileAutomaticSwitchingIsOffAndTheHostCanDisableIt() async throws {
         let h = try await host(profiles: [work], wifi: ["en0": "Office"])

@@ -18,32 +18,66 @@ public struct Profile: Codable, Equatable, Sendable {
 /// An OS adapter supplies fingerprints; these are not authenticated by the policy core.
 public struct NetworkContext: Codable, Sendable {
     public var interfaceName: String?
+    /// The router's address, as the adapter writes it. Many routers share one (`192.168.1.1`).
     public var networkFingerprint: String?
+    /// The hardware address of that router, which tells it from the others; nil while the adapter does not know it.
+    public var routerHardwareAddress: String?
     public var wifiSSID: String?
     public var vpnRemoteHostname: String?
-    public init(interfaceName: String? = nil, networkFingerprint: String? = nil, wifiSSID: String? = nil, vpnRemoteHostname: String? = nil) {
+    public init(
+        interfaceName: String? = nil, networkFingerprint: String? = nil, routerHardwareAddress: String? = nil, wifiSSID: String? = nil,
+        vpnRemoteHostname: String? = nil
+    ) {
         self.interfaceName = interfaceName
         self.networkFingerprint = networkFingerprint
+        self.routerHardwareAddress = routerHardwareAddress
         self.wifiSSID = wifiSSID
         self.vpnRemoteHostname = vpnRemoteHostname
     }
 }
 
+/// A network as a profile, or an answer about a network, remembers it. Everything that is set has to be so.
+///
+/// Entries from before `routerHardwareAddress` existed know a network without a Wi-Fi name by its router's address alone. They are kept and
+/// shown, but no longer match by themselves: the same address is in many homes and cafés, and an entry that may mean another network must not
+/// open its profile here. `mayMean` finds them, so the app asks once and completes the entry with the router the person confirmed. An old entry
+/// with a Wi-Fi name matches as before, because the name tells the network from others. An older version reads new entries too: it ignores
+/// the hardware address and compares the rest.
 public struct NetworkMatch: Codable, Equatable, Sendable {
     public var interfaceName: String?
     public var networkFingerprint: String?
+    public var routerHardwareAddress: String?
     public var wifiSSID: String?
     public var vpnRemoteHostname: String?
-    public init(interfaceName: String? = nil, networkFingerprint: String? = nil, wifiSSID: String? = nil, vpnRemoteHostname: String? = nil) {
+    public init(
+        interfaceName: String? = nil, networkFingerprint: String? = nil, routerHardwareAddress: String? = nil, wifiSSID: String? = nil,
+        vpnRemoteHostname: String? = nil
+    ) {
         self.interfaceName = interfaceName
         self.networkFingerprint = networkFingerprint
+        self.routerHardwareAddress = routerHardwareAddress
         self.wifiSSID = wifiSSID
         self.vpnRemoteHostname = vpnRemoteHostname
     }
-    var specificity: Int { [interfaceName, networkFingerprint, wifiSSID, vpnRemoteHostname].compactMap { $0 }.count }
-    func matches(_ context: NetworkContext) -> Bool {
+    private var conditions: [String] { [interfaceName, networkFingerprint, routerHardwareAddress, wifiSSID, vpnRemoteHostname].compactMap { $0 } }
+    var specificity: Int { conditions.count }
+    /// Whether it says something, and nothing empty. A router's hardware address goes with its address only: an older version, which does not
+    /// know the hardware address, would find an entry without any condition and refuse the whole configuration.
+    var isWellFormed: Bool { !conditions.isEmpty && !conditions.contains("") && (routerHardwareAddress == nil || networkFingerprint != nil) }
+    private var knowsOnlyTheRoutersAddress: Bool { networkFingerprint != nil && routerHardwareAddress == nil && wifiSSID == nil }
+
+    /// A router the adapter does not know the hardware address of yet is not the one an entry names.
+    func matches(_ context: NetworkContext) -> Bool { !knowsOnlyTheRoutersAddress && fits(context) }
+    /// Whether this is an entry by the router's address alone that fits the network, so that only a person can say whether it means it. False
+    /// while the router's hardware address is unknown, because the answer could not be told from the next such network either.
+    public func mayMean(_ context: NetworkContext) -> Bool {
+        knowsOnlyTheRoutersAddress && context.routerHardwareAddress != nil && fits(context)
+    }
+    private func fits(_ context: NetworkContext) -> Bool {
         specificity > 0 && (interfaceName == nil || interfaceName == context.interfaceName)
-            && (networkFingerprint == nil || networkFingerprint == context.networkFingerprint) && (wifiSSID == nil || wifiSSID == context.wifiSSID)
+            && (networkFingerprint == nil || networkFingerprint == context.networkFingerprint)
+            && (routerHardwareAddress == nil || routerHardwareAddress == context.routerHardwareAddress)
+            && (wifiSSID == nil || wifiSSID == context.wifiSSID)
             && (vpnRemoteHostname == nil || vpnRemoteHostname?.lowercased() == context.vpnRemoteHostname?.lowercased())
     }
 }
@@ -74,11 +108,7 @@ public struct Configuration: Codable, Sendable {
                 throw PolicyError.invalid("Empty profile identity")
             }
             for network in profile.networks {
-                guard network.specificity > 0,
-                    [network.interfaceName, network.networkFingerprint, network.wifiSSID, network.vpnRemoteHostname].compactMap({ $0 }).allSatisfy({
-                        !$0.isEmpty
-                    })
-                else { throw PolicyError.invalid("Empty profile network matcher") }
+                guard network.isWellFormed else { throw PolicyError.invalid("Empty profile network matcher") }
             }
         }
         let knownProfiles = Set(profiles.map(\.id))

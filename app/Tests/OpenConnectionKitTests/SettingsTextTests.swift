@@ -92,7 +92,10 @@ struct SettingsTextTests {
         #expect(SettingsText.rememberedAction(.nothing) == "Do Nothing")
         let match = NetworkMatch(interfaceName: "en0", networkFingerprint: "0123456789abcdef", wifiSSID: "Home", vpnRemoteHostname: "vpn.example")
         #expect(SettingsText.networkMatchLine(match) == "Wi-Fi Home, VPN vpn.example, Interface en0, Network 01234567…")
-        #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1")) == "Router 10.211.55.1")
+        let router = NetworkMatch(networkFingerprint: "gw:10.211.55.1", routerHardwareAddress: "10:00:00:00:00:01")
+        #expect(SettingsText.networkMatchLine(router) == "Router 10.211.55.1")
+        #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1", wifiSSID: "Home")) == "Wi-Fi Home, Router 10.211.55.1")
+        #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1")) == "Router 10.211.55.1, to be confirmed")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")
     }
 

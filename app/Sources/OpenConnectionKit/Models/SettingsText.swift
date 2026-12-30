@@ -91,9 +91,17 @@ enum SettingsText {
         case .loopback, .other, .unknown, nil: "network"
         }
     }
-    /// The question about a network the app does not know. `remembers`: this Mac can tell the network from others at the next join.
-    static func networkQuestion(remembers: Bool) -> String {
-        remembers
+    /// The question about a network the app does not know. `remembers`: this Mac can tell the network from others at the next join. `mayBeKnown`: it
+    /// may be one the person already decided on, when only the router's address was noted.
+    static func networkQuestion(remembers: Bool, mayBeKnown: Bool = false) -> String {
+        if remembers && mayBeKnown {
+            return tr(
+                """
+                You already chose for a network with this router address, but many networks use the same one. What should happen whenever this \
+                Mac joins this network?
+                """)
+        }
+        return remembers
             ? tr("What should happen whenever this Mac joins this network?")
             : tr("What should happen on this network now? This Mac cannot recognize it later, so your answer is not remembered.")
     }
@@ -165,13 +173,17 @@ enum SettingsText {
     static func networkMatchLine(_ match: NetworkMatch) -> String {
         [
             match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map { tr("VPN %@", $0) },
-            match.interfaceName.map { tr("Interface %@", $0) }, match.networkFingerprint.map(networkMark)
+            match.interfaceName.map { tr("Interface %@", $0) },
+            match.networkFingerprint.map { networkMark($0, isEnough: match.routerHardwareAddress != nil || match.wifiSSID != nil) }
         ].compactMap { $0 }.joined(separator: ", ")
     }
     /// The service marks a network by its router's address (`NetworkSnapshot.context`). Another mark, from an imported backup, means nothing to
-    /// a person, so its start is enough to tell two apart.
-    private static func networkMark(_ fingerprint: String) -> String {
-        fingerprint.hasPrefix("gw:") ? tr("Router %@", String(fingerprint.dropFirst(3))) : tr("Network %@…", String(fingerprint.prefix(8)))
+    /// a person, so its start is enough to tell two apart. The router's address alone no longer turns anything on (`NetworkMatch`), so it says that
+    /// the app will ask.
+    private static func networkMark(_ fingerprint: String, isEnough: Bool) -> String {
+        guard fingerprint.hasPrefix("gw:") else { return tr("Network %@…", String(fingerprint.prefix(8))) }
+        let address = String(fingerprint.dropFirst(3))
+        return isEnough ? tr("Router %@", address) : tr("Router %@, to be confirmed", address)
     }
 }
 

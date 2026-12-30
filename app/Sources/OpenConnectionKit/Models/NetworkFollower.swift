@@ -22,26 +22,36 @@ import PolicyWire
 
     // MARK: the question
 
-    /// The network to ask about, or nil. Worked out from the last report and the settings, so it goes by itself when either changes.
+    /// The network to ask about, or nil. Worked out from the last report and the settings, so it goes by itself when either changes. While the
+    /// service still finds out which router the network has, it waits: a moment later the network may turn out to be a known one.
     public var question: NetworkSnapshot? {
         let settings = store.settings.profiles
-        guard settings.automaticSwitching, settings.unknownNetwork == .ask, let status = store.mirror.status.networkStatus, status.outcome == .noMatch,
-            let network = status.snapshot, let identity = network.identity, identity != decidedLater
+        guard settings.automaticSwitching, let status = store.mirror.status.networkStatus, let network = status.snapshot, let stay = network.stay,
+            network.isSettling != true, decidedLater.map({ !stay.isSameStay(as: $0) }) ?? true,
+            (settings.unknownNetwork == .ask && status.outcome == .noMatch) || mayBeKnown(network)
         else { return nil }
         // The service looks at an answer at the next join, so until then the last report does not know of it.
         let isDecided = settings.rememberedNetworks.action(for: network.context) != nil || store.configuration.automaticProfile(for: network.context) != nil
         return isDecided ? nil : network
     }
+    /// Whether an entry from before routers were told apart may mean this network (`NetworkMatch.mayMean`). It is asked about whatever the setting
+    /// for unknown networks says, because the entry no longer works by itself and the person's choice would be lost without a word.
+    private func mayBeKnown(_ network: NetworkSnapshot) -> Bool {
+        let context = network.context
+        return store.settings.profiles.rememberedNetworks.mayMean(context)
+            || store.profiles.contains { $0.networks.contains { $0.mayMean(context) } }
+    }
+    var questionText: String { SettingsText.networkQuestion(remembers: remembersAnswer, mayBeKnown: question.map(mayBeKnown) ?? false) }
     /// Whether this Mac will know the network again.
     var remembersAnswer: Bool { question?.identity != NetworkMatch() }
 
     /// Closes the question without an answer. It comes back at the next join.
-    public func decideLater() { decidedLater = question?.identity }
+    public func decideLater() { decidedLater = question?.stay }
     /// Turns a profile on, now and at each join.
     public func turnOn(profileID: String) throws {
-        guard let network = question?.identity else { return }
+        guard let network = question, let identity = network.identity else { return }
         try profiles.activate(profileID)
-        if remembersAnswer { try profiles.addNetwork(network, to: profileID) } else { decideLater() }
+        if remembersAnswer { try profiles.addNetwork(identity, to: profileID, confirming: network.context) } else { decideLater() }
     }
     /// Turns the active profile off, now and at each join.
     public func turnProfileOff() throws {
@@ -52,14 +62,18 @@ import PolicyWire
     /// Leaves the profile alone, now and at each join.
     public func doNothing() { remember(.nothing) }
     private func remember(_ action: UnknownNetworkSetting) {
-        guard let network = question?.identity else { return }
-        if remembersAnswer { store.settings.profiles.rememberedNetworks.remember(action, on: network) } else { decideLater() }
+        guard let network = question, let identity = network.identity else { return }
+        if remembersAnswer {
+            store.settings.profiles.rememberedNetworks.remember(action, on: identity, confirming: network.context)
+        } else {
+            decideLater()
+        }
     }
 
     // MARK: the reports
 
     func follow(_ status: NetworkStatus) {
-        if decidedLater != nil, status.snapshot?.identity != decidedLater { decidedLater = nil }
+        if let left = decidedLater { decidedLater = status.snapshot?.stay.flatMap { $0.isSameStay(as: left) ? $0 : nil } }
         let switchedAt = status.switchedAt ?? .distantPast
         defer { lastSwitch = max(switchedAt, lastSwitch ?? .distantPast) }
         guard let lastSwitch, switchedAt > lastSwitch, store.settings.notifications.profileSwitching else { return }
@@ -76,13 +90,33 @@ import PolicyWire
 }
 
 extension NetworkSnapshot {
-    /// What tells this network from others, as a profile or an answer remembers it. Empty when macOS reports nothing about it, nil while there
-    /// is no usable network. The interface counts only without anything better, because many networks share it.
+    /// What tells this network from others, as a profile or an answer remembers it. Empty when nothing does, nil while there is no usable network.
+    /// A router's address without its hardware address does not, because many networks use the same one, and neither do the interface, which
+    /// they all share, or a VPN: what is remembered would hold in a network nobody decided on.
     var identity: NetworkMatch? {
         guard satisfied else { return nil }
         let network = context
+        guard network.wifiSSID != nil || (network.networkFingerprint != nil && network.routerHardwareAddress != nil) else { return NetworkMatch() }
         return NetworkMatch(
-            interfaceName: network.networkFingerprint == nil && network.wifiSSID == nil ? network.interfaceName : nil,
-            networkFingerprint: network.networkFingerprint, wifiSSID: network.wifiSSID, vpnRemoteHostname: network.vpnRemoteHostname)
+            networkFingerprint: network.networkFingerprint, routerHardwareAddress: network.networkFingerprint == nil ? nil : network.routerHardwareAddress,
+            wifiSSID: network.wifiSSID, vpnRemoteHostname: network.vpnRemoteHostname)
+    }
+    /// The network this Mac is in, for as long as it stays there: all that is known about it, also what would not tell it from others later. A
+    /// VPN that comes or goes does not end the stay.
+    var stay: NetworkMatch? {
+        guard satisfied else { return nil }
+        let network = context
+        return NetworkMatch(
+            interfaceName: network.interfaceName, networkFingerprint: network.networkFingerprint, routerHardwareAddress: network.routerHardwareAddress,
+            wifiSSID: network.wifiSSID)
+    }
+}
+
+extension NetworkMatch {
+    /// The hardware address may become known during the stay.
+    fileprivate func isSameStay(as other: NetworkMatch) -> Bool {
+        var other = other
+        if routerHardwareAddress == nil || other.routerHardwareAddress == nil { other.routerHardwareAddress = routerHardwareAddress }
+        return self == other
     }
 }

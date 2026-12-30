@@ -16,7 +16,7 @@ struct NetworkDiscoveryFeature: HostFeature {
         services.register(
             NetworkDiscovery(
                 source: environment.networkSource ?? SystemNetworkPathSource(), wifi: environment.wifiNames ?? CoreWLANNames(),
-                target: context.core.configuration, clock: environment.clock))
+                routers: environment.routers ?? SystemRouterIdentity(), target: context.core.configuration, clock: environment.clock))
     }
 }
 

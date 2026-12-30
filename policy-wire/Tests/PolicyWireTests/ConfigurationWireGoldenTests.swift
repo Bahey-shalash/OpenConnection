@@ -144,6 +144,7 @@ struct ConfigurationWireGoldenTests {
         #expect(state.contains(#""changedAt":"\#(F.isoDate)""#))
         try expectGolden(ActiveProfileChange(profileID: "work"), "ActiveProfileChange")
         try expectGolden(F.networkStatus, "NetworkStatus")
+        try expectGolden(F.fullNetworkStatus, "NetworkStatusInFull")
     }
 
     /// Pins invariants.md X28 and X29 (the change notification a subscriber receives).

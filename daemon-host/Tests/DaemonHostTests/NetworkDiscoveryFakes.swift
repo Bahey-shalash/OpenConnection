@@ -35,11 +35,22 @@ final class RecordingNetworkTarget: NetworkChangeHandling, @unchecked Sendable {
 struct DiscoveryBench {
     let source = FakePathSource()
     let target = RecordingNetworkTarget()
+    let routers = FakeRouters()
     let clock = ManualClock()
     let discovery: NetworkDiscovery
 
     init() {
-        discovery = NetworkDiscovery(source: source, wifi: NoWiFiNames(), target: target, clock: clock)
+        discovery = NetworkDiscovery(source: source, wifi: NoWiFiNames(), routers: routers, target: target, clock: clock)
+    }
+    /// Lets every further look at the router happen.
+    func finishLooking() async {
+        for wait in HostPolicy.routerLooks {
+            await clock.waitForSleepers()
+            let looks = routers.looks
+            clock.advance(by: wait)
+            await routers.waitFor(looks + 1)
+            await discovery.idle()
+        }
     }
     func report(_ path: ObservedPath) async {
         source.emit(path)
@@ -59,5 +70,7 @@ extension ObservedPath {
     static func wifi(_ gateway: String?, on interface: String = "en0") -> ObservedPath {
         ObservedPath(satisfied: true, interfaceName: interface, interfaceKind: .wifi, gateway: gateway)
     }
+    /// A network without a router.
+    static func bare(_ interface: String) -> ObservedPath { ObservedPath(satisfied: true, interfaceName: interface, interfaceKind: .wired) }
     static let offline = ObservedPath(satisfied: false)
 }

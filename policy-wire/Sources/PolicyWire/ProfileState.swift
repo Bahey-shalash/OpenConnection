@@ -44,26 +44,34 @@ public struct NetworkSnapshot: Codable, Equatable, Sendable {
     public var interfaceKind: NetworkInterfaceKind?
     /// Default gateway, numeric.
     public var gateway: String?
+    /// That gateway's hardware address (`aa:bb:cc:dd:ee:ff`), nil when macOS does not tell it.
+    public var routerHardwareAddress: String?
+    /// True for the first seconds in a network whose router is not identified yet; left out otherwise. The profile that fits so far is on, and
+    /// a question about the network can wait.
+    public var isSettling: Bool?
     public var ssid: String?
     public var vpnRemoteHostname: String?
     public var observedAt: Date
     public init(
-        satisfied: Bool, interfaceName: String? = nil, interfaceKind: NetworkInterfaceKind? = nil, gateway: String? = nil, ssid: String? = nil,
-        vpnRemoteHostname: String? = nil, observedAt: Date
+        satisfied: Bool, interfaceName: String? = nil, interfaceKind: NetworkInterfaceKind? = nil, gateway: String? = nil,
+        routerHardwareAddress: String? = nil, isSettling: Bool? = nil, ssid: String? = nil, vpnRemoteHostname: String? = nil, observedAt: Date
     ) {
         self.satisfied = satisfied
         self.interfaceName = interfaceName
         self.interfaceKind = interfaceKind
         self.gateway = gateway
+        self.routerHardwareAddress = routerHardwareAddress
+        self.isSettling = isSettling
         self.ssid = ssid
         self.vpnRemoteHostname = vpnRemoteHostname
         self.observedAt = observedAt
     }
-    /// The matching input for `Configuration.automaticProfile(for:)`. The fingerprint is `gw:<gateway address>`: readable,
-    /// and enough to tell two routers of the same SSID apart. Two networks with the same gateway address and no other
-    /// distinguishing field still look alike.
+    /// The matching input for `Configuration.automaticProfile(for:)`. The fingerprint is `gw:<gateway address>`: readable, and enough to tell
+    /// two routers of the same SSID apart. The router's hardware address tells two networks with the same gateway address apart.
     public var context: NetworkContext {
-        NetworkContext(interfaceName: interfaceName, networkFingerprint: gateway.map { "gw:" + $0 }, wifiSSID: ssid, vpnRemoteHostname: vpnRemoteHostname)
+        NetworkContext(
+            interfaceName: interfaceName, networkFingerprint: gateway.map { "gw:" + $0 }, routerHardwareAddress: routerHardwareAddress, wifiSSID: ssid,
+            vpnRemoteHostname: vpnRemoteHostname)
     }
 }
 

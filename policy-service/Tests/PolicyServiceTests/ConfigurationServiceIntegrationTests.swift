@@ -22,7 +22,10 @@ struct ConfigurationServiceIntegrationTests {
     }
 
     let work = Profile(id: "work", name: "Work", mode: .silentDeny, priority: 1, networks: [NetworkMatch(wifiSSID: "Office")])
-    let home = Profile(id: "home", name: "Home", mode: .silentAllow, priority: 0, networks: [NetworkMatch(networkFingerprint: "gw:192.168.1.1")])
+    let homeRouter = "10:00:00:00:00:01"
+    let home = Profile(
+        id: "home", name: "Home", mode: .silentAllow, priority: 0,
+        networks: [NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")])
     let cafe = Profile(id: "cafe", name: "Cafe", mode: .interactive, priority: 0, networks: [])
     let recryptWork = Profile(id: "work", name: "Work", mode: .silentDeny)
     func allowRule(_ id: String, address: String = "192.0.2.7") -> Rule {
