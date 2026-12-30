@@ -9,7 +9,8 @@ extension DNSRoutedUpstreamTests {
     private var router: ResolverEndpoint { endpoint(.udp, "192.168.1.1") }
     private static let localNames = [
         "nas.home.arpa", "Wiki.INTERNAL", "ipv4only.arpa", "5.1.168.192.in-addr.arpa", "lb._dns-sd._udp.0.1.168.192.in-addr.arpa",
-        "1.0.0.10.in-addr.arpa", "9.9.31.172.in-addr.arpa", "1.0.254.169.in-addr.arpa", "1.0.0.0.d.f.ip6.arpa", "1.0.0.0.8.e.f.ip6.arpa"
+        "1.0.0.10.in-addr.arpa", "9.9.31.172.in-addr.arpa", "1.0.254.169.in-addr.arpa", "1.0.0.0.d.f.ip6.arpa", "1.0.0.0.8.e.f.ip6.arpa",
+        "nas.lan", "Printer.Home", "wiki.corp", "wiki.intranet", "nas.private", "server.localdomain", "fritz.box", "nas.fritz.box", "speedport.ip"
     ]
 
     @Test("a name only the network knows goes to its own server", arguments: localNames)
@@ -23,7 +24,7 @@ extension DNSRoutedUpstreamTests {
         "an ordinary name stays encrypted",
         arguments: [
             "example.com", "home.arpa.example", "internal.example", "myinternal.example", "x.ipv4only.arpa", "8.8.8.8.in-addr.arpa", "1.1.32.172.in-addr.arpa",
-            "1.1.15.172.in-addr.arpa", "1.0.0.2.ip6.arpa", "fritz.box", "nas", "headache"
+            "1.1.15.172.in-addr.arpa", "1.0.0.2.ip6.arpa", "lan.example", "atlan", "myfritz.box", "other.box", "example.ip", "nas", "headache"
         ])
     func ordinaryNamesStayEncrypted(name: String) async throws {
         let (_, handler, log) = make(DNSRoutingTable(base: base), system: (router, nil))
@@ -35,8 +36,8 @@ extension DNSRoutedUpstreamTests {
     @Test("with a public server from the network local names stay encrypted, except the one about IPv4 addresses")
     func localNamesDoNotGoToAPublicServerReadable() async throws {
         let (upstream, handler, log) = make(DNSRoutingTable(base: base), system: (systemA, systemB))
-        for name in ["nas.home.arpa", "wiki.internal", "ipv4only.arpa"] { _ = await ask(handler, name) }
-        #expect(log.entries.map(\.primary) == [encryptedPrimary, encryptedPrimary, systemA])
+        for name in ["nas.home.arpa", "nas.lan", "fritz.box", "ipv4only.arpa"] { _ = await ask(handler, name) }
+        #expect(log.entries.map(\.primary) == [encryptedPrimary, encryptedPrimary, encryptedPrimary, systemA])
         upstream.setSystemResolvers((systemA, router))
         _ = await ask(handler, "nas.home.arpa")
         #expect(log.entries.last?.primary == router)

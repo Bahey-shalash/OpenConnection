@@ -15,13 +15,21 @@ enum DNSLocalNames {
         + (16...31).map { "\($0).172.in-addr.arpa" }
         + ["c.f.ip6.arpa", "d.f.ip6.arpa", "8.e.f.ip6.arpa", "9.e.f.ip6.arpa", "a.e.f.ip6.arpa", "b.e.f.ip6.arpa"]).map { DNSDomain($0)! }
 
+    /// Endings that routers and companies use although nobody assigned them. RFC 6762 appendix G lists them, `localdomain` is the custom of Linux.
+    /// None of them exists on the internet, so a public server only says "no such name".
+    private static let customary = ["lan", "home", "corp", "intranet", "private", "localdomain"].map { DNSDomain($0)! }
+    /// The names under which the routers of FRITZ! and Deutsche Telekom answer at home. `fritz.box` also exists on the internet, but what is
+    /// meant by it is the router: the maker prints the name on the device and hands it out to every device at home.
+    private static let routers = ["fritz.box", "speedport.ip"].map { DNSDomain($0)! }
+    private static let all = zones + customary + routers
+
     /// The zone `name` belongs to and the servers of the network that may be asked, or nil when it is an ordinary name.
     static func route(
         _ name: DNSDomain, system: DNSRoutedUpstream.SystemResolvers?
     ) -> (zone: DNSDomain, resolvers: DNSRoutedUpstream.SystemResolvers)? {
         guard let system else { return nil }
         if name == translation { return (name, system) }
-        guard let zone = zones.first(where: { $0.covers(name) }) else { return nil }
+        guard let zone = all.first(where: { $0.covers(name) }) else { return nil }
         // When the Mac was given a public server, these names would reach it readable. They are better off encrypted then.
         let local = [system.primary, system.secondary].compactMap { $0 }.filter(isOnLocalNetwork)
         guard let first = local.first else { return nil }
