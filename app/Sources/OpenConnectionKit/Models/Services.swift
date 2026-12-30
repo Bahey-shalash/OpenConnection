@@ -8,14 +8,13 @@ import ProcessIdentityBoundary
 // MARK: System extension activation (owned by deployment/)
 
 public enum ActivationComponent: String, CaseIterable, Identifiable, Sendable {
-    case filterExtension, dnsProxy, policyDaemon, endpointSecurity
+    case filterExtension, dnsProxy, policyDaemon
     public var id: String { rawValue }
     public var title: String {
         switch self {
         case .filterExtension: tr("Network filter")
         case .dnsProxy: tr("DNS proxy")
         case .policyDaemon: tr("Background service")
-        case .endpointSecurity: tr("Packet filter monitoring")
         }
     }
     public var summary: String {
@@ -23,10 +22,8 @@ public enum ActivationComponent: String, CaseIterable, Identifiable, Sendable {
         case .filterExtension: tr("Sees every connection and lets it through or stops it.")
         case .dnsProxy: tr("Tells which site a connection goes to, blocks sites by name and can encrypt the lookups.")
         case .policyDaemon: tr("Keeps your rules and applies them, also while this app is closed.")
-        case .endpointSecurity: tr("Notices apps that read network traffic past the filter.")
         }
     }
-    public var required: Bool { self != .endpointSecurity }
     /// Whether it can be turned off on its own. The others go together, with Uninstall, so the filter is never left without its service.
     var canTurnOff: Bool { self == .dnsProxy }
 }
@@ -47,7 +44,6 @@ public enum ActivationState: Equatable, Sendable {
         }
     }
     public var isActive: Bool { self == .active }
-    var isUnavailable: Bool { if case .unavailable = self { true } else { false } }
 }
 /// Whether macOS opens the app when the person logs in. Protection runs without the app, but a question about a connection needs it.
 public enum LoginStart: Equatable, Sendable {

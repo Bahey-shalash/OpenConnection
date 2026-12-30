@@ -659,7 +659,7 @@ deployment/: [deployment.md](areas/deployment.md).
 | TST-DEP-03 | Open | O (partly): @testable gone, Swift Testing; package Swift 5 mode, activator excluded (Package.swift:22,34) |
 | BUG-DEP-01 | Closed | verify.py:94-97 LIMITATIONS names the daemon run; VerifyClaimsTests pins it |
 | BUG-DEP-02 | Closed | generate.py:78-99 integer build number, validated; BuildNumberTests |
-| BUG-DEP-03 | Open | O (partly): text true now (DeploymentSupport.swift:73-79); activateEndpointSecurity has no caller |
+| BUG-DEP-03 | Open | O (partly): the System page no longer lists the part (ActivationComponent in Services.swift); activateEndpointSecurity has no caller |
 | BUG-DEP-04 | Closed | uninstall awaits PendingRequests (DeploymentController.swift:278, 300 s on clock); 3 s sleep gone |
 | BUG-DEP-05 | Closed | registerPolicyDaemon follows daemon.step after register (DeploymentController.swift:85-99) |
 

@@ -126,8 +126,8 @@ Two defects are only partly fixed:
   the reason.
 - Uninstall waits up to five minutes for every extension removal to answer, then leaves the daemon registered if
   macOS has not answered (BUG-DEP-04).
-- Endpoint Security reports "not entitled" when the extension is in the bundle and no entitlement grants it. No
-  activation path was built, because the entitlement cannot be obtained (BUG-DEP-03).
+- The System page no longer lists Endpoint Security: no activation path was built, because the entitlement cannot be
+  obtained, so the row could never be turned on (BUG-DEP-03).
 - An unclassified Security status is `SignatureKind.unknown`: the service treats it as "could not be checked" and
   stores no requirement for it, and the app shows "Signature could not be checked" (BUG-IDN-01).
 - With every resolver failed, a trust, pin or certificate failure is reported over a plain transport failure, the

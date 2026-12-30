@@ -40,9 +40,9 @@ struct ActivationView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @State private var confirming: ActivationComponent?
     @State private var confirmingUninstall = false
-    private var requiredActive: Int { ActivationComponent.allCases.filter(\.required).filter { shown($0).isActive }.count }
+    private var requiredActive: Int { ActivationComponent.allCases.filter { shown($0).isActive }.count }
     private func shown(_ c: ActivationComponent) -> ActivationState { activation.shownState(c, protection: controls.protection) }
-    private var requiredTotal: Int { ActivationComponent.allCases.filter(\.required).count }
+    private var requiredTotal: Int { ActivationComponent.allCases.count }
 
     var body: some View {
         ScrollView {
@@ -127,34 +127,31 @@ struct ActivationView: View {
 
     private func componentRow(_ c: ActivationComponent) -> some View {
         let state = shown(c)
-        // An optional part that macOS never lets this app add is a fact, not something to act on.
-        let calm = !c.required && state.isUnavailable
         return ToolCard {
             HStack(alignment: .top, spacing: 12) {
                 Image(systemName: Self.symbol(c)).font(.system(size: Theme.FontSize.pt17, weight: .semibold)).foregroundStyle(.white)
-                    .frame(width: 36, height: 36).background((calm ? Color.gray : color(state)).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+                    .frame(width: 36, height: 36).background(color(state).gradient, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text(verbatim: c.title).font(.headline).accessibilityAddTraits(.isHeader)
-                        if !c.required { PillBadge(text: tr("Optional")) }
                     }
                     Text(verbatim: c.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Label {
                         Text(verbatim: state.title).fixedSize(horizontal: false, vertical: true)
                     } icon: {
-                        Image(systemName: calm ? "minus.circle" : symbol(state)).accessibilityHidden(true)
+                        Image(systemName: symbol(state)).accessibilityHidden(true)
                     }
-                    .font(.callout).foregroundStyle(calm ? .secondary : textColor(state))
+                    .font(.callout).foregroundStyle(textColor(state))
                 }
                 Spacer(minLength: 8)
                 if activation.busy.contains(c) { ProgressView().controlSize(.small) }
-                // No button that could only refuse: a part this copy can never add, and one that only goes with Uninstall.
+                // No button for a part that only goes with Uninstall.
                 if state == .awaitingUserApproval {
                     Button("Open System Settings") { activation.openApprovalSettings() }.named(tr("Open System Settings"), for: c.title)
                 } else if state == .notAnswering {
                     Button("Restart") { Task { await activation.restart(c) } }.buttonStyle(.borderedProminent).named(tr("Restart"), for: c.title)
-                } else if state.isActive ? c.canTurnOff : (c.required || !state.isUnavailable) {
+                } else if !state.isActive || c.canTurnOff {
                     Button {
                         confirming = c
                     } label: {
@@ -172,7 +169,6 @@ struct ActivationView: View {
         case .filterExtension: "shield.lefthalf.filled"
         case .dnsProxy: "lock.shield"
         case .policyDaemon: "gearshape.2"
-        case .endpointSecurity: "waveform.path.ecg"
         }
     }
     private func symbol(_ s: ActivationState) -> String {

@@ -18,6 +18,12 @@ struct AdvancedPaneTests {
         }
     }
 
+    /// The System page listed the same part as "Optional, unavailable", with the same promise and no way to ever turn it on.
+    @Test("the System page lists only parts that can run")
+    func systemPageListsOnlyPartsThatCanRun() {
+        #expect(ActivationComponent.allCases == [.filterExtension, .dnsProxy, .policyDaemon])
+    }
+
     @Test("no source names the removed packet-filter setting")
     func noSourceNamesTheRemovedSetting() throws {
         let enumerator = try #require(FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil))

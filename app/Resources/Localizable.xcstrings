@@ -5860,17 +5860,6 @@
         }
       }
     },
-    "Optional": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Optional"
-          }
-        }
-      }
-    },
     "A private firewall for your Mac.": {
       "extractionState": "manual",
       "localizations": {
@@ -19823,17 +19812,6 @@
         }
       }
     },
-    "Notices apps that read network traffic past the filter.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bemerkt Apps, die den Netzwerkverkehr am Filter vorbei mitlesen."
-          }
-        }
-      }
-    },
     "History": {
       "extractionState": "manual",
       "localizations": {
@@ -25779,17 +25757,6 @@
         }
       }
     },
-    "this copy of OpenConnection does not contain it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Kopie von OpenConnection enthält den Teil nicht."
-          }
-        }
-      }
-    },
     "This copy of OpenConnection does not know a background service of its own.": {
       "extractionState": "manual",
       "localizations": {
@@ -25808,17 +25775,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieser Kopie von OpenConnection fehlen die mitgelieferten Blocklisten. Installieren Sie OpenConnection erneut."
-          }
-        }
-      }
-    },
-    "Apple allows this only to developers it has approved for it, and OpenConnection is not one of them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple erlaubt das nur Entwicklern, die es dafür zugelassen hat, und OpenConnection gehört nicht dazu."
           }
         }
       }

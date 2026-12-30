@@ -44,7 +44,7 @@ import Testing
         let fake = Fake()
         let m = ActivationModel(activator: fake)
         #expect(!m.canRunFilter)
-        for c in ActivationComponent.allCases where c.required { await m.activate(c) }
+        for c in ActivationComponent.allCases { await m.activate(c) }
         #expect(m.canRunFilter, "the optional packet filter extension is not needed")
         await m.deactivate(.policyDaemon)
         #expect(!m.canRunFilter)
@@ -58,7 +58,7 @@ import Testing
     func turningOnProtectionAsksForEveryNeededPartOnce() async {
         let stub = StubSystemExtensionActivator()
         await ActivationModel(activator: stub).activateRequired()
-        #expect(stub.requests.map(\.0) == ActivationComponent.allCases.filter(\.required))
+        #expect(stub.requests.map(\.0) == ActivationComponent.allCases)
         #expect(stub.requests.map(\.1) == [true, true, true])
     }
 
