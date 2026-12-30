@@ -8,7 +8,7 @@ struct LaunchdJobTests {
     ]
 
     /// Pins invariants.md D56: the job's label, program, arguments, the three Mach services (true each), the interactive process type, the
-    /// restart-on-failure policy and the time to end.
+    /// restart-on-failure policy, the pace of restarts and the time to end.
     @Test("the launchd job has its label, program, arguments, three Mach services and restart policy")
     func launchdJobShape() throws {
         let job = try DeploymentFiles.plist("Config/local.openconnection.policy.plist")
@@ -22,6 +22,7 @@ struct LaunchdJobTests {
         #expect(services.values.allSatisfy { ($0 as? Bool) == true })
         #expect(job["ProcessType"] as? String == "Interactive")
         #expect((job["KeepAlive"] as? [String: Any])?["SuccessfulExit"] as? Bool == false)
+        #expect(job["ThrottleInterval"] as? Int == 2, "launchd's own 10 s would be the outage after a second crash")
         #expect(job["ExitTimeOut"] as? Int == 60)
     }
 

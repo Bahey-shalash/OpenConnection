@@ -310,6 +310,9 @@ def launchd_job():
         },
         'ProcessType': 'Interactive',
         'KeepAlive': {'SuccessfulExit': False},
+        # Without it launchd starts a job at most every 10 seconds, so a second crash would leave the filter without its service for that long. A
+        # service that keeps ending early slows itself down (daemon-host/Sources/DaemonHost/StartGuard.swift).
+        'ThrottleInterval': 2,
         # The service writes what is left when it ends, and deletes its data after an uninstall that asked for it. launchd kills it after 20
         # seconds otherwise.
         'ExitTimeOut': 60,
