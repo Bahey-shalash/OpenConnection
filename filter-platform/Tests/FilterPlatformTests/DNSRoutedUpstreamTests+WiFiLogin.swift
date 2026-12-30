@@ -10,14 +10,16 @@ extension DNSRoutedUpstreamTests {
         await handler.handle(DNS.query(host), channel: .datagram, appAuditToken: nil, forLoginWindow: true)
     }
 
-    @Test("macOS's check for a login page goes to the network's server, public or not", arguments: ["captive.apple.com", "Captive.Apple.COM"])
+    @Test(
+        "macOS's check for a login page goes to the network's server, public or not",
+        arguments: ["captive.apple.com", "Captive.Apple.COM", "captive.g.aaplimg.com"])
     func theCheckGoesToTheNetwork(name: String) async throws {
         let (router, handler, log) = make(DNSRoutingTable(base: base))
         #expect(DNS.rcode(try #require(await ask(handler, name))) == 0)
         #expect(log.entries.map(\.primary) == [systemA])
         #expect(log.entries.first?.secondary == systemB)
         #expect(router.statistics.exception == 1)
-        for other in ["apple.com", "www.captive.apple.com", "captive.apple.com.example"] { _ = await ask(handler, other) }
+        for other in ["g.aaplimg.com", "www.captive.apple.com", "captive.apple.com.example"] { _ = await ask(handler, other) }
         #expect(log.entries.dropFirst().map(\.primary) == [encryptedPrimary, encryptedPrimary, encryptedPrimary])
     }
 

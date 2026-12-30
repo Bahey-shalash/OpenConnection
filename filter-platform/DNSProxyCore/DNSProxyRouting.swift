@@ -91,7 +91,7 @@ public final class DNSRoutedUpstream: DNSUpstream {
             return try await forward(to: .system, reason: reason, query, network: scope.resolvers)
         }
         // Before the login on a Wi-Fi's own page no other server can be reached, so this must not wait for the encrypted one.
-        if case .encrypted = decision.target, forLoginWindow || name == WiFiLogin.checkName, let network = state.withLock({ $0.system }) {
+        if case .encrypted = decision.target, forLoginWindow || WiFiLogin.checkNames.contains(name), let network = state.withLock({ $0.system }) {
             return try await forward(to: .system, reason: .exception(domain: name.description, profile: nil), query, network: network)
         }
         // An encrypted server on this network is the user's own and may know such names, so it keeps them.
