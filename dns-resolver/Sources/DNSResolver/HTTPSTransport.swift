@@ -114,7 +114,8 @@ final class DoHSessionCache {
 }
 
 final class DoHCachedSession: NSObject, URLSessionDataDelegate {
-    unowned let cache: DoHSessionCache
+    /// Strong on purpose: URLSession keeps its delegate, so a session outlives a transport that is dropped, until its idle timeout.
+    let cache: DoHSessionCache
     let key: String
     let endpoint: ResolverEndpoint
     private(set) var session: URLSession!

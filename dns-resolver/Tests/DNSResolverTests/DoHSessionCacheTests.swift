@@ -181,6 +181,19 @@ struct DoHSessionCacheTests {
         #expect(sessions.count == 2)
     }
 
+    /// URLSession keeps its delegate, so a session outlives a transport that is dropped. Its idle timer used to crash the process then.
+    @Test("a transport may be dropped while a session is idle, and both go at the idle timeout")
+    func aTransportMayBeDroppedWhileASessionIsIdle() async throws {
+        CountingURLProtocol.reset { _ in queryPacket(id: 0, response: true) }
+        var transport: HTTPSDNSTransport? = transport(sessions: SessionCounter())
+        weak let cache = transport?.sessions
+        _ = try await transport?.exchange(queryPacket(id: 1), endpoint: endpoint(), timeout: 5)
+        await until("the idle timer alone") { clock.sleeperCount == 1 }
+        transport = nil
+        clock.advance(by: 30)
+        await until("the session to close and let go of the cache") { cache == nil && clock.sleeperCount == 0 }
+    }
+
     @Test("the timeout of one query does not disturb the session")
     func timeoutOfOneQueryDoesNotDisturbTheSession() async throws {
         // The first request is held by the server until the test lets it go (the limit only ends a regression's hang).
