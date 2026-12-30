@@ -371,9 +371,16 @@ private struct MonitorChartPanel: View {
         let sent = point?.sent ?? pts.reduce(UInt64(0)) { $0 + $1.sent }
         let received = point?.received ?? pts.reduce(UInt64(0)) { $0 + $1.received }
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
-                TrafficCapsule(direction: .sent, bytes: sent, label: "sent")
-                TrafficCapsule(direction: .received, bytes: received, label: "received")
+            // In a narrow column the words go, not the numbers: the arrows say the same.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: sent, label: "sent")
+                    TrafficCapsule(direction: .received, bytes: received, label: "received")
+                }
+                HStack(spacing: 8) {
+                    TrafficCapsule(direction: .sent, bytes: sent)
+                    TrafficCapsule(direction: .received, bytes: received)
+                }
             }
             TrafficChart(points: pts, bits: settingsStore.settings.controlCenter.rateUnit == .bits, hovered: $hovered).frame(height: 96)
             controls(count: all.count, pts, at: point?.date)

@@ -8,6 +8,8 @@ struct MonitorLogPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow?
     @State private var picked: Set<MonitorConnection.ID> = []
+    /// Beside the inspector in a small window there is room for the time, the app and the site, and for nothing else.
+    @State private var narrow = false
 
     var body: some View {
         let entries = monitor.logEntries(limitTo: row.map { Set($0.flowIDs) })
@@ -21,7 +23,7 @@ struct MonitorLogPane: View {
                     ForEach(MonitorLog.days(entries), id: \.day) { group in
                         Section {
                             ForEach(group.items) { c in
-                                LogRow(connection: c, showUser: monitor.userScope == .all).id(c.id)
+                                LogRow(connection: c, showUser: monitor.userScope == .all, narrow: narrow).id(c.id)
                                     .rowCarries { .site(c.displayHost) }
                             }
                         } header: {
@@ -49,6 +51,7 @@ struct MonitorLogPane: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
+        .onGeometryChange(for: Bool.self) { $0.size.width < 430 } action: { narrow = $0 }
     }
     @ViewBuilder private func menu(_ chosen: [MonitorConnection]) -> some View {
         Button("Copy Place") {
@@ -75,32 +78,32 @@ struct MonitorLogPane: View {
 private struct LogRow: View {
     let connection: MonitorConnection
     let showUser: Bool
+    let narrow: Bool
     var body: some View {
         let c = connection
         let tint: Color = c.outcome == .denied ? Theme.deny : c.direction == .incoming ? Theme.received : .primary
         HStack(spacing: 8) {
             Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(
-                width: 78, alignment: .leading)
+                minWidth: narrow ? nil : 78, alignment: .leading
+            ).fixedSize()
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1).frame(minWidth: 50, idealWidth: 110, maxWidth: 140, alignment: .leading)
             if let u = c.userID, showUser || SystemAccounts.contains(u) {
                 Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary)
             }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            Text(verbatim: c.place).lineLimit(1).truncationMode(.middle).layoutPriority(1)
-            location(GeoMapModel.caption(for: c.location)).frame(maxWidth: .infinity, alignment: .trailing)
-            if c.outcome == .denied { PillBadge(text: tr("blocked"), tint: Theme.deny) }
+            Text(verbatim: narrow ? c.displayHost : c.place).lineLimit(1).truncationMode(.middle).layoutPriority(1).help(Text(verbatim: c.place))
+            Spacer(minLength: narrow ? 0 : 4)
+            if !narrow, let place = GeoMapModel.caption(for: c.location) {
+                Text(place).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail)
+            }
+            if c.outcome == .denied {
+                if narrow {
+                    Image(systemName: "xmark.circle.fill").font(.caption).accessibilityLabel(Text("blocked"))
+                } else {
+                    PillBadge(text: tr("blocked"), tint: Theme.deny)
+                }
+            }
         }
         .foregroundStyle(tint).accessibilityElement(children: .combine)
-    }
-    /// Where the server is, as far as there is room: cut to a few letters it says nothing and pushes the badge out of the row.
-    private func location(_ caption: String?) -> some View {
-        ViewThatFits(in: .horizontal) {
-            if let caption {
-                Text(caption).fixedSize()
-                Text(caption).truncationMode(.tail).frame(minWidth: 60, idealWidth: 60, alignment: .trailing)
-            }
-            Color.clear.frame(width: 0, height: 0)
-        }
-        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
     }
 }
