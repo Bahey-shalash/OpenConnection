@@ -102,8 +102,10 @@ in rule-status.md.
 - Site rules, seen in the VM on 29 December 2026:
   - An allow rule for a site needs our DNS proxy: with DNS protection off, or for a program that looks names up over its own encrypted DNS, Block mode
     refuses the site. The same holds after a restart for a program that keeps an address in its own memory.
-  - A deny rule for a site does not apply to a TCP connection that macOS gives no name and whose program looked nothing up: a program that opens an
-    address itself or uses its own encrypted DNS. The names other programs looked up are used for UDP only, because an address often serves many sites.
+  - A TCP connection without a name (macOS names one only for about 45 seconds after the lookup, measured on 30 December 2026) is refused when
+    every site looked up at its address is blocked. When a site that is not blocked shares the address it goes through, because it may be that
+    one. A program with its own encrypted DNS reaches a blocked site, unless another program looked the site up. The service keeps these names in
+    memory only, so they are gone after it restarts.
   - In Block mode lookups still leave the Mac, so a blocked program can send data inside names. Block All makes lookups time out instead of failing
     at once.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
