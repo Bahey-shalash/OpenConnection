@@ -38,12 +38,17 @@ enum DNSReplyBuilder {
     /// Every other type (HTTPS/SVCB, CNAME, TXT, ...) gets NOERROR without answers (NODATA), so clients do not retry or fall back to
     /// another resolver on an error. nil when the question cannot be echoed (the caller then resolves normally).
     static func blockedReply(to query: Data, type: UInt16, ttl: UInt32 = 60, ednsPayload: Int? = nil) -> Data? {
+        let address: [UInt8]? = type == 1 ? [UInt8](repeating: 0, count: 4) : type == 28 ? [UInt8](repeating: 0, count: 16) : nil
+        return localReply(to: query, type: type, address: address, ttl: ttl, ednsPayload: ednsPayload)
+    }
+    /// The proxy's own answer that the name has no such record: NOERROR, question echoed, no answers.
+    static func emptyReply(to query: Data, ednsPayload: Int? = nil) -> Data? { localReply(to: query, type: 0, address: nil, ttl: 0, ednsPayload: ednsPayload) }
+    private static func localReply(to query: Data, type: UInt16, address: [UInt8]?, ttl: UInt32, ednsPayload: Int?) -> Data? {
         let bytes = Array(query)
         guard bytes.count >= 12, bytes[4] == 0, bytes[5] == 1, let question = questionBytes(in: query) else { return nil }
         let queryFlags = UInt16(bytes[2]) << 8 | UInt16(bytes[3])
         // QR, the client's opcode and RD, plus RA because this proxy recurses; rcode NOERROR.
         let flags: UInt16 = 0x8000 | (queryFlags & 0x7900) | 0x0080
-        let address: [UInt8]? = type == 1 ? [UInt8](repeating: 0, count: 4) : type == 28 ? [UInt8](repeating: 0, count: 16) : nil
         var out = header(id: Array(bytes[0..<2]), flags: flags, questions: 1, answers: address == nil ? 0 : 1, additionals: ednsPayload == nil ? 0 : 1)
         out += Array(question)
         if let address {

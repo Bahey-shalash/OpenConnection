@@ -77,6 +77,28 @@ extension DNSQueryHandlerTests {
         #expect(r.handler.statistics.snapshot.blocked == 1)
     }
 
+    @Test(
+        "a question about other DNS servers is answered empty and never forwarded",
+        arguments: ["_dns.resolver.arpa", "_DNS.Resolver.ARPA", "use-application-dns.net"], [1, 28, 64] as [UInt16])
+    func questionsAboutOtherServersStayHere(name: String, type: UInt16) async throws {
+        let r = blockingRig { _ in }
+        let reply = try #require(await r.handler.handle(DNS.query(name, type: type), channel: .datagram, appAuditToken: nil))
+        let message = try DNSWireParser.parse(reply)
+        #expect(message.responseCode == 0)
+        #expect(message.answers.isEmpty)
+        #expect(message.questions.count == 1)
+        #expect(r.upstream.received.isEmpty, "the answer would let macOS or the browser ask that server directly")
+        #expect(r.handler.statistics.snapshot.answered == 1)
+        #expect(r.handler.statistics.snapshot.blocked == 0)
+    }
+
+    @Test("a name that only looks like one of these is forwarded", arguments: ["myresolver.arpa", "www.use-application-dns.net", "resolver.arpa.example"])
+    func similarNamesAreForwarded(name: String) async throws {
+        let r = blockingRig { _ in }
+        _ = await r.handler.handle(DNS.query(name), channel: .datagram, appAuditToken: token)
+        #expect(r.upstream.received.count == 1)
+    }
+
     @Test("an EDNS query gets an OPT record in the local answer")
     func ednsQueryGetsAnOPTRecordInTheLocalAnswer() async throws {
         let r = blockingRig { $0.set("tracker.example", self.blocked) }

@@ -114,6 +114,15 @@ struct DNSQueryHandler: Sendable {
             return reply(query, .formatError, &trace, .formatError, edns) { $0.formatErrors += 1 }
         }
 
+        if DNSDetourNames.contains(trace.name),
+            let empty = DNSReplyBuilder.emptyReply(to: query, ednsPayload: edns.map { max(Self.classicUDPPayload, min($0, maximumUDPPayload)) })
+        {
+            statistics.update { $0.answered += 1 }
+            trace.outcome = .answered
+            trace.responseCode = 0
+            trace.message = "answered by the DNS proxy, so that lookups stay with it"
+            return empty
+        }
         // Pi-hole style blocking: the service decides (and fails open), the proxy answers a blocked name itself and never asks a resolver.
         if let blocked = await blockedAnswer(to: query, question, token: appAuditToken, edns: edns, trace: &trace) { return blocked }
         if Task.isCancelled { return cancelled(&trace) }
