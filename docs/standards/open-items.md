@@ -113,6 +113,8 @@ in rule-status.md.
   - Block Everything makes lookups time out instead of failing at once, on purpose. For an answer at once the filter would have to let the lookups
     out and rely on macOS handing each one to our DNS proxy. Neither the filter nor the service can see whether it does: a proxy that is being
     stopped or has just crashed still counts as connected for a moment. A lookup let out then could reach the network, and with it data in its name.
+- macOS does not tell the filter that a program gave up while its connection was held for a question (measured in the VM on 30 December 2026: the
+  program stopped after 6 s). The question stays until its limit of 29 s, and the answer counts from the next try on.
 - An answer to a question that came too late is a plain rule. For a program that is signed without a developer certificate it holds the path and the
   identifier only, like a rule made by hand, so another program put in its place matches it without a warning.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
