@@ -161,7 +161,10 @@ enum PolicyFileCommand {
             if found.count < page { break }
         }
         let hosts = Set(try plan.newlyBlocked(among: rows.map(\.host), in: snapshot.configuration, profile: snapshot.activeProfileID, now: ctx.env.now()))
+        // Two users can have reached the same host with one program.
+        var listed = Set<String>()
         let affected = rows.filter { hosts.contains($0.host) }.map { "\($0.host) (\(($0.process as NSString).lastPathComponent))" }
+            .filter { listed.insert($0).inserted }
         show(affected, as: "reached in the last 7 days and blocked from now on", args, ctx)
         if affected.isEmpty { ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.") }
     }

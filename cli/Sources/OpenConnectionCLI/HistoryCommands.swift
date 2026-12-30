@@ -11,6 +11,7 @@ extension LogCommands {
         let bytes = "in=\(Format.bytes(d.bytesIn)) out=\(Format.bytes(d.bytesOut))"
         return "\(Format.timestamp(unix: d.lastSeen, zone: zone))  \(d.process)  -> \(d.host)  \(counters)  \(bytes)  "
             + "first=\(Format.timestamp(unix: d.firstSeen, zone: zone))  rule=\(d.ruleID ?? "-")" + (d.remoteAddress.map { "  [\($0)]" } ?? "")
+            + Format.systemAccount(d.userID)
     }
 
     /// The pairs the service lists, newest first, read in pages of at most 500. `--begin-date` limits them to pairs last seen since then.

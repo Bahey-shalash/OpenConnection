@@ -5,7 +5,7 @@ import TrafficStats
 /// The legacy `history` reply, built from the one statistics store (history-store-design.md, section 2): the shape the retired
 /// connection history store answered with, from the rows, ledgers and time series that replace it. Pure.
 ///
-/// - Connections are the viewer's rows that hold a report of the filter, so only reported flows are listed, by start time and then
+/// - Connections are the rows of `scope` that hold a report of the filter, so only reported flows are listed, by start time and then
 ///   flow ID. The verdict is the reported disposition; the rule is kept only when the service's decision agrees with it.
 /// - `latest` is the last accepted report: its sequence and service time, the row's totals and whether the row is closed.
 /// - Each flow's timeline is its ledger regrouped into the three tiers the old store kept, and the user's timelines are the `all`
@@ -21,13 +21,12 @@ enum HistorySnapshotProjection {
     /// More rows than one store keeps are never listed.
     static let rowLimit = 50_000
 
-    /// The reply for `userID` at `now` from the persistent store and, while recording is off, the live one.
-    static func snapshot(userID: UInt32, store: TrafficHistory, live: TrafficHistory?, now: Int64) -> UserHistorySnapshot {
-        let scope = UserScope.user(userID)
+    /// The reply for `userID`, who sees the rows of `scope`, at `now` from the persistent store and, while recording is off, the live one.
+    static func snapshot(userID: UInt32, scope: UserScope, store: TrafficHistory, live: TrafficHistory?, now: Int64) -> UserHistorySnapshot {
         var records: [ConnectionRecord] = []
         for history in [store, live].compactMap({ $0 }) {
             for row in history.connections(sort: .firstSeenAscending, limit: rowLimit, scope: scope) where row.report != nil {
-                records.append(record(row, ledger: history.ledger(of: row.connectionID, userID: userID) ?? [], now: now))
+                records.append(record(row, ledger: history.ledger(of: row.connectionID, userID: row.userID) ?? [], now: now))
             }
         }
         records.sort { ($0.descriptor.startedAt, $0.descriptor.flowID) < ($1.descriptor.startedAt, $1.descriptor.flowID) }

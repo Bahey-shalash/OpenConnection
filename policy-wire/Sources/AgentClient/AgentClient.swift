@@ -155,7 +155,10 @@ public final class AgentClient: @unchecked Sendable {
     public func fetchHistory() async throws -> UserHistorySnapshot {
         let data = try await request { proxy, reply in proxy.history(withReply: reply) }
         let snapshot = try WireCoding.decoder.decode(UserHistorySnapshot.self, from: data)
-        guard snapshot.userID == principal.userID, snapshot.connections.allSatisfy({ $0.descriptor.userID == principal.userID }) else {
+        // An administrator gets the connections of system accounts with their own, never another person's.
+        guard snapshot.userID == principal.userID,
+            snapshot.connections.allSatisfy({ $0.descriptor.userID == principal.userID || SystemAccounts.contains($0.descriptor.userID) })
+        else {
             throw AgentClientError.unauthorizedReply
         }
         return snapshot

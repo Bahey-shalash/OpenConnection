@@ -280,3 +280,8 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `app/Sources/OpenConnectionKit/Views/MainWindowView.swift` | `MainWindowView.sidebar` | 43 | one concept | One sidebar list of sections and rows; its length is the tokens in the modifier arguments. |
 | `app/Sources/OpenConnectionKit/Models/AppGraph.swift` | `AppGraph.init` | 41 | one concept | The composition root: one line per part, in the order they depend on each other. |
 | `cli/Tests/OpenConnectionCLITests/CLIFakes.swift` | `(file)` | 402 | one concept | The one scripted service behind the command tests and the environment around it: per call, what it answers and what it was sent. |
+| `policy-wire/Tests/AgentClientTests/AgentClientIntegrationTests.swift` | `(file)` | 419 | one concept | What the client accepts and refuses from a service, over real XPC: one short test per rule. |
+| `cli/Sources/OpenConnectionCLI/LogCommands.swift` | `LogCommands` | 303 | split planned | Leaves with `logTraffic`: ranking, totals and list-and-stream are three commands (SRP-CLI-03). |
+| `policy-wire/Sources/AgentClient/AgentClient.swift` | `AgentClient` | 302 | one concept | One connection to the service: one short method per call, and the check of what comes back. |
+| `policy-service/Sources/PolicyService/DNSTelemetry.swift` | `DNSTelemetryHub.query` | 41 | one concept | One walk over the ring under the lock: one line per filter, then the page and what was missed. |
+| `policy-service/Tests/PolicyServiceTests/AgentEndpointIntegrationTests+SystemAccounts.swift` | `AgentEndpointIntegrationTests.seen` | 41 | one concept | Asks every call that shows connections once and sums each answer up; no behaviour of its own. |

@@ -169,6 +169,24 @@ struct DNSTelemetryHubTests {
         #expect(names(501, others: true) == ["mine.example", "theirs.example", "nobody.example"])
     }
 
+    @Test("the entries of system accounts are for administrators, in queries and pushes, whatever is hidden of people")
+    func systemAccountsAreForAdministrators() async throws {
+        let h = hub()
+        let (admin, user) = (Recorder(), Recorder())
+        let principal = AgentPrincipal(userID: 501, sessionID: "s1")
+        _ = h.subscribe(principal: principal, interest: DNSSubscription(), othersAllowed: false, systemAccounts: true, deliver: admin.add)
+        _ = h.subscribe(principal: principal, interest: DNSSubscription(), othersAllowed: false, deliver: user.add)
+        await h.ingest([
+            (record("mine.example"), DNSProcessInfo(path: "/usr/bin/curl", userID: 501)), (record("root.example"), DNSProcessInfo(path: "/x", userID: 0)),
+            (record("theirs.example"), DNSProcessInfo(path: "/x", userID: 502)), (record("nobody.example"), nil)
+        ])
+        let asked = try h.query(DNSLogFilter(), limit: 10, viewer: 501, includeOthers: false, systemAccounts: true)
+        #expect(asked.entries.map(\.name) == ["mine.example", "root.example"])
+        #expect(asked.entries.map(\.userID) == [501, 0])
+        #expect(admin.pushes.flatMap(\.entries).map(\.name) == ["mine.example", "root.example"])
+        #expect(user.pushes.flatMap(\.entries).map(\.name) == ["mine.example"])
+    }
+
     @Test("subscribers get only what they may and see gaps and metrics")
     func subscribersGetOnlyWhatTheyMayAndSeeGapsAndMetrics() async {
         let h = hub()

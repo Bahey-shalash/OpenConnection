@@ -300,6 +300,14 @@ public actor PersistentTrafficHistory {
         return n
     }
 
+    /// The same for the users of `scope`, written once.
+    @discardableResult
+    public func hide(connectionIDs: [String], scope: UserScope) throws -> Int {
+        let n = history.hide(connectionIDs: connectionIDs, scope: scope)
+        try writeHides(n)
+        return n
+    }
+
     @discardableResult
     public func hide(matching filter: ConnectionFilter, userID: UInt32? = nil) throws -> Int {
         let n = history.hide(matching: filter, userID: userID)

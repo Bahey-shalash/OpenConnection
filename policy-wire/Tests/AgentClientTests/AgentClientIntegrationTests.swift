@@ -123,6 +123,35 @@ struct AgentClientIntegrationTests {
         await #expect(throws: AgentClientError.unauthorizedReply) { _ = try await fetch(AgentPrincipal(userID: 0, sessionID: "audit-session:1")) }
     }
 
+    @Test("a history may hold connections of system accounts, but none of another person")
+    func aHistoryMayHoldConnectionsOfSystemAccounts() async throws {
+        let pin = try ownPin()
+        let endpoint = HoldingEndpoint()
+        let server = HoldingListener(endpoint: endpoint, pin: pin)
+        defer { server.listener.invalidate() }
+        let client = try AgentClient(listenerEndpoint: server.listener.endpoint, peerPin: pin)
+        defer { client.disconnect() }
+        func answer(_ owners: [UInt32], for viewer: UInt32? = nil) throws {
+            let records = owners.map { owner in
+                ConnectionRecord(
+                    descriptor: ConnectionDescriptor(
+                        flowID: UUID().uuidString, userID: owner, processInstanceID: "p", executablePath: "/tool", remoteAddress: "192.0.2.1",
+                        startedAt: Date(timeIntervalSince1970: 1_800_000_000), historicalVerdict: .allowed), latest: nil, timeline: [])
+            }
+            endpoint.historyData = try WireCoding.encoder.encode(
+                UserHistorySnapshot(
+                    userID: viewer ?? client.principal.userID, totalTraffic: TrafficCounter(), hiddenTraffic: TrafficCounter(), connectionsOpened: 0,
+                    hiddenConnections: 0, connections: records, timeline: [], hiddenTimeline: []))
+        }
+        let me = client.principal.userID
+        try answer([me, 0, 65])
+        #expect(try await client.fetchHistory().connections.map(\.descriptor.userID) == [me, 0, 65])
+        try answer([me, me &+ 1])
+        await #expect(throws: AgentClientError.unauthorizedReply) { try await client.fetchHistory() }
+        try answer([me], for: 0)
+        await #expect(throws: AgentClientError.unauthorizedReply, "the reply itself is the caller's") { try await client.fetchHistory() }
+    }
+
     // MARK: new calls over the transport, with a held endpoint that returns canned replies
 
     @Test("service error codes are mapped and revision conflict carries current revision")

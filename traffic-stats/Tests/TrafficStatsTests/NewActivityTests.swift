@@ -19,7 +19,8 @@ struct NewActivityTests {
         return history
     }
     private func activity(_ history: TrafficHistory, lastDays: Int64 = 1, program: String? = nil) -> [ProgramActivity] {
-        history.newActivity(user: 1, since: history.now - lastDays * day, program: program, suffixes: PublicSuffixList.bundled) { $0.hasPrefix("10.") }.programs
+        history.newActivity(scope: .user(1), since: history.now - lastDays * day, program: program, suffixes: PublicSuffixList.bundled) { $0.hasPrefix("10.") }
+            .programs
     }
 
     @Test("another host of a known site is not new; another site is, once, with its hosts counted")
@@ -69,7 +70,22 @@ struct NewActivityTests {
         let found = activity(h)
         #expect(found.map(\.program) == ["/b"], "nothing of the other user")
         #expect(found.first?.servers.map(\.newToUser) == [true, false])
-        #expect(h.newActivity(user: 1, since: 0, suffixes: nil) { _ in false }.historyStart == start)
-        #expect(h.newActivity(user: 9, since: 0, suffixes: nil) { _ in false }.historyStart == nil)
+        #expect(h.newActivity(scope: .user(1), since: 0, suffixes: nil) { _ in false }.historyStart == start)
+        #expect(h.newActivity(scope: .user(9), since: 0, suffixes: nil) { _ in false }.historyStart == nil)
+    }
+
+    @Test("the programs of several users are one list, and a server both reached is one server")
+    func severalUsersAreOneList() throws {
+        let h = try history(
+            [
+                (0, "/tool", "a.example.com", 1), (0, "/tool", "old.org", 0), (9.5, "/tool", "new.org", 1), (9.6, "/tool", "new.org", 0),
+                (9.7, "/tool", "new.org", 2), (9.8, "/tool", "old.org", 1)
+            ], now: 10)
+        let found = h.newActivity(scope: .users([0, 1]), since: h.now - day, suffixes: PublicSuffixList.bundled) { _ in false }
+        #expect(found.programs.count == 1)
+        let servers = try #require(found.programs.first).servers
+        #expect(servers.map(\.name) == ["new.org"], "old.org is not new to the program")
+        #expect(servers.first?.hosts == 1)
+        #expect(servers.first?.counters.connections == 2, "user 2 is not in it")
     }
 }

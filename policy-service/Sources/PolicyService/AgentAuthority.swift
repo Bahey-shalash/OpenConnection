@@ -63,6 +63,9 @@ struct AgentAuthority: Sendable {
         if after != before { accessLog.note(operation, by: actor, outcome: .done, permitted: after) }
         return reply
     }
+    /// Whether the rows of programs that run as root or under a service account (`SystemAccounts`) are shown with the caller's own. No setting
+    /// decides it: "Hide my connections from other users" protects people, and nobody but an administrator answers for these programs.
+    var seesSystemAccounts: Bool { actor.isAdministrator }
     /// Other users' connections, DNS entries and rule counts: only when asked for, and only as `RequestAuthorizer.mayShowOtherUsers`
     /// allows (a writer, while "Hide my connections from other users" is off). Never without a configuration service.
     func mayShowOthers(_ requested: Bool?) async -> Bool {

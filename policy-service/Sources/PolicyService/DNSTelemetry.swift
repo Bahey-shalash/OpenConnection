@@ -1,5 +1,6 @@
 import Clocks
 import Foundation
+import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire
 import Synchronization
@@ -58,6 +59,7 @@ public final class DNSTelemetryHub: Sendable {
         let principal: AgentPrincipal
         let interest: DNSSubscription
         let othersAllowed: Bool
+        let systemAccounts: Bool
         let deliver: Deliver
     }
 
@@ -162,7 +164,9 @@ public final class DNSTelemetryHub: Sendable {
             )
         }
         for subscriber in targets {
-            let visible = added.filter { Self.visible($0, to: subscriber.principal.userID, includeOthers: subscriber.othersAllowed && !hidden) }
+            let visible = added.filter {
+                Self.visible($0, to: subscriber.principal.userID, includeOthers: subscriber.othersAllowed && !hidden, systemAccounts: subscriber.systemAccounts)
+            }
             guard !visible.isEmpty else { continue }
             deliver(DNSPush(sequence: nextPushSequence(), metrics: nil, entries: visible, previousLogSequence: previous, lastLogSequence: last), to: subscriber)
         }
@@ -214,15 +218,18 @@ public final class DNSTelemetryHub: Sendable {
         }
     }
 
-    static func visible(_ entry: DNSLogEntry, to viewer: UInt32, includeOthers: Bool) -> Bool {
-        if includeOthers { return true }
+    static func visible(_ entry: DNSLogEntry, to viewer: UInt32, includeOthers: Bool, systemAccounts: Bool) -> Bool {
+        if includeOthers || systemAccounts && entry.userID.map(SystemAccounts.contains) == true { return true }
         // An entry whose process could not be resolved belongs to nobody the viewer can prove, so only the "others" view shows it.
         return entry.userID == viewer
     }
 
-    /// - Parameter includeOthers: the caller has already decided that the viewer may see other users' entries.
+    /// - Parameter includeOthers, systemAccounts: the caller has already decided that the viewer may see the entries of other users, or of
+    ///   programs under a system account.
     /// - Parameter limit: 1...1000. Without `afterSequence` the newest `limit` matches; with it the oldest `limit` after the cursor.
-    public func query(_ filter: DNSLogFilter, limit: Int, viewer: UInt32, includeOthers: Bool, noteRequest: Bool = true) throws -> DNSLogResult {
+    public func query(_ filter: DNSLogFilter, limit: Int, viewer: UInt32, includeOthers: Bool, systemAccounts: Bool = false, noteRequest: Bool = true) throws
+        -> DNSLogResult
+    {
         guard (1...1_000).contains(limit) else { throw ServiceReplyError.invalid("Limit must be 1...1000") }
         let now = clock.now()
         let name = filter.nameContains?.lowercased()
@@ -238,7 +245,7 @@ public final class DNSTelemetryHub: Sendable {
             let source = wantsOldestFirst ? AnySequence(state.ring) : AnySequence(state.ring.reversed())
             for entry in source {
                 if entry.sequence <= cursor { if wantsOldestFirst { continue } else { break } }
-                guard Self.visible(entry, to: viewer, includeOthers: includeOthers) else { continue }
+                guard Self.visible(entry, to: viewer, includeOthers: includeOthers, systemAccounts: systemAccounts) else { continue }
                 if let since = filter.since, entry.time < since { continue }
                 if let until = filter.until, entry.time > until { continue }
                 if let name, !entry.name.lowercased().contains(name) { continue }
@@ -270,9 +277,14 @@ public final class DNSTelemetryHub: Sendable {
     // MARK: Push
 
     @discardableResult
-    public func subscribe(principal: AgentPrincipal, interest: DNSSubscription, othersAllowed: Bool, deliver: @escaping Deliver) -> UUID {
+    public func subscribe(principal: AgentPrincipal, interest: DNSSubscription, othersAllowed: Bool, systemAccounts: Bool = false, deliver: @escaping Deliver)
+        -> UUID
+    {
         let id = UUID()
-        state.withLock { $0.subscribers[id] = Subscriber(principal: principal, interest: interest, othersAllowed: othersAllowed, deliver: deliver) }
+        state.withLock {
+            $0.subscribers[id] = Subscriber(
+                principal: principal, interest: interest, othersAllowed: othersAllowed, systemAccounts: systemAccounts, deliver: deliver)
+        }
         return id
     }
     public func unsubscribe(_ id: UUID) { state.withLock { _ = $0.subscribers.removeValue(forKey: id) } }

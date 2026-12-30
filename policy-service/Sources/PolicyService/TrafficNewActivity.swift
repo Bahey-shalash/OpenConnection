@@ -22,8 +22,9 @@ extension TrafficStatsHub {
         do { try builds.saveBuildsNoted(upTo: time) } catch { Log.error(.statistics, "Program builds could not be saved", detail: "\(error)") }
     }
 
-    /// What the viewer's programs did for the first time (`TrafficHistory.newActivity`), with the updates seen in the same time.
-    func newActivity(viewer: UInt32, _ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+    /// What the viewer's programs, with those of the system accounts when `systemAccounts`, did for the first time
+    /// (`TrafficHistory.newActivity`), with the updates seen in the same time.
+    func newActivity(viewer: UInt32, systemAccounts: Bool = false, _ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
         guard (1...TrafficNewActivityQuery.maximumWindowSeconds).contains(query.windowSeconds), query.sinceUpdate != true || query.process != nil else {
             throw ServiceError.invalidConfiguration("Invalid new-activity query")
         }
@@ -36,12 +37,13 @@ extension TrafficStatsHub {
             since = update.firstSeen
         }
         let local = LocalNetwork.builtIn
-        let found = history.newActivity(user: viewer, since: since, program: query.process, suffixes: PublicSuffixList.bundled) { host in
+        let scope = UserScope.visible(to: viewer, systemAccounts: systemAccounts, in: history)
+        let found = history.newActivity(scope: scope, since: since, program: query.process, suffixes: PublicSuffixList.bundled) { host in
             // A name without a dot and one of multicast DNS belong to the local network.
             IPAddressSyntax.isValid(host) ? local.isLocalTraffic(host) : !host.contains(".") || host.hasSuffix(".local")
         }
         var rows = found.programs.map { row($0, updates: updates(of: $0.program, since: since)) }
-        rows += updatedOnly(history, viewer, query.process, since: since, known: Set(rows.map(\.process)))
+        rows += updatedOnly(history, scope, query.process, since: since, known: Set(rows.map(\.process)))
         return TrafficNewActivity(
             since: since, until: now, historyStart: found.historyStart, recording: await isRecording(),
             programs: Array(rows.prefix(TrafficNewActivity.maximumPrograms)), programCount: rows.count)
@@ -49,13 +51,13 @@ extension TrafficStatsHub {
 
     private func updates(of program: String, since: Int64) -> [Int64] { builds.updates(of: program).map(\.firstSeen).filter { $0 >= since } }
 
-    /// Programs of the viewer with a new build and nothing else new.
-    private func updatedOnly(_ history: TrafficHistory, _ viewer: UInt32, _ only: String?, since: Int64, known: Set<String>) -> [ProgramActivityRow] {
+    /// Programs of `scope` with a new build and nothing else new.
+    private func updatedOnly(_ history: TrafficHistory, _ scope: UserScope, _ only: String?, since: Int64, known: Set<String>) -> [ProgramActivityRow] {
         var filter = DestinationFilter()
         filter.seenSince = since
         filter.codeIdentity = only
         var first: [String: Int64] = [:]
-        for pair in history.destinations(matching: filter, limit: Int.max, scope: .user(viewer)) where !known.contains(pair.codeIdentity) {
+        for pair in history.destinations(matching: filter, limit: Int.max, scope: scope) where !known.contains(pair.codeIdentity) {
             first[pair.codeIdentity] = min(first[pair.codeIdentity] ?? pair.firstSeen, pair.firstSeen)
         }
         return first.sorted { $0.key < $1.key }.compactMap { program, firstSeen in

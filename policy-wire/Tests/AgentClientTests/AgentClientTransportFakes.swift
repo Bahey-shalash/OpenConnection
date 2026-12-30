@@ -23,6 +23,8 @@ final class LockedCount: @unchecked Sendable {
 final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     let received: @Sendable () -> Void
     let promptData: Data?
+    /// The answer to `history`; set before the first call.
+    var historyData: Data?
     let responseData: Data?
     private let lock = NSLock()
     private var replies: [@Sendable (Data?, String?) -> Void] = []
@@ -45,7 +47,7 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func respond(token: String, action: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         if let responseData { reply(responseData, nil) } else { reply(nil, "Unavailable") }
     }
-    func history(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "Unavailable") }
+    func history(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(historyData, historyData == nil ? "Unavailable" : nil) }
     func hide(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) { reply(false) }
     // Configuration, rule-reply and statistics calls. `configReply` answers all of them with one canned result,
     // or with a stable service error code when `configError` is set. The last payload is kept for assertions.

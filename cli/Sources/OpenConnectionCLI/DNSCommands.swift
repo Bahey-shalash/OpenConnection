@@ -29,7 +29,7 @@ enum DNSCommands {
             "The service keeps the last 2000 entries in memory and records them only while somebody is watching: asking for the log switches "
                 + "recording on for about two minutes, --stream keeps it on. Entries made before that are not available. A restart of the service "
                 + "empties everything.",
-            "Without --all-users you see your own queries only."
+            "Without --all-users you see your own queries only; an administrator also sees those of root and the service accounts, marked user=<id>."
         ])
 
     static func run(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -111,7 +111,7 @@ enum DNSCommands {
         if let answers = e.answerSummary { line += "  \(answers)" } else if let message = e.message { line += "  \(message)" }
         if let rule = e.ruleID { line += "  blocked by \(e.groupID.map { "\($0) / " } ?? "")\(rule)" }
         if let process = e.process { line += "  [\((process as NSString).lastPathComponent)]" }
-        return line
+        return line + Format.systemAccount(e.userID)
     }
 
     static func metricsText(_ snapshot: DNSMetricsSnapshot, zone: TimeZone) -> String {

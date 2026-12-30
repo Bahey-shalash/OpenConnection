@@ -35,6 +35,7 @@ public struct TrafficHistory: Sendable {
         switch scope {
         case .all: return partitions.sorted { $0.key < $1.key }.map { ($0.key, $0.value) }
         case .user(let u): return partitions[u].map { [(u, $0)] } ?? []
+        case .users(let users): return users.sorted().compactMap { user in partitions[user].map { (user, $0) } }
         }
     }
 
@@ -108,6 +109,14 @@ public struct TrafficHistory: Sendable {
     public mutating func hide(connectionIDs: [String], userID: UInt32? = nil) -> Int {
         var n = 0
         for k in partitions.keys where userID == nil || userID == k { n += partitions[k]!.hide(connectionIDs: connectionIDs) }
+        return n
+    }
+
+    /// The same within the partitions of `scope`.
+    @discardableResult
+    public mutating func hide(connectionIDs: [String], scope: UserScope) -> Int {
+        var n = 0
+        for user in users where scope.contains(user) { n += hide(connectionIDs: connectionIDs, userID: user) }
         return n
     }
 

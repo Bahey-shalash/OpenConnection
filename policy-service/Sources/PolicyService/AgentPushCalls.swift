@@ -31,11 +31,11 @@ final class AgentPushSubscriptions: Sendable {
         }
     }
     /// Subscribes `principal` to DNS pushes on `hub`, replacing this connection's earlier DNS subscription.
-    func subscribeToDNS(on hub: DNSTelemetryHub, principal: AgentPrincipal, interest: DNSSubscription, othersAllowed: Bool) {
+    func subscribeToDNS(on hub: DNSTelemetryHub, principal: AgentPrincipal, interest: DNSSubscription, othersAllowed: Bool, systemAccounts: Bool) {
         let box = connection
         ids.withLock { ids in
             if let previous = ids.dns { hub.unsubscribe(previous) }
-            ids.dns = hub.subscribe(principal: principal, interest: interest, othersAllowed: othersAllowed) { data in
+            ids.dns = hub.subscribe(principal: principal, interest: interest, othersAllowed: othersAllowed, systemAccounts: systemAccounts) { data in
                 guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver
                 else { return }
                 receiver.dnsDidUpdate?(payload: data)
@@ -80,14 +80,16 @@ struct AgentPushCalls: Sendable {
         let hub = try available(subscriptions.dns)
         let filter = try AgentPayload.decode(DNSLogFilter.self, payload)
         let others = await authority.mayShowOthers(filter.includeOtherUsers)
-        return try AgentPayload.encode(try hub.query(filter, limit: limit, viewer: authority.principal.userID, includeOthers: others))
+        return try AgentPayload.encode(
+            try hub.query(filter, limit: limit, viewer: authority.principal.userID, includeOthers: others, systemAccounts: authority.seesSystemAccounts))
     }
     func subscribeToDNS(_ payload: Data) async throws -> Data {
         let hub = try available(subscriptions.dns)
         let interest = try AgentPayload.decode(DNSSubscription.self, payload)
         guard interest.metrics || interest.log else { throw ServiceReplyError.invalid("Nothing to subscribe to") }
         let others = await authority.mayShowOthers(interest.includeOtherUsers)
-        subscriptions.subscribeToDNS(on: hub, principal: authority.principal, interest: interest, othersAllowed: others)
+        subscriptions.subscribeToDNS(
+            on: hub, principal: authority.principal, interest: interest, othersAllowed: others, systemAccounts: authority.seesSystemAccounts)
         return try AgentPayload.encode(DNSSubscriptionReply(metrics: hub.metricsSnapshot(), lastLogSequence: hub.lastLogSequence, capacity: hub.capacity))
     }
 }

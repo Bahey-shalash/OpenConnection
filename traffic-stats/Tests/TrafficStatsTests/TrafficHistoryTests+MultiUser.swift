@@ -133,6 +133,19 @@ extension TrafficHistoryTests {
         #expect(h.connectionCount == 0)
     }
 
+    @Test("a query and a hide cover a set of users, each counted once")
+    func aSetOfUsers() throws {
+        var h = try twoUsers()
+        #expect(h.apply(.event(userOpen(t0 + 3, "c1", user: 503))) == nil)
+        let both = UserScope.users([501, 502, 999])
+        #expect(h.counters(.all, scope: both).bytesIn == 1540)
+        #expect(h.connections(scope: both).map(\.userID).sorted() == [501, 502, 502])
+        #expect(h.topProcesses(windowSeconds: nil, scope: both).first?.counters.connections == 2)
+        #expect(h.counters(.all, scope: .users([501])) == h.counters(.all, scope: .user(501)))
+        #expect(h.hide(connectionIDs: ["c1"], scope: both) == 2)
+        #expect(h.connections(scope: .all).map(\.userID).sorted() == [502, 503])
+    }
+
     @Test("a hidden identity leaves no trace for other users either")
     func hiddenIdentityLeavesNoTraceForOtherUsersEither() throws {
         var h = try twoUsers()

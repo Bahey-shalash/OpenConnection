@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import AgentClient
 import PolicyWire
 
@@ -11,6 +12,8 @@ public enum Format {
         return f.string(from: date)
     }
     public static func timestamp(unix: Int64, zone: TimeZone) -> String { timestamp(Date(timeIntervalSince1970: TimeInterval(unix)), zone: zone) }
+    /// Marks the row of a program that runs as root or under a service account, which an administrator sees among their own.
+    static func systemAccount(_ userID: UInt32?) -> String { userID.flatMap { SystemAccounts.contains($0) ? "  user=\($0)" : nil } ?? "" }
     /// Parses `YYYY-MM-DD HH:MM:SS` (also with a `T` and a date alone) in `zone`.
     public static func parseDate(_ text: String, zone: TimeZone) throws -> Date {
         let f = DateFormatter()

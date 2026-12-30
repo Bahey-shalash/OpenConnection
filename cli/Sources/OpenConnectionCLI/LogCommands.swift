@@ -33,13 +33,14 @@ enum LogCommands {
             OptionSpec(nil, "count", value: "n", help: "With --stream, stop after n polls.")
         ] + filterOptions,
         notes: [
-            "The history is the calling user's own: the service never returns other users' connections here.",
+            "The history is the calling user's own. An administrator also gets the connections of root and the service accounts, marked user=<id>; "
+                + "the connections of other people are never returned here.",
             "There is no framework or debug log to read; the vendor options for frameworks, debug and predicates are not offered."
         ])
 
     public struct LogEntry: Codable, Equatable {
         public var time: Date, flowID: String, process: String, remote: String, port: UInt16?, host: String?
-        public var outcome: String, rule: String?, direction: String, transport: String, bytesSent: UInt64, bytesReceived: UInt64
+        public var outcome: String, rule: String?, direction: String, transport: String, bytesSent: UInt64, bytesReceived: UInt64, user: UInt32
     }
     static func entry(_ r: ConnectionRecord) -> LogEntry {
         let d = r.descriptor
@@ -47,7 +48,7 @@ enum LogCommands {
             time: d.startedAt, flowID: d.flowID, process: d.executablePath, remote: d.remoteAddress, port: d.remotePort,
             host: d.verifiedHostnames.first ?? d.assertedHostname, outcome: d.historicalVerdict.rawValue, rule: d.historicalRuleID,
             direction: d.direction.rawValue, transport: d.transport.rawValue,
-            bytesSent: r.latest?.cumulative.sent ?? 0, bytesReceived: r.latest?.cumulative.received ?? 0)
+            bytesSent: r.latest?.cumulative.sent ?? 0, bytesReceived: r.latest?.cumulative.received ?? 0, user: d.userID)
     }
     static func matches(_ e: LogEntry, _ f: Filters) -> Bool {
         if let p = f.process, !e.process.localizedCaseInsensitiveContains(p) { return false }
@@ -62,7 +63,7 @@ enum LogCommands {
             "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  "
             + "\(e.transport)\(e.direction == "incoming" ? " <-" : " ->") \(target)"
             + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "")
-            + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))"
+            + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))" + Format.systemAccount(e.user)
     }
 
     static func log(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -120,7 +121,8 @@ enum LogCommands {
             OptionSpec(nil, "count", value: "n", help: "With --stream, stop after n polls.")
         ] + filterOptions,
         notes: [
-            "Statistics are the calling user's own. 'allowed' and 'denied' are the decisions recorded with each connection.",
+            "Statistics are the calling user's own; for an administrator with those of root and the service accounts, marked user=<id>. "
+                + "'allowed' and 'denied' are the decisions recorded with each connection.",
             "Options a mode does not use are refused. --top and --geo take only --process and --outcome as filters.",
             "--geo places connections with the host's geolocation database; without one only local-network connections have a place.",
             "--destinations takes --process, --host and --outcome as filters: a pair has an outcome when one of its connections had it, and its "
@@ -167,6 +169,7 @@ enum LogCommands {
         return
             "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  -> "
             + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  " + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")"
+            + Format.systemAccount(r.userID)
     }
 
     static func logTraffic(_ args: ParsedArguments, _ ctx: CommandContext) async throws {

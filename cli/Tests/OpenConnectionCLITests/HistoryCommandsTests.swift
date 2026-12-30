@@ -52,6 +52,15 @@ struct HistoryCommandsTests {
         #expect(q.includeOtherUsers == nil)
     }
 
+    @Test("a pair of a system account says whose it is, one of a person does not")
+    func aPairOfASystemAccountSaysWhoseItIs() async throws {
+        let s = service()
+        s.destinations?[0].userID = 0
+        s.destinations?[1].userID = 501
+        let lines = await invoke(["log-traffic", "--destinations"], service: s, now: now).out.split(separator: "\n")
+        #expect(lines[0].hasSuffix("  user=0") && !lines[1].contains("user="), "\(lines)")
+    }
+
     @Test("the filters the window and the limit are sent")
     func theFiltersTheWindowAndTheLimitAreSent() async throws {
         let s = service()

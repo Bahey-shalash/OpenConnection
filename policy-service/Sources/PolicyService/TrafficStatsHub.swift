@@ -9,9 +9,9 @@ import PolicyWire
 /// Connects the service to the monitor's one history store (`TrafficStats`, history-store-design.md). Original design.
 ///
 /// - One `PersistentTrafficHistory` holds every user's partition. The service passes the kernel-attested UID on every
-///   event and `.user(uid)` for every query on behalf of a user; only an administrator-approved request uses
-///   `.all` (rule usage, and connections of other users while "Hide my connections from other users" is off). The
-///   monitor package cannot authenticate a caller, so this class is where separation is enforced.
+///   event and a scope for every query on behalf of a user (`UserScope.visible`): the user alone, an administrator with the
+///   system accounts, or everyone while "Hide my connections from other users" is off. The monitor package cannot
+///   authenticate a caller, so this class is where separation is enforced.
 /// - What is recorded, and in which order, is the `TrafficRecorder`'s: the coordinator's decisions (through
 ///   `DecisionObserver`), the filter's accepted reports, provider connections that end, DNS-proxy rule matches, deleted rules and
 ///   the recording switch. Timestamps are the service clock, never a provider claim.
@@ -196,26 +196,27 @@ public actor TrafficStatsHub: DecisionObserver {
     /// The recorded history alone, after everything queued so far.
     func settledStore() async throws -> TrafficHistory { try await settled().store }
 
-    // MARK: queries (scoped to one user unless the caller has been authorized for more)
+    // MARK: queries (scoped to one user unless the caller has been authorized for more, with the system accounts or with everyone)
 
-    public func top(userID: UInt32, _ query: TrafficTopQuery) async throws -> [TrafficRank] {
+    public func top(userID: UInt32, systemAccounts: Bool = false, _ query: TrafficTopQuery) async throws -> [TrafficRank] {
         guard let kind = TrafficQueryMapping.counterKind(query.dimension), kind != .all, kind != .hidden,
             query.windowSeconds.map(TrafficQueryMapping.isValid(window:)) ?? true, (1...1000).contains(query.limit)
         else { throw ServiceError.invalidConfiguration("Invalid top-list query") }
         let (store, live) = try await settled()
         return TrafficQueryMapping.top(
             store, live: live, kind: kind, windowSeconds: query.windowSeconds, metric: TrafficQueryMapping.metric(query.metric), limit: query.limit,
-            now: nowSeconds, scope: .user(userID)
+            now: nowSeconds, scope: .visible(to: userID, systemAccounts: systemAccounts, in: store, live)
         ).map { TrafficRank(name: $0.name, totals: TrafficQueryMapping.totals($0.counters)) }
     }
 
-    public func series(userID: UInt32, _ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
+    public func series(userID: UInt32, systemAccounts: Bool = false, _ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
         guard let kind = TrafficQueryMapping.counterKind(query.dimension), query.step > 0, query.from <= query.to, query.name.utf8.count <= 4096,
             (query.to - query.from) / query.step <= 100_000
         else { throw ServiceError.invalidConfiguration("Invalid time-series query") }
         let (store, live) = try await settled()
         return TrafficQueryMapping.series(
-            store, live: live, kind: kind, name: query.name, from: query.from, to: query.to, step: query.step, scope: .user(userID)
+            store, live: live, kind: kind, name: query.name, from: query.from, to: query.to, step: query.step,
+            scope: .visible(to: userID, systemAccounts: systemAccounts, in: store, live)
         )
         .map { TrafficSeriesPoint(start: $0.start, totals: TrafficQueryMapping.totals($0.counters)) }
     }
@@ -224,88 +225,78 @@ public actor TrafficStatsHub: DecisionObserver {
         try await connections(viewer: userID, includeOtherUsers: false, query)
     }
 
-    /// Connections of the viewer, or of every user when `includeOtherUsers` (the caller has already decided that the
-    /// viewer may see them). Rows carry their `userID`.
-    public func connections(viewer: UInt32, includeOtherUsers: Bool, _ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
+    /// Connections of the viewer, with those of the system accounts when `systemAccounts`, or of every user when `includeOtherUsers` (the
+    /// caller has already decided that the viewer may see them). Rows carry their `userID`.
+    public func connections(
+        viewer: UInt32, includeOtherUsers: Bool, systemAccounts: Bool = false, _ query: TrafficConnectionsQuery
+    ) async throws -> [TrafficConnectionRow] {
         let filter = try TrafficQueryMapping.filter(query)
         let (store, live) = try await settled()
         var geoCache: [String: TrafficLocation?] = [:]
         let geo = self.geo
         return TrafficQueryMapping.connections(
             store, live: live, matching: filter, sort: TrafficQueryMapping.sort(query.sort), limit: query.limit, offset: query.offset,
-            scope: includeOtherUsers ? .all : .user(viewer)
+            scope: includeOtherUsers ? .all : .visible(to: viewer, systemAccounts: systemAccounts, in: store, live)
         ).map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) }
     }
 
-    /// Destination pairs of the viewer, or of every user when `includeOtherUsers` (the caller has already decided that the viewer may
-    /// see them): which program talked to which server, kept for good. Rows carry their `userID` and the place of their latest address.
-    public func destinations(viewer: UInt32, includeOtherUsers: Bool, _ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+    /// Destination pairs of the same users as `connections`: which program talked to which server, kept for good. Rows carry their `userID`
+    /// and the place of their latest address.
+    public func destinations(
+        viewer: UInt32, includeOtherUsers: Bool, systemAccounts: Bool = false, _ query: TrafficDestinationsQuery
+    ) async throws -> [TrafficDestinationRow] {
         let filter = try TrafficQueryMapping.filter(query, now: nowSeconds)
         let (store, _) = try await settled()
         var geoCache: [String: TrafficLocation?] = [:]
         let geo = self.geo
         return store.destinations(
             matching: filter, sort: TrafficQueryMapping.sort(query.sort), limit: query.limit, offset: query.offset,
-            scope: includeOtherUsers ? .all : .user(viewer)
+            scope: includeOtherUsers ? .all : .visible(to: viewer, systemAccounts: systemAccounts, in: store)
         ).map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) }
     }
 
     /// Connections and bytes per country or place over a window, for the world map. Same user separation as `connections`. A window up
     /// to the row retention reads the connection rows, and so does one that asks for active connections only. A longer window reads the
     /// destination table: each pair seen within it counts with its whole record, at the place of its latest address.
-    public func geoSummary(viewer: UInt32, includeOtherUsers: Bool, _ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
+    public func geoSummary(
+        viewer: UInt32, includeOtherUsers: Bool, systemAccounts: Bool = false, _ query: TrafficGeoSummaryQuery
+    ) async throws -> TrafficGeoSummary {
         let window = query.windowSeconds ?? 3600
         guard TrafficQueryMapping.isValid(window: window), (1...2_000).contains(query.limit) else {
             throw ServiceError.invalidConfiguration("Invalid geo summary query")
         }
-        let fromPairs = window > configuration.connectionRetentionSeconds && query.activeOnly != true
         var builder = GeoSummaryBuilder(groupBy: query.groupBy, databaseAvailable: geo != nil)
-        var examined = 0
-        var truncated = false
-        while true {
-            let page =
-                fromPairs
-                ? try await pairs(viewer, includeOtherUsers, query, window, examined) : try await rows(viewer, includeOtherUsers, query, window, examined)
-            builder.add(page.rows)
-            builder.add(page.pairs)
-            examined += page.count
-            if page.count < 1000 { break }
-            if examined >= GeoSummaryBuilder.rowLimit {
-                truncated = true
-                break
-            }
-        }
-        return builder.summary(windowSeconds: window, limit: query.limit, truncated: truncated, geo: geo)
-    }
-
-    /// One page of the connection rows the map counts.
-    private func rows(_ viewer: UInt32, _ others: Bool, _ query: TrafficGeoSummaryQuery, _ window: Int64, _ offset: Int) async throws -> MapPage {
-        var page = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: 1000, offset: offset)
-        page.process = query.process
-        page.outcome = query.outcome
-        page.activeOnly = query.activeOnly
-        page.seenSince = nowSeconds - window
-        return MapPage(rows: try await connections(viewer: viewer, includeOtherUsers: others, page), pairs: [])
-    }
-
-    /// One page of the destination pairs the map counts.
-    private func pairs(_ viewer: UInt32, _ others: Bool, _ query: TrafficGeoSummaryQuery, _ window: Int64, _ offset: Int) async throws -> MapPage {
-        var page = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: 1000, offset: offset)
-        page.windowSeconds = window
-        page.process = query.process
-        page.outcome = query.outcome
-        return MapPage(rows: [], pairs: try await destinations(viewer: viewer, includeOtherUsers: others, page))
-    }
-
-    private struct MapPage {
-        var rows: [TrafficConnectionRow]
-        var pairs: [TrafficDestinationRow]
-        var count: Int { rows.count + pairs.count }
-    }
-
-    public func overview(userID: UInt32) async throws -> TrafficOverview {
+        let limit = GeoSummaryBuilder.rowLimit
         let (store, live) = try await settled()
-        let scope = UserScope.user(userID)
+        let scope: UserScope = includeOtherUsers ? .all : .visible(to: viewer, systemAccounts: systemAccounts, in: store, live)
+        var geoCache: [String: TrafficLocation?] = [:]
+        let geo = self.geo
+        let examined: Int
+        if window > configuration.connectionRetentionSeconds, query.activeOnly != true {
+            var filter = TrafficDestinationsQuery()
+            filter.windowSeconds = window
+            filter.process = query.process
+            filter.outcome = query.outcome
+            let pairs = store.destinations(matching: try TrafficQueryMapping.filter(filter, now: nowSeconds), limit: limit, scope: scope)
+            builder.add(pairs.map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) })
+            examined = pairs.count
+        } else {
+            var filter = TrafficConnectionsQuery()
+            filter.process = query.process
+            filter.outcome = query.outcome
+            filter.activeOnly = query.activeOnly
+            filter.seenSince = nowSeconds - window
+            let rows = TrafficQueryMapping.connections(
+                store, live: live, matching: try TrafficQueryMapping.filter(filter), sort: .lastSeenDescending, limit: limit, offset: 0, scope: scope)
+            builder.add(rows.map { TrafficQueryMapping.row($0, location: GeoSummaryBuilder.location(for: $0.remoteAddress, using: geo, cache: &geoCache)) })
+            examined = rows.count
+        }
+        return builder.summary(windowSeconds: window, limit: query.limit, truncated: examined == limit, geo: geo)
+    }
+
+    public func overview(userID: UInt32, systemAccounts: Bool = false) async throws -> TrafficOverview {
+        let (store, live) = try await settled()
+        let scope = UserScope.visible(to: userID, systemAccounts: systemAccounts, in: store, live)
         var active = ConnectionFilter()
         active.activeOnly = true
         let open = TrafficQueryMapping.connections(store, live: live, matching: active, sort: .lastSeenDescending, limit: 50_000, offset: 0, scope: scope)
@@ -315,27 +306,35 @@ public actor TrafficStatsHub: DecisionObserver {
             activeConnections: open.count, watermark: max(store.now, live?.now ?? 0))
     }
 
-    /// Usage of every rule: the latest match and the count. `userID` limits it to one user; nil is the merged
-    /// administrator view (rules are system wide).
-    public func ruleUsage(userID: UInt32? = nil) async throws -> [RuleUsageEntry] {
+    /// Usage of every rule: the latest match and the count. `userID` limits it to one user, with the system accounts when `systemAccounts`;
+    /// nil is the merged view of everyone (rules are system wide).
+    public func ruleUsage(userID: UInt32? = nil, systemAccounts: Bool = false) async throws -> [RuleUsageEntry] {
         let (store, _) = try await settled()
-        let usage = store.allRuleUsage(scope: userID.map { .user($0) } ?? .all)
+        let usage = store.allRuleUsage(scope: userID.map { .visible(to: $0, systemAccounts: systemAccounts, in: store) } ?? .all)
         return usage.map { RuleUsageEntry(ruleID: $0.key, lastMatch: $0.value.lastMatch, matchCount: $0.value.matchCount) }.sorted { $0.ruleID < $1.ruleID }
     }
 
     /// The caller's connection history in the shape of the legacy `history` reply (`HistorySnapshotProjection`).
-    public func historySnapshot(userID: UInt32) async throws -> UserHistorySnapshot {
+    public func historySnapshot(userID: UInt32, systemAccounts: Bool = false) async throws -> UserHistorySnapshot {
         let (store, live) = try await settled()
-        return HistorySnapshotProjection.snapshot(userID: userID, store: store, live: live, now: max(nowSeconds, store.now))
+        return HistorySnapshotProjection.snapshot(
+            userID: userID, scope: .visible(to: userID, systemAccounts: systemAccounts, in: store, live), store: store, live: live,
+            now: max(nowSeconds, store.now))
     }
 
-    /// Hides the user's own connections by flow ID. Unknown or foreign IDs are ignored. Returns how many were hidden.
+    /// Hides the user's own connections by flow ID, and those of the system accounts when `systemAccounts`. Unknown or foreign IDs are ignored.
+    /// Returns how many were hidden.
     @discardableResult
-    public func hide(userID: UInt32, flowIDs: [String]) async throws -> Int {
+    public func hide(userID: UInt32, systemAccounts: Bool = false, flowIDs: [String]) async throws -> Int {
         guard flowIDs.count <= 10_000 else { throw ServiceError.invalidConfiguration("Too many connections") }
         await recorder.settle()
-        let inLive = await recorder.hideLive(flowIDs, userID: userID)
-        return try await requireStore().hide(connectionIDs: flowIDs, userID: userID) + inLive
+        let store = try requireStore()
+        // Only the user IDs are kept: a copy of the histories would make hiding in them copy their rows.
+        var users = await store.history.users
+        users += await recorder.live?.users ?? []
+        let scope = UserScope.visible(to: userID, systemAccounts: systemAccounts, among: users)
+        let inLive = await recorder.hideLive(flowIDs, scope: scope)
+        return try await store.hide(connectionIDs: flowIDs, scope: scope) + inLive
     }
 
     /// Erases the recorded history of every user, in the store and in the memory-only view, and commits that to disk before it returns
@@ -360,5 +359,15 @@ public actor TrafficStatsHub: DecisionObserver {
         await recorder.settle()
         guard let store else { return nil }
         return await store.history
+    }
+}
+
+extension UserScope {
+    /// The rows of `viewer`, with those of the system accounts among the users of `histories` when `systemAccounts`.
+    static func visible(to viewer: UInt32, systemAccounts: Bool, in histories: TrafficHistory?...) -> UserScope {
+        visible(to: viewer, systemAccounts: systemAccounts, among: systemAccounts ? histories.flatMap { $0?.users ?? [] } : [])
+    }
+    fileprivate static func visible(to viewer: UInt32, systemAccounts: Bool, among users: [UInt32]) -> UserScope {
+        systemAccounts ? .users(Set(users.filter(SystemAccounts.contains)).union([viewer])) : .user(viewer)
     }
 }

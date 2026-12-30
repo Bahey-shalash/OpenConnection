@@ -8,7 +8,7 @@ public struct NewServer: Equatable, Sendable {
     /// How many hosts of the site the program reached.
     public var hosts: Int
     public var counters: Counters
-    /// Whether no other program of the user had talked to it before either.
+    /// Whether no other program of these users had talked to it before either.
     public var newToUser: Bool
 }
 
@@ -39,14 +39,15 @@ extension TrafficHistory {
     private static let learningDays: Int64 = 3
     private static let baselineDays: Int64 = 28
 
-    /// What the programs of one user did for the first time since `since`, worked out from the destination table when it is asked for.
+    /// What the programs of `scope` did for the first time since `since`, worked out from the destination table when it is asked for. A program
+    /// that several users run is one program with one past.
     /// - Parameters:
     ///   - isLocal: hosts and addresses of the local network, which change with every network and are left out.
     ///   - suffixes: nil compares whole host names.
     public func newActivity(
-        user: UInt32, since: Int64, program only: String? = nil, suffixes: PublicSuffixList?, isLocal: (String) -> Bool
+        scope: UserScope, since: Int64, program only: String? = nil, suffixes: PublicSuffixList?, isLocal: (String) -> Bool
     ) -> (historyStart: Int64?, programs: [ProgramActivity]) {
-        let pairs = destinations(limit: Int.max, scope: .user(user))
+        let pairs = destinations(limit: Int.max, scope: scope)
         var sites: [String: String?] = [:]
         func site(_ host: String) -> String? {
             if let known = sites[host] { return known }
@@ -56,13 +57,15 @@ extension TrafficHistory {
         }
         var programs: [String: [String: NewServer]] = [:]
         var firstUse: [String: Int64] = [:]
+        var reached: [String: Set<String>] = [:]
         for pair in pairs {
             guard let name = site(pair.host) else { continue }
             let counters = Counters(
                 bytesIn: pair.bytesIn, bytesOut: pair.bytesOut, connections: pair.connections, allowed: pair.allowed, denied: pair.denied)
             var server = programs[pair.codeIdentity]?[name] ?? NewServer(name: name, firstSeen: pair.firstSeen, hosts: 0, counters: Counters(), newToUser: true)
             server.firstSeen = min(server.firstSeen, pair.firstSeen)
-            server.hosts += 1
+            // Two users can have reached the same host with it.
+            if reached[pair.codeIdentity, default: []].insert(pair.host).inserted { server.hosts += 1 }
             server.counters.add(counters)
             programs[pair.codeIdentity, default: [:]][name] = server
             firstUse[name] = min(firstUse[name] ?? pair.firstSeen, pair.firstSeen)

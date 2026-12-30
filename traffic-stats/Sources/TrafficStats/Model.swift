@@ -243,11 +243,20 @@ public struct HistoryConfiguration: Sendable, Equatable {
     }
 }
 
-/// Which users a query covers. Non-administrative callers must always pass `.user(theirOwnUID)`:
-/// `.all` is the administrator view, and it is the default only so that single-user callers keep working.
+/// Which users a query covers. Non-administrative callers must always pass `.user(theirOwnUID)`: `.users` and `.all` are administrator
+/// views, and `.all` is the default only so that single-user callers keep working.
 public enum UserScope: Sendable, Equatable, Hashable {
     case all
     case user(UInt32)
+    case users(Set<UInt32>)
+
+    func contains(_ user: UInt32) -> Bool {
+        switch self {
+        case .all: true
+        case .user(let only): user == only
+        case .users(let users): users.contains(user)
+        }
+    }
 }
 
 // MARK: Query types
