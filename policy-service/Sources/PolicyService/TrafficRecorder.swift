@@ -131,6 +131,12 @@ actor TrafficRecorder {
     /// `drain()` plus the hides of "hide from monitor" rules, which the files get when it is time or, at a stop, at once. A compaction that
     /// fails is tried again at the next settle (BUG-SVC-06).
     func settle(writingHides atOnce: Bool = false) async {
+        await settleInMemory()
+        await writeHides(atOnce: atOnce)
+    }
+
+    /// `drain()` plus the hides, for the store in memory only: for a caller that compacts right after, which writes them too.
+    func settleInMemory() async {
         await drain()
         // Taken before the first suspension, so ids added meanwhile wait for the next settle.
         let batch = pendingHides
@@ -139,8 +145,11 @@ actor TrafficRecorder {
             live?.hide(connectionIDs: Array(ids), userID: userID)
             await store?.hideInMemory(connectionIDs: Array(ids), userID: userID)
         }
+    }
+
+    private func writeHides(atOnce: Bool) async {
         let isDue = hidesWrittenAt.map { clock.uptime() - $0 >= Self.hideWriteInterval } ?? true
-        guard atOnce || isDue, let store, await store.hasUnwrittenHides else { return }
+        guard atOnce || isDue, let store, await store.hasUnwrittenChanges else { return }
         do {
             try await store.compact()
             hidesWrittenAt = clock.uptime()
@@ -185,7 +194,7 @@ actor TrafficRecorder {
         case .ruleMatch(let ruleID, let userID, let at): batch.operations.append(.ruleMatch(ruleID: ruleID, at: at, userID: userID))
         case .forgetRules(let ids):
             await writeBatch()
-            do { for id in ids { try await store.forgetRule(id) } } catch { failedJobs += 1 }
+            do { try await store.forgetRules(ids) } catch { failedJobs += 1 }
             return
         case .recording: break
         }

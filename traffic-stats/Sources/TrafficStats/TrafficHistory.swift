@@ -95,9 +95,14 @@ public struct TrafficHistory: Sendable {
         apply(.ruleMatch(ruleID: ruleID, at: at, userID: userID))
     }
 
-    /// Forgets usage statistics of a deleted rule, for one user or (nil) for every user.
-    public mutating func forgetRule(_ ruleID: String, userID: UInt32? = nil) {
-        for k in partitions.keys where userID == nil || userID == k { partitions[k]!.forgetRule(ruleID) }
+    /// Forgets usage statistics of deleted rules, for one user or (nil) for every user. Returns whether there were any.
+    @discardableResult
+    public mutating func forgetRules(_ ruleIDs: some Sequence<String>, userID: UInt32? = nil) -> Bool {
+        var changed = false
+        for k in partitions.keys where userID == nil || userID == k {
+            for id in ruleIDs where partitions[k]!.forgetRule(id) { changed = true }
+        }
+        return changed
     }
 
     // MARK: Hiding

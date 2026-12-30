@@ -80,8 +80,8 @@ struct ParityDelta {
     static func json(_ text: String) -> Any { (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) ?? NSNull() }
 }
 
-/// The deltas of checkpoint C, the second day, and the one that holds everywhere. Checkpoints A and B have no other: over the first day
-/// both stores agree on every answer.
+/// The deltas of checkpoint C, the second day, and the one that holds everywhere. Checkpoints A and B have one other, about
+/// how often the files are written: over the first day both stores agree on every answer.
 enum HistoryParityDeltas {
     /// The rows of `trafficConnections` say since 30 December 2026 how the connection went; the scenario's all went out over TCP.
     static var rowsSayHowTheyWent: ParityDelta {
@@ -221,11 +221,19 @@ enum HistoryParityDeltas {
             changes: [.replace(["history", "connectionsOpened"], recorded: 6, now: 7)])
     }
 
-    /// The store's generation counts journal records and compactions: the two accepted reports are two more records.
+    /// The store's generation counts journal records and compactions: the two accepted reports are two more records, and one rewrite
+    /// is gone since the first day (`hiddenInOneRewrite`).
     static var generation: ParityDelta {
         ParityDelta(
-            name: "status.generation: the two accepted reports are two more journal records", users: [501, 502],
-            changes: [.replace(["status", "generation"], recorded: 26, now: 28)])
+            name: "status.generation: the two accepted reports are two more journal records, less one rewrite", users: [501, 502],
+            changes: [.replace(["status", "generation"], recorded: 26, now: 27)])
+    }
+
+    /// Hiding connections used to rewrite the files twice when a rule had hidden another just before (R-31): once for each.
+    static func hiddenInOneRewrite(recorded: Int) -> ParityDelta {
+        ParityDelta(
+            name: "status.generation: a hide is one rewrite", users: [501, 502],
+            changes: [.replace(["status", "generation"], recorded: recorded, now: recorded - 1)])
     }
 
     // MARK: values

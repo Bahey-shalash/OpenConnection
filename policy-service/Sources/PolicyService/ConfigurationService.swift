@@ -183,7 +183,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         revision = newRevision
         if profileChanged { await profiles.record(inputs, source: .manual, at: coordinator.currentTime) }
         try await enforce(projected)
-        if !removed.isEmpty { traffic?.forgetRules(Array(removed.prefix(200))) }
+        if !removed.isEmpty { traffic?.forgetRules(removed) }
         var kinds = Set<ChangeKind>()
         if edit.persist { kinds.insert(.configuration) }
         if profileChanged { kinds.insert(.activeProfile) }
@@ -275,7 +275,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         do { revision = try await save(projected) } catch { Log.error(.config, "Ended rules are removed but could not be saved", detail: "\(error)") }
         await profiles.recordCleanup(in: bootID, revision: revision)
         let removed = ended.sorted()
-        traffic?.forgetRules(Array(removed.prefix(200)))
+        traffic?.forgetRules(removed)
         changes?.publish(.configuration)
         Log.notice(.config, "Removed \(removed.count) rule(s) whose time was over (revision \(revision))")
         return removed

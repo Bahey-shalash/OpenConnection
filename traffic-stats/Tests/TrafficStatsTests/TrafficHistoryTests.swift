@@ -232,7 +232,7 @@ struct TrafficHistoryTests {
         #expect(h.recordRuleMatch(ruleID: "r1", at: base + 30) == nil)
         #expect(h.ruleUsage("r1") == RuleUsage(lastMatch: base + 30, matchCount: 3))
         #expect(h.ruleUsage("r3")?.matchCount == 1)
-        h.forgetRule("r3")
+        h.forgetRules(["r3"])
         #expect(h.ruleUsage("r3") == nil)
         // Out-of-order older match never moves lastMatch back.
         #expect(h.recordRuleMatch(ruleID: "r1", at: base + 5) == nil)

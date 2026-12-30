@@ -367,7 +367,7 @@ struct UserTrafficHistory: Sendable {
     public mutating func recordRuleMatch(ruleID: String, at: Int64) -> RejectReason? { apply(.ruleMatch(ruleID: ruleID, at: at)) }
 
     /// Forgets usage statistics of a deleted rule. Time series and totals keyed by the rule stay as history.
-    public mutating func forgetRule(_ ruleID: String) { ruleStats.removeValue(forKey: ruleID) }
+    public mutating func forgetRule(_ ruleID: String) -> Bool { ruleStats.removeValue(forKey: ruleID) != nil }
 
     /// True when nothing at all has been recorded (used to avoid keeping partitions created by rejected events).
     var isEmpty: Bool { connections.isEmpty && totals.isEmpty && ruleStats.isEmpty && hiddenDigests.isEmpty }

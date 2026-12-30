@@ -354,7 +354,8 @@ public actor TrafficStatsHub: DecisionObserver {
     @discardableResult
     public func hide(userID: UInt32, systemAccounts: Bool = false, flowIDs: [String]) async throws -> Int {
         guard flowIDs.count <= 10_000 else { throw ServiceError.invalidConfiguration("Too many connections") }
-        await recorder.settle()
+        // The files are written once, below, with what rules have hidden since.
+        await recorder.settleInMemory()
         let store = try requireStore()
         // Only the user IDs are kept: a copy of the histories would make hiding in them copy their rows.
         var users = await store.history.users

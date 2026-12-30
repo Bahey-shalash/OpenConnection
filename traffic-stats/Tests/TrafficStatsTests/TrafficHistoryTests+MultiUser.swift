@@ -109,7 +109,7 @@ extension TrafficHistoryTests {
         #expect(h.ruleUsage("r2", scope: .user(501)) == nil)
         #expect(h.allRuleUsage(scope: .user(502)).keys.sorted() == ["r1", "r2"])
         #expect(h.allRuleUsage(scope: .all)["r1"]?.matchCount == 3)
-        h.forgetRule("r1", userID: 501)
+        h.forgetRules(["r1"], userID: 501)
         #expect(h.ruleUsage("r1", scope: .user(501)) == nil)
         #expect(h.ruleUsage("r1", scope: .user(502))?.matchCount == 1)
     }

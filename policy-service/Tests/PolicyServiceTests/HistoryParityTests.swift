@@ -226,14 +226,14 @@ struct HistoryParityTests {
         rig.advance(40)
         log["hide.web"] = try await rig.hideConnections([1], user: 501)
         rig.advance(20)
-        try await rig.checkpoint("A", log: log)
+        try await rig.checkpoint("A", log: log, deltas: [HistoryParityDeltas.hiddenInOneRewrite(recorded: 14)])
 
         // The wall clock is stepped back 90 s: a flow admitted and reported at the earlier time.
         rig.setTime(30)
         log["back.admitted"] = try await rig.admit(6, user: 501, address: "192.0.2.10")
         rig.advance(5)
         log["back.report1"] = await rig.report(6, .allow, sequence: 1, sent: 70, received: 700, closed: true)
-        try await rig.checkpoint("B", log: log)
+        try await rig.checkpoint("B", log: log, deltas: [HistoryParityDeltas.hiddenInOneRewrite(recorded: 16)])
 
         // Day 2. The retired history store held four visible flows: more flows than that met its capacity edge.
         rig.setTime(90_000)

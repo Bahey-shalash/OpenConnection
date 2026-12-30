@@ -277,12 +277,12 @@ public actor PersistentTrafficHistory {
         return report
     }
 
-    /// True while hidden connections are still named in the files: hidden in memory only, or their compaction failed.
-    public private(set) var hasUnwrittenHides = false
+    /// True while the files still name something that is gone here: connections hidden in memory only, or a compaction that failed.
+    public private(set) var hasUnwrittenChanges = false
 
     /// Hides connections for every query from now on and leaves the files to a later `compact()`, which costs the same for one as for many.
     public func hideInMemory(connectionIDs: [String], userID: UInt32) {
-        if history.hide(connectionIDs: connectionIDs, userID: userID) > 0 { hasUnwrittenHides = true }
+        if history.hide(connectionIDs: connectionIDs, userID: userID) > 0 { hasUnwrittenChanges = true }
     }
 
     /// Hides connections and compacts immediately so neither the snapshot nor the journal still holds their details.
@@ -311,7 +311,7 @@ public actor PersistentTrafficHistory {
 
     private func writeHides(_ count: Int) throws {
         guard count > 0 else { return }
-        hasUnwrittenHides = true
+        hasUnwrittenChanges = true
         try compact()
     }
 
@@ -325,14 +325,18 @@ public actor PersistentTrafficHistory {
         return erased
     }
 
-    public func forgetRule(_ ruleID: String, userID: UInt32? = nil) throws {
-        history.forgetRule(ruleID, userID: userID)
+    /// Forgets usage statistics of deleted rules and compacts at once: one rewrite and one generation for the whole batch, however many
+    /// rules it names, and none when the store knew nothing of them. When the compaction fails the state is forgotten in memory only, and
+    /// `hasUnwrittenChanges` asks for another.
+    public func forgetRules(_ ruleIDs: some Sequence<String>, userID: UInt32? = nil) throws {
+        guard history.forgetRules(ruleIDs, userID: userID) else { return }
+        hasUnwrittenChanges = true
         try compact()
     }
 
     /// Writes a fresh snapshot and an empty journal.
     public func compact() throws {
-        // A compaction is a committed state change too (hide and forgetRule are only visible in the snapshot), so it
+        // A compaction is a committed state change too (hide and forgetRules are only visible in the snapshot), so it
         // takes a new generation: restoring the snapshot from before it is then detectable.
         let next = lastSeq + 1
         do {
@@ -343,7 +347,7 @@ public actor PersistentTrafficHistory {
         }
         lastSeq = next
         snapshotMayHoldNextNumber = false
-        hasUnwrittenHides = false
+        hasUnwrittenChanges = false
         history.endNameSweepPauses()
         // The new journal is created and opened before the old handle is given up.
         do {

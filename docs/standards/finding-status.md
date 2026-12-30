@@ -311,7 +311,7 @@ traffic-stats/: [monitor.md](areas/monitor.md).
 | CC-MON-07 | Open | Snapshot and log names still written twice (PTH:51-52,99-100). |
 | CC-MON-08 | Open | `try? loadBundled()` and silent last-two-labels fallback remain (PublicSuffixList.swift:215,291-296); `Bundle.module` direct. |
 | CC-MON-09 | Open | Fast path and `String` path both exist (PublicSuffixList.swift:26-85); no test through both. |
-| CC-MON-10 | Open | `forgetRule` compacts unconditionally (PTH:303-306); `localizedCaseInsensitiveContains` remains (Queries.swift:13). |
+| CC-MON-10 | Partly | `forgetRules` takes the whole batch and compacts once, and not at all when nothing was known (R-31). `localizedCaseInsensitiveContains` remains (Queries.swift). |
 | TST-MON-01 | Closed | Swift Testing, suites named by production type, no fix- or vendor-named tests (grep). |
 | TST-MON-02 | Closed | Goldens: snapshot v1+v3, v4, journal, generation file, legacy archives (Tests/Golden). |
 | TST-MON-03 | Closed | 1M run tagged integration (TrafficHistoryIntegrationTests.swift:13); 50k conservation test in default run. |

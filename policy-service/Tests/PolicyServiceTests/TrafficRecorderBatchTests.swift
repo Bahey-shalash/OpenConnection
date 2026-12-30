@@ -56,7 +56,7 @@ struct TrafficRecorderBatchTests {
             recorder.enqueue(decision(id, hide: true))
             await recorder.settle(writingHides: atStop)
             #expect(await store.history.connections(limit: 10, scope: .all).isEmpty, "\(id) shows")
-            return await !store.hasUnwrittenHides
+            return await !store.hasUnwrittenChanges
         }
         #expect(await hideOne("first"))
         for number in 1..<60 {
@@ -70,6 +70,28 @@ struct TrafficRecorderBatchTests {
         let written = await store.generation
         await recorder.settle(writingHides: true)
         #expect(await store.generation == written, "nothing to hide, nothing to write")
+    }
+
+    /// Pins R-31: what a person hides or deletes is one rewrite of the history, however many items it is and whatever rules hid just before.
+    @Test("deleting many rules is one rewrite, and hiding many connections another")
+    func manyAtOnceIsOneRewrite() async throws {
+        let hub = try TrafficStatsHub(
+            directory: try scratch.privateDirectory(), key: SymmetricKey(data: Data(repeating: 6, count: 32)), clock: ManualClock(now: at))
+        func generation() async -> UInt64 { await hub.status().generation ?? 0 }
+        func decide(_ job: TrafficRecorder.Job) { if case .decision(let event) = job { hub.decisionMade(event) } }
+        for number in 0..<300 { decide(decision("c\(number)", rule: "r\(number)")) }
+        await hub.settle()
+        var before = await generation()
+        hub.forgetRules((0..<300).map { "r\($0)" })
+        await hub.settle()
+        #expect(await generation() == before + 1)
+        #expect(try await hub.ruleUsage().isEmpty)
+        decide(decision("by a rule", hide: true))
+        await hub.drain()
+        before = await generation()
+        #expect(try await hub.hide(userID: 501, flowIDs: (0..<300).map { "c\($0)" }) == 300)
+        #expect(await generation() == before + 1)
+        #expect(try await hub.connections(userID: 501, TrafficConnectionsQuery()).isEmpty)
     }
 
     @Test("the switch takes effect between the jobs around it")
