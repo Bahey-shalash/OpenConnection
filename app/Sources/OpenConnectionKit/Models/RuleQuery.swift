@@ -211,13 +211,14 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
                 return p.codeIdentifier == nil && p.teamIdentifier == nil && p.requireTrustedSignature != true
             }
         case .redundant:
-            var seen: [String: String] = [:]
-            var out: [Rule] = []
-            for r in ordinary.sorted(by: { store.metadata(for: $0.id).createdAt < store.metadata(for: $1.id).createdAt }) {
-                let key = equivalenceKey(r)
-                if seen[key] != nil { out.append(r) } else { seen[key] = r.id }
-            }
-            return out
+            // Of identical rules, keep the oldest enabled copy (the one in force), or the oldest copy when none is enabled.
+            // Every other copy is listed: removing it changes no enforcement.
+            let sorted = ordinary.sorted(by: { store.metadata(for: $0.id).createdAt < store.metadata(for: $1.id).createdAt })
+            let keys = sorted.map(equivalenceKey)
+            var kept: [String: Int] = [:]
+            for (i, r) in sorted.enumerated() where r.enabled != false && kept[keys[i]] == nil { kept[keys[i]] = i }
+            for i in sorted.indices where kept[keys[i]] == nil { kept[keys[i]] = i }
+            return sorted.indices.filter { kept[keys[$0]] != $0 }.map { sorted[$0] }
         case .unused:
             let cutoff = store.now.addingTimeInterval(-unusedPeriod.rawValue)
             return ordinary.filter { r in
