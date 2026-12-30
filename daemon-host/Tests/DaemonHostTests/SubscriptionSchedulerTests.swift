@@ -135,9 +135,9 @@ struct SubscriptionSchedulerTests {
         try await #require(h.runtime.subscriptionUpdater).add(
             SubscriptionConfig(id: "ads", url: SubscriptionHost.descriptor.url, kind: .blocklist, groupID: "ads-group", updateInterval: 3600))
         await scheduler.start()
-        await h.clock.manual.waitForSleepers(1)
+        await h.clock.manual.waitForSleepers(2)
         h.clock.advance(HostPolicy.subscriptionMinimumGap)
-        await h.clock.manual.waitForSleepers(1)
+        await h.clock.manual.waitForSleepers(2)
         #expect(h.network.requestCount == 1)
         await scheduler.stop()
     }

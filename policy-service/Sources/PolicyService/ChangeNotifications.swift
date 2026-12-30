@@ -8,6 +8,8 @@ public final class ServiceChangeHub: Sendable {
     public typealias Deliver = @Sendable (Data) -> Void
     /// Builds the per-user summary at delivery time. Set once by the host. `nil` sends notifications without state.
     public typealias StateProvider = @Sendable (AgentPrincipal) async -> ChangeState
+    /// Told inside the service about every change, on the thread that published it and before `publish` returns. It must not wait.
+    public typealias Observer = @Sendable (Set<ChangeKind>) -> Void
     private struct Subscriber {
         let principal: AgentPrincipal
         let deliver: Deliver
@@ -18,6 +20,7 @@ public final class ServiceChangeHub: Sendable {
         var delivering = false
         var sequence: UInt64 = 0
         var stateProvider: StateProvider?
+        var observers: [Observer] = []
         var idleWaiters: [CheckedContinuation<Void, Never>] = []
         var isIdle: Bool { !delivering && (pending.isEmpty || subscribers.isEmpty) }
     }
@@ -25,6 +28,8 @@ public final class ServiceChangeHub: Sendable {
     public init() {}
 
     public func setStateProvider(_ provider: StateProvider?) { state.withLock { $0.stateProvider = provider } }
+    /// Adds an observer for the life of the hub.
+    public func observe(_ observer: @escaping Observer) { state.withLock { $0.observers.append(observer) } }
     public var subscriberCount: Int { state.withLock { $0.subscribers.count } }
     /// Notifications sent so far (the last `sequence`).
     public var lastSequence: UInt64 { state.withLock { $0.sequence } }
@@ -45,12 +50,13 @@ public final class ServiceChangeHub: Sendable {
 
     public func publish(_ kinds: Set<ChangeKind>) {
         guard !kinds.isEmpty else { return }
-        let start = state.withLock { state -> Bool in
+        let (start, observers) = state.withLock { state in
             state.pending.formUnion(kinds)
             let start = !state.delivering && !state.subscribers.isEmpty
             if start { state.delivering = true }
-            return start
+            return (start, state.observers)
         }
+        for observer in observers { observer(kinds) }
         if start { Task { await self.drain() } }
     }
     public func publish(_ kind: ChangeKind) { publish([kind]) }

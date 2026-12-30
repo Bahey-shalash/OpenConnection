@@ -57,7 +57,7 @@ extension HostIntegrationTests {
         #expect(await restarted.configuration.currentPolicy().rules.isEmpty)
         // Nothing is due for an hour, so only the start itself can bring the rules back.
         await restarted.subscriptions?.start()
-        await f.clock.manual.waitForSleepers()
+        await f.clock.manual.waitForSleepers(2)
         #expect(await restarted.configuration.currentPolicy().rules.count == 2_000)
         #expect(await restarted.configuration.revisions().repairs == nil, "a list that blocks again is no longer reported")
         #expect(f.network.requestCount == (lastVersionIsThere ? 0 : 1))

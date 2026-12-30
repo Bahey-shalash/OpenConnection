@@ -23,11 +23,14 @@ public final class ProgramAccessLog: Sendable {
     private let url: URL
     private let clock: any WallClock
     private let fileSystem: any FileSystem
+    private let onWork: @Sendable () -> Void
 
-    public init(url: URL, clock: any WallClock, fileSystem: any FileSystem) {
+    /// - Parameter onWork: called when the record has to be saved earlier than before (`secondsUntilDue`).
+    public init(url: URL, clock: any WallClock, fileSystem: any FileSystem, onWork: @escaping @Sendable () -> Void = {}) {
         self.url = url
         self.clock = clock
         self.fileSystem = fileSystem
+        self.onWork = onWork
         var entries: [ProgramAccessEntry] = []
         if fileSystem.exists(url) {
             do { entries = try JSONDecoder().decode([ProgramAccessEntry].self, from: fileSystem.read(url)) } catch {
@@ -50,7 +53,8 @@ public final class ProgramAccessLog: Sendable {
         let now = seconds
         let entry = ProgramAccessEntry(
             time: now, userID: userID, origin: actor.origin, operation: operation, changes: changes, outcome: outcome, permitted: permitted)
-        state.withLock { state in
+        let isSooner = state.withLock { state in
+            let before = state.saveAt ?? .max
             let known = state.entries.lastIndex { $0.repeats(entry) && $0.time <= now && now - $0.time < Self.repeatWindow }
             if let known, permitted == nil {
                 state.entries[known].count += 1
@@ -61,10 +65,16 @@ public final class ProgramAccessLog: Sendable {
                 if state.entries.count > Self.maximumEntries { state.entries.removeFirst(state.entries.count - Self.maximumEntries) }
                 state.saveAt = now
             }
+            return (state.saveAt ?? .max) < before
         }
+        if isSooner { onWork() }
     }
 
-    /// Writes the record when a line is due. The host calls it with every tick.
+    /// Seconds until the record has to be saved; nil while everything is on disk.
+    public var secondsUntilDue: TimeInterval? {
+        state.withLock { $0.saveAt }.map { TimeInterval(min(max($0 - seconds, 0), Self.countDelay)) }
+    }
+    /// Writes the record when a line is due. The host calls it when it is.
     public func saveDue() { save(dueAt: seconds) }
     /// Writes whatever is not on disk yet, when the host stops.
     public func saveAll() { save(dueAt: .max) }

@@ -115,6 +115,7 @@ public actor SubscriptionScheduler {
             target = max(target, lastPass.addingTimeInterval(minimumGap))
             if target > now, !pokeRequested { await loop.sleep(until: target) }
             pokeRequested = false
+            loop.forgetWake()
             guard !Task.isCancelled else { return }
             _ = await runDue()
         }

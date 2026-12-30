@@ -219,11 +219,11 @@ private struct CancelledSleepClock: WallClock {
     let sleeps: SleepCounter
     func now() -> Date { SystemClock().now() }
     func uptime() -> TimeInterval { SystemClock().uptime() }
-    func sleep(until deadline: Date) async throws {
+    func sleep(until deadline: Date, tolerance: TimeInterval) async throws {
         sleeps.add()
         throw CancellationError()
     }
-    func sleep(untilUptime deadline: TimeInterval) async throws {
+    func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws {
         sleeps.add()
         throw CancellationError()
     }

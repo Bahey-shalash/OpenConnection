@@ -5,26 +5,37 @@ import Foundation
 ///
 /// `now()` is wall time: it can jump when the user or the network changes the clock. `uptime()` is monotonic seconds
 /// since an arbitrary origin and is what durations and timeouts are measured with.
+///
+/// `tolerance` is how much later than its deadline a sleep may end, so that macOS can wake the processor once for several timers.
 public protocol WallClock: Sendable {
     func now() -> Date
     func uptime() -> TimeInterval
-    /// Returns once `now()` has reached `deadline`: for schedules set in wall time ("at 03:00", "until this date"). It re-reads
-    /// the clock, so a deadline is met after the machine sleeps or the wall clock is set forward. Throws `CancellationError`
-    /// when its task is cancelled.
-    func sleep(until deadline: Date) async throws
+    /// Returns once `now()` has reached `deadline`: for schedules set in wall time ("at 03:00", "until this date"). A deadline is met
+    /// after the machine sleeps or the wall clock is set forward. Throws `CancellationError` when its task is cancelled.
+    func sleep(until deadline: Date, tolerance: TimeInterval) async throws
     /// Returns once `uptime()` has reached `deadline`: for timeouts and delays, which a change of the wall clock must neither
     /// cut short nor stretch. Throws `CancellationError` when its task is cancelled.
-    func sleep(untilUptime deadline: TimeInterval) async throws
+    func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws
 }
 
 extension WallClock {
+    /// `sleep(until:tolerance:)` with the tolerance of an ordinary timer.
+    public func sleep(until deadline: Date) async throws {
+        try await sleep(until: deadline, tolerance: ordinaryTolerance(of: deadline.timeIntervalSince(now())))
+    }
+    /// `sleep(untilUptime:tolerance:)` with the tolerance of an ordinary timer.
+    public func sleep(untilUptime deadline: TimeInterval) async throws {
+        try await sleep(untilUptime: deadline, tolerance: ordinaryTolerance(of: deadline - uptime()))
+    }
     /// Sleeps for `seconds` of elapsed time (uptime), whatever happens to the wall clock meanwhile.
     public func sleep(for seconds: TimeInterval) async throws {
         try await sleep(untilUptime: uptime() + seconds)
     }
+    /// A tenth of the wait, as macOS gives a timer that asks for nothing else, and at most a second.
+    private func ordinaryTolerance(of seconds: TimeInterval) -> TimeInterval { min(max(seconds, 0) / 10, 1) }
 
     /// For conformers that only adapt `now()`: polls `uptime()` with real short sleeps.
-    public func sleep(untilUptime deadline: TimeInterval) async throws {
+    public func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws {
         while true {
             try Task.checkCancellation()
             let remaining = deadline - uptime()
@@ -34,31 +45,41 @@ extension WallClock {
     }
 }
 
-/// The live clock. Each process builds one in its composition root and passes it down.
+/// The live clock. Each process builds one in its composition root and passes it down. A sleep costs one wakeup, at its deadline.
 public struct SystemClock: WallClock {
-    /// The longest single sleep. After each one the clock is read again, which is how a wall-clock step is noticed.
-    private let chunk: TimeInterval
+    /// The longest a wall-time sleep goes without reading the clock. macOS moves a wall-time timer itself when the clock is set or the
+    /// Mac wakes; this bounds how late a sleep ends should that ever fail.
+    public static let longestWallSleep: TimeInterval = 600
+    private let longest: TimeInterval
 
-    public init(chunk: TimeInterval = 30) { self.chunk = max(chunk, 0.01) }
+    public init(longestWallSleep: TimeInterval = SystemClock.longestWallSleep) { longest = max(longestWallSleep, 0.01) }
 
     public func now() -> Date { Date() }
     public func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
 
-    public func sleep(until deadline: Date) async throws {
+    public func sleep(until deadline: Date, tolerance: TimeInterval) async throws {
         while true {
             try Task.checkCancellation()
-            let remaining = deadline.timeIntervalSince(now())
+            let now = now()
+            let remaining = deadline.timeIntervalSince(now)
             if remaining <= 0 { return }
-            try await Task.sleep(nanoseconds: UInt64(min(remaining, chunk) * 1_000_000_000))
+            if remaining <= longest {
+                try await WallTimer().wait(until: deadline, tolerance: tolerance)
+            } else {
+                try await WallTimer().wait(until: now.addingTimeInterval(longest), tolerance: longest / 10)
+            }
         }
     }
 
-    public func sleep(untilUptime deadline: TimeInterval) async throws {
+    public func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws {
         while true {
             try Task.checkCancellation()
             let remaining = deadline - uptime()
             if remaining <= 0 { return }
-            try await Task.sleep(nanoseconds: UInt64(min(remaining, chunk) * 1_000_000_000))
+            // The suspending clock is the one `systemUptime` reads: both stand still while the Mac sleeps. A year stands for "never", which
+            // the clock's own arithmetic could not hold.
+            try await Task.sleep(
+                until: .now.advanced(by: .seconds(min(remaining, 31_536_000))), tolerance: .seconds(max(tolerance, 0)), clock: .suspending)
         }
     }
 }

@@ -216,6 +216,34 @@ struct HostIntegrationTests {
         #expect(status.lastSuccess != nil)
     }
 
+    /// Pins R-30: a quiet host woke once a second for its tick, twice a minute to look at its program and once a minute per schedule.
+    @Test("with nothing going on the whole host wakes less than once a minute", .timeLimit(.minutes(1)))
+    func aQuietHostRests() async throws {
+        let f = try await fixture()
+        try await f.runtime.start(listeners: try overrideListeners())
+        await f.runtime.settled(on: f.clock)
+        #expect(await f.clock.manual.passQuietly(3_600) == 12, "the tick's safety look; the clean-up of ended rules falls on every other one")
+        try await f.runtime.stop()
+    }
+
+    /// The old clean-up counted uptime, which stands still while the Mac sleeps, so a rule that ended overnight stayed listed for another
+    /// ten minutes. It counts for nothing from the moment it ends either way.
+    @Test("a rule that ended while the Mac slept is deleted right after waking", .timeLimit(.minutes(1)))
+    func aRuleThatEndedDuringSleepIsDeletedAfterWaking() async throws {
+        let end = TestClock().now.addingTimeInterval(3_600)
+        var timed = Rule(id: "timed", action: .allow, destination: Destination(.any))
+        timed.lifetime = Lifetime(.untilDate, deadline: end)
+        let f = try await fixture(rules: [timed])
+        try await f.runtime.start(listeners: try overrideListeners())
+        await f.runtime.settled(on: f.clock)
+        #expect(await f.runtime.configuration.currentPolicy().rules.map(\.id) == ["timed"])
+        // Asleep: the wall clock moves on and uptime does not.
+        f.clock.manual.setWallClock(to: end.addingTimeInterval(1))
+        await f.runtime.settled(on: f.clock)
+        #expect(await f.runtime.configuration.currentPolicy().rules.isEmpty)
+        try await f.runtime.stop()
+    }
+
     @Test("prompt deadlines expire from the running host without any RPC")
     func promptDeadlinesExpireFromTheRunningHostWithoutAnyRPC() async throws {
         let f = try await fixture()
@@ -228,10 +256,14 @@ struct HostIntegrationTests {
             Issue.record("Expected prompt")
             return
         }
-        await f.runtime.settled(on: f.clock)
+        // The question ends the rest of the tick, which now comes every second.
+        await f.clock.manual.waitForNextWake(in: 1)
         var pending = await f.runtime.policy.pendingCount
         #expect(pending == 1)
-        f.clock.advance(31)
+        f.clock.advance(1)
+        await f.runtime.settled(on: f.clock)
+        #expect(f.clock.manual.secondsUntilNextWake == 1, "the question still waits")
+        f.clock.advance(30)
         await f.runtime.settled(on: f.clock)
         pending = await f.runtime.policy.pendingCount
         #expect(pending == 0, "the ticker expired the prompt with no RPC")

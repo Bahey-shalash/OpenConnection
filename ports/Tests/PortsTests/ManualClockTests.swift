@@ -70,6 +70,20 @@ struct ManualClockTests {
         #expect(ended.items == ["timeout"])
     }
 
+    @Test("a quiet hour counts the moments somebody wakes, not the sleepers", .timeLimit(.minutes(1)))
+    func aQuietHourCountsTheMomentsSomebodyWakes() async {
+        let clock = ManualClock()
+        let loops = [600.0, 600, 900].map { pause in
+            Task { while (try? await clock.sleep(for: pause)) != nil {} }
+        }
+        let told = Task { try? await clock.sleep(untilUptime: .infinity) }
+        await clock.waitForSleepers(4)
+        #expect(await clock.passQuietly(3_600) == 8, "six times 600 s, and 900 s and 2,700 s")
+        #expect(clock.uptime() == 3_600)
+        for loop in loops { loop.cancel() }
+        told.cancel()
+    }
+
     @Test("it meets the clock contract")
     func meetsTheClockContract() async throws {
         let clock = ManualClock()

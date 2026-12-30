@@ -1,3 +1,4 @@
+import Clocks
 import CryptoKit
 import Foundation
 import GroupMembershipPort
@@ -34,7 +35,7 @@ struct HostWiring {
             .run(into: core.traffic)
         var services = HostServices()
         services.register(makeTicker(core))
-        services.register(makeEndedRulesCleanup(core, liveness: liveness))
+        services.register(EndedRulesCleanup(configuration: core.configuration, liveness: liveness, clock: environment.clock))
         let context = HostBuildContext(settings: settings, features: features, environment: environment, core: core)
         for feature in HostFeatureCatalog.enabled(features) { try await feature.register(into: &services, context: context) }
         return HostParts(core: core, services: services)
@@ -47,13 +48,17 @@ struct HostWiring {
         let identity = RememberingIdentityResolver(
             checking: ProcessIdentityResolver(inspector: environment.codeSigning, clock: clock), kernel: environment.codeSigning, clock: clock)
         let flowResolver = TrustedFlowResolver(identity: identity, responsible: .kernel(resolver: identity))
+        let alarm = WakeableSleep(clock: clock)
         // A statistics store that is rolled back or damaged does not stop the host: the hub reports it (HostStatus.statistics).
         let traffic = try TrafficStatsHub(
             directory: URL(fileURLWithPath: settings.resolvedTrafficStatsPath), key: inputs.trafficKey, clock: clock,
             fileSystem: environment.fileSystem,
             generationProtection: GenerationProtectionFactory.make(
-                settings: settings, key: inputs.trafficKey, override: environment.generationCounter, fileSystem: environment.fileSystem))
+                settings: settings, key: inputs.trafficKey, override: environment.generationCounter, fileSystem: environment.fileSystem),
+            onWork: { alarm.wake() })
         let changes = ServiceChangeHub()
+        // A new question needs its deadline watched, and its process.
+        changes.observe { if $0.contains(.prompts) { alarm.wake() } }
         let lifecycle = ProcessLifecycleTracker(clock: clock)
         let coordinator = try makeCoordinator(traffic: traffic, changes: changes, lifecycle: lifecycle, identity: identity)
         let configuration = try await makeConfiguration(coordinator: coordinator, traffic: traffic, changes: changes)
@@ -62,9 +67,10 @@ struct HostWiring {
         dnsTelemetry.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         return HostCore(
             coordinator: coordinator, configuration: configuration,
-            accessLog: ProgramAccessLog(url: URL(fileURLWithPath: settings.resolvedAccessLogPath), clock: clock, fileSystem: environment.fileSystem),
+            accessLog: ProgramAccessLog(
+                url: URL(fileURLWithPath: settings.resolvedAccessLogPath), clock: clock, fileSystem: environment.fileSystem, onWork: { alarm.wake() }),
             traffic: traffic, changes: changes, dnsTelemetry: dnsTelemetry,
-            lifecycle: lifecycle, identity: identity, flowResolver: flowResolver, removal: DataRemovalOrder(clock: clock))
+            lifecycle: lifecycle, identity: identity, flowResolver: flowResolver, removal: DataRemovalOrder(clock: clock), alarm: alarm)
     }
 
     private func makeCoordinator(
@@ -105,14 +111,6 @@ struct HostWiring {
         return configuration
     }
 
-    /// Deletes rules that ended while the daemon runs. Seldom, because each deletion writes the whole configuration.
-    private func makeEndedRulesCleanup(_ core: HostCore, liveness: any ProcessLivenessChecking) -> ServiceTicker {
-        let configuration = core.configuration
-        return ServiceTicker(interval: HostPolicy.endedRulesInterval, clock: environment.clock) { _ in
-            await configuration.removeEndedRules(bootID: BootIdentity.current(), liveness: liveness)
-        }
-    }
-
     /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides, new program builds and the record of
     /// program access are written too.
     /// The same tick looks for prompts whose process has ended, which announces a prompt change to subscribed agents.
@@ -121,12 +119,13 @@ struct HostWiring {
         let coordinator = core.coordinator
         let accessLog = core.accessLog
         return ServiceTicker.expiry(
-            of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock,
+            of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock, alarm: core.alarm,
             also: { now in
                 await traffic.settle()
                 await traffic.saveBuilds(at: now)
                 accessLog.saveDue()
                 await coordinator.refreshProcessLiveness()
+                return [await traffic.secondsUntilDue(), accessLog.secondsUntilDue].compactMap { $0 }.min()
             })
     }
 }

@@ -83,6 +83,9 @@ public final class ProgramBuildLog: Sendable {
     /// The times at which another build of `program` took over from one seen before, oldest first.
     public func updates(of program: String) -> [ProgramBuild] { state.withLock { Array(($0.programs[program] ?? []).dropFirst()) } }
 
+    /// When the first build that is not on disk yet was noted; nil while all are.
+    public var unsavedSince: Int64? { state.withLock { $0.unsavedSince } }
+
     public func setRecording(_ on: Bool) { state.withLock { $0.recording = on } }
 
     /// Writes the log when a build noted at `time` or before is not on disk yet.

@@ -46,16 +46,18 @@ public actor TrafficStatsHub: DecisionObserver {
     private var store: PersistentTrafficHistory?
     public private(set) var integrity: Integrity = .ok
     private var geo: (any GeoLocationProviding)?
+    let onWork: @Sendable () -> Void
 
     /// - Parameter configuration: the store's tiers and limits; the default is the one store's, with history kept for good.
     /// - Parameter maximumUsers: upper bound of user partitions (`HistoryConfiguration.maxUsers`).
     /// - Parameter generationProtection: where the anti-rollback counter lives. Production passes `.custom(counter)` with a
     ///   counter outside the data directory; the default keeps `traffic.generation` inside it.
     /// - Parameter clock, fileSystem: the defaults are the live adapters, for the client packages' tests; the daemon passes its own.
+    /// - Parameter onWork: called, on whatever thread brought it, when something waits to be written that did not before (`secondsUntilDue`).
     public init(
         directory: URL, key: SymmetricKey, configuration: HistoryConfiguration = .allTime, maximumUsers: Int = 64,
         durable: Bool = true, clock: any WallClock = SystemClock(), fileSystem: any FileSystem = LiveFileSystem(),
-        generationProtection: GenerationProtection = .directoryFile
+        generationProtection: GenerationProtection = .directoryFile, onWork: @escaping @Sendable () -> Void = {}
     ) throws {
         guard key.bitCount == 256, maximumUsers > 0 else { throw ServiceError.invalidConfiguration("Invalid traffic statistics settings") }
         try fileSystem.createDirectory(directory, mode: 0o700)
@@ -73,7 +75,8 @@ public actor TrafficStatsHub: DecisionObserver {
             clock: clock, fileSystem: fileSystem)
         store = opened
         self.integrity = integrity
-        recorder = TrafficRecorder(store: opened, clock: clock)
+        self.onWork = onWork
+        recorder = TrafficRecorder(store: opened, clock: clock, onWork: onWork)
         builds = ProgramBuildLog(directory: directory, key: key, fileSystem: fileSystem)
         if builds.foundDamage { Log.error(.statistics, "The record of program builds could not be read and begins anew") }
     }
@@ -213,6 +216,12 @@ public actor TrafficStatsHub: DecisionObserver {
     /// `drain()` plus the hides of "hide from monitor" rules. Queries call this first.
     /// - Parameter writingHides: puts them in the files now, for a stop; otherwise that happens at most once a minute.
     public func settle(writingHides: Bool = false) async { await recorder.settle(writingHides: writingHides) }
+
+    /// Seconds until the host has to call `settle` and `saveBuilds` for what waits; nil while nothing does.
+    public func secondsUntilDue() async -> TimeInterval? {
+        let build = builds.unsavedSince.map { min(max(Double($0) + Self.buildSaveDelay - clock.now().timeIntervalSince1970, 0), Self.buildSaveDelay) }
+        return [build, await recorder.secondsUntilDue()].compactMap { $0 }.min()
+    }
 
     /// The store's state and, while recording is off, the live store's, after everything queued so far.
     private func settled() async throws -> (store: TrafficHistory, live: TrafficHistory?) {

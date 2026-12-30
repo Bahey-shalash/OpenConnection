@@ -1,6 +1,7 @@
 import Foundation
 import PolicyWire
 import PortsTestSupport
+import Synchronization
 import Testing
 
 @testable import PolicyService
@@ -51,6 +52,25 @@ struct ProgramAccessLogTests {
         first.note(.history, by: terminal, outcome: .done)
         first.saveAll()
         #expect(log().entries.first?.count == 3, "a stop writes everything")
+    }
+
+    @Test("the host is told when something has to be written, and until when it may wait")
+    func theHostIsTold() throws {
+        try files.createDirectory(url.deletingLastPathComponent(), mode: 0o700)
+        let told = Mutex(0)
+        let log = ProgramAccessLog(url: url, clock: clock, fileSystem: files) { told.withLock { $0 += 1 } }
+        #expect(log.secondsUntilDue == nil)
+        log.note(.history, by: terminal, outcome: .done)
+        #expect(log.secondsUntilDue == 0)
+        #expect(told.withLock { $0 } == 1)
+        log.saveDue()
+        log.note(.history, by: terminal, outcome: .done)
+        #expect(told.withLock { $0 } == 2)
+        #expect(log.secondsUntilDue == 60)
+        clock.advance(by: 25)
+        log.note(.history, by: terminal, outcome: .done)
+        #expect(told.withLock { $0 } == 2, "the save that is due writes this count too")
+        #expect(log.secondsUntilDue == 35)
     }
 
     @Test("the oldest lines leave a full record, and a damaged file begins anew")

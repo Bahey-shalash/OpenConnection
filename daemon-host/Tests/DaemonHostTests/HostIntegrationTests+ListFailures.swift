@@ -125,11 +125,11 @@ extension HostIntegrationTests {
         let lastGood = URL(fileURLWithPath: f.settings.resolvedSubscriptionsPath).appendingPathComponent("last-good")
         try Data().write(to: lastGood)
         await scheduler.start()
-        await f.clock.manual.waitForSleepers(1)
+        await f.clock.manual.waitForSleepers(2)
         #expect(f.network.requestCount == 1)
         for (wait, requests) in [(5.0, 2), (5, 2), (5, 3), (19, 3), (1, 4)] {
             f.clock.advance(wait)
-            await f.clock.manual.waitForSleepers(1)
+            await f.clock.manual.waitForSleepers(2)
             #expect(f.network.requestCount == requests)
         }
         await scheduler.stop()

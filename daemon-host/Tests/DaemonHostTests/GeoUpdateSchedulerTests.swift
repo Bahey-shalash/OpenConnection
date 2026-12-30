@@ -30,14 +30,14 @@ struct GeoUpdateSchedulerTests {
         downloader.serve("2027-01", try GeoFixture.gzip(GeoFixture.csv))
         await scheduler.start()
         await scheduler.start()
-        await clock.waitForSleepers(1)
-        #expect(clock.sleeperCount == 1, "one loop, however often it is started")
+        await clock.waitForSleepers(2)
+        #expect(clock.sleeperCount == 2, "one loop, however often it is started")
         clock.advance(by: 99)
-        await clock.waitForSleepers(1)  // it reads the clock every minute
-        #expect(clock.sleeperCount == 1, "waits for the start delay first")
+        await clock.waitForSleepers(2)
+        #expect(clock.sleeperCount == 2, "waits for the start delay first")
         #expect(downloader.requested.isEmpty)
         clock.advance(by: 1)
-        await clock.waitForSleepers(1)
+        await clock.waitForSleepers(2)
         let first = await scheduler.lastOutcome
         guard case .installed(let month, _, _)? = first else {
             Issue.record("\(String(describing: first))")
@@ -48,7 +48,7 @@ struct GeoUpdateSchedulerTests {
         #expect(provider.location(forAddress: "198.51.100.5")?.city == "Zurich")
         // the next check finds nothing due and does not touch the network
         clock.advance(by: 3_600)
-        await clock.waitForSleepers(1)
+        await clock.waitForSleepers(2)
         let second = await scheduler.checks
         #expect(second == 2)
         let outcome = await scheduler.lastOutcome
@@ -57,7 +57,7 @@ struct GeoUpdateSchedulerTests {
         // a month later the same schedule fetches the new file, keeps the old one as the previous
         downloader.serve("2027-02", try GeoFixture.gzip(GeoFixture.csv.replacingOccurrences(of: "Zurich,Zurich", with: "Zurich,Bern")))
         clock.advance(by: 40 * 86_400)
-        await clock.waitForSleepers(1)
+        await clock.waitForSleepers(2)
         let third = await scheduler.checks
         #expect(third == 3, "one check per wake, however far the clock jumped")
         #expect(provider.location(forAddress: "198.51.100.5")?.city == "Bern")

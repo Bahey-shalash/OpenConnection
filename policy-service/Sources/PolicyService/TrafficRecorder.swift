@@ -81,6 +81,7 @@ actor TrafficRecorder {
 
     private nonisolated let queue = TrafficJobQueue()
     private let clock: any WallClock
+    private let onWork: @Sendable () -> Void
     private var store: PersistentTrafficHistory?
     private(set) var recording = true
     /// The memory-only store of the live monitor while recording is off; nil while it is on.
@@ -96,16 +97,22 @@ actor TrafficRecorder {
     /// Jobs that could not be recorded (storage error, too many users, unusable store, full queue).
     var droppedJobs: Int { failedJobs + queue.dropped }
 
-    init(store: PersistentTrafficHistory?, clock: any WallClock) {
+    /// - Parameter onWork: called when `secondsUntilDue` became 0 because something arrived.
+    init(store: PersistentTrafficHistory?, clock: any WallClock, onWork: @escaping @Sendable () -> Void = {}) {
         self.store = store
         self.clock = clock
+        self.onWork = onWork
     }
 
     /// The store to write from now on: the one opened after an accepted rollback or in place of a damaged one.
     func attach(_ store: PersistentTrafficHistory?) { self.store = store }
 
     nonisolated func enqueue(_ job: Job) {
-        if queue.push(job) { Task { await self.pump() } }
+        switch queue.push(job) {
+        case .first: onWork()
+        case .batchIsFull: Task { await self.pump() }
+        case .queued, .dropped: break
+        }
     }
 
     private func pump() async {
@@ -145,6 +152,13 @@ actor TrafficRecorder {
             live?.hide(connectionIDs: Array(ids), userID: userID)
             await store?.hideInMemory(connectionIDs: Array(ids), userID: userID)
         }
+    }
+
+    /// Seconds until `settle` has something to write; nil while nothing waits.
+    func secondsUntilDue() async -> TimeInterval? {
+        guard queue.isEmpty, pendingHides.isEmpty else { return 0 }
+        guard let store, await store.hasUnwrittenChanges else { return nil }
+        return hidesWrittenAt.map { max($0 + Self.hideWriteInterval - clock.uptime(), 0) } ?? 0
     }
 
     private func writeHides(atOnce: Bool) async {

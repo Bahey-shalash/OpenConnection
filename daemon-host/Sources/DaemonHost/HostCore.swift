@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PolicyService
 import ProcessIdentityBoundary
@@ -21,4 +22,6 @@ struct HostCore: Sendable {
     let flowResolver: TrustedFlowResolver
     /// Whether the owner wants the data gone with the service.
     let removal: DataRemovalOrder
+    /// Ends the rest of the service's tick: woken by a question, a connection to record or anything else that has to be written.
+    let alarm: WakeableSleep
 }

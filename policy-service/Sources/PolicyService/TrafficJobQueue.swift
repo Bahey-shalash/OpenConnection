@@ -4,6 +4,15 @@ import Synchronization
 /// waiting for the recorder.
 final class TrafficJobQueue: Sendable {
     typealias Job = TrafficRecorder.Job
+    /// What a job means for the recorder.
+    enum Arrival {
+        /// The first job since the queue was emptied: somebody has to come for it.
+        case first
+        case queued
+        /// Enough jobs for a batch: they are written now.
+        case batchIsFull
+        case dropped
+    }
     private struct State {
         var jobs: [Job] = []
         var dropped = 0
@@ -20,15 +29,16 @@ final class TrafficJobQueue: Sendable {
         self.batch = batch
     }
 
-    /// Returns whether the jobs should be written now. The switch and the forgotten rules are never dropped: they come from a person.
-    func push(_ job: Job) -> Bool {
+    /// The switch and the forgotten rules are never dropped: they come from a person.
+    func push(_ job: Job) -> Arrival {
         state.withLock { state in
             if state.jobs.count >= limit, job.isAboutConnections {
                 state.dropped += 1
-                return false
+                return .dropped
             }
             state.jobs.append(job)
-            return state.jobs.count == batch
+            if state.jobs.count == batch { return .batchIsFull }
+            return state.jobs.count == 1 ? .first : .queued
         }
     }
     func takeAll() -> [Job] {

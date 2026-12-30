@@ -12,7 +12,7 @@ extension TrafficStatsHub {
     nonisolated func programSeen(_ program: ResolvedProcessIdentity, at time: Date) {
         guard program.signature.metadataValidatedAgainstRunningCode, let path = program.executablePath, let hash = program.codeDirectoryHash
         else { return }
-        builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970))
+        if builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970)) { onWork() }
     }
     /// Writes new builds that have waited long enough at `now`. The host calls it with its regular tick.
     public func saveBuilds(at now: Date) { saveBuilds(notedUpTo: Int64((now.timeIntervalSince1970 - Self.buildSaveDelay).rounded(.down))) }

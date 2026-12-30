@@ -62,6 +62,7 @@ struct TrafficRecorderBatchTests {
         for number in 1..<60 {
             clock.advance(by: 1)
             #expect(await !hideOne("c\(number)"))
+            #expect(await recorder.secondsUntilDue() == 60 - TimeInterval(number))
         }
         clock.advance(by: 1)
         #expect(await hideOne("after a minute"))
@@ -70,6 +71,7 @@ struct TrafficRecorderBatchTests {
         let written = await store.generation
         await recorder.settle(writingHides: true)
         #expect(await store.generation == written, "nothing to hide, nothing to write")
+        #expect(await recorder.secondsUntilDue() == nil)
     }
 
     /// Pins R-31: what a person hides or deletes is one rewrite of the history, however many items it is and whatever rules hid just before.
@@ -131,15 +133,15 @@ struct TrafficRecorderBatchTests {
     @Test("a full queue turns connections away and counts them, never a person's change")
     func aFullQueue() {
         let queue = TrafficJobQueue(limit: 3, batch: 2)
-        #expect(!queue.push(decision("a")))
-        #expect(queue.push(decision("b")))
-        #expect(!queue.push(decision("c")))
-        #expect(!queue.push(decision("d")))
-        #expect(!queue.push(.recording(false)))
-        #expect(!queue.push(.forgetRules(["r"])))
+        #expect(queue.push(decision("a")) == .first)
+        #expect(queue.push(decision("b")) == .batchIsFull)
+        #expect(queue.push(decision("c")) == .queued)
+        #expect(queue.push(decision("d")) == .dropped)
+        #expect(queue.push(.recording(false)) == .queued)
+        #expect(queue.push(.forgetRules(["r"])) == .queued)
         #expect(queue.dropped == 1)
         #expect(queue.takeAll().count == 5)
         #expect(queue.isEmpty)
-        #expect(!queue.push(decision("e")))
+        #expect(queue.push(decision("e")) == .first)
     }
 }

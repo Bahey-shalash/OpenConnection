@@ -85,7 +85,7 @@ public struct HTTPGeoDownloader: GeoDownloading {
 
 /// Runs `GeoDatabaseUpdater` in the background: the first check shortly after start, then every `checkInterval`. The updater itself decides
 /// whether anything is due (monthly), so most checks do nothing and touch no network. Both gaps are wall time on the injected clock
-/// (`ScheduledLoop.sleep`), so a check that fell due while the Mac slept runs within a minute of waking. Original design.
+/// (`ScheduledLoop.sleep`), so a check that fell due while the Mac slept runs right after waking. Original design.
 public actor GeoUpdateScheduler {
     private let updater: GeoDatabaseUpdater
     private let provider: GeoDatabaseProvider
