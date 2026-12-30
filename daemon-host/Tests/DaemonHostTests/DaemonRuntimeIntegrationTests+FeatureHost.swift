@@ -51,7 +51,7 @@ extension DaemonRuntimeIntegrationTests {
         profiles: [Profile] = [], rules: [Rule] = [], settingsJSON: String? = nil, existing: FeatureHost? = nil, writers: [UInt32]? = nil,
         wifi: [String: String] = [:],
         liveness: (any ProcessLivenessChecking)? = nil, counter: (any GenerationCounterStore)? = nil, extra: ((inout [String: Any]) -> Void)? = nil,
-        start: Bool = true
+        onHang: (@Sendable () -> Void)? = nil, start: Bool = true
     ) async throws -> FeatureHost {
         let folder = try existing?.folder ?? scratch.privateDirectory()
         let opts = try options(folder, writers: writers, extra: extra)
@@ -73,7 +73,7 @@ extension DaemonRuntimeIntegrationTests {
         environment.wifiNames = FakeWiFi(names: wifi)
         environment.routers = routers
         environment.networkServices = services
-        environment.liveness = liveness
+        (environment.liveness, environment.onHang) = (liveness, onHang)
         environment.generationCounter = counter ?? InMemoryGenerationCounter()
         environment.originClassifier = FixedClientOrigin(.direct)
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: environment)

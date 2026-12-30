@@ -3,11 +3,12 @@ import PolicyCore
 import PolicyService
 import PolicyWire
 import ProcessIdentityBoundary
+import SharedTestSupport
 import Testing
 
 @testable import DaemonHost
 
-/// Ended processes through the running host.
+/// Ended processes, and a service that is stuck, through the running host.
 extension DaemonRuntimeIntegrationTests {
     @Test("the host notices ended processes and allows cancelling their prompts")
     func hostNoticesEndedProcessesAndAllowsCancellingTheirPrompts() async throws {
@@ -42,6 +43,34 @@ extension DaemonRuntimeIntegrationTests {
         #expect(cancelled.cancelled == [prompt.token])
         let pending = await h.runtime.policy.pendingCount
         #expect(pending == 0)
+        try await h.runtime.stop()
+    }
+
+    /// `HangWatchTests` has the watch itself. Here: a request of the filter reaches it, and it asks the coordinator. It takes 15 real seconds.
+    @Test("a request of the filter with a stuck coordinator ends the host", .timeLimit(.minutes(1)))
+    func aStuckCoordinatorIsNoticed() async throws {
+        let hangs = LockedBox(0)
+        let h = try await host(onHang: { hangs.value += 1 })
+        let release = DispatchSemaphore(value: 0)
+        let isStuck = LockedBox(false)
+        let stuck = Task {
+            await h.runtime.policy.answer {
+                isStuck.value = true
+                release.wait()
+            }
+        }
+        while !isStuck.value { await Task.yield() }
+        let listeners = try #require(h.listeners)
+        let filter = connection(listeners.provider.endpoint, listeners.providerPin, ProviderRPC.self)
+        defer { filter.invalidate() }
+        let report = try WireCoding.encoder.encode(FilterAvailabilityReport())
+        let proxy = try #require(filter.remoteObjectProxy as? ProviderRPC)
+        proxy.filterAvailability(payload: report) { _, _ in }
+        let giveUp = Date(timeIntervalSinceNow: 30)
+        while hangs.value == 0, Date() < giveUp { try await Task.sleep(for: .milliseconds(100)) }
+        release.signal()
+        await stuck.value
+        #expect(hangs.value == 1, "the watch never saw the stuck coordinator")
         try await h.runtime.stop()
     }
 }

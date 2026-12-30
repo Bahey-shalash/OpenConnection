@@ -81,6 +81,22 @@ extension AppGraphTests {
         #expect(model.store.partialBlocklists.isEmpty)
     }
 
+    /// The mirror's own test covers its switch. Here: the graph sets the switch by the windows and reads when one opens.
+    @Test("how often rules were used is read when a window opens, not while there is none")
+    func ruleUsageIsReadWithAWindowOnly() async {
+        let model = AppGraph.testing()
+        let backend = FakeBackend(rules: [domainRule(.deny, "used.example.com", id: "used")])
+        await backend.setPush(false)
+        await model.store.attach(backend)
+        model.rest.windowsChanged(open: false)
+        await backend.setUsage([RuleUsageEntry(ruleID: "used", lastMatch: 1_800_000_000, matchCount: 7)])
+        // The usage is read in one of three polls.
+        for _ in 0..<3 { await model.store.mirror.poll() }
+        #expect(model.store.metadata(for: "used").useCount != 7, "nobody can see it")
+        model.rest.windowsChanged(open: true)
+        await until("the usage is read with the window") { model.store.metadata(for: "used").useCount == 7 }
+    }
+
     @Test("a window that is asked for finds its content already there")
     func aWindowThatIsAskedForFindsItsContent() async {
         let clock = ManualClock()
