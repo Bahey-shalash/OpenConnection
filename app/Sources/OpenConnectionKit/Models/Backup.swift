@@ -204,7 +204,7 @@ public struct LoadedRules: Equatable, Sendable {
 
     /// What the person would lose by going back. How often a rule was used, or a list looked for news, is not theirs.
     private struct Contents: Equatable {
-        let rules: [Rule]
+        let rules: RuleList
         let groups: [RuleGroup]
         /// The rest of the policy (the mode, the filter switch, the local network), written out: `Policy` cannot be compared.
         let choices: Data?
@@ -413,7 +413,7 @@ extension RuleRepository {
         let before = settings
         try commit(result.configuration.policy, profiles: result.configuration.profiles)
         let now = self.now
-        ruleMetadata = Dictionary(uniqueKeysWithValues: policy.rules.map { ($0.id, RuleMetadata(createdAt: now)) })
+        ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
         var names: [String: GroupMetadata] = [:]
         for g in policy.groups ?? [] {
             names[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)

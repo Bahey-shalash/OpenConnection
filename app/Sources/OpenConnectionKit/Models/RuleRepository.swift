@@ -72,7 +72,7 @@ import PolicyWire
     var isRemote: Bool { link?.isRemote ?? false }
     public var markNewRulesUnapproved: Bool { settings.advanced.markNewRulesUnapproved }
     public var now: Date { clock.now() }
-    public var rules: [Rule] { policy.rules }
+    public var rules: RuleList { policy.rules }
     public var groups: [RuleGroup] { policy.groups ?? [] }
     public var mode: OperationMode {
         get { link?.effectiveMode ?? policy.mode ?? .interactive }
@@ -82,7 +82,7 @@ import PolicyWire
             persist()
         }
     }
-    public func rule(_ id: String) -> Rule? { policy.rules.first { $0.id == id } }
+    public func rule(_ id: String) -> Rule? { policy.rules.rule(id) }
     public func metadata(for ruleID: String) -> RuleMetadata { ruleMetadata[ruleID] ?? RuleMetadata(createdAt: .distantPast) }
     /// The group's name. One that came without a name shows no bare UUID.
     public func groupName(_ id: String) -> String {
@@ -92,7 +92,9 @@ import PolicyWire
     public var configuration: Configuration { Configuration(policy: policy, profiles: profiles) }
     public var blocklists: [RuleGroup] { groups.filter(\.isBlocklist) }
     public var ruleGroups: [RuleGroup] { groups.filter { !$0.isBlocklist } }
-    public func rules(inGroup id: String) -> [Rule] { policy.rules.filter { $0.groupID == id } }
+    public func rules(inGroup id: String) -> RuleList { policy.rules.rules(inGroup: id) }
+    /// The rules that are no entries of a blocklist: the ones a person reads one by one.
+    public var ordinaryRules: RuleList { policy.rules.rules(outside: Set(blocklists.map(\.id))) }
 
     /// Why a rule is not in effect now, from `RuleActivity`, the engine's own predicates. Empty means it is active.
     public func inactiveReasons(of rule: Rule) -> [RuleActivity.InactiveReason] {
@@ -155,7 +157,7 @@ import PolicyWire
     }
     public func update(_ rule: Rule) throws {
         try guardEditing()
-        guard let index = policy.rules.firstIndex(where: { $0.id == rule.id }) else { throw StoreError.notFound }
+        guard let index = policy.rules.position(ofID: rule.id) else { throw StoreError.notFound }
         var candidate = policy
         candidate.rules[index] = rule
         try commit(candidate)
@@ -168,21 +170,23 @@ import PolicyWire
     public func setEnabled(_ enabled: Bool, ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
-        for id in ruleIDs { if let i = candidate.rules.firstIndex(where: { $0.id == id }) { candidate.rules[i].enabled = enabled ? nil : false } }
+        let ids = Set(ruleIDs)
+        candidate.rules.setEnabled(enabled ? nil : false, of: ids)
         try commit(candidate)
         for id in ruleIDs {
             var m = metadata(for: id)
             m.modifiedAt = now
             ruleMetadata[id] = m
         }
-        emit(ruleIDs.filter { id in policy.rules.contains { $0.id == id } }.map { .setRuleEnabled(id: $0, enabled: enabled) })
+        let there = Set(policy.rules.rules(withIDs: ids).map(\.id))
+        emit(ruleIDs.filter(there.contains).map { .setRuleEnabled(id: $0, enabled: enabled) })
         persist()
     }
     public func delete(ruleIDs: [String]) throws {
         try guardEditing()
         let ids = Set(ruleIDs)
         var candidate = policy
-        candidate.rules.removeAll { ids.contains($0.id) }
+        candidate.rules.removeRules(withIDs: ids)
         try commit(candidate)
         for id in ids { ruleMetadata.removeValue(forKey: id) }
         emit(ruleIDs.map { .deleteRule(id: $0) })
@@ -210,7 +214,7 @@ import PolicyWire
     public func makePermanent(ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
-        for id in ruleIDs { if let i = candidate.rules.firstIndex(where: { $0.id == id }) { candidate.rules[i].lifetime = nil } }
+        for id in ruleIDs { if let i = candidate.rules.position(ofID: id) { candidate.rules[i].lifetime = nil } }
         try commit(candidate)
         for id in ruleIDs {
             var m = metadata(for: id)
@@ -235,7 +239,7 @@ import PolicyWire
         persist()
     }
     public func recordUse(ruleID: String, at date: Date? = nil) {
-        guard policy.rules.contains(where: { $0.id == ruleID }) else { return }
+        guard policy.rules.position(ofID: ruleID) != nil else { return }
         var m = metadata(for: ruleID)
         m.lastUsedAt = date ?? now
         m.useCount += 1
@@ -243,7 +247,7 @@ import PolicyWire
         persist()
     }
     public func removeExpiredRules() throws -> Int {
-        let rules = policy.rules.filter { $0.lifetime?.hasExpired(at: now) == true }
+        let rules = policy.rules.individual.filter { $0.lifetime?.hasExpired(at: now) == true }
         let expired = rules.map(\.id)
         if !expired.isEmpty {
             try delete(ruleIDs: expired)
@@ -268,14 +272,17 @@ import PolicyWire
     /// What a snapshot of the service leaves of the local metadata: metadata of rules and groups that went is dropped, new groups get
     /// the service's names, and rules that were waiting to appear become unapproved.
     func reconcileMetadata() {
-        let known = Set(policy.rules.map(\.id))
-        ruleMetadata = ruleMetadata.filter { known.contains($0.key) }
+        // An entry of a list that is not loaded cannot be told from a rule that went, so that waits until the lists are here.
+        if link?.holdsPartialBlocklists != true {
+            let known = Set(policy.rules.rules(withIDs: Set(ruleMetadata.keys)).map(\.id))
+            ruleMetadata = ruleMetadata.filter { known.contains($0.key) }
+        }
         let groupIDs = Set(groups.map(\.id))
         groupMetadata = groupMetadata.filter { groupIDs.contains($0.key) }
         for g in groups where groupMetadata[g.id] == nil {
             groupMetadata[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .subscribed : .local)
         }
-        for id in unapprovedWhenSeen where known.contains(id) {
+        for id in unapprovedWhenSeen where rule(id) != nil {
             var m = ruleMetadata[id] ?? RuleMetadata(createdAt: now)
             m.approved = false
             ruleMetadata[id] = m
@@ -294,7 +301,7 @@ import PolicyWire
             if m != ruleMetadata[e.ruleID] { fresh[e.ruleID] = m }
         }
         guard !fresh.isEmpty else { return }
-        let known = policy.rules.compactMap { fresh[$0.id] == nil ? nil : $0.id }
+        let known = policy.rules.rules(withIDs: Set(fresh.keys)).map(\.id)
         guard !known.isEmpty else { return }
         var all = ruleMetadata
         for id in known { all[id] = fresh[id] }

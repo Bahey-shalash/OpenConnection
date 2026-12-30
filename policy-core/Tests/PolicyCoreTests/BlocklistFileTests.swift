@@ -18,7 +18,7 @@ struct BlocklistFileTests {
             entry("a", .domain, "ads.example"), entry("b", .host, "one.example", enabled: true), entry("c", .ip, "192.0.2.1", enabled: false),
             entry("d", .cidr, "2001:db8::/32")
         ]
-        let data = try BlocklistFile.encode(rules)
+        let data = try BlocklistFile.encode(RuleList(rules))
         #expect(String(decoding: data, as: UTF8.self) == "=a\tdads.example\n+b\thone.example\n-c\ti192.0.2.1\n=d\tc2001:db8::/32\n")
         #expect(try GoldenJSON.data(BlocklistFile.decode(data, groupID: "list")) == GoldenJSON.data(rules))
     }
@@ -40,7 +40,7 @@ struct BlocklistFileTests {
         var unranked = entry("no priority", .domain, "ads.example")
         unranked.priority = nil
         rules.append(unranked)
-        let data = try BlocklistFile.encode(rules)
+        let data = try BlocklistFile.encode(RuleList(rules))
         #expect(try GoldenJSON.data(BlocklistFile.decode(data, groupID: "list")) == GoldenJSON.data(rules))
     }
 

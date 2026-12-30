@@ -24,7 +24,7 @@ extension MonitorScreenModelTests {
         prefs.range = range
         model.feed.readPreferences = { prefs }
         model.writePreferences = { prefs = $0 }
-        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.listedRules = { ListedRules(counts: ["list": 1]) { $0.intersection(["bl-1"]) } }
         await model.refresh()
         return model
     }
@@ -56,7 +56,7 @@ extension MonitorScreenModelTests {
         let model = MonitorScreenModel()
         model.feed.trafficSource = traffic
         model.feed.clock = ManualClock(now: blockedCountNow)
-        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.listedRules = { ListedRules(counts: ["list": 1]) { $0.intersection(["bl-1"]) } }
         await model.refresh()
         #expect(model.feed.connections.count == 1_000, "the list is limited")
         #expect(model.feed.daily.blocked == 1_500)
@@ -78,7 +78,7 @@ extension MonitorScreenModelTests {
         let model = MonitorScreenModel()
         model.feed.trafficSource = traffic
         model.feed.clock = ManualClock(now: blockedCountNow)
-        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.listedRules = { ListedRules(counts: ["list": 1]) { $0.intersection(["bl-1"]) } }
         await model.refresh()
         #expect(!model.feed.connections.contains { $0.outcome == .denied })
         #expect(model.feed.denials.map(\.id) == ["d0"])
@@ -95,7 +95,7 @@ extension MonitorScreenModelTests {
         let clock = ManualClock(now: blockedCountNow)
         let model = MonitorScreenModel(clock: clock)
         model.feed.trafficSource = traffic
-        model.feed.blocklistRuleIDs = { ["bl-1"] }
+        model.feed.listedRules = { ListedRules(counts: ["list": 1]) { $0.intersection(["bl-1"]) } }
         model.feed.watch()
         func poll() async {
             clock.advance(by: 5)

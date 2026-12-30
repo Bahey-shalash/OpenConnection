@@ -101,7 +101,7 @@ public struct PendingUpdate: Sendable {
     /// The bookkeeping the list gets on commit. Its next due time is worked out again then, from the schedule the list has by that time.
     let state: SubscriptionState
     /// The rules to keep as the last good version on commit; nil for a 304, which keeps the one on disk.
-    let lastGood: [Rule]?
+    let lastGood: RuleList?
 }
 
 public struct UpdateResult: Sendable {

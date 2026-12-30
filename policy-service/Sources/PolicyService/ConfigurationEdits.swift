@@ -15,10 +15,26 @@ enum ConfigurationEdits {
         var candidate = configuration
         var active = active
         var persist = false
+        // Deletions in a row are made at once: each on its own would go through every rule, and a client sends thousands of them.
+        var deleted: Set<String> = []
+        func delete() throws {
+            guard !deleted.isEmpty else { return }
+            let before = candidate.policy.rules.count
+            candidate.policy.rules.removeRules(withIDs: deleted)
+            guard before - candidate.policy.rules.count == deleted.count else { throw ServiceError.invalidConfiguration("Unknown rule") }
+            deleted = []
+        }
         for operation in operations {
+            if case .deleteRule(let id) = operation {
+                guard deleted.insert(id).inserted else { throw ServiceError.invalidConfiguration("Unknown rule") }
+                persist = true
+                continue
+            }
+            try delete()
             if case .setActiveProfile = operation {} else { persist = true }
             try mutate(&candidate, &active, operation)
         }
+        try delete()
         if let id = active, !candidate.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
         try PolicyValidator.validateNewIDs(of: candidate.policy.rules, besides: configuration.policy.rules)
         return (candidate, active, persist)
@@ -26,23 +42,20 @@ enum ConfigurationEdits {
 
     /// The configuration with the rules of one group replaced, for subscription updates. An existing group keeps its own flags; a
     /// missing one is created from `creating`. A rule the user disabled stays disabled when the same rule ID comes back.
-    static func replacingGroupRules(of groupID: String, with rules: [Rule], creating group: RuleGroup?, in configuration: Configuration) throws
-        -> Configuration
-    {
+    static func replacingGroupRules(
+        of groupID: String, with rules: some Sequence<Rule>, creating group: RuleGroup?, in configuration: Configuration
+    ) throws -> Configuration {
         var candidate = configuration
         var groups = candidate.policy.groups ?? []
         if !groups.contains(where: { $0.id == groupID }) {
             guard let group, group.id == groupID else { throw ServiceError.invalidConfiguration("Unknown group") }
             groups.append(group)
         }
-        let previous = Dictionary(candidate.policy.rules.filter { $0.groupID == groupID }.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         candidate.policy.groups = groups
-        candidate.policy.rules.removeAll { $0.groupID == groupID }
-        for var rule in rules {
-            rule.groupID = groupID
-            if previous[rule.id]?.enabled == false { rule.enabled = false }
-            candidate.policy.rules.append(rule)
-        }
+        var replacement = RuleList(rules, inGroup: groupID)
+        replacement.switchOff(candidate.policy.rules.rules(inGroup: groupID).switchedOffIDs)
+        candidate.policy.rules.removeRules(inGroup: groupID)
+        candidate.policy.rules.append(replacement)
         try PolicyValidator.validateNewIDs(of: rules, besides: configuration.policy.rules)
         return candidate
     }
@@ -60,7 +73,7 @@ enum ConfigurationEdits {
             return ended
         }
         return Set(
-            policy.rules.filter { rule in
+            policy.rules.individual.filter { rule in
                 guard let lifetime = rule.lifetime else { return false }
                 switch lifetime.kind.tokenBinding {
                 case nil: return lifetime.hasExpired(at: now)
@@ -71,21 +84,14 @@ enum ConfigurationEdits {
             }.map(\.id))
     }
 
-    static func removedRuleIDs(from old: Configuration, to new: Configuration) -> [String] {
-        let remaining = Set(new.policy.rules.map(\.id))
-        return old.policy.rules.map(\.id).filter { !remaining.contains($0) }
-    }
+    static func removedRuleIDs(from old: Configuration, to new: Configuration) -> [String] { old.policy.rules.ids(missingIn: new.policy.rules) }
 
     /// The configuration without the rules of blocklist groups, and how many each group lost, for a client that asked without them.
     static func withoutBlocklistRules(_ configuration: Configuration) -> (configuration: Configuration, omitted: [String: Int]) {
         var shown = configuration
-        var omitted: [String: Int] = [:]
         let blocklists = Set((configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
-        shown.policy.rules = configuration.policy.rules.filter { rule in
-            guard let group = rule.groupID, blocklists.contains(group) else { return true }
-            omitted[group, default: 0] += 1
-            return false
-        }
+        let omitted = configuration.policy.rules.countsByGroup.filter { blocklists.contains($0.key) }
+        for id in omitted.keys { shown.policy.rules.removeRules(inGroup: id) }
         return (shown, omitted)
     }
 
@@ -113,7 +119,7 @@ enum ConfigurationEdits {
 
     /// The configuration with a reply's rule added. Its ID must be new.
     static func adding(_ rule: Rule, to configuration: Configuration) throws -> Configuration {
-        guard !configuration.policy.rules.contains(where: { $0.id == rule.id }) else {
+        guard configuration.policy.rules.position(ofID: rule.id) == nil else {
             throw ServiceError.invalidConfiguration("A rule with this ID already exists")
         }
         try PolicyValidator.validateNewIDs(of: [rule], besides: [])
@@ -158,21 +164,21 @@ enum ConfigurationEdits {
         switch operation {
         case .upsertRule(let rule):
             guard !rule.id.isEmpty else { throw ServiceError.invalidConfiguration("Rule ID is empty") }
-            if let index = configuration.policy.rules.firstIndex(where: { $0.id == rule.id }) {
+            if let index = configuration.policy.rules.position(ofID: rule.id) {
                 configuration.policy.rules[index] = rule
             } else {
                 configuration.policy.rules.append(rule)
             }
         case .deleteRule(let id):
-            guard configuration.policy.rules.contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown rule") }
-            configuration.policy.rules.removeAll { $0.id == id }
+            guard let index = configuration.policy.rules.position(ofID: id) else { throw ServiceError.invalidConfiguration("Unknown rule") }
+            configuration.policy.rules.remove(at: index)
         case .setRuleEnabled(let id, let enabled):
-            guard let index = configuration.policy.rules.firstIndex(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown rule") }
+            guard let index = configuration.policy.rules.position(ofID: id) else { throw ServiceError.invalidConfiguration("Unknown rule") }
             configuration.policy.rules[index].enabled = enabled
         case .upsertGroup(let group): upsert(group, in: &configuration)
         case .deleteGroup(let id, let deleteRules):
             guard (configuration.policy.groups ?? []).contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown group") }
-            if deleteRules { configuration.policy.rules.removeAll { $0.groupID == id } }
+            if deleteRules { configuration.policy.rules.removeRules(inGroup: id) }
             configuration.policy.groups?.removeAll { $0.id == id }
         case .replaceNameList(let group, let names): configuration = try replacing(group, names: names, in: configuration)
         case .upsertProfile(let profile):

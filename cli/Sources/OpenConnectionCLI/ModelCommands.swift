@@ -192,7 +192,11 @@ enum ModelCommands {
         guard model.schema == 1 else { throw CLIError.failure("unsupported model schema \(model.schema)") }
 
         if list {
-            let counts = Dictionary(model.configuration.policy.rules.map { ($0.userID, 1) }, uniquingKeysWith: +)
+            let rules = model.configuration.policy.rules
+            var counts = Dictionary(rules.individual.map { ($0.userID, 1) }, uniquingKeysWith: +)
+            // The packed entries of long lists belong to nobody in particular.
+            let entries = rules.count - rules.individual.count
+            if entries > 0 { counts[nil, default: 0] += entries }
             ctx.out("Exported by user \(model.userID) at revision \(model.revision)")
             for key in counts.keys.sorted(by: { ($0 ?? .max) < ($1 ?? .max) }) {
                 ctx.out("  \(key.map { "user \($0)" } ?? "all users (global rules)"): \(counts[key]!) rules")
@@ -202,7 +206,7 @@ enum ModelCommands {
         var configuration = model.configuration
         var dropped = 0
         if !userMap.isEmpty {
-            configuration.policy.rules = configuration.policy.rules.compactMap { rule in
+            configuration.policy.rules = configuration.policy.rules.mapIndividual { rule in
                 guard let owner = rule.userID else { return rule }
                 guard let mapped = userMap[owner] else {
                     dropped += 1

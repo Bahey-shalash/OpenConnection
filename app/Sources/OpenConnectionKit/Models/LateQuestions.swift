@@ -8,8 +8,7 @@ extension RuleStore {
             var policy = try? configuration.policy(forProfile: activeProfileID)
         else { return [] }
         // A connection to a site on a blocklist was never asked about. The lists hold most of the rules.
-        let lists = Set(blocklists.map(\.id))
-        policy.rules.removeAll { $0.groupID.map(lists.contains) == true }
+        policy.rules = policy.rules.rules(outside: Set(blocklists.map(\.id)))
         guard var engine = try? PolicyEngine(policy: policy) else { return [] }
         return Set(
             flows.filter { flow in

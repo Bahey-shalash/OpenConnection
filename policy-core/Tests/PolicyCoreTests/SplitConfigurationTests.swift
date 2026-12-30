@@ -38,7 +38,7 @@ struct SplitConfigurationTests {
     func listsThatDoNotFitAreRefused() throws {
         let (parts, lists) = SplitConfiguration.split(configuration((0..<1_200).map { rule($0, group: "ads") }))
         #expect(throws: ConfigurationStoreError.malformedEnvelope) { try parts.joined(with: []) }
-        #expect(throws: ConfigurationStoreError.malformedEnvelope) { try parts.joined(with: [Array(lists[0].dropLast())]) }
+        #expect(throws: ConfigurationStoreError.malformedEnvelope) { try parts.joined(with: [RuleList(lists[0].dropLast())]) }
         var moved = parts
         moved.lists[0].runs[0].start = 5
         #expect(throws: ConfigurationStoreError.malformedEnvelope) { try moved.joined(with: lists) }

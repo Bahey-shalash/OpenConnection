@@ -4,20 +4,26 @@ public enum RuleImportStrategy: String, Codable { case retainExisting, preferImp
 
 public enum RuleImporter {
     /// Equivalence is our canonical rule schema excluding ID, enabled state and group assignment.
-    public static func merge(_ imported: [Rule], into policy: Policy, groupID: String, strategy: RuleImportStrategy) throws -> Policy {
+    public static func merge(_ imported: some Sequence<Rule>, into policy: Policy, groupID: String, strategy: RuleImportStrategy) throws -> Policy {
         guard policy.groups?.contains(where: { $0.id == groupID }) == true else { throw PolicyError.invalid("Import target group does not exist") }
         var result = policy
-        var incoming = imported
-        for index in incoming.indices {
-            incoming[index].groupID = groupID
-            try VendorValueLimits.validateImported(incoming[index])
-        }
+        let incoming = RuleList(imported, inGroup: groupID)
+        // A packed entry has neither of the numbers that are checked here.
+        for rule in incoming.individual { try VendorValueLimits.validateImported(rule) }
         try PolicyValidator.validateNewIDs(of: incoming, besides: policy.rules)
         // Validate duplicate IDs and malformed input before merging, even when skipped as equivalent.
         _ = try PolicyValidator.validate(Policy(rules: incoming, groups: policy.groups ?? []))
-        if strategy == .replaceGroup { result.rules.removeAll { $0.groupID == groupID } }
+        if strategy == .replaceGroup { result.rules.removeRules(inGroup: groupID) }
+        // A whole list whose entries all differ takes the group's place as it is: 150,000 rules are neither made nor compared.
+        if result.rules.rules(inGroup: groupID).isEmpty, incoming.individual.isEmpty, incoming.packedRuns.count == 1,
+            incoming.packedRuns[0].entries.hasRepeatedValues == false
+        {
+            result.rules.append(incoming)
+            _ = try PolicyValidator.validate(result)
+            return result
+        }
         // Index the group's rules by equivalence key once. Removed rules leave a nil slot so later positions stay valid and order is kept.
-        var slots: [Rule?] = result.rules
+        var slots: [Rule?] = Array(result.rules)
         var slotsByKey: [Data: [Int]] = [:]
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
@@ -34,7 +40,7 @@ public enum RuleImporter {
             slotsByKey[signature] = [slots.count]
             slots.append(rule)
         }
-        result.rules = slots.compactMap { $0 }
+        result.rules = RuleList(slots.compactMap { $0 })
         _ = try PolicyValidator.validate(result)
         return result
     }

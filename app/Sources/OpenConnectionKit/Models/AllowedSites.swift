@@ -74,9 +74,20 @@ extension RuleRepository {
         }
     }
     /// Whether an entry of a blocklist decided this connection.
-    public func isOnBlocklist(_ c: MonitorConnection) -> Bool {
-        guard let id = c.ruleID, let group = rule(id)?.groupID else { return false }
-        return blocklists.contains { $0.id == group }
+    public func isOnBlocklist(_ c: MonitorConnection) -> Bool { c.ruleID.map { !listed(among: [$0]).isEmpty } ?? false }
+    /// Those of `ruleIDs` that are entries of a blocklist. A rule that is not here while a list is not loaded is taken for one of its
+    /// entries: every other rule is always here.
+    private func listed(among ruleIDs: Set<String>) -> Set<String> {
+        let lists = Set(blocklists.map(\.id))
+        let here = policy.rules.rules(withIDs: ruleIDs)
+        let entries = here.filter { $0.groupID.map(lists.contains) == true }.map(\.id)
+        return link?.holdsPartialBlocklists == true ? ruleIDs.subtracting(here.map(\.id)).union(entries) : Set(entries)
+    }
+    var listedRules: ListedRules {
+        let lists = Set(blocklists.map(\.id))
+        var counts = policy.rules.countsByGroup.filter { lists.contains($0.key) }
+        for id in lists { if let more = link?.entriesNotLoaded(in: id) { counts[id, default: 0] += more } }
+        return ListedRules(counts: counts) { [weak self] in self?.listed(among: $0) ?? [] }
     }
 
     /// Changes the exceptions of the blocklists and sends the lists that changed.

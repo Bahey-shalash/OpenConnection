@@ -181,9 +181,9 @@ extension SettingsEnvelope {
     }
     private func envelope() -> SettingsEnvelope {
         var compact: [String: SettingsEnvelope.CompactRule] = [:]
-        let blockIDs = Set(repository.blocklists.map(\.id))
-        let blockRules = Set(repository.policy.rules.filter { $0.groupID.map(blockIDs.contains) ?? false }.map(\.id))
-        for (id, m) in repository.ruleMetadata where !blockRules.contains(id) {
+        // What is known about the entries of a blocklist stays here: there can be hundreds of thousands.
+        let ordinary = Set(repository.ordinaryRules.map(\.id))
+        for (id, m) in repository.ruleMetadata where ordinary.contains(id) {
             compact[id] = .init(created: m.createdAt, modified: m.modifiedAt, approved: m.approved)
         }
         return SettingsEnvelope(

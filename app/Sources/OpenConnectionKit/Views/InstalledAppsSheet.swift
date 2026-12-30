@@ -86,7 +86,7 @@ struct InstalledAppsSheet: View {
     }
     private func load() async {
         let covered = Set(
-            repository.rules.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal }.compactMap {
+            repository.rules.individual.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal }.compactMap {
                 $0.process?.path
             }
         )

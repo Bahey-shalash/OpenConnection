@@ -73,6 +73,7 @@ import PolicyWire
     var effectiveMode: OperationMode? { remoteEffectiveMode }
     var holdsPartialBlocklists: Bool { isRemote && !partialBlocklists.isEmpty }
     func isPartial(blocklist groupID: String) -> Bool { partialBlocklists[groupID] != nil }
+    func entriesNotLoaded(in groupID: String) -> Int? { partialBlocklists[groupID] }
     func send(_ operations: [ConfigurationOperation]) {
         guard isRemote, !applyingRemote, !operations.isEmpty else { return }
         pendingOps.append(contentsOf: operations)

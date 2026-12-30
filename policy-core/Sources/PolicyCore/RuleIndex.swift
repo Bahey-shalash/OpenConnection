@@ -12,14 +12,18 @@ struct RuleIndex: Sendable {
     /// one rule, so the first rule is held inline and only the further ones cost an array.
     private var firstByName: [String: Int32] = [:]
     private var furtherByName: [String: [Int]] = [:]
+    /// The packed blocklists, which are asked themselves, with the position of the first entry of each.
+    private var lists: [(start: Int, entries: ListEntries)] = []
     /// Rules that hide a connection, notify or play a sound (`PresentationMatcher`). A blocklist entry never does.
     private(set) var presenting: [Int] = []
 
     /// `names` gives the host and domain values of a rule in the form the lookups use (`CompiledPolicy.names`).
-    init(_ rules: [Rule], names: (Rule) -> [String]) {
-        for (position, rule) in rules.enumerated() where rule.bpfTarget != true {
+    init(_ rules: RuleList, names: (Rule) -> [String]) {
+        lists = rules.packedRuns
+        rules.forEachIndividual { position, rule in
+            guard rule.bpfTarget != true else { return }
             if PresentationMatcher.presents(rule) { presenting.append(position) }
-            guard rule.presentation == nil else { continue }
+            guard rule.presentation == nil else { return }
             switch rule.destination?.kind {
             case .host, .domain: for name in names(rule) { add(position, under: name) }
             case .ip, .cidr: if !networks.add(position, values: rule.destination?.allValues ?? []) { always.append(position) }
@@ -37,10 +41,16 @@ struct RuleIndex: Sendable {
         }
     }
 
+    /// Makes the tables of the packed blocklists now and not at the first question.
+    func prepare() { for list in lists { list.entries.prepareLookup() } }
+
     /// Positions of the filter rules that can match a flow to `address` with the name `name` (normalized; nil when it has none), ascending.
     func filterCandidates(for name: String?, at address: String) -> [Int] {
         var found = name.map(namedCandidates) ?? []
-        networks.collect(address, into: &found)
+        if !networks.isEmpty || !lists.isEmpty, let address = IPAddress(address) {
+            networks.collect(address, into: &found)
+            for list in lists { list.entries.collect(address, from: list.start, into: &found) }
+        }
         return found.isEmpty ? always : found.union(always).sorted()
     }
 
@@ -50,6 +60,10 @@ struct RuleIndex: Sendable {
         for suffix in DNSBlockMatcher.suffixes(of: name) {
             if let first = firstByName[suffix] { found.insert(Int(first)) }
             if let further = furtherByName[suffix] { found.formUnion(further) }
+        }
+        if !lists.isEmpty {
+            let query = ListNameQuery(name)
+            for list in lists { list.entries.collect(query, from: list.start, into: &found) }
         }
         return found
     }
@@ -71,8 +85,9 @@ private struct NetworkIndex: Sendable {
         return true
     }
 
-    func collect(_ address: String, into found: inout Set<Int>) {
-        guard !tables.isEmpty, let bytes = IPAddress(address)?.bytes else { return }
+    var isEmpty: Bool { tables.isEmpty }
+    func collect(_ address: IPAddress, into found: inout Set<Int>) {
+        let bytes = address.bytes
         for (length, table) in tables where length.bytes == bytes.count {
             if let positions = table[Self.masked(bytes, length.prefix)] { found.formUnion(positions) }
         }

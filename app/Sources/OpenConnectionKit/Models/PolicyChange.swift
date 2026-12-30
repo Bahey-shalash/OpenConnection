@@ -52,7 +52,9 @@ struct PolicyChange {
     }
 
     init(from a: RuleRepository.Mark, to b: RuleRepository.Mark) {
-        rules = Self.entries(a.policy.rules, b.policy.rules, id: \.id)
+        let changed = b.policy.rules.changes(from: a.policy.rules)
+        rules = Self.entries(
+            Array(a.policy.rules[changed.start..<changed.oldEnd]), Array(b.policy.rules[changed.start..<changed.end]), from: changed.start, id: \.id)
         groups = Self.entries(a.policy.groups ?? [], b.policy.groups ?? [], id: \.id)
         profiles = Self.entries(a.profiles, b.profiles, id: \.id)
         ruleMetadata = rules.map { Entry(id: $0.id, index: 0, old: a.ruleMetadata[$0.id], new: b.ruleMetadata[$0.id]) }
@@ -68,7 +70,7 @@ struct PolicyChange {
 
     /// The values that are not the same in both lists. What stands unchanged at both ends is skipped first, because a list can hold a hundred
     /// thousand rules and an action changes a few.
-    private static func entries<Value: Equatable>(_ a: [Value], _ b: [Value], id: (Value) -> String) -> [Entry<Value>] {
+    private static func entries<Value: Equatable>(_ a: [Value], _ b: [Value], from first: Int = 0, id: (Value) -> String) -> [Entry<Value>] {
         var start = 0
         while start < a.count, start < b.count, a[start] == b[start] { start += 1 }
         var (endA, endB) = (a.count, b.count)
@@ -83,9 +85,9 @@ struct PolicyChange {
             let key = id(a[i])
             seen.insert(key)
             let new = after[key]?.1
-            if new != a[i] { out.append(Entry(id: key, index: i, old: a[i], new: new)) }
+            if new != a[i] { out.append(Entry(id: key, index: first + i, old: a[i], new: new)) }
         }
-        for i in start..<endB where !seen.contains(id(b[i])) { out.append(Entry(id: id(b[i]), index: i, old: nil, new: b[i])) }
+        for i in start..<endB where !seen.contains(id(b[i])) { out.append(Entry(id: id(b[i]), index: first + i, old: nil, new: b[i])) }
         return out
     }
 
@@ -100,6 +102,17 @@ struct PolicyChange {
         for e in entries where open[e.id] != nil { if let new = e.new { list.insert(new, at: min(e.index, list.count)) } }
     }
 
+    /// The same for the rules, without going through a long list for every one of its entries.
+    static func apply(_ entries: [Entry<Rule>], to list: inout RuleList) {
+        guard !entries.isEmpty else { return }
+        var open = Dictionary(entries.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        for old in list.rules(withIDs: Set(open.keys)) {
+            if let new = open.removeValue(forKey: old.id)?.new, let position = list.position(ofID: old.id) { list[position] = new }
+        }
+        list.removeRules(withIDs: Set(entries.filter { $0.new == nil && open[$0.id] == nil }.map(\.id)))
+        for e in entries where open[e.id] != nil { if let new = e.new { list.insert(new, at: min(e.index, list.count)) } }
+    }
+
     /// The part of the change that still starts from what is there now. Whatever was changed again since (by the service, a list update,
     /// another program) is left alone, so that an old value never replaces a newer one.
     func fitting(_ now: RuleRepository.Mark, switchesProfile: Bool) -> PolicyChange {
@@ -111,7 +124,8 @@ struct PolicyChange {
         }
         var c = self
         let (nowRules, nowGroups) = (
-            current(now.policy.rules, rules.map(\.id), id: \.id), current(now.policy.groups ?? [], groups.map(\.id), id: \.id)
+            Dictionary(now.policy.rules.rules(withIDs: Set(rules.map(\.id))).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first }),
+            current(now.policy.groups ?? [], groups.map(\.id), id: \.id)
         )
         let (nowProfiles, nowExpired) = (
             current(now.profiles, profiles.map(\.id), id: \.id), current(now.expiredTemporary, expired.map(\.id), id: \.id)
@@ -167,7 +181,7 @@ extension RuleRepository {
         let change = whole.fitting(mark, switchesProfile: settings.security.allowProfileSwitching)
         guard !change.isEmpty else { return .nothing }
         var candidate = policy
-        PolicyChange.apply(change.rules, to: &candidate.rules, id: \.id)
+        PolicyChange.apply(change.rules, to: &candidate.rules)
         var newGroups = candidate.groups ?? []
         PolicyChange.apply(change.groups, to: &newGroups, id: \.id)
         candidate.groups = newGroups.isEmpty ? nil : newGroups

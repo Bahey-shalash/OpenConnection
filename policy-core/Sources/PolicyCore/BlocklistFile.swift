@@ -12,40 +12,67 @@ enum BlocklistFile {
     // MARK: lines
 
     /// The lines of `rules`, which all belong to one group. The same rules always give the same bytes.
-    static func encode(_ rules: some Collection<Rule>) throws -> Data {
+    static func encode(_ rules: RuleList) throws -> Data {
         var bytes: [UInt8] = []
-        bytes.reserveCapacity(rules.count * 110)
-        for rule in rules {
-            if let entry = Entry(rule) {
-                bytes.append(entry.mark)
-                bytes.append(contentsOf: rule.id.utf8)
-                bytes.append(tab)
-                bytes.append(entry.kind)
-                bytes.append(contentsOf: entry.value.utf8)
-            } else {
-                bytes.append(UInt8(ascii: "{"))
-                bytes.append(contentsOf: try encoder.encode(rule))
+        bytes.reserveCapacity(rules.count * 42)
+        for segment in rules.segments {
+            switch segment {
+            case .rules(let rules): for rule in rules { try add(rule, to: &bytes) }
+            case .entries(let entries):
+                for index in 0..<entries.count {
+                    bytes.append(entries.position(at: index).letter)
+                    bytes.append(contentsOf: entries.id(at: index).utf8)
+                    bytes.append(tab)
+                    bytes.append(entries.kind(at: index).letter)
+                    entries.withValue(at: index) { bytes.append(contentsOf: $0) }
+                    bytes.append(newline)
+                }
             }
-            bytes.append(newline)
         }
         return Data(bytes)
     }
+    private static func add(_ rule: Rule, to bytes: inout [UInt8]) throws {
+        if let entry = ListEntry(rule), !breaksLine(rule.id), !breaksLine(entry.value) {
+            bytes.append(entry.position.letter)
+            bytes.append(contentsOf: rule.id.utf8)
+            bytes.append(tab)
+            bytes.append(entry.kind.letter)
+            bytes.append(contentsOf: entry.value.utf8)
+        } else {
+            bytes.append(UInt8(ascii: "{"))
+            bytes.append(contentsOf: try encoder.encode(rule))
+        }
+        bytes.append(newline)
+    }
+    private static func breaksLine(_ text: String) -> Bool { text.utf8.contains { $0 == tab || $0 == newline } }
 
-    static func decode(_ data: Data, groupID: String) throws -> [Rule] {
+    static func decode(_ data: Data, groupID: String) throws -> RuleList {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try data.split(separator: newline).map { line in
-            guard let mark = line.first else { throw ConfigurationStoreError.malformedEnvelope }
-            let body = line.dropFirst()
-            if mark == UInt8(ascii: "{") { return try decoder.decode(Rule.self, from: Data(body)) }
-            guard let end = body.firstIndex(of: tab), body.index(after: end) < body.endIndex, let id = String(bytes: body[..<end], encoding: .utf8),
-                let value = String(bytes: body[body.index(end, offsetBy: 2)...], encoding: .utf8)
-            else { throw ConfigurationStoreError.malformedEnvelope }
-            var rule = Rule(id: id, action: .deny, destination: Destination(try Entry.kind(body[body.index(after: end)]), value))
-            rule.enabled = try Entry.enabled(mark)
-            rule.groupID = groupID
-            return rule
+        var assembly = RuleList.Assembly(groupID: groupID)
+        try data.withUnsafeBytes { bytes in
+            let lines = bytes.count { $0 == newline }
+            // A line of a list has 18 bytes besides the value.
+            assembly.reserve(lines, bytes: max(0, bytes.count - 18 * lines))
+            for line in bytes.split(separator: newline) {
+                guard let mark = line.first else { throw ConfigurationStoreError.malformedEnvelope }
+                let body = line.dropFirst()
+                if mark == UInt8(ascii: "{") {
+                    assembly.add(try decoder.decode(Rule.self, from: Data(body)))
+                    continue
+                }
+                guard let end = body.firstIndex(of: tab), body.index(after: end) < body.endIndex, let position = ListEntry.Switch(letter: mark),
+                    let kind = ListEntry.Kind(letter: body[body.index(after: end)])
+                else { throw ConfigurationStoreError.malformedEnvelope }
+                let id = body[..<end]
+                let value = body[body.index(end, offsetBy: 2)...]
+                guard String(validating: id, as: UTF8.self) != nil, String(validating: value, as: UTF8.self) != nil else {
+                    throw ConfigurationStoreError.malformedEnvelope
+                }
+                assembly.add(kind, position, id: id, value: value)
+            }
         }
+        return assembly.finish()
     }
 
     private static let tab = UInt8(ascii: "\t")
@@ -55,49 +82,6 @@ enum BlocklistFile {
         encoder.outputFormatting = [.sortedKeys]
         encoder.dateEncodingStrategy = .iso8601
         return encoder
-    }
-
-    /// What a rule's short line says besides its ID, or nil when the rule needs its whole JSON.
-    private struct Entry {
-        let mark: UInt8
-        let kind: UInt8
-        let value: String
-
-        static func enabled(_ mark: UInt8) throws -> Bool? {
-            switch mark {
-            case UInt8(ascii: "="): nil
-            case UInt8(ascii: "+"): true
-            case UInt8(ascii: "-"): false
-            default: throw ConfigurationStoreError.malformedEnvelope
-            }
-        }
-        static func kind(_ letter: UInt8) throws -> DestinationKind {
-            switch letter {
-            case UInt8(ascii: "d"): .domain
-            case UInt8(ascii: "h"): .host
-            case UInt8(ascii: "i"): .ip
-            case UInt8(ascii: "c"): .cidr
-            default: throw ConfigurationStoreError.malformedEnvelope
-            }
-        }
-
-        init?(_ rule: Rule) {
-            // Every property of `Rule` is either written on the line or must have the value `decode` gives it.
-            guard rule.action == .deny, rule.priority == 0, rule.groupID != nil, let destination = rule.destination, destination.values == nil,
-                let value = destination.value, !rule.hasDetails,
-                !Self.breaksLine(rule.id), !Self.breaksLine(value)
-            else { return nil }
-            switch destination.kind {
-            case .domain: kind = UInt8(ascii: "d")
-            case .host: kind = UInt8(ascii: "h")
-            case .ip: kind = UInt8(ascii: "i")
-            case .cidr: kind = UInt8(ascii: "c")
-            default: return nil
-            }
-            mark = rule.enabled.map { $0 ? UInt8(ascii: "+") : UInt8(ascii: "-") } ?? UInt8(ascii: "=")
-            self.value = value
-        }
-        private static func breaksLine(_ text: String) -> Bool { text.utf8.contains { $0 == 9 || $0 == 10 } }
     }
 
     // MARK: sealing

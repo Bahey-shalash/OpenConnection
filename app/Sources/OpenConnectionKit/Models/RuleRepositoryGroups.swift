@@ -56,14 +56,16 @@ extension RuleRepository {
         try guardEditing()
         var candidate = policy
         candidate.groups?.removeAll { $0.id == id }
-        let members = candidate.rules.filter { $0.groupID == id }.map(\.id)
+        let members = candidate.rules.rules(inGroup: id).map(\.id)
         if deleteRules {
-            candidate.rules.removeAll { $0.groupID == id }
+            candidate.rules.removeRules(inGroup: id)
         } else {
-            for i in candidate.rules.indices where candidate.rules[i].groupID == id {
-                candidate.rules[i].groupID = nil
-                candidate.rules[i].enabled = false
-            }
+            candidate.rules = RuleList(
+                candidate.rules.map { rule in
+                    var rule = rule
+                    if rule.groupID == id { (rule.groupID, rule.enabled) = (nil, false) }
+                    return rule
+                })
         }
         try commit(candidate)
         groupMetadata.removeValue(forKey: id)
@@ -91,11 +93,11 @@ extension RuleRepository {
             group = try addGroup(name: name, kind: subscriptionURL == nil ? .imported : .subscribed, isBlocklist: true, subscriptionURL: subscriptionURL)
         }
         let incoming = BlocklistParser.rules(from: parsed, groupID: group.id)
-        let present = Set(policy.rules.filter { $0.groupID == group.id }.map(\.id))
+        let present = Set(policy.rules.rules(inGroup: group.id).map(\.id))
         var candidate = policy
         // Replace the list's contents so a refresh removes entries the publisher dropped.
-        candidate.rules.removeAll { $0.groupID == group.id }
-        candidate.rules.append(contentsOf: incoming)
+        candidate.rules.removeRules(inGroup: group.id)
+        candidate.rules.append(incoming)
         try commit(candidate)
         let incomingIDs = Set(incoming.map(\.id))
         // Only the difference is sent; the group itself was already sent by addGroup.

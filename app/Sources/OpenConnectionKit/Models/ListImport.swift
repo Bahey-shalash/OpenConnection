@@ -30,7 +30,7 @@ extension RuleRepository {
         let result = try importBlocklist(data, name: name)
         return (result.group.id, result.imported, result.rejectedLines.count)
     }
-    private func entries(in data: Data, for groupID: String) throws -> (incoming: [Rule], present: Set<String>) {
+    private func entries(in data: Data, for groupID: String) throws -> (incoming: RuleList, present: Set<String>) {
         let parsed = try BlocklistParser.parse(data, isPublicSuffix: RegistrableDomain.isPublicSuffix)
         guard !parsed.domains.isEmpty else { throw StoreError.invalid(tr("This file has no name to block, so nothing was changed.")) }
         return (BlocklistParser.rules(from: parsed, groupID: groupID), Set(rules(inGroup: groupID).map(\.id)))
@@ -47,7 +47,7 @@ extension RuleRepository {
         let (incoming, present) = try entries(in: data, for: groupID)
         var seen = present
         let new = incoming.filter { seen.insert($0.id).inserted }
-        _ = try add(new, approved: !settings.advanced.markNewBlocklistEntriesUnapproved)
+        _ = try add(Array(new), approved: !settings.advanced.markNewBlocklistEntriesUnapproved)
         return new.count
     }
 }

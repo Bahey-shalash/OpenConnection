@@ -32,7 +32,6 @@ public struct DestinationStatus: Equatable, Sendable {
     {
         let unknowns = Dictionary(records.map { ($0.key, DestinationStatus.unknown) }, uniquingKeysWith: { a, _ in a })
         guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return unknowns }
-        let rules = Dictionary(policy.rules.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         var result: [String: DestinationStatus] = [:]
         for record in records {
             let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
@@ -52,7 +51,7 @@ public struct DestinationStatus: Equatable, Sendable {
             if let hit = d.blocklistHit, d.action == .deny {
                 status.blocklistName = hit.groupID.flatMap { groupNames[$0] }
                 status.detail = tr("Blocklist: %@", status.blocklistName ?? hit.entry ?? "")
-            } else if let id = d.ruleID, let rule = rules[id] {
+            } else if let id = d.ruleID, let rule = policy.rules.rule(id) {
                 status.detail = tr("Rule: %@", RuleSummary.describe(rule))
             } else {
                 status.detail = tr("Rule")

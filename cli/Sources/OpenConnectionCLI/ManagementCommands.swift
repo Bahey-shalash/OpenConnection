@@ -102,9 +102,8 @@ enum ManagementCommands {
         let enable = args.all("enable")
         let disable = args.all("disable")
         if enable.isEmpty && disable.isEmpty {
-            func count(_ g: RuleGroup) -> Int {
-                snapshot.configuration.policy.rules.filter { $0.groupID == g.id }.count + (snapshot.omittedRuleCounts[g.id] ?? 0)
-            }
+            let present = snapshot.configuration.policy.rules.countsByGroup
+            func count(_ g: RuleGroup) -> Int { (present[g.id] ?? 0) + (snapshot.omittedRuleCounts[g.id] ?? 0) }
             if args.flag("json") {
                 struct Row: Codable {
                     var id: String

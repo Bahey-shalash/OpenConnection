@@ -18,17 +18,18 @@ extension RuleRepository {
         emit([.upsertProfile(profile)])
     }
     /// Whether deleting the profile leaves something to decide: what becomes of its rules.
-    func hasRules(inProfile id: String) -> Bool { policy.rules.contains { $0.profileID == id } }
+    func hasRules(inProfile id: String) -> Bool { policy.rules.individual.contains { $0.profileID == id } }
     public func deleteProfile(_ id: String, deleteRules: Bool) throws {
         try guardEditing()
         var candidate = policy
-        let members = candidate.rules.filter { $0.profileID == id }.map(\.id)
+        let members = candidate.rules.individual.filter { $0.profileID == id }.map(\.id)
         if deleteRules {
-            candidate.rules.removeAll { $0.profileID == id }
+            candidate.rules = candidate.rules.mapIndividual { $0.profileID == id ? nil : $0 }
         } else {
-            for i in candidate.rules.indices where candidate.rules[i].profileID == id {
-                candidate.rules[i].profileID = nil
-                candidate.rules[i].enabled = false
+            candidate.rules = candidate.rules.mapIndividual { rule in
+                var rule = rule
+                if rule.profileID == id { (rule.profileID, rule.enabled) = (nil, false) }
+                return rule
             }
         }
         try commit(candidate, profiles: profiles.filter { $0.id != id })
@@ -43,7 +44,7 @@ extension RuleRepository {
         try guardEditing()
         try requireCompleteForReplacement()
         try commit(policy, profiles: profiles)
-        ruleMetadata = Dictionary(uniqueKeysWithValues: policy.rules.map { ($0.id, RuleMetadata(createdAt: now)) })
+        ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
         for g in policy.groups ?? [] where groupMetadata[g.id] == nil { groupMetadata[g.id] = GroupMetadata(name: groupNames[g.id] ?? g.id) }
         emit([.replaceConfiguration(configuration)])
         persist()

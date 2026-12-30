@@ -121,16 +121,14 @@ public struct PolicyFilePlan: Sendable {
     public func applied(to current: Configuration) -> Configuration {
         var result = current
         let replaced = Set(lists.map(\.group.id) + removedLists.map(\.id))
-        let switchedOff = Set(current.policy.rules.filter { $0.enabled == false }.map(\.id))
+        let switchedOff = current.policy.rules.switchedOffIDs
         result.profiles += newProfiles
         result.policy.groups = (current.policy.groups ?? []).filter { !replaced.contains($0.id) } + lists.map(\.group)
-        result.policy.rules.removeAll { $0.groupID.map(replaced.contains) == true }
+        for id in replaced { result.policy.rules.removeRules(inGroup: id) }
         for change in lists {
-            result.policy.rules += BlocklistParser.rules(for: change.list.names, groupID: change.group.id).map { rule in
-                var rule = rule
-                if switchedOff.contains(rule.id) { rule.enabled = false }
-                return rule
-            }
+            var rules = BlocklistParser.rules(for: change.list.names, groupID: change.group.id)
+            rules.switchOff(switchedOff)
+            result.policy.rules.append(rules)
         }
         return result
     }

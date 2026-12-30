@@ -33,7 +33,7 @@ public enum LSRulesExporter {
         var omitted = 0
         var anyDirectionBlocklistEntries = 0
         findings.append(contentsOf: groupStateFindings(group))
-        for rule in policy.rules where rule.groupID == groupID {
+        for rule in policy.rules.rules(inGroup: groupID) {
             if let result = convert(rule, group: group, options: options, findings: &findings, anyDirectionBlocklistEntries: &anyDirectionBlocklistEntries) {
                 converted.append(contentsOf: result.map { ($0, rule.id) })
             } else {

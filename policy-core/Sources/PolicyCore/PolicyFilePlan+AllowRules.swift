@@ -15,7 +15,7 @@ extension PolicyFilePlan {
         let listed = lists.map { $0.group.enabled ? Set($0.list.names) : [] }
         var found: [AllowedListName] = []
         var domains: [String: [String]] = [:]
-        for rule in current.policy.rules where rule.action == .allow && matcher.isFilterRule(rule) && matcher.isSwitchedOn(rule) {
+        for rule in current.policy.rules.individual where rule.action == .allow && matcher.isFilterRule(rule) && matcher.isSwitchedOn(rule) {
             guard rule.lifetime?.hasExpired(at: now) != true, let kind = rule.destination?.kind, kind == .host || kind == .domain else { continue }
             for name in matcher.destinationNames(rule) {
                 if listed.contains(where: { BlocklistParser.covers($0, name) }) { found.append(AllowedListName(name: name, ruleID: rule.id)) }

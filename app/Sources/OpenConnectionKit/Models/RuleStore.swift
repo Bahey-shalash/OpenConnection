@@ -49,13 +49,13 @@ import PolicyWire
     }
     public var expiredTemporary: [Rule] { repository.expiredTemporary }
     public var now: Date { repository.now }
-    public var rules: [Rule] { repository.rules }
+    public var rules: RuleList { repository.rules }
     public var configuration: Configuration { repository.configuration }
     public var blocklists: [RuleGroup] { repository.blocklists }
     public func rule(_ id: String) -> Rule? { repository.rule(id) }
     public func metadata(for ruleID: String) -> RuleMetadata { repository.metadata(for: ruleID) }
     public func groupName(_ id: String) -> String { repository.groupName(id) }
-    public func rules(inGroup id: String) -> [Rule] { repository.rules(inGroup: id) }
+    public func rules(inGroup id: String) -> RuleList { repository.rules(inGroup: id) }
     public func isActive(_ rule: Rule) -> Bool { repository.isActive(rule) }
 
     // MARK: editing the rules

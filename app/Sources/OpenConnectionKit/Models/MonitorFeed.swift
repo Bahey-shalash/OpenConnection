@@ -42,8 +42,8 @@ import PolicyWire
     /// Display preferences live in `AppSettings.Monitor`, so the Monitor pane in Settings and the window stay one state. What a fetch asks
     /// the service for depends on them.
     public var readPreferences: () -> AppSettings.Monitor = { AppSettings.Monitor() }
-    /// Rule IDs that belong to blocklists, so blocked connections can be counted apart from other denials.
-    public var blocklistRuleIDs: () -> Set<String> = { [] }
+    /// Which rules belong to blocklists, so blocked connections can be counted apart from other denials.
+    var listedRules: () -> ListedRules = { ListedRules() }
     /// Receives rule IDs that decided connections (local history only; the service counts usage itself).
     public var onRuleUse: (([String: Date]) -> Void)?
     /// Called with every fetched connection, for rule actions such as notifications and sounds.
@@ -77,7 +77,7 @@ import PolicyWire
     /// What the day's denials were last read for. The service is asked for them again only after a new one, or when some may have grown older
     /// than a day: on a Mac that blocks a lot they are thousands of rows, too many for every poll.
     private struct DenialsBasis: Equatable {
-        let ruleIDs: Set<String>, scope: MonitorUserScope, deniedInADay: Int, deniedInList: Int, newestDenial: Date?
+        let lists: [String: Int], scope: MonitorUserScope, deniedInADay: Int, deniedInList: Int, newestDenial: Date?
     }
     private typealias DayDenials = (newest: [MonitorConnection], byLists: Int)
     @ObservationIgnored private var lastDenials: (basis: DenialsBasis, answer: DayDenials, at: Date)?
@@ -276,18 +276,19 @@ import PolicyWire
 
     /// Denied connections of the last 24 hours decided by a blocklist rule.
     func blockedCount(now: Date) -> Int {
-        let ids = blocklistRuleIDs()
-        return connections.filter { $0.outcome == .denied && ($0.ruleID.map(ids.contains) ?? false) && now.timeIntervalSince($0.lastSeen) <= 86_400 }.count
+        let denied = connections.filter { $0.outcome == .denied && now.timeIntervalSince($0.lastSeen) <= 86_400 }
+        let listed = listedRules().among(Set(denied.compactMap(\.ruleID)))
+        return denied.filter { $0.ruleID.map(listed.contains) ?? false }.count
     }
     /// The day's denials as the service lists them, so the Monitor range and its row limit do not shrink them: the newest of each app and place,
     /// and how many of all a blocklist decided. Without a blocklist the first page is enough. nil when the service does not answer.
     private func dayDenials(from traffic: any TrafficSource, deniedInADay: Int, now: Date, mayReuse: Bool) async -> DayDenials? {
-        let ids = blocklistRuleIDs()
+        let rules = listedRules()
         // Asked for only when there is something to list: the totals already say whether anything was blocked.
-        guard deniedInADay > 0 || !ids.isEmpty else { return ([], 0) }
+        guard deniedInADay > 0 || !rules.counts.isEmpty else { return ([], 0) }
         let listed = connections.lazy.filter { $0.outcome == .denied }
         let basis = DenialsBasis(
-            ruleIDs: ids, scope: readPreferences().userScope, deniedInADay: deniedInADay, deniedInList: listed.count,
+            lists: rules.counts, scope: readPreferences().userScope, deniedInADay: deniedInADay, deniedInList: listed.count,
             newestDenial: listed.map(\.lastSeen).max())
         if mayReuse, let lastDenials, lastDenials.basis == basis, abs(now.timeIntervalSince(lastDenials.at)) < Self.longestDenialsAge {
             return lastDenials.answer
@@ -300,12 +301,14 @@ import PolicyWire
         var seen = Set<String>()
         var newest: [MonitorConnection] = []
         var count = 0
-        for page in 0..<(ids.isEmpty ? 1 : Self.blockedMaxPages) {
+        for page in 0..<(rules.counts.isEmpty ? 1 : Self.blockedMaxPages) {
             query.offset = page * Self.blockedPageSize
             guard let rows = try? await traffic.connections(query) else { return nil }
             let fresh = rows.filter { seen.insert($0.connectionID).inserted }
             if page == 0 { newest = fresh.map(MonitorConnection.init(traffic:)) }
-            count += fresh.filter { $0.outcome == .denied && $0.lastSeen >= since && ($0.ruleID.map(ids.contains) ?? false) }.count
+            let denied = fresh.filter { $0.outcome == .denied && $0.lastSeen >= since }
+            let listed = rules.among(Set(denied.compactMap(\.ruleID)))
+            count += denied.filter { $0.ruleID.map(listed.contains) ?? false }.count
             if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
         }
         let answer = (Self.newestOfEachPlace(newest, since: now.addingTimeInterval(-86_400)), count)

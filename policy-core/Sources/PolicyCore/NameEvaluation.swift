@@ -12,16 +12,21 @@ struct NameEvaluation {
 
     private enum TrustStatus { case notRequired, trusted, failed, unknown }
 
-    init(_ flow: Flow, name: String?, rules: [Rule], matcher: RuleMatcher, ranking: CandidateRanking, lifetime: LifetimeFacts) throws {
+    /// `rules` are the ones that can match, each with its index in the rule list: the order that credits a tie (T1c).
+    init(
+        _ flow: Flow, name: String?, rules: [(position: Int, rule: Rule)], matcher: RuleMatcher, ranking: CandidateRanking, lifetime: LifetimeFacts
+    ) throws {
+        var positions: [String: Int] = [:]
         var ordinary: [Rule] = []
         var blocklist: [Rule] = []
         var failedTrust: [Rule] = []
         let excepting = matcher.compiled.exceptions.groups(excepting: name, at: flow.timestamp)
         // Allow rules handle a required trusted signature separately (row 6); other actions keep the clone's conjunction.
-        for rule in rules
+        for (position, rule) in rules
         where matcher.isEnabled(rule, for: flow, lifetime: lifetime) && matcher.identityMatches(rule, flow, ignoringTrust: rule.action == .allow)
             && matcher.destinationMatches(rule, flow, name: name) && !matcher.isExcepted(rule, groups: excepting)
         {
+            positions[rule.id] = position
             if matcher.isBlocklistEntry(rule) {
                 blocklist.append(rule)
             } else if rule.action == .allow && Self.trustStatus(rule, flow) == .failed {
@@ -30,12 +35,11 @@ struct NameEvaluation {
                 ordinary.append(rule)
             }
         }
-        let positions = matcher.compiled.positions
         func strength(_ rule: Rule) -> CandidateRanking.HitStrength {
             CandidateRanking.HitStrength(rule.destination?.kind, suffixLength: name.map { Self.suffixLength(rule, name: $0, matcher) } ?? 0)
         }
         let credit = try CandidateRanking.credit(
-            ordinary: ordinary, blocklist: blocklist, position: { positions[$0.id] ?? .max }, strength: strength,
+            ordinary: ordinary, blocklist: blocklist, position: { [positions] in positions[$0.id] ?? .max }, strength: strength,
             outranks: ranking.outranksForCertain, replaces: { try ranking.blocklistHitReplaces($0, hitKind: $1.destination?.kind) })
         self.name = name
         candidateIDs = (ordinary + blocklist).map(\.id)

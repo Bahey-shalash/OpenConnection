@@ -125,9 +125,10 @@ public struct DNSBlockMatcher: Sendable {
     private static func holdsForEveryone(_ rule: Rule) -> Bool { rule.process == nil && rule.userID == nil }
 
     /// Allow and ask rules that the engine may rank above a deny for this name (see the type comment). Returns them in index order.
-    private mutating func indexOverrides(_ rules: [Rule], _ matcher: RuleMatcher) -> [Rule] {
+    private mutating func indexOverrides(_ rules: RuleList, _ matcher: RuleMatcher) -> [Rule] {
         var overrideRules: [Rule] = []
-        for rule in rules where rule.action != .deny && Self.live(rule, matcher) && rule.direction != .incoming {
+        // Every packed rule is a deny.
+        for rule in rules.individual where rule.action != .deny && Self.live(rule, matcher) && rule.direction != .incoming {
             let kind = rule.destination?.kind ?? .any
             let names = kind == .host || kind == .domain ? matcher.destinationNames(rule) : []
             guard kind == .any || (rule.action == .ask && !names.isEmpty) else { continue }
@@ -155,16 +156,16 @@ public struct DNSBlockMatcher: Sendable {
     }
 
     /// Indexes the allow and deny rules by name and returns the ordinary denies by position.
-    private mutating func indexNames(_ rules: [Rule], _ matcher: RuleMatcher, _ ranking: CandidateRanking, overrideRules: [Rule]) -> [Int: Rule] {
+    private mutating func indexNames(_ rules: RuleList, _ matcher: RuleMatcher, _ ranking: CandidateRanking, overrideRules: [Rule]) -> [Int: Rule] {
         let overrideRanking = OverrideRanking(overrideRules: overrideRules, ranking: ranking)
         blocklistOutrankedBy = (overrideRanking.blocklistOutrankedBy(.host), overrideRanking.blocklistOutrankedBy(.domain))
         var ordinaryDenies: [Int: Rule] = [:]
-        for (position, rule) in rules.enumerated() {
-            guard Self.live(rule, matcher), let kind = rule.destination?.kind, kind == .host || kind == .domain else { continue }
+        func add(_ position: Int, _ rule: Rule) {
+            guard Self.live(rule, matcher), let kind = rule.destination?.kind, kind == .host || kind == .domain else { return }
             let names = matcher.destinationNames(rule)
-            guard !names.isEmpty else { continue }
+            guard !names.isEmpty else { return }
             switch rule.action {
-            case .ask: continue
+            case .ask: return
             case .allow:
                 // Any allow that names the destination keeps the name resolvable, whatever else it restricts.
                 let allow = Allow(id: rule.id, lifetime: rule.lifetime)
@@ -178,6 +179,18 @@ public struct DNSBlockMatcher: Sendable {
                 } else if indexDeny(rule, position: position, names: names, ranking, overrideRanking) {
                     ordinaryDenies[position] = rule
                 }
+            }
+        }
+        rules.forEachIndividual(add)
+        for (start, entries) in rules.packedRuns {
+            if let group = matcher.compiled.groups[entries.groupID], group.isBlocklist {
+                guard RuleActivity.isGroupOn(group) else { continue }
+                let blocking = entries.blockingNames(besides: matcher.compiled.disabledEntries[group.id])
+                hasBlocklistNames = hasBlocklistNames || blocking > 0
+                blockingNameCount += blocking
+            } else {
+                // The same denies in an ordinary group rank as ordinary rules, one by one.
+                for index in 0..<entries.count { add(start + index, entries.rule(at: index)) }
             }
         }
         return ordinaryDenies

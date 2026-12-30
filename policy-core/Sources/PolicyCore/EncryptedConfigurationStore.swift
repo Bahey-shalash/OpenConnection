@@ -110,7 +110,7 @@ public actor EncryptedConfigurationStore {
     private static func stillEmpty(_ groups: Set<String>, in configuration: Configuration) -> Set<String> {
         guard !groups.isEmpty else { return [] }
         let existing = Set((configuration.policy.groups ?? []).map(\.id))
-        return groups.intersection(existing).subtracting(configuration.policy.rules.lazy.compactMap(\.groupID))
+        return groups.intersection(existing).subtracting(configuration.policy.rules.countsByGroup.keys)
     }
 
     /// `damagedList` throws, or returns to go on without that list.
@@ -125,13 +125,13 @@ public actor EncryptedConfigurationStore {
             parts.lists = []
         }
         let key = try key(envelope.keyIdentifier)
-        var lists: [[Rule]] = []
+        var lists: [RuleList] = []
         var incomplete = false
         for (slot, list) in parts.lists.enumerated() {
             do { lists.append(try readList(list, keyIdentifier: envelope.keyIdentifier, key: key)) } catch {
                 guard PreviousVersion.isDamage(error) else { throw error }
                 try damagedList(list, error)
-                lists.append([])
+                lists.append(RuleList())
                 incomplete = true
                 parts.lists[slot].runs = []
             }
@@ -237,7 +237,7 @@ public actor EncryptedConfigurationStore {
 
     /// Writes the list unless the same one is there already, and returns the name of its file. The file is read to know that: one that was
     /// damaged since keeps its name, and leaving it would lose the list at the next start.
-    private func writeList(_ rules: [Rule], keyIdentifier: String, key: SymmetricKey) throws -> String {
+    private func writeList(_ rules: RuleList, keyIdentifier: String, key: SymmetricKey) throws -> String {
         let plaintext = try BlocklistFile.encode(rules)
         let name = BlocklistFile.name(of: plaintext, key: key)
         let file = listFolder.appendingPathComponent(name)
@@ -253,7 +253,7 @@ public actor EncryptedConfigurationStore {
         return name
     }
 
-    private func readList(_ list: SplitConfiguration.ListReference, keyIdentifier: String, key: SymmetricKey) throws -> [Rule] {
+    private func readList(_ list: SplitConfiguration.ListReference, keyIdentifier: String, key: SymmetricKey) throws -> RuleList {
         let file = listFolder.appendingPathComponent(try Self.checkedName(list.file))
         guard try PrivateFile.exists(file) else { throw ConfigurationStoreError.malformedEnvelope }
         let sealed = try Self.contents(of: file, atMost: maximumListBytes)

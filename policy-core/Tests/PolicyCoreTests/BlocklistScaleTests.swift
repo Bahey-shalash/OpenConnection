@@ -32,7 +32,11 @@ struct BlocklistScaleTests {
         let parsed = try measured("read") { try BlocklistParser.parse(text) }
         #expect(parsed.domains.count == count)
         let policy = Policy(rules: BlocklistParser.rules(from: parsed, groupID: "list"), groups: [RuleGroup(id: "list", isBlocklist: true)], mode: .silentAllow)
-        let compiled = try measured("validate and index") { try PolicyValidator.validate(policy, options: PolicyEngine.Options()) }
+        let compiled = try measured("validate and index") {
+            let compiled = try PolicyValidator.validate(policy, options: PolicyEngine.Options())
+            compiled.prepare()
+            return compiled
+        }
         let matcher = measured("DNS matcher") { DNSBlockMatcher(compiled: compiled) }
         var engine = PolicyEngine(compiled: compiled)
         var wrong = 0
@@ -65,8 +69,12 @@ struct BlocklistScaleTests {
             return rule
         }
         let policy = Policy(rules: rules, groups: [RuleGroup(id: "list", isBlocklist: true)], mode: .silentAllow)
-        var engine = try measured("networks: validate and index") { try PolicyEngine(policy: policy) }
-        latencies("networks: connection", 50) { number in
+        var engine = try measured("networks: validate and index") {
+            let compiled = try PolicyValidator.validate(policy, options: PolicyEngine.Options())
+            compiled.prepare()
+            return PolicyEngine(compiled: compiled)
+        }
+        latencies("networks: connection", 5_000) { number in
             let entry = (number * 7_919) % count
             let address = number % 2 == 0 ? "\(1 + (entry >> 16)).\(entry >> 8 & 255).\(entry & 255).9" : "203.0.113.5"
             #expect(engine.evaluate(PolicyEngineTests().flow(address, id: "f\(number)")).action == (number % 2 == 0 ? .deny : .allow))

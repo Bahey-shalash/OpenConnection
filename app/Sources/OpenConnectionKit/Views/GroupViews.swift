@@ -290,7 +290,7 @@ struct BlocklistInspector: View {
         } catch { self.error = errorText(error) }
     }
 
-    private func facts(_ entries: [Rule]) -> [(String, String)] {
+    private func facts(_ entries: RuleList) -> [(String, String)] {
         BlocklistFacts.rows(
             entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID], metadata: { repository.metadata(for: $0) })
     }
@@ -392,7 +392,7 @@ struct ProfileInspector: View {
                 Section {
                     Button("Delete Profile", role: .destructive) {
                         // Only a profile with rules leaves something to choose.
-                        if repository.rules.contains(where: { $0.profileID == profileID }) { confirmDelete = true } else { delete(rules: true) }
+                        if repository.rules.individual.contains(where: { $0.profileID == profileID }) { confirmDelete = true } else { delete(rules: true) }
                     }.disabled(settingsStore.editingLocked)
                 }
             }

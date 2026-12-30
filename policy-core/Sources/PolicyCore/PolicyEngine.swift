@@ -82,8 +82,8 @@ public struct PolicyEngine {
     ) throws -> [NameEvaluation] {
         let ranking = CandidateRanking(compiled: compiled)
         func evaluate(_ name: String?) throws -> NameEvaluation {
-            var rules = compiled.index.filterCandidates(for: name, at: flow.remoteAddress).map { compiled.policy.rules[$0] }
-            if let omission { rules.removeAll { omission.covers(ruleID: $0.id, groupID: $0.groupID) } }
+            var rules = compiled.index.filterCandidates(for: name, at: flow.remoteAddress).map { (position: $0, rule: compiled.policy.rules[$0]) }
+            if let omission { rules.removeAll { omission.covers(ruleID: $0.rule.id, groupID: $0.rule.groupID) } }
             return try NameEvaluation(flow, name: name, rules: rules, matcher: matcher, ranking: ranking, lifetime: lifetime)
         }
         let evaluations = try names.map(evaluate)

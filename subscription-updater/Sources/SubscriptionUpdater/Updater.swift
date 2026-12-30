@@ -212,18 +212,17 @@ public actor SubscriptionUpdater {
     // MARK: internals
 
     /// The last good version of a list. A copy saved before too wide addresses were refused must not bring them back.
-    private func lastGood(_ config: SubscriptionConfig) throws -> [Rule]? {
+    private func lastGood(_ config: SubscriptionConfig) throws -> RuleList? {
         guard let kept = try store.loadLastGood(id: config.id) else { return nil }
         return config.kind == .blocklist ? try Self.withoutTooWideAddresses(kept).rules : kept
     }
 
     /// True when the group in `policy` is not the last-good version: a last-good rule is missing, or (replaceGroup) the group holds rules
     /// that the last-good version no longer has. Compared by rule id; a rule the user changed or disabled does not count as different.
-    private static func lacksLastGood(_ kept: [Rule], in policy: Policy, config: SubscriptionConfig) -> Bool {
-        let current = Set(policy.rules.filter { $0.groupID == config.groupID }.map(\.id))
-        let wanted = Set(kept.map(\.id))
-        if !wanted.isSubset(of: current) { return true }
-        return config.strategy == .replaceGroup && !current.isSubset(of: wanted)
+    private static func lacksLastGood(_ kept: RuleList, in policy: Policy, config: SubscriptionConfig) -> Bool {
+        let current = policy.rules.rules(inGroup: config.groupID)
+        if !kept.ids(missingIn: current).isEmpty { return true }
+        return config.strategy == .replaceGroup && !current.ids(missingIn: kept).isEmpty
     }
 
     private func save(_ state: SubscriptionState, id: String) throws {
@@ -233,7 +232,7 @@ public actor SubscriptionUpdater {
     }
 
     private struct ParsedList {
-        var rules: [Rule]
+        var rules: RuleList
         var rejectedLineCount: Int
         var counts: [String: Int] = [:]
         var publicSuffixExamples: [String] = []
@@ -275,7 +274,7 @@ public actor SubscriptionUpdater {
             let parsed = try AddressListParser.parse(data)
             guard !parsed.entries.isEmpty else { throw FetchError.unexpectedContent("no valid addresses (\(parsed.rejectedLineNumbers.count) rejected lines)") }
             return ParsedList(
-                rules: AddressListParser.rules(from: parsed, groupID: config.groupID), rejectedLineCount: parsed.rejectedLineNumbers.count,
+                rules: RuleList(AddressListParser.rules(from: parsed, groupID: config.groupID)), rejectedLineCount: parsed.rejectedLineNumbers.count,
                 counts: ["ipv4": parsed.ipv4Count, "ipv6": parsed.ipv6Count, "wholeSpaceRefused": parsed.wholeSpaceEntryCount])
         case .lsrules:
             guard let lsrulesParser else { throw FetchError.unexpectedContent(".lsrules parser not configured") }
@@ -283,7 +282,7 @@ public actor SubscriptionUpdater {
             if config.kind == .blocklist, rules.contains(where: { $0.action != .deny }) {
                 throw FetchError.unexpectedContent("blocklist .lsrules must be deny-only")
             }
-            let list = config.kind == .blocklist ? try blocklistEntries(rules) : ParsedList(rules: rules, rejectedLineCount: 0)
+            let list = config.kind == .blocklist ? try blocklistEntries(RuleList(rules)) : ParsedList(rules: RuleList(rules), rejectedLineCount: 0)
             guard !list.rules.isEmpty else { throw FetchError.unexpectedContent("no rules") }
             return list
         }
@@ -293,7 +292,7 @@ public actor SubscriptionUpdater {
     /// dropped: an entry there means an outgoing deny already. Its domains are held to the same rule as a list of names, since `co.uk` or
     /// `com` blocks as much here, and its addresses to the limit of an address list. A rule group is someone's rules and not a list of names:
     /// it is left as written.
-    private func blocklistEntries(_ rules: [Rule]) throws -> ParsedList {
+    private func blocklistEntries(_ rules: RuleList) throws -> ParsedList {
         let limited = try Self.withoutTooWideAddresses(rules)
         var list = ParsedList(rules: [], rejectedLineCount: 0)
         var skipped = 0
@@ -316,6 +315,7 @@ public actor SubscriptionUpdater {
             }
             list.rules.append(rule)
         }
+        list.rules.pack()
         list.rejectedLineCount = skipped + limited.refused
         if skipped > 0 { list.counts["publicSuffixes"] = skipped }
         if limited.refused > 0 { list.counts["wholeSpaceRefused"] = limited.refused }
@@ -323,7 +323,7 @@ public actor SubscriptionUpdater {
     }
 
     /// The rules of a blocklist without the addresses and ranges over `BlocklistAddressLimit`, and how many of those there were.
-    private static func withoutTooWideAddresses(_ rules: [Rule]) throws -> (rules: [Rule], refused: Int) {
+    private static func withoutTooWideAddresses(_ rules: RuleList) throws -> (rules: RuleList, refused: Int) {
         var refused = 0
         let kept = try rules.compactMap { rule -> Rule? in
             guard let destination = rule.destination, destination.kind == .ip || destination.kind == .cidr else { return rule }
@@ -336,26 +336,28 @@ public actor SubscriptionUpdater {
             rule.destination?.values = narrow
             return rule
         }
-        return (kept, refused)
+        return (RuleList(kept), refused)
     }
 
     /// Applies through clone's import strategies. Existing disabled state is carried over by rule id
     /// (needed for replaceGroup and preferImported, which would otherwise reset it), and new allow rules
     /// can be imported disabled. The group is created if missing and its enabled flag is never changed.
-    private func apply(_ imported: [Rule], config: SubscriptionConfig, to policy: Policy) throws -> Policy {
+    private func apply(_ imported: RuleList, config: SubscriptionConfig, to policy: Policy) throws -> Policy {
         var base = policy
         var groups = base.groups ?? []
         if !groups.contains(where: { $0.id == config.groupID }) {
             groups.append(RuleGroup(id: config.groupID, enabled: true, isBlocklist: config.kind == .blocklist))
         }
         base.groups = groups
-        let existing = Dictionary(base.rules.filter { $0.groupID == config.groupID }.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let existing = base.rules.rules(inGroup: config.groupID)
         var incoming = imported
-        for i in incoming.indices {
-            if let old = existing[incoming[i].id] {
-                if old.enabled == false { incoming[i].enabled = false }
-            } else if config.disableNewAllowRules, incoming[i].action == .allow {
-                incoming[i].enabled = false
+        incoming.switchOff(existing.switchedOffIDs)
+        if config.disableNewAllowRules, incoming.individual.contains(where: { $0.action == .allow }) {
+            let known = Set(existing.map(\.id))
+            incoming = incoming.mapIndividual { rule in
+                var rule = rule
+                if rule.action == .allow, !known.contains(rule.id) { rule.enabled = false }
+                return rule
             }
         }
         return try RuleImporter.merge(incoming, into: base, groupID: config.groupID, strategy: config.strategy)

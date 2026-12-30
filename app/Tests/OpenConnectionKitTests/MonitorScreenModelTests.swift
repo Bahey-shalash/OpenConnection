@@ -62,7 +62,7 @@ import Testing
         prefs.range = .all
         m.feed.readPreferences = { prefs }
         m.writePreferences = { prefs = $0 }
-        m.feed.blocklistRuleIDs = { ["bl-1"] }
+        m.feed.listedRules = { ListedRules(counts: ["list": 1]) { $0.intersection(["bl-1"]) } }
         t.rows = [
             try FakeTraffic.row("a", process: "/bin/a", host: "ads.example.net", domain: "example.net", outcome: .denied, rule: "bl-1", lastSeen: ts - 100),
             try FakeTraffic.row("b", process: "/bin/b", host: "x.example.net", domain: "example.net", outcome: .denied, rule: "user-rule", lastSeen: ts - 100),

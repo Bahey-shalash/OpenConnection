@@ -122,8 +122,10 @@ public struct Configuration: Codable, Sendable {
     }
 
     public func validated() throws -> ValidatedConfiguration {
-        try validate()
-        return ValidatedConfiguration(self)
+        var packed = self
+        packed.policy.rules.pack()
+        try packed.validate()
+        return ValidatedConfiguration(packed)
     }
     public func validate() throws {
         _ = try PolicyValidator.validate(policy)
@@ -137,7 +139,7 @@ public struct Configuration: Codable, Sendable {
             }
         }
         let knownProfiles = Set(profiles.map(\.id))
-        for rule in policy.rules {
+        try policy.rules.forEachIndividual { _, rule in
             if let id = rule.profileID, !knownProfiles.contains(id) { throw PolicyError.invalid("Unknown profile for \(rule.id)") }
         }
     }
@@ -175,10 +177,11 @@ extension Policy {
     /// The rules one profile evaluates: the unscoped rules and that profile's own (only the unscoped ones for nil), with the scope
     /// cleared, because the engine evaluates one profile at a time and does not look at it.
     public func scoped(toProfile id: String?) -> Policy {
-        // Without a scoped rule the rules stay the array they are, shared and not copied: a long blocklist is held once.
-        guard rules.contains(where: { $0.profileID != nil }) else { return self }
+        // Without a scoped rule the rules stay the list they are, shared and not copied: a long blocklist is held once.
+        guard rules.individual.contains(where: { $0.profileID != nil }) else { return self }
         var result = self
-        result.rules = rules.filter { $0.profileID == nil || $0.profileID == id }.map { rule in
+        result.rules = rules.mapIndividual { rule in
+            guard rule.profileID == nil || rule.profileID == id else { return nil }
             var scoped = rule
             scoped.profileID = nil
             return scoped

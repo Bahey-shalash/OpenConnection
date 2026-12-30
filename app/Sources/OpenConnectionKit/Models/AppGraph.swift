@@ -240,10 +240,7 @@ public struct AppPorts {
                 ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
             }
         }
-        monitor.feed.blocklistRuleIDs = { [store] in
-            let b = Set(store.blocklists.map(\.id))
-            return Set(store.rules.filter { $0.groupID.map(b.contains) ?? false }.map(\.id))
-        }
+        monitor.feed.listedRules = { [store] in store.repository.listedRules }
         monitor.feed.onRuleUse = { [store] used in for (id, date) in used { store.recordUse(ruleID: id, at: date) } }
         dns.includeOtherUsers = { [monitor] in monitor.userScope == .all }
     }

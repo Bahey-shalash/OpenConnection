@@ -145,8 +145,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         in store: RuleRepository, item: RuleSidebarItem, search: String = "", changeKind: RecentChangeKind = .all, unusedPeriod: UnusedPeriod = .week,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> [Rule] {
-        let blockGroups = Set(store.blocklists.map(\.id))
-        let ordinary = store.rules.filter { !($0.groupID.map(blockGroups.contains) ?? false) && !$0.isWaitingProposal }
+        let ordinary: [Rule] = store.ordinaryRules.filter { !$0.isWaitingProposal }
         let now = store.now
         var result: [Rule]
         switch item {
@@ -170,7 +169,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         case .temporary: result = ordinary.filter { $0.lifetime?.isTemporary == true }
         case .denied: result = ordinary.filter { $0.action == .deny }
         case .proposed: result = store.proposals
-        case .group(let id), .blocklist(let id): result = store.rules.filter { $0.groupID == id }
+        case .group(let id), .blocklist(let id): result = Array(store.rules(inGroup: id))
         case .profile(let id): result = ordinary.filter { $0.profileID == id }
         case .maintenance(let kind): result = maintenance(kind, ordinary: ordinary, store: store, unusedPeriod: unusedPeriod, fileExists: fileExists)
         case .suggestion(let kind):

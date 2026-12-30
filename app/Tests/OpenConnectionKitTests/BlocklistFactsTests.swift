@@ -19,7 +19,8 @@ struct BlocklistFactsTests {
         _ entries: [Rule], meta: GroupMetadata? = nil, builtIn: BuiltInBlocklist? = nil, notLoaded: Int? = nil,
         metadata: @escaping (String) -> RuleMetadata = { _ in RuleMetadata(createdAt: .distantPast) }
     ) -> [String: String] {
-        Dictionary(BlocklistFacts.rows(entries: entries, meta: meta, builtIn: builtIn, notLoaded: notLoaded, metadata: metadata).map { ($0.0, $0.1) }) { a, _ in
+        Dictionary(BlocklistFacts.rows(entries: RuleList(entries), meta: meta, builtIn: builtIn, notLoaded: notLoaded, metadata: metadata).map { ($0.0, $0.1) })
+        { a, _ in
             a
         }
     }

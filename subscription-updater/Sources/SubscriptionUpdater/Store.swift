@@ -75,16 +75,16 @@ public final class SubscriptionStore: Sendable {
         return result
     }
 
-    public func saveLastGood(_ rules: [Rule], id: String) throws {
+    public func saveLastGood(_ rules: RuleList, id: String) throws {
         lock.lock()
         defer { lock.unlock() }
         try write(rules, to: lastGoodURL(id))
     }
-    public func loadLastGood(id: String) throws -> [Rule]? {
+    public func loadLastGood(id: String) throws -> RuleList? {
         lock.lock()
         defer { lock.unlock() }
         guard let data = try fileSystem.readIfPresent(lastGoodURL(id)) else { return nil }
-        return try Self.decoder.decode([Rule].self, from: data)
+        return try Self.decoder.decode(RuleList.self, from: data)
     }
     public func removeLastGood(id: String) throws {
         lock.lock()

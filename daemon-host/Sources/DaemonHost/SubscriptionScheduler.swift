@@ -30,7 +30,7 @@ public actor SubscriptionScheduler {
     private struct Unapplied {
         var groupID: String
         var kind: SubscriptionKind
-        var rules: [Rule]
+        var rules: RuleList
         var pending: PendingUpdate
         /// The group was missing already when the download began, so writing the rules may create it. One that was there and is missing at
         /// the write was deleted meanwhile, with the list or by hand.
@@ -135,7 +135,7 @@ public actor SubscriptionScheduler {
             do {
                 let current = await configuration.currentPolicy()
                 guard let policy = try await updater.restoringLastGood(id: config.id, in: current) else { throw CocoaError(.fileNoSuchFile) }
-                let rules = policy.rules.filter { $0.groupID == config.groupID }
+                let rules = policy.rules.rules(inGroup: config.groupID)
                 let revision = try await configuration.replaceGroupRules(groupID: config.groupID, rules: rules, creating: nil)
                 Log.notice(.subscriptions, "Damaged online list restored: \(rules.count) rules in group (revision \(revision))", detail: config.id)
                 runs.append(Run(subscriptionID: config.id, outcome: .notModified, applied: true, revision: revision, applyError: nil))
@@ -239,7 +239,7 @@ public actor SubscriptionScheduler {
             Log.error(.subscriptions, "Online list update failed; the last good version stays", detail: "\(id): \(message)")
         }
         let groupID = record.config.groupID
-        let rules = result.policy.rules.filter { $0.groupID == groupID }
+        let rules = result.policy.rules.rules(inGroup: groupID)
         guard let pending = result.pending else { return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil) }
         let held = Unapplied(
             groupID: groupID, kind: record.config.kind, rules: rules, pending: pending, createsGroup: !(base.groups ?? []).contains { $0.id == groupID })
@@ -247,14 +247,14 @@ public actor SubscriptionScheduler {
         case .updated:
             return await apply(id: id, held: held, outcome: result.outcome)
         case .notModified:
-            return await settleNotModified(id: id, held: held, before: base.rules.filter { $0.groupID == groupID })
+            return await settleNotModified(id: id, held: held, before: base.rules.rules(inGroup: groupID))
         case .failed, .skipped:
             return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil)
         }
     }
 
     /// A 304: the updater restores last-good rules when the policy lost them, so they are applied only when they differ from what is there.
-    private func settleNotModified(id: String, held: Unapplied, before: [Rule]) async -> Run {
+    private func settleNotModified(id: String, held: Unapplied, before: RuleList) async -> Run {
         if Self.differ(held.rules, before) { return await apply(id: id, held: held, outcome: .notModified) }
         do {
             try await updater.commit(held.pending)
@@ -341,8 +341,9 @@ public actor SubscriptionScheduler {
             detail: "\(id): \(names.joined(separator: ", "))")
     }
 
-    private static func differ(_ a: [Rule], _ b: [Rule]) -> Bool {
-        func canonical(_ rules: [Rule]) -> [Data] { rules.sorted { $0.id < $1.id }.compactMap { try? WireCoding.encoder.encode($0) } }
+    private static func differ(_ a: RuleList, _ b: RuleList) -> Bool {
+        if a == b { return false }
+        func canonical(_ rules: RuleList) -> [Data] { rules.sorted { $0.id < $1.id }.compactMap { try? WireCoding.encoder.encode($0) } }
         return canonical(a) != canonical(b)
     }
 }

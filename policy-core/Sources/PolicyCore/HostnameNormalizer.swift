@@ -55,11 +55,12 @@ public enum HostnameNormalizer {
 
     /// Whether the input is a finished name already: what the mapping below would return unchanged. Nearly every name of a blocklist is one,
     /// and the mapping costs microseconds a name. False only means that the mapping has to decide.
-    static func isPlainName(_ input: String) -> Bool {
+    static func isPlainName(_ input: String) -> Bool { isPlainName(input.utf8) }
+    static func isPlainName(_ input: some Sequence<UInt8>) -> Bool {
         var total = 0
         var label = 0
         var previous: UInt8 = 0
-        for byte in input.utf8 {
+        for byte in input {
             total += 1
             switch byte {
             case UInt8(ascii: "."):

@@ -27,9 +27,12 @@ public enum ConfigurationProjection {
         _ configuration: Configuration, activeProfileID: String?, additionalLocalNetworkAddresses: [String], options: PolicyEngine.Options
     ) throws -> ProjectedConfiguration {
         let saved = try configuration.validated()
-        var policy = try configuration.policy(forProfile: activeProfileID).scoped(toProfile: activeProfileID)
+        var policy = try saved.configuration.policy(forProfile: activeProfileID).scoped(toProfile: activeProfileID)
         if !additionalLocalNetworkAddresses.isEmpty { policy.localNetworkAddresses = (policy.localNetworkAddresses ?? []) + additionalLocalNetworkAddresses }
-        return ProjectedConfiguration(saved: saved, effective: try PolicyValidator.validate(policy, options: options))
+        let effective = try PolicyValidator.validate(policy, options: options)
+        // Here and not at the next connection, which would wait for it.
+        effective.prepare()
+        return ProjectedConfiguration(saved: saved, effective: effective)
     }
     public static func effectiveMode(configuration: Configuration, activeProfileID: String?) -> OperationMode {
         if let id = activeProfileID, let profile = configuration.profiles.first(where: { $0.id == id }) { return profile.mode }

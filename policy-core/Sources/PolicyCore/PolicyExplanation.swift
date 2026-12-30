@@ -47,8 +47,7 @@ extension PolicyEngine {
     public func preview(_ flow: Flow, leavingOut omission: RuleOmission? = nil) -> Decision { decide(flow, leavingOut: omission).decision }
 
     public func explain(ruleID: String) -> ExplainedRule? {
-        guard let position = compiled.positions[ruleID] else { return nil }
-        let rule = compiled.policy.rules[position]
+        guard let rule = compiled.policy.rules.rule(ruleID) else { return nil }
         let group = rule.groupID.flatMap { compiled.groups[$0] }
         let values = rule.destination?.allValues ?? []
         return ExplainedRule(

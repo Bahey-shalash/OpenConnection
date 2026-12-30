@@ -56,7 +56,7 @@ struct ProtectionState {
         var possible = ([activeProfileID] + reachable).map { Openness(strictness: Self.strictness(configuration, $0)) }
         let groups = configuration.policy.groups ?? []
         var found = Set<Opening>()
-        for rule in configuration.policy.rules where Self.isWide(rule) {
+        for rule in configuration.policy.rules.individual where Self.isWide(rule) {
             let reasons = RuleActivity.inactiveReasons(of: rule, groups: groups, activeProfileID: activeProfileID, at: now)
             // The owner would have to switch it on first.
             if reasons.contains(.ruleDisabled) || reasons.contains(.groupDisabled) { continue }

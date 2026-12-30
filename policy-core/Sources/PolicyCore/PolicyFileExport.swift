@@ -32,7 +32,7 @@ extension PolicyFile {
                 result.losses.append("\(title): left out, because it has no names")
                 continue
             }
-            let others = configuration.policy.rules.count { $0.groupID == group.id && $0.destination?.kind != .domain }
+            let others = configuration.policy.rules.rules(inGroup: group.id).count { $0.destination?.kind != .domain }
             if others > 0 { result.losses.append("\(title): \(others) entries that are not names with all below them") }
             let off = Set(group.disabledDomains ?? []).count
             if off > 0 || !group.enabled { result.losses.append("\(title): what is switched off in it stays only in OpenConnection") }

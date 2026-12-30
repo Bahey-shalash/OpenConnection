@@ -201,15 +201,8 @@ public enum BlocklistParser {
     }
 
     /// Deny rules, one per name.
-    public static func rules(from result: BlocklistParseResult, groupID: String) -> [Rule] { rules(for: result.domains, groupID: groupID) }
-    public static func rules(for names: [String], groupID: String) -> [Rule] {
-        names.map { domain in
-            var rule = Rule(
-                id: RuleIdentity.listEntry(groupID: groupID, kind: .domain, value: domain), action: .deny, destination: Destination(.domain, domain))
-            rule.groupID = groupID
-            return rule
-        }
-    }
+    public static func rules(from result: BlocklistParseResult, groupID: String) -> RuleList { rules(for: result.domains, groupID: groupID) }
+    public static func rules(for names: [String], groupID: String) -> RuleList { RuleList(names: names, groupID: groupID) }
 
     public static func validateSubscriptionURL(_ value: String) throws -> URL {
         guard let parts = URLComponents(string: value), parts.scheme?.lowercased() == "https", let host = parts.host, !host.isEmpty, parts.user == nil,

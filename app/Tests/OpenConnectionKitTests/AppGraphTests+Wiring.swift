@@ -192,7 +192,8 @@ extension AppGraphTests {
         entry.groupID = list.id
         try model.store.add(entry)
         try model.store.add(domainRule(.deny, "b.example.com", id: "plain"))
-        #expect(model.monitor.feed.blocklistRuleIDs() == ["entry"])
+        let listed = model.monitor.feed.listedRules()
+        #expect(listed.counts == [list.id: 1] && listed.among(["entry", "plain"]) == ["entry"])
         let used = Date(timeIntervalSince1970: 1_800_000_000)
         model.monitor.feed.onRuleUse?(["plain": used])
         #expect(model.store.metadata(for: "plain").useCount == 1)

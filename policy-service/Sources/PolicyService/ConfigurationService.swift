@@ -85,7 +85,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// `repairs` without the lists that hold rules again: those block as before, so there is nothing left to tell.
     private var openRepairs: StorageRepairs? {
         guard let repairs, !repairs.emptiedLists.isEmpty || repairs.pausedLists != nil else { return repairs }
-        return repairs.leavingOut(Set(configuration.policy.rules.lazy.compactMap(\.groupID)))
+        return repairs.leavingOut(Set(configuration.policy.rules.countsByGroup.keys))
     }
     /// The raw saved policy including every profile's rules. For schedulers; not what the engine evaluates.
     public func currentPolicy() -> Policy { configuration.policy }
@@ -165,7 +165,7 @@ public actor ConfigurationService: ActiveProfileProviding {
             throw ServiceError.invalidConfiguration("1 to \(ConfigurationWire.maximumOperations) operations required")
         }
         let saved = configuration.policy.rules
-        try authorizer.authorize(change.operations, existing: { id in saved.first { $0.id == id } }, as: actor)
+        try authorizer.authorize(change.operations, existing: { id in saved.rule(id) }, as: actor)
         let edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
         var inputs = profiles.inputs
         if case .setActiveProfile(let chosen)? = change.operations.last(where: { if case .setActiveProfile = $0 { true } else { false } }) {
@@ -180,7 +180,8 @@ public actor ConfigurationService: ActiveProfileProviding {
         if edit.persist { newRevision = try await save(projected) }
         // The saved state is authoritative; keep memory in step before the coordinator can fail (stopped).
         let profileChanged = inputs != profiles.inputs
-        configuration = edit.configuration
+        // The one with its long lists packed, which the engine shares.
+        configuration = projected.configuration
         revision = newRevision
         if profileChanged { await profiles.record(inputs, source: .manual, at: coordinator.currentTime) }
         try await enforce(projected)
@@ -200,7 +201,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// existing group keeps its own flags; a missing one is created from `creating`. A rule the user disabled
     /// stays disabled when the same rule ID comes back.
     @discardableResult
-    public func replaceGroupRules(groupID: String, rules: [Rule], creating group: RuleGroup? = nil) async throws -> UInt64 {
+    public func replaceGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup? = nil) async throws -> UInt64 {
         await acquire()
         defer { release() }
         return try await setGroupRules(groupID: groupID, rules: rules, creating: group)
@@ -213,14 +214,14 @@ public actor ConfigurationService: ActiveProfileProviding {
         _ = try await setGroupRules(groupID: group.id, rules: [], creating: group)
     }
     /// The change itself. The caller holds the turn (`acquire`).
-    private func setGroupRules(groupID: String, rules: [Rule], creating group: RuleGroup?) async throws -> UInt64 {
+    private func setGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup?) async throws -> UInt64 {
         try await replaceRules(with: try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration))
     }
     /// Saves a configuration whose rules changed and puts it in force. The caller holds the turn (`acquire`).
     private func replaceRules(with candidate: Configuration) async throws -> UInt64 {
         let projected = try project(candidate, profiles.activeProfileID)
         let newRevision = try await save(projected)
-        configuration = candidate
+        configuration = projected.configuration
         revision = newRevision
         try await enforce(projected)
         changes?.publish(.configuration)
@@ -235,7 +236,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         try authorizer.authorize(.proposeRule, as: actor)
         guard let userID = actor.userID else { throw ServiceReplyError.unauthorized }
         let rule = try RuleProposals.rule(for: proposal, userID: userID)
-        let waiting = configuration.policy.rules.filter { $0.isWaitingProposal && $0.userID == userID }
+        let waiting = configuration.policy.rules.individual.filter { $0.isWaitingProposal && $0.userID == userID }
         if let known = try RuleProposals.waiting(like: rule, in: waiting) { return RuleProposalResult(ruleID: known.id, revision: revision) }
         guard waiting.count < RuleProposals.maximumWaiting else {
             throw ServiceError.invalidConfiguration("\(RuleProposals.maximumWaiting) suggested rules are waiting for the owner")
@@ -262,7 +263,7 @@ public actor ConfigurationService: ActiveProfileProviding {
             return []
         }
         var candidate = configuration
-        candidate.policy.rules.removeAll { ended.contains($0.id) }
+        candidate.policy.rules.removeRules(withIDs: ended)
         let projected: ProjectedConfiguration
         do {
             projected = try project(candidate, profiles.activeProfileID)
@@ -271,7 +272,7 @@ public actor ConfigurationService: ActiveProfileProviding {
             Log.error(.config, "Ended rules could not be removed", detail: "\(error)")
             return []
         }
-        configuration = candidate
+        configuration = projected.configuration
         profiles.beginCleanup(in: bootID, revision: revision)
         do { revision = try await save(projected) } catch { Log.error(.config, "Ended rules are removed but could not be saved", detail: "\(error)") }
         await profiles.recordCleanup(in: bootID, revision: revision)
@@ -349,7 +350,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         do { newRevision = try await save(projected) } catch {
             return PromptReplyResult(decision: decision, ruleStored: false, ruleID: rule.id, revision: nil, ruleError: ServiceReplyError.wire(for: error))
         }
-        configuration = candidate
+        configuration = projected.configuration
         revision = newRevision
         // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it (BUG-SVC-08).
         var applyError: String?

@@ -78,7 +78,7 @@ struct PolicyValidatorTests {
         let compiled = try PolicyValidator.validate(Policy(rules: [entry], groups: [group]))
         #expect(compiled.names(of: entry) == ["ads.example", "tracker.example"])
         #expect(RuleMatcher(compiled: compiled).destinationNames(entry) == ["ads.example"])
-        #expect(compiled.positions["e"] == 0)
+        #expect(compiled.policy.rules.position(ofID: "e") == 0)
     }
 
     @Test("the engine and the DNS matcher built from one compiled policy agree")

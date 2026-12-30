@@ -20,7 +20,7 @@ enum BlocklistFacts {
     /// The Details section: address or file, how many entries (and how many were not loaded), how many are off or unapproved, when the list
     /// was last checked, how often its entries were used and when last. `notLoaded` is how many entries the service left out of a reply.
     static func rows(
-        entries: [Rule], meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, metadata: (String) -> RuleMetadata
+        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, metadata: (String) -> RuleMetadata
     ) -> [(String, String)] {
         var out: [(String, String)] = []
         if let url = meta?.subscriptionURL { out.append((tr("URL"), url)) }

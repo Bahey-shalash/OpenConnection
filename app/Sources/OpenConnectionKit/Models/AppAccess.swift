@@ -89,7 +89,7 @@ extension AppStanding {
     ) -> [String: AppStanding] {
         guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return [:] }
         let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
-        let named = policy.rules.filter { $0.process != nil && $0.enabled != false && !($0.groupID.map(lists.contains) ?? false) }
+        let named = policy.rules.individual.filter { $0.process != nil && $0.enabled != false && !($0.groupID.map(lists.contains) ?? false) }
         var result: [String: AppStanding] = [:]
         for subject in subjects {
             // 192.0.2.1 is reserved for documentation (RFC 5737), and `.invalid` never resolves (RFC 2606).

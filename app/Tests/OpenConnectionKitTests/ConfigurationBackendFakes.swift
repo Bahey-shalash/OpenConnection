@@ -217,7 +217,7 @@ actor FakeBackend: ConfigurationBackend {
     /// Answers from now on as it would have at an earlier revision: a late answer.
     func goBack(to earlier: UInt64, rules: [Rule]) {
         revision = earlier
-        configuration.policy.rules = rules
+        configuration.policy.rules = RuleList(rules)
     }
     func setRule(_ r: Rule) {
         configuration.policy.rules.append(r)

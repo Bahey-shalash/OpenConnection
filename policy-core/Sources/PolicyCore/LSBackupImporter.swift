@@ -541,7 +541,7 @@ struct LSBackupImporter {
                     ruleSkipped: true)
             }
         }
-        configuration.policy.rules = kept
+        configuration.policy.rules = RuleList(kept)
         do { try configuration.validate() } catch { throw LSBackupError.invalid("The backup does not give a valid configuration: \(error)") }
     }
 }

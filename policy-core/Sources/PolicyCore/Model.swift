@@ -174,7 +174,7 @@ public struct RuleGroup: Codable, Equatable, Sendable {
     }
 }
 public struct Policy: Codable, Sendable {
-    public var rules: [Rule]
+    public var rules: RuleList
     public var groups: [RuleGroup]?
     public var mode: OperationMode?
     /// nil or true: filtering is on. False: every flow is allowed and no rule is evaluated (spec row 14).
@@ -185,10 +185,10 @@ public struct Policy: Codable, Sendable {
     /// Each interface's broadcast address, supplied by the adapter (spec row 25). 255.255.255.255 and 127.255.255.255 are built in.
     public var broadcastAddresses: [String]? = nil
     public init(
-        rules: [Rule], groups: [RuleGroup] = [], mode: OperationMode = .interactive, filterEnabled: Bool? = nil,
+        rules: some Sequence<Rule>, groups: [RuleGroup] = [], mode: OperationMode = .interactive, filterEnabled: Bool? = nil,
         localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil
     ) {
-        self.rules = rules
+        self.rules = RuleList(rules)
         self.groups = groups
         self.mode = mode
         self.filterEnabled = filterEnabled

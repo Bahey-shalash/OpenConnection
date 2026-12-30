@@ -105,7 +105,7 @@ extension RuleSidebarItem {
     }
     /// Finds the programs that rules name only by their signature, so that the list can say "Chrome" and not "com.google.Chrome".
     func findPrograms() async {
-        let patterns = repository.rules.compactMap(\.process)
+        let patterns = repository.rules.individual.compactMap(\.process)
         if await KnownPrograms.shared.find(patterns, among: seenPrograms(), read: readSignature) { programsFound += 1 }
     }
     /// The list as the person left it: their search, filter and sort.
@@ -158,8 +158,8 @@ extension RuleSidebarItem {
         let listed = ids.intersection(list.lazy.map(\.id))
         if isNarrowed(item) || listed.count == ids.count || ids.count > 1 { return listed }
         // The one rule in the editor stays there when it leaves the list, say by being approved. Of several, nothing is done to unseen ones.
-        let there = Set(repository.rules.map(\.id)).union(repository.expiredTemporary.map(\.id))
-        return ids.intersection(there)
+        let there = repository.rules.rules(withIDs: ids) + repository.expiredTemporary
+        return ids.intersection(there.map(\.id))
     }
     public func hasUnapproved(_ ids: Set<String>) -> Bool { ids.contains { !repository.metadata(for: $0).approved } }
     /// Selecting rules approves them when the Advanced setting asks for it.
