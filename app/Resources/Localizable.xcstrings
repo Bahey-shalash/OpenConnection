@@ -4848,17 +4848,6 @@
         }
       }
     },
-    "Watch for apps that read network traffic": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf Apps achten, die den Netzwerkverkehr mitlesen"
-          }
-        }
-      }
-    },
     "Weather": {
       "extractionState": "manual",
       "localizations": {
@@ -7118,17 +7107,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln für andere Protokolle sind noch nicht möglich. Wählen Sie TCP, UDP oder ICMP."
-          }
-        }
-      }
-    },
-    "Notices apps that listen past the filter, through the Berkeley Packet Filter. Rules about it work only while this is on.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bemerkt Apps, die über den Berkeley Packet Filter am Filter vorbei mithören. Regeln dazu wirken nur, solange dies eingeschaltet ist."
           }
         }
       }
@@ -18289,17 +18267,6 @@
         }
       }
     },
-    "This copy of OpenConnection cannot do this.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Kopie von OpenConnection kann das nicht."
-          }
-        }
-      }
-    },
     "This copy of OpenConnection cannot tell whether an update is genuine, so it does not look for updates.": {
       "extractionState": "manual",
       "localizations": {
@@ -24752,17 +24719,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Was Ihre Apps nachschlagen"
-          }
-        }
-      }
-    },
-    "Listening Apps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mithörende Apps"
           }
         }
       }
