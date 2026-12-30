@@ -7,7 +7,7 @@ This audit checks OpenConnection against Bahey's coding standards: the 49 rules 
 checklist in `~/coding-standards/docs/solid/rewrite-foundations.md` §11, with the clean-code rules
 (`principles/clean-code.md` §5) and the test rules (`testing.md` §6) behind them. Those were written for the Reference App app. This audit carries over the principles, not that app's names.
 
-Every production line of the 14 Swift packages, the deployment scripts and `design/make_frames.py` was read, and the
+Every production line of the 14 Swift packages there were then (16 now), the deployment scripts and `design/make_frames.py` was read, and the
 tests were read for structure. 329 Swift files and 59,709 lines were covered (217 source files, 112 test files with
 1,148 test functions).
 
