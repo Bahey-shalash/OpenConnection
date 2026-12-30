@@ -61,20 +61,28 @@ enum SettingsText {
         case .automatic: tr("switched automatically")
         }
     }
-    static func networkOutcome(_ outcome: NetworkSwitchOutcome) -> String {
+    /// What the service did when this Mac joined the network. `profileID` is the profile it wanted, nil for none.
+    static func networkOutcome(_ outcome: NetworkSwitchOutcome, profileID: String?) -> String {
         switch outcome {
         case .switched: tr("Switched to the matching profile")
+        case .unchanged where profileID == nil: tr("No profile was on")
         case .unchanged: tr("The matching profile was already active")
         case .noMatch: tr("No profile matches this network")
+        case .unknownNetworkProfile where profileID == nil: tr("Turned the profile off")
         case .unknownNetworkProfile: tr("Applied the profile chosen for unknown networks")
         case .disabled: tr("Automatic switching is off")
         case .offline: tr("No usable connection")
         }
     }
-    /// The question about a network the app does not know: "Joined an unknown network: Home. Which profile should apply?"
-    static func unknownNetworkQuestion(ssid: String?) -> String {
-        ssid.map { tr("Joined an unknown network: %@. Which profile should apply?", $0) } ?? tr("Joined an unknown network. Which profile should apply?")
+    static func networkName(ssid: String?) -> String { ssid.map { tr("“%@”", $0) } ?? tr("A network without a name") }
+    /// The question about a network the app does not know. `remembers`: this Mac can tell the network from others at the next join.
+    static func networkQuestion(remembers: Bool) -> String {
+        remembers
+            ? tr("What should happen whenever this Mac joins this network?")
+            : tr("What should happen on this network now? This Mac cannot recognize it later, so your answer is not remembered.")
     }
+    /// What was answered for a remembered network.
+    static func rememberedAction(_ action: UnknownNetworkSetting) -> String { action == .deactivate ? tr("Turn the Profile Off") : tr("Do Nothing") }
 
     static func filterMismatchKind(_ kind: FilterMismatchKind) -> String {
         switch kind {

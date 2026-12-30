@@ -47,6 +47,7 @@ extension AppGraph {
         destinations.saveIfNeeded()
         note.connectionsSeenUntil = monitor.feed.connectionsReadAt
         note.reportedLists = listFailures.reported
+        note.networkDecidedLater = network.decidedLater
         note.expiredRules = store.repository.expiredTemporary
         note.pages = pages
     }
@@ -59,6 +60,7 @@ extension AppGraph {
             // Seconds, as the service counts them.
             connectionsSeenUntil = note.connectionsSeenUntil.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
             listFailures.reported = note.reportedLists
+            network.decidedLater = note.networkDecidedLater
             store.repository.expiredTemporary = note.expiredRules
             pages = note.pages
         }

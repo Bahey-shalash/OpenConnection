@@ -194,6 +194,15 @@
     },
     "profiles" : {
       "automaticSwitching" : false,
+      "rememberedNetworks" : [
+        {
+          "action" : "deactivate",
+          "network" : {
+            "networkFingerprint" : "gw:192.0.2.1",
+            "wifiSSID" : "Airport"
+          }
+        }
+      ],
       "unknownNetwork" : "ask"
     },
     "security" : {

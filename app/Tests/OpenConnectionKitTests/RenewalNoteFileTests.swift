@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import PortsTestSupport
 import Testing
 
@@ -13,6 +14,7 @@ struct RenewalNoteFileTests {
     func theNoteIsPrivateArrivesWholeAndIsGoneOnceRead() throws {
         var note = RenewalNote(process: 100, footprint: 115 << 20, connectionsSeenUntil: Date(timeIntervalSince1970: 1_800_000_000))
         note.reportedLists = ["list"]
+        note.networkDecidedLater = NetworkMatch(wifiSSID: "Library")
         note.expiredRules = [domainRule(id: "expired")]
         note.pages.location = MainLocation(start: .rules(.profile(nil), search: "curl"))
         note.pages.map.search = "example"

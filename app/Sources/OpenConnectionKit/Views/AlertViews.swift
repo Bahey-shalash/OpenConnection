@@ -421,6 +421,7 @@ struct GeneralAlertCard: View {
 /// Shown after connection and general alerts: a network the app does not know yet (spec section 5).
 struct NewNetworkAlertCard: View {
     @Environment(ProfileController.self) private var profiles
+    @Environment(NetworkFollower.self) private var network
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
     @State private var choice: String = "none"  // "none", "deactivate", or a profile ID
@@ -428,15 +429,13 @@ struct NewNetworkAlertCard: View {
     @State private var error: String?
     @FocusState private var choicesFocused: Bool
     var body: some View {
-        let context = profiles.networkQuestion
+        let ssid = network.question?.ssid
         VStack(alignment: .leading, spacing: 12) {
-            AlertHeading(
-                symbol: "wifi", tint: .blue, title: context?.wifiSSID.map { tr("“%@”", $0) } ?? tr("A network without a name"),
-                caption: "A New Network")
-            if context?.wifiSSID == nil {
+            AlertHeading(symbol: "wifi", tint: .blue, title: SettingsText.networkName(ssid: ssid), caption: "A New Network")
+            if ssid == nil {
                 Banner(text: "macOS tells OpenConnection the name of a Wi-Fi network only if Location Services are on for it.", kind: .news)
             }
-            Text("What should happen whenever this Mac joins this network?").fixedSize(horizontal: false, vertical: true)
+            Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 1) {
                 row("none", "Do Nothing")
                 row("deactivate", "Turn the Profile Off")
@@ -451,13 +450,13 @@ struct NewNetworkAlertCard: View {
             if let error { ProblemText(error) }
             HStack {
                 Spacer()
-                Button("Decide Later") { profiles.decideLater() }.keyboardShortcut(.cancelAction)
+                Button("Decide Later") { network.decideLater() }.keyboardShortcut(.cancelAction)
                 Button("Choose") {
                     do {
                         switch choice {
-                        case "none": profiles.decideLater()
-                        case "deactivate": try profiles.answerNetworkQuestion(profileID: nil, remember: false)
-                        default: try profiles.answerNetworkQuestion(profileID: choice, remember: true)
+                        case "none": network.doNothing()
+                        case "deactivate": try network.turnProfileOff()
+                        default: try network.turnOn(profileID: choice)
                         }
                     } catch { self.error = errorText(error) }
                 }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)

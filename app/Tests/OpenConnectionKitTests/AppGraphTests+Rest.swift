@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -155,5 +156,29 @@ extension AppGraphTests {
         new.monitor.feed.trafficSource = traffic
         await new.monitor.refresh(background: true)
         #expect(notifier.posted.count == 1, "only the connection the old copy had not seen")
+    }
+
+    @Test("the next copy of the app does not ask again about the network the person put off")
+    func theNextCopyDoesNotAskAgainAboutTheNetworkPutOff() async throws {
+        let (clock, files, process) = (ManualClock(), InMemoryFileSystem(), FakeAppProcess(identifier: 7))
+        let notifier = RecordingNotifier()
+        func report(_ ssid: String, to model: AppGraph) {
+            let snapshot = NetworkSnapshot(satisfied: true, interfaceKind: .wifi, ssid: ssid, observedAt: clock.now())
+            model.store.mirror.status.networkStatus = NetworkStatus(snapshot: snapshot, outcome: .noMatch, switchedAt: clock.now())
+        }
+        let old = AppGraph.testing(clock: clock, fileSystem: files, process: process)
+        old.store.settings.profiles.automaticSwitching = true
+        report("Library", to: old)
+        #expect(old.hasUnfinishedWork, "a question on screen holds the renewal back")
+        old.network.decideLater()
+        let new = await successor(of: old, process: process, clock: clock, files: files, notifier: notifier)
+        await new.takeOver(switches: DevelopmentSwitches([:]))
+        new.store.settings.profiles.automaticSwitching = true
+        report("Library", to: new)
+        #expect(new.network.question == nil)
+        #expect(notifier.posted.isEmpty, "the switch the old copy knew is no news")
+        report("Cafe", to: new)
+        report("Library", to: new)
+        #expect(new.network.question != nil, "the next join")
     }
 }

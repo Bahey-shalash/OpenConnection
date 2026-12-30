@@ -4081,17 +4081,6 @@
         }
       }
     },
-    "Joined an unknown network": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit einem unbekannten Netzwerk verbunden"
-          }
-        }
-      }
-    },
     "Keep Minimized": {
       "extractionState": "manual",
       "localizations": {
@@ -6560,6 +6549,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Netzwerk merken"
+          }
+        }
+      }
+    },
+    "Remembered Networks": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemerkte Netzwerke"
           }
         }
       }
@@ -15064,28 +15064,6 @@
         }
       }
     },
-    "Joined an unknown network. Which profile should apply?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit einem unbekannten Netzwerk verbunden. Welches Profil soll gelten?"
-          }
-        }
-      }
-    },
-    "Joined an unknown network: %@. Which profile should apply?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mit einem unbekannten Netzwerk verbunden: %@. Welches Profil soll gelten?"
-          }
-        }
-      }
-    },
     "One line for every app and place, kept as a file that any spreadsheet opens. The History page shows it. The 20,000 places seen last are kept, and nothing leaves this Mac.": {
       "extractionState": "manual",
       "localizations": {
@@ -15456,6 +15434,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Profil passt zu diesem Netzwerk"
+          }
+        }
+      }
+    },
+    "No profile was on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Profil war eingeschaltet"
           }
         }
       }
@@ -16358,6 +16347,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil geändert"
+          }
+        }
+      }
+    },
+    "The profile was turned off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Profil wurde ausgeschaltet."
           }
         }
       }
@@ -17375,17 +17375,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Überall ausgeschaltet. Oben einschalten, um pro Profil zu wählen."
-          }
-        }
-      }
-    },
-    "Switched to %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zu %@ gewechselt."
           }
         }
       }
@@ -18557,50 +18546,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenConnection deinstallieren …"
-          }
-        }
-      }
-    },
-    "Unknown network. Applied the chosen default profile.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unbekanntes Netzwerk. Das gewählte Standardprofil wurde angewendet."
-          }
-        }
-      }
-    },
-    "Unknown network. Choose a profile.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unbekanntes Netzwerk. Ein Profil wählen."
-          }
-        }
-      }
-    },
-    "Unknown network. No change.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unbekanntes Netzwerk. Keine Änderung."
-          }
-        }
-      }
-    },
-    "Unknown network. Profile deactivated.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unbekanntes Netzwerk. Profil deaktiviert."
           }
         }
       }
@@ -21242,6 +21187,17 @@
         }
       }
     },
+    "What should happen on this network now? This Mac cannot recognize it later, so your answer is not remembered.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was soll in diesem Netzwerk jetzt geschehen? Dieser Mac kann es später nicht wiedererkennen, daher wird Ihre Antwort nicht gemerkt."
+          }
+        }
+      }
+    },
     "What Would Happen": {
       "extractionState": "manual",
       "localizations": {
@@ -21693,17 +21649,6 @@
         }
       }
     },
-    "Turn On %@ and Remember": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ einschalten und merken"
-          }
-        }
-      }
-    },
     "Turn On…": {
       "extractionState": "manual",
       "localizations": {
@@ -21733,6 +21678,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil ausschalten"
+          }
+        }
+      }
+    },
+    "Turned the profile off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil ausgeschaltet"
           }
         }
       }

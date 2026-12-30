@@ -299,7 +299,7 @@ import PolicyWire
             status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
             status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         }
-        if kinds.contains(.network) { status.networkStatus = try? await backend.networkStatus() }
+        if kinds.contains(.network) { status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus }
         if kinds.contains(.filterVerification) { status.filterVerification = try? await backend.filterVerification() }
         if kinds.contains(.prompts) { onPromptsChanged?() }
         // Last, because it may wait for a save of ours and the rest, a question above all, must not.

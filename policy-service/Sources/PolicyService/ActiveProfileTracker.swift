@@ -6,10 +6,10 @@ import PolicyWire
 /// switch with its source and time, and decides what a network change means under the switching settings. Owned by
 /// `ConfigurationService`, which calls it with its lock held and applies a switch to the coordinator; never shared.
 final class ActiveProfileTracker {
-    /// What a network change asks for: the status to record and, when switching applies, the profile to activate.
+    /// What a network change asks for: the status to record and, when switching applies, the profile to activate (nil turns it off).
     struct NetworkPlan {
         var status: NetworkStatus
-        var target: (id: String, outcome: NetworkSwitchOutcome)?
+        var target: (id: String?, outcome: NetworkSwitchOutcome)?
     }
     /// nil when the host keeps no state file: every save then counts as done.
     let store: EncryptedSettingsStore?
@@ -81,7 +81,7 @@ final class ActiveProfileTracker {
 
     /// What `snapshot` means. Offline and switching off record the network only. Otherwise the profile
     /// `Configuration.automaticProfile(for:)` picks (our clone-specific selection: priority, then most specific match, then ID), or
-    /// for an unmatched network the unknown-network setting's profile, is the target.
+    /// for an unmatched network what the person answered for it, or else the unknown-network setting, says what happens.
     func plan(for snapshot: NetworkSnapshot, configuration: Configuration, settings: ServiceSettings) -> NetworkPlan {
         var plan = NetworkPlan(status: NetworkStatus(snapshot: snapshot, matchedProfileID: nil, outcome: nil, switchedAt: state.network?.switchedAt))
         if !snapshot.satisfied {
@@ -91,11 +91,18 @@ final class ActiveProfileTracker {
         } else if let profile = configuration.automaticProfile(for: snapshot.context) {
             plan.status.matchedProfileID = profile.id
             plan.target = (profile.id, .switched)
-        } else if settings.unknownNetwork == .activate, let id = settings.unknownNetworkProfileID, configuration.profiles.contains(where: { $0.id == id }) {
-            plan.status.matchedProfileID = id
-            plan.target = (id, .unknownNetworkProfile)
         } else {
-            plan.status.outcome = .noMatch
+            switch settings.rememberedNetworks.action(for: snapshot.context) ?? settings.unknownNetwork {
+            case .deactivate: plan.target = (nil, .unknownNetworkProfile)
+            case .activate:
+                if let id = settings.unknownNetworkProfileID, configuration.profiles.contains(where: { $0.id == id }) {
+                    plan.status.matchedProfileID = id
+                    plan.target = (id, .unknownNetworkProfile)
+                } else {
+                    plan.status.outcome = .noMatch
+                }
+            case .ask, .nothing, .unknown: plan.status.outcome = .noMatch
+            }
         }
         return plan
     }

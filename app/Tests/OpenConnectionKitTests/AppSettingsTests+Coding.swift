@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import Testing
 
 @testable import OpenConnectionKit
@@ -14,6 +15,7 @@ extension AppSettingsTests {
         s.dns.enabled = true
         s.monitor.additionalLocalRanges = ["10.8.0.0/16"]
         s.update.lastChecked = Date(timeIntervalSince1970: 1_800_000_000)
+        s.profiles.rememberedNetworks.remember(.deactivate, on: NetworkMatch(wifiSSID: "Airport"))
         try s.dns.addException(domain: "Corp.Example.com", plainServer: "192.0.2.53")
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
@@ -58,6 +60,8 @@ extension AppSettingsTests {
         var pane = json[path[0]] as! [String: Any]
         #expect(pane[path[1]] is String, "the key is a saved choice")
         pane[path[1]] = "fromTheFuture"
+        // The list of networks is newer than the choices, and something else in its place costs nothing either.
+        if path[0] == "profiles" { pane["rememberedNetworks"] = "fromTheFuture" }
         json[path[0]] = pane
         let read = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: json))
         #expect(read == saved)

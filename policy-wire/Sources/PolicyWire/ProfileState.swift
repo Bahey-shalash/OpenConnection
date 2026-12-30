@@ -87,12 +87,13 @@ public enum NetworkInterfaceKind: WireVocabulary {
 public enum NetworkSwitchOutcome: String, Codable, Sendable {
     /// A profile matched and was activated.
     case switched
-    /// A profile matched and was already active.
+    /// What applies on this network was so already: `matchedProfileID` was active, or, when that is nil, no profile was.
     case unchanged
-    /// No profile matches and the unknown-network setting says to leave things alone ("nothing", "deactivate" or "ask").
+    /// No profile matches, and the unknown-network setting or the answer for this network leaves things alone ("nothing" or "ask").
     /// For "ask" the app shows its new-network alert from `NetworkStatus`.
     case noMatch
-    /// No profile matches and the unknown-network setting named a profile to activate.
+    /// No profile matches, and the unknown-network setting or the answer for this network changed the profile: `matchedProfileID` was
+    /// activated, or, when that is nil, the active profile was turned off.
     case unknownNetworkProfile
     /// Automatic switching is off; the observation was only recorded.
     case disabled
@@ -104,6 +105,7 @@ public struct NetworkStatus: Codable, Equatable, Sendable {
     public var snapshot: NetworkSnapshot?
     public var matchedProfileID: String?
     public var outcome: NetworkSwitchOutcome?
+    /// When the network last switched or turned off the profile. A person's choice does not count.
     public var switchedAt: Date?
     public init(snapshot: NetworkSnapshot? = nil, matchedProfileID: String? = nil, outcome: NetworkSwitchOutcome? = nil, switchedAt: Date? = nil) {
         self.snapshot = snapshot

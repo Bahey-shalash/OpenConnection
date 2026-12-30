@@ -56,6 +56,8 @@ public struct ServiceSettings: Equatable, Sendable {
     /// The app's `UnknownNetworkAction`.
     public var unknownNetwork = UnknownNetworkSetting.ask
     public var unknownNetworkProfileID: String?
+    /// The answers for single networks, which go before `unknownNetwork`.
+    public var rememberedNetworks = RememberedNetworks()
     public var additionalLocalRanges: [String] = []
     /// The DNS proxy's settings dictionary as JSON (`settings.dnsProxy`, a JSON text the app writes from `DNSProxySettings`). The service
     /// does not interpret it; the proxy validates it strictly. Its size is bounded by `ConfigurationWire.maximumSettingsBytes`, like the whole object's.
@@ -96,6 +98,7 @@ public struct ServiceSettings: Equatable, Sendable {
         automaticProfileSwitching = flag(profiles, "automaticSwitching", "automaticProfileSwitchingEnabled", false)
         unknownNetwork = ((profiles?["unknownNetwork"] as? String).map(UnknownNetworkSetting.init(rawValue:))) ?? .ask
         unknownNetworkProfileID = profiles?["unknownNetworkProfileID"] as? String
+        rememberedNetworks = RememberedNetworks(settingsValue: profiles?["rememberedNetworks"])
         dnsBlocking = ((inner?["dns"] as? [String: Any])?["dnsBlocking"] as? Bool) ?? (inner?["dnsBlocking"] as? Bool) ?? (root["dnsBlocking"] as? Bool) ?? true
         let general = inner?["general"] as? [String: Any]
         allowApplePrograms = flag(general, "allowApplePrograms", "allowApplePrograms", true)
@@ -134,11 +137,14 @@ public enum FilterFailMode: WireVocabulary {
     }
 }
 
-/// What network discovery does on a network no profile matches (`settings.profiles.unknownNetwork`).
+/// What network discovery does on a network no profile matches (`settings.profiles.unknownNetwork`), or on one the person answered for
+/// (`RememberedNetworks`).
 public enum UnknownNetworkSetting: WireVocabulary {
     /// Leave the profile and let the app show its new-network alert.
     case ask
-    case deactivate, nothing
+    /// Turn the active profile off.
+    case deactivate
+    case nothing
     /// Activate `unknownNetworkProfileID`.
     case activate
     case unknown(String)

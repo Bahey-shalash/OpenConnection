@@ -21,8 +21,6 @@ app/Sources/OpenConnectionKit/Models/Backup.swift:BackupController.otherSettings
 app/Sources/OpenConnectionKit/Models/BackupSafeguards.swift:BackupVaulting.copies | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/BackupSafeguards.swift:DirectoryBackupVault.copies | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/ProfileController.swift:ActivationModel.hasDeferredController | test observation accessor over private state; a test-side extension could not reach it without widening access
-app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.lastSwitchNote | CC-MDL-10: written only by `networkChanged`, which nothing in production calls. Goes with it
-app/Sources/OpenConnectionKit/Models/ProfileController.swift:ProfileController.networkChanged | CC-MDL-10: dead in production, the service switches profiles on a network change. Its tests pin it, and removing it removes them. For the lead to decide
 app/Sources/OpenConnectionKit/Models/RegistrableDomain.swift:RegistrableDomain.usesPublicSuffixList | test observation accessor over private state; a test-side extension could not reach it without widening access
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.discovery | test observation accessor over private state; a test-side extension could not reach it without widening access
 daemon-host/Sources/DaemonHost/DaemonRuntime.swift:DaemonRuntime.flushHistory | no production caller; tests pin it and no test may be dropped

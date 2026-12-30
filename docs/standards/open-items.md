@@ -5,9 +5,9 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 101 items in four groups: 25 need an owner decision, 30 are real defects or gaps, 16 are left from the UI rebuild and
-30 are remaining refactors (updated 30 December 2026: demonstration content and developer switches are out of distribution builds). Each
-item is one line and names where it is recorded. Behind the refactors are the 309
+The list has 99 items in four groups: 24 need an owner decision, 29 are real defects or gaps, 16 are left from the UI rebuild and
+30 are remaining refactors (updated 30 December 2026: demonstration content and developer switches are out of distribution builds, and the
+question about a new network and what it is answered with work). Each item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
 documents hold the findings themselves. An item that needs a run (VM, timing, a fault test) says so; the review ran nothing.
 
@@ -55,8 +55,6 @@ in rule-status.md.
 - Record exceptions for the 24 types over 15 stored properties, or split them. Recorded in rule-status.md FR-02; facts in review-checklist.json FR-02.
 - Is the CLI localised? All its text is inline English. Recorded in cli.md; rule-status.md FR-46.
 - Split the app's Models and Views into separate targets, or accept one target with 199 public declarations. Recorded in app-models.md DIP-MDL-05.
-- Delete or keep `ProfileController.networkChanged`, `lastSwitchNote` and the "new network" question UI nothing can set (the service switches
-  profiles). Recorded in app-models.md CC-MDL-10; dead-code-allow.txt.
 - Record a strong reason for the three view files over 500 code lines (`MonitorView` 530, `GeoMapView` 628, `MenuBarView` 567).
   Recorded in size-review.md; app-views-activity.md.
 - Route `DispatchTime.now()` and implicit `.now` (`Unarchive.swift:60,68`, `AgentClient.swift:389`, `MonitorView.swift:558`) through `WallClock`, or
@@ -70,8 +68,6 @@ in rule-status.md.
   remote servers, the asserted-names check in Security, three notifications (denied during an update, ignored simulated input, list update failures)
   and Keep a diagnostic log. The UI rebuild removed one more, a notification for apps decided without a question, and built the one for failed
   list updates.
-- `ProfileController.networkChanged` is dead in production and pinned by tests; the "new network" question UI cannot appear. Recorded in
-  dead-code-allow.txt; app-models.md CC-MDL-10.
 - `ProviderOperation` and `LifecycleOperation` tables are read by tests only; each handler checks its bound connection itself. Recorded in
   dead-code-allow.txt (Not wired); review of policy-service.
 - The Endpoint Security path (`activateEndpointSecurity`, status and step) is wired to no route, and `ESProcessLifecycleSource.subscribe` is untested.

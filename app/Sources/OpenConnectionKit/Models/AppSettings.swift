@@ -356,14 +356,16 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var automaticSwitching = false
         public var unknownNetwork: UnknownNetworkAction = .ask
         public var unknownNetworkProfileID: String?
+        public var rememberedNetworks = RememberedNetworks()
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             automaticSwitching = try c.decodeIfPresent(Bool.self, forKey: .automaticSwitching) ?? false
             unknownNetwork = try c.decodeKnown(UnknownNetworkAction.self, forKey: .unknownNetwork) ?? .ask
             unknownNetworkProfileID = try c.decodeIfPresent(String.self, forKey: .unknownNetworkProfileID)
+            rememberedNetworks = (try? c.decode(RememberedNetworks.self, forKey: .rememberedNetworks)) ?? RememberedNetworks()
         }
-        enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID }
+        enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID, rememberedNetworks }
     }
     public struct Security: Codable, Equatable, Sendable {
         public var allowTerminalAccess = false

@@ -65,6 +65,8 @@ public struct AppPorts {
     public let alerts: AlertCoordinator
     public let monitor: MonitorScreenModel
     public let profiles: ProfileController
+    /// Asks about new networks and says when the service switched the profile.
+    public let network: NetworkFollower
     public let activation: ActivationModel
     public let simulation: Simulation
     public let service: ServiceConnection
@@ -109,6 +111,7 @@ public struct AppPorts {
         dns = DNSDashboardModel(clock: clock)
         destinations = DestinationLog(fileURL: ports.destinationLogURL, clock: clock, fileSystem: ports.fileSystem)
         profiles = ProfileController(store: store)
+        network = NetworkFollower(store: store, profiles: profiles, notifier: ports.notifier)
         activation = ActivationModel(activator: ports.activator)
         dnsSettings = DNSSettingsFollower(activation: activation, clock: clock, hasServiceSettings: { [store] in store.isRemote })
         simulation = Simulation(store: store, router: router, alerts: alerts)
@@ -168,10 +171,7 @@ public struct AppPorts {
             activation.activeProfileDidChange(id)
             simulation.refresh()
         }
-        profiles.onSwitch = { [store, notifier] note in
-            guard store.settings.notifications.profileSwitching else { return }
-            notifier.post(kind: .profileSwitch, title: tr("Profile changed"), body: note)
-        }
+        store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.historyEraser = HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns)
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
@@ -201,7 +201,7 @@ public struct AppPorts {
             }
         }
         alerts.context.appIsActive = { NSApplication.shared.isActive }
-        alerts.context.newNetworkPending = { [profiles] in profiles.networkQuestion != nil }
+        alerts.context.newNetworkPending = { [network] in network.question != nil }
         alerts.context.settings = { [store] in store.settings.alert }
         alerts.context.activeProfileID = { [store] in store.activeProfileID }
         alerts.context.sessionUserID = { [service] in service.userID ?? getuid() }

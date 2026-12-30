@@ -309,8 +309,8 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
 
     /// Called by network discovery whenever the network changes. Records the observation, and, when automatic switching is
-    /// on and the network is usable, activates the profile `ActiveProfileTracker.plan` picks for it. An unmatched network
-    /// follows the unknown-network setting. Everything is saved to the encrypted state and announced.
+    /// on and the network is usable, activates the profile `ActiveProfileTracker.plan` picks for it, or turns the active one off. An
+    /// unmatched network follows the answer for it, or else the unknown-network setting. Everything is saved to the encrypted state and announced.
     @discardableResult
     public func networkChanged(_ snapshot: NetworkSnapshot) async throws -> NetworkStatus {
         await acquire()
@@ -327,9 +327,10 @@ public actor ConfigurationService: ActiveProfileProviding {
             } else {
                 let projected = try project(configuration, target.id)
                 plan.status.outcome = target.outcome
-                plan.status.switchedAt = coordinator.currentTime
+                let now = coordinator.currentTime
+                plan.status.switchedAt = now
                 profiles.setNetwork(plan.status)
-                await profiles.record(target.id, source: .automatic, at: coordinator.currentTime)
+                await profiles.record(target.id, source: .automatic, at: now)
                 try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
                 kinds.insert(.activeProfile)
                 changes?.publish(kinds)

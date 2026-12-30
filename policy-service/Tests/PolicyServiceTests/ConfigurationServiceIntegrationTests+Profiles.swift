@@ -188,6 +188,77 @@ extension ConfigurationServiceIntegrationTests {
         await again.shutdown()
     }
 
+    @Test("an unknown network turns the profile off when it is to")
+    func anUnknownNetworkTurnsTheProfileOff() async throws {
+        let h = try await ServiceHarness.make(profiles: [work])
+        let recorder = ChangeRecorder()
+        let agent = h.connectAgent(receiver: recorder)
+        _ = try await h.agentCall(agent) { $0.subscribeToChanges(withReply: $1) }
+        try await setSettings(h, profileSettings(#""automaticSwitching":true,"unknownNetwork":"deactivate""#))
+        _ = try await h.configuration.networkChanged(networkSnapshot("Office"))
+        var active = await h.configuration.activeProfileState()
+        #expect(active.profileID == "work")
+        // Offline is no network, so nothing is turned off.
+        var status = try await h.configuration.networkChanged(networkSnapshot(satisfied: false))
+        #expect(status.outcome == .offline)
+        active = await h.configuration.activeProfileState()
+        #expect(active.profileID == "work")
+        let announced = await recorder.waitFor { $0.received.last?.state?.activeProfileID == "work" }
+        #expect(announced)
+        recorder.clear()
+        status = try await h.configuration.networkChanged(networkSnapshot("Airport"))
+        #expect(status.outcome == .unknownNetworkProfile)
+        #expect(status.matchedProfileID == nil)
+        let switchedAt = try #require(status.switchedAt)
+        active = await h.configuration.activeProfileState()
+        #expect(active.profileID == nil)
+        #expect(active.source == .automatic)
+        #expect(active.changedAt == switchedAt)
+        let mode = await h.configuration.snapshot().effectiveMode
+        #expect(mode == .interactive, "the profile's silent-deny mode went with it")
+        let turnedOff = await recorder.waitFor { recorder in
+            recorder.contains(.network) && recorder.contains(.activeProfile) && recorder.received.last?.state?.activeProfileID == nil
+        }
+        #expect(turnedOff)
+        // The next unknown network finds nothing to turn off.
+        status = try await h.configuration.networkChanged(networkSnapshot("Station"))
+        #expect(status.outcome == .unchanged)
+        #expect(status.switchedAt == switchedAt)
+        await h.shutdown()
+    }
+
+    /// What the app writes for "Do Nothing" and "Turn the Profile Off". The service acts on it alone, whatever the general setting says.
+    @Test("the answer for one network goes before the setting for unknown networks, and a linked profile before both")
+    func theAnswerForOneNetworkGoesFirst() async throws {
+        let h = try await ServiceHarness.make(profiles: [work, home])
+        let answers = """
+            "rememberedNetworks":[{"network":{"wifiSSID":"Airport"},"action":"deactivate"},{"network":{"wifiSSID":"Station"},"action":"nothing"},\
+            {"network":{"wifiSSID":"Office"},"action":"deactivate"}]
+            """
+        try await setSettings(h, profileSettings(#""automaticSwitching":true,"unknownNetwork":"ask",\#(answers)"#))
+        _ = try await h.configuration.setActiveProfile("home")
+        var status = try await h.configuration.networkChanged(networkSnapshot("Station"))
+        #expect(status.outcome == .noMatch)
+        var active = await h.configuration.activeProfileState()
+        #expect(active.profileID == "home", "do nothing")
+        status = try await h.configuration.networkChanged(networkSnapshot("Airport"))
+        #expect(status.outcome == .unknownNetworkProfile)
+        active = await h.configuration.activeProfileState()
+        #expect(active.profileID == nil, "turned off at the join")
+        #expect(active.source == .automatic)
+        status = try await h.configuration.networkChanged(networkSnapshot("Office"))
+        #expect(status.matchedProfileID == "work", "a network linked to a profile turns it on")
+        // The general setting would turn "home" on, and leaves the answered network alone.
+        try await setSettings(
+            h, profileSettings(#""automaticSwitching":true,"unknownNetwork":"activate","unknownNetworkProfileID":"home",\#(answers)"#))
+        _ = try await h.configuration.networkChanged(networkSnapshot("Station"))
+        active = await h.configuration.activeProfileState()
+        #expect(active.profileID == "work")
+        status = try await h.configuration.networkChanged(networkSnapshot("Elsewhere"))
+        #expect(status.matchedProfileID == "home")
+        await h.shutdown()
+    }
+
     @Test("gateway fingerprint and most specific match decide")
     func gatewayFingerprintAndMostSpecificMatchDecide() async throws {
         let specific = Profile(

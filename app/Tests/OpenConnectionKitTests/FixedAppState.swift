@@ -10,6 +10,7 @@ enum FixedAppState {
 
     static func settings() -> AppSettings {
         var s = AppSettings()
+        s.profiles.rememberedNetworks.remember(.deactivate, on: NetworkMatch(networkFingerprint: "gw:192.0.2.1", wifiSSID: "Airport"))
         s.general.filterEnabled = false
         s.general.welcomeShown = true
         s.alert.timeoutEnabled = true

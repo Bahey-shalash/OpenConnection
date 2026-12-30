@@ -2,7 +2,7 @@ import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
-/// Creating, renaming and activating profiles, and the automatic switching by network.
+/// Creating, renaming and activating profiles.
 @MainActor struct ProfileControllerTests {
     @Test("creating a profile validates its name")
     func creatingAProfileValidatesItsName() throws {
@@ -40,32 +40,5 @@ import Testing
         try c.activate(p.id)
         try c.setMode(.silentAllow, for: p.id)
         #expect(store.mode == .silentAllow)
-    }
-
-    @Test("automatic switching follows the network and the unknown network setting")
-    func automaticSwitchingFollowsTheNetworkAndTheUnknownNetworkSetting() throws {
-        let store = makeStore()
-        let c = ProfileController(store: store)
-        let home = try c.create(name: "Home", mode: .silentAllow, networks: [NetworkMatch(wifiSSID: "HomeNet")])
-        c.networkChanged(NetworkContext(wifiSSID: "HomeNet"))
-        #expect(store.activeProfileID == nil, "automatic switching is off by default")
-        store.settings.profiles.automaticSwitching = true
-        c.networkChanged(NetworkContext(wifiSSID: "HomeNet"))
-        #expect(store.activeProfileID == home.id)
-        c.networkChanged(NetworkContext(wifiSSID: "Cafe"))
-        #expect(c.networkQuestion != nil)
-        store.settings.profiles.unknownNetwork = .deactivate
-        c.networkChanged(NetworkContext(wifiSSID: "Cafe"))
-        #expect(store.activeProfileID == nil)
-        #expect(c.networkQuestion == nil)
-        store.settings.profiles.unknownNetwork = .activate
-        store.settings.profiles.unknownNetworkProfileID = home.id
-        c.networkChanged(NetworkContext(wifiSSID: "Cafe"))
-        #expect(store.activeProfileID == home.id)
-        store.settings.profiles.unknownNetwork = .ask
-        c.networkChanged(NetworkContext(wifiSSID: "Library"))
-        try c.answerNetworkQuestion(profileID: home.id, remember: true)
-        #expect(store.profiles.first?.networks.count == 2)
-        #expect(c.networkQuestion == nil)
     }
 }

@@ -34,7 +34,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public var notificationsEnabled: (NotificationKind) -> Bool = { _ in true }
     /// True while this app is frontmost. Pending-alert notifications are only posted when it is not.
     public var appIsActive: () -> Bool = { false }
-    /// Supplied by the profile controller: whether an unknown network is waiting for a decision.
+    /// Supplied by the network follower: whether an unknown network is waiting for a decision.
     public var newNetworkPending: () -> Bool = { false }
     public init(clock: any WallClock) { self.clock = clock }
 }

@@ -57,18 +57,24 @@ struct SettingsTextTests {
 
     @Test("every network outcome has words")
     func everyNetworkOutcomeHasWords() {
-        #expect(SettingsText.networkOutcome(.switched) == "Switched to the matching profile")
-        #expect(SettingsText.networkOutcome(.unchanged) == "The matching profile was already active")
-        #expect(SettingsText.networkOutcome(.noMatch) == "No profile matches this network")
-        #expect(SettingsText.networkOutcome(.unknownNetworkProfile) == "Applied the profile chosen for unknown networks")
-        #expect(SettingsText.networkOutcome(.disabled) == "Automatic switching is off")
-        #expect(SettingsText.networkOutcome(.offline) == "No usable connection")
+        #expect(SettingsText.networkOutcome(.switched, profileID: "p") == "Switched to the matching profile")
+        #expect(SettingsText.networkOutcome(.unchanged, profileID: "p") == "The matching profile was already active")
+        #expect(SettingsText.networkOutcome(.unchanged, profileID: nil) == "No profile was on")
+        #expect(SettingsText.networkOutcome(.noMatch, profileID: nil) == "No profile matches this network")
+        #expect(SettingsText.networkOutcome(.unknownNetworkProfile, profileID: "p") == "Applied the profile chosen for unknown networks")
+        #expect(SettingsText.networkOutcome(.unknownNetworkProfile, profileID: nil) == "Turned the profile off")
+        #expect(SettingsText.networkOutcome(.disabled, profileID: nil) == "Automatic switching is off")
+        #expect(SettingsText.networkOutcome(.offline, profileID: nil) == "No usable connection")
     }
 
     @Test("the unknown-network question and a network match read in words", .shippedCatalogue())
     func unknownNetworkQuestionAndANetworkMatchReadInWords() {
-        #expect(SettingsText.unknownNetworkQuestion(ssid: "Cafe") == "Joined an unknown network: Cafe. Which profile should apply?")
-        #expect(SettingsText.unknownNetworkQuestion(ssid: nil) == "Joined an unknown network. Which profile should apply?")
+        #expect(SettingsText.networkName(ssid: "Cafe") == "“Cafe”")
+        #expect(SettingsText.networkName(ssid: nil) == "A network without a name")
+        #expect(SettingsText.networkQuestion(remembers: true) == "What should happen whenever this Mac joins this network?")
+        #expect(SettingsText.networkQuestion(remembers: false).hasSuffix("your answer is not remembered."))
+        #expect(SettingsText.rememberedAction(.deactivate) == "Turn the Profile Off")
+        #expect(SettingsText.rememberedAction(.nothing) == "Do Nothing")
         let match = NetworkMatch(interfaceName: "en0", networkFingerprint: "0123456789abcdef", wifiSSID: "Home", vpnRemoteHostname: "vpn.example")
         #expect(SettingsText.networkMatchLine(match) == "Wi-Fi Home, VPN vpn.example, Interface en0, Network 01234567…")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")

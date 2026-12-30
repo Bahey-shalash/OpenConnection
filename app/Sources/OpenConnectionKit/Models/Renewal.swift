@@ -38,6 +38,8 @@ struct RenewalNote: Codable, Equatable, Sendable {
     var connectionsSeenUntil: Date?
     /// Blocklists whose failing updates were reported.
     var reportedLists: Set<String> = []
+    /// The network this Mac is in, when the person put off the question about it.
+    var networkDecidedLater: NetworkMatch?
     /// Temporary rules that ran out, offered under Suggestions.
     var expiredRules: [Rule] = []
     var pages = PageMemory()

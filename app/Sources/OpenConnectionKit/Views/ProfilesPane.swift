@@ -4,11 +4,9 @@ import PolicyWire
 
 struct ProfilesPane: View {
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(ProfileController.self) private var profiles
+    @Environment(NetworkFollower.self) private var network
     @Environment(RuleRepository.self) private var repository
     @Environment(ConfigurationMirror.self) private var mirror
-    @Environment(ChangeHistory.self) private var history
-    @State private var answerProblem: String?
     var body: some View {
         @Bindable var store = settingsStore
         let on = store.settings.profiles.automaticSwitching
@@ -43,27 +41,65 @@ struct ProfilesPane: View {
                         }
                     }
                 }
-                if let q = profiles.networkQuestion {
-                    CardSection("A Network It Does Not Know") {
-                        Text(verbatim: SettingsText.unknownNetworkQuestion(ssid: q.wifiSSID))
-                        ForEach(repository.shownProfiles, id: \.id) { p in
-                            Button("Turn On \(p.name) and Remember") { answer(profileID: p.id, remember: true) }
-                        }
-                        Button("Turn the Profile Off") { answer(profileID: nil, remember: false) }
-                        if let answerProblem { ProblemText(answerProblem) }
-                    }
-                }
+                if let question = network.question { NetworkQuestionSection(ssid: question.ssid) }
+                RememberedNetworksSection()
                 CardSection("Right Now") { NetworkStatusSection() }
             }
-            .motion(.standard, value: profiles.networkQuestion != nil)
+            .motion(.standard, value: network.question != nil)
+            .motion(.standard, value: store.settings.profiles.rememberedNetworks)
+        }
+    }
+}
+
+/// The question of the alert window about a network nobody has decided on yet.
+private struct NetworkQuestionSection: View {
+    @Environment(NetworkFollower.self) private var network
+    @Environment(RuleRepository.self) private var repository
+    @Environment(ChangeHistory.self) private var history
+    @State private var problem: String?
+    let ssid: String?
+    var body: some View {
+        CardSection("A Network It Does Not Know") {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(verbatim: SettingsText.networkName(ssid: ssid))
+                Text(verbatim: SettingsText.networkQuestion(remembers: network.remembersAnswer)).fixedSize(horizontal: false, vertical: true)
+            }
+            Button("Do Nothing") { network.doNothing() }
+            Button("Turn the Profile Off") { answer { try network.turnProfileOff() } }
+            ForEach(repository.shownProfiles, id: \.id) { p in
+                Button("Turn On “\(p.name)”") { answer { try network.turnOn(profileID: p.id) } }
+            }
+            if let problem { ProblemText(problem) }
         }
     }
     /// A refused answer keeps the question open and says why.
-    private func answer(profileID: String?, remember: Bool) {
-        answerProblem = nil
-        do {
-            try history.perform(tr("Remember Network")) { try profiles.answerNetworkQuestion(profileID: profileID, remember: remember) }
-        } catch { answerProblem = errorText(error) }
+    private func answer(_ change: () throws -> Void) {
+        problem = nil
+        do { try history.perform(tr("Remember Network"), change) } catch { problem = errorText(error) }
+    }
+}
+
+/// The networks answered with "Do Nothing" or "Turn the Profile Off", each with a button that takes the answer back.
+private struct RememberedNetworksSection: View {
+    @Environment(SettingsStore.self) private var settingsStore
+    var body: some View {
+        let entries = settingsStore.settings.profiles.rememberedNetworks.entries
+        if !entries.isEmpty {
+            CardSection("Remembered Networks") {
+                ForEach(Array(entries.reversed().enumerated()), id: \.offset) { _, entry in
+                    HStack(spacing: 8) {
+                        Text(verbatim: SettingsText.networkMatchLine(entry.network)).lineLimit(2)
+                        Spacer()
+                        Text(verbatim: SettingsText.rememberedAction(entry.action)).foregroundStyle(.secondary)
+                        Button {
+                            settingsStore.settings.profiles.rememberedNetworks.forget(entry.network)
+                        } label: {
+                            Image(systemName: "minus.circle")
+                        }.buttonStyle(.borderless).accessibilityLabel("Remove Network")
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -84,7 +120,7 @@ struct NetworkStatusSection: View {
                 LabeledContent("Network", value: SettingsText.networkLine(snap))
                 if let g = snap.gateway { LabeledContent("Gateway", value: g) }
                 if let id = n.matchedProfileID { LabeledContent("Its profile", value: repository.profiles.first { $0.id == id }?.name ?? id) }
-                if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o)) }
+                if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o, profileID: n.matchedProfileID)) }
                 if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }
             } else if mirror.isRemote {
                 Note("No network has been reported yet.")

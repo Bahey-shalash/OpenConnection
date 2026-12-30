@@ -16,11 +16,6 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
 
 @MainActor @Observable public final class ProfileController {
     public let store: RuleStore
-    /// Set when automatic switching meets an unknown network and the setting is "Ask".
-    public private(set) var networkQuestion: NetworkContext?
-    public private(set) var lastSwitchNote: String?
-    /// Called with a short sentence when automatic switching changes the profile.
-    public var onSwitch: ((String) -> Void)?
 
     public init(store: RuleStore) { self.store = store }
     public var profiles: [Profile] { store.profiles }
@@ -91,47 +86,6 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         } else {
             store.activeProfileID = nil
         }
-    }
-    /// Called by the OS adapter when the network changes.
-    public func networkChanged(_ context: NetworkContext, known: Bool? = nil) {
-        guard store.settings.profiles.automaticSwitching else { return }
-        networkQuestion = nil
-        do {
-            if let match = store.configuration.automaticProfile(for: context) {
-                try activate(match.id)
-                lastSwitchNote = tr("Switched to %@.", match.name)
-                onSwitch?(tr("Profile %@ is active.", match.name))
-                return
-            }
-            let s = store.settings.profiles
-            switch s.unknownNetwork {
-            case .ask:
-                networkQuestion = context
-                lastSwitchNote = tr("Unknown network. Choose a profile.")
-            case .deactivate:
-                try activate(nil)
-                lastSwitchNote = tr("Unknown network. Profile deactivated.")
-            case .nothing: lastSwitchNote = tr("Unknown network. No change.")
-            case .activate:
-                try activate(s.unknownNetworkProfileID)
-                lastSwitchNote = tr("Unknown network. Applied the chosen default profile.")
-            }
-        } catch { lastSwitchNote = errorText(error) }
-    }
-    /// Closes the new-network question without choosing. It is asked again at the next join.
-    public func decideLater() { networkQuestion = nil }
-    public func answerNetworkQuestion(profileID: String?, remember: Bool) throws {
-        guard let context = networkQuestion else { return }
-        try activate(profileID)
-        if remember, let profileID {
-            let match = NetworkMatch(
-                interfaceName: context.interfaceName.flatMap { context.networkFingerprint == nil && context.wifiSSID == nil ? $0 : nil },
-                networkFingerprint: context.networkFingerprint, wifiSSID: context.wifiSSID, vpnRemoteHostname: context.vpnRemoteHostname)
-            if match.interfaceName != nil || match.networkFingerprint != nil || match.wifiSSID != nil || match.vpnRemoteHostname != nil {
-                try addNetwork(match, to: profileID)
-            }
-        }
-        networkQuestion = nil
     }
 }
 

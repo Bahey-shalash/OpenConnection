@@ -6,7 +6,9 @@ import PolicyWire
 /// What the policy service last reported about itself. nil and empty until read, and in local mode.
 @MainActor @Observable public final class ServiceStatus {
     public internal(set) var activeProfileState: ActiveProfileState?
-    public internal(set) var networkStatus: NetworkStatus?
+    public internal(set) var networkStatus: NetworkStatus? { didSet { if let networkStatus { onNetworkStatus?(networkStatus) } } }
+    /// Hears each report about the network, also one that says what the last one said.
+    @ObservationIgnored var onNetworkStatus: ((NetworkStatus) -> Void)?
     public internal(set) var filterVerification: FilterVerificationStatus?
     public internal(set) var trafficStatus: TrafficStoreStatus?
     public internal(set) var subscriptions: [SubscriptionInfo] = []
@@ -54,7 +56,7 @@ extension ConfigurationMirror {
             status.activeProfileState = s
             applying { repository.activeProfileID = s.profileID }
         }
-        status.networkStatus = try? await backend.networkStatus()
+        status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus
         status.filterVerification = try? await backend.filterVerification()
         status.trafficStatus = try? await backend.trafficStatus()
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions

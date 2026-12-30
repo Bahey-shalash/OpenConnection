@@ -467,7 +467,7 @@ app/ models: [app-models.md](areas/app-models.md).
 | CC-MDL-07 | Open | (partly: one lookup, whole sentences, plurals) / English literals AlertRuleBuilder.swift:234, TemporaryVerdicts.swift:53, Deployment |
 | CC-MDL-08 | Open | (partly: most cleaned) / AppLifecycle.swift:81, ServiceSettingsSync.swift:113, ServiceConnection.swift:8 |
 | CC-MDL-09 | Open | alertTimeoutMarker RuleRepository.swift:63, RuleQuery.swift:170, Updates.swift:208, TemporaryVerdicts.swift:28 |
-| CC-MDL-10 | Open | networkChanged, eraseHistory, UpdateEndpoint.builtIn empty Updates.swift:22 |
+| CC-MDL-10 | Open | (partly: the app no longer switches profiles, `NetworkFollower` asks and reports) eraseHistory, UpdateEndpoint.builtIn empty Updates.swift:22 |
 | CC-MDL-11 | Open | AlertRuleBuilder.rule 9 parameters, DateFormatter AlertRuleBuilder.swift:195,230 |
 | CC-MDL-12 | Open | simulation.refresh() 30 sites; flushRemote then lastChangeFailed Backup.swift:335 |
 | TST-MDL-01 | Closed | 206 test files named after types, no round names |

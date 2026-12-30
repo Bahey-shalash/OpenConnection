@@ -102,6 +102,7 @@ extension View {
             .environment(graph.appsScreen)
             .environment(graph.home)
             .environment(graph.profiles)
+            .environment(graph.network)
             .environment(graph.activation)
             .environment(graph.simulation)
             .environment(graph.programAccess)
