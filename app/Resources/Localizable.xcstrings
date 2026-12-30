@@ -1290,6 +1290,17 @@
         }
       }
     },
+    "avg": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ø"
+          }
+        }
+      }
+    },
     "Back": {
       "extractionState": "manual",
       "localizations": {
@@ -1528,6 +1539,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "IP-Adresse, unter der er erreichbar ist (optional, für Server mit Namen)"
+          }
+        }
+      }
+    },
+    "IP range": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP-Bereich"
           }
         }
       }
@@ -1895,6 +1917,17 @@
         }
       }
     },
+    "Clear List…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste leeren …"
+          }
+        }
+      }
+    },
     "Clear Search": {
       "extractionState": "manual",
       "localizations": {
@@ -1913,17 +1946,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liste der Orte leeren?"
-          }
-        }
-      }
-    },
-    "Clear…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Leeren …"
           }
         }
       }
@@ -2034,17 +2056,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fragen"
-          }
-        }
-      }
-    },
-    "Connection log": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindungsprotokoll"
           }
         }
       }
@@ -2445,17 +2456,6 @@
         }
       }
     },
-    "Turn the profile off": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Profil ausschalten"
-          }
-        }
-      }
-    },
     "Decide Later": {
       "extractionState": "manual",
       "localizations": {
@@ -2812,17 +2812,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Darstellung"
-          }
-        }
-      }
-    },
-    "Do nothing": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nichts tun"
           }
         }
       }
@@ -4683,6 +4672,17 @@
         }
       }
     },
+    "Manage Online Lists…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online-Listen verwalten …"
+          }
+        }
+      }
+    },
     "Map": {
       "extractionState": "manual",
       "localizations": {
@@ -4771,7 +4771,7 @@
         }
       }
     },
-    "Merge, prefer existing": {
+    "Merge, Prefer Existing": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -4782,7 +4782,7 @@
         }
       }
     },
-    "Merge, prefer imported": {
+    "Merge, Prefer Imported": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -5530,28 +5530,6 @@
         }
       }
     },
-    "No update feed is configured for this build.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für diese Version ist kein Update-Feed eingerichtet."
-          }
-        }
-      }
-    },
-    "No update signing key is pinned in this build, so no feed can be trusted.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In dieser Version ist kein Signaturschlüssel für Updates festgelegt, daher kann kein Feed als vertrauenswürdig gelten."
-          }
-        }
-      }
-    },
     "None": {
       "extractionState": "manual",
       "localizations": {
@@ -5856,6 +5834,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenConnection-Backup (behält alles)"
+          }
+        }
+      }
+    },
+    "OpenConnection cannot list connections that are stuck. Here is the Map instead.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenConnection kann hängende Verbindungen nicht auflisten. Hier ist stattdessen die Karte."
           }
         }
       }
@@ -6729,7 +6718,7 @@
         }
       }
     },
-    "Replace existing rules": {
+    "Replace Existing Rules": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -7085,6 +7074,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln für eine App, die nicht mehr an ihrem Ort liegt."
+          }
+        }
+      }
+    },
+    "Rules for other protocols are not possible yet. Choose TCP, UDP or ICMP.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln für andere Protokolle sind noch nicht möglich. Wählen Sie TCP, UDP oder ICMP."
           }
         }
       }
@@ -7580,6 +7580,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einstellungen …"
+          }
+        }
+      }
+    },
+    "Several rules fit and agree. The first one in the list counts.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere Regeln passen und stimmen überein. Es zählt die erste in der Liste."
           }
         }
       }
@@ -8332,17 +8343,6 @@
         }
       }
     },
-    "The pinned update signing key is not valid.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der festgelegte Signaturschlüssel für Updates ist ungültig."
-          }
-        }
-      }
-    },
     "The background service remembers the signature of each app it has seen. Connect it to see the list.": {
       "extractionState": "manual",
       "localizations": {
@@ -8515,17 +8515,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Update ist fehlgeschlagen:"
-          }
-        }
-      }
-    },
-    "The update feed address must be an HTTPS address.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Adresse des Update-Feeds muss eine HTTPS-Adresse sein."
           }
         }
       }
@@ -8879,7 +8868,7 @@
         }
       }
     },
-    "Turn on “%@”": {
+    "Turn On “%@”": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -9341,17 +9330,6 @@
         }
       }
     },
-    "World map": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weltkarte"
-          }
-        }
-      }
-    },
     "World map of connections": {
       "extractionState": "manual",
       "localizations": {
@@ -9381,28 +9359,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eigene Liste"
-          }
-        }
-      }
-    },
-    "Zoom in": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vergrößern"
-          }
-        }
-      }
-    },
-    "Zoom out": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verkleinern"
           }
         }
       }
@@ -9869,6 +9825,17 @@
         }
       }
     },
+    "Connection Log": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungsprotokoll"
+          }
+        }
+      }
+    },
     "Geographic Information": {
       "extractionState": "manual",
       "localizations": {
@@ -10216,7 +10183,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Onlineliste, wird automatisch aktualisiert"
+            "value": "Online-Liste, wird automatisch aktualisiert"
           }
         }
       }
@@ -10470,6 +10437,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter nicht verbunden"
+          }
+        }
+      }
+    },
+    "Filter Options": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filteroptionen"
           }
         }
       }
@@ -12821,45 +12799,6 @@
         }
       }
     },
-    "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Programm ist nicht mehr das, für das Ihre Regel gemacht wurde; mit „Neue Apps blockieren“ wird es ohne Frage blockiert"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "The program is no longer the one your rule was made for; with “Block New Apps” it is blocked without a question"
-          }
-        }
-      }
-    },
-    "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine gespeicherte Code-Anforderung ist nicht erfüllt; die Verbindung geht an die Identitätsmeldung (Spezifikationszeile 21, T4)"
-          }
-        }
-      }
-    },
-    "A tied once-rule cannot be consumed without a unique selected rule": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine gebundene Einmal-Regel kann nicht ohne eindeutig ausgewählte Regel verbraucht werden"
-          }
-        }
-      }
-    },
     "“Via” only makes sense together with one app.": {
       "extractionState": "manual",
       "localizations": {
@@ -12900,17 +12839,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ aktivieren?"
-          }
-        }
-      }
-    },
-    "Add Blocklist": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blockliste hinzufügen"
           }
         }
       }
@@ -13568,17 +13496,6 @@
         }
       }
     },
-    "Clear search": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Suche löschen"
-          }
-        }
-      }
-    },
     "Collapse": {
       "extractionState": "manual",
       "localizations": {
@@ -13586,17 +13503,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einklappen"
-          }
-        }
-      }
-    },
-    "Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gleichrangige oder nicht eingestufte Kandidaten für Programmmuster widersprechen sich; die Reihenfolge bei Gleichstand im Set des Herstellers ist nicht belegt"
           }
         }
       }
@@ -14395,17 +14301,6 @@
         }
       }
     },
-    "Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Klassen der identifizierenden Eigenschaften von Programmdateien sind in diesem Schema nicht verfügbar; mögliche wiederhergestellte Musterränge wurden beibehalten"
-          }
-        }
-      }
-    },
     "Expand": {
       "extractionState": "manual",
       "localizations": {
@@ -14479,17 +14374,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weniger Optionen"
-          }
-        }
-      }
-    },
-    "Filter options": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filteroptionen"
           }
         }
       }
@@ -14770,6 +14654,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Host darf nur ein Name oder eine Adresse sein."
+          }
+        }
+      }
+    },
+    "hostname": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hostname"
           }
         }
       }
@@ -15345,17 +15240,6 @@
         }
       }
     },
-    "Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Passende Kandidaten haben dieselbe Entscheidung; die erste in der Reihenfolge der Regelliste wird angerechnet, wie es der Hersteller im Laufzeitvergleich tat (T1c)"
-          }
-        }
-      }
-    },
     "Matching places show up here.": {
       "extractionState": "manual",
       "localizations": {
@@ -15363,6 +15247,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Passende Orte erscheinen hier."
+          }
+        }
+      }
+    },
+    "max": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "max."
           }
         }
       }
@@ -15429,17 +15324,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie"
-          }
-        }
-      }
-    },
-    "New Blocklist": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Blockliste"
           }
         }
       }
@@ -16132,7 +16016,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nur ⌘-Eingabetaste erlaubt und ⌥-Eingabetaste blockiert."
+            "value": "Nur ⌘-Eingabe erlaubt und ⌥-Eingabe blockiert."
           }
         }
       }
@@ -16210,17 +16094,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenConnection, Netzwerkfilter aus"
-          }
-        }
-      }
-    },
-    "Other protocols need a raw protocol number, which PolicyCore rejects today. Choose TCP, UDP or ICMP.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Andere Protokolle benötigen eine rohe Protokollnummer, die PolicyCore derzeit ablehnt. TCP, UDP oder ICMP wählen."
           }
         }
       }
@@ -16353,6 +16226,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "DNS-Server: %@"
+          }
+        }
+      }
+    },
+    "Do Nothing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts tun"
           }
         }
       }
@@ -16725,17 +16609,6 @@
         }
       }
     },
-    "Remove network": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Netzwerk entfernen"
-          }
-        }
-      }
-    },
     "Remove the remembered signature?": {
       "extractionState": "manual",
       "localizations": {
@@ -16808,7 +16681,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eingabetaste"
+            "value": "Eingabe"
           }
         }
       }
@@ -16819,7 +16692,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Eingabetaste erlaubt, Esc blockiert."
+            "value": "Die Eingabetaste erlaubt, Esc blockiert."
           }
         }
       }
@@ -16941,17 +16814,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln legen fest, welche Apps sich mit welchen Orten verbinden dürfen. Erstellen Sie eine, beantworten Sie eine Frage oder laden Sie ein paar Beispiele, um sich umzusehen."
-          }
-        }
-      }
-    },
-    "Rules disagree or evidence is incomplete for this connection, so the policy asks you.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Regeln widersprechen sich oder die Angaben sind unvollständig, daher wird bei dieser Verbindung nachgefragt."
           }
         }
       }
@@ -17264,17 +17126,6 @@
         }
       }
     },
-    "Show the whole range": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gesamten Zeitraum zeigen"
-          }
-        }
-      }
-    },
     "Show This App": {
       "extractionState": "manual",
       "localizations": {
@@ -17392,17 +17243,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Leertaste"
-          }
-        }
-      }
-    },
-    "OpenConnection cannot list stalled connections. Here is the Map instead.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenConnection kann hängende Verbindungen nicht auflisten. Hier ist stattdessen die Karte."
           }
         }
       }
@@ -17671,6 +17511,39 @@
         }
       }
     },
+    "The app’s signature could not be checked, so a rule that needs it cannot allow this.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Signatur der App ließ sich nicht prüfen, daher kann eine Regel, die sie verlangt, dies nicht erlauben."
+          }
+        }
+      }
+    },
+    "The app’s signature does not match what a rule expects, so OpenConnection asks you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Signatur der App passt nicht zu dem, was eine Regel erwartet, deshalb fragt OpenConnection Sie."
+          }
+        }
+      }
+    },
+    "The app’s signature does not match what a rule expects, so the connection is blocked without a question.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Signatur der App passt nicht zu dem, was eine Regel erwartet. Die Verbindung wird ohne Rückfrage blockiert."
+          }
+        }
+      }
+    },
     "The background service and the filter are starting. That takes less than a minute.": {
       "extractionState": "manual",
       "localizations": {
@@ -17715,17 +17588,6 @@
         }
       }
     },
-    "The built-in blocklists are not part of this build.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die mitgelieferten Blocklisten sind nicht Teil dieser Version."
-          }
-        }
-      }
-    },
     "This file cannot be read. Choose another one. (%@)": {
       "extractionState": "manual",
       "localizations": {
@@ -17766,28 +17628,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Ablaufdatum liegt in der Vergangenheit, daher würde die Regel nie gelten."
-          }
-        }
-      }
-    },
-    "The file does not say which build wrote it. It is still read.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Datei gibt nicht an, welche Version sie geschrieben hat. Sie wird trotzdem gelesen."
-          }
-        }
-      }
-    },
-    "The file was written by build %@; this app follows build %@. It is still read.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Datei wurde von Build %@ geschrieben, diese App hat Build %@. Die Datei wird trotzdem gelesen."
           }
         }
       }
@@ -18361,6 +18201,17 @@
         }
       }
     },
+    "This copy of OpenConnection cannot check for updates. Download new versions yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection kann nicht nach Updates suchen. Laden Sie neue Versionen selbst herunter."
+          }
+        }
+      }
+    },
     "This copy of OpenConnection cannot do this.": {
       "extractionState": "manual",
       "localizations": {
@@ -18368,6 +18219,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Kopie von OpenConnection kann das nicht."
+          }
+        }
+      }
+    },
+    "This copy of OpenConnection cannot tell whether an update is genuine, so it does not look for updates.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Kopie von OpenConnection kann nicht erkennen, ob ein Update echt ist, und sucht deshalb nicht nach Updates."
           }
         }
       }
@@ -18530,17 +18392,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktivste Apps"
-          }
-        }
-      }
-    },
-    "Trusted-signature information is missing; an allow requirement cannot be treated as satisfied": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Angaben zu vertrauenswürdigen Signaturen fehlen; eine Erlauben-Anforderung kann nicht als erfüllt gelten"
           }
         }
       }
@@ -18971,17 +18822,6 @@
         }
       }
     },
-    "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Still erlauben“ des Herstellers prüft auch gespeicherte Code-Anforderungen; Options.alertOnUnsatisfiedStoredRequirement aktivieren, um dies nachzubilden (Spezifikationszeile 21, Medium)"
-          }
-        }
-      }
-    },
     "Decision and Direction": {
       "extractionState": "manual",
       "localizations": {
@@ -19154,6 +18994,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Funktioniert"
+          }
+        }
+      }
+    },
+    "World Map": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weltkarte"
           }
         }
       }
@@ -19466,6 +19317,17 @@
         }
       }
     },
+    "The file comes from another version than OpenConnection knows (%@ instead of %@). It is still read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei stammt von einer anderen Version als der, die OpenConnection kennt (%@ statt %@). Sie wird trotzdem gelesen."
+          }
+        }
+      }
+    },
     "tracker.example.org\\nads.example.com\\n# example\\n": {
       "extractionState": "manual",
       "localizations": {
@@ -19473,6 +19335,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "tracker.example.org\\nads.example.com\\n# Beispiel\\n"
+          }
+        }
+      }
+    },
+    "Traffic Chart": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenverkehr-Diagramm"
           }
         }
       }
@@ -20577,17 +20450,6 @@
         }
       }
     },
-    "Manage Web Lists…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Weblisten verwalten …"
-          }
-        }
-      }
-    },
     "Show Entries": {
       "extractionState": "manual",
       "localizations": {
@@ -20914,6 +20776,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datenrate daneben anzeigen"
+          }
+        }
+      }
+    },
+    "Show the Whole Range": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesamten Zeitraum zeigen"
           }
         }
       }
@@ -21655,7 +21528,7 @@
         }
       }
     },
-    "Turn a profile on": {
+    "Turn a Profile On": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -21805,6 +21678,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Updates"
+          }
+        }
+      }
+    },
+    "Updates are off because their web address is not secure. It must start with https.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updates sind aus, weil ihre Webadresse nicht sicher ist. Sie muss mit https beginnen."
           }
         }
       }
@@ -22697,6 +22581,17 @@
         }
       }
     },
+    "A rule expects a certain app signature. It was not checked before this connection was allowed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Regel erwartet eine bestimmte App-Signatur. Sie wurde nicht geprüft, bevor diese Verbindung erlaubt wurde."
+          }
+        }
+      }
+    },
     "Stop checking this app's signature. Rules made here match by path only.": {
       "extractionState": "manual",
       "localizations": {
@@ -22851,6 +22746,17 @@
         }
       }
     },
+    "domain": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Domain"
+          }
+        }
+      }
+    },
     "Ends when %@ quits.": {
       "extractionState": "manual",
       "localizations": {
@@ -22924,6 +22830,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dahinter warten weitere Fragen."
+          }
+        }
+      }
+    },
+    "More than one one-time rule fits, so none of them was used up.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere einmalige Regeln passen, daher wurde keine davon verbraucht."
           }
         }
       }
@@ -24806,17 +24723,6 @@
         }
       }
     },
-    "Add List by Address…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste per Adresse hinzufügen …"
-          }
-        }
-      }
-    },
     "Add Network": {
       "extractionState": "manual",
       "localizations": {
@@ -24835,6 +24741,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fügen Sie hier eine hinzu, oder ziehen Sie unter „Alle Regeln“ Regeln auf den Namen."
+          }
+        }
+      }
+    },
+    "Add Online List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online-Liste hinzufügen"
+          }
+        }
+      }
+    },
+    "Add Online List…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Online-Liste hinzufügen …"
           }
         }
       }
@@ -25154,6 +25082,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Datei konnte nicht gelesen oder geschrieben werden. (%@)"
+          }
+        }
+      }
+    },
+    "The file does not say which version it comes from. It is still read.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei gibt nicht an, von welcher Version sie stammt. Sie wird trotzdem gelesen."
           }
         }
       }
@@ -25521,6 +25460,17 @@
         }
       }
     },
+    "The key that shows updates are genuine is damaged. Download OpenConnection again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Schlüssel, der die Echtheit von Updates belegt, ist beschädigt. Laden Sie OpenConnection erneut herunter."
+          }
+        }
+      }
+    },
     "The list comes from the site that offers it and is kept up to date. It can only block.": {
       "extractionState": "manual",
       "localizations": {
@@ -25572,6 +25522,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihre Regeln und Einstellungen konnten nicht gesichert werden. %@"
+          }
+        }
+      }
+    },
+    "Your rules give no clear answer for this connection, so OpenConnection asks you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Regeln geben für diese Verbindung keine klare Antwort, deshalb fragt OpenConnection Sie."
           }
         }
       }
@@ -25653,6 +25614,28 @@
         }
       }
     },
+    "Zoom In": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergrößern"
+          }
+        }
+      }
+    },
+    "Zoom Out": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verkleinern"
+          }
+        }
+      }
+    },
     "Installed, but turned off": {
       "extractionState": "manual",
       "localizations": {
@@ -25708,6 +25691,17 @@
         }
       }
     },
+    "This copy of OpenConnection is missing its built-in blocklists. Install OpenConnection again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Kopie von OpenConnection fehlen die mitgelieferten Blocklisten. Installieren Sie OpenConnection erneut."
+          }
+        }
+      }
+    },
     "Apple allows this only to developers it has approved for it, and OpenConnection is not one of them.": {
       "extractionState": "manual",
       "localizations": {
@@ -25748,6 +25742,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schaltet sich in diesen Netzwerken selbst ein"
+          }
+        }
+      }
+    },
+    "Two of your rules fit this app equally well and say different things.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwei Ihrer Regeln passen gleich gut zu dieser App und widersprechen sich."
           }
         }
       }
@@ -26379,6 +26384,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Manche blockierten Websites kommen dann durch, und Abfragen werden nicht mehr verschlüsselt. Sie können ihn hier wieder einschalten."
+          }
+        }
+      }
+    },
+    "Some details needed to tell which app rule fits best are missing.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es fehlen Angaben, um zu entscheiden, welche App-Regel am besten passt."
           }
         }
       }

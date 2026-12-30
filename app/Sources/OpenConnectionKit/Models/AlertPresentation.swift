@@ -82,7 +82,7 @@ public enum AlertPresentation {
         var warnings: [String] = []
         if request.evidenceUnresolved {
             warnings.append(
-                tr("Rules disagree or evidence is incomplete for this connection, so the policy asks you.") + " "
+                tr("Your rules give no clear answer for this connection, so OpenConnection asks you.") + " "
                     + (request.limitations.first.map(DecisionLimitationText.text) ?? ""))
         }
         if request.verifiedHostnames.isEmpty, let asserted = request.assertedHostname {
@@ -123,19 +123,43 @@ public enum AlertPresentation {
     static func pendingBadgeLabel(count: Int) -> String { tr("%lld questions waiting", count: count) }
 }
 
-/// The core engine's notes on a decision it could not make, as the Warnings tab shows them. The engine writes them in English; each is a
-/// catalogue entry here so the German alert reads German. A note this table does not know is shown as the engine wrote it.
+/// The core engine's notes on a decision it could not make, as the Warnings tab shows them. The engine writes them for developers; the alert shows
+/// plain words from the catalogue instead. A note this table does not know is shown as the engine wrote it.
 enum DecisionLimitationText {
-    /// Every note the policy core can attach (`Verdict.swift` and `NameEvaluation.swift`).
-    static let known: [String] = [
-        "Trusted-signature information is missing; an allow requirement cannot be treated as satisfied",
-        "Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established",
-        "A tied once-rule cannot be consumed without a unique selected rule",
-        "Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained",
-        "Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)",
-        "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)",
-        "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)",
-        "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)"
+    /// Every note the policy core can attach (`Verdict.swift` and `NameEvaluation.swift`), with what the alert says instead.
+    static let texts: [(note: String, shown: String)] = [
+        (
+            "Trusted-signature information is missing; an allow requirement cannot be treated as satisfied",
+            "The app’s signature could not be checked, so a rule that needs it cannot allow this."
+        ),
+        (
+            "Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established",
+            "Two of your rules fit this app equally well and say different things."
+        ),
+        (
+            "A tied once-rule cannot be consumed without a unique selected rule",
+            "More than one one-time rule fits, so none of them was used up."
+        ),
+        (
+            "Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained",
+            "Some details needed to tell which app rule fits best are missing."
+        ),
+        (
+            "Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)",
+            "Several rules fit and agree. The first one in the list counts."
+        ),
+        (
+            "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)",
+            "The app’s signature does not match what a rule expects, so the connection is blocked without a question."
+        ),
+        (
+            "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)",
+            "The app’s signature does not match what a rule expects, so OpenConnection asks you."
+        ),
+        (
+            "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)",
+            "A rule expects a certain app signature. It was not checked before this connection was allowed."
+        )
     ]
-    static func text(_ note: String) -> String { known.contains(note) ? tr(note) : note }
+    static func text(_ note: String) -> String { texts.first { $0.note == note }.map { tr($0.shown) } ?? note }
 }

@@ -133,7 +133,7 @@ struct MonitorPane: View {
                         }
                     }
                     .disabled(!log.fileExists)
-                    Button("Clear…", role: .destructive) { confirmClearDestinations = true }.disabled(log.records.isEmpty && !log.fileExists)
+                    Button("Clear List…", role: .destructive) { confirmClearDestinations = true }.disabled(log.records.isEmpty && !log.fileExists)
                 }
                 if let destinationsMessage { Text(verbatim: destinationsMessage).font(.callout).foregroundStyle(.secondary) }
             }

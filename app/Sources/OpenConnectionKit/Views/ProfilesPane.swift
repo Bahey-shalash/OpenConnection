@@ -29,9 +29,9 @@ struct ProfilesPane: View {
                     ValueRow("On a network it does not know") {
                         Picker("On a network it does not know", selection: $store.settings.profiles.unknownNetwork.moving(.standard)) {
                             Text("Ask").tag(UnknownNetworkAction.ask)
-                            Text("Turn the profile off").tag(UnknownNetworkAction.deactivate)
-                            Text("Do nothing").tag(UnknownNetworkAction.nothing)
-                            Text("Turn a profile on").tag(UnknownNetworkAction.activate)
+                            Text("Turn the Profile Off").tag(UnknownNetworkAction.deactivate)
+                            Text("Do Nothing").tag(UnknownNetworkAction.nothing)
+                            Text("Turn a Profile On").tag(UnknownNetworkAction.activate)
                         }.labelsHidden().fixedSize().disabled(!on)
                     }
                     if store.settings.profiles.unknownNetwork == .activate {

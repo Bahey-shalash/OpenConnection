@@ -108,7 +108,7 @@ struct BlockingListsCard: View {
             }
             Divider()
             Button("From a File…") { choosingFile = true }
-            Button("Manage Web Lists…") { open(.subscriptions()) }
+            Button("Manage Online Lists…") { open(.subscriptions()) }
         }
         .fixedSize().disabled(locked)
     }

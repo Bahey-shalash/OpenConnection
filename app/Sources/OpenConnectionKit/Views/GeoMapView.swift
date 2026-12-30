@@ -194,7 +194,8 @@ struct GeoMapView: View {
             }
             .environment(\.colorScheme, .dark)
             .clipShape(RoundedRectangle(cornerRadius: preview ? Theme.Radius.pt14 : 0))
-            .allowsHitTesting(!preview)
+            // The preview is a picture whose pins lead nowhere, so neither pointer nor screen reader finds them.
+            .allowsHitTesting(!preview).accessibilityHidden(preview)
             if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
         .onChange(of: cameraKey) { old, new in
@@ -368,14 +369,14 @@ struct GeoMapView: View {
                 } label: {
                     Image(systemName: "plus").font(.title3).frame(width: 34, height: 34).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Zoom in").accessibilityLabel("Zoom in")
+                .buttonStyle(.plain).help("Zoom In").accessibilityLabel("Zoom In")
                 Divider().frame(width: 22)
                 Button {
                     zoom(2)
                 } label: {
                     Image(systemName: "minus").font(.title3).frame(width: 34, height: 34).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).help("Zoom out").accessibilityLabel("Zoom out")
+                .buttonStyle(.plain).help("Zoom Out").accessibilityLabel("Zoom Out")
             }.background(.regularMaterial, in: RoundedRectangle(cornerRadius: Theme.Radius.pt17)).overlay(
                 RoundedRectangle(cornerRadius: Theme.Radius.pt17).strokeBorder(Color.white.opacity(0.12)))
         }
@@ -527,10 +528,12 @@ struct GeoMapView: View {
                         MapPolyline(coordinates: points).stroke(Color.black.opacity(0.35), lineWidth: 6)
                         // Dashed as well as red, so a denial is not told by colour alone.
                         if arc.denied {
-                            MapPolyline(coordinates: points).stroke(Theme.Map.blocked, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: [7, 5]))
+                            MapPolyline(coordinates: points).stroke(
+                                Theme.Map.blocked, style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: PinVerdict.blocked.arcDash))
                         } else if arc.mixed {
                             MapPolyline(coordinates: points).stroke(
-                                Gradient(colors: [Theme.Map.allowed, .yellow, Theme.Map.blocked]), style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                                Gradient(colors: [Theme.Map.allowed, .yellow, Theme.Map.blocked]),
+                                style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: PinVerdict.mixed.arcDash))
                         } else {
                             MapPolyline(coordinates: points).stroke(Theme.Map.allowed, lineWidth: 3)
                         }
@@ -638,27 +641,37 @@ struct GeoMapView: View {
         return layout.sides(for: pins, among: focus.placed.prefix(GeoMapFocus.thinArcLimit).map { square(point($0), radius($0)) }, limit: focus.nameLimit)
     }
 
-    /// A light disc with a blue ring, a little larger with more traffic. The ring turns orange or red when connections were denied.
-    private func pin(_ m: GeoMarker, name: GeoLabelLayout.Side?) -> some View {
-        let r = radius(m)
+    /// A light disc with a blue ring, a little larger with more traffic. The ring turns orange or red when connections were denied,
+    /// and a symbol on the disc says the same without colour. In the preview it is no button, so that the keyboard cannot reach it.
+    @ViewBuilder private func pin(_ m: GeoMarker, name: GeoLabelLayout.Side?) -> some View {
         let chosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
-        let faded = hasFocus && !chosen
-        let ring: Color = m.onlyDenied ? Theme.denyFill : m.denied > 0 ? Theme.askFill : Theme.Map.ring
-        return Button {
-            geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))
-        } label: {
-            ZStack {
-                Circle().fill(ring.opacity(0.35)).frame(width: r * 2 + 6, height: r * 2 + 6)
-                Circle().fill(Theme.Map.disc).frame(width: r * 2, height: r * 2)
-                Circle().strokeBorder(chosen ? Color.white : ring, lineWidth: chosen ? 3.5 : 3).frame(width: r * 2 + 1, height: r * 2 + 1)
+        if preview {
+            pinFace(m, name: name, chosen: chosen)
+        } else {
+            Button {
+                geo.toggle(m.id, extend: NSEvent.modifierFlags.contains(.command))
+            } label: {
+                pinFace(m, name: name, chosen: chosen)
             }
-            .shadow(color: .black.opacity(0.35), radius: 3)
-            .modifier(PinName(text: GeoPlaceText.pillCaption(m), side: name, radius: r))
-            .opacity(faded ? 0.5 : 1)
-        }.buttonStyle(.plain)
+            .buttonStyle(.plain)
             .help(Text(verbatim: GeoPlaceText.help(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
             .accessibilityLabel(Text(verbatim: GeoPlaceText.accessibilityLabel(m, bytes: ByteFormat.string(m.bytes, bits: bits))))
             .accessibilityAddTraits(chosen ? .isSelected : [])
+        }
+    }
+    private func pinFace(_ m: GeoMarker, name: GeoLabelLayout.Side?, chosen: Bool) -> some View {
+        let r = radius(m)
+        let verdict = PinVerdict(denied: m.denied, allowed: m.allowed, onlyDenied: m.onlyDenied)
+        let ring: Color = verdict == .blocked ? Theme.denyFill : verdict == .mixed ? Theme.askFill : Theme.Map.ring
+        return ZStack {
+            Circle().fill(ring.opacity(0.35)).frame(width: r * 2 + 6, height: r * 2 + 6)
+            Circle().fill(Theme.Map.disc).frame(width: r * 2, height: r * 2)
+            Circle().strokeBorder(chosen ? Color.white : ring, lineWidth: chosen ? 3.5 : 3).frame(width: r * 2 + 1, height: r * 2 + 1)
+            if let symbol = verdict.symbol { Image(systemName: symbol).font(.system(size: r, weight: .heavy)).foregroundStyle(ring) }
+        }
+        .shadow(color: .black.opacity(0.35), radius: 3)
+        .modifier(PinName(text: GeoPlaceText.pillCaption(m), side: name, radius: r))
+        .opacity(hasFocus && !chosen ? 0.5 : 1)
     }
 
     /// The same places on a plain longitude and latitude grid. It needs no map tiles, so it works offline.
@@ -689,6 +702,30 @@ struct GeoMapView: View {
                 myPin.position(point(me.latitude, me.longitude))
             }
         }.background(Color.black.opacity(0.35)).accessibilityLabel("Plot of connections by longitude and latitude")
+    }
+}
+
+/// What the connections to a place were told, and how its pin and arc show that apart from colour.
+enum PinVerdict: CaseIterable {
+    case allowed, mixed, blocked
+    init(denied: Int, allowed: Int, onlyDenied: Bool) {
+        self = onlyDenied ? .blocked : denied > 0 ? .mixed : .allowed
+    }
+    /// The symbol on the pin's disc. An allowed place has none.
+    var symbol: String? {
+        switch self {
+        case .allowed: nil
+        case .mixed: "minus"
+        case .blocked: "xmark"
+        }
+    }
+    /// The dashes of a thick arc: none when allowed, even dashes when blocked, dash and dot when mixed.
+    var arcDash: [CGFloat] {
+        switch self {
+        case .allowed: []
+        case .mixed: [14, 6, 1, 6]
+        case .blocked: [7, 5]
+        }
     }
 }
 

@@ -119,4 +119,11 @@ struct DNSPagesTests {
         #expect(DNSTestRunner.domainProblem("192.0.2.1") != nil)
         #expect(DNSTestRunner.domainProblem("nothing") != nil)
     }
+
+    @Test("the series of the DNS charts differ in more than their colour")
+    func chartSeriesDifferInMoreThanColour() {
+        #expect(Set(DNSSpeedSeries.allCases.map(\.mark)).count == 2)
+        #expect(DNSSpeedSeries.average.opacity > DNSSpeedSeries.slowest.opacity)
+        #expect(Set(DNSOutcomeSeries.allCases.map(\.symbol)).count == 2)
+    }
 }

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import PolicyCore
 import Testing
@@ -75,5 +76,15 @@ struct MenuBarStatusTests {
         #expect(status(pending: true).accessibilityDescription == "OpenConnection, a question is waiting")
         #expect(status(mode: .silentAllow).accessibilityDescription == "OpenConnection, Allow New Apps")
         #expect(status().accessibilityDescription == "OpenConnection, Ask About New Apps")
+    }
+
+    @Test("a flash changes the shape of the symbol, whatever it shows")
+    func flashChangesTheShape() {
+        #expect(status().drawnSymbol == "shield")
+        #expect(status(denied: 1).drawnSymbol == "xmark.shield.fill")
+        for flashing in [status(denied: 1), status(filter: false, denied: 1), status(pending: true, denied: 1), status(mode: .silentDeny, denied: 1)] {
+            #expect(flashing.drawnSymbol != flashing.symbol)
+            #expect(NSImage(systemSymbolName: flashing.drawnSymbol, accessibilityDescription: nil) != nil)
+        }
     }
 }

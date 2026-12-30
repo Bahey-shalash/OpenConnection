@@ -49,7 +49,20 @@ struct PressableRow: ButtonStyle {
 }
 
 extension View {
-    /// Shows a row's further buttons while the pointer is on it, and always to someone who uses the keyboard or VoiceOver. The space stays,
-    /// so that nothing moves.
-    func shownOnHover(_ isHovered: Bool) -> some View { opacity(isHovered ? 1 : 0.35).motion(.quick, value: isHovered) }
+    /// Shows a row's further buttons in full while the pointer or the keyboard is on it, and faint otherwise, so that they can always be found.
+    /// The space stays, so that nothing moves.
+    func shownOnHover(_ isHovered: Bool, hasFocus: Bool = false) -> some View { modifier(ShownOnHover(isHovered: isHovered, hasFocus: hasFocus)) }
+}
+
+struct ShownOnHover: ViewModifier {
+    @Environment(\.colorSchemeContrast) private var contrast
+    let isHovered: Bool
+    let hasFocus: Bool
+    /// Someone who asked for more contrast gets no faint buttons.
+    static func opacity(isHovered: Bool, hasFocus: Bool, contrast: ColorSchemeContrast) -> Double {
+        isHovered || hasFocus || contrast == .increased ? 1 : 0.35
+    }
+    func body(content: Content) -> some View {
+        content.opacity(Self.opacity(isHovered: isHovered, hasFocus: hasFocus, contrast: contrast)).motion(.quick, value: isHovered || hasFocus)
+    }
 }

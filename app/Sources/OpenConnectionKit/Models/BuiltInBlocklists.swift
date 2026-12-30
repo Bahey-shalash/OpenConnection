@@ -55,7 +55,9 @@ public enum BuiltInBlocklists {
         return Bundle.main.resourceURL?.appendingPathComponent("blocklists", isDirectory: true)
     }
     public static func data(for item: BuiltInBlocklist, in directory: URL?) throws -> Data {
-        guard let directory else { throw StoreError.invalid(tr("The built-in blocklists are not part of this build.")) }
+        guard let directory else {
+            throw StoreError.invalid(tr("This copy of OpenConnection is missing its built-in blocklists. Install OpenConnection again."))
+        }
         do { return try Data(contentsOf: directory.appendingPathComponent(item.id + ".txt")) } catch {
             throw StoreError.invalid(tr("Could not read the built-in list %@.txt.", item.id))
         }

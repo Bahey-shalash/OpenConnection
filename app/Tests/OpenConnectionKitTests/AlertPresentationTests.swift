@@ -71,8 +71,8 @@ import Testing
         let warnings = AlertPresentation.warnings(for: unusual)
         #expect(warnings.count == 3)
         #expect(
-            warnings[0] == "Rules disagree or evidence is incomplete for this connection, so the policy asks you. "
-                + "A tied once-rule cannot be consumed without a unique selected rule")
+            warnings[0] == "Your rules give no clear answer for this connection, so OpenConnection asks you. "
+                + "More than one one-time rule fits, so none of them was used up.")
         #expect(warnings[1] == "You see this question because one of your rules says to ask.")
         #expect(warnings[2] == "xn--e1afmkfd.example is an internationalized name. Check the spelling carefully.")
         let claims = AlertRequest(flowID: "f", processPath: "/bin/x", remoteAddress: "198.51.100.1", remotePort: 1, assertedHostname: "evil.example")
@@ -82,7 +82,7 @@ import Testing
             ])
         let noNote = AlertRequest(flowID: "f", processPath: "/bin/x", remoteAddress: "198.51.100.1", remotePort: 1, evidenceUnresolved: true)
         #expect(
-            AlertPresentation.warnings(for: noNote) == ["Rules disagree or evidence is incomplete for this connection, so the policy asks you. "],
+            AlertPresentation.warnings(for: noNote) == ["Your rules give no clear answer for this connection, so OpenConnection asks you. "],
             "the sentence keeps its trailing space without a note")
     }
 

@@ -107,7 +107,7 @@ public struct MonitorWindowView: View {
                 }
                 Divider()
                 Toggle(isOn: Binding(get: { monitor.includeLocalNetwork }, set: { monitor.includeLocalNetwork = $0 })) {
-                    Label("Local network", systemImage: "house")
+                    Label("Local Network", systemImage: "house")
                 }
                 if mirror.isRemote {
                     Picker(
@@ -128,19 +128,19 @@ public struct MonitorWindowView: View {
                     Label("Refresh", systemImage: "arrow.clockwise")
                 }.disabled(!monitor.feed.hasSource || monitor.feed.busy)
             } label: {
-                Label("Filter options", systemImage: "slider.horizontal.3")
+                Label("Filter Options", systemImage: "slider.horizontal.3")
             }
-            .help("Group, sort and filter the connection list").accessibilityLabel("Filter options")
-            Toggle(isOn: state.showsChart.moving(.standard)) { Label("Traffic chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut(
+            .help("Group, sort and filter the connection list").accessibilityLabel("Filter Options")
+            Toggle(isOn: state.showsChart.moving(.standard)) { Label("Traffic Chart", systemImage: "chart.bar") }.toggleStyle(.button).keyboardShortcut(
                 "t", modifiers: .command
             )
-            .help("Show or hide the traffic chart under the list").accessibilityLabel("Traffic chart")
-            Toggle(isOn: Binding(get: { centre == .log }, set: { monitor.setLogShown($0) })) { Label("Connection log", systemImage: "list.bullet.rectangle") }
+            .help("Show or hide the traffic chart under the list").accessibilityLabel("Traffic Chart")
+            Toggle(isOn: Binding(get: { centre == .log }, set: { monitor.setLogShown($0) })) { Label("Connection Log", systemImage: "list.bullet.rectangle") }
                 .toggleStyle(.button).keyboardShortcut("g", modifiers: .command).help("Show the connection log instead of the map").accessibilityLabel(
-                    "Connection log")
+                    "Connection Log")
             Toggle(isOn: Binding(get: { centre == .map }, set: { monitor.setMapShown($0) })) { Label("Map", systemImage: "map") }
                 .toggleStyle(.button).keyboardShortcut("l", modifiers: .command).help("Show where connections went instead of the log").accessibilityLabel(
-                    "World map")
+                    "World Map")
             Toggle(isOn: Binding(get: { showInspector }, set: { state.wrappedValue.inspectorChoice = $0 }).moving(.standard)) {
                 Label("Inspector", systemImage: "info.circle")
             }
@@ -385,10 +385,10 @@ private struct MonitorChartPanel: View {
         let longer = monitor.range.longer
         return HStack(spacing: 6) {
             HStack(spacing: 2) {
-                chartButton("minus.magnifyingglass", "Zoom out", disabled: !window.canZoomOut(longer: longer)) {
+                chartButton("minus.magnifyingglass", "Zoom Out", disabled: !window.canZoomOut(longer: longer)) {
                     if !window.zoomOut(count: count), let longer { monitor.range = longer }
                 }
-                chartButton("plus.magnifyingglass", "Zoom in", disabled: !window.canZoomIn(count: count)) { window.zoomIn() }
+                chartButton("plus.magnifyingglass", "Zoom In", disabled: !window.canZoomIn(count: count)) { window.zoomIn() }
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("chevron.left", "Earlier", disabled: !window.canPageEarlier(count: count)) { window.pageEarlier(count: count) }
@@ -398,7 +398,7 @@ private struct MonitorChartPanel: View {
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("arrow.right.to.line", "Newest", disabled: window.isAtNewest) { window.showNewest() }
-                chartButton("binoculars", "Show the whole range", disabled: window.isWholeRange) { window.reset() }
+                chartButton("binoculars", "Show the Whole Range", disabled: window.isWholeRange) { window.reset() }
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
         }
     }
@@ -449,7 +449,7 @@ private struct FilterBar: View {
                     monitor.search = ""
                 } label: {
                     Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
-                }.buttonStyle(.plain).help("Clear search").accessibilityLabel("Clear search")
+                }.buttonStyle(.plain).help("Clear Search").accessibilityLabel("Clear Search")
             }
             Divider().frame(height: 16)
             toggle("arrow.down.left", "Only show incoming connections", on: monitor.filter == .incoming) { monitor.toggleFilter(.incoming) }

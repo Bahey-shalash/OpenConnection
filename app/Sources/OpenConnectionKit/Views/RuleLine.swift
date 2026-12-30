@@ -27,18 +27,42 @@ struct RuleLine: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: row.summary).lineLimit(1).truncationMode(.tail)
                 if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            }.layoutPriority(1).help(row.status)
+            }.frame(minWidth: 150, alignment: .leading).help(row.status)
             Spacer(minLength: 4)
-            if let t = RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) { Text(verbatim: t).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-            if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).transition(.card) }
-            if let p = row.profileName { PillBadge(text: p, tint: Theme.Kind.profile.tint).frame(maxWidth: 110) }
-            if showGroup, let g = row.groupName { PillBadge(text: g).frame(maxWidth: 140) }
+            if let dateText { Text(verbatim: dateText).font(.caption).foregroundStyle(.secondary).fixedSize() }
+            if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).fixedSize().transition(.card) }
+            extras.layoutPriority(1)
         }
         .opacity(row.active ? 1 : 0.5)
         .padding(.vertical, Theme.Spacing.pt2).padding(.top, showProcess ? Theme.Spacing.pt4 : 0)
         .motion(.standard, value: unsaved)
         .accessibilityElement(children: .contain)
+    }
+
+    /// How long it lasts, its profile and its group. What does not fit beside the sentence is left out whole: a badge cut to
+    /// one letter says nothing. The hourglass and the inspector still tell it.
+    private var extras: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) {
+                if let t = RuleSummary.lifetimeText(row.rule.lifetime, now: row.now) {
+                    Text(verbatim: t).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                profileBadge
+                groupBadge
+            }
+            HStack(spacing: 8) {
+                profileBadge
+                groupBadge
+            }
+            profileBadge
+            Color.clear.frame(width: 0, height: 0)
+        }
+    }
+    @ViewBuilder private var profileBadge: some View {
+        if let p = row.profileName { PillBadge(text: p, tint: Theme.Kind.profile.tint).frame(maxWidth: 110) }
+    }
+    @ViewBuilder private var groupBadge: some View {
+        if showGroup, let g = row.groupName { PillBadge(text: g).frame(maxWidth: 140) }
     }
 
     @ViewBuilder private var processCell: some View {

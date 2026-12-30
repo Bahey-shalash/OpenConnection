@@ -196,6 +196,15 @@ public struct RuleDraft: Equatable, Sendable {
     }
 
     // MARK: validation and conversion
+    /// What a typed value is called in a message. Only these kinds take typed values.
+    private var destinationWord: String {
+        switch destinationKind {
+        case .host: tr("hostname")
+        case .domain: tr("domain")
+        case .ip: tr("IP address")
+        default: tr("IP range")
+        }
+    }
     public func validate(now: Date) -> [ValidationIssue] {
         var issues: [ValidationIssue] = []
         issues += process.issues("App")
@@ -208,9 +217,9 @@ public struct RuleDraft: Equatable, Sendable {
         }
         if needsDestinationText {
             let values = destinationValues
-            if values.isEmpty { issues.append(.init(field: "Remote", message: tr("Enter at least one %@.", destinationKind.rawValue), severity: .error)) }
+            if values.isEmpty { issues.append(.init(field: "Remote", message: tr("Enter at least one %@.", destinationWord), severity: .error)) }
             for value in values where !PolicyValidator.isValid(Destination(destinationKind, value)) {
-                issues.append(.init(field: "Remote", message: tr("'%@' is not a valid %@.", value, destinationKind.rawValue), severity: .error))
+                issues.append(.init(field: "Remote", message: tr("'%@' is not a valid %@.", value, destinationWord), severity: .error))
             }
             if values.count > 1 {
                 if destinationKind == .cidr {
@@ -233,7 +242,7 @@ public struct RuleDraft: Equatable, Sendable {
         if transport == .other {
             issues.append(
                 .init(
-                    field: "Protocol", message: tr("Other protocols need a raw protocol number, which PolicyCore rejects today. Choose TCP, UDP or ICMP."),
+                    field: "Protocol", message: tr("Rules for other protocols are not possible yet. Choose TCP, UDP or ICMP."),
                     severity: .error))
         }
         if !customProtocolNumber.isEmpty {

@@ -113,6 +113,6 @@ private struct RuleListHeader: View {
         } label: {
             Text(verbatim: tr("Sort: %@", current.title(dateOrdered: dated))).lineLimit(1)
         }
-        .menuStyle(.borderlessButton).fixedSize().frame(width: 150, alignment: .leading).help("Sort rules")
+        .menuStyle(.borderlessButton).fixedSize().frame(minWidth: 150, alignment: .leading).help("Sort rules")
     }
 }

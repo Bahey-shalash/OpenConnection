@@ -73,4 +73,13 @@ import Testing
         #expect(Theme.Kind.blocklist.tint == Theme.denyFill)
         #expect(Theme.Kind.profile.tint == .indigo)
     }
+
+    @Test("a row's buttons are faint only without pointer, keyboard focus and Increase Contrast")
+    func rowButtonsInFull() {
+        #expect(ShownOnHover.opacity(isHovered: false, hasFocus: false, contrast: .standard) < 1)
+        #expect(ShownOnHover.opacity(isHovered: true, hasFocus: false, contrast: .standard) == 1)
+        #expect(ShownOnHover.opacity(isHovered: false, hasFocus: true, contrast: .standard) == 1)
+        #expect(ShownOnHover.opacity(isHovered: false, hasFocus: false, contrast: .increased) == 1)
+        #expect(TrafficCapsule.Direction.sent.spokenName != TrafficCapsule.Direction.received.spokenName)
+    }
 }

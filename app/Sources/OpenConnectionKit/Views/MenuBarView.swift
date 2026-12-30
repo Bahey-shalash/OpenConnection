@@ -22,12 +22,12 @@ public struct MenuBarLabel: View {
             if cc.menuBarStyle == .rates {
                 // The symbol only when something needs attention (filter off, an alert, a denial just now).
                 if status.showsSymbol(besideRates: true) {
-                    Image(systemName: status.symbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
+                    Image(systemName: status.drawnSymbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
                 }
                 let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
                 Image(nsImage: MenuBarRates.image(sent: r.sent, received: r.received, bits: cc.rateUnit == .bits))
             } else {
-                Image(systemName: status.symbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
+                Image(systemName: status.drawnSymbol).foregroundStyle(status.flashing ? Theme.deny : .primary)
                 if cc.numericRates { Text(rateText).font(.caption.monospacedDigit()) }
             }
         }
@@ -40,6 +40,16 @@ public struct MenuBarLabel: View {
     private var rateText: String {
         let r = MenuBarRates.current(monitor.feed.recent, now: repository.now)
         return ByteFormat.string(r.sent + r.received, bits: settingsStore.settings.controlCenter.rateUnit == .bits) + "/s"
+    }
+}
+
+extension MenuBarStatus {
+    /// The symbol as drawn. A flash changes its shape too, so that it does not depend on seeing red: the calm shield gets a cross,
+    /// and a symbol that already says something turns from outline to filled or back.
+    var drawnSymbol: String {
+        guard flashing else { return symbol }
+        if ["shield", "shield.lefthalf.filled", "shield.checkered"].contains(symbol) { return "xmark.shield.fill" }
+        return symbol.hasSuffix(".fill") ? String(symbol.dropLast(".fill".count)) : symbol + ".fill"
     }
 }
 

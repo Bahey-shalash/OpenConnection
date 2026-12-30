@@ -64,16 +64,16 @@ import Testing
         let found = try limitationNotes(in: "Verdict.swift") + limitationNotes(in: "NameEvaluation.swift")
         #expect(found.count >= 7)
         for note in found {
-            #expect(DecisionLimitationText.known.contains { $0 == note || $0.hasPrefix(note) }, "the table lacks the core's note: \(note)")
+            #expect(DecisionLimitationText.texts.contains { $0.note == note || $0.note.hasPrefix(note) }, "the table lacks the core's note: \(note)")
         }
-        for note in DecisionLimitationText.known {
-            #expect(catalogue.text(note, language: "de") != nil, "no German for the note: \(note)")
+        for (note, shown) in DecisionLimitationText.texts {
+            #expect(catalogue.text(shown, language: "de") != nil, "no German for the note: \(note)")
         }
     }
 
     @Test("a note the table does not know is shown as the engine wrote it")
     func noteTheTableDoesNotKnowIsShownAsTheEngineWroteIt() {
         #expect(DecisionLimitationText.text("something new") == "something new")
-        #expect(DecisionLimitationText.text(DecisionLimitationText.known[2]) == DecisionLimitationText.known[2], "no catalogue, so the key shows")
+        #expect(DecisionLimitationText.text(DecisionLimitationText.texts[2].note) == DecisionLimitationText.texts[2].shown, "no catalogue, so the key shows")
     }
 }

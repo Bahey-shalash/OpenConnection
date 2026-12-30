@@ -62,9 +62,9 @@ struct GroupInspector: View {
             Section("Rules") {
                 LabeledContent("Import rules") {
                     Menu("Choose File…") {
-                        Button("Merge, prefer existing") { importStrategy = .retainExisting }
-                        Button("Merge, prefer imported") { importStrategy = .preferImported }
-                        Button("Replace existing rules") { importStrategy = .replaceGroup }
+                        Button("Merge, Prefer Existing") { importStrategy = .retainExisting }
+                        Button("Merge, Prefer Imported") { importStrategy = .preferImported }
+                        Button("Replace Existing Rules") { importStrategy = .replaceGroup }
                     }.fixedSize().disabled(settingsStore.editingLocked)
                 }
                 Button("Export Rules…") { export() }
@@ -384,7 +384,7 @@ struct ProfileInspector: View {
                                 run(tr("Remove Network"), saying: tr("Network removed")) { try profiles.removeNetwork(at: i, from: profileID) }
                             } label: {
                                 Image(systemName: "minus.circle")
-                            }.buttonStyle(.borderless).accessibilityLabel("Remove network")
+                            }.buttonStyle(.borderless).accessibilityLabel("Remove Network")
                         }
                     }
                     HStack {
@@ -517,7 +517,7 @@ struct NewBlocklistSheet: View {
     }
     var body: some View {
         SheetPage(
-            "New Blocklist", text: "The list comes from the site that offers it and is kept up to date. It can only block.", problem: typedProblem ?? error
+            "Add an Online List", text: "The list comes from the site that offers it and is kept up to date. It can only block.", problem: typedProblem ?? error
         ) {
             CardSection {
                 RowField("Name", text: $name).focused($nameFocused)
@@ -528,7 +528,7 @@ struct NewBlocklistSheet: View {
             if busy { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(busy ? "Adding…" : "Add Blocklist") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+            Button(busy ? "Adding…" : "Add Online List") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                 busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty || typedProblem != nil)
         }
         .onAppear { nameFocused = true }
@@ -554,7 +554,7 @@ struct NewBlocklistSheet: View {
             if lists.canDownloadLocally {
                 do { fetched = .success(try await lists.fetch(url: valid)) } catch { fetched = .failure(error) }
             }
-            let group = try history.perform(tr("New Blocklist")) {
+            let group = try history.perform(tr("Add Online List")) {
                 let group = try repository.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
                 do {
                     if let data = try fetched?.get() {
@@ -626,7 +626,7 @@ struct NewProfileSheet: View {
                         Motion.run(.standard) { networks.removeAll { $0 == ssid } }
                     } label: {
                         Image(systemName: "minus.circle")
-                    }.buttonStyle(.borderless).accessibilityLabel("Remove network")
+                    }.buttonStyle(.borderless).accessibilityLabel("Remove Network")
                 }
             }
             HStack {

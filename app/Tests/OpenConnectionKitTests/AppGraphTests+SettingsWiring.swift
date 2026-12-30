@@ -32,7 +32,7 @@ extension AppGraphTests {
         model.dns.source = try FakeDNS()
         #expect(model.dnsTest.canRun)
         await model.updates.check(force: true)
-        #expect(model.updates.statusText?.contains("No update feed is configured") == true)
+        #expect(model.updates.statusText?.contains("cannot check for updates") == true)
         #expect(!model.updates.isConfigured)
     }
 }

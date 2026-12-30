@@ -54,7 +54,7 @@ struct SubscriptionsView: View {
             Button {
                 showAdd = true
             } label: {
-                Label("Add List by Address…", systemImage: "plus")
+                Label("Add Online List…", systemImage: "plus")
             }.buttonStyle(.borderedProminent).disabled(!mirror.isRemote || settingsStore.editingLocked)
         }
     }
@@ -161,7 +161,7 @@ struct AddSubscriptionSheet: View {
             if busy { ProgressView().controlSize(.small) }
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(busy ? "Adding…" : "Add List", action: add).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
+            Button(busy ? "Adding…" : "Add Online List", action: add).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                 busy || url.isEmpty || invalid != nil || name.trimmingCharacters(in: .whitespaces).isEmpty)
         }
         .onAppear { addressFocused = true }

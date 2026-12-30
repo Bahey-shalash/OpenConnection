@@ -164,59 +164,75 @@ struct DNSDashboardView: View {
     }
     private var protocolChart: some View {
         card("How Lookups Were Sent") {
-            let rows = dns.queriesByProtocol
-            if rows.isEmpty {
-                Text("No lookups yet.").foregroundStyle(.secondary)
-            } else {
-                Chart(rows, id: \.name) { r in
-                    BarMark(x: .value("Lookups", r.count), y: .value("Protocol", r.name.uppercased())).foregroundStyle(Color.accentColor).annotation(
-                        position: .trailing
-                    ) { Text(verbatim: "\(r.count)").font(.caption.monospacedDigit()) }
-                }
-                .chartXAxis(.hidden).chartLegend(.hidden).frame(height: max(80, CGFloat(rows.count) * 34))
-            }
+            countChart(dns.queriesByProtocol.map { (name: $0.name.uppercased(), count: $0.count) }, axis: "Protocol")
         }
     }
     private var routeChart: some View {
-        card("Where Lookups Went") {
-            let rows = dns.routes
-            if rows.isEmpty {
-                Text("No lookups yet.").foregroundStyle(.secondary)
-            } else {
-                Chart(rows, id: \.name) { r in
-                    SectorMark(angle: .value("Lookups", r.count), innerRadius: .ratio(0.55)).foregroundStyle(by: .value("Route", r.name))
-                }.frame(height: 120)
+        card("Where Lookups Went") { countChart(dns.routes, axis: "Route") }
+    }
+    /// One bar for each name, with the name on the axis and the number at its end, so that nothing is told by colour.
+    @ViewBuilder private func countChart(_ rows: [(name: String, count: Int)], axis: LocalizedStringKey) -> some View {
+        if rows.isEmpty {
+            Text("No lookups yet.").foregroundStyle(.secondary)
+        } else {
+            Chart(rows, id: \.name) { r in
+                BarMark(x: .value("Lookups", r.count), y: .value(axis, r.name)).foregroundStyle(Color.accentColor)
+                    .annotation(position: .trailing) { Text(verbatim: "\(r.count)").font(.caption.monospacedDigit()) }
+                    .accessibilityLabel(Text(verbatim: r.name)).accessibilityValue(Text(verbatim: "\(r.count)"))
             }
+            .chartYAxis { AxisMarks(preset: .aligned, position: .leading) { AxisValueLabel() } }  // beside the bars, never across them
+            .chartXAxis(.hidden).chartLegend(.hidden).frame(height: max(80, CGFloat(rows.count) * 34))
         }
     }
     @ViewBuilder private var latencyCharts: some View {
         let cards = dns.cards.filter { $0.completed > 0 }
         if !cards.isEmpty {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 300), spacing: 14, alignment: .top)], alignment: .leading, spacing: 14) {
-                card("Speed of Each DNS Server") {
-                    Chart {
-                        ForEach(cards) { c in
-                            if let a = c.averageMilliseconds {
-                                BarMark(x: .value("DNS Server", c.title), y: .value("ms", a)).foregroundStyle(by: .value("Kind", "Average")).position(
-                                    by: .value("Kind", "Average"))
-                            }
-                            if let m = c.maximumMilliseconds {
-                                BarMark(x: .value("DNS Server", c.title), y: .value("ms", m)).foregroundStyle(by: .value("Kind", "Slowest")).position(
-                                    by: .value("Kind", "Slowest"))
-                            }
-                        }
-                    }.chartYAxisLabel("milliseconds").frame(height: 150)
-                }
-                card("Results of Each DNS Server") {
-                    Chart {
-                        ForEach(cards) { c in
-                            BarMark(x: .value("DNS Server", c.title), y: .value("Lookups", c.succeeded)).foregroundStyle(by: .value("Outcome", "Succeeded"))
-                            BarMark(x: .value("DNS Server", c.title), y: .value("Lookups", c.failed)).foregroundStyle(by: .value("Outcome", "Failed"))
-                        }
-                    }.chartForegroundStyleScale(["Succeeded": Theme.allow, "Failed": Theme.deny]).frame(height: 150)
-                }
+                card("Speed of Each DNS Server") { speedChart(cards) }
+                card("Results of Each DNS Server") { resultsChart(cards) }
             }
         }
+    }
+    /// The slowest bars are fainter than the average ones and each bar is named above it, so that they differ without colour.
+    private func speedChart(_ cards: [DNSResolverCard]) -> some View {
+        Chart {
+            ForEach(cards) { c in
+                if let a = c.averageMilliseconds { speedBar(c.title, a, .average) }
+                if let m = c.maximumMilliseconds { speedBar(c.title, m, .slowest) }
+            }
+        }
+        .chartForegroundStyleScale(domain: DNSSpeedSeries.allCases.map(\.title), range: DNSSpeedSeries.allCases.map { Color.accentColor.opacity($0.opacity) })
+        .chartYAxisLabel("milliseconds").frame(height: 150)
+    }
+    private func speedBar(_ server: String, _ milliseconds: Double, _ series: DNSSpeedSeries) -> some ChartContent {
+        BarMark(x: .value("DNS Server", server), y: .value("ms", milliseconds)).foregroundStyle(by: .value("Kind", series.title))
+            .position(by: .value("Kind", series.title))
+            .annotation(position: .top) { Text(verbatim: series.mark).font(.caption2).foregroundStyle(.secondary).accessibilityHidden(true) }
+            .accessibilityLabel(Text(verbatim: "\(server), \(series.title)")).accessibilityValue(Text(verbatim: Self.ms(milliseconds)))
+    }
+    private func resultsChart(_ cards: [DNSResolverCard]) -> some View {
+        Chart {
+            ForEach(cards) { c in
+                resultBar(c.title, c.succeeded, .succeeded)
+                resultBar(c.title, c.failed, .failed)
+            }
+        }
+        .chartForegroundStyleScale(domain: DNSOutcomeSeries.allCases.map(\.title), range: [Theme.allow, Theme.deny]).frame(height: 150)
+    }
+    /// A tick inside the part that succeeded and a cross with the number above the part that failed say which is which without colour.
+    private func resultBar(_ server: String, _ count: Int, _ series: DNSOutcomeSeries) -> some ChartContent {
+        BarMark(x: .value("DNS Server", server), y: .value("Lookups", count)).foregroundStyle(by: .value("Outcome", series.title))
+            .annotation(position: series == .failed ? .top : .overlay) {
+                if count > 0 {
+                    Label {
+                        if series == .failed { Text(verbatim: "\(count)") }
+                    } icon: {
+                        Image(systemName: series.symbol)
+                    }
+                    .font(.caption2.weight(.bold)).foregroundStyle(series == .failed ? Color.primary : .white).accessibilityHidden(true)
+                }
+            }
+            .accessibilityLabel(Text(verbatim: "\(server), \(series.title)")).accessibilityValue(Text(verbatim: "\(count)"))
     }
     @ViewBuilder private var timeChart: some View {
         let points = dns.samples.filter { $0.averageMilliseconds != nil }
@@ -287,4 +303,19 @@ struct DNSDashboardView: View {
         case .exception: Theme.sent
         }
     }
+}
+
+/// The two bars of each server in the speed chart, told apart by strength and by a short name over the bar.
+enum DNSSpeedSeries: CaseIterable {
+    case average, slowest
+    var title: String { self == .average ? tr("Average") : tr("Slowest") }
+    var mark: String { self == .average ? tr("avg") : tr("max") }
+    var opacity: Double { self == .average ? 1 : 0.4 }
+}
+
+/// The two parts of each server's bar of results, told apart by a symbol as well as by colour.
+enum DNSOutcomeSeries: CaseIterable {
+    case succeeded, failed
+    var title: String { self == .succeeded ? tr("Succeeded") : tr("Failed") }
+    var symbol: String { self == .succeeded ? "checkmark" : "xmark" }
 }

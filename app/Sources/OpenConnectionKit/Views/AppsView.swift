@@ -114,11 +114,7 @@ struct AppsView: View {
             }
             Spacer(minLength: 6)
             if let standing = apps.standings[e.path] {
-                Image(systemName: standing.access.action.symbol).foregroundStyle(
-                    standing.isDefault ? AnyShapeStyle(.tertiary) : AnyShapeStyle(standing.access.action.tint)
-                )
-                .contentTransition(.symbolEffect(.replace)).motion(.quick, value: standing.access)
-                .help(Text(verbatim: standing.access.title)).accessibilityLabel(Text(verbatim: standing.access.title))
+                standingMark(standing)
             }
         }
         .padding(.vertical, Theme.Spacing.pt3)
@@ -135,6 +131,17 @@ struct AppsView: View {
             Button("Copy Path") { Pasteboard.copy(e.path) }
             Button("Show Rules") { open(.rules(.all, search: e.name)) }
         }
+    }
+    /// What the app may do. The word says that nobody decided this, which the paler tint alone would not.
+    private func standingMark(_ standing: AppStanding) -> some View {
+        let spoken = standing.isDefault ? "\(standing.access.title), \(tr("Default"))" : standing.access.title
+        return HStack(spacing: 4) {
+            if standing.isDefault { Text("Default").font(.caption).foregroundStyle(.secondary) }
+            Image(systemName: standing.access.action.symbol)
+                .foregroundStyle(standing.isDefault ? AnyShapeStyle(.tertiary) : AnyShapeStyle(standing.access.action.tint))
+                .contentTransition(.symbolEffect(.replace)).motion(.quick, value: standing.access)
+        }
+        .help(Text(verbatim: spoken)).accessibilityElement(children: .ignore).accessibilityLabel(Text(verbatim: spoken))
     }
     private func set(_ access: AppAccess, for path: String) {
         history.perform(tr("Change App Access")) { apps.setAccess(access, for: path) }

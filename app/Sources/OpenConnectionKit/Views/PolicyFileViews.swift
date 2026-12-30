@@ -274,9 +274,9 @@ struct RuleImportSheet: View {
                 if target != nil {
                     ValueRow("Rules that are there already") {
                         Picker("Rules that are there already", selection: $strategy) {
-                            Text("Merge, prefer existing").tag(RuleImportStrategy.retainExisting)
-                            Text("Merge, prefer imported").tag(RuleImportStrategy.preferImported)
-                            Text("Replace existing rules").tag(RuleImportStrategy.replaceGroup)
+                            Text("Merge, Prefer Existing").tag(RuleImportStrategy.retainExisting)
+                            Text("Merge, Prefer Imported").tag(RuleImportStrategy.preferImported)
+                            Text("Replace Existing Rules").tag(RuleImportStrategy.replaceGroup)
                         }.labelsHidden().fixedSize()
                     }
                 }

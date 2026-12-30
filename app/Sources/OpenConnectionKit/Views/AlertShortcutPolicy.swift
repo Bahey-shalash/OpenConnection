@@ -73,7 +73,7 @@ struct AlertShortcut: Equatable {
         guard let row = all.first(where: { $0.intent == .answer(action) }) else { return nil }
         let chord = row.chord(confirmWithReturnAndEscape: confirmWithReturnAndEscape)
         let prefix = chord.modifiers.contains(.command) ? "⌘" : chord.modifiers.contains(.option) ? "⌥" : ""
-        return prefix + (chord.key == .escape ? "Esc" : "Return")
+        return prefix + (chord.key == .escape ? "Esc" : tr("Return"))
     }
 }
 

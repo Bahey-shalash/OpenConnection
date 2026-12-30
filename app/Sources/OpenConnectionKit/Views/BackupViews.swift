@@ -105,8 +105,8 @@ struct BackupWizardView: View {
                     ).fixedSize(horizontal: false, vertical: true)
                     if let m = r.versionMismatch {
                         ToolNote(
-                            m.found.map { "The file was written by build \($0); this app follows build \(m.expected). It is still read." }
-                                ?? "The file does not say which build wrote it. It is still read.")
+                            m.found.map { "The file comes from another version than OpenConnection knows (\($0) instead of \(m.expected)). It is still read." }
+                                ?? "The file does not say which version it comes from. It is still read.")
                     }
                 }
                 if controller.loss.isEmpty {
@@ -128,6 +128,7 @@ struct BackupWizardView: View {
                 Button("Back") { controller.back() }
                 Spacer()
                 if controller.busy { ProgressView().controlSize(.small) }
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(controller.busy)
                 Button("Restore") { Task { await controller.performImport() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
                     controller.busy)
             }

@@ -437,9 +437,9 @@ struct NewNetworkAlertCard: View {
             }
             Text("What should happen whenever this Mac joins this network?").fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: 1) {
-                row("none", "Do nothing")
-                row("deactivate", "Turn the profile off")
-                ForEach(repository.profiles, id: \.id) { row($0.id, tr("Turn on “%@”", $0.name)) }
+                row("none", "Do Nothing")
+                row("deactivate", "Turn the Profile Off")
+                ForEach(repository.profiles, id: \.id) { row($0.id, tr("Turn On “%@”", $0.name)) }
             }.padding(Theme.Spacing.pt4).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
                 // Up and Down pick the row above or below, as in the question about a connection.
                 .focusable().focused($choicesFocused).focusEffectDisabled().onMoveCommand(perform: move).onAppear { choicesFocused = true }

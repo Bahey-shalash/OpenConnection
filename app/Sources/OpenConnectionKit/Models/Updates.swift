@@ -24,14 +24,16 @@ public struct UpdateEndpoint: Equatable, Sendable {
     public var isConfigured: Bool { problem == nil }
     /// Why the endpoint cannot be used, or nil.
     public var problem: String? {
-        if feedURL.trimmingCharacters(in: .whitespaces).isEmpty { return tr("No update feed is configured for this build.") }
+        if feedURL.trimmingCharacters(in: .whitespaces).isEmpty {
+            return tr("This copy of OpenConnection cannot check for updates. Download new versions yourself.")
+        }
         guard let url = URL(string: feedURL), url.scheme?.lowercased() == "https", url.host != nil else {
-            return tr("The update feed address must be an HTTPS address.")
+            return tr("Updates are off because their web address is not secure. It must start with https.")
         }
         if publicKeyBase64.trimmingCharacters(in: .whitespaces).isEmpty {
-            return tr("No update signing key is pinned in this build, so no feed can be trusted.")
+            return tr("This copy of OpenConnection cannot tell whether an update is genuine, so it does not look for updates.")
         }
-        if (try? PinnedKey(base64: publicKeyBase64)) == nil { return tr("The pinned update signing key is not valid.") }
+        if (try? PinnedKey(base64: publicKeyBase64)) == nil { return tr("The key that shows updates are genuine is damaged. Download OpenConnection again.") }
         return nil
     }
 }
@@ -80,7 +82,7 @@ public protocol SoftwareUpdating: Sendable {
 /// Used when no feed exists. Every operation says so; nothing touches the network.
 public struct UnconfiguredUpdater: SoftwareUpdating {
     public let reason: String
-    public init(reason: String = tr("No update feed is configured for this build.")) { self.reason = reason }
+    public init(reason: String = tr("This copy of OpenConnection cannot check for updates. Download new versions yourself.")) { self.reason = reason }
     public var configurationProblem: String? { reason }
     public func apply(channel: UpdateChannel, automatic: Bool, interval: TimeInterval) {}
     public func check(force: Bool) async throws -> UpdateCheckOutcome { throw StoreError.invalid(reason) }

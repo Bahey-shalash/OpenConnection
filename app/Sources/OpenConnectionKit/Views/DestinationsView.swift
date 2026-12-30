@@ -253,7 +253,7 @@ struct DestinationsView: View {
             Button(role: .destructive) {
                 confirmClear = true
             } label: {
-                Label("Clear…", systemImage: "trash")
+                Label("Clear List…", systemImage: "trash")
             }.disabled(log.records.isEmpty).help("Forget every place")
             Button {
                 Motion.run(.standard) { screen.showsInspector.toggle() }

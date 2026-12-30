@@ -127,4 +127,13 @@ import Testing
         #expect(far.width == rect.width, "with room nothing changes")
         #expect(GeoMapView.withRoom(rect, beside: MKMapPoint(x: 990, y: 300), in: size, trailingInset: 0).width == rect.width, "no inspector")
     }
+
+    @Test("a blocked and a mixed place differ from an allowed one and from each other without colour")
+    func verdictsDifferWithoutColour() {
+        #expect(PinVerdict(denied: 2, allowed: 0, onlyDenied: true) == .blocked)
+        #expect(PinVerdict(denied: 1, allowed: 1, onlyDenied: false) == .mixed)
+        #expect(PinVerdict(denied: 0, allowed: 3, onlyDenied: false) == .allowed)
+        #expect(PinVerdict.allCases.map(\.symbol) == [nil, "minus", "xmark"])
+        #expect(Set(PinVerdict.allCases.map(\.arcDash)).count == PinVerdict.allCases.count)
+    }
 }

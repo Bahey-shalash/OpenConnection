@@ -61,7 +61,8 @@ struct PillBadge: View {
         Text(verbatim: text).font(.caption.weight(.medium)).lineLimit(1).foregroundStyle(tint)
             .padding(.horizontal, Theme.Spacing.pt7).padding(.vertical, Theme.Spacing.pt2)
             .overlay(Capsule().strokeBorder(tint.opacity(0.6)))
-            .fixedSize().layoutPriority(1)  // the rule text next to it truncates first
+            .fixedSize(horizontal: false, vertical: true).layoutPriority(1)  // the rule text next to it truncates first
+            .help(Text(verbatim: text))  // a capped badge shortens its text
     }
 }
 
@@ -77,7 +78,11 @@ struct VerdictGlyph: View {
 
 /// Upload or download total in a tinted capsule ("↑ sent 724 MB").
 struct TrafficCapsule: View {
-    enum Direction { case sent, received }
+    enum Direction {
+        case sent, received
+        /// What a screen reader calls the total, since the arrow and the colour say nothing to it.
+        var spokenName: String { self == .sent ? tr("Sent") : tr("Received") }
+    }
     let direction: Direction
     let bytes: UInt64
     var label: String?
@@ -92,6 +97,8 @@ struct TrafficCapsule: View {
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
         .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: direction.spokenName)).accessibilityValue(Text(verbatim: Theme.bytes(bytes)))
     }
 }
 
@@ -142,7 +149,7 @@ struct SectionBar: View {
             Motion.run(.quick) { expanded.toggle() }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).font(.caption.weight(.semibold))
+                Image(systemName: "chevron.right").rotationEffect(.degrees(expanded ? 90 : 0)).font(.caption.weight(.semibold)).accessibilityHidden(true)
                 Text(verbatim: tr(title)).font(.callout.weight(.medium))
                 Spacer()
             }
@@ -150,7 +157,7 @@ struct SectionBar: View {
             .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt7))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).accessibilityAddTraits(.isHeader).accessibilityValue(Text(expanded ? "Open" : "Closed"))
     }
 }
 

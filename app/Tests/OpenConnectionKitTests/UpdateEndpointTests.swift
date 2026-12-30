@@ -9,7 +9,7 @@ struct UpdateEndpointTests {
     func builtInEndpointIsEmptyAndReportsNoFeed() {
         #expect(UpdateEndpoint.builtIn == UpdateEndpoint(feedURL: "", publicKeyBase64: "", allowedHosts: []))
         #expect(!UpdateEndpoint.builtIn.isConfigured)
-        #expect(UpdateEndpoint.builtIn.problem?.contains("No update feed is configured") == true)
+        #expect(UpdateEndpoint.builtIn.problem?.contains("cannot check for updates") == true)
     }
 
     @Test("an endpoint is trusted only with HTTPS and a pinned key")

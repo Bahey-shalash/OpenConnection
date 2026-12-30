@@ -150,30 +150,17 @@ public struct MenuBarContent: View {
     private func app(_ row: MonitorRow) -> some View {
         let path = monitor.records(for: row).first?.processPath
         let block = path.flatMap(verdicts.block)
-        return Button {
-            navigator.open(.apps(row.subtitle))
-        } label: {
-            HStack(spacing: 10) {
-                AppIcon(path: row.subtitle ?? "", size: 22)
-                Text(verbatim: row.subtitle.map(AppName.of) ?? row.title).lineLimit(1)
-                Spacer(minLength: 8)
-                if block != nil {
-                    Label("Blocked", systemImage: "hand.raised.fill").font(.callout.weight(.medium)).foregroundStyle(Theme.deny).transition(.card)
-                } else {
-                    Text(verbatim: ByteFormat.string(row.total, bits: bits)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(PressableRow()).panelRow(isSelected: selected == "app:" + row.id).help("Show this app and the places it talks to")
-        .motion(.standard, value: block?.id)
-        .contextMenu {
+        return PanelAppRow(
+            row: row, bits: bits, isBlocked: block != nil, isSelected: selected == "app:" + row.id,
+            open: { navigator.open(.apps(row.subtitle)) }
+        ) {
             if let block {
                 Button("End Block") { end(block.id) }
             } else if let path {
                 Button("Block for 5 Minutes") { deny(path) }
             }
         }
+        .motion(.standard, value: block?.id)
     }
     private func deny(_ path: String) {
         history.perform(tr("Block for 5 Minutes"), saying: tr("Blocked %@.", AppName.of(path))) { _ = verdicts.denyTemporarily(processPath: path) }
@@ -237,6 +224,48 @@ public struct MenuBarContent: View {
     }
     private func heading(_ text: String) -> some View { Text(verbatim: tr(text)).font(.headline).accessibilityAddTraits(.isHeader) }
     private static func countdown(_ t: TimeInterval) -> String { String(format: "%d:%02d", Int(t) / 60, Int(t) % 60) }
+}
+
+/// An app that is talking now. What can be done with it is in its menu, its context menu and its accessibility actions.
+private struct PanelAppRow<Actions: View>: View {
+    let row: MonitorRow
+    let bits: Bool
+    let isBlocked: Bool
+    let isSelected: Bool
+    let open: () -> Void
+    @ViewBuilder let actions: () -> Actions
+    @State private var isHovered = false
+    @FocusState private var menuFocused: Bool
+
+    private var name: String { row.subtitle.map(AppName.of) ?? row.title }
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: open) {
+                figures.contentShape(Rectangle())
+            }
+            .buttonStyle(PressableRow()).help("Show this app and the places it talks to").accessibilityActions { actions() }
+            Menu {
+                actions()
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().shownOnHover(isHovered, hasFocus: isSelected || menuFocused)
+            .focused($menuFocused).accessibilityLabel(Text(verbatim: tr("More for %@", name)))
+        }
+        .panelRow(isSelected: isSelected).contextMenu { actions() }.onHover { isHovered = $0 }
+    }
+    private var figures: some View {
+        HStack(spacing: 10) {
+            AppIcon(path: row.subtitle ?? "", size: 22)
+            Text(verbatim: name).lineLimit(1)
+            Spacer(minLength: 8)
+            if isBlocked {
+                Label("Blocked", systemImage: "hand.raised.fill").font(.callout.weight(.medium)).foregroundStyle(Theme.deny).transition(.card)
+            } else {
+                Text(verbatim: ByteFormat.string(row.total, bits: bits)).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+    }
 }
 
 extension View {

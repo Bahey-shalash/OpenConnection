@@ -49,6 +49,8 @@ private struct MonitorTopRow: View {
     let row: MonitorRow
     let open: (String) -> Void
     @State private var isHovered = false
+    @FocusState private var rowFocused: Bool
+    @FocusState private var menuFocused: Bool
     var body: some View {
         HStack(spacing: 6) {
             Button {
@@ -57,12 +59,13 @@ private struct MonitorTopRow: View {
                 figures.contentShape(Rectangle())
             }
             .buttonStyle(PressableRow()).carries(row.carried).accessibilityHint(Text("Shows it in the list"))
+            .focused($rowFocused)
             Menu {
                 MonitorRowMenu(row: row)
             } label: {
                 Image(systemName: "ellipsis")
             }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().shownOnHover(isHovered)
+            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().shownOnHover(isHovered, hasFocus: rowFocused || menuFocused).focused($menuFocused)
             .accessibilityLabel(Text(verbatim: tr("More for %@", row.title)))
         }
         .contextMenu { MonitorRowMenu(row: row) }.onHover { isHovered = $0 }
@@ -297,7 +300,8 @@ struct Fact: View {
     }
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(verbatim: tr(label) + ":").font(.caption).foregroundStyle(.secondary).lineLimit(1).frame(width: 96, alignment: .trailing)
+            // A longer label, as in German, takes the room it needs.
+            Text(verbatim: tr(label) + ":").font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize().frame(minWidth: 96, alignment: .trailing)
             Text(verbatim: value).font(.caption).textSelection(.enabled).fixedSize(horizontal: false, vertical: true).frame(
                 maxWidth: .infinity, alignment: .leading)
         }
