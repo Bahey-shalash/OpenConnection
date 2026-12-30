@@ -477,6 +477,7 @@ struct GeoMapView: View {
         .equatable()
         .onAppear { if !preview { MapScrollZoom.shared.start() } }
         .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
+        .overlay { if preview, let point = projection { StillPins(scene: scene, geo: geo, point: point) } }
         .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
     }
     private var scene: MapScene {
@@ -506,15 +507,10 @@ struct GeoMapView: View {
     }
     /// Which places show their name, and on which side of the pin.
     private var nameSides: [String: GeoLabelLayout.Side] {
-        guard let rect = visibleRect, rect.width > 0, rect.height > 0 else { return [:] }
-        return nameSides { c in
-            let p = MKMapPoint(c)
-            // The world repeats itself to the right and to the left.
-            var x = (p.x - rect.minX).truncatingRemainder(dividingBy: MKMapRect.world.width)
-            if x < 0 { x += MKMapRect.world.width }
-            return CGPoint(x: x / rect.width * size.width, y: (p.y - rect.minY) / rect.height * size.height)
-        }
+        projection.map { nameSides($0) } ?? [:]
     }
+    /// Where a place is on the map while the camera rests, or nil before MapKit has shown anything.
+    private var projection: ((CLLocationCoordinate2D) -> CGPoint)? { visibleRect.flatMap { StillPins.projection(of: $0, on: size) } }
     private func nameSides(in box: CGSize? = nil, _ project: (CLLocationCoordinate2D) -> CGPoint) -> [String: GeoLabelLayout.Side] {
         let focus = mapFocus
         let area = box ?? size

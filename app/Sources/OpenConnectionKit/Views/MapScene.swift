@@ -30,6 +30,7 @@ struct MapScene: Equatable {
         let isChosen: Bool, isFaded: Bool
         /// Where the name stands, for a pin that shows it.
         let name: GeoLabelLayout.Side?
+        var coordinate: CLLocationCoordinate2D { CLLocationCoordinate2D(latitude: latitude, longitude: longitude) }
         init?(_ place: GeoMarker, radius: CGFloat, isChosen: Bool, isFaded: Bool, name: GeoLabelLayout.Side?) {
             guard let latitude = place.latitude, let longitude = place.longitude else { return nil }
             id = place.id
@@ -105,25 +106,54 @@ struct MapCanvas: View, @preconcurrency Equatable {
                 }
                 .annotationTitles(.hidden)
             }
-            ForEach(scene.pins) { pin in
-                Annotation(pin.title, coordinate: CLLocationCoordinate2D(latitude: pin.latitude, longitude: pin.longitude), anchor: .center) {
-                    MapPin(pin: pin, geo: monitor.geo, isButton: isInteractive, bits: scene.bits)
+            // Not on a map that is only a picture: with any annotation MapKit draws without end in a window laid out by Auto Layout, although
+            // nothing changes. `StillPins` lays the same pins over it.
+            if isInteractive {
+                ForEach(scene.pins) { pin in
+                    Annotation(pin.title, coordinate: pin.coordinate, anchor: .center) {
+                        MapPin(pin: pin, geo: monitor.geo, isButton: true, bits: scene.bits)
+                    }
+                    .annotationTitles(.hidden)
                 }
-                .annotationTitles(.hidden)
+                // Last, so it stays on top of server pins nearby (with a server next door it was hidden under the pin).
+                Annotation(scene.me.title, coordinate: scene.me.coordinate, anchor: .center) { MyPin(me: scene.me) }.annotationTitles(.hidden)
             }
-            // Last, so it stays on top of server pins nearby (with a server next door it was hidden under the pin).
-            Annotation(scene.me.title, coordinate: scene.me.coordinate, anchor: .center) { MyPin(me: scene.me) }.annotationTitles(.hidden)
         }
         .mapStyle(
             scene.isSatellite
                 ? .hybrid(elevation: elevation, pointsOfInterest: .excludingAll) : .standard(elevation: elevation, emphasis: .automatic, pointsOfInterest: .all)
         )
         .mapControls {}
-        .onMapCameraChange(frequency: .onEnd, rested)
+        .onMapCameraChange(frequency: isInteractive ? .onEnd : .continuous, rested)
         .accessibilityLabel("World map of connections")
     }
     private var elevation: MapStyle.Elevation { scene.showsRelief ? .realistic : .flat }
     private static let tropics: [Double] = [66.56, 23.44, 0, -23.44, -66.56]
+}
+
+/// The pins of a map that is only a picture, laid over it. `point` says where a place is on the map.
+struct StillPins: View {
+    let scene: MapScene
+    let geo: GeoMapModel
+    let point: (CLLocationCoordinate2D) -> CGPoint
+    var body: some View {
+        ZStack {
+            ForEach(scene.pins) { MapPin(pin: $0, geo: geo, isButton: false, bits: scene.bits).position(point($0.coordinate)) }
+            MyPin(me: scene.me).position(point(scene.me.coordinate))
+        }
+    }
+
+    /// Where a place is on a view of this size that shows this part of the world.
+    static func projection(of rect: MKMapRect, on size: CGSize) -> ((CLLocationCoordinate2D) -> CGPoint)? {
+        guard rect.width > 0, rect.height > 0 else { return nil }
+        return { coordinate in
+            let p = MKMapPoint(coordinate)
+            // The world repeats itself to the right and to the left.
+            var x = (p.x - rect.minX).truncatingRemainder(dividingBy: MKMapRect.world.width)
+            if x < 0 { x += MKMapRect.world.width }
+            return CGPoint(x: x / rect.width * size.width, y: (p.y - rect.minY) / rect.height * size.height)
+        }
+    }
 }
 
 private struct Tropic: MapContent {

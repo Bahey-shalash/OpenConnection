@@ -100,6 +100,21 @@ import Testing
     }
 
     /// The monitor for scrolls of the whole app was put in with the first map and never taken out.
+    /// Pins invariants.md U22: Home's pins are laid over the map, so they have to find their places themselves.
+    @Test("a place is found on the part of the world the map shows, also past the date line")
+    func placeIsFoundOnThePartOfTheWorldTheMapShowsAlsoPastTheDateLine() throws {
+        let world = MKMapRect.world
+        let size = CGSize(width: 800, height: 400)
+        let centre = MKMapPoint(x: world.midX, y: world.midY).coordinate
+        let whole = try #require(StillPins.projection(of: world, on: size))
+        #expect(abs(whole(centre).x - 400) < 0.01 && abs(whole(centre).y - 200) < 0.01)
+        // The map shows the end of the world on its left half and the beginning on its right half.
+        let across = MKMapRect(x: world.width * 0.75, y: 0, width: world.width / 2, height: world.height)
+        let point = try #require(StillPins.projection(of: across, on: size))
+        #expect(abs(point(MKMapPoint(x: world.width * 0.125, y: world.midY).coordinate).x - 600) < 0.01)
+        #expect(StillPins.projection(of: .null, on: size) == nil)
+    }
+
     @Test("scrolls are listened to only while a map is on screen")
     func scrollsAreListenedToOnlyWhileAMapIsOnScreen() {
         let zoom = MapScrollZoom()
