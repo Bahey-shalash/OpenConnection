@@ -140,7 +140,7 @@ extension RuleRepository {
             return value == host || (target.kind == .domain && host.hasSuffix("." + value)) ? value : nil
         }.first
     }
-    /// `blockSite` for several at once, saved in one go. Returns the sites that are new on the list.
+    /// `blockSite` for several at once, saved in one go. Returns the sites that were not blocked by it before.
     @discardableResult public func blockSites(_ servers: [String]) throws -> [String] {
         try guardEditing()
         let targets = servers.map { server -> Destination in
@@ -150,7 +150,11 @@ extension RuleRepository {
         guard !targets.isEmpty else { return [] }
         let group = try myBlocklist()
         for value in targets.compactMap(\.value) { try dropExceptions(for: value, inList: group.id) }
-        var present = rules(inGroup: group.id).compactMap(\.destination)
+        let entries = rules(inGroup: group.id)
+        // An entry that was switched off blocks nothing. Blocking its site again means that it counts again.
+        let off = entries.filter { entry in entry.enabled == false && targets.contains { Self.same(entry.destination, $0) } }
+        if !off.isEmpty { try setEnabled(true, ruleIDs: off.map(\.id)) }
+        var present = entries.compactMap(\.destination)
         var added: [Rule] = []
         for target in targets where !present.contains(where: { Self.same($0, target) }) {
             present.append(target)
@@ -160,7 +164,7 @@ extension RuleRepository {
         }
         _ = try add(added, approved: true)
         if !group.enabled { try setGroupEnabled(true, groupID: group.id) }
-        return added.compactMap { $0.destination?.value }
+        return (off + added).compactMap { $0.destination?.value }
     }
     /// Sites moved to "Sites You Blocked": what allowed them goes, and they are blocked for every app.
     @discardableResult public func blockInstead(_ names: [String]) throws -> [String] {
@@ -192,8 +196,9 @@ extension RuleRepository {
         // A person who blocks a site again no longer means the exception made for it before.
         try dropExceptions(for: value, inList: group.id)
         if let existing = rules(inGroup: group.id).first(where: { Self.same($0.destination, target) }) {
+            if existing.enabled == false { try setEnabled(true, ruleIDs: [existing.id]) }
             if !group.enabled { try setGroupEnabled(true, groupID: group.id) }
-            return existing
+            return rule(existing.id) ?? existing
         }
         var rule = Rule(id: UUID().uuidString, action: .deny, priority: 0, destination: target)
         rule.groupID = group.id

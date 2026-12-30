@@ -11,7 +11,7 @@ import Foundation
     }
     /// The dropped sites as one list of lines, and each dropped text file as it is. Apps and rules are of no use here.
     static func data(from items: [Carried]) throws -> [Data] {
-        let sites = items.compactMap(\.site)
+        let sites = items.flatMap(\.sites)
         let files = try items.compactMap(\.file).map { url in
             let accessed = url.startAccessingSecurityScopedResource()
             defer { if accessed { url.stopAccessingSecurityScopedResource() } }

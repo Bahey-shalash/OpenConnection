@@ -85,6 +85,34 @@ extension HostIntegrationTests {
         #expect(rules.isEmpty)
     }
 
+    @Test("a list whose store cannot be written says so itself, until it can")
+    func unwritableStoreShowsOnTheList() async throws {
+        let f = try await fixture()
+        let lists = URL(fileURLWithPath: f.settings.resolvedSubscriptionsPath)
+        defer { try? readOnly(lists, false) }
+        let good = list("ads.example.com\n", etag: "\"v1\"")
+        f.network.reset { _ in good }
+        let manager = try #require(f.runtime.subscriptionManager)
+        let scheduler = try #require(f.runtime.subscriptions)
+        try await #require(f.runtime.subscriptionUpdater).add(subscription)
+        try readOnly(lists, true)
+        await scheduler.runDue()
+        var info = try #require(try await manager.list().first)
+        #expect(info.phase == .failing && info.lastAttempt == f.clock.now)
+        #expect(info.lastError?.hasPrefix("The result of the last update could not be saved") == true)
+        // A server that fails while nothing can be written shows as well.
+        f.network.reset { _ in .init(status: 503) }
+        f.clock.advance(60)
+        await scheduler.runDue()
+        info = try #require(try await manager.list().first)
+        #expect(info.phase == .failing && info.lastAttempt == f.clock.now)
+        try readOnly(lists, false)
+        f.network.reset { _ in good }
+        await scheduler.runDue()
+        info = try #require(try await manager.list().first)
+        #expect(info.phase == .upToDate && info.lastError == nil && info.ruleCount == 1)
+    }
+
     /// The list stays due when its record cannot be saved; before, it was downloaded again every five seconds for as long as that lasted.
     @Test("a list whose record cannot be saved is downloaded less and less often")
     func unsavedRecordIsNotDownloadedEveryFewSeconds() async throws {

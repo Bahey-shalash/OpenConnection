@@ -32,6 +32,12 @@ public actor SubscriptionScheduler {
         var pending: PendingUpdate
     }
 
+    /// An update whose outcome is missing from the list store.
+    struct UnsavedRecord: Sendable, Equatable {
+        var message: String
+        var at: Date
+    }
+
     public struct Run: Sendable, Equatable {
         public var subscriptionID: String
         public var outcome: UpdateOutcome
@@ -53,6 +59,8 @@ public actor SubscriptionScheduler {
     private var unapplied: [String: Unapplied] = [:]
     /// Passes in a row that ended with something not written.
     private var failedPasses = 0
+    /// What could not be written to the list store, by subscription id. The store cannot say it itself, so `SubscriptionManager` shows it.
+    private(set) var unsaved: [String: UnsavedRecord] = [:]
     /// A list's record could not be saved, so the list still looks due.
     private var recordNotSaved = false
     private var lastPass = Date.distantPast
@@ -205,11 +213,12 @@ public actor SubscriptionScheduler {
         let result: UpdateResult
         do { result = try await updater.prepare(id: id, policy: base, force: force) } catch {
             // Apart from a cancel, only the list store can make this throw: the attempt could not be recorded.
-            if !Task.isCancelled { recordNotSaved = true }
+            if !Task.isCancelled { noteUnsaved(id, error) }
             Log.error(.subscriptions, "Online list update failed and could not be recorded", detail: "\(id): \(error)")
             return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
         }
         if case .failed(let message) = result.outcome {
+            unsaved[id] = nil  // `prepare` recorded the failure
             Log.error(.subscriptions, "Online list update failed; the last good version stays", detail: "\(id): \(message)")
         }
         let groupID = record.config.groupID
@@ -229,8 +238,11 @@ public actor SubscriptionScheduler {
     /// A 304: the updater restores last-good rules when the policy lost them, so they are applied only when they differ from what is there.
     private func settleNotModified(id: String, held: Unapplied, before: [Rule]) async -> Run {
         if Self.differ(held.rules, before) { return await apply(id: id, held: held, outcome: .notModified) }
-        do { try await updater.commit(held.pending) } catch {
-            recordNotSaved = true
+        do {
+            try await updater.commit(held.pending)
+            unsaved[id] = nil
+        } catch {
+            noteUnsaved(id, error)
             return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
         }
         return Run(subscriptionID: id, outcome: .notModified, applied: false, revision: nil, applyError: nil)
@@ -247,9 +259,10 @@ public actor SubscriptionScheduler {
             // The rules are live. If the record cannot be saved, the list is still due and is fetched again, which re-applies the same rules.
             do {
                 try await updater.commit(held.pending)
+                unsaved[id] = nil
                 noteSkippedNames(id: id)
             } catch {
-                recordNotSaved = true
+                noteUnsaved(id, error)
                 Log.error(.subscriptions, "Online list applied but its update record could not be saved", detail: "\(id): \(error)")
             }
             return Run(subscriptionID: id, outcome: outcome, applied: true, revision: revision, applyError: nil)
@@ -266,10 +279,20 @@ public actor SubscriptionScheduler {
     private func recordUnapplied(id: String, code: String) async {
         let retryAt = clock.now().addingTimeInterval(Self.retryDelay(failedPasses: failedPasses + 1, minimumGap: minimumGap, maximum: maximumIdle))
         let message = "The list was downloaded, but its rules could not be saved (\(code)). The download is kept and tried again"
-        do { try await updater.recordUnstored(id: id, message: message, retryAt: retryAt) } catch {
-            recordNotSaved = true
+        do {
+            try await updater.recordUnstored(id: id, message: message, retryAt: retryAt)
+            unsaved[id] = nil
+        } catch {
+            noteUnsaved(id, error)
             Log.error(.subscriptions, "Online list failure could not be recorded", detail: "\(id): \(error)")
         }
+    }
+
+    private func noteUnsaved(_ id: String, _ error: any Error) {
+        recordNotSaved = true
+        unsaved[id] = UnsavedRecord(
+            message: "The result of the last update could not be saved (\(ServiceReplyError.wire(for: error))). The list is downloaded again later",
+            at: clock.now())
     }
 
     private func noteSkippedNames(id: String) {

@@ -25,8 +25,9 @@ public actor SubscriptionManager: SubscriptionManaging {
         self.changes = changes
     }
 
-    public func list() throws -> [SubscriptionInfo] {
-        try store.load().map(Self.info).sorted { $0.descriptor.id < $1.descriptor.id }
+    public func list() async throws -> [SubscriptionInfo] {
+        let unsaved = await scheduler.unsaved
+        return try store.load().map { Self.info($0, unsaved: unsaved[$0.config.id]) }.sorted { $0.descriptor.id < $1.descriptor.id }
     }
 
     public func storeStatus() throws -> SubscriptionStoreStatus { SubscriptionStoreStatus(unreadableCopy: try store.unreadableCopy()) }
@@ -46,7 +47,7 @@ public actor SubscriptionManager: SubscriptionManaging {
         }
         await scheduler.poke()
         changes?.publish(.subscriptions)
-        return try info(descriptor.id)
+        return try await info(descriptor.id)
     }
 
     public func remove(id: String, deleteRules: Bool) async throws {
@@ -81,14 +82,14 @@ public actor SubscriptionManager: SubscriptionManaging {
         try await updater.setActive(id: id, active)
         await scheduler.poke()
         changes?.publish(.subscriptions)
-        return try info(id)
+        return try await info(id)
     }
 
     public func setInterval(id: String, seconds: Double) async throws -> SubscriptionInfo {
         try await updater.setInterval(id: id, seconds)
         await scheduler.poke()
         changes?.publish(.subscriptions)
-        return try info(id)
+        return try await info(id)
     }
 
     public func update(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
@@ -111,17 +112,24 @@ public actor SubscriptionManager: SubscriptionManaging {
             detail = nil
         }
         return SubscriptionUpdateResult(
-            info: try info(id), outcome: outcome, detail: detail, applied: run.applied, revision: run.revision, applyError: run.applyError)
+            info: try await info(id), outcome: outcome, detail: detail, applied: run.applied, revision: run.revision, applyError: run.applyError)
     }
 
-    private func info(_ id: String) throws -> SubscriptionInfo {
+    private func info(_ id: String) async throws -> SubscriptionInfo {
+        let unsaved = await scheduler.unsaved[id]
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
-        return Self.info(record)
+        return Self.info(record, unsaved: unsaved)
     }
 
-    static func info(_ record: SubscriptionRecord) -> SubscriptionInfo {
+    /// `unsaved` is what the store could not take: the list shows it in place of what the store last said.
+    static func info(_ record: SubscriptionRecord, unsaved: SubscriptionScheduler.UnsavedRecord? = nil) -> SubscriptionInfo {
         let config = record.config
-        let state = record.state
+        var state = record.state
+        if let unsaved {
+            state.lastError = unsaved.message
+            state.lastAttempt = unsaved.at
+            state.consecutiveFailures = max(state.consecutiveFailures, 1)
+        }
         let phase: SubscriptionPhaseWire =
             !config.active ? .disabled : state.consecutiveFailures > 0 ? .failing : state.lastSuccess == nil ? .neverUpdated : .upToDate
         return SubscriptionInfo(

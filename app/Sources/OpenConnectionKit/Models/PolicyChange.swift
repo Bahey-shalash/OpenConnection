@@ -157,7 +157,9 @@ extension RuleRepository {
         candidate.groups = newGroups.isEmpty ? nil : newGroups
         var newProfiles = profiles
         PolicyChange.apply(change.profiles, to: &newProfiles, id: \.id)
-        try commit(candidate, profiles: newProfiles)
+        // What is left no longer fits together, say because a rule was put into a group that would go. It never will again, so the step gives way
+        // instead of standing before the older ones.
+        do { try commit(candidate, profiles: newProfiles) } catch { return .nothing }
         for e in change.ruleMetadata {
             var next = e.new
             // How often a rule was used in the meantime is not part of what the person did.

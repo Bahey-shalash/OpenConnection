@@ -197,6 +197,14 @@ import Testing
         #expect(repository.rules.count == 3)
     }
 
+    @Test("rules that are refused leave no empty group behind")
+    func refusedRulesLeaveNoGroup() throws {
+        let broken = Rule(id: "n", action: .allow, destination: Destination(.ip, "not an address"))
+        #expect(throws: (any Error).self) { try screen.importRules([broken], into: nil, named: "Office", strategy: .retainExisting) }
+        #expect(repository.groups.isEmpty)
+        #expect(screen.groupNameProblem("Office") == nil)
+    }
+
     @Test("a name that is taken is said while it is typed")
     func takenNameIsSaidWhileTyped() throws {
         let group = try repository.addGroup(name: "Work")
@@ -282,6 +290,13 @@ import Testing
         #expect(graph.history.said?.offersUndo == true)
         graph.history.undo()
         #expect(repository.rules(inGroup: list.id).isEmpty)
+    }
+
+    @Test("text with a site in each line joins a blocklist whole")
+    func droppedLinesJoinALocalList() throws {
+        let list = try repository.addGroup(name: "Mine", isBlocklist: true)
+        actions(.blocklist(list.id)).addSites([try #require(Carried("one.example.com\ntwo.example.com")), .site("three.example.com")], toBlocklist: list.id)
+        #expect(repository.rules(inGroup: list.id).count == 3)
     }
 
     @Test("a list that is read from an address takes no drop")

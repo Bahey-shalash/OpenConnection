@@ -14,10 +14,10 @@ struct PolicyAnswer: Sendable {
 extension PolicyCoordinator {
     /// Explains `flow` through the stages and matchers a real connection and lookup go through (`verdicts`, `engine`, `dnsBlocker`), so the
     /// answer cannot differ from what is enforced. Nothing is admitted, asked, recorded or used up. No process runs that the service could
-    /// check, so `isAppleProgram` is what the asker says.
-    func explain(_ flow: Flow, isAppleProgram: Bool, dnsBlockingEnabled: Bool) -> PolicyAnswer {
+    /// check, so `ofApple`, the instances that are Apple's, is what the asker says.
+    func explain(_ flow: Flow, ofApple: Set<String>, dnsBlockingEnabled: Bool) -> PolicyAnswer {
         let pipeline = ConnectionVerdictPipeline(
-            controls: verdicts.controls, exemptions: verdicts.exemptions, appleVerifier: StatedAppleVerifier(isApple: isAppleProgram))
+            controls: verdicts.controls, exemptions: verdicts.exemptions, appleVerifier: StatedAppleVerifier(ofApple: ofApple))
         let decided = verdict(flow, leavingOut: nil, by: pipeline)
         let otherwise = decided.verdict.rule.map { verdict(flow, leavingOut: RuleOmission(of: $0), by: pipeline).verdict }
         let name = flow.verifiedHostnames?.first
@@ -67,8 +67,8 @@ extension PolicyCoordinator {
 
 /// The asker's word on whether a program is Apple's, for an explanation only: a verdict is never made with it.
 private struct StatedAppleVerifier: ApplePlatformVerifying {
-    let isApple: Bool
-    func isAppleProgram(instanceID: String) -> Bool { isApple }
+    let ofApple: Set<String>
+    func isAppleProgram(instanceID: String) -> Bool { ofApple.contains(instanceID) }
 }
 
 extension ExplainedCause {

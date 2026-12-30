@@ -308,7 +308,11 @@ extension RuleSidebarItem {
     /// Puts the rules of a file into a group, or into a new one with the file's name.
     public func importRules(_ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy) throws -> String {
         let target = try group ?? repository.addGroup(name: name).id
-        try repository.importRules(rules, intoGroup: target, strategy: strategy)
+        do { try repository.importRules(rules, intoGroup: target, strategy: strategy) } catch {
+            // Rules that are refused leave no empty group behind, whose name would then be taken.
+            if group == nil { try repository.deleteGroup(target, deleteRules: true) }
+            throw error
+        }
         simulation.refresh()
         return target
     }

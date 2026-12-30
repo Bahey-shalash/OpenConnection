@@ -49,7 +49,7 @@ extension XPCDecisionBridgeIntegrationTests {
         try await start(bridge)
         let lines = LogLines()
         ServiceLog.shared.setSink { category, level, message, _ in
-            if category == .filter, message.hasPrefix("flow ") { lines.add("\(level.rawValue): \(message)") }
+            if category == .filter, message.contains("no envelope") { lines.add("\(level.rawValue): \(message)") }
         }
         defer { ServiceLog.shared.setSink(nil) }
         let unbuildable = await decide(bridge, modeFlow(family: AF_INET6))

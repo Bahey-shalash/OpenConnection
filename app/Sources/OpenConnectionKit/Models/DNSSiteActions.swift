@@ -23,7 +23,8 @@ extension RuleRepository {
         if allowed { return .allowed }
         if let rule = ruleID.flatMap({ rule($0) }), rule.action == .deny, !blocklists.contains(where: { $0.id == rule.groupID }) { return .ownRule }
         let mine = blocklists.first { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }
-        let onIt = mine.map { list in rules(inGroup: list.id).contains { $0.destination?.value.map { covered($0.lowercased()) } == true } }
+        let onIt = mine.map { list in rules(inGroup: list.id).contains { $0.enabled != false && $0.destination?.value.map { covered($0.lowercased()) } == true }
+        }
         return onIt == true ? .blocked : .open
     }
     func siteAccess(of entry: DNSLogEntry) -> DNSSiteAccess { siteAccess(of: entry.name, blockedBy: entry.ruleID) }

@@ -239,7 +239,7 @@ extension XPCDecisionBridgeIntegrationTests {
         try await start(bridge)
         let lines = LogLines()
         ServiceLog.shared.setSink { category, level, message, detail in
-            if category == .filter, message.hasPrefix("flow ") { lines.add("\(level.rawValue): \(message) [\(detail ?? "")]") }
+            if category == .filter, message.contains("no envelope") { lines.add("\(level.rawValue): \(message) [\(detail ?? "")]") }
         }
         defer { ServiceLog.shared.setSink(nil) }
         for _ in 0..<5 { _ = await decide(bridge, flow(family: AF_INET6)) }

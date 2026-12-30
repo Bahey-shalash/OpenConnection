@@ -11,7 +11,13 @@ struct CodeSignatureInfoIntegrationTests {
         let ls = CodeSignatureInfo.read(path: "/bin/ls")
         #expect(ls?.identifier == "com.apple.ls")
         #expect(ls?.signerDescription == "Apple (part of macOS)")
+        #expect(ls?.appleSigned == true)
         #expect(CodeSignatureInfo.read(path: "/no/such/program") == nil)
+        // Only there with Apple's developer tools: signed by Apple, and not part of macOS.
+        if let git = CodeSignatureInfo.read(path: "/Library/Developer/CommandLineTools/usr/bin/git") {
+            #expect(git.appleSigned && !git.platformBinary)
+            #expect(AppSubject(path: "/git", signature: git).isApple)
+        }
     }
 
     /// Anyone can write Apple's platform number into a signature. The app believed it, and ticked the program in the list of apps to allow.
@@ -30,7 +36,7 @@ struct CodeSignatureInfoIntegrationTests {
         codesign.waitUntilExit()
         try #require(codesign.terminationStatus == 0)
         let signature = try #require(CodeSignatureInfo.read(path: copy.path))
-        #expect(!signature.platformBinary && signature.signer == nil && signature.adHoc)
+        #expect(!signature.platformBinary && !signature.appleSigned && signature.signer == nil && signature.adHoc)
         #expect(!InstalledAppsAllowing.startsChosen(signature))
     }
 }

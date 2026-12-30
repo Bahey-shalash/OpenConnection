@@ -52,7 +52,7 @@ public struct AppSubject: Equatable, Hashable, Sendable {
     }
     init(path: String, signature: CodeSignatureInfo?) {
         self.init(
-            path: path, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier, isApple: signature?.platformBinary ?? false)
+            path: path, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier, isApple: signature?.appleSigned ?? false)
     }
     /// The process as the filter would report it, for asking the policy engine.
     var process: ProcessIdentity {

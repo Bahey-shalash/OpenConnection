@@ -65,6 +65,21 @@ import Testing
         }
     }
 
+    @Test("a group that something else has put a rule into meanwhile stays, and the changes before it can still be taken back")
+    func groupInUseMeanwhileStays() throws {
+        try history.perform("Turn Off Rule") { try repository.setEnabled(false, ruleIDs: ["a"]) }
+        let group = try history.perform("New Rule Group") { try repository.addGroup(name: "Work") }
+        var rule = try #require(repository.rule("b"))
+        rule.groupID = group.id
+        try repository.update(rule)
+        history.undo()
+        #expect(repository.groups.map(\.id) == [group.id])
+        #expect(repository.groupName(group.id) == "Work")
+        #expect(repository.rule("b")?.groupID == group.id)
+        history.undo()
+        #expect(repository.rule("a")?.enabled != false)
+    }
+
     @Test("a profile comes back and is active again when it was")
     func profileComesBackAndIsActiveAgain() throws {
         try repository.addProfile(Profile(id: "p", name: "Travel"))

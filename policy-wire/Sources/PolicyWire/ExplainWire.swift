@@ -20,9 +20,13 @@ public struct ExplainRequest: Codable, Sendable {
     /// Whether the program's file carries Apple's own signature, as the asker found it. The service checks a running program itself; here there
     /// is only a path, and the answer decides nothing. Nil from an older client.
     public var isAppleProgram: Bool?
+    /// The helper that opens the connection for the program (`ssh` for an editor), and whether Apple signed it. Rules can name it, and a
+    /// program of Apple's is let through only when its helper is one too. Nil without a helper and from an older client.
+    public var helper: ProcessIdentity?
+    public var isAppleHelper: Bool?
     public init(
         host: String? = nil, address: String? = nil, port: UInt16? = 443, transport: Transport = .tcp, direction: Direction? = nil,
-        process: ProcessIdentity? = nil, isAppleProgram: Bool? = nil
+        process: ProcessIdentity? = nil, isAppleProgram: Bool? = nil, helper: ProcessIdentity? = nil, isAppleHelper: Bool? = nil
     ) {
         self.host = host
         self.address = address
@@ -31,6 +35,8 @@ public struct ExplainRequest: Codable, Sendable {
         self.direction = direction
         self.process = process
         self.isAppleProgram = isAppleProgram
+        self.helper = helper
+        self.isAppleHelper = isAppleHelper
     }
 }
 

@@ -88,8 +88,7 @@ in rule-status.md.
 
 ### Failures that are hidden
 
-- Silent failures: `ActiveProfileTracker.persist`, the network re-evaluation after a settings change, the legacy `hide` reply. Recorded in service.md CC-SVC-02.
-- Decision-path `try?` in the filter is counted but not logged and has no reason. Recorded in platform.md CC-PLAT-04.
+- The legacy `hide` reply says nothing about a hide that failed. Recorded in service.md CC-SVC-02.
 - Endpoint Security calls ignore results (`es_mute_process`, `es_unsubscribe_all`, `es_delete_client`); never run with the entitlement. Recorded in
   platform.md CC-PLAT-12.
 - Rule origin is stored in free text (`alertTimeoutMarker` in `rule.notes`, an id prefix, a translated update-result sentence, a locale-formatted
@@ -100,7 +99,6 @@ in rule-status.md.
 - Online lists, after the changes of 29 December 2026 (M22, M23):
   - A download cut off by a server that announces no length (chunked) is reported as complete by macOS (measured over plain HTTP on this Mac). Only
     the half-size rule catches it, so a smaller cut, a list under 100 entries and a first download are not caught.
-  - When the list store itself cannot be written, the list cannot show its failure; only the log does.
 - Site rules, seen in the VM on 29 December 2026:
   - An allow rule for a site needs our DNS proxy: with DNS protection off, or for a program that looks names up over its own encrypted DNS, Block mode
     refuses the site. The same holds after a restart for a program that keeps an address in its own memory.

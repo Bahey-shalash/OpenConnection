@@ -78,4 +78,17 @@ struct FailModeTests {
         state.learn(.unknown("later"))
         #expect(state.verdict(for: .pendingFull) == .allow, "an unknown mode allows")
     }
+
+    @Test("every reason is logged on its own, at the first, second, fourth, ... flow, and the bridge's own reason is left to it")
+    func everyReasonIsLoggedOnItsOwn() {
+        let state = FailModeState()
+        let lines = (1...5).map { _ in state.count(.malformedReply).line }
+        #expect(lines.map { $0 != nil } == [true, true, false, true, false])
+        #expect(lines[3] == "flow allowed without a policy decision: malformedReply (4 so far)")
+        state.learn(.denyAll)
+        #expect(state.count(.admissionRejected).line == "flow denied without a policy decision: admissionRejected (1 so far)")
+        #expect(state.count(.pendingFull).line == "flow denied without a policy decision: pendingFull (1 overloaded so far)")
+        #expect(state.count(.trackedFull).line == "flow denied without a policy decision: trackedFull (2 overloaded so far)")
+        #expect(state.count(.noEnvelope).line == nil)
+    }
 }

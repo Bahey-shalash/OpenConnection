@@ -42,6 +42,14 @@ struct ExplainWireTests {
         #expect(older == ExplainedVerdict(action: .ask, reason: "Mode"))
     }
 
+    @Test("a request can name the helper that opens the connection")
+    func aRequestCanNameTheHelper() throws {
+        let request = ExplainRequest(
+            host: "a.example", process: ProcessIdentity(path: "/bin/app"), isAppleProgram: false, helper: ProcessIdentity(path: "/usr/bin/ssh"),
+            isAppleHelper: true)
+        try GoldenFile.expectCodable(request, topic, "ExplainRequestHelper.json", encoder: WireCoding.encoder, decoder: WireCoding.decoder)
+    }
+
     @Test("a request asks about TCP port 443 of the caller's own connections")
     func theDefaultsAndTheAuthority() throws {
         let request = ExplainRequest(host: "a.example")

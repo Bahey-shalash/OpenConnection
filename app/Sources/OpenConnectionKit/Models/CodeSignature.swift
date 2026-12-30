@@ -13,7 +13,9 @@ public struct CodeSignatureInfo: Equatable, Sendable {
     public var signer: String?
     /// Signed without an identity, or with a certificate Apple did not issue.
     public var adHoc = false
-    /// Signed by Apple itself.
+    /// Signed by Apple itself, which is how the service tells the programs that "Allow apps from Apple" covers.
+    public var appleSigned = false
+    /// The same, and part of macOS. Apple's developer tools (`git`) are not.
     public var platformBinary = false
 
     public var signerDescription: String {
@@ -50,7 +52,8 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         }
         let flags = (info[kSecCodeInfoFlags as String] as? NSNumber)?.uint32Value ?? 0
         result.adHoc = flags & 0x2 != 0 || (leaf != nil && !issuedByApple)  // kSecCodeSignatureAdhoc
-        result.platformBinary = ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0 && satisfies(code, "anchor apple")
+        result.appleSigned = satisfies(code, "anchor apple")
+        result.platformBinary = result.appleSigned && ((info[kSecCodeInfoPlatformIdentifier as String] as? NSNumber)?.intValue ?? 0) != 0
         return result
     }
 

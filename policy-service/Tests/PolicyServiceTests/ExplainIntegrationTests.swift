@@ -104,6 +104,27 @@ struct ExplainIntegrationTests {
         await h.shutdown()
     }
 
+    @Test("a helper counts as it does for a running connection: in rules, and for what macOS's programs may do")
+    func aHelperCounts() async throws {
+        var rule = Rule(id: "via", action: .deny, destination: Destination(.host, "b.example"))
+        rule.helper = IdentityPattern(path: "/usr/bin/ssh")
+        let h = try await harness([rule], mode: .interactive)
+        let agent = h.connectAgent()
+        func verdict(_ helper: String?, apple: Bool?, host: String = "a.example", port: UInt16 = 443, program: Bool = true) async throws -> ExplainedVerdict {
+            let request = ExplainRequest(
+                host: host, port: port, process: ProcessIdentity(path: "/Applications/Editor"), isAppleProgram: program,
+                helper: helper.map { ProcessIdentity(path: $0) }, isAppleHelper: apple)
+            return try await explain(request, h, agent).connection
+        }
+        #expect(try await verdict(nil, apple: nil).cause == .appleProgram)
+        #expect(try await verdict("/usr/libexec/helpd", apple: true).cause == .appleProgram)
+        #expect(try await verdict("/opt/helper", apple: false).action == .ask, "somebody else's helper gets no free pass")
+        #expect(try await verdict("/usr/bin/curl", apple: true).action == .ask)
+        #expect(try await verdict("/usr/sbin/mDNSResponder", apple: true, port: 53, program: false).cause == .nameLookup)
+        #expect(try await verdict("/usr/bin/ssh", apple: true, host: "b.example").rule?.ruleID == "via")
+        await h.shutdown()
+    }
+
     @Test("a switch that decides is named")
     func aSwitchThatDecidesIsNamed() async throws {
         let h = try await harness()

@@ -59,6 +59,20 @@ import Testing
         #expect(!blocked.contains("a.example.com"))
     }
 
+    @Test("blocking a site whose entry was switched off switches it on again")
+    func blockingASwitchedOffEntryBlocksIt() throws {
+        try repository.blockSites(["a.example.com", "b.example.com"])
+        try repository.setEnabled(false, ruleIDs: repository.myBlockedRules.map(\.id))
+        #expect(repository.siteAccess(of: "a.example.com") == .open)
+        let added = try history.perform("Block Site") { try repository.blockSites(["a.example.com"]) }
+        #expect(added == ["a.example.com"])
+        #expect(repository.blockedSite(covering: "a.example.com") == "a.example.com")
+        try repository.blockSite("b.example.com")
+        #expect(repository.blockedSite(covering: "b.example.com") == "b.example.com")
+        #expect(blocked.count == 2)
+        #expect(repository.siteAccess(of: "b.example.com") == .blocked)
+    }
+
     @Test("a file becomes a list named after it, and a second one of the same name gets a number")
     func fileBecomesAListNamedAfterIt() throws {
         let first = try repository.importList(Data("ads.example.com\n".utf8), fileName: "Ads.txt")

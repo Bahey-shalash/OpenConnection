@@ -159,7 +159,7 @@ filter-platform/, endpoint-security/: [platform.md](areas/platform.md).
 | CC-PLAT-01 | Closed | All @unchecked in ReviewedSendables.swift per package; DNSProxyCore and ES Swift 6 (FilterPlatform stays Swift 5, documented) |
 | CC-PLAT-02 | Open | process 117 lines, init(dictionary:) 85, runDatagram/runStream 47/48, CapturedFlow.init 12 parameters |
 | CC-PLAT-03 | Closed | no production line over 160 characters in FP or ES (grep) |
-| CC-PLAT-04 | Open | (partly: failures now counted by FailModeState and reported; still unlogged, ~26 `try?` without reason) |
+| CC-PLAT-04 | Open | (partly: failures now counted by FailModeState, reported, and logged with their reason; ~26 `try?` still without a comment) |
 | CC-PLAT-05 | Closed | all time via WallClock; no Date()/DispatchTime in FP or ES sources |
 | CC-PLAT-06 | Open | (partly: start task owned and cancelled; settings poll loop and unowned Tasks remain, DNSStoredSettings.swift:21, DNSBlockGate.swift:112) |
 | CC-PLAT-07 | Open | literal caps and timeouts remain; 256 and 30/8 vs 29/7 in two types (FlowDecisionTable.swift:27, XPCDecisionBridge.swift:57) |

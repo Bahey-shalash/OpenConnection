@@ -82,6 +82,8 @@ final class FailModeState: Sendable {
         var mode = FailMode.allowAlways
         var unreported = FilterAvailabilityReport()
         var overloads: UInt64 = 0
+        /// How often each other situation came up, for the log.
+        var seen: [NoDecision: UInt64] = [:]
     }
     private let state = Mutex(State())
     private let saved: SavedFailMode?
@@ -109,24 +111,31 @@ final class FailModeState: Sendable {
         saved?.save(setting)
     }
 
-    /// The verdict for one flow that ends in `situation`, counted for the next report. Overload is also logged, at the 1st, 2nd, 4th,
-    /// 8th, ... such flow, so it shows in the log without flooding it.
+    /// The verdict for one flow that ends in `situation`, counted for the next report and logged at the 1st, 2nd, 4th, 8th, ... such flow, so
+    /// each reason shows in the log without flooding it.
     func verdict(for situation: NoDecision) -> BridgeVerdict {
-        let (verdict, logOverload) = state.withLock { state -> (BridgeVerdict, UInt64?) in
+        let (verdict, line) = count(situation)
+        if let line { Log.error(.filter, line) }
+        return verdict
+    }
+    /// The verdict, and what to log about it now, if anything. The bridge logs `noEnvelope` itself, because it knows the flow's shape.
+    func count(_ situation: NoDecision) -> (verdict: BridgeVerdict, line: String?) {
+        let (verdict, count) = state.withLock { state -> (BridgeVerdict, UInt64) in
             let verdict = state.mode.verdict(for: situation)
             state.unreported.withoutDecision = Self.add(state.unreported.withoutDecision, 1)
             if verdict == .deny { state.unreported.denied = Self.add(state.unreported.denied, 1) }
-            guard situation.isOverload else { return (verdict, nil) }
+            guard situation.isOverload else {
+                let seen = Self.add(state.seen[situation] ?? 0, 1)
+                state.seen[situation] = seen
+                return (verdict, seen)
+            }
             state.unreported.overloaded = Self.add(state.unreported.overloaded, 1)
             state.overloads = Self.add(state.overloads, 1)
-            return (verdict, state.overloads & (state.overloads - 1) == 0 ? state.overloads : nil)
+            return (verdict, state.overloads)
         }
-        if let logOverload {
-            Log.error(
-                .filter,
-                "flow \(verdict == .allow ? "allowed" : "denied") without a policy decision: \(situation.rawValue) (\(logOverload) overloaded so far)")
-        }
-        return verdict
+        guard count & (count - 1) == 0, situation != .noEnvelope else { return (verdict, nil) }
+        let soFar = situation.isOverload ? "\(count) overloaded so far" : "\(count) so far"
+        return (verdict, "flow \(verdict == .allow ? "allowed" : "denied") without a policy decision: \(situation.rawValue) (\(soFar))")
     }
 
     /// Takes the counts for a report; `restore` puts them back when the report did not arrive.
