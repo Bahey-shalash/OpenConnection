@@ -22,7 +22,7 @@ log=root/'Verification'/('build-'+stamp+'.log');verify=root/'Verification'/('lay
 commands=[[sys.executable,str(root/'generate.py'),'--build-number',build_number]+(['--signing','development'] if a.development else ['--signing','developer-id'] if a.signed else [])+(['--no-endpoint-security'] if a.no_endpoint_security else [])]
 for option in ['team','identity','app_profile','filter_profile','endpoint_security_profile']:
  if getattr(a,option):commands[0]+=['--'+option.replace('_','-'),getattr(a,option)]
-commands.append(['xcodebuild','-project',str(root/'OpenConnection.xcodeproj'),'-scheme','OpenConnection','-configuration',a.configuration,'-destination','platform=macOS,arch=arm64','-derivedDataPath',str(derived),'CODE_SIGNING_ALLOWED='+('YES' if a.signed or a.development else 'NO')]+(['-allowProvisioningUpdates','-allowProvisioningDeviceRegistration'] if a.development else [])+['build'])
+commands.append(['xcodebuild','-project',str(root/'OpenConnection.xcodeproj'),'-scheme','OpenConnection','-configuration',a.configuration,'-destination','platform=macOS,arch=arm64','-derivedDataPath',str(derived),'CODE_SIGNING_ALLOWED='+('YES' if a.signed or a.development else 'NO')]+(['-allowProvisioningUpdates'] if a.development else [])+['build'])
 record={'started':stamp,'build_number':build_number,'commands':commands,'build_log':str(log),'signed':a.signed,'development':a.development,'status':'running'}
 recordfile=root/'Verification'/('build-'+stamp+'.json');recordfile.write_text(json.dumps(record,indent=2))
 # An executable no source change touched is not linked again, but its .dSYM is made again, from the file the last build already stripped: an
