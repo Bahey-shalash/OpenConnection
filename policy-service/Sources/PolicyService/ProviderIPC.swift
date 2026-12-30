@@ -183,6 +183,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     private let bootID: String?
     private let verifier: FilterVerifier?
     private let failMode: (@Sendable () async -> FilterFailMode)?
+    private let protection: (@Sendable () async -> FilterProtection)?
     private let dnsServices: ProviderDNSHandler.Services
     private let connections: PinnedConnections<ProviderFlowSession>
     /// - Parameter verifier: pass `ConfigurationService.filterVerifier` so the filter-verification setting takes effect.
@@ -200,6 +201,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         processResolver: any DNSProcessResolving = AuditDNSProcessResolver(identity: ProcessIdentityResolver.live, clock: SystemClock()),
         proxySettings: (@Sendable () async -> Data?)? = nil, dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil,
         failMode: (@Sendable () async -> FilterFailMode)? = nil,
+        protection: (@Sendable () async -> FilterProtection)? = nil,
         queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
     ) {
         self.reference = XPCListenerReference(listener: listener)
@@ -211,6 +213,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         self.bootID = bootID
         self.verifier = verifier
         self.failMode = failMode
+        self.protection = protection
         self.dnsServices = ProviderDNSHandler.Services(
             policy: coordinator, attribution: dns, telemetry: dnsTelemetry, traffic: traffic, bootID: bootID, processResolver: processResolver,
             queryIdentity: queryIdentity, proxySettings: proxySettings, dnsBlockingEnabled: dnsBlockingEnabled)
@@ -230,7 +233,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         let gate = ListenerOperationGate()
         let session = ProviderFlowSession(
             admission: coordinator, flowResolver: flowResolver, dns: dns, traffic: traffic, bootID: bootID, verifier: verifier,
-            failMode: failMode, gate: gate)
+            failMode: failMode, protection: protection, gate: gate)
         let endpoint = ProviderEndpoint(
             session: session, dns: ProviderDNSHandler(services: dnsServices, gate: gate), binding: ConnectionBinding(connection),
             presence: verifier?.presence)

@@ -122,10 +122,21 @@ public struct FilterAvailabilityReport: Codable, Equatable, Sendable {
     }
 }
 
-/// The service's answer to `filterAvailability`: the fail mode in force.
+/// How the service enforces the policy, so that the filter can keep it while the service is away (F-02). `open` is Silent Allow, `ask` is
+/// the interactive mode, `closed` is Block Everything or Silent Deny. The filter saves the last one it was told.
+public enum FilterProtection: String, Codable, Equatable, Sendable, CaseIterable {
+    case open, ask, closed
+}
+
+/// The service's answer to `filterAvailability`: the fail mode in force, and the protection the filter keeps when the service is away.
+/// A nil `protection` (an answer from a service that does not send one) leaves the protection the filter already saved.
 public struct FilterAvailabilityReply: Codable, Equatable, Sendable {
     public var failMode: FilterFailMode
-    public init(failMode: FilterFailMode) { self.failMode = failMode }
+    public var protection: FilterProtection?
+    public init(failMode: FilterFailMode, protection: FilterProtection? = nil) {
+        self.failMode = failMode
+        self.protection = protection
+    }
 }
 
 /// Running connections the filter must end, at most 1,000 per answer.

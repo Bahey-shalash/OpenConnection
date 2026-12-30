@@ -286,7 +286,7 @@ final class XPCDecisionBridge: DecisionBridge {
             failMode.restore(request.report)
             return
         }
-        failMode.learn(reply.failMode)
+        failMode.learn(reply.failMode, protection: reply.protection)
     }
     func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void) { queue.async { self.endHandler = handler } }
     /// `ProviderRPC.flowsToEnd`: leaves one call open with the service, which answers it when running flows must end. Runs on the bridge queue.

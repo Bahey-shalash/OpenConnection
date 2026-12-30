@@ -114,6 +114,16 @@ public actor ConfigurationService: ActiveProfileProviding {
     func explainedState() -> (revision: UInt64, activeProfileID: String?, mode: OperationMode, blocksNames: Bool) {
         (revision, profiles.activeProfileID, effectiveMode, enforced.settings.blocksNames)
     }
+    /// What the filter keeps while the service is away (F-02): `closed` for Block Everything or Silent Deny, `ask` for the interactive mode,
+    /// `open` for Silent Allow. Block Everything wins over any mode.
+    public func filterProtection() -> FilterProtection {
+        if enforced.settings.blockAllTraffic { return .closed }
+        switch effectiveMode {
+        case .silentDeny: return .closed
+        case .interactive: return .ask
+        case .silentAllow: return .open
+        }
+    }
     private var effectiveMode: OperationMode {
         ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: profiles.activeProfileID)
     }
