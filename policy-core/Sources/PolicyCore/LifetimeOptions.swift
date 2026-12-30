@@ -47,7 +47,7 @@ extension LifetimeKind {
     public static let selectableKinds: [LifetimeKind] = [.forever, .untilProcessExit, .untilLogout, .untilRestart, .untilDate]
 
     /// What a token-bound lifetime is tied to, or nil for a lifetime with no token. The one table of which lifetimes carry a token:
-    /// the engine, the daemon sweep, the validator and the editors read it (OCP-CORE-03).
+    /// the engine, the validator and the editors read it (OCP-CORE-03).
     public var tokenBinding: LifetimeTokenBinding? {
         switch self {
         case .untilProcessExit: .processInstance
@@ -68,7 +68,7 @@ public enum LifetimeTokenBinding: Sendable { case processInstance, loginSession,
 extension Lifetime {
     /// Whether the deadline of a date lifetime has passed at `now`. A rule is live until its deadline is earlier than `now`, so it is
     /// still live when they are equal (High confidence, row 19). False for every other lifetime and for a date lifetime without a date.
-    /// The engine, the daemon sweep and the app's expiry texts and removal all decide expiry here.
+    /// The engine and the app's expiry texts and removal all decide expiry here.
     public func hasExpired(at now: Date) -> Bool { kind == .untilDate && (deadline.map { $0 < now } ?? false) }
 
     /// Whether the rule ends by itself: any lifetime other than Forever.

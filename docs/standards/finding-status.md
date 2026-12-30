@@ -61,7 +61,7 @@ policy-core/: [policy-core.md](areas/policy-core.md).
 | CC-CORE-06 | Open | transport and protocol mapping at LSRulesImporter.swift:205, LSBackupImporter.swift:420, LSRulesExporter.swift:245, LSBackupExporter.swift:301 |
 | CC-CORE-07 | Open | (partly: IPv4-mapped unmapped in IPAddress.init and `_` agreed; CIDR split in 3 places, two port types remain) |
 | CC-CORE-08 | Open | 25 uncommented try?, PolicyError.invalid(String) at 73 sites |
-| CC-CORE-09 | Open | (partly: dead helpers deleted; PolicyEngine.apply, LifetimeEvent, negative cache, VendorValueLimits.direction remain) |
+| CC-CORE-09 | Open | (partly: dead helpers, PolicyEngine.apply, LifetimeEvent and VendorValueLimits.direction deleted; the negative cache stays because its entries count against the limit) |
 | CC-CORE-10 | Open | 74 comments cite spec rows or policy-analysis |
 | CC-CORE-11 | Open | (partly: folder and manifest renamed PolicyCore; README stale, 102 "clone" mentions) |
 | TST-CORE-01 | Closed | DNSBlockMatcherTests+EngineParity.swift and +ParityTable.swift compare matcher with engine |
@@ -420,7 +420,7 @@ app-updater/: [updater.md](areas/updater.md).
 | CC-UPD-04 | Closed | `admit(sibling)` runs before the swap (Installer.swift:45) and again after (:83). |
 | CC-UPD-05 | Closed | Download streams through the transport, hash and count from `HTTPDownload` (Network.swift:43-53). |
 | CC-UPD-06 | Open | (partly) / Timeouts named (Network.swift:19-21) but `timeout: 30` (:25) and Unarchive literals remain. |
-| CC-UPD-07 | Open | (partly) / In-memory store moved to tests; `UpgradePlan`, `currentVersion`, `swapped`/`assert` remain (Installer.swift:50-53,70). |
+| CC-UPD-07 | Open | (partly) / In-memory store moved to tests; `UpgradePlan` deleted; `currentVersion`, `swapped`/`assert` remain (Installer.swift:50-53,70). |
 | CC-UPD-08 | Open | (partly) / `SystemClock` instead of `Date()` (main.swift:43); string switch with `default:` and late `--output` (main.swift:45,55) remain. |
 | TST-UPD-01 | Closed | 22 test structs by type (AtomicInstallerTests, BundleAdmissionTests, HTTPSClientTests, ...); controller tests split by `+Stage`, `+Install`, `+Rollback`. |
 | TST-UPD-02 | Open | (partly) / Rollback verifier, corrupt prefs, keygen, dotted build, listing failure tested; no test for empty `allowedHosts` policy or cancelled check. |

@@ -86,11 +86,6 @@ public struct DNSHostnameAttribution: Sendable {
     public let provenance: DNSAttributionProvenance
 }
 public enum DNSNegativeKind: String, Sendable { case nameError, noData }
-public struct DNSNegativeAttribution: Sendable {
-    public let kind: DNSNegativeKind
-    public let expiresAt: Date
-    public let provenance: DNSAttributionProvenance
-}
 public enum DNSCacheError: Error, Equatable {
     case unsupportedQuery, pendingCapacity, attributionCapacity, unknownQuery, scopeMismatch, resolverMismatch, transactionMismatch, questionMismatch,
         expiredQuery, invalidResponse, ambiguousCNAME, cnameLoop
@@ -150,7 +145,8 @@ private struct DNSPositiveAnswers {
 public actor DNSHostnameCache {
     private var pending: [DNSQueryToken: DNSPendingQuery] = [:]
     private var positive = DNSPositiveAnswers()
-    private var negative: [DNSOrigin: DNSNegativeAttribution] = [:]
+    /// When each negative answer expires. Nothing looks one up; they take room among the origins, so they decide what is evicted.
+    private var negative: [DNSOrigin: Date] = [:]
     private let queryTimeout: TimeInterval
     private let positiveTTLMaximum: UInt32
     private let negativeTTLMaximum: UInt32
@@ -291,7 +287,7 @@ public actor DNSHostnameCache {
         let negativeOrigin = DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: kind == .nameError ? 0 : question.type))
         if ttl > 0 {
             enforceCapacity(for: negativeOrigin)
-            negative[negativeOrigin] = DNSNegativeAttribution(kind: kind, expiresAt: now.addingTimeInterval(TimeInterval(ttl)), provenance: provenance)
+            negative[negativeOrigin] = now.addingTimeInterval(TimeInterval(ttl))
         }
         pending.removeValue(forKey: token)
         return .negative(kind)
@@ -305,15 +301,6 @@ public actor DNSHostnameCache {
         return found.map(\.entry).sorted { lhs, rhs in
             lhs.hostname == rhs.hostname ? lhs.expiresAt > rhs.expiresAt : lhs.hostname < rhs.hostname
         }
-    }
-
-    public func negativeResult(forHostname name: String, type: UInt16, scope: DNSObservationScope, at now: Date) -> DNSNegativeAttribution? {
-        expireIfDue(at: now)
-        let normalized = name.lowercased().hasSuffix(".") ? String(name.lowercased().dropLast()) : name.lowercased()
-        return negative.first { key, value in
-            key.scope == scope && key.question.name.canonicalHostname == normalized && (key.question.type == 0 || key.question.type == type)
-                && value.provenance.receivedAt <= now && value.expiresAt > now
-        }?.value
     }
 
     public func flush(scope: DNSObservationScope? = nil) {
@@ -335,7 +322,7 @@ public actor DNSHostnameCache {
             let active = entries.filter { $0.expiresAt > now }
             positive[origin] = active.isEmpty ? nil : active
         }
-        negative = negative.filter { $0.value.expiresAt > now }
+        negative = negative.filter { $0.value > now }
     }
     private func expireIfDue(at now: Date) {
         // Unanswered queries are few and count against their bound, so they go at once. A clock that was set back sweeps again.
@@ -350,8 +337,8 @@ public actor DNSHostnameCache {
         }
         while overLimit() {
             let oldestPositive = positive.byOrigin.min { ($0.value.map(\.expiresAt).min() ?? .distantPast) < ($1.value.map(\.expiresAt).min() ?? .distantPast) }
-            let oldestNegative = negative.min { $0.value.expiresAt < $1.value.expiresAt }
-            if let oldestPositive, oldestNegative == nil || (oldestPositive.value.map(\.expiresAt).min() ?? .distantPast) <= oldestNegative!.value.expiresAt {
+            let oldestNegative = negative.min { $0.value < $1.value }
+            if let oldestPositive, oldestNegative == nil || (oldestPositive.value.map(\.expiresAt).min() ?? .distantPast) <= oldestNegative!.value {
                 positive[oldestPositive.key] = nil
             } else if let oldestNegative {
                 negative.removeValue(forKey: oldestNegative.key)

@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 107 items in four groups: 27 need an owner decision, 34 are real defects or gaps, 16 are left from the UI rebuild and
+The list has 101 items in four groups: 25 need an owner decision, 30 are real defects or gaps, 16 are left from the UI rebuild and
 30 are remaining refactors (updated 30 December 2026: demonstration content and developer switches are out of distribution builds). Each
 item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -30,8 +30,6 @@ in rule-status.md.
   stored IDs, usage counters and history rows. Recorded in policy-core.md CC-CORE-05.
 - Whether `PolicyCore` returns typed reason and limitation codes with the app owning all words, or keeps English plus the app's text-keyed table.
   Recorded in policy-core.md CC-CORE-04; rule-status.md FR-10, FR-46.
-- `PolicyEngine.apply` and `LifetimeEvent` model a sweep nothing runs. The service now removes rules bound to an ended login, process or start
-  itself (`ConfigurationService.removeEndedRules`): delete the model. Recorded in policy-core.md CC-CORE-09; dead-code-allow.txt.
 - Demo and sample code in release builds: `Simulation` (the "Try Your Rules" page, whose fields start with an example app, site and address) and the
   service-pin editor still ship: decide before the first release. Recorded in fix-waves.md decision 4; app-models.md DIP-MDL-06.
 - Retire the app's `destinations.csv` / `DestinationLog` in favour of the destination table, and its second registrable-domain policy. Recorded in
@@ -43,7 +41,6 @@ in rule-status.md.
 - Require a non-empty `allowedHosts` for updates, or default to the feed host. Recorded in updater.md CC-UPD-03.
 - The shipped update endpoint is empty: no release path exists until the owner supplies a feed URL and key. Recorded in app Updates.swift:22
   (`UpdateEndpoint.builtIn`); updater.md.
-- `UpgradePlan`: keep as a runbook in code, move it to the docs, or implement it. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
 - The Endpoint Security activation path stays unwired until Apple grants the entitlement. Recorded in dead-code-allow.txt (five Not wired lines);
   defects.md BUG-DEP-03.
 - Stop tracking the generated `OpenConnection.xcodeproj` (27 team-ID occurrences) and drop the pbxproj regex patch. Recorded in deployment.md
@@ -73,11 +70,9 @@ in rule-status.md.
   remote servers, the asserted-names check in Security, three notifications (denied during an update, ignored simulated input, list update failures)
   and Keep a diagnostic log. The UI rebuild removed one more, a notification for apps decided without a question, and built the one for failed
   list updates.
-- `LogRedaction.url` is called by no log line. Recorded in dead-code-allow.txt (Not wired); fix-waves.md wave 7.
-- `UpgradePlan` is a runbook no installer runs; only tests read it. Recorded in dead-code-allow.txt (Not wired).
-- `ProfileController.networkChanged` and `DNSHostnameCache.negativeResult` are dead in production and pinned by tests; the "new network" question UI
-  cannot appear. Recorded in dead-code-allow.txt; app-models.md CC-MDL-10; policy-core.md CC-CORE-09.
-- `ProviderOperation` and `LifecycleOperation` tables are read by tests only; each handler still calls `authorize` by hand. Recorded in
+- `ProfileController.networkChanged` is dead in production and pinned by tests; the "new network" question UI cannot appear. Recorded in
+  dead-code-allow.txt; app-models.md CC-MDL-10.
+- `ProviderOperation` and `LifecycleOperation` tables are read by tests only; each handler checks its bound connection itself. Recorded in
   dead-code-allow.txt (Not wired); review of policy-service.
 - The Endpoint Security path (`activateEndpointSecurity`, status and step) is wired to no route, and `ESProcessLifecycleSource.subscribe` is untested.
   Recorded in dead-code-allow.txt (five Not wired lines); platform.md TST-PLAT-01.
@@ -142,8 +137,6 @@ in rule-status.md.
   Recorded in geo.md CC-GEO-08.
 - `PersistentTrafficHistory` throws `invalidConfiguration` for a future time in `advance`, `recordRuleMatch` and `recordReport`, while `ingest` and
   `record` filter it; a `Generation.swift` comment says 56 bytes where the file is 48. Recorded in fix-waves.md wave 7; monitor.md CC-MON-05.
-- Dead code the scan misses: `PolicyEngine.apply`, `LifetimeEvent`, `LifetimeLedger.removes`, `VendorValueLimits.direction`.
-  Recorded in rule-status.md FR-47; policy-core.md CC-CORE-09.
 - `check.py` gaps: Python scripts are not line-checked (`build.py` and `make_frames.py` exceed 160), the identities step proves names are listed but
   not that Swift reads the file, and the package builds only 5 of 9 deployment files in Swift 5 mode. Recorded in areas/deployment.md; rule-status.md
   FR-41, FR-40.

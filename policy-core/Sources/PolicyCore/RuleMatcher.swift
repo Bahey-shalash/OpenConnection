@@ -111,7 +111,7 @@ struct RuleMatcher: Sendable {
                 || (permitUnknownTrust && actual.signatureTrusted == nil))
     }
 
-    /// Row 19: lifetimes are a compatibility check. The vendor removes rules instead (see `PolicyEngine.apply(_:)`).
+    /// Row 19: lifetimes are a compatibility check. The vendor removes rules instead (here the service does, `ConfigurationService.removeEndedRules`).
     /// A rule is live until its deadline is earlier than now, so it is still live when they are equal.
     static func lifetimeInEffect(_ lifetime: Lifetime?, of ruleID: String, _ facts: LifetimeFacts) -> Bool {
         guard let lifetime else { return true }

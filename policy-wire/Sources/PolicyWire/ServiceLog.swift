@@ -7,7 +7,7 @@ import os
 // One subsystem, a fixed set of categories, a verbosity per category that an administrator can change at run time
 // (`AgentRPC.logCategories` / `setLogCategory`). Rules for what may be logged:
 //  - the message text is public and must never contain a secret, a key, a token, an audit token, DNS payload or a URL
-//    with credentials. Use `LogRedaction.url` for any URL.
+//    with credentials.
 //  - anything that identifies what a person did (process path, remote address, host name, rule contents) goes in the
 //    `detail` argument, which is logged `.private` (redacted in the unified log unless the machine is set up to show it).
 //  - the default level is `notice`: decisions are not logged one by one unless a person asks for `info` or `debug`.
@@ -49,14 +49,6 @@ public struct LogCategoryChange: Codable, Sendable {
     public init(name: String, level: LogLevel) {
         self.name = name
         self.level = level
-    }
-}
-
-public enum LogRedaction {
-    /// Scheme, host and port only. User info, path, query and fragment are dropped (they can carry credentials or tokens).
-    public static func url(_ text: String) -> String {
-        guard let components = URLComponents(string: text), let scheme = components.scheme, let host = components.host else { return "<url>" }
-        return scheme + "://" + host + (components.port.map { ":\($0)" } ?? "")
     }
 }
 

@@ -27,7 +27,5 @@ struct ServiceLogTests {
         let count = seen.value.count
         log.error(.policy, "never")
         #expect(seen.value.count == count)
-        #expect(LogRedaction.url("https://user:hunter2@lists.example.com:8443/path/list.txt?token=abc#frag") == "https://lists.example.com:8443")
-        #expect(LogRedaction.url("not a url") == "<url>")
     }
 }

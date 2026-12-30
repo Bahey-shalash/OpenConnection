@@ -16,10 +16,6 @@ struct VendorValueLimitsTests {
             rule.priority = priority
             #expect(throws: (any Error).self, "\(priority)") { try VendorValueLimits.validateImported(rule) }
         }
-        #expect(try VendorValueLimits.direction(vendorValue: 0) == .incoming)
-        #expect(try VendorValueLimits.direction(vendorValue: 1) == .outgoing)
-        #expect(try VendorValueLimits.direction(vendorValue: 2) == nil, "Both maps to nil")
-        #expect(throws: (any Error).self) { try VendorValueLimits.direction(vendorValue: 3) }
         #expect(VendorValueLimits.protocolNumber(vendorValue: 0) == nil)
         #expect(VendorValueLimits.protocolNumber(vendorValue: 256) == nil)
         #expect(VendorValueLimits.protocolNumber(vendorValue: 255) == 255)

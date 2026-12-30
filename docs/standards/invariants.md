@@ -47,7 +47,7 @@ as `invariants.md` D12, F03 and so on.
 - `DaemonSettings.swift:21-22` says the statistics directory has one sub-folder per user. The code keeps one store
   with users as partitions inside it (D36).
 - `Generation.swift:27` says the generation file has 56 bytes. The reader requires exactly 48 (D39).
-- Nothing calls `PolicyEngine.apply(LifetimeEvent)` in production. The service removes ended rules itself
+- The engine removes no rules. The service removes ended rules itself
   (`ConfigurationService.removeEndedRules`): before it accepts connections and then every ten minutes (D11, F29).
 - The filter's README says that missing facts deny. The code allows (F01 to F07).
 - The own-traffic exemption is in `ConnectionVerdictPipeline.ownAllowance` (since wave 4; before, `PolicyCoordinator`). `TrafficControls.swift` holds only its reason text

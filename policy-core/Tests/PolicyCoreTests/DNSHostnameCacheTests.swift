@@ -103,29 +103,29 @@ struct DNSHostnameCacheTests {
         let cleared = try await cache.names(for: "203.0.113.1", scope: other, at: now.addingTimeInterval(2))
         #expect(cleared.isEmpty)
     }
-    @Test("a negative answer is cached under its SOA for the types it covers until it expires")
-    func aNegativeAnswerIsCachedUnderItsSOAForTheTypesItCoversUntilItExpires() async throws {
-        let cache = try DNSHostnameCache(negativeTTLMaximum: 20)
+    @Test("a negative answer is reported by its kind, and one without a covering SOA is not cacheable")
+    func aNegativeAnswerIsReportedByItsKindAndOneWithoutACoveringSOAIsNotCacheable() async throws {
+        let cache = try DNSHostnameCache()
         let owner = try scope()
         let soa = DNSFixture.Record(owner: "example", ttl: 100, value: .soa(zone: "example", minimum: 30))
-        let nx = DNSFixture.response(code: 3, authorities: [soa])
-        _ = try await observe(cache, response: nx, scope: owner, at: now)
-        let negative = await cache.negativeResult(forHostname: "APP.EXAMPLE.", type: 28, scope: owner, at: now)
-        #expect(negative?.kind == .nameError)
-        #expect(negative?.expiresAt == now.addingTimeInterval(20))
-        let expired = await cache.negativeResult(forHostname: "app.example", type: 1, scope: owner, at: now.addingTimeInterval(20))
-        #expect(expired == nil)
-        _ = try await observe(cache, response: DNSFixture.response(authorities: [soa]), scope: owner, at: now.addingTimeInterval(21))
-        let a = await cache.negativeResult(forHostname: "app.example", type: 1, scope: owner, at: now.addingTimeInterval(21))
-        let aaaa = await cache.negativeResult(forHostname: "app.example", type: 28, scope: owner, at: now.addingTimeInterval(21))
-        #expect(a?.kind == .noData)
-        #expect(aaaa == nil)
+        let nameError = try await observe(cache, response: DNSFixture.response(code: 3, authorities: [soa]), scope: owner, at: now)
+        guard case .negative(.nameError) = nameError else {
+            Issue.record("expected a name error, got \(nameError)")
+            return
+        }
+        let noData = try await observe(cache, response: DNSFixture.response(authorities: [soa]), scope: owner, at: now)
+        guard case .negative(.noData) = noData else {
+            Issue.record("expected no data, got \(noData)")
+            return
+        }
         let unrelatedSOA = DNSFixture.Record(owner: "unrelated", ttl: 50, value: .soa(zone: "unrelated", minimum: 30))
-        _ = try await observe(
+        let uncovered = try await observe(
             cache, query: DNSFixture.query("new.example"), response: DNSFixture.response("new.example", code: 3, authorities: [unrelatedSOA]), scope: owner,
-            at: now.addingTimeInterval(21))
-        let absent = await cache.negativeResult(forHostname: "new.example", type: 1, scope: owner, at: now.addingTimeInterval(21))
-        #expect(absent == nil)
+            at: now)
+        guard case .uncacheable = uncovered else {
+            Issue.record("expected uncacheable, got \(uncovered)")
+            return
+        }
     }
     @Test("a CNAME loop, an ambiguous CNAME, a late response and a full pending list are refused")
     func aCNAMELoopAnAmbiguousCNAMEALateResponseAndAFullPendingListAreRefused() async throws {
@@ -201,16 +201,17 @@ struct DNSHostnameCacheTests {
         let oldPositive = try await cache.names(for: "203.0.113.1", scope: owner, at: now.addingTimeInterval(1))
         #expect(oldPositive.isEmpty)
         _ = try await observe(cache, response: DNSFixture.response(authorities: [soa]), scope: owner, at: now.addingTimeInterval(2))
-        let oldNX = await cache.negativeResult(forHostname: "app.example", type: 28, scope: owner, at: now.addingTimeInterval(2))
-        #expect(oldNX == nil)
         _ = try await observe(
             cache, query: DNSFixture.query("other.example"),
             response: DNSFixture.response("other.example", answers: [.init(owner: "other.example", ttl: 100, value: .a([203, 0, 113, 2]))]), scope: owner,
             at: now.addingTimeInterval(3))
-        let evicted = await cache.negativeResult(forHostname: "app.example", type: 1, scope: owner, at: now.addingTimeInterval(3))
-        #expect(evicted == nil)
         let future = try await cache.names(for: "203.0.113.2", scope: owner, at: now.addingTimeInterval(2))
         #expect(future.isEmpty)
+        // A negative answer takes room among the origins like a positive one.
+        let other = DNSFixture.response("gone.example", code: 3, authorities: [soa])
+        _ = try await observe(cache, query: DNSFixture.query("gone.example"), response: other, scope: owner, at: now.addingTimeInterval(4))
+        let pushedOut = try await cache.names(for: "203.0.113.2", scope: owner, at: now.addingTimeInterval(4))
+        #expect(pushedOut.isEmpty)
         let tiny = try DNSHostnameCache(maximumAttributions: 1)
         let chain = DNSFixture.response(answers: [
             .init(owner: "app.example", ttl: 30, value: .cname("edge.example")), .init(owner: "edge.example", ttl: 30, value: .a([203, 0, 113, 3]))

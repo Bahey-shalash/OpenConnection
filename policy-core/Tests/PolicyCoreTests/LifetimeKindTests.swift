@@ -38,18 +38,17 @@ struct LifetimeKindTests {
         #expect(Set(Self.all.compactMap(\.vendorStoredValue)).count == 6, "six distinct stored values")
     }
 
-    @Test("raw strings and token requirements are unchanged and until login is still collected when a client connects")
-    func rawStringsAndTokenRequirementsAreUnchangedAndUntilLoginIsStillCollectedWhenAClientConnects() throws {
+    @Test("raw strings and token requirements are unchanged and until login still needs a token")
+    func rawStringsAndTokenRequirementsAreUnchangedAndUntilLoginStillNeedsAToken() throws {
         #expect(try String(data: JSONEncoder().encode([LifetimeKind.untilLogin]), encoding: .utf8) == "[\"untilLogin\"]")
         #expect(
             try JSONDecoder().decode(
                 [LifetimeKind].self, from: Data("[\"untilLogout\",\"untilRestart\",\"untilDate\",\"untilProcessExit\",\"once\",\"forever\"]".utf8))
                 == [.untilLogout, .untilRestart, .untilDate, .untilProcessExit, .once, .forever])
-        // untilLogin still needs a token and is still collected when a client connects (spec row 19).
+        // untilLogin still needs a token (spec row 19).
         var rule = Rule(id: "login", action: .allow)
         rule.lifetime = Lifetime(.untilLogin, token: "s")
-        var engine = try PolicyEngine(policy: Policy(rules: [rule]))
-        #expect(engine.apply(.clientConnected) == ["login"])
+        #expect(throws: Never.self) { try PolicyEngine(policy: Policy(rules: [rule])) }
         rule.lifetime = Lifetime(.untilLogin)
         #expect(throws: (any Error).self) { try PolicyEngine(policy: Policy(rules: [rule])) }
         for kind in [LifetimeKind.untilProcessExit, .untilLogout, .untilRestart, .untilLogin] { #expect(kind.requiresToken) }

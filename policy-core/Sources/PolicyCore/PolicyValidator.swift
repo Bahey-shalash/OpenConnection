@@ -12,7 +12,7 @@ public enum PolicyError: Error, CustomStringConvertible {
 /// A policy that passed `PolicyValidator`, with the indexes the matcher and the ranking read, built once (SRP-CORE-03).
 /// `PolicyEngine` and `DNSBlockMatcher` are built from one, so both judge the same validated rules the same way.
 public struct CompiledPolicy: Sendable {
-    public private(set) var policy: Policy
+    public let policy: Policy
     public let options: PolicyEngine.Options
     struct DisabledEntries: Sendable {
         var domains: Set<String>
@@ -20,7 +20,7 @@ public struct CompiledPolicy: Sendable {
         var ranges: Set<String>
     }
     let groups: [String: RuleGroup]
-    /// Each rule's index in the rule list: the order that credits a tie (T1c). Removing rules keeps the relative order.
+    /// Each rule's index in the rule list: the order that credits a tie (T1c).
     let positions: [String: Int]
     /// Parsed address sets of list-valued IP destinations, keyed by rule ID.
     let addressSets: [String: IPAddressSet]
@@ -36,13 +36,7 @@ public struct CompiledPolicy: Sendable {
     let localNetwork: LocalNetwork
     let additionalBroadcast: IPAddressSet?
     /// The rules to look at for a flow. Its positions are indexes into `policy.rules`.
-    private(set) var index: RuleIndex
-
-    /// Drops the rules lifetime events delete (row 19). The per-rule values of the dropped rules are no longer read.
-    mutating func removeRules(where doomed: (Rule) -> Bool) {
-        policy.rules.removeAll(where: doomed)
-        index = RuleIndex(policy.rules, names: names(of:))
-    }
+    let index: RuleIndex
 
     /// The host and domain values of a rule as lowercase ACE; none for another destination.
     func names(of rule: Rule) -> [String] { Self.names(of: rule, aceValues) }

@@ -7,7 +7,7 @@ import Foundation
 /// The engine assembles the decision from parts that each own one question (SRP-CORE-01): `PolicyValidator` (is the policy valid,
 /// and its indexes), `RuleMatcher` (does a rule apply), `CandidateRanking` (which applicable rule is credited), `NameEvaluation`
 /// (one name's result), `Verdict` (the names combined under the mode), `PresentationMatcher` (hide, notify, sound) and
-/// `LifetimeLedger` (once-rules and lifetime events). `DNSBlockMatcher` is built from the same matcher and ranking.
+/// `LifetimeLedger` (once-rules). `DNSBlockMatcher` is built from the same matcher and ranking.
 public struct PolicyEngine {
     /// Choices for behaviour the evidence leaves open. Defaults are the documented best guesses.
     public struct Options: Sendable {
@@ -28,7 +28,7 @@ public struct PolicyEngine {
         public init() {}
     }
 
-    private(set) var compiled: CompiledPolicy
+    let compiled: CompiledPolicy
     private var ledger = LifetimeLedger()
     private var matcher: RuleMatcher { RuleMatcher(compiled: compiled) }
 
@@ -39,17 +39,6 @@ public struct PolicyEngine {
 
     /// An engine over a policy already validated, for a caller that also builds a `DNSBlockMatcher` from it.
     public init(compiled: CompiledPolicy) { self.compiled = compiled }
-
-    // MARK: Rule removal (spec row 19)
-
-    /// Removes the rules the event would delete and returns their IDs (sorted).
-    @discardableResult
-    public mutating func apply(_ event: LifetimeEvent) -> [String] {
-        let doomed = LifetimeLedger.removes(event)
-        let removed = compiled.policy.rules.filter(doomed).map(\.id).sorted()
-        compiled.removeRules(where: doomed)
-        return removed
-    }
 
     // MARK: Evaluation
 

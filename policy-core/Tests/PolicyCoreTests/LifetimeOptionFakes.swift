@@ -14,13 +14,3 @@ extension LifetimeOption {
     /// False for Once: the vendor answers the connection without creating a rule.
     var createsStoredRule: Bool { self != .once }
 }
-
-extension LifetimeLedger {
-    /// The earliest deadline among untilDate rules: when the vendor's expiry timer would fire next.
-    static func nextExpiry(_ rules: [Rule]) -> Date? { rules.compactMap { $0.lifetime?.kind == .untilDate ? $0.lifetime?.deadline : nil }.min() }
-}
-
-extension PolicyEngine {
-    /// The earliest deadline among untilDate rules.
-    var nextExpiry: Date? { LifetimeLedger.nextExpiry(compiled.policy.rules) }
-}

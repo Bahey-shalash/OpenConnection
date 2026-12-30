@@ -149,18 +149,6 @@ struct PolicyEngineTests {
         changed.bootID = "other"
         #expect(engine.evaluate(changed).action == .ask)
     }
-    @Test("the daemon sweep removes every token lifetime and only expired dates")
-    func daemonSweepRemovesEveryTokenLifetimeAndOnlyExpiredDates() throws {
-        let now = Date(timeIntervalSince1970: 2_000)
-        var rules: [Rule] = []
-        for kind in LifetimeKindTests.all {
-            var rule = Rule(id: "\(kind)", action: .allow)
-            rule.lifetime = Lifetime(kind, deadline: kind == .untilDate ? now.addingTimeInterval(-1) : nil, token: kind.requiresToken ? "t" : nil)
-            rules.append(rule)
-        }
-        var engine = try PolicyEngine(policy: Policy(rules: rules))
-        #expect(engine.apply(.daemonSweep(now: now)) == ["untilDate", "untilLogin", "untilLogout", "untilProcessExit", "untilRestart"])
-    }
     @Test("deciding records nothing and evaluating commits the once rule")
     func decidingRecordsNothingAndEvaluatingCommitsTheOnceRule() throws {
         var once = Rule(id: "once", action: .allow)

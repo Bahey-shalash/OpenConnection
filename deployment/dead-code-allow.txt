@@ -11,8 +11,6 @@
 
 app-updater/Sources/OpenConnectionUpdater/Preferences.swift:FilePreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it
 app-updater/Sources/OpenConnectionUpdater/Preferences.swift:PreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it
-app-updater/Sources/OpenConnectionUpdater/UpgradePlan.swift:UpgradePlan | A documented upgrade runbook that no installer runs yet; its tests pin the step order. Reported, not deleted
-app-updater/Sources/OpenConnectionUpdater/UpgradePlan.swift:UpgradeStep | A documented upgrade runbook that no installer runs yet; its tests pin the step order. Reported, not deleted
 app/Sources/OpenConnectionKit/Models/AlertCancellation.swift:AlertCancellation.processDidTerminate | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift:AlertCoordinator.cancelCurrent | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AlertRuleBuilder.swift:AlertRuleBuilder.disabledReason | no production caller; tests pin it and no test may be dropped
@@ -74,7 +72,6 @@ geo-lookup/Sources/GeoLookup/GeoDatabaseUpdater.swift:GeoDatabaseUpdater.isDue |
 policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSAttributionProvenance.querySHA256 | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSAttributionProvenance.responseSHA256 | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSHostnameCache.flush | No production caller. Its tests pin it and no test may be dropped
-policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSHostnameCache.negativeResult | CC-CORE-09: the negative attribution cache is filled by the service path and read by nothing. Its tests pin it. For the lead to decide
 policy-core/Sources/PolicyCore/LifetimeOptions.swift:LifetimeOption.alertOptions | no production caller; tests pin it and no test may be dropped
 policy-core/Sources/PolicyCore/LifetimeOptions.swift:LifetimeOption.settingsOptions | no production caller; tests pin it and no test may be dropped
 policy-service/Sources/PolicyService/ChangeNotifications.swift:ServiceChangeHub.State.isIdle | test hook that waits for queued work or resets state; production never needs it
@@ -101,7 +98,6 @@ policy-wire/Sources/AgentClient/AgentClient.swift:AgentClient.onDNSUpdate | The 
 policy-wire/Sources/AgentClient/ChangeReceiver.swift:ChangeReceiver.setDNSHandler | Reached only from `AgentClient.onDNSUpdate`'s `didSet`, which the app sets when a DNS window opens; listed because the scan does not see the app's use of `onDNSUpdate`
 policy-wire/Sources/PolicyWire/ServiceAuthorization.swift:LifecycleOperation | Not wired: the lifecycle role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
 policy-wire/Sources/PolicyWire/ServiceAuthorization.swift:ProviderOperation | Not wired: the provider role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
-policy-wire/Sources/PolicyWire/ServiceLog.swift:LogRedaction | Not wired: no log line redacts a URL through it. Reported, not deleted
 policy-wire/Sources/PolicyWire/ServiceLog.swift:ServiceLog.setSink | A test hook: tests observe what would be written, and production leaves the sink nil
 policy-wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.appBundleIdentifier | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)
 policy-wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.commandLineBundleIdentifier | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)

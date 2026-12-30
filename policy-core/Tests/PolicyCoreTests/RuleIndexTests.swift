@@ -80,12 +80,4 @@ struct RuleIndexTests {
         #expect(compiled.index.presenting.map { compiled.policy.rules[$0].id } == ["hides", "notifies"])
     }
 
-    @Test("after rules are removed the others are still found at their new places")
-    func afterRulesAreRemovedTheOthersAreStillFound() throws {
-        var temporary = Self.rule("temporary", .domain, ["first.example"])
-        temporary.lifetime = Lifetime(.untilRestart, token: "boot")
-        var engine = try PolicyEngine(policy: Policy(rules: [temporary, Self.rule("kept", .domain, ["example.com"])], mode: .silentAllow))
-        #expect(engine.apply(.restarted) == ["temporary"])
-        #expect(engine.evaluate(PolicyEngineTests().flow()).ruleID == "kept")
-    }
 }
