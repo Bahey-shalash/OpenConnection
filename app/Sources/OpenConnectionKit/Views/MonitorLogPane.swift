@@ -86,12 +86,12 @@ private struct LogRow: View {
     var body: some View {
         let c = connection
         let tint: Color = c.outcome == .denied ? Theme.deny : c.direction == .incoming ? Theme.received : .primary
-        HStack(spacing: 8) {
+        HStack(spacing: narrow ? 4 : 8) {
             Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(
-                minWidth: narrow ? nil : 78, alignment: .leading
+                minWidth: narrow ? nil : 64, alignment: .leading
             ).fixedSize()
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1)
-                .frame(minWidth: narrow ? 66 : 50, idealWidth: narrow ? 66 : 110, maxWidth: narrow ? 66 : 140, alignment: .leading)
+                .frame(width: narrow ? 58 : 100, alignment: .leading)
             if let u = c.userID, showUser || SystemAccounts.contains(u) {
                 Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary)
             }
