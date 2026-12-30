@@ -211,7 +211,8 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     }
     /// Like `parse`, but nil when the text is not a destination file at all (no header row, or a different one).
     static func parseStrict(_ text: String) -> [DestinationRecord]? {
-        let rows = splitRows(text)
+        // Some spreadsheets put a byte order mark in front.
+        let rows = splitRows(text.hasPrefix("\u{feff}") ? String(text.dropFirst()) : text)
         guard let first = rows.first, first == header else { return nil }
         return rows.dropFirst().compactMap { f in
             guard f.count == header.count, let firstSeen = dates.date(from: f[5]), let lastSeen = dates.date(from: f[6]) else { return nil }
@@ -222,10 +223,10 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             )
             r.addresses = f[3].split(separator: " ").map(String.init)
             r.ports = f[4].split(separator: " ").compactMap { UInt16($0) }
-            r.connections = Int(f[7]) ?? 0
-            r.denied = Int(f[8]) ?? 0
-            r.bytesSent = UInt64(f[9]) ?? 0
-            r.bytesReceived = UInt64(f[10]) ?? 0
+            r.connections = Int(amount(f[7]))
+            r.denied = Int(amount(f[8]))
+            r.bytesSent = amount(f[9])
+            r.bytesReceived = amount(f[10])
             r.lastOutcome = MonitorOutcome(rawValue: f[11]) ?? .unknown
             r.country = f[12].isEmpty ? nil : f[12]
             r.city = f[13].isEmpty ? nil : f[13]
@@ -233,6 +234,11 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             return r
         }
     }
+    /// The largest amount taken from the file (281 TB). Anybody can edit the file, and the sum of all rows still has to fit into 64 bits.
+    static let largestAmount: UInt64 = 1 << 48
+    private static func amount(_ text: String) -> UInt64 { min(UInt64(text) ?? 0, largestAmount) }
+    /// Spreadsheets end lines with CR LF, which Swift reads as one character.
+    private static func endsLine(_ character: Character) -> Bool { character == "\n" || character == "\r\n" }
     private static func splitRows(_ text: String) -> [[String]] {
         var rows: [[String]] = []
         var row: [String] = []
@@ -250,7 +256,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
                             if next == "," {
                                 row.append(field)
                                 field = ""
-                            } else if next == "\n" {
+                            } else if endsLine(next) {
                                 row.append(field)
                                 rows.append(row)
                                 row = []
@@ -270,7 +276,7 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
             } else if ch == "," {
                 row.append(field)
                 field = ""
-            } else if ch == "\n" {
+            } else if endsLine(ch) {
                 row.append(field)
                 rows.append(row)
                 row = []

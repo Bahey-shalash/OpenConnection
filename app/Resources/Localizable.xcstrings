@@ -10177,17 +10177,6 @@
         }
       }
     },
-    "Private Relay, %lld connection(s)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Privat-Relay, %lld Verbindung(en)"
-          }
-        }
-      }
-    },
     "Filtered": {
       "extractionState": "manual",
       "localizations": {

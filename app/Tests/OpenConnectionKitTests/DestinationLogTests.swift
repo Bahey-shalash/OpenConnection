@@ -59,6 +59,28 @@ import SharedTestSupport
         #expect(back == log.records)
     }
 
+    @Test("a file saved by a spreadsheet, with a byte order mark and other line ends, reads the same")
+    func fileSavedByASpreadsheetReadsTheSame() {
+        let log = DestinationLog(fileURL: nil)
+        log.merge([connection("a", "/Applications/Odd, \"Name\".app/Contents/MacOS/odd", host: "x.example"), connection("b", host: "y.example")])
+        let written = DestinationLog.csv(log.records)
+        let read = DestinationLog.parse("\u{feff}" + written.replacingOccurrences(of: "\n", with: "\r\n"))
+        #expect(read.count == 2)
+        #expect(read == DestinationLog.parse(written))
+    }
+
+    @Test("absurd amounts in an edited file can still be added up")
+    func absurdAmountsInAnEditedFileCanStillBeAddedUp() {
+        let log = DestinationLog(fileURL: nil)
+        log.merge([connection("a")])
+        let edited = DestinationLog.csv(log.records).replacingOccurrences(of: ",1,0,10,20,", with: ",\(Int.max),-4,\(UInt64.max),\(UInt64.max),")
+        let row = DestinationLog.parse(edited).first
+        #expect(row?.denied == 0)
+        let most = DestinationLog.largestAmount
+        #expect([row?.bytesSent, row?.bytesReceived, row.map { UInt64($0.connections) }] == [most, most, most])
+        #expect(!most.multipliedReportingOverflow(by: 2 * UInt64(DestinationLog.defaultMaximumRecords)).overflow, "every row at the limit")
+    }
+
     @Test("a relaunch keeps the rows and does not count the same connections again")
     func relaunchKeepsTheRowsAndDoesNotCountTheSameConnectionsAgain() throws {
         let url = folder.appendingPathComponent("destinations.csv")
