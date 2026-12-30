@@ -22,6 +22,11 @@ import PolicyCore
         /// From the keyboard or a screen reader, which have one way to press.
         case pressed
     }
+    /// Whether the app's current event is the click that is being answered. A press through the accessibility interface makes no event, and the
+    /// last one of the app is then still the current one.
+    static func isClick(at time: TimeInterval, now: TimeInterval, answered: TimeInterval?) -> Bool { time != answered && now - time <= clickLasts }
+    /// Seconds, with room for a Mac that is busy.
+    static let clickLasts: TimeInterval = 2
     enum Answer: Equatable { case turnOff, turnOn, unblock, answerQuestion, openPanel, openMenu }
 
     private let controls: QuickControls

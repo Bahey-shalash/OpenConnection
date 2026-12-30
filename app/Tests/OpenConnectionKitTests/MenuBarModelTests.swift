@@ -76,6 +76,15 @@ import Testing
         #expect(graph.menuBar.answer(to: .pressed) == .openPanel)
     }
 
+    /// A press through the accessibility interface comes without an event: the app's last one is still the current one then.
+    @Test("only a click that has just been made counts as one, and only once")
+    func onlyAFreshClickCounts() {
+        #expect(MenuBarModel.isClick(at: 100, now: 100.1, answered: nil))
+        #expect(MenuBarModel.isClick(at: 100, now: 101.5, answered: 90))
+        #expect(!MenuBarModel.isClick(at: 100, now: 100.1, answered: 100))
+        #expect(!MenuBarModel.isClick(at: 100, now: 103, answered: nil))
+    }
+
     @Test("without the easy click the panel is on a click and the menu on the other")
     func withoutTheEasyClick() async throws {
         let graph = try await protected()

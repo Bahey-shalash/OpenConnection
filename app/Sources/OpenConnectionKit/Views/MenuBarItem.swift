@@ -1,4 +1,5 @@
 import AppKit
+import Clocks
 import SwiftUI
 
 /// The octopus in the menu bar. A click turns protection off and on, a click with two fingers opens the panel. Someone who does not want the easy
@@ -23,6 +24,8 @@ import SwiftUI
     private lazy var window = MenuBarWindow { [weak self] in self?.windowClosed() }
     /// The press that is going on began with the panel open, or closed it. Letting go does nothing more.
     private var pressIsUsed = false
+    /// When the button was last let go: the event that was answered then says nothing about the next press.
+    private var lastClick: TimeInterval?
 
     init(model: MenuBarModel, navigator: Navigator, parts: Parts) {
         self.model = model
@@ -103,10 +106,14 @@ import SwiftUI
     // MARK: clicks
 
     @objc private func clicked() {
-        guard let event = NSApp.currentEvent else { return }
+        guard let event = NSApp.currentEvent, MenuBarModel.isClick(at: event.timestamp, now: SystemClock().uptime(), answered: lastClick) else {
+            answer(.pressed)
+            return
+        }
         switch event.type {
         case .leftMouseDown, .rightMouseDown: pressed(event)
         case .leftMouseUp, .rightMouseUp:
+            lastClick = event.timestamp
             if !pressIsUsed { answer(.primary) }
             pressIsUsed = false
         default: answer(.pressed)
