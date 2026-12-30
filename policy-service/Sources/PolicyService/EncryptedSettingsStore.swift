@@ -44,6 +44,7 @@ public actor EncryptedSettingsStore {
     /// The same for a service that has to start: a damaged file gives way to the version before it (`PreviousVersion`), with a log line.
     public func loadOrRestore() throws -> (data: Data, revision: UInt64, restored: Bool)? {
         guard let (stored, restored) = try PreviousVersion.read(url, load(_:)) else { return nil }
+        PreviousVersion.double(url)
         if restored { Log.error(.config, "\(format): the file was damaged, so the version before it is in force", detail: url.path) }
         return (stored.data, stored.revision, restored)
     }

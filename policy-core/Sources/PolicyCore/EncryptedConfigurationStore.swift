@@ -87,6 +87,7 @@ public actor EncryptedConfigurationStore {
             }
         }
         guard let found else { return nil }
+        PreviousVersion.double(url)
         var stored = found.value
         emptied = Self.stillEmpty(lost.union(stored.repairs.emptiedLists), in: stored.configuration)
         stored.repairs = StoredConfiguration.Repairs(
@@ -219,6 +220,12 @@ public actor EncryptedConfigurationStore {
     }
 
     // MARK: lists
+
+    /// The entries that the person had switched off in a list that was left out of memory. Read from the disk now, for a new version of the list.
+    public func switchedOffIDs(inPausedList groupID: String) throws -> Set<String> {
+        guard let list = paused.lists.first(where: { $0.groupID == groupID }) else { return [] }
+        return try readList(list, keyIdentifier: paused.keyIdentifier, key: key(paused.keyIdentifier)).switchedOffIDs
+    }
 
     /// The lists left out of memory whose group is still there and has no rules of its own, under `keyIdentifier`.
     private func pausedLists(

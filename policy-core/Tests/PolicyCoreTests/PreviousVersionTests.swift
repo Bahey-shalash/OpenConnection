@@ -101,6 +101,42 @@ extension PreviousVersionTests {
         }
     }
 
+    /// Found in the test VM: after a step back both names were one file, so one bad place on the disk took both and the service never started.
+    @Test("after a step back, a repair and a first save there are two files and not two names of one")
+    func thereAreAlwaysTwoFiles() throws {
+        let backed = try file(["one", "two"])
+        #expect(try PreviousVersion.goBack(backed, read, unless: { _, _ in false }))
+        let repaired = try file(["one", "bad"])
+        #expect(try PreviousVersion.read(repaired, read)?.restored == true)
+        let single = try file(["one"])
+        PreviousVersion.double(single)
+        for url in [backed, repaired, single] {
+            // A bad place on the disk: the bytes change in the file, under every name it has.
+            let disk = try FileHandle(forWritingTo: url)
+            try disk.write(contentsOf: Data("bad".utf8))
+            try disk.close()
+            #expect(try PreviousVersion.read(url, read)?.value == "one")
+        }
+    }
+
+    @Test("a second copy leaves an earlier version alone")
+    func aSecondCopyLeavesTheEarlierVersion() throws {
+        let url = try file(["one", "two"])
+        PreviousVersion.double(url)
+        #expect(try read(PreviousVersion.previous(url)) == "one")
+    }
+
+    @Test("with both versions damaged, the one set aside after a step back is better than none, until a new key")
+    func theOneSetAsideIsTheLastResort() throws {
+        let url = try file(["one", "two"])
+        #expect(try PreviousVersion.goBack(url, read, unless: { _, _ in false }))
+        for name in [url, PreviousVersion.previous(url)] { try Data("bad".utf8).write(to: name, options: .atomic) }
+        #expect(try PreviousVersion.read(url, read)?.value == "two")
+        #expect(try read(url) == "two" && read(PreviousVersion.previous(url)) == "two")
+        PreviousVersion.drop(url)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["file"])
+    }
+
     /// A file saved once for each of `versions`.
     private func file(_ versions: [String]) throws -> URL {
         let url = try scratch.directory().appendingPathComponent("file")
