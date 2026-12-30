@@ -134,8 +134,8 @@ import Testing
         let m = ActivationModel(activator: listed)
         await m.repairService()
         #expect(listed.restarts == [.policyDaemon])
+        // Turned off in System Settings while the app runs.
         listed.listed = .awaitingUserApproval
-        m.refresh()
         await m.repairService()
         #expect(listed.restarts == [.policyDaemon])
     }

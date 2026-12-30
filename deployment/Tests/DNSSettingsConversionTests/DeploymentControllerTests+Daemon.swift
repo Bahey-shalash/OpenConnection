@@ -167,6 +167,37 @@ extension DeploymentControllerTests {
         #expect(!log.contains("daemon.unregister") && !log.contains("daemon.register"))
     }
 
+    /// Without this the Mac would stay without the service: nothing else puts in a job that macOS does not list.
+    @Test("an app that ended while it renewed the job puts it in again at its next start")
+    func anInterruptedRenewalIsFinished() async throws {
+        daemon.isBeingRenewed = true
+        daemon.registering = .completed
+        await controller.refreshInstalledState()
+        await controller.renewOutdatedDaemon()
+        #expect(log.count(of: "daemon.register") == 1)
+        #expect(controller.daemonStep == .completed && !daemon.isBeingRenewed)
+    }
+
+    @Test("a renewal is noted before the job is taken out, and stays noted while macOS does not list it")
+    func aRenewalIsNoted() async throws {
+        daemon.reportedStep = nil
+        let restart = Task { try await controller.restartPolicyDaemon() }
+        for _ in 0..<4 {
+            await clock.waitForSleepers()
+            clock.advance(by: 1)
+        }
+        try await restart.value
+        #expect(daemon.isBeingRenewed)
+        daemon.unregisterFailure = FakeFailure(message: "not listed")
+        let run = UninstallRun(controller)
+        let requests = try await deactivations()
+        service.finish(requests.filter)
+        service.finish(requests.endpointSecurity)
+        await settle()
+        #expect(run.isFinished)
+        #expect(!daemon.isBeingRenewed, "someone who uninstalls does not get it back")
+    }
+
     @Test("a filter that does not answer is switched off and on, which has macOS start it again")
     func restartingTheFilterSwitchesItOffAndOn() async {
         filter.isConfigured = true
@@ -178,20 +209,21 @@ extension DeploymentControllerTests {
     }
 
     @Test(
-        "after a relaunch the daemon step is looked at again while idle or waiting for approval, and never once it is settled",
+        "the daemon step follows what macOS reports, except after a failure",
         arguments: [
             DaemonRefresh(title: "idle, now enabled", initial: .idle, reported: .completed, expected: .completed),
             DaemonRefresh(title: "idle, now waiting for approval", initial: .idle, reported: .awaitingApproval, expected: .awaitingApproval),
             DaemonRefresh(title: "idle, not registered", initial: .idle, reported: nil, expected: .idle),
             DaemonRefresh(title: "waiting, approved since", initial: .awaitingApproval, reported: .completed, expected: .completed),
             DaemonRefresh(title: "waiting, still not registered", initial: .awaitingApproval, reported: nil, expected: .awaitingApproval),
-            DaemonRefresh(title: "completed stays", initial: .completed, reported: nil, expected: .completed),
-            DaemonRefresh(title: "completed is not set back to waiting", initial: .completed, reported: .awaitingApproval, expected: .completed),
+            DaemonRefresh(title: "completed, still on", initial: .completed, reported: .completed, expected: .completed),
+            DaemonRefresh(title: "completed, taken out since", initial: .completed, reported: nil, expected: .idle),
+            DaemonRefresh(title: "completed, turned off in System Settings", initial: .completed, reported: .awaitingApproval, expected: .awaitingApproval),
             DaemonRefresh(
                 title: "failed stays", initial: .failed("macOS did not start the background service."), reported: .completed,
                 expected: .failed("macOS did not start the background service."))
         ])
-    func daemonStepIsLookedAtAgainOnlyWhileUnsettled(row: DaemonRefresh) async throws {
+    func daemonStepFollowsWhatMacOSReports(row: DaemonRefresh) async throws {
         switch row.initial {
         case .awaitingApproval, .completed:
             daemon.reportedStep = row.initial

@@ -204,6 +204,9 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     /// turned off, not approved or being removed is left as it is.
     func repairService() async {
         guard !uninstalling, state(.policyDaemon).isActive else { return }
+        // It can have been turned off in System Settings since the last look.
+        await refreshFromSystem()
+        guard !uninstalling, state(.policyDaemon).isActive else { return }
         await restart(.policyDaemon)
     }
     /// A part that was just turned on is not called silent before it had the time to answer.

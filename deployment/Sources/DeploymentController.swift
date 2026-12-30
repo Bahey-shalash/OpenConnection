@@ -80,8 +80,9 @@ import PolicyWire
         }
         await readAgain(\.filterConfigurationStep, from: filterConfiguration)
         await readAgain(\.dnsProxyConfigurationStep, from: dnsProxyConfiguration)
-        // An approval that is still pending can have been given since: look again. Other steps are requests in flight or finished.
+        // An approval can have been given since, or taken back in System Settings: look again. Other steps are requests in flight or failed.
         if daemonStep == .idle || daemonStep == .awaitingApproval, let found = daemon.step { daemonStep = found }
+        if daemonStep == .completed { daemonStep = daemon.step ?? .idle }
     }
     /// An update of the app brings a new filter, but macOS keeps running the installed one until it is asked to replace it. Only an enabled,
     /// older version is replaced: nothing is installed that the user has not approved before, and macOS asks nothing again.
@@ -122,6 +123,7 @@ import PolicyWire
     func restartPolicyDaemon() async throws {
         try requireSigningMetadata()
         daemonStep = .requested
+        daemon.isBeingRenewed = true
         try? await daemon.unregister()
         for attempt in 1...Self.registrationAttempts {
             var refusal: (any Error)?
@@ -137,9 +139,11 @@ import PolicyWire
     }
     private static let registrationAttempts = 5
     /// Registers an approved daemon again when this app describes its job in another way than the one it was registered from. The filter holds
-    /// new connections for the moment this takes. Once per launch: a Mac that refuses is not asked over and over.
+    /// new connections for the moment this takes. Once per launch: a Mac that refuses is not asked over and over. An app that ended between
+    /// taking the job out and putting it in again puts it in now, or the Mac would stay without the service.
     func renewOutdatedDaemon() async {
-        guard !hasRenewedDaemon, daemonStep == .completed, (try? requireSigningMetadata()) != nil, daemon.isOutdated else { return }
+        let isUnfinished = daemonStep == .idle && daemon.isBeingRenewed
+        guard !hasRenewedDaemon, isUnfinished || (daemonStep == .completed && daemon.isOutdated), (try? requireSigningMetadata()) != nil else { return }
         hasRenewedDaemon = true
         try? await restartPolicyDaemon()
     }
@@ -152,6 +156,7 @@ import PolicyWire
         if let refusal, reported != .awaitingApproval { throw refusal }
         // Protection does not depend on it, so a refusal is no failure of the installation: the setting shows what macOS reports.
         if isNew, reported != nil { try? loginItem.register() }
+        if reported != nil { daemon.isBeingRenewed = false }
         switch reported {
         case .completed?:
             daemonStep = .completed
@@ -412,6 +417,8 @@ import PolicyWire
     /// Takes the daemon and the login item out of macOS's lists. Returns what stayed and why.
     private func removeRegistrations() async -> [String] {
         var problems: [String] = []
+        // Whoever uninstalls does not get the service back at the next start of the app, also when macOS no longer lists it.
+        daemon.isBeingRenewed = false
         do { try await daemon.unregister() } catch {
             problems.append(tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error)))
         }

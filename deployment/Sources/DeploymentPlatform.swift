@@ -178,11 +178,16 @@ extension DeploymentController {
 
     /// The preference with the description the job was last registered from.
     private static let registeredJob = "registeredServiceJob"
+    private static let renewal = "serviceJobIsBeingRenewed"
     private var job: Data? {
         try? Data(contentsOf: Bundle.main.bundleURL.appendingPathComponent("Contents/Library/LaunchDaemons/" + ServiceNames.launchdPlistName))
     }
 
     var step: DeploymentStep? { DeploymentStep.registration(service.status) }
+    var isBeingRenewed: Bool {
+        get { UserDefaults.standard.bool(forKey: Self.renewal) }
+        set { newValue ? UserDefaults.standard.set(true, forKey: Self.renewal) : UserDefaults.standard.removeObject(forKey: Self.renewal) }
+    }
     var isOutdated: Bool { job.map { $0 != UserDefaults.standard.data(forKey: Self.registeredJob) } ?? false }
 
     func register() throws {
