@@ -27014,6 +27014,96 @@
           }
         }
       }
+    },
+    "If the filter's saved state cannot be read, connections pass until the service answers. A saved Block Everything or Silent Deny still blocks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der gespeicherte Filterzustand nicht gelesen werden kann, werden Verbindungen durchgelassen, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert weiterhin."
+          }
+        }
+      }
+    },
+    "If the filter's saved state cannot be read, every connection is blocked until the service answers. A saved Block Everything or Silent Deny always blocks, whatever this is set to.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der gespeicherte Filterzustand nicht gelesen werden kann, werden alle Verbindungen blockiert, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert immer, unabhängig von dieser Einstellung."
+          }
+        }
+      }
+    },
+    "Until you answer, a damaged filter state lets connections pass until the service answers, and a saved Block Everything or Silent Deny still blocks. OpenConnection asks once when it finds the state damaged.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis Sie antworten, lässt ein beschädigter Filterzustand Verbindungen durch, bis der Dienst antwortet. Ein gespeichertes Alles blockieren oder Stumm verweigern blockiert weiterhin. OpenConnection fragt einmal nach, wenn es den Zustand als beschädigt erkennt."
+          }
+        }
+      }
+    },
+    "If the filter's saved state is damaged": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn der gespeicherte Filterzustand beschädigt ist"
+          }
+        }
+      }
+    },
+    "Allow until the service answers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zur Antwort des Dienstes zulassen"
+          }
+        }
+      }
+    },
+    "Block until the service answers": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis zur Antwort des Dienstes blockieren"
+          }
+        }
+      }
+    },
+    "Damaged filter state": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschädigter Filterzustand"
+          }
+        }
+      }
+    },
+    "The saved filter state is damaged": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der gespeicherte Filterzustand ist beschädigt"
+          }
+        }
+      }
+    },
+    "Until the background service answers, should connections pass or be blocked? A saved Block Everything or Silent Deny stays on either way. Allowing is the default if you do not answer.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sollen Verbindungen durchgelassen oder blockiert werden, bis der Hintergrunddienst antwortet? Ein gespeichertes Alles blockieren oder Stumm verweigern bleibt in jedem Fall aktiv. Ohne Antwort wird Zulassen verwendet."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
