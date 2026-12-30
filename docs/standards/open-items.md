@@ -113,8 +113,9 @@ in rule-status.md.
     For the same reason a rule for one program and a site leaves the lookup alone and does not see an alias (CNAME) the site points to.
   - Where one program is allowed everything with a high priority and another looks up a name on a blocklist, the allowed one can get the
     blocked answer from macOS for up to a minute.
-  - Block All makes lookups time out instead of failing
-    at once.
+  - Block Everything makes lookups time out instead of failing at once, on purpose. For an answer at once the filter would have to let the lookups
+    out and rely on macOS handing each one to our DNS proxy. Neither the filter nor the service can see whether it does: a proxy that is being
+    stopped or has just crashed still counts as connected for a moment. A lookup let out then could reach the network, and with it data in its name.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
   by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
