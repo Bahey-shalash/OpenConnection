@@ -139,8 +139,8 @@ public struct CLIEnvironment: Sendable {
     public var listFileExists: @Sendable (String, String) throws -> Bool
     /// The test for a name such as `co.uk`, with every site of a country below it. Nil when this copy of the tool has no list of them.
     public var publicSuffixTest: @Sendable () -> (@Sendable (String) -> Bool)?
-    /// The service this copy belongs to when it ships inside the signed app (`Contents/Helpers/openconnection`): the installed
-    /// policy service, pinned to the team that signed this tool. nil for an unsigned or separately built tool, which must be told.
+    /// The service this tool belongs to when it is the one signed with the app: the installed policy service, pinned to the team that signed the
+    /// tool, wherever it is started from. nil for an unsigned or separately built tool, which must be told.
     public var installedService: ConnectionOptions? = nil
     public init(
         connect: @escaping @Sendable (ConnectionOptions) throws -> any ServiceAPI, stdout: any TextSink, stderr: any TextSink,

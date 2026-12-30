@@ -154,7 +154,7 @@ public enum CLI {
             }
         }
         var connection = ConnectionOptions()
-        // The copy inside the app knows its service. A variable some program left behind must not point it to another one without a word.
+        // The tool signed with the app knows its service. A variable some program left behind must not point it to another one without a word.
         let e = env.installedService == nil ? env.environment : [:]
         connection.serviceName = parsed.value("service") ?? e["OPENCONNECTION_SERVICE"]
         connection.team = parsed.value("team") ?? e["OPENCONNECTION_TEAM"]

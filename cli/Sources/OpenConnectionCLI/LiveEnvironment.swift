@@ -28,7 +28,7 @@ extension CLIEnvironment {
             writeListFile: { data, path, folder, replacing in try inWords { try FolderFiles.write(data, as: path, in: folder, replacing: replacing) } },
             listFileExists: { name, folder in try inWords { try FolderFiles.exists(name, in: folder) } },
             publicSuffixTest: { enclosingApp().flatMap { try? PublicSuffixList.load(from: $0) }.map { list in { list.isPublicSuffix($0) } } })
-        env.installedService = bundledTeam().map(ConnectionOptions.installed(team:))
+        env.installedService = ownTeam().map(ConnectionOptions.installed(team:))
         return env
     }
 
@@ -91,17 +91,23 @@ extension CLIEnvironment {
         return Bundle(url: helpers.deletingLastPathComponent().deletingLastPathComponent())
     }
 
-    /// The signing team of this executable, when it runs from inside an app bundle (`….app/Contents/Helpers/`) and its signature is valid.
-    static func bundledTeam() -> String? {
-        guard Bundle.main.executablePath?.contains(".app/Contents/Helpers/") == true else { return nil }
+    /// The team that signed this tool, when it is the one that ships in the app. The signature of the running program tells that and its path does
+    /// not: the path is that of the link it was started through, and a link in another folder must not make it listen to the environment.
+    static func ownTeam() -> String? {
         var code: SecCode?
-        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let code, SecCodeCheckValidity(code, SecCSFlags(), nil) == errSecSuccess else {
-            return nil
-        }
+        guard SecCodeCopySelf(SecCSFlags(), &code) == errSecSuccess, let code, isSigned(code, as: ServiceNames.commandLineBundleIdentifier) else { return nil }
         var staticCode: SecStaticCode?
         guard SecCodeCopyStaticCode(code, SecCSFlags(), &staticCode) == errSecSuccess, let staticCode else { return nil }
         var information: CFDictionary?
         guard SecCodeCopySigningInformation(staticCode, SecCSFlags(rawValue: kSecCSSigningInformation), &information) == errSecSuccess else { return nil }
         return (information as? [String: Any])?[kSecCodeInfoTeamIdentifier as String] as? String
+    }
+    /// Whether a running program has a valid signature with this identifier from a certificate Apple gave out. A tool built by hand has none (its
+    /// signature is ad hoc) or another identifier, unless it was signed on purpose as this one, and then it trusts only its own team's service.
+    static func isSigned(_ code: SecCode, as identifier: String) -> Bool {
+        var requirement: SecRequirement?
+        let text = "anchor apple generic and identifier \"\(identifier)\""
+        guard SecRequirementCreateWithString(text as CFString, SecCSFlags(), &requirement) == errSecSuccess, let requirement else { return false }
+        return SecCodeCheckValidity(code, SecCSFlags(), requirement) == errSecSuccess
     }
 }

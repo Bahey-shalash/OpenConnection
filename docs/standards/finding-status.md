@@ -615,7 +615,7 @@ cli/: [cli.md](areas/cli.md).
 | CC-CLI-06 | Open | (partly: `BufferSink` moved to tests, `trafficGeoSummary` used; dated comments `Environment.swift:22,24,33` and duplicate branch `CLI.swift:114` remain) |
 | TST-CLI-01 | Closed | Split into `CLITests`, `ModelCommandsTests`, `ManagementCommandsTests`, `LogCommandsTests`, `DNSCommandsTests` and others; Swift Testing. |
 | TST-CLI-02 | Closed | `ClientServiceIntegrationTests.swift:148` calls `dns-log` and geo through `ClientService` against the real service. |
-| TST-CLI-03 | Open | (partly: regression tests for BUG-CLI-02..06 and a `writeFile` test exist; `bundledTeam` and partial-write paths untested) |
+| TST-CLI-03 | Open | (partly: regression tests for BUG-CLI-02..06 and a `writeFile` test exist; partial-write paths untested; what `ownTeam` goes by is tested, a tool with a real certificate only by hand) |
 | TST-CLI-04 | Open | (partly: duplicate `TestDirectoryCleanup` gone for `ScratchFolder`; tests still match message text, e.g. `CLIEnvironmentTests.swift:22`) |
 | BUG-CLI-01 | Closed | `ClientService.swift:29-31` forwards the three calls; real-service test. |
 | BUG-CLI-02 | Closed | `codeHashBytes` checks 40 ASCII hex digits as bytes (`ClientService.swift:63-77`); `ServiceConnectorTests.swift:109`. |

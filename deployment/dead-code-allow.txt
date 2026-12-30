@@ -98,7 +98,6 @@ policy-wire/Sources/PolicyWire/ServiceAuthorization.swift:LifecycleOperation | N
 policy-wire/Sources/PolicyWire/ServiceAuthorization.swift:ProviderOperation | Not wired: the provider role is authorized by its bound connection, and this table is read only by tests. Reported, not deleted
 policy-wire/Sources/PolicyWire/ServiceLog.swift:ServiceLog.setSink | A test hook: tests observe what would be written, and production leaves the sink nil
 policy-wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.appBundleIdentifier | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)
-policy-wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.commandLineBundleIdentifier | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)
 policy-wire/Sources/PolicyWire/ServiceNames.swift:ServiceNames.launchdLabel | An identity constant that the tests compare with deployment/identities.json (CC-DEP-02)
 process-identity/Sources/ProcessIdentityBoundary/AuditProcessIdentity.swift:AuditProcessIdentity.resolveTrustedAuditToken | no production caller; tests pin it and no test may be dropped
 process-identity/Sources/ProcessIdentityBoundary/CodeSignatureChecker.swift:CodeSignatureChecker.cacheStatistics | test observation accessor over private state; a test-side extension could not reach it without widening access
