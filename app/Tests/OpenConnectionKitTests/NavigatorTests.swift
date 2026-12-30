@@ -49,5 +49,29 @@ import Testing
         navigator.windowOpener = { order.append($0) }
         navigator.open(.main)
         #expect(order == ["told", "main"])
+        navigator.settingsOpener = { order.append("settings") }
+        navigator.openSettings()
+        #expect(order == ["told", "main", "told", "settings"])
+    }
+
+    @Test("the menu bar panel hears of every window that opens over it, and not of itself")
+    func thePanelHearsOfEveryWindowThatOpens() {
+        let navigator = AppGraph.testing().navigator
+        navigator.windowOpener = { _ in }
+        navigator.open(.controlCenter)
+        #expect(navigator.timesOpened == 0)
+        navigator.open(.main)
+        navigator.showSettings(.dns)
+        navigator.openSettings()
+        #expect(navigator.timesOpened == 3)
+        #expect(navigator.settingsPane == .dns, "Settings opens on the pane it showed last")
+    }
+
+    @Test("opening the app from the menu bar keeps the page it was left on")
+    func openingTheAppKeepsThePage() {
+        let navigator = AppGraph.testing().navigator
+        navigator.windowOpener = { _ in }
+        navigator.open(.main)
+        #expect(navigator.pending == nil)
     }
 }

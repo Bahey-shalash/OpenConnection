@@ -9,6 +9,7 @@ public struct OpenConnectionScenes: Scene {
     private let start: MainDestination
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
+    @Environment(\.openSettings) private var openSettings
 
     public init(graph: AppGraph) {
         self.graph = graph
@@ -22,7 +23,9 @@ public struct OpenConnectionScenes: Scene {
             .defaultLaunchBehavior(.suppressed)
             .restorationBehavior(.disabled)
             // The scene, not a window or the menu bar label, hands the window actions to the navigator when the app starts.
-            .onChange(of: ObjectIdentifier(graph), initial: true) { [open = openWindow, dismiss = dismissWindow, navigator = graph.navigator] _, _ in
+            .onChange(of: ObjectIdentifier(graph), initial: true) {
+                [open = openWindow, dismiss = dismissWindow, settings = openSettings, navigator = graph.navigator] _, _ in
+                navigator.settingsOpener = { settings() }
                 navigator.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
             }
     }

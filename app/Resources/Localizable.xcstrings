@@ -21286,6 +21286,17 @@
         }
       }
     },
+    "Opens the window where you left it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet das Fenster dort, wo Sie es verlassen haben"
+          }
+        }
+      }
+    },
     "Open App": {
       "extractionState": "manual",
       "localizations": {

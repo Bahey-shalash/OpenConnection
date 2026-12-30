@@ -9,10 +9,13 @@ import Observation
     public var settingsPane: SettingsPane = .general
     /// Where the main window was last. It starts there when its content is built again. Not observed: only a window that is built reads it.
     @ObservationIgnored var leftAt: MainLocation?
+    /// How often one of the app's windows was asked for. The menu bar panel closes when this changes: it would stay in front of the window.
+    public private(set) var timesOpened = 0
     /// Told that a window is about to open.
     @ObservationIgnored var onOpen: () -> Void = {}
     /// Asks the host to open a window by id. Set when the scenes hand over their window actions.
     public var windowOpener: ((String) -> Void)?
+    /// Asks the host to open the settings window. Set with `windowOpener`: the app runs for days without a window that could set it.
     public var settingsOpener: (() -> Void)?
     /// Windows asked for before the scenes handed over their window actions, at launch.
     private var waitingWindows: [AppWindow] = []
@@ -47,6 +50,7 @@ import Observation
             return
         }
         onOpen()
+        if window != .controlCenter { timesOpened += 1 }
         windowOpener(window.id)
     }
 
@@ -68,6 +72,12 @@ import Observation
     /// Opens the settings window on a pane.
     public func showSettings(_ pane: SettingsPane) {
         settingsPane = pane
+        openSettings()
+    }
+    /// Opens the settings window on the pane it showed last.
+    public func openSettings() {
+        onOpen()
+        timesOpened += 1
         settingsOpener?()
     }
 
@@ -116,7 +126,7 @@ import Observation
         case .group(let digest): open(.groupNamed(digest))
         case .settings(let pane):
             if let pane { settingsPane = pane }
-            settingsOpener?()
+            openSettings()
         case .welcome: open(.welcome)
         case .subscribe(let u): open(.subscriptions(offering: u))
         case .importRules(let u):

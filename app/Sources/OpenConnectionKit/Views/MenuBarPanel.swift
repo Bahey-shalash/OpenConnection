@@ -12,7 +12,7 @@ public struct MenuBarContent: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
-    @Environment(\.openWindow) private var openWindow
+    @Environment(\.dismiss) private var dismiss
     /// The line the arrow keys picked; Return opens it.
     @State private var selected: String?
     @FocusState private var focused: Bool
@@ -46,6 +46,7 @@ public struct MenuBarContent: View {
             Task { await monitor.refresh() }
         }
         .onDisappear { monitor.feed.unwatch() }
+        .onChange(of: navigator.timesOpened) { dismiss() }
     }
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
@@ -216,9 +217,9 @@ public struct MenuBarContent: View {
 
     private var footer: some View {
         HStack(spacing: 8) {
-            Button("Open App") { navigator.open(.home) }
+            Button("Open App") { navigator.open(.main) }.help("Opens the window where you left it")
             Spacer(minLength: 0)
-            SettingsLink { Text("Settings…") }
+            Button("Settings…") { navigator.openSettings() }
             Button("Quit") { NSApplication.shared.terminate(nil) }.keyboardShortcut("q").help("Closes this app. Your rules keep working.")
         }
     }
