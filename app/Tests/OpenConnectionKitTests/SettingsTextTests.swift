@@ -58,14 +58,15 @@ struct SettingsTextTests {
 
     @Test("every network outcome has words")
     func everyNetworkOutcomeHasWords() {
-        #expect(SettingsText.networkOutcome(.switched, profileID: "p") == "Switched to the matching profile")
-        #expect(SettingsText.networkOutcome(.unchanged, profileID: "p") == "The matching profile was already active")
-        #expect(SettingsText.networkOutcome(.unchanged, profileID: nil) == "No profile was on")
-        #expect(SettingsText.networkOutcome(.noMatch, profileID: nil) == "No profile matches this network")
-        #expect(SettingsText.networkOutcome(.unknownNetworkProfile, profileID: "p") == "Applied the profile chosen for unknown networks")
-        #expect(SettingsText.networkOutcome(.unknownNetworkProfile, profileID: nil) == "Turned the profile off")
-        #expect(SettingsText.networkOutcome(.disabled, profileID: nil) == "Automatic switching is off")
-        #expect(SettingsText.networkOutcome(.offline, profileID: nil) == "No usable connection")
+        #expect(SettingsText.networkOutcome(.switched, profileID: "p", active: "p") == "Switched to the matching profile")
+        #expect(SettingsText.networkOutcome(.unchanged, profileID: "p", active: "p") == "The matching profile was already active")
+        #expect(SettingsText.networkOutcome(.unchanged, profileID: nil, active: nil) == "No profile was on")
+        #expect(SettingsText.networkOutcome(.noMatch, profileID: nil, active: nil) == "No profile matches this network")
+        #expect(SettingsText.networkOutcome(.unknownNetworkProfile, profileID: "p", active: "p") == "Applied the profile chosen for unknown networks")
+        #expect(SettingsText.networkOutcome(.unknownNetworkProfile, profileID: nil, active: nil) == "Turned the profile off")
+        #expect(SettingsText.networkOutcome(.disabled, profileID: nil, active: nil) == "Automatic switching is off")
+        #expect(SettingsText.networkOutcome(.unchanged, profileID: "p", active: "q") == "Waits: your choice or your Focus goes first")
+        #expect(SettingsText.networkOutcome(.offline, profileID: nil, active: nil) == "No usable connection")
     }
 
     @Test("a network without a Wi-Fi name is called by its kind, and only Wi-Fi is said to miss a name", .shippedCatalogue())

@@ -77,7 +77,7 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
     case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog, proposeRule
-    case setErasesOnRemoval
+    case setErasesOnRemoval, setFocus, focusStatus, takeHeldQuestions
 
     public var authority: OperationAuthority {
         switch self {
@@ -91,6 +91,8 @@ public enum AgentOperation: String, CaseIterable, Sendable {
         case .hide, .hideConnections, .subscribeToDNS: OperationAuthority(.boundConnection, origin: .app)
         // A prompt asks the person. An answer from a program would let that program decide what it may do.
         case .prompts: OperationAuthority(.boundConnection, origin: .app)
+        // The Focus of the caller's own user. macOS tells the app alone; the profile in it is checked as `setActiveProfile`.
+        case .setFocus, .focusStatus, .takeHeldQuestions: OperationAuthority(.boundConnection, origin: .app)
         case .respond, .cancelPrompt, .cancelTerminatedPrompts: OperationAuthority(.ownPrompt, origin: .app)
         // A bare answer is the owner's; a reply with a rule also follows the rule's requirement (`ruleRequirement`).
         case .respondWithRule: OperationAuthority(.ownPrompt, origin: .app)

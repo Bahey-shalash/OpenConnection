@@ -2,8 +2,8 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The active profile and the last network, and their encrypted state file (SRP-SVC-03). It restores them at start, records each
-/// switch with its source and time, and decides what a network change means under the switching settings. Owned by
+/// What chooses the active profile (`ProfileInputs`) and the last network, and their encrypted state file (SRP-SVC-03). It restores them at
+/// start, records each change with its time, and decides what a network change means under the switching settings. Owned by
 /// `ConfigurationService`, which calls it with its lock held and applies a switch to the coordinator; never shared.
 final class ActiveProfileTracker {
     /// What a network change asks for: the status to record and, when switching applies, the profile to activate (nil turns it off).
@@ -14,6 +14,7 @@ final class ActiveProfileTracker {
     /// nil when the host keeps no state file: every save then counts as done.
     let store: EncryptedSettingsStore?
     private(set) var state = ServiceState()
+    private(set) var inputs: ProfileInputs
     private(set) var revision: UInt64 = 0
     /// True after a save failed, until one succeeds (`ActiveProfileState.persisted`).
     private(set) var dirty = false
@@ -22,13 +23,20 @@ final class ActiveProfileTracker {
 
     init(store: EncryptedSettingsStore?, activeProfileID: String?) {
         self.store = store
+        inputs = ProfileInputs(startup: activeProfileID)
         state.activeProfileID = activeProfileID
     }
 
-    var activeProfileID: String? { state.activeProfileID }
+    /// The profile of the Mac (`ProfileInputs.forTheMac`).
+    var activeProfileID: String? { inputs.forTheMac.profileID }
     var network: NetworkStatus { state.network ?? NetworkStatus() }
-    var profileState: ActiveProfileState {
-        ActiveProfileState(profileID: state.activeProfileID, source: state.source, changedAt: state.changedAt, persisted: !dirty)
+    /// The profile of the caller, or of the Mac without one. A profile read back after a restart says so until something changes it.
+    func profileState(for userID: UInt32?) -> ActiveProfileState {
+        let effective = userID.map(inputs.effective(for:)) ?? inputs.forTheMac
+        let isRestored = state.source == .restored && effective.source != .focus
+        return ActiveProfileState(
+            profileID: effective.profileID, source: isRestored ? .restored : effective.source ?? state.source, changedAt: state.changedAt, persisted: !dirty,
+            chosenByHand: inputs.byHand == nil ? nil : true)
     }
 
     /// Restores the saved state. A profile deleted since the state was written cannot be restored, and the start-up profile is
@@ -40,18 +48,22 @@ final class ActiveProfileTracker {
         }
         revision = stored.revision
         state = saved
-        let restored = saved.activeProfileID.flatMap { id in profiles.contains { $0.id == id } ? id : nil }
-        state.activeProfileID = restored
-        state.source = restored == saved.activeProfileID ? .restored : .startup
+        inputs = saved.inputs ?? ProfileInputs(migrating: saved)
+        inputs.keep(only: profiles)
+        state.activeProfileID = inputs.withoutFocus
+        state.source = state.activeProfileID == saved.activeProfileID ? .restored : .startup
     }
 
-    /// Records the new active profile and writes the state.
-    nonisolated(nonsending) func record(_ id: String?, source: ActiveProfileSource, at time: Date) async {
-        state.activeProfileID = id
-        state.source = source
-        state.changedAt = time
+    /// Takes the new inputs and writes the state. `source` is what changed the profile without a Focus, nil when a Focus changed.
+    nonisolated(nonsending) func record(_ new: ProfileInputs, source: ActiveProfileSource?, at time: Date) async {
+        if new.assignment != inputs.assignment { state.changedAt = time }
+        inputs = new
+        state.activeProfileID = new.withoutFocus
+        if let source { state.source = source }
         _ = await persist()
     }
+    /// Takes inputs that change no profile, for the next save.
+    func update(_ new: ProfileInputs) { inputs = new }
     /// Whether ended rules were already cleaned up in this boot. A clean-up that could not be saved counts too: the rules of the last boot are
     /// gone from memory, and what looks like one of them now was made since.
     func hasCleanedUp(in bootID: String) -> Bool { state.bootID == bootID || unsavedCleanup?.bootID == bootID }
@@ -75,6 +87,7 @@ final class ActiveProfileTracker {
             return true
         }
         do {
+            state.inputs = inputs
             let data = try WireCoding.encoder.encode(state)
             revision = try await store.save(data, expectedRevision: revision == 0 ? nil : revision)
             dirty = false

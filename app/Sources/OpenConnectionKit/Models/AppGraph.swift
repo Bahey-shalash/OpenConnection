@@ -70,6 +70,8 @@ public struct AppPorts {
     public let profiles: ProfileController
     /// Asks about new networks and says when the service switched the profile.
     public let network: NetworkFollower
+    /// Hands the person's Focus to the service.
+    public let focus: FocusFollower
     public let activation: ActivationModel
     public let simulation: Simulation
     public let service: ServiceConnection
@@ -115,6 +117,7 @@ public struct AppPorts {
         destinations = DestinationLog(clock: clock, leftoverFile: ports.destinationLogURL, fileSystem: ports.fileSystem)
         profiles = ProfileController(store: store)
         network = NetworkFollower(store: store, profiles: profiles, notifier: ports.notifier)
+        focus = FocusFollower(store: store, alerts: alerts, clock: clock)
         activation = ActivationModel(activator: ports.activator)
         activation.eraser = UninstallEraser(
             history: HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns), traces: ports.traces)
@@ -288,6 +291,7 @@ public struct AppPorts {
                 Task {
                     await self.destinations.refresh()
                     await self.store.attach(client)
+                    await self.focus.attached()
                     self.dnsSettings.settingsMayHaveChanged()
                     // The service may have started just now, and the filter finds it a little later.
                     if self.controls.protection.isBroken { self.controls.beginStart() }

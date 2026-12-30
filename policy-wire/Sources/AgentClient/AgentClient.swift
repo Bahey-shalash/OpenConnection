@@ -138,7 +138,7 @@ public final class AgentClient: @unchecked Sendable {
         return prompts
     }
     /// A prompt of this user, or of a macOS service account, which the service sends to an administrator only. The principal is its flow's.
-    private func mayAnswer(_ prompt: Prompt) -> Bool {
+    func mayAnswer(_ prompt: Prompt) -> Bool {
         prompt.principal.userID == prompt.flow.userID && prompt.principal.sessionID == prompt.flow.loginSessionID
             && (prompt.flow.userID == principal.userID || SystemAccounts.contains(prompt.flow.userID))
     }
@@ -261,6 +261,11 @@ public final class AgentClient: @unchecked Sendable {
     public func activeProfile() async throws -> ActiveProfileState { try await call { proxy, reply in proxy.activeProfile(withReply: reply) } }
     public func setActiveProfile(_ id: String?) async throws -> ActiveProfileState {
         let payload = try WireCoding.encoder.encode(ActiveProfileChange(profileID: id))
+        return try await call { proxy, reply in proxy.setActiveProfile(payload: payload, withReply: reply) }
+    }
+    /// Takes the choice by hand back: the Focus and the network decide again.
+    public func releaseProfileChoice() async throws -> ActiveProfileState {
+        let payload = try WireCoding.encoder.encode(ActiveProfileChange.release)
         return try await call { proxy, reply in proxy.setActiveProfile(payload: payload, withReply: reply) }
     }
     public func networkStatus() async throws -> NetworkStatus { try await call { proxy, reply in proxy.networkStatus(withReply: reply) } }

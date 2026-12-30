@@ -59,11 +59,22 @@ enum SettingsText {
         case .restored: tr("restored")
         case .manual: tr("chosen by you")
         case .automatic: tr("switched automatically")
+        case .focus: tr("by your Focus")
         }
     }
-    /// What the service did when this Mac joined the network. `profileID` is the profile it wanted, nil for none.
-    static func networkOutcome(_ outcome: NetworkSwitchOutcome, profileID: String?) -> String {
-        switch outcome {
+    /// What the Focus asks for: "Profile “Work” · Questions wait". nil when it asks for nothing.
+    static func focusLine(_ choice: FocusChoice, profileName: (String) -> String?) -> String? {
+        let parts = [
+            choice.profileID.map { tr("Profile “%@”", profileName($0) ?? $0) }, choice.holdsQuestions ? tr("Questions wait") : nil
+        ].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+    /// What the service did when this Mac joined the network. `profileID` is the profile it wanted, nil for none. `active` tells whether that is the
+    /// one that is on.
+    static func networkOutcome(_ outcome: NetworkSwitchOutcome, profileID: String?, active: String?) -> String {
+        let chooses = [.switched, .unchanged, .unknownNetworkProfile].contains(outcome)
+        if chooses, profileID != active { return tr("Waits: your choice or your Focus goes first") }
+        return switch outcome {
         case .switched: tr("Switched to the matching profile")
         case .unchanged where profileID == nil: tr("No profile was on")
         case .unchanged: tr("The matching profile was already active")

@@ -43,10 +43,39 @@ struct ProfilesPane: View {
                 }
                 if let question = network.question { NetworkQuestionSection(ssid: question.ssid) }
                 RememberedNetworksSection()
+                FocusSection()
                 CardSection("Right Now") { NetworkStatusSection() }
             }
             .motion(.standard, value: network.question != nil)
             .motion(.standard, value: store.settings.profiles.rememberedNetworks)
+        }
+    }
+}
+
+/// What a Focus can do here and where that is set up. macOS keeps the choice, so there is nothing to set on this page.
+private struct FocusSection: View {
+    @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(RuleRepository.self) private var repository
+    @Environment(\.openURL) private var openURL
+    var body: some View {
+        CardSection("Focus") {
+            VStack(alignment: .leading, spacing: 3) {
+                Text("A Focus can turn on a profile and let questions wait until it ends.").fixedSize(horizontal: false, vertical: true)
+                Note(
+                    """
+                    Choose a Focus in System Settings, then Add Filter and OpenConnection. While questions wait, the connections are blocked. Afterwards \
+                    you see the questions in one list. Your rules and lists apply all the time.
+                    """)
+                Note("macOS opens OpenConnection when your Focus changes. Until then, what the last Focus asked for stays in force.")
+            }
+            if let line = mirror.status.focus.flatMap({ focus in
+                SettingsText.focusLine(focus.choice) { id in repository.profiles.first { $0.id == id }?.name }
+            }) {
+                LabeledContent("On now", value: line).labeledContentStyle(.valueAtTheEnd)
+            }
+            if let url = URL(string: "x-apple.systempreferences:com.apple.Focus-Settings.extension") {
+                Button("Open Focus Settings…") { openURL(url) }
+            }
         }
     }
 }
@@ -105,6 +134,7 @@ private struct RememberedNetworksSection: View {
 
 /// Which profile is on, and the network this Mac is in.
 struct NetworkStatusSection: View {
+    @Environment(SettingsStore.self) private var settings
     @Environment(QuickControls.self) private var controls
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
@@ -113,6 +143,11 @@ struct NetworkStatusSection: View {
             LabeledContent(
                 "Active profile",
                 value: SettingsText.activeProfileLine(name: controls.activeProfileName, source: mirror.status.activeProfileState?.source))
+            // Without either there is nothing the choice goes before.
+            if mirror.status.activeProfileState?.chosenByHand == true, settings.settings.profiles.automaticSwitching || mirror.status.focus?.changedAt != nil {
+                Note("Your choice goes before your Focus and the network.")
+                Button("Let Focus and Network Choose") { Task { await mirror.releaseProfileChoice() } }
+            }
             if mirror.status.activeProfileState?.persisted == false {
                 Text("The service could not save the active profile; it applies until the next restart.").font(.caption).foregroundStyle(Theme.ask)
             }
@@ -121,7 +156,9 @@ struct NetworkStatusSection: View {
                 if let g = snap.gateway { LabeledContent("Gateway", value: g) }
                 if let vpn = SettingsText.vpnLine(snap.vpns) { LabeledContent("VPN", value: vpn) }
                 if let id = n.matchedProfileID { LabeledContent("Its profile", value: repository.profiles.first { $0.id == id }?.name ?? id) }
-                if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o, profileID: n.matchedProfileID)) }
+                if let o = n.outcome {
+                    LabeledContent("Last decision", value: SettingsText.networkOutcome(o, profileID: n.matchedProfileID, active: repository.activeProfileID))
+                }
                 if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }
             } else if mirror.isRemote {
                 Note("No network has been reported yet.")

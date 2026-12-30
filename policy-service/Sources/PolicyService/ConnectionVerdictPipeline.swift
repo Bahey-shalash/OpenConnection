@@ -4,14 +4,15 @@ import PolicyWire
 
 /// The one place a flow's verdict is assembled (SRP-SVC-02). A new admission and every re-decision of a waiting flow (the switches
 /// saved, the policy replaced, an application change resolved) run the same stages in the same order: Block All Traffic, the
-/// filter switched off, own traffic, name lookups, Apple programs, then the engine's answer, with the pending-prompt limit at
-/// admission only. The end of a prompt (an answer, the deadline, a replaced policy, the service stopping, a cancel) is built here
+/// filter switched off, own traffic, name lookups, Apple programs, then the engine's answer, with the questions a Focus holds and the
+/// pending-prompt limit at admission only. The end of a prompt (an answer, the deadline, a replaced policy, the service stopping, a cancel) is built here
 /// too. The coordinator's paths differ only in what they do with the result: record it, finish a prompt, or keep the prompt waiting.
 struct ConnectionVerdictPipeline: Sendable {
     /// What brings the flow to the pipeline. It decides whether the pending limit applies and the text in front of an engine reason.
     enum Occasion: Sendable, Equatable {
-        /// A new flow. `pendingFull` when the coordinator already holds its maximum of waiting prompts.
-        case admission(pendingFull: Bool)
+        /// A new flow. `pendingFull` when the coordinator already holds its maximum of waiting prompts, `held` while a Focus holds the questions
+        /// about it.
+        case admission(pendingFull: Bool, held: Bool = false)
         /// The saved switches changed. The engine's answer is the prompt's stored evidence.
         case controlsChanged
         /// The policy was replaced and waiting flows are evaluated again (`PendingPolicyChange.reevaluate`).
@@ -29,7 +30,7 @@ struct ConnectionVerdictPipeline: Sendable {
         }
     }
     /// The stage that decided.
-    enum Stage: Sendable, Equatable { case blockAll, filterOff, ownTraffic, nameLookup, applePrograms, pendingLimit, policy }
+    enum Stage: Sendable, Equatable { case blockAll, filterOff, ownTraffic, nameLookup, applePrograms, questionHeld, pendingLimit, policy }
     enum Verdict: Sendable {
         case decided(ServiceDecision, by: Stage)
         /// No stage decided: the flow asks (or keeps asking) with this evidence.
@@ -74,8 +75,15 @@ struct ConnectionVerdictPipeline: Sendable {
                 hideFromMonitor: decision.hideFromMonitor, policyEvidence: decision)
             return .decided(decided, by: .policy)
         }
+        // Holding a question only ever refuses.
+        if case .admission(_, held: true) = occasion {
+            let denied = ServiceDecision(
+                flowID: flow.id, action: .deny, ruleID: decision.ruleID, reason: TrafficControls.heldReason, hideFromMonitor: decision.hideFromMonitor,
+                policyEvidence: decision)
+            return .decided(denied, by: .questionHeld)
+        }
         // Overload has an explicit denied result; it does not silently become an allow.
-        if case .admission(pendingFull: true) = occasion {
+        if case .admission(pendingFull: true, _) = occasion {
             let denied = ServiceDecision(
                 flowID: flow.id, action: .deny, ruleID: decision.ruleID, reason: "Pending prompt limit reached", hideFromMonitor: decision.hideFromMonitor,
                 policyEvidence: decision)

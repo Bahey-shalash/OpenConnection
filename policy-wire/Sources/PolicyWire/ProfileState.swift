@@ -12,6 +12,8 @@ public enum ActiveProfileSource: String, Codable, Sendable {
     case manual
     /// Chosen by network discovery.
     case automatic
+    /// Chosen by the Focus of the person. Only in replies: the saved state keeps every input on its own.
+    case focus
 }
 
 public struct ActiveProfileState: Codable, Equatable, Sendable {
@@ -21,18 +23,29 @@ public struct ActiveProfileState: Codable, Equatable, Sendable {
     /// False when the last change could not be written to the encrypted state (the profile is still applied; the
     /// service retries at the next change).
     public var persisted: Bool
-    public init(profileID: String?, source: ActiveProfileSource, changedAt: Date? = nil, persisted: Bool = true) {
+    /// True while a choice by hand stands, which goes before the Focus and the network. It ends with the network's next decision or with
+    /// `ActiveProfileChange.release`. nil otherwise and from older services.
+    public var chosenByHand: Bool?
+    public init(profileID: String?, source: ActiveProfileSource, changedAt: Date? = nil, persisted: Bool = true, chosenByHand: Bool? = nil) {
         self.profileID = profileID
         self.source = source
         self.changedAt = changedAt
         self.persisted = persisted
+        self.chosenByHand = chosenByHand
     }
 }
-/// `setActiveProfile(payload:)`: nil clears the profile.
+/// `setActiveProfile(payload:)`: a choice by hand, nil for no profile.
 public struct ActiveProfileChange: Codable, Sendable {
     @RequestVersion public var version = WireVersion.agent
     public var profileID: String?
+    /// True takes the choice by hand back, so that the Focus and the network decide again. `profileID` is not looked at then.
+    public var releases: Bool?
     public init(profileID: String?) { self.profileID = profileID }
+    public static var release: ActiveProfileChange {
+        var change = ActiveProfileChange(profileID: nil)
+        change.releases = true
+        return change
+    }
 }
 
 /// What network discovery saw. Interface, Wi-Fi name and gateway are reported by the OS adapter; none of it is
@@ -100,7 +113,7 @@ public enum NetworkInterfaceKind: WireVocabulary {
 public enum NetworkSwitchOutcome: String, Codable, Sendable {
     /// A profile matched and was activated.
     case switched
-    /// What applies on this network was so already: `matchedProfileID` was active, or, when that is nil, no profile was.
+    /// Nothing changed: `matchedProfileID` was active already, or no profile when that is nil, or a Focus or a choice by hand goes first.
     case unchanged
     /// No profile matches, and the unknown-network setting or the answer for this network leaves things alone ("nothing" or "ask").
     /// For "ask" the app shows its new-network alert from `NetworkStatus`.

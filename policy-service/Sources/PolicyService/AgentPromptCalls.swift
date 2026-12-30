@@ -14,6 +14,7 @@ struct AgentPromptCalls: Sendable {
         let request = try AgentPayload.decode(PromptReply.self, payload)
         return try AgentPayload.encode(try await service.respond(request, principal: authority.principal, as: authority.actor))
     }
+    func takeHeld() async throws -> Data { try AgentPayload.encode(await coordinator.takeHeldQuestions(for: authority.principal.userID)) }
     func cancel(_ payload: Data) async throws -> Data {
         let request = try AgentPayload.decode(PromptCancelRequest.self, payload)
         let tokens = try await coordinator.cancelPrompt(

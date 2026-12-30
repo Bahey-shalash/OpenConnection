@@ -7,6 +7,8 @@ import PolicyWire
 @MainActor @Observable public final class ServiceStatus {
     public internal(set) var activeProfileState: ActiveProfileState?
     public internal(set) var networkStatus: NetworkStatus? { didSet { if let networkStatus { onNetworkStatus?(networkStatus) } } }
+    /// What the Focus of the person asks for, as the service last said.
+    public internal(set) var focus: FocusStatus?
     /// Hears each report about the network, also one that says what the last one said.
     @ObservationIgnored var onNetworkStatus: ((NetworkStatus) -> Void)?
     public internal(set) var filterVerification: FilterVerificationStatus?
@@ -38,6 +40,7 @@ import PolicyWire
     func clearLive() {
         activeProfileState = nil
         networkStatus = nil
+        focus = nil
         filterVerification = nil
         trafficStatus = nil
         subscriptions = []
@@ -49,13 +52,40 @@ import PolicyWire
 // MARK: calls that read or change the service's state beside the configuration
 
 extension ConfigurationMirror {
+    /// Reads which profile is active for this person, and how it became so.
+    private func readActiveProfile() async {
+        guard let backend, let s = try? await backend.activeProfile() else { return }
+        status.activeProfileState = s
+        applying { repository.activeProfileID = s.profileID }
+    }
+    /// Takes the person's choice of a profile back, so that the Focus and the network decide again.
+    func releaseProfileChoice() async {
+        guard let backend else { return }
+        do {
+            status.activeProfileState = try await backend.releaseProfileChoice()
+            syncMessage = nil
+            await reloadConfiguration()
+        } catch { syncMessage = errorText(error) }
+    }
+    /// Tells the service what a Focus asks for since `time` (seconds since 1970). nil when it did not take the call.
+    func setFocus(_ choice: FocusChoice, at time: TimeInterval) async -> FocusStatus? {
+        guard let backend, let reply = try? await backend.setFocus(choice, at: time) else { return nil }
+        status.focus = reply
+        // What comes next looks at the rules of the profile that is on now.
+        await readActiveProfile()
+        return reply
+    }
+    func readFocus() async -> FocusStatus? {
+        guard let backend, let known = try? await backend.focusStatus() else { return nil }
+        status.focus = known
+        return known
+    }
+    func takeHeldQuestions() async -> [Prompt] { (try? await backend?.takeHeldQuestions()) ?? [] }
+
     /// Reads the service's status endpoints. A missing one only leaves its part empty.
     public func refreshStatus() async {
         guard let backend else { return }
-        if let s = try? await backend.activeProfile() {
-            status.activeProfileState = s
-            applying { repository.activeProfileID = s.profileID }
-        }
+        await readActiveProfile()
         status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus
         status.filterVerification = try? await backend.filterVerification()
         status.trafficStatus = try? await backend.trafficStatus()

@@ -31,7 +31,7 @@ struct AgentExplainCalls: Sendable {
         flow.loginSessionID = authority.principal.sessionID
         flow.bootID = BootIdentity.current()
         // The state before the answer names the revision; a change in between makes the answer newer than it says, never older.
-        let state = await configuration.explainedState()
+        let state = await configuration.explainedState(for: authority.principal.userID)
         let answer = await coordinator.explain(flow, ofApple: ofApple, dnsBlockingEnabled: state.blocksNames)
         return try AgentPayload.encode(
             ExplainReply(

@@ -59,7 +59,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, traffic: hub,
             stateStore: state, changes: changes)
         changes.setStateProvider { principal in
-            let summary = await configuration.summary()
+            let summary = await configuration.summary(for: principal.userID)
             return ChangeState(
                 revisions: summary.revisions, activeProfileID: summary.activeProfileID,
                 pendingPromptCount: await coordinator.pendingPromptCount(for: principal), filterMismatchCount: configuration.filterVerifier.mismatchCount)

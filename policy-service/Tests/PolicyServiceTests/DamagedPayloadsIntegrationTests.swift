@@ -93,6 +93,10 @@ struct DamagedPayloadsIntegrationTests {
                 $0.proposeRule?(payload: $1, withReply: $2)
             },
             Call("setActiveProfile", { _ in ActiveProfileChange(profileID: "work") }) { $0.setActiveProfile(payload: $1, withReply: $2) },
+            Call("releaseProfile", { _ in ActiveProfileChange.release }) { $0.setActiveProfile(payload: $1, withReply: $2) },
+            Call("setFocus", { _ in FocusChange(FocusChoice(profileID: "work"), at: 1) }) {
+                $0.setFocus?(payload: $1, withReply: $2)
+            },
             Call("respondWithRule", { PromptReply(token: $0.prompt, action: .allow, rule: WireGoldenFixtures.rule) }) {
                 $0.respondWithRule(payload: $1, withReply: $2)
             },

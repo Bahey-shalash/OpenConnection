@@ -63,6 +63,17 @@ import PolicyWire
         queue.announce(request)
         syncFront()
     }
+    /// Questions that waited for the end of a Focus: they join the others, with one notification for all.
+    func review(_ held: [AlertRequest]) {
+        let wasIdle = queue.current == nil
+        let added = queue.addLate(held)
+        guard !added.isEmpty else { return }
+        if wasIdle { receipt = nil }
+        if !context.appIsActive(), context.notificationsEnabled(.connectionAlert) {
+            context.notifier?.post(kind: .connectionAlert, title: tr("Your Focus ended"), body: tr("%lld questions waiting", count: added.count))
+        }
+        syncFront()
+    }
     /// The rules changed: late questions they answer by now go.
     func rulesChanged() {
         queue.dropSettled()

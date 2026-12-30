@@ -15,10 +15,11 @@ public actor PolicyCoordinator {
         let maximumPendingPerProgram: Int
         let askDuration: TimeInterval
     }
-    private(set) var engine: PolicyEngine
-    /// Rebuilt with the engine at every policy change (profile switch, rule edit, subscription update), so it always matches `engine`.
-    private(set) var dnsBlocker: DNSBlockMatcher { didSet { dnsBlockingRevision = UUID() } }
+    /// Built anew at every policy change (profile switch, rule edit, subscription update), with what blocks names at the lookup.
+    var engines: PolicyEngines
     private(set) var dnsBlockingRevision = UUID()
+    /// The questions people hold during a Focus.
+    var held = HeldQuestions()
     /// What the DNS proxy told about names that point to others, for `explain`.
     private(set) var observedAliases = ObservedAliases()
     private var ledger = FlowLedger()
@@ -54,9 +55,7 @@ public actor PolicyCoordinator {
         guard maximumFlows > 0, maximumPending > 0, maximumPending <= maximumFlows, maximumPendingPerProgram > 0,
             askDuration.isFinite, askDuration > 0
         else { throw PolicyError.invalid("Invalid service limits") }
-        let built = try PolicyEngine(policy: policy, options: Self.engineOptions(guarded: identityGuard != nil))
-        engine = built
-        dnsBlocker = DNSBlockMatcher(engine: built)
+        engines = PolicyEngines(try PolicyEngine(policy: policy, options: Self.engineOptions(guarded: identityGuard != nil)))
         self.identityGuard = identityGuard
         limits = Limits(
             maximumFlows: maximumFlows, maximumPending: maximumPending, maximumPendingPerProgram: maximumPendingPerProgram, askDuration: askDuration)
@@ -100,18 +99,35 @@ public actor PolicyCoordinator {
         }
         guard ledger.records.count < limits.maximumFlows else { throw ServiceError.promptLimit }
         if let running {
-            let decided = verdicts.verdict(forRunning: flow, running, identityChange: identityChange) { engine.evaluate(flow) }
+            let decided = verdicts.verdict(forRunning: flow, running, identityChange: identityChange) { engines.evaluate(flow) }
             return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now))
         }
         let waiting = ledger.waitingFlows(like: flow)
         let isFull = waiting.all >= limits.maximumPending || waiting.ofProgram >= limits.maximumPendingPerProgram
-        switch verdicts.verdict(for: flow, identityChange: identityChange, occasion: .admission(pendingFull: isFull), policy: { engine.evaluate(flow) }) {
+        let holder = held.holder(of: flow)
+        let occasion = ConnectionVerdictPipeline.Occasion.admission(pendingFull: isFull, held: holder != nil)
+        switch verdicts.verdict(for: flow, identityChange: identityChange, occasion: occasion, policy: { engines.evaluate(flow) }) {
         case .decided(let decided, let stage):
             stage.log(decided, flow: flow)
+            // An application change is settled on its own flow, which is refused now, so there is nothing to review later.
+            if stage == .questionHeld, let holder, identityChange == nil, let evidence = decided.policyEvidence {
+                hold(flow, principal: principal, evidence: evidence, for: holder)
+            }
             return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now))
         case .ask(let decision):
             return .pending(try ask(flow, principal: principal, evidence: decision, identityChange: identityChange, fingerprint: fingerprint, at: now))
         }
+    }
+
+    /// Collects the question `flow` would have asked. One that is on screen already is not asked twice.
+    private func hold(_ flow: Flow, principal: AgentPrincipal, evidence: Decision, for holder: UInt32) {
+        guard let question = try? FlowLedger.Question(flow: flow, evidence: evidence), ledger.token(asking: question) == nil,
+            !held.isRepeated(question, for: holder)
+        else { return }
+        let prompt = Prompt(
+            token: UUID(), flow: flow, principal: principal, ruleID: evidence.ruleID, hideFromMonitor: evidence.hideFromMonitor, policyEvidence: evidence,
+            ancestry: ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
+        held.hold(prompt, question: question, for: holder)
     }
 
     private func record(_ decision: ServiceDecision, of flow: Flow, fingerprint: Data, at now: Date) -> ServiceDecision {
@@ -145,7 +161,7 @@ public actor PolicyCoordinator {
     ) -> DNSBlockDecision? {
         let now = clock.now()
         if let aliases, let userID { observedAliases.record(aliases, of: name, userID: userID, at: now) }
-        return dnsBlocker.decision(
+        return engines.compiled(for: userID).dnsBlocker.decision(
             name: name, aliases: aliases, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
     }
 
@@ -194,7 +210,7 @@ public actor PolicyCoordinator {
         let ending = ledger.endRunning { admitted in
             var flow = admitted
             flow.timestamp = now
-            return pipeline.forbidsRunning(flow) { engine.evaluate(flow) }
+            return pipeline.forbidsRunning(flow) { engines.evaluate(flow) }
         }
         guard !ending.isEmpty else { return }
         for (owner, flowIDs) in ending { endings.add(flowIDs, for: owner) }
@@ -324,7 +340,7 @@ public actor PolicyCoordinator {
         var flow = prompt.flow
         flow.process.storedRequirement = assessment.process
         if flow.helper != nil { flow.helper?.storedRequirement = assessment.helper }
-        switch verdicts.verdict(for: flow, identityChange: nil, occasion: .identityResolved, policy: { engine.evaluate(flow) }) {
+        switch verdicts.verdict(for: flow, identityChange: nil, occasion: .identityResolved, policy: { engines.evaluate(flow) }) {
         case .decided(let decided, _):
             guard let result = finish(token: token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
             // The flow now carries the resolved requirement state; a repeated admission by the provider presents that state.
@@ -373,10 +389,10 @@ public actor PolicyCoordinator {
         try replacePolicy(PolicyValidator.validate(policy, options: engineOptions), pending: behavior)
     }
 
-    /// The same for a policy already compiled with `engineOptions`.
-    func replacePolicy(_ policy: CompiledPolicy, pending behavior: PendingPolicyChange) throws {
+    /// The same for a policy already compiled with `engineOptions`. `personal` is given while not everybody has the same profile.
+    func replacePolicy(_ policy: CompiledPolicy, pending behavior: PendingPolicyChange, personal: PersonalPolicies? = nil) throws {
         guard !stopped else { throw ServiceError.stopped }
-        var replacement = PolicyEngine(compiled: policy)
+        var replacement = PolicyEngines(PolicyEngine(compiled: policy), personal: personal)
         let now = clock.now()
         let pipeline = verdicts
         switch behavior {
@@ -393,8 +409,8 @@ public actor PolicyCoordinator {
             }
         }
         // Existing flow verdicts remain historical facts; a running connection the new policy denies ends.
-        engine = replacement
-        dnsBlocker = DNSBlockMatcher(engine: replacement)
+        engines = replacement
+        dnsBlockingRevision = UUID()
         endForbiddenConnections(at: now)
         endings.wake()
         Log.notice(.policy, "Policy replaced (\(policy.policy.rules.count) rules)")
@@ -440,6 +456,7 @@ extension ConnectionVerdictPipeline.Stage {
         case .ownTraffic: Log.debug(.policy, "Decision allow (own traffic)", detail: route)
         case .nameLookup: Log.debug(.policy, "Decision allow (name lookup)", detail: route)
         case .applePrograms: Log.debug(.policy, "Decision allow (Apple program)", detail: route)
+        case .questionHeld: Log.info(.prompts, "Decision deny (question held during a Focus)", detail: route)
         case .pendingLimit: Log.info(.prompts, "Decision deny (pending prompt limit)", detail: route)
         case .policy: Log.debug(.policy, "Decision \(decided.action.rawValue)", detail: "\(route) rule \(decided.ruleID ?? "-")")
         }

@@ -86,6 +86,8 @@ older names, which the last column lists.
 | **Allow, Ask, Block** | The three decisions. "Deny" is not used in the UI. | `Action.allow`, `.ask`, `.deny` |
 | **Question** | A connection that waits for an answer. | `AlertRequest` in the app, **prompt** in the service and on the wire |
 | **When a new app connects** | What happens without a rule: Ask, Allow or Block. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
+| **Focus** | What a person picked for a Focus in macOS' settings: a profile, and whether questions wait. The app hears it from macOS (`FocusFilter`) and tells the service, which decides. | `FocusChoice`, `ProfileInputs` |
+| **held question** | A connection that would have asked during a Focus. It was refused and is reviewed after it. | `HeldQuestions` |
 | **Balanced**, **Strict** | The two presets of the first run. Balanced lets new apps through, Strict blocks them and keeps Apple's allowed. Other settings are "your own". | `FirewallPreset` |
 | **Block Everything** | Ends every connection and lets no app open a new one until it is turned off. | `blockAllTraffic` |
 | **List**, **blocklist** | Sites blocked for every app, built in or kept up to date from the web. | blocklist `RuleGroup`, **subscription** for the online source |

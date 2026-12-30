@@ -175,6 +175,14 @@ public struct PeerCodePin: Sendable {
     /// -> `RemovalNotice`. When macOS stops the service within the time the notice names, the service deletes its folder and its keys as it
     /// ends. Until then nothing changes, and `false` takes the word back. For writers, and for the app only.
     @objc optional func setErasesOnRemoval(_ erases: Bool, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// `FocusChange` -> `FocusStatus`. What the caller's own user picked for the Focus that is on. One that is not newer than the last changes
+    /// nothing. The profile also needs what `setActiveProfile` needs; without it only the rest is taken. For the app only.
+    @objc optional func setFocus(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// -> `FocusStatus` of the caller's own user.
+    @objc optional func focusStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// -> `[Prompt]`: the questions held during a Focus that nothing answers meanwhile, oldest first, and forgets them. Empty while the Focus
+    /// still holds questions. Their connections were refused, so they are reviewed with a rule and never with `respond`.
+    @objc optional func takeHeldQuestions(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
 /// How long the service remembers that its data is to go with it. 0 when it is not to.

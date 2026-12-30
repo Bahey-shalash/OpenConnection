@@ -152,6 +152,14 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         choice.lifetime = AlertRuleBuilder.fallbackLifetime(for: current)
         offerChanged = true
     }
+    /// Questions that waited for the end of a Focus, whose connections were refused then: those the rules still ask and nobody asks already.
+    func addLate(_ requests: [AlertRequest]) -> [AlertRequest] {
+        let open = openOnes(among: requests)
+        let new = requests.filter { request in open.contains(request.id) && !pending.contains { $0.repeats(request) } }.map { $0.turnedLate() }
+        pending += new
+        remove(lateOnesOverTheLimit())
+        return new.filter { late in pending.contains { $0.id == late.id } }
+    }
     func add(_ request: AlertRequest) -> Bool {
         guard !pending.contains(where: { $0.id == request.id }) else { return false }
         pending.append(request)

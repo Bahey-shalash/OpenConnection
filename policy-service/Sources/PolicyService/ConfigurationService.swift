@@ -14,14 +14,14 @@ import PolicyWire
 public actor ConfigurationService: ActiveProfileProviding {
     private let store: EncryptedConfigurationStore
     private var keyIdentifier: String
-    private let coordinator: PolicyCoordinator
+    let coordinator: PolicyCoordinator
     private let traffic: TrafficStatsHub?
-    private let changes: ServiceChangeHub?
+    let changes: ServiceChangeHub?
     /// Cross-checks provider reports when the filter-verification setting is on. Give it to the provider listener.
     public nonisolated let filterVerifier: FilterVerifier
-    private let enforced: EnforcedSettingsStore
-    private let profiles: ActiveProfileTracker
-    private var configuration: Configuration
+    let enforced: EnforcedSettingsStore
+    let profiles: ActiveProfileTracker
+    private(set) var configuration: Configuration
     private var revision: UInt64
     private let repairs: StorageRepairs?
     private var keyRotationHandler: (@Sendable (String) async throws -> Void)?
@@ -55,19 +55,22 @@ public actor ConfigurationService: ActiveProfileProviding {
         traffic?.setRecording(enforced.settings.recordHistory)
         await coordinator.setControls(TrafficControls(enforced.settings))
         try await profiles.load(knownProfiles: loaded.configuration.profiles)
-        // The coordinator was built before this service knew the saved profile or the extra ranges.
-        if profiles.activeProfileID != activeProfileID || !enforced.settings.additionalLocalRanges.isEmpty {
-            try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID).effective, pending: .reevaluate)
+        // The coordinator was built before this service knew the saved profile, the Focus of the people or the extra ranges.
+        if profiles.inputs.assignment != ProfileAssignment(mac: activeProfileID, everyoneElse: activeProfileID)
+            || !enforced.settings.additionalLocalRanges.isEmpty
+        {
+            try await enforce(try project(configuration, profiles.activeProfileID))
         }
+        await coordinator.setQuestionHolders(profiles.inputs.questionHolders)
         await coordinator.setActiveProfileProvider(self)
     }
 
     // MARK: serialization
 
-    private func acquire() async {
+    func acquire() async {
         if busy { await withCheckedContinuation { waiters.append($0) } } else { busy = true }
     }
-    private func release() {
+    func release() {
         if waiters.isEmpty { busy = false } else { waiters.removeFirst().resume() }
     }
 
@@ -87,11 +90,12 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func currentPolicy() -> Policy { configuration.policy }
     public func currentConfiguration() -> (configuration: Configuration, revision: UInt64) { (configuration, revision) }
 
-    public func snapshot(includeBlocklistRules: Bool = true) -> ConfigurationSnapshot {
+    /// `userID` is the caller, whose Focus may ask for another profile than the Mac's. nil for the Mac. The same holds for the reads below.
+    public func snapshot(includeBlocklistRules: Bool = true, for userID: UInt32? = nil) -> ConfigurationSnapshot {
         let (shown, omitted) = includeBlocklistRules ? (configuration, [:]) : ConfigurationEdits.withoutBlocklistRules(configuration)
         return ConfigurationSnapshot(
-            revision: revision, settingsRevision: enforced.revision, configuration: shown, activeProfileID: profiles.activeProfileID,
-            effectiveMode: effectiveMode, omittedRuleCounts: omitted)
+            revision: revision, settingsRevision: enforced.revision, configuration: shown, activeProfileID: activeProfileID(for: userID),
+            effectiveMode: effectiveMode(for: userID), omittedRuleCounts: omitted)
     }
     public func settings() -> SettingsSnapshot { enforced.snapshot }
     /// The enforced part of the settings, as parsed from the saved object.
@@ -105,28 +109,33 @@ public actor ConfigurationService: ActiveProfileProviding {
         settings["activeProfile"] = profiles.activeProfileID
         return (try? JSONSerialization.data(withJSONObject: settings, options: [.sortedKeys])) ?? stored
     }
-    public func activeProfileState() -> ActiveProfileState { profiles.profileState }
+    public func activeProfileState() -> ActiveProfileState { profiles.profileState(for: nil) }
+    func activeProfileState(for userID: UInt32) -> ActiveProfileState { profiles.profileState(for: userID) }
     public func settingsRevision() -> UInt64? { enforced.revision }
     public func networkStatus() -> NetworkStatus { profiles.network }
     /// Revisions and active profile, for change notifications.
-    public func summary() -> (revisions: ConfigurationRevisions, activeProfileID: String?) { (revisions(), profiles.activeProfileID) }
-    /// What an explanation names beside the rules: the revision, profile and mode in force, and whether names are blocked at the lookup.
-    func explainedState() -> (revision: UInt64, activeProfileID: String?, mode: OperationMode, blocksNames: Bool) {
-        (revision, profiles.activeProfileID, effectiveMode, enforced.settings.blocksNames)
+    public func summary(for userID: UInt32? = nil) -> (revisions: ConfigurationRevisions, activeProfileID: String?) {
+        (revisions(), activeProfileID(for: userID))
     }
     /// What the filter keeps while the service is away (F-02): `closed` for Block Everything or Silent Deny, `ask` for the interactive mode,
     /// `open` for Silent Allow. As for every verdict, Block Everything wins over a protection that is switched off, and that over any mode.
+    /// The filter has one answer for the whole Mac, so a person's own Focus does not count here.
     public func filterProtection() -> FilterProtection {
         if enforced.settings.blockAllTraffic { return .closed }
         guard enforced.settings.filterEnabled else { return .open }
-        switch effectiveMode {
+        switch effectiveMode(for: nil) {
         case .silentDeny: return .closed
         case .interactive: return .ask
         case .silentAllow: return .open
         }
     }
-    private var effectiveMode: OperationMode {
-        ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: profiles.activeProfileID)
+    /// What an explanation names beside the rules: the revision, profile and mode in force, and whether names are blocked at the lookup.
+    func explainedState(for userID: UInt32) -> (revision: UInt64, activeProfileID: String?, mode: OperationMode, blocksNames: Bool) {
+        (revision, activeProfileID(for: userID), effectiveMode(for: userID), enforced.settings.blocksNames)
+    }
+    private func activeProfileID(for userID: UInt32?) -> String? { profiles.inputs.assignment.profile(for: userID) }
+    private func effectiveMode(for userID: UInt32?) -> OperationMode {
+        ConfigurationProjection.effectiveMode(configuration: configuration, activeProfileID: activeProfileID(for: userID))
     }
 
     // MARK: authorization
@@ -157,24 +166,32 @@ public actor ConfigurationService: ActiveProfileProviding {
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.first { $0.id == id } }, as: actor)
         let edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
-        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (edit.configuration, edit.active), as: actor)
-        let projected = try project(edit.configuration, edit.active)
+        var inputs = profiles.inputs
+        if case .setActiveProfile(let chosen)? = change.operations.last(where: { if case .setActiveProfile = $0 { true } else { false } }) {
+            inputs.choose(chosen)
+        }
+        inputs.keep(only: edit.configuration.profiles)
+        let active = inputs.forTheMac.profileID
+        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (edit.configuration, active), as: actor)
+        let projected = try project(edit.configuration, active)
         let removed = ConfigurationEdits.removedRuleIDs(from: configuration, to: edit.configuration)
         var newRevision = revision
         if edit.persist { newRevision = try await save(projected) }
         // The saved state is authoritative; keep memory in step before the coordinator can fail (stopped).
-        let profileChanged = edit.active != profiles.activeProfileID
+        let profileChanged = inputs != profiles.inputs
         configuration = edit.configuration
         revision = newRevision
-        if profileChanged { await profiles.record(edit.active, source: .manual, at: coordinator.currentTime) }
-        try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
+        if profileChanged { await profiles.record(inputs, source: .manual, at: coordinator.currentTime) }
+        try await enforce(projected)
         if !removed.isEmpty { traffic?.forgetRules(Array(removed.prefix(200))) }
         var kinds = Set<ChangeKind>()
         if edit.persist { kinds.insert(.configuration) }
         if profileChanged { kinds.insert(.activeProfile) }
         changes?.publish(kinds)
         Log.notice(.config, "Configuration changed (revision \(revision), \(change.operations.count) operation(s))")
-        return ConfigurationChangeResult(revision: revision, activeProfileID: profiles.activeProfileID, effectiveMode: effectiveMode, removedRuleIDs: removed)
+        return ConfigurationChangeResult(
+            revision: revision, activeProfileID: activeProfileID(for: actor.userID), effectiveMode: effectiveMode(for: actor.userID),
+            removedRuleIDs: removed)
     }
 
     /// Replaces the rules of one group, for subscription updates. Unlike `apply` it works on whatever the latest
@@ -204,7 +221,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let newRevision = try await save(projected)
         configuration = candidate
         revision = newRevision
-        try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
+        try await enforce(projected)
         changes?.publish(.configuration)
         return newRevision
     }
@@ -248,7 +265,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let projected: ProjectedConfiguration
         do {
             projected = try project(candidate, profiles.activeProfileID)
-            try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
+            try await enforce(projected)
         } catch {
             Log.error(.config, "Ended rules could not be removed", detail: "\(error)")
             return []
@@ -284,7 +301,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         changes?.publish(.settings)
         // Enforced settings that change what the engine evaluates or what discovery does take effect now.
         if parsed.additionalLocalRanges != previous.additionalLocalRanges {
-            try await coordinator.replacePolicy(try project(configuration, profiles.activeProfileID).effective, pending: .reevaluate)
+            try await enforce(try project(configuration, profiles.activeProfileID))
         }
         let switchingChanged =
             parsed.automaticProfileSwitching
@@ -292,68 +309,11 @@ public actor ConfigurationService: ActiveProfileProviding {
                 || parsed.unknownNetworkProfileID != previous.unknownNetworkProfileID)
         if switchingChanged, let last = profiles.state.network?.snapshot {
             // The settings are saved and in force, so this is not their failure. The next network change tries again.
-            do { _ = try await evaluateNetwork(last) } catch {
+            do { _ = try await evaluateNetwork(last, isNew: true) } catch {
                 Log.error(.config, "The profile for this network could not be applied after a settings change", detail: "\(error)")
             }
         }
         return enforced.revision
-    }
-
-    // MARK: active profile and network
-
-    /// Switches the active profile and keeps it across restarts. nil clears it. A person's choice: the next network
-    /// change may switch again when automatic switching is on.
-    @discardableResult
-    public func setActiveProfile(_ id: String?, as actor: ConfigurationActor) async throws -> ActiveProfileState {
-        await acquire()
-        defer { release() }
-        try authorizer.authorize(.setActiveProfile, as: actor)
-        if let id, !configuration.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
-        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (configuration, id), as: actor)
-        if id != profiles.activeProfileID {
-            let projected = try project(configuration, id)
-            await profiles.record(id, source: .manual, at: coordinator.currentTime)
-            try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
-            changes?.publish(.activeProfile)
-        } else if profiles.dirty {
-            await profiles.persist()
-        }
-        return profiles.profileState
-    }
-
-    /// Called by network discovery whenever the network changes. Records the observation, and, when automatic switching is
-    /// on and the network is usable, activates the profile `ActiveProfileTracker.plan` picks for it, or turns the active one off. An
-    /// unmatched network follows the answer for it, or else the unknown-network setting. Everything is saved to the encrypted state and announced.
-    @discardableResult
-    public func networkChanged(_ snapshot: NetworkSnapshot) async throws -> NetworkStatus {
-        await acquire()
-        defer { release() }
-        return try await evaluateNetwork(snapshot)
-    }
-    /// Called with the lock held.
-    private func evaluateNetwork(_ snapshot: NetworkSnapshot) async throws -> NetworkStatus {
-        var plan = profiles.plan(for: snapshot, configuration: configuration, settings: enforced.settings)
-        var kinds: Set<ChangeKind> = [.network]
-        if let target = plan.target {
-            if target.id == profiles.activeProfileID {
-                plan.status.outcome = .unchanged
-            } else {
-                let projected = try project(configuration, target.id)
-                plan.status.outcome = target.outcome
-                let now = coordinator.currentTime
-                plan.status.switchedAt = now
-                profiles.setNetwork(plan.status)
-                await profiles.record(target.id, source: .automatic, at: now)
-                try await coordinator.replacePolicy(projected.effective, pending: .reevaluate)
-                kinds.insert(.activeProfile)
-                changes?.publish(kinds)
-                return plan.status
-            }
-        }
-        profiles.setNetwork(plan.status)
-        await profiles.persist()
-        changes?.publish(kinds)
-        return plan.status
     }
 
     // MARK: prompt replies
@@ -390,7 +350,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         revision = newRevision
         // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it (BUG-SVC-08).
         var applyError: String?
-        do { try await coordinator.replacePolicy(projected.effective, pending: .reevaluate) } catch { applyError = ServiceReplyError.wire(for: error) }
+        do { try await enforce(projected) } catch { applyError = ServiceReplyError.wire(for: error) }
         changes?.publish(.configuration)
         return PromptReplyResult(
             decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: applyError, codeRequirementsStored: remembered)
@@ -404,48 +364,6 @@ public actor ConfigurationService: ActiveProfileProviding {
             Log.error(.config, "Could not store a code requirement")
             return []
         }
-    }
-
-    // MARK: application change protection
-
-    /// Every stored code requirement, newest key order. Empty without a guard.
-    public func codeRequirements() async -> [CodeRequirementRecord] { await coordinator.identityGuard?.store.all() ?? [] }
-
-    /// The alert's code-signature issue sub-panel (private research notes section 4.4). The prompt must carry an application
-    /// change. Accepting a modification or disabling the check changes machine-wide trust data, so it needs an administrator (or
-    /// "Allow Global Rule Editing"); denying only adds a deny rule and follows the ordinary rule authorization.
-    public func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws
-        -> IdentityChangeResult
-    {
-        let protection = try changeProtection()
-        try authorizer.authorize(.resolveIdentityChange, as: actor)
-        let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal, administrator: actor.isAdministrator)
-        guard let change = prompt.identityChange else { throw ServiceError.invalidConfiguration("The prompt has no application change") }
-        switch reply.action {
-        case .acceptModification, .disableIdentityCheck:
-            try authorizer.authorizeIdentityChange(reply.action, as: actor)
-            let result = try await protection.trust(reply, flowID: prompt.flow.id, principal: principal, administrator: actor.isAdministrator)
-            changes?.publish(.prompts)
-            return result
-        case .denyAnyConnection:
-            let rule = try ConfigurationEdits.identityDenyRule(for: change, as: actor)
-            let answered = try await respond(
-                PromptReply(token: reply.token, action: .deny, rule: rule, rememberIdentity: false), principal: principal, as: actor)
-            return IdentityChangeResult(
-                action: reply.action, decision: answered.decision, prompt: nil, records: [], removedKeys: [],
-                ruleID: answered.ruleStored ? answered.ruleID : nil, ruleError: answered.ruleError)
-        }
-    }
-
-    /// Removes a stored requirement without a prompt (the identity check of that executable is off from now on).
-    public func removeCodeRequirement(key: String, as actor: ConfigurationActor) async throws -> [CodeRequirementRecord] {
-        let protection = try changeProtection()
-        try authorizer.authorize(.removeCodeRequirement, as: actor)
-        return try await protection.removeRequirement(key: key)
-    }
-    private func changeProtection() throws -> ApplicationChangeProtection {
-        guard let guardian = coordinator.identityGuard else { throw ServiceReplyError.unavailable }
-        return ApplicationChangeProtection(guardian: guardian, coordinator: coordinator)
     }
 
     // MARK: re-encryption
@@ -503,7 +421,17 @@ public actor ConfigurationService: ActiveProfileProviding {
         } catch { throw ServiceError.storageFailure }
     }
 
-    private func project(_ candidate: Configuration, _ active: String?) throws -> ProjectedConfiguration {
+    /// Gives the coordinator the rules of a change, and how to work out those of the people whose Focus asks for another profile.
+    func enforce(_ projected: ProjectedConfiguration) async throws {
+        let assignment = profiles.inputs.assignment
+        let personal = PersonalPolicies(assignment: assignment) { [ranges = enforced.settings.additionalLocalRanges, options = coordinator.engineOptions] in
+            try ConfigurationProjection.project(
+                projected.configuration, activeProfileID: $0, additionalLocalNetworkAddresses: ranges, options: options
+            ).effective
+        }
+        try await coordinator.replacePolicy(projected.effective, pending: .reevaluate, personal: assignment.isUniform ? nil : personal)
+    }
+    func project(_ candidate: Configuration, _ active: String?) throws -> ProjectedConfiguration {
         do {
             return try ConfigurationProjection.project(
                 candidate, activeProfileID: active, additionalLocalNetworkAddresses: enforced.settings.additionalLocalRanges,

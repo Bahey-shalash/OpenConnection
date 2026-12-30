@@ -30,11 +30,11 @@ actor FakeBackend: ConfigurationBackend {
     var supportsPush = true
     var handler: (@Sendable (ChangeNotification) -> Void)?
     private(set) var profileSets: [String?] = []
+    private(set) var releases = 0
+    private(set) var focus = FocusStatus()
+    private(set) var focusCalls: [FocusChange] = []
+    private var heldPrompts: [Prompt] = []
     private(set) var subscriptionCalls: [String] = []
-    func setRefuse(_ e: ServiceReplyError?) { refuseProfile = e }
-    func setNetwork(_ n: NetworkStatus) { network = n }
-    func setVerification(_ v: FilterVerificationStatus) { verification = v }
-    func setTraffic(_ t: TrafficStoreStatus) { traffic = t }
     func setPush(_ on: Bool) { supportsPush = on }
     func push(_ note: ChangeNotification) { handler?(note) }
     nonisolated func setChangeHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) { Task { await self.storeHandler(h) } }
@@ -321,6 +321,34 @@ actor FakeBackend: ConfigurationBackend {
 }
 
 extension FakeBackend {
+    func setRefuse(_ e: ServiceReplyError?) { refuseProfile = e }
+    func setNetwork(_ n: NetworkStatus) { network = n }
+    func setVerification(_ v: FilterVerificationStatus) { verification = v }
+    func setTraffic(_ t: TrafficStoreStatus) { traffic = t }
+    /// The service from before this start of the app: it was told about a Focus and held questions in it.
+    func holdFocus(_ status: FocusStatus, questions: [Prompt] = []) {
+        focus = status
+        heldPrompts = questions
+        focus.heldQuestions = questions.count
+    }
+    /// Like the service: a change that is not newer changes nothing.
+    func setFocus(_ choice: FocusChoice, at time: TimeInterval) async throws -> FocusStatus {
+        focusCalls.append(FocusChange(choice, at: time))
+        if time > focus.changedAt ?? -.infinity { (focus.choice, focus.changedAt) = (choice, time) }
+        return focus
+    }
+    func focusStatus() async throws -> FocusStatus { focus }
+    func takeHeldQuestions() async throws -> [Prompt] {
+        guard !focus.choice.holdsQuestions else { return [] }
+        defer { (heldPrompts, focus.heldQuestions) = ([], 0) }
+        return heldPrompts
+    }
+    func releaseProfileChoice() async throws -> ActiveProfileState {
+        releases += 1
+        profileState = ActiveProfileState(profileID: nil, source: .startup)
+        activeProfileID = nil
+        return profileState
+    }
     func setFailOversize() { failNextSnapshotWithOversize = true }
     func setActiveProfileFromOutside(_ id: String?) {
         activeProfileID = id

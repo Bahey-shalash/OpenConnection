@@ -34,6 +34,11 @@ import OpenConnectionKit
     // The composition root: one clock and one file system for the whole process.
     let graph = AppGraph.live(clock: SystemClock(), fileSystem: LiveFileSystem(), activatorFactory: OpenConnectionApp.factory)
     private let dock = DockPresence()
+    override init() {
+        super.init()
+        FocusFilter.follower = graph.focus
+        graph.focus.current = FocusFilter.now
+    }
     func applicationWillFinishLaunching(_ notification: Notification) {
         // A copy that takes over from the one before it has no window. The earlier it leaves the Dock, the less there is to see.
         if graph.rest.predecessor != nil { NSApp.setActivationPolicy(.accessory) }

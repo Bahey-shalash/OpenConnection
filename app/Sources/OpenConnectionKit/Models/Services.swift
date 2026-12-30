@@ -429,6 +429,12 @@ public protocol ConfigurationBackend: Sendable {
     // Optional features. Fakes and older services answer "not supported".
     func activeProfile() async throws -> ActiveProfileState
     func setActiveProfile(_ id: String?) async throws -> ActiveProfileState
+    /// The Focus and the network choose the profile again.
+    func releaseProfileChoice() async throws -> ActiveProfileState
+    func setFocus(_ choice: FocusChoice, at time: TimeInterval) async throws -> FocusStatus
+    func focusStatus() async throws -> FocusStatus
+    /// The questions held during a Focus; the service forgets them.
+    func takeHeldQuestions() async throws -> [Prompt]
     func networkStatus() async throws -> NetworkStatus
     func filterVerification() async throws -> FilterVerificationStatus
     func trafficStatus() async throws -> TrafficStoreStatus
@@ -462,6 +468,10 @@ extension ConfigurationBackend {
     private func unsupported<T>() throws -> T { throw StoreError.invalid(tr("The service does not offer this.")) }
     public func activeProfile() async throws -> ActiveProfileState { try unsupported() }
     public func setActiveProfile(_ id: String?) async throws -> ActiveProfileState { try unsupported() }
+    public func releaseProfileChoice() async throws -> ActiveProfileState { try unsupported() }
+    public func setFocus(_ choice: FocusChoice, at time: TimeInterval) async throws -> FocusStatus { try unsupported() }
+    public func focusStatus() async throws -> FocusStatus { try unsupported() }
+    public func takeHeldQuestions() async throws -> [Prompt] { try unsupported() }
     public func networkStatus() async throws -> NetworkStatus { try unsupported() }
     public func filterVerification() async throws -> FilterVerificationStatus { try unsupported() }
     public func trafficStatus() async throws -> TrafficStoreStatus { try unsupported() }

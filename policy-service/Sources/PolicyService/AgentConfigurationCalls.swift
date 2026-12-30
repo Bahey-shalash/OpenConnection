@@ -10,7 +10,7 @@ struct AgentConfigurationCalls: Sendable {
 
     func revisions() async throws -> Data { try AgentPayload.encode(await service.revisions()) }
     func configuration(includeBlocklistRules: Bool) async throws -> Data {
-        try AgentPayload.encode(await service.snapshot(includeBlocklistRules: includeBlocklistRules))
+        try AgentPayload.encode(await service.snapshot(includeBlocklistRules: includeBlocklistRules, for: authority.principal.userID))
     }
     func update(_ payload: Data) async throws -> Data {
         let change = try AgentPayload.decode(ConfigurationChange.self, payload)
@@ -31,11 +31,19 @@ struct AgentConfigurationCalls: Sendable {
         _ = try await service.updateSettings(change, as: authority.actor)
         return try AgentPayload.encode(await service.revisions())
     }
-    func activeProfile() async throws -> Data { try AgentPayload.encode(await service.activeProfileState()) }
+    func activeProfile() async throws -> Data { try AgentPayload.encode(await service.activeProfileState(for: authority.principal.userID)) }
     func setActiveProfile(_ payload: Data) async throws -> Data {
         let change = try AgentPayload.decode(ActiveProfileChange.self, payload)
-        return try AgentPayload.encode(try await service.setActiveProfile(change.profileID, as: authority.actor))
+        let service = try service
+        return try AgentPayload.encode(
+            change.releases == true
+                ? try await service.releaseActiveProfile(as: authority.actor) : try await service.setActiveProfile(change.profileID, as: authority.actor))
     }
+    func setFocus(_ payload: Data) async throws -> Data {
+        let change = try AgentPayload.decode(FocusChange.self, payload)
+        return try AgentPayload.encode(try await service.setFocus(change, as: authority.actor))
+    }
+    func focusStatus() async throws -> Data { try AgentPayload.encode(await service.focusStatus(of: authority.principal.userID)) }
     func networkStatus() async throws -> Data { try AgentPayload.encode(await service.networkStatus()) }
     func filterVerification() throws -> Data { try AgentPayload.encode(try service.filterVerifier.status()) }
     func recrypt(_ payload: Data) async throws -> Data {

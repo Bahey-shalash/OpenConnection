@@ -113,6 +113,9 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func trafficNewActivity(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficNewActivity", payload, reply) }
     func programAccessLog(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("programAccessLog", nil, reply) }
     func setErasesOnRemoval(_ erases: Bool, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("setErasesOnRemoval", nil, reply) }
+    func setFocus(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("setFocus", payload, reply) }
+    func focusStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("focusStatus", nil, reply) }
+    func takeHeldQuestions(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("takeHeldQuestions", nil, reply) }
     func proposeRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("proposeRule", payload, reply) }
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("codeRequirements", nil, reply) }
     func resolveIdentityChange(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("resolveIdentityChange", payload, reply) }

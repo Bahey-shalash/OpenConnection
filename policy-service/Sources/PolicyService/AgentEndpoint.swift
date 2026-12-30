@@ -198,6 +198,11 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func programAccessLog(withReply reply: @escaping Reply) {
         run(.programAccessLog, reply) { [administrationCalls] in try await administrationCalls.programAccessLog() }
     }
+    func setFocus(payload: Data, withReply reply: @escaping Reply) {
+        run(.setFocus, reply, payload: payload) { [configurationCalls] in try await configurationCalls.setFocus(payload) }
+    }
+    func focusStatus(withReply reply: @escaping Reply) { run(.focusStatus, reply) { [configurationCalls] in try await configurationCalls.focusStatus() } }
+    func takeHeldQuestions(withReply reply: @escaping Reply) { run(.takeHeldQuestions, reply) { [promptCalls] in try await promptCalls.takeHeld() } }
     func setErasesOnRemoval(_ erases: Bool, withReply reply: @escaping Reply) {
         run(.setErasesOnRemoval, reply) { [administrationCalls] in try await administrationCalls.setErasesOnRemoval(erases) }
     }

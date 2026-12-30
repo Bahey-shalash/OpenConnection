@@ -96,7 +96,7 @@ struct HostWiring {
         if let persist = environment.persistConfigurationKey { await configuration.setKeyRotationHandler(persist) }
         let writers = settings.configurationWriters(membership: environment.groupMembership)
         changes.setStateProvider { principal in
-            let summary = await configuration.summary()
+            let summary = await configuration.summary(for: principal.userID)
             return ChangeState(
                 revisions: summary.revisions, activeProfileID: summary.activeProfileID,
                 pendingPromptCount: await coordinator.pendingPromptCount(for: principal, administrator: writers.includes(principal.userID)),

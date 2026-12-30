@@ -216,7 +216,7 @@ final class ServiceHarness: @unchecked Sendable {
             traffic: hub, stateStore: state, changes: changes)
         dns?.setOthersHiddenProvider { await configuration.enforcedSettings().hideConnectionsFromOtherUsers }
         changes.setStateProvider { principal in
-            let summary = await configuration.summary()
+            let summary = await configuration.summary(for: principal.userID)
             return ChangeState(
                 revisions: summary.revisions, activeProfileID: summary.activeProfileID,
                 pendingPromptCount: await coordinator.pendingPromptCount(for: principal),

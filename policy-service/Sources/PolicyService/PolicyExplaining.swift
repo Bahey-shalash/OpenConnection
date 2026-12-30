@@ -12,21 +12,23 @@ struct PolicyAnswer: Sendable {
 }
 
 extension PolicyCoordinator {
-    /// Explains `flow` through the stages and matchers a real connection and lookup go through (`verdicts`, `engine`, `dnsBlocker`), so the
+    /// Explains `flow` through the stages and matchers a real connection and lookup go through (`verdicts`, `engines`), so the
     /// answer cannot differ from what is enforced. Nothing is admitted, asked, recorded or used up. No process runs that the service could
     /// check, so `ofApple`, the instances that are Apple's, is what the asker says.
     func explain(_ flow: Flow, ofApple: Set<String>, dnsBlockingEnabled: Bool) -> PolicyAnswer {
         let pipeline = ConnectionVerdictPipeline(
             controls: verdicts.controls, exemptions: verdicts.exemptions, appleVerifier: StatedAppleVerifier(ofApple: ofApple))
-        let decided = verdict(flow, leavingOut: nil, by: pipeline)
-        let otherwise = decided.verdict.rule.map { verdict(flow, leavingOut: RuleOmission(of: $0), by: pipeline).verdict }
+        let policy = engines.compiled(for: flow.userID)
+        let engine = policy.engine
+        let decided = verdict(flow, leavingOut: nil, by: pipeline, engine)
+        let otherwise = decided.verdict.rule.map { verdict(flow, leavingOut: RuleOmission(of: $0), by: pipeline, engine).verdict }
         let name = flow.verifiedHostnames?.first
         return PolicyAnswer(
-            lookup: name.map { lookup($0, flow, enabled: dnsBlockingEnabled) }, connection: decided.verdict, connectionOtherwise: otherwise,
+            lookup: name.map { lookup($0, flow, policy, enabled: dnsBlockingEnabled) }, connection: decided.verdict, connectionOtherwise: otherwise,
             matching: decided.matching.compactMap(engine.explain(ruleID:)), exceptions: name.map { engine.exceptions(for: $0, at: flow.timestamp) } ?? [])
     }
 
-    private func verdict(_ flow: Flow, leavingOut omission: RuleOmission?, by pipeline: ConnectionVerdictPipeline)
+    private func verdict(_ flow: Flow, leavingOut omission: RuleOmission?, by pipeline: ConnectionVerdictPipeline, _ engine: PolicyEngine)
         -> (verdict: ExplainedVerdict, matching: [String])
     {
         switch pipeline.verdict(
@@ -45,15 +47,15 @@ extension PolicyCoordinator {
     }
 
     /// The name itself is judged as before a lookup, then the names it was last seen to point to, as when the answer arrives.
-    private func lookup(_ name: String, _ flow: Flow, enabled: Bool) -> ExplainedLookup {
+    private func lookup(_ name: String, _ flow: Flow, _ policy: PolicyEngines.Compiled, enabled: Bool) -> ExplainedLookup {
         guard enabled else { return ExplainedLookup(blockingEnabled: false) }
         let observed = observedAliases.aliases(of: name, userID: flow.userID, now: flow.timestamp)
         func blocker(leavingOut omission: RuleOmission?) -> (rule: ExplainedRule, alias: String?)? {
             for aliases in [nil, observed] {
-                let decision = dnsBlocker.decision(
+                let decision = policy.dnsBlocker.decision(
                     name: name, aliases: aliases, process: flow.process.path.isEmpty ? nil : flow.process, userID: flow.userID, now: flow.timestamp,
                     bootID: flow.bootID, loginSessionID: flow.loginSessionID, leavingOut: omission)
-                if let decision, let rule = engine.explain(ruleID: decision.ruleID) { return (rule, decision.alias) }
+                if let decision, let rule = policy.engine.explain(ruleID: decision.ruleID) { return (rule, decision.alias) }
             }
             return nil
         }
@@ -79,7 +81,7 @@ extension ExplainedCause {
         case .ownTraffic: self = .ownTraffic
         case .nameLookup: self = .nameLookup
         case .applePrograms: self = .appleProgram
-        case .pendingLimit, .policy: return nil
+        case .questionHeld, .pendingLimit, .policy: return nil
         }
     }
 }

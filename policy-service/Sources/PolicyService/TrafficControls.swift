@@ -30,6 +30,8 @@ public struct TrafficControls: Equatable, Sendable {
     /// OpenConnection's own app, command line tool, filter and DNS proxy, and daemon: never asked about or blocked by the mode.
     public static let ownTrafficReason = "OpenConnection's own connection"
     public static let nameLookupReason = "Name lookup by macOS"
+    /// The Focus of the program's owner holds questions: refused, and collected for a review.
+    public static let heldReason = "Blocked: questions wait until the Focus ends"
     public static let runningReason = "Connected before the service could decide"
     /// macOS's resolver, which looks names up for every program.
     static let systemResolverPath = "/usr/sbin/mDNSResponder"
