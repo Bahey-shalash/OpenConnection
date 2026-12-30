@@ -13,7 +13,7 @@ extension ActivationModelTests {
         func activate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
-        func uninstallAll() async -> String { "" }
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
         func setOpensAtLogin(_ opens: Bool) async throws {
             if let refusal { throw refusal }
             loginStart = opens ? afterRegistering : .off

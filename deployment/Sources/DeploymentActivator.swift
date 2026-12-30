@@ -186,8 +186,8 @@ import ServiceManagement
         await controller.refreshInstalledState()
         await controller.replaceOutdatedFilter()
     }
-    func uninstallAll() async -> String {
-        await controller.uninstallAll()
+    func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
+        await controller.uninstallAll(beforeServiceLeaves: beforeServiceLeaves)
         return controller.uninstallStatus
     }
 

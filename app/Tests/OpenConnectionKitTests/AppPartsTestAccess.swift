@@ -35,6 +35,8 @@ extension AppGraph {
                 adminAuthorizer: adminAuthorizer, accessAuthorizer: adminAuthorizer,
                 backupVault: backupVault ?? DirectoryBackupVault(directory: URL(fileURLWithPath: "/oc-test/backups"), fileSystem: fileSystem),
                 destinationLogURL: destinationLogURL, process: process ?? FakeAppProcess(),
-                renewalNoteURL: URL(fileURLWithPath: "/oc-test/renewal.json"), arguments: arguments, switches: DevelopmentSwitches(switches)))
+                renewalNoteURL: URL(fileURLWithPath: "/oc-test/renewal.json"),
+                traces: AppTraces(folders: [URL(fileURLWithPath: "/oc-test")], preferences: nil, fileSystem: fileSystem), arguments: arguments,
+                switches: DevelopmentSwitches(switches)))
     }
 }

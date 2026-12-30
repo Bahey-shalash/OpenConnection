@@ -14,7 +14,7 @@ extension AppGraphTests {
         func activate(_ component: ActivationComponent) async -> ActivationState { .active }
         func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) { profileChanges.append(id) }
-        func uninstallAll() async -> String { "" }
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
     }
 
     private final class CountingUpdater: SoftwareUpdating, @unchecked Sendable {

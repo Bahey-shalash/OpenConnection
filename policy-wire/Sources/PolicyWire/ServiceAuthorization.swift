@@ -77,6 +77,7 @@ public enum AgentOperation: String, CaseIterable, Sendable {
     case codeRequirements, resolveIdentityChange, removeCodeRequirement, recryptConfiguration, logCategories, setLogCategory
     case dnsMetrics, dnsLog, subscribeToDNS, unsubscribeFromDNS, trafficGeoSummary, trafficDestinations, eraseHistory
     case acceptStatisticsRollback, subscriptionStoreStatus, explain, trafficNewActivity, programAccessLog, proposeRule
+    case eraseEverythingOnRemoval
 
     public var authority: OperationAuthority {
         switch self {
@@ -96,7 +97,8 @@ public enum AgentOperation: String, CaseIterable, Sendable {
         // The reply's action decides the rest (`IdentityChangeAction.requirement`).
         case .resolveIdentityChange: OperationAuthority(.ownPrompt, origin: .app)
         case .removeCodeRequirement: OperationAuthority(.writerOr(.globalRuleEditing), origin: .app)
-        case .programAccessLog: OperationAuthority(.writer, origin: .app)
+        // The end of an uninstall, which is the app's to do.
+        case .programAccessLog, .eraseEverythingOnRemoval: OperationAuthority(.writer, origin: .app)
         // The rule is off, belongs to the caller's user and waits for the owner.
         case .proposeRule: OperationAuthority(.boundConnection, origin: .recorded)
         case .updateConfiguration: OperationAuthority(.ruleOwnership, origin: .eachOperation)

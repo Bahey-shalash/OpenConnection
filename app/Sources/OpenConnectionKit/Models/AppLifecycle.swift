@@ -118,7 +118,10 @@ import PolicyCore
     }
 
     /// The app is quitting: writes what the next round would have written.
-    public func willTerminate() { destinations.saveIfNeeded() }
+    /// After an uninstall that leaves nothing behind it writes nothing, and what the app wrote since then goes too.
+    public func willTerminate() {
+        if activation.eraser?.hasErased == true { activation.eraser?.eraseTraces() } else { destinations.saveIfNeeded() }
+    }
 
     /// True once the housekeeping runs.
     public var backgroundTasksRunning: Bool { housekeeping != nil }

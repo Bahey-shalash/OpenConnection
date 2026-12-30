@@ -72,8 +72,9 @@ public enum LoginStart: Equatable, Sendable {
     /// Whether the DNS proxy says it runs with the DNS settings as they are now.
     var dnsSettingsAreApplied: Bool { get }
     /// Removes everything OpenConnection installed (configurations, extensions, daemon) in a safe order, whatever the
-    /// app currently believes is installed. Returns a status line.
-    func uninstallAll() async -> String
+    /// app currently believes is installed. Returns a status line. `beforeServiceLeaves` runs last before the background service goes, when
+    /// nothing else is left; a reason it answers with keeps the service and is part of the status line.
+    func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String
     /// Reads what is already installed from the system (after a relaunch nothing is known), so `state(of:)` reflects it.
     func refreshState() async
     /// Opens Login Items & Extensions in System Settings, where macOS asks for the approval of the extensions and of the background service.
@@ -114,7 +115,7 @@ extension SystemExtensionActivating {
         requests.append((component, false))
         return .unavailable(reason)
     }
-    public func uninstallAll() async -> String {
+    public func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
         tr("Unavailable: %@", reason)
     }
 }
@@ -450,6 +451,8 @@ public protocol ConfigurationBackend: Sendable {
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo]
     /// Deletes the service's recorded history of every user; the rule usage stays unless asked. A writer's call.
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
+    /// The service takes its rules, settings, history and keys with it when macOS stops it within the time the answer names. A writer's call.
+    func eraseEverythingOnRemoval() async throws -> RemovalNotice
     func acceptStatisticsRollback() async throws -> TrafficStoreStatus
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
     /// Why a connection is allowed, blocked or asked about, by the rules in force now.
@@ -480,6 +483,7 @@ extension ConfigurationBackend {
     public func logCategories() async throws -> [LogCategoryInfo] { try unsupported() }
     public func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] { try unsupported() }
     public func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult { try unsupported() }
+    public func eraseEverythingOnRemoval() async throws -> RemovalNotice { try unsupported() }
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus { try unsupported() }
     public func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus { try unsupported() }
     public func explain(_ request: ExplainRequest) async throws -> ExplainReply { try unsupported() }

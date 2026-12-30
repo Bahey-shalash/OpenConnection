@@ -180,6 +180,15 @@ actor FakeBackend: ConfigurationBackend {
         if let eraseRefusal { throw AgentClientError.service(ServiceReplyError(wire: eraseRefusal)) }
         return EraseHistoryResult(connections: 4, destinations: 3, ruleUsage: includeRuleUsage ? 2 : 0, generation: UInt64(erases.count))
     }
+    /// How often the service was told to take its data with it, and what it answers when it refuses.
+    private(set) var removalOrders = 0
+    private var removalRefusal: String?
+    func refuseRemovalOrder(_ wire: String?) { removalRefusal = wire }
+    func eraseEverythingOnRemoval() async throws -> RemovalNotice {
+        if let removalRefusal { throw AgentClientError.service(ServiceReplyError(wire: removalRefusal)) }
+        removalOrders += 1
+        return RemovalNotice(seconds: 60)
+    }
     func logCategories() async throws -> [LogCategoryInfo] { logs }
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo] {
         if name == "*" {

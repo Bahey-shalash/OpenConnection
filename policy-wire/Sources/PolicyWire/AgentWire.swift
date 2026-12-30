@@ -169,6 +169,18 @@ public struct PeerCodePin: Sendable {
     @objc optional func programAccessLog(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// `RuleProposal` -> `RuleProposalResult`. Suggests a rule for the caller's own user. It is off until the owner allows it in the app.
     @objc optional func proposeRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+
+    // Added 30 December 2026, optional for the same reason.
+
+    /// -> `RemovalNotice`. When macOS stops the service within the time the notice names, the service deletes its folder and its keys as it
+    /// ends. Until then nothing changes. For writers, and for the app only.
+    @objc optional func eraseEverythingOnRemoval(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+}
+
+/// How long the service remembers that its data is to go with it.
+public struct RemovalNotice: Codable, Equatable, Sendable {
+    public var seconds: Double
+    public init(seconds: Double) { self.seconds = seconds }
 }
 
 public struct AgentPrincipal: Codable, Equatable, Sendable {

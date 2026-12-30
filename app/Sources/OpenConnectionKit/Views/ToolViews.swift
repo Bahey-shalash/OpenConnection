@@ -93,14 +93,14 @@ struct ActivationView: View {
         }
         .confirmationDialog("Uninstall OpenConnection?", isPresented: $confirmingUninstall, titleVisibility: .visible) {
             Button("Uninstall", role: .destructive) { Task { await activation.uninstallAll() } }
-            Button("Uninstall and Erase History", role: .destructive) { Task { await activation.uninstallAll(erasingHistory: true) } }
+            Button("Uninstall and Erase Everything", role: .destructive) { Task { await activation.uninstallAll(erasingEverything: true) } }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(
                 """
                 Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are \
-                never left blocked. macOS asks you to approve removing the extensions. Your rules and settings stay \
-                on this Mac, and so does the history unless you erase it too.
+                never left blocked. macOS asks you to approve removing the extensions. Your rules, settings, history and backups \
+                stay on this Mac unless you erase them too.
                 """
             )
         }

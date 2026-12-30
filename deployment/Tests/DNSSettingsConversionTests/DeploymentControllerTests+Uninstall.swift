@@ -8,9 +8,9 @@ import Testing
 @MainActor final class UninstallRun {
     private(set) var isFinished = false
 
-    init(_ controller: DeploymentController) {
+    init(_ controller: DeploymentController, beforeServiceLeaves: (@MainActor () async -> String?)? = nil) {
         Task { [self] in
-            await controller.uninstallAll()
+            await controller.uninstallAll(beforeServiceLeaves: beforeServiceLeaves)
             isFinished = true
         }
     }

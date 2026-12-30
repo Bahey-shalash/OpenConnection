@@ -48,6 +48,7 @@ struct AgentConfigurationCalls: Sendable {
 /// origin gate.
 struct AgentAdministrationCalls: Sendable {
     let authority: AgentAuthority
+    let removal: DataRemovalOrder?
 
     func logCategories() async throws -> Data {
         try await authority.authorize(.logCategories)
@@ -64,5 +65,13 @@ struct AgentAdministrationCalls: Sendable {
         let log = try available(authority.accessLog)
         try await authority.authorize(.programAccessLog)
         return try AgentPayload.encode(log.entries)
+    }
+    /// Only takes the order: the host deletes the data once it has stopped (`InstalledData`).
+    func eraseEverythingOnRemoval() async throws -> Data {
+        let removal = try available(removal)
+        try await authority.authorize(.eraseEverythingOnRemoval)
+        removal.give()
+        Log.notice(.config, "The data goes with the service when it is removed")
+        return try AgentPayload.encode(RemovalNotice(seconds: DataRemovalOrder.lasts))
     }
 }

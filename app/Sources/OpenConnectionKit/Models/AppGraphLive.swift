@@ -18,6 +18,16 @@ public enum AppLocations {
     static func renewalNote(switches: DevelopmentSwitches) -> URL {
         (switches["OPENCONNECTION_STATE_DIR"].map { URL(fileURLWithPath: $0) } ?? base()).appendingPathComponent("renewal.json")
     }
+    /// All of it, and what macOS keeps for the app beside it: caches, web storage, the saved windows and the preferences. A moved state folder is all
+    /// there is to a test or smoke run.
+    static func traces(fileSystem: any FileSystem, bundle: String? = Bundle.main.bundleIdentifier, switches: DevelopmentSwitches) -> AppTraces {
+        if let dir = switches["OPENCONNECTION_STATE_DIR"] { return AppTraces(folders: [URL(fileURLWithPath: dir)], preferences: nil, fileSystem: fileSystem) }
+        var folders = [base()]
+        if let bundle, let library = FileManager.default.urls(for: .libraryDirectory, in: .userDomainMask).first {
+            folders += ["Caches/\(bundle)", "HTTPStorages/\(bundle)", "Saved Application State/\(bundle).savedState"].map { library.appendingPathComponent($0) }
+        }
+        return AppTraces(folders: folders, preferences: bundle, fileSystem: fileSystem)
+    }
     /// Default location for saved state.
     public static func persistence(
         fileSystem: any FileSystem, switches: DevelopmentSwitches = .current
@@ -48,6 +58,7 @@ extension AppGraph {
                 adminAuthorizer: SystemAdminAuthorizer(), accessAuthorizer: TouchIDOrAdminAuthorizer(),
                 backupVault: DirectoryBackupVault(directory: AppLocations.backupDirectory(switches: switches), fileSystem: fileSystem),
                 destinationLogURL: DestinationLog.defaultURL, process: LiveAppProcess(), renewalNoteURL: AppLocations.renewalNote(switches: switches),
+                traces: AppLocations.traces(fileSystem: fileSystem, switches: switches),
                 arguments: CommandLine.arguments, switches: switches))
         if let activatorFactory { graph.activation.setFactory { activatorFactory(graph) } }
         if let paneName = switches["OPENCONNECTION_SETTINGS_PANE"], let pane = SettingsPane(rawValue: paneName) {

@@ -24,4 +24,17 @@ extension DaemonRuntimeIntegrationTests {
         again.invalidate()
         try await second.runtime.stop()
     }
+
+    @Test("the app can have the data go with the service, and nothing is deleted before it ends")
+    func theAppCanHaveTheDataGoWithTheService() async throws {
+        let host = try await host()
+        let app = try connect(host)
+        #expect(!host.runtime.removesDataNow)
+        let notice = try await agentCall(RemovalNotice.self, app) { $0.eraseEverythingOnRemoval?(withReply: $1) }
+        #expect(notice.seconds == DataRemovalOrder.lasts)
+        #expect(host.runtime.removesDataNow)
+        #expect(FileManager.default.fileExists(atPath: host.settings.configurationPath))
+        app.invalidate()
+        try await host.runtime.stop()
+    }
 }

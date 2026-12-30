@@ -35,7 +35,7 @@ import Testing
             var profileChanges: [String?] = []
             func activeProfileDidChange(_ id: String?) { profileChanges.append(id) }
             var uninstalls = 0
-            func uninstallAll() async -> String {
+            func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
                 uninstalls += 1
                 active.removeAll()
                 return "Removed."
@@ -75,7 +75,7 @@ import Testing
             return afterRestart
         }
         func activeProfileDidChange(_ id: String?) {}
-        func uninstallAll() async -> String { "" }
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
     }
 
     @Test(

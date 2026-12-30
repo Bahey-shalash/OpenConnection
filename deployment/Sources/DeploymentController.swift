@@ -350,8 +350,9 @@ import PolicyWire
     /// Removes everything this app installed, in an order that can never leave connections blocked: first the filter and
     /// DNS proxy configurations (traffic stops going through the extension), then the extensions, and the policy daemon
     /// last, so no running filter is ever left without its service: an extension that could not be removed keeps the daemon registered.
-    /// macOS asks the user to approve removing an extension.
-    func uninstallAll() async {
+    /// macOS asks the user to approve removing an extension. `beforeServiceLeaves` runs when only the daemon is left; a reason it answers with
+    /// keeps the daemon.
+    func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)? = nil) async {
         uninstallStatus = tr("Turning off the network filter and the DNS proxy…")
         failedRemovals = [:]
         let filterError = await removeConfiguration(filterConfiguration)
@@ -380,6 +381,8 @@ import PolicyWire
             registrationErrors = [tr("The background service stays until macOS has removed the other parts. Allow that, then uninstall again.")]
         } else if !removalErrors.isEmpty {
             registrationErrors = [tr("The background service stays, so that the network filter is never left without it. Uninstall again.")]
+        } else if let reason = await beforeServiceLeaves?() {
+            registrationErrors = [reason]
         } else {
             registrationErrors = await removeRegistrations()
         }

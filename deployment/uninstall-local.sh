@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Removes what the daemon created on its first start: its folder (rules, history, lists) and its System keychain key. Run with sudo, after
+# Removes what the daemon created on its first start: its folder (rules, history, lists) and its System keychain keys, for a Mac
+# where "Uninstall and Erase Everything" in the app is no longer possible. Run with sudo, after
 # turning the filter off and removing the daemon and extension from the app (or System Settings). It asks first; --yes skips the question.
 set -euo pipefail
 [[ $EUID -eq 0 ]] || { echo "Run this with sudo." >&2; exit 1; }
@@ -19,8 +20,10 @@ if [[ "${1:-}" != --yes ]]; then
   [[ "$ANSWER" == delete ]] || { echo "Nothing was deleted."; exit 1; }
 fi
 launchctl bootout "system/$LABEL" 2>/dev/null || true
-security delete-generic-password -s "$SERVICE" -a "$ACCOUNT" /Library/Keychains/System.keychain >/dev/null 2>&1 || true
 rm -rf "$DIR"
+security delete-generic-password -s "$SERVICE" -a "$ACCOUNT" /Library/Keychains/System.keychain >/dev/null 2>&1 || true
+# The key of the DNS proxy's saved settings, which were in the same folder.
+security delete-generic-password -s "$(identity keychain.dnsSavedSettingsService)" /Library/Keychains/System.keychain >/dev/null 2>&1 || true
 echo "Removed the OpenConnection daemon data and key."
 PLACES="$(eval echo "~${SUDO_USER:-root}")/Library/Application Support/OpenConnection"
 if [[ -d "$PLACES" ]]; then

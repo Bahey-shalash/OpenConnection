@@ -19,7 +19,7 @@ extension ActivationModelTests {
         func activate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
-        func uninstallAll() async -> String { "" }
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
     }
 
     @Test("after an uninstall that failed, a component that is still there is not shown as not installed")

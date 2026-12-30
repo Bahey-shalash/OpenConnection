@@ -20,7 +20,7 @@ struct DNSSettingsFollowerTests {
         func activate(_ component: ActivationComponent) async -> ActivationState { .active }
         func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
-        func uninstallAll() async -> String { "" }
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
         func applyDNSSettings() async -> Bool {
             applications += 1
             dnsSettingsAreApplied = takesSettings && confirms

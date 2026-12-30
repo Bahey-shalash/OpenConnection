@@ -19,4 +19,6 @@ struct HostCore: Sendable {
     let lifecycle: ProcessLifecycleTracker
     let identity: any ProcessIdentityResolving
     let flowResolver: TrustedFlowResolver
+    /// Whether the owner wants the data gone with the service.
+    let removal: DataRemovalOrder
 }

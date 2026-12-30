@@ -64,7 +64,7 @@ struct HostWiring {
             coordinator: coordinator, configuration: configuration,
             accessLog: ProgramAccessLog(url: URL(fileURLWithPath: settings.resolvedAccessLogPath), clock: clock, fileSystem: environment.fileSystem),
             traffic: traffic, changes: changes, dnsTelemetry: dnsTelemetry,
-            lifecycle: lifecycle, identity: identity, flowResolver: flowResolver)
+            lifecycle: lifecycle, identity: identity, flowResolver: flowResolver, removal: DataRemovalOrder(clock: clock))
     }
 
     private func makeCoordinator(

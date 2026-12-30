@@ -222,6 +222,7 @@
 		490D2A1FDF49638F24640BB2 /* AppsScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 551CBCAFF842C9A43B64B2B5 /* AppsScreenModel.swift */; };
 		491ACC071F9D6285A45FFE3C /* Geo.swift in Sources */ = {isa = PBXBuildFile; fileRef = D689591703EC766336CA9EAC /* Geo.swift */; };
 		497E455801542762212132A5 /* DNSTelemetryReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017C66B0D342D22413B874B9 /* DNSTelemetryReporter.swift */; };
+		4A905356B306EEF4BAD5E8A5 /* DataRemovalOrder.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF23969EBB8A1D3AA271EAF6 /* DataRemovalOrder.swift */; };
 		4BF5CA9629D8AEB5FCFB591E /* DNSConnectionPool.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FE77EA1D1731E8F2BCDC011 /* DNSConnectionPool.swift */; };
 		4BF91C91B88CBE424032E9CB /* AgentClient.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 84E2E0752B21630C139E57E1 /* AgentClient.framework */; };
 		4D5B292A059BFE81C7D569EE /* DNSProxyStatistics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B44D97E3C8D22BC029448E4 /* DNSProxyStatistics.swift */; };
@@ -391,6 +392,7 @@
 		8F36381EEA8895B80DB65B8C /* AlertIdentityReview.swift in Sources */ = {isa = PBXBuildFile; fileRef = F07E54BF1F1904D3F6C7F68F /* AlertIdentityReview.swift */; };
 		8F77494A873BEBAE3F1F49EB /* PolicyFileList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93378F0A866D141308C8B706 /* PolicyFileList.swift */; };
 		8F99E562FA45C7518EE111B2 /* DockPresence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A47B9C45BE4673473CCB0C3 /* DockPresence.swift */; };
+		9065892975BFC5068C693C86 /* UninstallEraser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DDF09C5E886770DB1DA362C /* UninstallEraser.swift */; };
 		906C8B558529B44F2A4504A9 /* ScriptingTools.swift in Sources */ = {isa = PBXBuildFile; fileRef = 979A5AC0B0261C13504F3716 /* ScriptingTools.swift */; };
 		91C56C4710377ADABBE2D369 /* Services.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE61E7D71700B7260020763D /* Services.swift */; };
 		928D9E706004845B52E2C265 /* TrafficStatsHub.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13F57B42A27FB6F6849D0926 /* TrafficStatsHub.swift */; };
@@ -528,6 +530,7 @@
 		C3561786E19518DAFB3DF6A4 /* AgentTrafficCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCA374EE755FC847A0A32C81 /* AgentTrafficCalls.swift */; };
 		C39D13ADB3F71E988E64FB85 /* DNSObservationSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74FBEDFFE3606C29BA4A1184 /* DNSObservationSink.swift */; };
 		C43C259024FFE49874C6055C /* MenuBarStatus.swift in Sources */ = {isa = PBXBuildFile; fileRef = BA5221DCFECC5E625F240158 /* MenuBarStatus.swift */; };
+		C440BEC1BF43BEBA0BC695D3 /* InstalledData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 020EB866BDDDC4A20F1CB799 /* InstalledData.swift */; };
 		C48CEE053FD5C7C8562789F6 /* PolicyWire.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 6382CF81441CBC9A4144F1EB /* PolicyWire.framework */; };
 		C5026049193CD6C81990F623 /* HTTPTransport.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF0768C61C7194704A69D5A7 /* HTTPTransport.framework */; };
 		C51A640B365FBEB85E99EBB2 /* ReviewedSendables.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43A86F5F9761677FAB9D0218 /* ReviewedSendables.swift */; };
@@ -1467,6 +1470,7 @@
 		014ACB9D81BEAACE6CD60DFE /* ProfileController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileController.swift; sourceTree = "<group>"; };
 		017C66B0D342D22413B874B9 /* DNSTelemetryReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSTelemetryReporter.swift; sourceTree = "<group>"; };
 		01E57AF71259FBD9922AB6B2 /* DestinationsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationsView.swift; sourceTree = "<group>"; };
+		020EB866BDDDC4A20F1CB799 /* InstalledData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InstalledData.swift; sourceTree = "<group>"; };
 		02B429412B1AACE4F6DD8017 /* HTTP1Wire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTP1Wire.swift; sourceTree = "<group>"; };
 		02BE678980CA7DC2DCB50094 /* DNSSiteActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSSiteActions.swift; sourceTree = "<group>"; };
 		034B1C8AE6672FB527F461BC /* DNSTelemetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSTelemetry.swift; sourceTree = "<group>"; };
@@ -1611,6 +1615,7 @@
 		3C17F260EF6865238FA220F6 /* PolicyFilePlan.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyFilePlan.swift; sourceTree = "<group>"; };
 		3C80C8AAE679E9422ECD3980 /* ServiceLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceLog.swift; sourceTree = "<group>"; };
 		3D9DEAAF63AA44AF93684A29 /* HPACK.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HPACK.swift; sourceTree = "<group>"; };
+		3DDF09C5E886770DB1DA362C /* UninstallEraser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UninstallEraser.swift; sourceTree = "<group>"; };
 		3E8ACEA55F72B075A320A14C /* Errors.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Errors.swift; sourceTree = "<group>"; };
 		3F0A55877829BA00734B3087 /* RememberedNetworks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RememberedNetworks.swift; sourceTree = "<group>"; };
 		3F8B540889E02B6265282E91 /* HTTPSBootstrap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HTTPSBootstrap.swift; sourceTree = "<group>"; };
@@ -1881,6 +1886,7 @@
 		AE6F994C0C186740965BAB66 /* DestinationsScreenModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationsScreenModel.swift; sourceTree = "<group>"; };
 		AE9D9C5AEECA1C60805FE8FB /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		AEBC3C00CEE76753775F262D /* LSRulesProtocolTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSRulesProtocolTable.swift; sourceTree = "<group>"; };
+		AF23969EBB8A1D3AA271EAF6 /* DataRemovalOrder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataRemovalOrder.swift; sourceTree = "<group>"; };
 		AFEC7FCB8BA9F0D313531037 /* DNSSettingsConversion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSSettingsConversion.swift; sourceTree = "<group>"; };
 		B0A46DF335D61684D1C50C12 /* CodeIdentityInspector.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeIdentityInspector.swift; sourceTree = "<group>"; };
 		B1C34201E9199558BAC503A7 /* ListDownloader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListDownloader.swift; sourceTree = "<group>"; };
@@ -2690,6 +2696,7 @@
 				2C73507FFC2D3A656AFF0AE2 /* Subscriptions.swift */,
 				4FA72E14CAC5D7CCFE9312AB /* TemporaryVerdicts.swift */,
 				0E0FCC239C454D84D906E2C6 /* TextMorph.swift */,
+				3DDF09C5E886770DB1DA362C /* UninstallEraser.swift */,
 				E10B59ACE4D21A87CD2AD485 /* Updates.swift */,
 			);
 			path = Models;
@@ -3087,6 +3094,7 @@
 				B290508626FFCA9205B40567 /* ConnectionVerdictPipeline.swift */,
 				8811F4D92D91A06392D11CD1 /* CoordinatorTypes.swift */,
 				E217AD7E4DC69194B388ACB9 /* CoordinatorViews.swift */,
+				AF23969EBB8A1D3AA271EAF6 /* DataRemovalOrder.swift */,
 				24498C624EC6D455B7B7D733 /* DNSAttribution.swift */,
 				1AFCF698F69280DBE47B084F /* DNSBlocking.swift */,
 				034B1C8AE6672FB527F461BC /* DNSTelemetry.swift */,
@@ -3192,6 +3200,7 @@
 				0A93CA96F67D8F41B6295F96 /* HostPreflight.swift */,
 				FBF2FEEF365AA5D1EB4B6F2B /* HostService.swift */,
 				33F8D549C9ED3E0EEA081518 /* HostWiring.swift */,
+				020EB866BDDDC4A20F1CB799 /* InstalledData.swift */,
 				A9A172F12CA05CA9F2ED2C03 /* KeychainKeyProvider.swift */,
 				704E4C8DBD9539CB1F41D80E /* LegacyHistoryImport.swift */,
 				65242FE7872C7EAEE623ED2C /* LocalStorageBoundary.swift */,
@@ -4319,6 +4328,7 @@
 				50DBEDE1034CCCB5F31291F4 /* DNSAttribution.swift in Sources */,
 				7F3C457823E9D23CE1889F5B /* DNSBlocking.swift in Sources */,
 				A618BE8E263D45A4BE5DFC60 /* DNSTelemetry.swift in Sources */,
+				4A905356B306EEF4BAD5E8A5 /* DataRemovalOrder.swift in Sources */,
 				B6C871DA9A899230FC52F280 /* EncryptedSettingsStore.swift in Sources */,
 				641C288236B97767D44D05FF /* EnforcedSettingsStore.swift in Sources */,
 				86BE91674F67E692E040A6DA /* FlowEndings.swift in Sources */,
@@ -4695,6 +4705,7 @@
 				9BF2D074F78414C7D6EB79B0 /* ToolViews.swift in Sources */,
 				2A5CE49F4EED1BAB8B9F3B05 /* Touch.swift in Sources */,
 				17F554E9DAFCF34130767790 /* UndoCommands.swift in Sources */,
+				9065892975BFC5068C693C86 /* UninstallEraser.swift in Sources */,
 				DDAC965A5C6B93285777349F /* UpdateSections.swift in Sources */,
 				48761015B21FE254D954B3FD /* Updates.swift in Sources */,
 				27157EAF57C2AE242F5799BD /* WelcomeTourView.swift in Sources */,
@@ -4883,6 +4894,7 @@
 				6C31BDEA166104A48B06AA20 /* HostPreflight.swift in Sources */,
 				5CE5774F328329A1598635A2 /* HostService.swift in Sources */,
 				4F1B288270D12B09C60E0B27 /* HostWiring.swift in Sources */,
+				C440BEC1BF43BEBA0BC695D3 /* InstalledData.swift in Sources */,
 				013119BFC45A8AEC8B55035E /* KeychainKeyProvider.swift in Sources */,
 				3BD662BC1C6899D58C3F8B55 /* LegacyHistoryImport.swift in Sources */,
 				CAAD2E2C64371703E098CF1B /* LocalStorageBoundary.swift in Sources */,

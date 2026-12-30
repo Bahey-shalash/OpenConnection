@@ -37,9 +37,11 @@ extension AppGraph {
             updates.isBusy || !activation.busy.isEmpty || activation.refreshing || activation.uninstalling
             || activation.states.values.contains { $0 == .requested || $0 == .awaitingUserApproval }
         let restores = backup.busy || backup.page != .chooseFile || backup.loaded != nil || policyFile.busy || policyFile.page != .chooseFile
+        // A new copy would start writing files again.
+        let erased = activation.eraser?.hasErased == true
         // Made-up connections, and rules that are half typed, are nowhere else.
         let unsaved = rulesScreen.hasDrafts || !simulation.flows.isEmpty || monitor.feed.source != nil
-        return asks || watched || sends || installs || restores || unsaved || dnsTest.isRunning
+        return asks || watched || sends || installs || restores || erased || unsaved || dnsTest.isRunning
     }
 
     private func prepareHandOver(_ note: inout RenewalNote) async {

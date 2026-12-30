@@ -127,6 +127,15 @@ extension ConfigurationMirror {
         }
     }
 
+    /// Has the service delete all it keeps when it is removed, which has to happen right after this. Returns why not, or nil.
+    func eraseEverythingOnRemoval() async -> String? {
+        guard let backend else { return tr("Connect the background service first.") }
+        do {
+            _ = try await backend.eraseEverythingOnRemoval()
+            return nil
+        } catch { return errorText(error) }
+    }
+
     /// Deletes the service's recorded history of every user (the rule usage stays unless `includeRuleUsage`). A writer's call; a
     /// refusal is shown in `syncMessage`. Returns what went away, or nil.
     @discardableResult public func eraseHistory(includeRuleUsage: Bool = false) async -> EraseHistoryResult? {

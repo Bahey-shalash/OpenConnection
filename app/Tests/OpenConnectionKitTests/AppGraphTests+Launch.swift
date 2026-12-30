@@ -15,7 +15,7 @@ extension AppGraphTests {
         }
         func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
         func activeProfileDidChange(_ id: String?) {}
-        func uninstallAll() async -> String { "" }
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
     }
 
     private var shipped: URL {

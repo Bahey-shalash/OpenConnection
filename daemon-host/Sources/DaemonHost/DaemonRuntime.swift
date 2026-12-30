@@ -25,6 +25,8 @@ public actor DaemonRuntime {
     public nonisolated var changes: ServiceChangeHub { core.changes }
     /// DNS dashboard and log buffer (memory only), fed by the DNS proxy through the provider role.
     public nonisolated var dnsTelemetry: DNSTelemetryHub { core.dnsTelemetry }
+    /// Whether the owner wants the data gone with the service, asked when it ends.
+    public nonisolated var removesDataNow: Bool { core.removal.stands }
     /// Process exec/exit events from the Endpoint Security extension (empty until that extension reports).
     public nonisolated var lifecycle: ProcessLifecycleTracker { core.lifecycle }
     public nonisolated var subscriptions: SubscriptionScheduler? { services.part(SubscriptionScheduler.self) }

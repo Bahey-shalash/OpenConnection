@@ -21,7 +21,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
 
     init(
         binding: ConnectionBinding, authority: AgentAuthority, coordinator: PolicyCoordinator, traffic: TrafficStatsHub?,
-        subscriptions: (any SubscriptionManaging)?, pushes: AgentPushSubscriptions
+        subscriptions: (any SubscriptionManaging)?, pushes: AgentPushSubscriptions, removal: DataRemovalOrder? = nil
     ) {
         self.binding = binding
         self.pushes = pushes
@@ -31,7 +31,7 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         trafficCalls = AgentTrafficCalls(authority: authority, traffic: traffic, coordinator: coordinator, dns: pushes.dns)
         subscriptionCalls = AgentSubscriptionCalls(authority: authority, manager: subscriptions)
         pushCalls = AgentPushCalls(authority: authority, subscriptions: pushes)
-        administrationCalls = AgentAdministrationCalls(authority: authority)
+        administrationCalls = AgentAdministrationCalls(authority: authority, removal: removal)
         explainCalls = AgentExplainCalls(authority: authority, coordinator: coordinator)
     }
 
@@ -197,6 +197,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     }
     func programAccessLog(withReply reply: @escaping Reply) {
         run(.programAccessLog, reply) { [administrationCalls] in try await administrationCalls.programAccessLog() }
+    }
+    func eraseEverythingOnRemoval(withReply reply: @escaping Reply) {
+        run(.eraseEverythingOnRemoval, reply) { [administrationCalls] in try await administrationCalls.eraseEverythingOnRemoval() }
     }
 
     // MARK: legacy calls: their own refusal strings, kept as they are on the wire

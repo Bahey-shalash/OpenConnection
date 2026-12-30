@@ -95,7 +95,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     func activate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
     func deactivate(_ component: ActivationComponent) async -> ActivationState { .notInstalled }
     func activeProfileDidChange(_ id: String?) {}
-    func uninstallAll() async -> String { tr("Nothing to uninstall.") }
+    func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { tr("Nothing to uninstall.") }
 }
 
 @MainActor @Observable public final class ActivationModel {
@@ -225,31 +225,29 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public private(set) var uninstalling = false
     /// What the last uninstall did, for the page: the log below it is easy to miss.
     public private(set) var uninstallResult: String?
-    /// What erases the history when an uninstall is to take it along. Set by the graph.
-    var historyEraser: HistoryEraser?
+    /// What erases everything when an uninstall is to leave nothing behind. Set by the graph.
+    var eraser: UninstallEraser?
     /// Removes every component, including ones this app session did not install (state is not remembered across launches).
-    /// `erasingHistory`: the history goes first, because only the running service can erase its own. When it cannot, nothing is removed.
-    public func uninstallAll(erasingHistory: Bool = false) async {
+    /// `erasingEverything`: the history goes first, which also shows that the service answers. When it does not, nothing is removed, because
+    /// only the running service can erase its own files.
+    public func uninstallAll(erasingEverything: Bool = false) async {
         guard !uninstalling else { return }
         uninstalling = true
         uninstallResult = nil
         defer { uninstalling = false }
-        if erasingHistory, let historyEraser {
-            guard await historyEraser.erase() != nil else {
-                let message = tr("The history could not be erased, so nothing was removed. %@", historyEraser.mirror.syncMessage ?? "")
-                log.append(message)
-                uninstallResult = message
-                return
-            }
-            log.append(tr("Erased the history"))
+        let eraser = erasingEverything ? eraser : nil
+        if let eraser, let problem = await eraser.begin() {
+            log.append(problem)
+            uninstallResult = problem
+            return
         }
         log.append(tr("Requested uninstall of OpenConnection"))
-        let result = await realActivator().uninstallAll()
-        // Connections went on while macOS asked about the removal, and the app kept listing their places.
-        if erasingHistory { historyEraser?.forgetHere() }
+        let order: (@MainActor () async -> String?)? = if let eraser { { await eraser.orderFromService() } } else { nil }
+        let result = await realActivator().uninstallAll(beforeServiceLeaves: order)
+        readStates()
+        if let eraser { eraser.finish(serviceIsGone: state(.policyDaemon) == .notInstalled) }
         log.append(result)
         uninstallResult = result
-        readStates()
     }
     /// Whether a needed part is still on this Mac, so an uninstall did not finish.
     var hasLeftovers: Bool { ActivationComponent.allCases.contains { $0.required && state($0) != .notInstalled } }

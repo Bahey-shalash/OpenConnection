@@ -10408,24 +10408,24 @@
         }
       }
     },
-    "The history could not be erased, so nothing was removed. %@": {
+    "Nothing was removed, because the data could not be erased. %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Verlauf konnte nicht gelöscht werden, daher wurde nichts entfernt. %@"
+            "value": "Es wurde nichts entfernt, weil die Daten nicht gelöscht werden konnten. %@"
           }
         }
       }
     },
-    "Erased the history": {
+    "The background service stays, because its data could not be erased. Uninstall again. %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verlauf gelöscht"
+            "value": "Der Hintergrunddienst bleibt, weil seine Daten nicht gelöscht werden konnten. Deinstallieren Sie erneut. %@"
           }
         }
       }
@@ -16664,13 +16664,13 @@
         }
       }
     },
-    "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions. Your rules and settings stay on this Mac, and so does the history unless you erase it too.": {
+    "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions. Your rules, settings, history and backups stay on this Mac unless you erase them too.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen. Ihre Regeln und Einstellungen bleiben auf diesem Mac, ebenso der Verlauf, wenn Sie ihn nicht mitlöschen."
+            "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen. Ihre Regeln, Einstellungen und Backups sowie der Verlauf bleiben auf diesem Mac, wenn Sie sie nicht mitlöschen."
           }
         }
       }
@@ -18539,13 +18539,13 @@
         }
       }
     },
-    "Uninstall and Erase History": {
+    "Uninstall and Erase Everything": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Deinstallieren und Verlauf löschen"
+            "value": "Deinstallieren und alles löschen"
           }
         }
       }

@@ -24,6 +24,8 @@ public struct AppPorts {
     public var process: any AppProcess
     /// Where the app leaves a note for the copy that replaces it.
     public var renewalNoteURL: URL
+    /// What the app keeps in the person's Library, for an uninstall that leaves nothing behind.
+    public var traces: AppTraces
     /// What the process was started with.
     public var arguments: [String]
     public var switches: DevelopmentSwitches
@@ -32,8 +34,8 @@ public struct AppPorts {
         clock: any WallClock, fileSystem: any FileSystem, persistence: any ConfigurationPersisting, activator: any SystemExtensionActivating,
         nameLookup: any NameLookup, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
         hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, accessAuthorizer: any AdminAuthorizing,
-        backupVault: any BackupVaulting, destinationLogURL: URL?, process: any AppProcess, renewalNoteURL: URL, arguments: [String],
-        switches: DevelopmentSwitches
+        backupVault: any BackupVaulting, destinationLogURL: URL?, process: any AppProcess, renewalNoteURL: URL, traces: AppTraces,
+        arguments: [String], switches: DevelopmentSwitches
     ) {
         self.clock = clock
         self.fileSystem = fileSystem
@@ -50,6 +52,7 @@ public struct AppPorts {
         self.destinationLogURL = destinationLogURL
         self.process = process
         self.renewalNoteURL = renewalNoteURL
+        self.traces = traces
         self.arguments = arguments
         self.switches = switches
     }
@@ -113,6 +116,8 @@ public struct AppPorts {
         profiles = ProfileController(store: store)
         network = NetworkFollower(store: store, profiles: profiles, notifier: ports.notifier)
         activation = ActivationModel(activator: ports.activator)
+        activation.eraser = UninstallEraser(
+            history: HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns), traces: ports.traces)
         dnsSettings = DNSSettingsFollower(activation: activation, clock: clock, hasServiceSettings: { [store] in store.isRemote })
         simulation = Simulation(store: store, router: router, alerts: alerts)
         verdicts = TemporaryVerdicts(store: store)
@@ -175,7 +180,6 @@ public struct AppPorts {
             simulation.refresh()
         }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
-        activation.historyEraser = HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns)
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [simulation, alerts] in

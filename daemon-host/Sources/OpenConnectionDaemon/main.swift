@@ -95,7 +95,8 @@ private final class EndingWaiter: Sendable {
             let runtime = try await DataProtectionRetry.run(clock: clock) {
                 try await DaemonRuntime.prepare(settings: settings, keys: keys, environment: environment)
             }
-            try await serve(runtime, clock: clock, fileSystem: fileSystem)
+            let endsForGood = try await serve(runtime, clock: clock, fileSystem: fileSystem)
+            if endsForGood { removeData(settingsFile: settingsURL, startedWith: settings, fileSystem: fileSystem) }
         } catch { fail("Startup rejected: \(error)") }
     }
     /// Ends the program unless the arguments are a command with a settings file this build may use.
@@ -106,8 +107,8 @@ private final class EndingWaiter: Sendable {
             fail("This build works only with the settings in \(FirstRunSetup.settingsFile.path).")
         }
     }
-    /// Runs the host until a signal ends it or an update replaces its program.
-    private static func serve(_ runtime: DaemonRuntime, clock: any WallClock, fileSystem: any FileSystem) async throws {
+    /// Runs the host until a signal ends it or an update replaces its program. Returns whether the owner wants its data gone with it.
+    private static func serve(_ runtime: DaemonRuntime, clock: any WallClock, fileSystem: any FileSystem) async throws -> Bool {
         let endings = EndingWaiter()
         // Taken before the start, so a replacement during it is seen too.
         let watch = Bundle.main.executableURL.map { ExecutableWatch(executable: $0, fileSystem: fileSystem, clock: clock) }
@@ -119,13 +120,29 @@ private final class EndingWaiter: Sendable {
             ending = first
             break
         }
+        // Asked before the stop, which can take longer than the order holds.
+        let endsForGood = ending == .signal && runtime.removesDataNow
         await watch?.stop()
-        do { try await runtime.stop() } catch { fail("Shutdown failed: \(error)") }
+        do { try await runtime.stop() } catch {
+            // What could not be written last is about to be deleted.
+            if !endsForGood { fail("Shutdown failed: \(error)") }
+        }
         // launchd starts the service again only after an unsuccessful exit (KeepAlive), and then runs the new program.
         if ending == .replaced {
             Log.notice(.config, "The program was updated: starting the new one")
             exit(EXIT_FAILURE)
         }
+        return endsForGood
+    }
+    /// Nothing but the installed service's own folder: a daemon started with other settings deletes nothing.
+    private static func removeData(settingsFile: URL, startedWith settings: DaemonSettings, fileSystem: any FileSystem) {
+        guard settingsFile.path == FirstRunSetup.settingsFile.path else { return }
+        // Read again: the key may have been changed since the start.
+        let settings = (try? DaemonSettings.load(from: settingsFile, fileSystem: fileSystem)) ?? settings
+        do {
+            try InstalledData(fileSystem: fileSystem, keychain: SecurityKeychainItemRemover()).remove(settings: settings)
+            Log.notice(.config, "Uninstalled: the folder and the keys are gone")
+        } catch { fail("The data could not be removed: \(error)") }
     }
     /// Reads only. Besides the configured keys, a rotation target (`recryptConfiguration`) is looked up as a Keychain account of the
     /// same name as its identifier; the operator provisions that item first.
