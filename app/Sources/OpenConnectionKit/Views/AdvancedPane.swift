@@ -20,7 +20,6 @@ struct AdvancedPane: View {
     @State private var droppedPolicy: DroppedURL?
     @State private var confirmingDefaults = false
     @State private var restoring = DevelopmentSwitches.current["OPENCONNECTION_SHOW_RESTORE"] == "1"
-    private var cannotWatch: Bool { activation.state(.endpointSecurity).isUnavailable }
     var body: some View {
         @Bindable var store = settingsStore
         PaneScaffold(.advanced) {
@@ -41,29 +40,6 @@ struct AdvancedPane: View {
                     CheckBlock(
                         "Recognise apps by their location only", detail: "New rules do not check an app's signature, so a replaced copy is not noticed.",
                         isOn: $store.settings.alert.preferPathBasedRules)
-                }
-                CardSection("Listening Apps") {
-                    CheckBlock(
-                        "Watch for apps that read network traffic",
-                        detail: """
-                            Notices apps that listen past the filter, through the Berkeley Packet Filter. Rules about it work only while this is on.
-                            """,
-                        isOn: Binding(
-                            get: { store.settings.advanced.packetFilterMonitoring },
-                            set: { on in
-                                store.settings.advanced.packetFilterMonitoring = on
-                                Task {
-                                    if on { await activation.activate(.endpointSecurity) } else { await activation.deactivate(.endpointSecurity) }
-                                }
-                            })
-                    )
-                    // A tick left from elsewhere can still be taken away.
-                    .disabled(cannotWatch && !store.settings.advanced.packetFilterMonitoring)
-                    if cannotWatch {
-                        Note("This copy of OpenConnection cannot do this.")
-                    } else {
-                        LabeledContent("Status", value: activation.state(.endpointSecurity).title).labeledContentStyle(.valueAtTheEnd)
-                    }
                 }
                 if mirror.isRemote {
                     StatisticsSection()

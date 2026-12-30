@@ -74,13 +74,13 @@ struct AppSettingsTests {
     @Test("a key missing from a stored section takes its default")
     func keyMissingFromAStoredSectionTakesItsDefault() throws {
         // Only the stored keys are read; the keys a newer build added fall back one by one.
-        let partial = try decode(#"{"security":{"allowRuleEditing":false},"notifications":{"soundName":"Glass"},"advanced":{"packetFilterMonitoring":true}}"#)
+        let partial = try decode(#"{"security":{"allowRuleEditing":false},"notifications":{"soundName":"Glass"},"advanced":{"markNewRulesUnapproved":true}}"#)
         #expect(!partial.security.allowRuleEditing)
         #expect(partial.security.allowProfileSwitching, "a key the section lacks keeps its default, here on")
         #expect(partial.security.hideConnectionsFromOtherUsers)
         #expect(partial.notifications.soundName == "Glass")
         #expect(partial.notifications.alertTimeout)
-        #expect(partial.advanced.packetFilterMonitoring)
+        #expect(partial.advanced.markNewRulesUnapproved)
         #expect(!partial.advanced.approveRulesAutomatically)
         let profiles = try decode(#"{"profiles":{"automaticSwitching":true}}"#).profiles
         #expect(profiles.automaticSwitching)
@@ -90,9 +90,9 @@ struct AppSettingsTests {
     /// Nine switches that nothing read were removed on 29 December 2026. A file or backup from before still loads, and saving drops them.
     @Test("a file with removed settings still loads and loses them on the next save")
     func fileWithRemovedSettingsStillLoadsAndLosesThemOnTheNextSave() throws {
-        let removed = ["verifyAssertedNames", "keepDiagnosticLog", "saveGeolocations", "subscriptionFailures"]
+        let removed = ["verifyAssertedNames", "keepDiagnosticLog", "saveGeolocations", "subscriptionFailures", "packetFilterMonitoring"]
         let old = try decode(
-            #"{"security":{"verifyAssertedNames":true,"allowRuleEditing":false},"advanced":{"keepDiagnosticLog":true},"#
+            #"{"security":{"verifyAssertedNames":true,"allowRuleEditing":false},"advanced":{"keepDiagnosticLog":true,"packetFilterMonitoring":true},"#
                 + #""profiles":{"saveGeolocations":true,"automaticSwitching":true},"notifications":{"subscriptionFailures":false}}"#)
         #expect(!old.security.allowRuleEditing)
         #expect(old.profiles.automaticSwitching)
