@@ -2,7 +2,7 @@ import Clocks
 import Foundation
 import Observation
 
-/// Lets the person change their mind. What they do to rules, lists and profiles goes through `perform`, and Edit > Undo (Command-Z) takes it
+/// Lets the person change their mind. What they do to rules, lists, profiles and the preset goes through `perform`, and Edit > Undo (Command-Z) takes it
 /// back, as often as they like. So the app does not ask "Are you sure?" before a change that can be taken back.
 @MainActor @Observable public final class ChangeHistory {
     /// The last thing that was done, said in the strip at the bottom of the window.
@@ -33,7 +33,7 @@ import Observation
     @ObservationIgnored private var fading: Task<Void, Never>?
     /// The strips on screen, one for each open window: whether the pointer is on it.
     @ObservationIgnored private var strips: [ObjectIdentifier: () -> Bool] = [:]
-    /// Called after a change was taken back or made again.
+    /// Called after a change was taken back or made again, and after a preset was chosen.
     @ObservationIgnored var onChange: () -> Void = {}
     /// Says for VoiceOver what the strip shows: once, however many windows show it.
     @ObservationIgnored var speak: (String) -> Void = { _ in }

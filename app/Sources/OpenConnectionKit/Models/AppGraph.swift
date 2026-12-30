@@ -179,6 +179,7 @@ public struct AppPorts {
             activation.activeProfileDidChange(id)
             simulation.refresh()
         }
+        store.mirror.onStrictBeforeService = { [history, store] in history.use(.strict, in: store.repository) }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }

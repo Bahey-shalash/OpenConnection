@@ -19,13 +19,22 @@ struct AppTile: View {
     }
 }
 
-/// The last step's state. The welcome changes the operation mode only when the user picked one there; finishing or skipping
-/// without a pick leaves the mode as it is, and the page shows the mode in force until then.
-struct TourModeChoice: Equatable {
-    private(set) var picked: OperationMode?
-    mutating func pick(_ mode: OperationMode) { picked = mode }
-    func selected(current: OperationMode) -> OperationMode { picked ?? current }
-    @MainActor func apply(to controls: QuickControls) { if let picked { controls.operationMode = picked } }
+/// The second step's state. The welcome changes how strict the firewall is only when the person picked a preset there and went on. Without a pick
+/// everything stays as it is, and the page shows the preset in force until then.
+struct TourPresetChoice: Equatable {
+    private(set) var picked: FirewallPreset?
+    /// The person went on with it. The step then stays, although the Mac is no longer one without decisions.
+    private(set) var isMade = false
+    mutating func pick(_ preset: FirewallPreset) { picked = preset }
+    func selected(current: FirewallPreset?) -> FirewallPreset? { picked ?? current }
+    /// Whether the welcome has this step. Someone with rules or settings is not asked, unless they open the welcome again.
+    @MainActor func isOffered(by repository: RuleRepository) -> Bool { isMade || repository.settings.general.welcomeShown || repository.isUnused }
+    /// The background service may have answered while the page was open, and hold rules. Then nothing is changed.
+    @MainActor mutating func make(in repository: RuleRepository, history: ChangeHistory) {
+        guard let picked, isOffered(by: repository) else { return }
+        isMade = true
+        history.use(picked, in: repository)
+    }
 }
 
 /// The step that arrows and swiping lead to: they stop at the first and the last, and never finish the tour.
@@ -35,29 +44,33 @@ enum TourPage {
     static func turned(_ page: Int, by step: Int, count: Int) -> Int { min(max(page + step, 0), count - 1) }
 }
 
-/// The first run in three steps: what the app does, switching it on, and the one choice that shapes every day. Nothing here explains the
-/// interface, because each page says itself what it is for.
+/// The first run in three steps: what the app does, the one choice that shapes every day, and switching it on. The choice comes first, so that
+/// everyone knows what stays allowed before anything is on. Nothing here explains the interface, because each page says itself what it is for.
 struct WelcomeTourView: View {
-    @Environment(QuickControls.self) private var controls
+    private enum Page { case welcome, preset, turnOn }
+    @Environment(RuleRepository.self) private var repository
+    @Environment(ChangeHistory.self) private var history
+    @Environment(ConfigurationMirror.self) private var mirror
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
     @Environment(\.dismiss) private var dismiss
     @State private var page: Int
-    @State private var modeChoice = TourModeChoice()
+    @State private var choice = TourPresetChoice()
     @State private var reviewingApps = false
     /// Which way the steps move: forward from the right, back from the left.
     @State private var forward = true
-    private static let pageCount = 3
     /// `page` is the step to begin with.
     init(page: Int = 0) { _page = State(initialValue: page) }
+    private var pages: [Page] { choice.isOffered(by: repository) ? [.welcome, .preset, .turnOn] : [.welcome, .turnOn] }
+    private var shown: Page { pages[min(page, pages.count - 1)] }
 
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
-                switch page {
-                case 0: step { welcome }
-                case 1: step { turnOn }
-                default: step { newApps }
+                switch shown {
+                case .welcome: step { welcome }
+                case .preset: step { preset }
+                case .turnOn: step { turnOn }
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
@@ -74,17 +87,17 @@ struct WelcomeTourView: View {
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
         }
-        .frame(width: 620, height: 520)
+        .frame(width: 620, height: 560)
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
     }
     /// One button for the way on, whose word changes with the step.
     private var forwardButton: some View {
         // Setting up can wait: the app then says on Home that it does not protect yet.
-        let skips = page == 1 && !activation.canRunFilter
-        let isLast = page == Self.pageCount - 1
-        let word = isLast ? tr("Done") : skips ? tr("Set Up Later") : tr("Continue")
+        let isLast = shown == .turnOn
+        let skips = isLast && !activation.canRunFilter
+        let word = skips ? tr("Set Up Later") : isLast ? tr("Done") : tr("Continue")
         return Button {
-            if isLast { finish() } else { go(page + 1) }
+            if isLast { leave() } else { go(page + 1) }
         } label: {
             MorphingText(word)
         }
@@ -97,38 +110,43 @@ struct WelcomeTourView: View {
     }
     private var steps: some View {
         HStack(spacing: 6) {
-            ForEach(0..<Self.pageCount, id: \.self) { i in
+            ForEach(pages.indices, id: \.self) { i in
                 Capsule().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == page ? 20 : 8, height: 8)
             }
         }
-        .readsAs(tr("Step %lld of %lld", page + 1, Self.pageCount))
+        .readsAs(tr("Step %lld of %lld", page + 1, pages.count))
     }
     private var arrowKeys: some View {
         HStack(spacing: 0) {
             Button("") { turn(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("") { turn(1) }.keyboardShortcut(.rightArrow, modifiers: [])
             Button("", action: leave).keyboardShortcut(.cancelAction)
-            if page == 2 {
-                Button("") { Motion.run(.standard) { modeChoice.pick(.silentAllow) } }.keyboardShortcut(.upArrow, modifiers: [])
-                Button("") { Motion.run(.standard) { modeChoice.pick(.interactive) } }.keyboardShortcut(.downArrow, modifiers: [])
+            if shown == .preset {
+                Button("") { Motion.run(.standard) { choice.pick(.balanced) } }.keyboardShortcut(.upArrow, modifiers: [])
+                Button("") { Motion.run(.standard) { choice.pick(.strict) } }.keyboardShortcut(.downArrow, modifiers: [])
             }
         }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
     private func turn(_ step: Int) {
-        let next = TourPage.turned(page, by: step, count: Self.pageCount)
+        let next = TourPage.turned(page, by: step, count: pages.count)
         if next != page { go(next) }
     }
     private func go(_ next: Int) {
         forward = next > page
+        // Going on is the person's word for what is ticked.
+        if shown == .preset, forward { choice.make(in: repository, history: history) }
         Motion.run(.standard) { page = next }
         // The cursor stays on the button that turned the page.
-        SpokenNews.say(tr(["See what your Mac talks to. Decide once.", "Turn on protection", "When a new app connects"][next]))
+        SpokenNews.say(title(of: shown))
     }
-    private func finish() {
-        modeChoice.apply(to: controls)
-        leave()
+    private func title(of page: Page) -> String {
+        switch page {
+        case .welcome: tr("See what your Mac talks to. Decide once.")
+        case .preset: tr("How strict should it be?")
+        case .turnOn: tr("Turn on protection")
+        }
     }
-    /// Escape: the tour does not come back by itself, and what was ticked in it does not count.
+    /// The tour does not come back by itself. With Escape, what is ticked on the page that shows does not count.
     private func leave() {
         settingsStore.settings.general.welcomeShown = true
         dismiss()
@@ -155,7 +173,7 @@ struct WelcomeTourView: View {
         }
     }
 
-    // MARK: 2. switching it on
+    // MARK: 3. switching it on
 
     private var turnOn: some View {
         VStack(alignment: .leading, spacing: 20) {
@@ -170,6 +188,8 @@ struct WelcomeTourView: View {
             if activation.canRunFilter {
                 Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
                     .spoken(tr("Everything is running."))
+                // Rules made before the service is there would not reach it.
+                if repository.preset == .strict, mirror.isRemote { strictOffer.transition(.card) }
             } else {
                 // One button: once macOS waits for the person's word, it turns into the way there.
                 HStack(spacing: 12) {
@@ -197,49 +217,27 @@ struct WelcomeTourView: View {
             Task { await activation.refreshFromSystem() }
         }
     }
+    /// With Strict the apps that are here already are cut off, unless they are allowed now.
+    private var strictOffer: some View {
+        HStack(spacing: 12) {
+            Button("Allow Apps I Already Have…") { reviewingApps = true }
+            Text("Strict blocks them until you allow them.").font(.callout).foregroundStyle(.secondary)
+        }
+    }
 
     /// macOS waits for the person's word in System Settings.
     private var waits: Bool { ActivationComponent.allCases.contains { activation.state($0) == .awaitingUserApproval } }
 
-    // MARK: 3. new apps
+    // MARK: 2. how strict
 
-    private var newApps: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            heading("When a new app connects", "Blocked sites stay blocked either way. You can change this at any time on Home.")
-            VStack(spacing: 10) {
-                choice(.silentAllow, "Let it through", "Recommended. You are not interrupted, and you can look at every app later.")
-                choice(.interactive, "Ask me", "You get a question for every app you have not decided about. Expect several on the first day.")
-            }
-            if modeChoice.selected(current: controls.operationMode) == .interactive {
-                HStack(spacing: 12) {
-                    Button("Allow Apps I Already Have…") { reviewingApps = true }
-                    Text("Saves you most of the first questions.").font(.callout).foregroundStyle(.secondary)
-                }
-                .transition(.card)
-            }
+    private var preset: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            heading("How strict should it be?", "You can change this at any time in Settings.")
+            PresetCards(selected: choice.selected(current: repository.preset)) { choice.pick($0) }
+            Note("More lists are offered on the Blocking page. None is downloaded until you add it.")
         }
-        // The first time, the calm choice is ticked. It counts only when the person leaves with Done and has it before their eyes.
-        .onAppear { if !settingsStore.settings.general.welcomeShown, modeChoice.picked == nil { modeChoice.pick(.silentAllow) } }
-    }
-    private func choice(_ mode: OperationMode, _ title: String, _ detail: String) -> some View {
-        let on = modeChoice.selected(current: controls.operationMode) == mode
-        return Button {
-            Motion.run(.standard) { modeChoice.pick(mode) }
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: on ? "largecircle.fill.circle" : "circle").font(.title2).foregroundStyle(on ? Color.accentColor : .secondary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: tr(title)).font(.headline)
-                    Text(verbatim: tr(detail)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
-            }
-            .padding(Theme.Spacing.pt14).contentShape(Rectangle())
-            .background(on ? Color.accentColor.opacity(0.12) : Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
-            .overlay(RoundedRectangle(cornerRadius: Theme.Radius.pt12).strokeBorder(on ? Color.accentColor : .clear))
-        }
-        .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
+        // The first time, the calm choice is ticked. It counts only when the person goes on and has it before their eyes.
+        .onAppear { if !settingsStore.settings.general.welcomeShown, choice.picked == nil { choice.pick(.balanced) } }
     }
     private func heading(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {

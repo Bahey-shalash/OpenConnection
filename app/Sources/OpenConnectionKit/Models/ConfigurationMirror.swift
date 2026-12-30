@@ -27,6 +27,8 @@ import PolicyWire
     public let status = ServiceStatus()
     /// Whether a window can show how often rules were used. Without one the poll does not ask.
     @ObservationIgnored var showsUsage: () -> Bool = { true }
+    /// Set by the host. Strict was chosen before there was a service, and the one that answers for the first time holds no decision yet.
+    @ObservationIgnored var onStrictBeforeService: () -> Void = {}
     /// Set by the host so that a pushed prompt change makes the alert list refresh at once.
     public var onPromptsChanged: (() -> Void)?
 
@@ -108,6 +110,7 @@ import PolicyWire
             let settings = try await backend.settingsSnapshot()
             localBackup = backup
             let isReturning = serviceAway
+            let wasStrict = !isReturning && repository.preset == .strict
             state = .remote(backend)
             applyConfiguration(snap)
             if !isReturning {
@@ -123,7 +126,11 @@ import PolicyWire
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
             // Seed the service only when it holds no settings at all, also none saved since we read them. Settings it holds but this build cannot
             // read stay untouched.
-            if SettingsEnvelope.isEmpty(settings.data) && settingsSync.knownRevision == settings.revision { settingsSync.seed() }
+            if SettingsEnvelope.isEmpty(settings.data) && settingsSync.knownRevision == settings.revision {
+                settingsSync.seed()
+                // Any program can write the local file, so only what makes the firewall stricter is taken from it. Balanced is how a service starts.
+                if wasStrict, repository.holdsNoRulesYet { onStrictBeforeService() }
+            }
         } catch {
             if serviceAway { detach() }
             syncMessage = tr("The rules in the background service could not be read, so you see the copy kept by this app. (%@)", errorText(error))

@@ -580,7 +580,7 @@ app/ configuration views: [app-views-configuration.md](areas/app-views-configura
 | CC-CFG-10 | Open | About 27 `Task {` in CFG views and `Task.detached` `InstalledAppsSheet.swift:53`. |
 | CC-CFG-11 | Open | (partly: dead `MainSelection` cases gone; blocklist / online list / subscription naming still mixed in views) |
 | TST-CFG-01 | Closed | Characterization and unit tests now pin tour mode, inactive reasons, approve-next, installed-apps plan, lock on import; view bodies stay untested. |
-| BUG-CFG-01 | Closed | `TourModeChoice` writes the mode only when picked (`WelcomeTourView.swift:28-34,68`); `TourModeChoiceTests`. |
+| BUG-CFG-01 | Closed | `TourPresetChoice` changes the mode only when a preset was picked (`WelcomeTourView.swift`); `TourPresetChoiceTests`. |
 | BUG-CFG-02 | Closed | `importBackup` calls `guardEditing()` (`RuleRepositoryConfiguration.swift:58`); button disabled while locked (`AdvancedPane.swift:92`). |
 | BUG-CFG-03 | Closed | `InactiveRuleReasons` maps every `RuleActivity.InactiveReason`, incl. group off in profile; `InactiveRuleReasonsTests`. |
 | BUG-CFG-04 | Closed | `RulesScreenModel.approveAndNext` takes the visible rows (`RulesScreenModel.swift:121-128`); `RulesScreenModelTests`. |

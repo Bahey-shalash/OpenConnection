@@ -41,7 +41,7 @@ answers them in this order:
 suggested waits under Rules > Suggested, shown only when there is one, and Home counts it. It never notifies, because it changes nothing until
 the person uses it. The row shows the program's full path, since the name and the maker are only claimed.
 
-The menu bar panel is Home in small. Settings has seven tabs. The welcome has three steps: what it does, turn it on, what happens with new
+The menu bar panel is Home in small. Settings has seven tabs. The welcome has three steps: what it does, Balanced or Strict, turn it on
 apps.
 
 ## Words

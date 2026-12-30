@@ -49,6 +49,7 @@
 		0B28351125C8DD409D4D3553 /* SnapshotHistorySource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A02A04CAE5ACCD523EFD788 /* SnapshotHistorySource.swift */; };
 		0C11D18D553C7AC48F3DCF86 /* FlowLedger.swift in Sources */ = {isa = PBXBuildFile; fileRef = 84D654D454F910C41F468D65 /* FlowLedger.swift */; };
 		0C1354305C0875F120C6DF64 /* AuditTokenSupport.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ECF78FEE72FB0BB59FA59D8F /* AuditTokenSupport.framework */; };
+		0C4A4A0D798AB70B44A3936B /* FirewallPreset.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310A4B8526D5AC8180328F7B /* FirewallPreset.swift */; };
 		0CE8EC40FBD504318C560F6A /* GeoPlaceTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17CBDA5D58B781E32016ECA1 /* GeoPlaceTable.swift */; };
 		0D3BA40C70C88803B40AC0D5 /* PolicyService.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBB3171B020B393947D92A72 /* PolicyService.framework */; };
 		0D8654F2D09D3AAC0B016689 /* ProcessIdentityResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE3C86E6620361E16BF30B52 /* ProcessIdentityResolver.swift */; };
@@ -570,6 +571,7 @@
 		CB400E4310A7B914CA760056 /* ResponsePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E707DCEC92A3CA9496714FE /* ResponsePolicy.swift */; };
 		CC4D5433E5715BC112CCED7A /* NamesInUse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10780A06011716E2FE7CD2ED /* NamesInUse.swift */; };
 		CD4D9B71BE3D82DCF28B7E51 /* OtherCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70BA0981D1DB245057553BC /* OtherCommands.swift */; };
+		CDCDAD7AB957BF3166EB2962 /* PresetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 74885A68D8AB2397D752FBC3 /* PresetViews.swift */; };
 		CE51E149584216E5017E4A7D /* TrafficNewActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1A2D1D3AE37F9967F625AA /* TrafficNewActivity.swift */; };
 		CE674299838951BCA4E3BC15 /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		CE77D12792A78AAEAEE56B6E /* PolicyService.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBB3171B020B393947D92A72 /* PolicyService.framework */; };
@@ -1608,6 +1610,7 @@
 		30589A8B7D515E2459112609 /* ProfilesPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfilesPage.swift; sourceTree = "<group>"; };
 		3096C0D4B9905CF542712E3E /* RuleShelf.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleShelf.swift; sourceTree = "<group>"; };
 		30E88C89059397BE53C89D72 /* FilterInfo.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = FilterInfo.plist; sourceTree = "<group>"; };
+		310A4B8526D5AC8180328F7B /* FirewallPreset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirewallPreset.swift; sourceTree = "<group>"; };
 		315F03E5474206C03B7CF3E1 /* GenerationCounters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GenerationCounters.swift; sourceTree = "<group>"; };
 		3182211CE8364641BAE4DDE8 /* RuleFilterButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleFilterButton.swift; sourceTree = "<group>"; };
 		31A69D27E745AB887DC0C693 /* ProtectionPauseViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectionPauseViews.swift; sourceTree = "<group>"; };
@@ -1772,6 +1775,7 @@
 		73FE666BF4E811B2792EFBBE /* CodeSigningInspecting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeSigningInspecting.swift; sourceTree = "<group>"; };
 		7427A89BA57FED3AB31C3989 /* PolicyFilePlan+AllowRules.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "PolicyFilePlan+AllowRules.swift"; sourceTree = "<group>"; };
 		744FCE042B62F67F52674FA6 /* Fetcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Fetcher.swift; sourceTree = "<group>"; };
+		74885A68D8AB2397D752FBC3 /* PresetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PresetViews.swift; sourceTree = "<group>"; };
 		74AE8371937068B06E7CAA88 /* AppSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppSettings.swift; sourceTree = "<group>"; };
 		74DB38E45209C1CDA13F6078 /* BlocklistChanges.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlocklistChanges.swift; sourceTree = "<group>"; };
 		74FBEDFFE3606C29BA4A1184 /* DNSObservationSink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSObservationSink.swift; sourceTree = "<group>"; };
@@ -2657,6 +2661,7 @@
 				950D90CE7EF7F6D2B8FF1C6D /* DNSTestRunner.swift */,
 				8A47B9C45BE4673473CCB0C3 /* DockPresence.swift */,
 				99A506E7A3D5A9900D7ADEDD /* ErrorText.swift */,
+				310A4B8526D5AC8180328F7B /* FirewallPreset.swift */,
 				D689591703EC766336CA9EAC /* Geo.swift */,
 				5A22C5EDBCCC2360E2F5A731 /* GeoLabelLayout.swift */,
 				4036A1110B29AFD3C4A99369 /* GeoMapFocus.swift */,
@@ -2947,6 +2952,7 @@
 				1925761B61B838BFE062371C /* PlaceSearchSheet.swift */,
 				18EB0800F2425FFBDFA6337E /* PointerReader.swift */,
 				CF29BF3A1F8C0D40D2EB8CB9 /* PolicyFileViews.swift */,
+				74885A68D8AB2397D752FBC3 /* PresetViews.swift */,
 				30589A8B7D515E2459112609 /* ProfilesPage.swift */,
 				623EF48C19AEBF5CB7F09E95 /* ProfilesPane.swift */,
 				61645B94790203A879D7FD90 /* ProfileVPNFields.swift */,
@@ -4629,6 +4635,7 @@
 				8F99E562FA45C7518EE111B2 /* DockPresence.swift in Sources */,
 				03E8F89D9792D2E1A63D3015 /* Dragging.swift in Sources */,
 				AABC342453A8FEFA5DB4E391 /* ErrorText.swift in Sources */,
+				0C4A4A0D798AB70B44A3936B /* FirewallPreset.swift in Sources */,
 				23F6BF56C4AAA7F5ABC2464F /* GeneralPane.swift in Sources */,
 				491ACC071F9D6285A45FFE3C /* Geo.swift in Sources */,
 				E34CF7DA6997B705F5FFC865 /* GeoLabelLayout.swift in Sources */,
@@ -4687,6 +4694,7 @@
 				EDB5714BEA0A3D83AFF35347 /* PolicyChange.swift in Sources */,
 				25B9C2F4E4926B70339B0E8B /* PolicyFileModel.swift in Sources */,
 				47D203EA33BD0E09C9C9B8AC /* PolicyFileViews.swift in Sources */,
+				CDCDAD7AB957BF3166EB2962 /* PresetViews.swift in Sources */,
 				7FA91712458AEAAE062935B1 /* ProfileController.swift in Sources */,
 				39F13CF981A26E9E1B63A410 /* ProfileVPNFields.swift in Sources */,
 				0199AFC47AB645AB3BF1B258 /* ProfilesPage.swift in Sources */,

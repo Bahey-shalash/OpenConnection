@@ -6,6 +6,11 @@ import PolicyWire
 struct PolicyChange {
     /// How much of a change still fitted what was there.
     enum Outcome { case whole, part, nothing }
+    /// What happens with new apps while no profile is active, and whether those from Apple need a rule.
+    struct Strictness: Equatable {
+        let mode: OperationMode
+        let allowsApplePrograms: Bool
+    }
     struct Entry<Value> {
         let id: String
         /// Where the value stood, so that it comes back to its place.
@@ -26,9 +31,11 @@ struct PolicyChange {
     /// What happens with new apps, before and after, when the action changed it: switching to a profile does. With the service this follows
     /// from the profile.
     private(set) var mode: (old: OperationMode?, new: OperationMode?)?
+    /// What a preset is made of, before and after, when the action chose one (`FirewallPreset`).
+    private(set) var strictness: (old: Strictness, new: Strictness)?
 
     var isEmpty: Bool {
-        rules.isEmpty && groups.isEmpty && profiles.isEmpty && groupMetadata.isEmpty && expired.isEmpty && activeProfile == nil
+        rules.isEmpty && groups.isEmpty && profiles.isEmpty && groupMetadata.isEmpty && expired.isEmpty && activeProfile == nil && strictness == nil
     }
     var inverse: PolicyChange {
         var c = self
@@ -40,6 +47,7 @@ struct PolicyChange {
         c.expired = expired.map(\.inverse)
         c.activeProfile = activeProfile.map { ($0.new, $0.old) }
         c.mode = mode.map { ($0.new, $0.old) }
+        c.strictness = strictness.map { ($0.new, $0.old) }
         return c
     }
 
@@ -52,7 +60,10 @@ struct PolicyChange {
             .map { Entry(id: $0, index: 0, old: a.groupMetadata[$0], new: b.groupMetadata[$0]) }
         expired = Self.entries(a.expiredTemporary, b.expiredTemporary, id: \.id)
         activeProfile = a.activeProfileID == b.activeProfileID ? nil : (a.activeProfileID, b.activeProfileID)
-        mode = a.policy.mode == b.policy.mode ? nil : (a.policy.mode, b.policy.mode)
+        // Without the service a profile brings its mode along, and the profile is then what was chosen.
+        let followsProfile = activeProfile != nil || !profiles.isEmpty
+        mode = !followsProfile || a.policy.mode == b.policy.mode ? nil : (a.policy.mode, b.policy.mode)
+        strictness = followsProfile || a.strictness == b.strictness ? nil : (a.strictness, b.strictness)
     }
 
     /// The values that are not the same in both lists. What stands unchanged at both ends is skipped first, because a list can hold a hundred
@@ -114,9 +125,12 @@ struct PolicyChange {
         c.groupMetadata = groupMetadata.filter { fits($0, now.groupMetadata[$0.id]) }
         if !switchesProfile || activeProfile.map({ $0.old != now.activeProfileID }) == true { c.activeProfile = nil }
         if let mode, mode.old != now.policy.mode { c.mode = nil }
+        if let strictness, strictness.old != now.strictness { c.strictness = nil }
         return c
     }
-    var size: Int { rules.count + groups.count + profiles.count + groupMetadata.count + expired.count + (activeProfile == nil ? 0 : 1) }
+    var size: Int {
+        rules.count + groups.count + profiles.count + groupMetadata.count + expired.count + (activeProfile == nil ? 0 : 1) + (strictness == nil ? 0 : 1)
+    }
 
     /// Whether two values are the same after a round trip to the service, which keeps dates in whole seconds.
     private static func same<Value: Codable & Equatable>(_ a: Value?, _ b: Value?) -> Bool {
@@ -136,11 +150,13 @@ extension RuleRepository {
         let groupMetadata: [String: GroupMetadata]
         let expiredTemporary: [Rule]
         let activeProfileID: String?
+        let strictness: PolicyChange.Strictness
     }
     var mark: Mark {
         Mark(
             policy: policy, profiles: profiles, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, expiredTemporary: expiredTemporary,
-            activeProfileID: activeProfileID)
+            activeProfileID: activeProfileID,
+            strictness: PolicyChange.Strictness(mode: policy.mode ?? .interactive, allowsApplePrograms: settings.general.allowApplePrograms))
     }
 
     /// Makes a change that was worked out before: the way back of an action, or the way forward again. What something else changed there since
@@ -180,6 +196,10 @@ extension RuleRepository {
         if let active = change.activeProfile { activeProfileID = active.new }
         // Without the service the app applies the mode itself.
         if !isRemote, let mode = change.mode, let new = mode.new { self.mode = new }
+        if let new = change.strictness?.new {
+            settings.general.allowApplePrograms = new.allowsApplePrograms
+            mode = new.mode
+        }
         persist()
         return change.size == whole.size ? .whole : .part
     }

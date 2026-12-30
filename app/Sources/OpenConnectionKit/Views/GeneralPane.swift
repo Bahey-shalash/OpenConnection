@@ -1,7 +1,7 @@
 import SwiftUI
 import PolicyCore
 
-/// Apps that need no question, the menu bar item, shortcuts and updates.
+/// How strict to be, apps that need no question, the menu bar item, shortcuts and updates.
 struct GeneralPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(Navigator.self) private var navigator
@@ -12,6 +12,7 @@ struct GeneralPane: View {
         PaneScaffold(.general) {
             VStack(alignment: .leading, spacing: 22) {
                 if let problem = repository.lastError { Banner(text: problem, kind: .problem) }
+                PresetSection()
                 CardSection("Apps You Trust") {
                     CheckBlock(
                         "Allow apps from Apple",

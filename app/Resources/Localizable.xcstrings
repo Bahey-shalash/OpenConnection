@@ -22053,28 +22053,6 @@
         }
       }
     },
-    "Blocked sites stay blocked either way. You can change this at any time on Home.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blockierte Websites bleiben in jedem Fall blockiert. Sie können das jederzeit in der Übersicht ändern."
-          }
-        }
-      }
-    },
-    "Let it through": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Durchlassen"
-          }
-        }
-      }
-    },
     "let other programs change your rules": {
       "extractionState": "manual",
       "localizations": {
@@ -22163,17 +22141,6 @@
         }
       }
     },
-    "Recommended. You are not interrupted, and you can look at every app later.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Empfohlen. Sie werden nicht unterbrochen und können jede App später ansehen."
-          }
-        }
-      }
-    },
     "Reduce your protection": {
       "extractionState": "manual",
       "localizations": {
@@ -22192,39 +22159,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "verweigert"
-          }
-        }
-      }
-    },
-    "Ask me": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Mich fragen"
-          }
-        }
-      }
-    },
-    "You get a question for every app you have not decided about. Expect several on the first day.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie erhalten eine Frage für jede App, über die Sie noch nicht entschieden haben. Rechnen Sie am ersten Tag mit mehreren."
-          }
-        }
-      }
-    },
-    "Saves you most of the first questions.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erspart Ihnen die meisten Fragen am Anfang."
           }
         }
       }
@@ -27107,6 +27041,226 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "Balanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewogen"
+          }
+        }
+      }
+    },
+    "Strict": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Streng"
+          }
+        }
+      }
+    },
+    "Recommended. What no rule or list blocks gets through, and nobody asks you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfohlen. Was keine Regel oder Liste blockiert, kommt durch, und Sie werden nicht gefragt."
+          }
+        }
+      }
+    },
+    "What you did not allow is blocked, and nobody asks you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Sie nicht erlaubt haben, wird blockiert, und Sie werden nicht gefragt."
+          }
+        }
+      }
+    },
+    "Still allowed: every app you did not block, also one you do not know yet.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiterhin erlaubt: jede App, die Sie nicht blockiert haben, auch eine, die Sie noch nicht kennen."
+          }
+        }
+      }
+    },
+    "Still allowed: apps and services from Apple, looking up addresses, and what you allowed yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Weiterhin erlaubt: Apps und Dienste von Apple, das Nachschlagen von Adressen und was Sie selbst erlaubt haben."
+          }
+        }
+      }
+    },
+    "Blocked: what is on your lists, and what you blocked yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert: was auf Ihren Listen steht und was Sie selbst blockiert haben."
+          }
+        }
+      }
+    },
+    "Blocked until you allow it: every other app, also browsers, mail, backup and VPN apps that are not from Apple.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert, bis Sie es erlauben: jede andere App, auch Browser, Mail-, Backup- und VPN-Apps, die nicht von Apple sind."
+          }
+        }
+      }
+    },
+    "Choose Balanced": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Ausgewogen“ wählen"
+          }
+        }
+      }
+    },
+    "Choose Strict": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Streng“ wählen"
+          }
+        }
+      }
+    },
+    "Balanced is on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Ausgewogen“ ist eingeschaltet"
+          }
+        }
+      }
+    },
+    "Strict is on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Streng“ ist eingeschaltet"
+          }
+        }
+      }
+    },
+    "How Strict": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie streng"
+          }
+        }
+      }
+    },
+    "How strict should it be?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie streng soll es sein?"
+          }
+        }
+      }
+    },
+    "You can change this at any time in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie können das jederzeit in den Einstellungen ändern."
+          }
+        }
+      }
+    },
+    "More lists are offered on the Blocking page. None is downloaded until you add it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf der Seite „Blockierung“ werden weitere Listen angeboten. Keine wird geladen, bevor Sie sie hinzufügen."
+          }
+        }
+      }
+    },
+    "Strict blocks them until you allow them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Streng“ blockiert sie, bis Sie sie erlauben."
+          }
+        }
+      }
+    },
+    "On now: your own. You changed what happens with new apps or with apps from Apple. Choose Balanced or Strict to replace that.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt eingeschaltet: Ihre eigene Einstellung. Sie haben geändert, was mit neuen Apps oder mit Apps von Apple geschieht. Wählen Sie „Ausgewogen“ oder „Streng“, um das zu ersetzen."
+          }
+        }
+      }
+    },
+    "The profile “%@” decides about new apps while it is on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Profil „%@“ entscheidet über neue Apps, solange es eingeschaltet ist."
+          }
+        }
+      }
+    },
+    "Your rules, lists and history stay as they are.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Regeln, Listen und der Verlauf bleiben, wie sie sind."
           }
         }
       }
