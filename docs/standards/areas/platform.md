@@ -81,7 +81,7 @@ extension use the same `PLAT` code and are marked **(ES)** in the title.
 |---|---|---|---|
 | Phase and handshake | [`14`](../../../filter-platform/XPCDecisionBridge.swift#L14), [`71-98`](../../../filter-platform/XPCDecisionBridge.swift#L71) | `phase`, `startup`, `handshakeTimer`, `connection` | `NSXPCConnection`, `PeerCodePin` |
 | Evaluate and poll one flow | [`100-112`](../../../filter-platform/XPCDecisionBridge.swift#L100), [`131-146`](../../../filter-platform/XPCDecisionBridge.swift#L131) | `pending` | `ProviderRPC` |
-| Timeout rule (deny only if the service answered) | [`149-158`](../../../filter-platform/XPCDecisionBridge.swift#L149) | `Pending.serviceAnswered` | `sendReport` |
+| Timeout rule (deny only if the service answered) | [`149-158`](../../../filter-platform/XPCDecisionBridge.swift#L149) | `Pending.questionWasOpen` | `sendReport` |
 | Report ordering, coalescing, retirement | [`167-205`](../../../filter-platform/XPCDecisionBridge.swift#L167) | `active` | `ProviderRPC.report` |
 | Failure and teardown | [`211-226`](../../../filter-platform/XPCDecisionBridge.swift#L211) | `failureHandler` | provider |
 | Validate OS facts into an envelope | [`244-273`](../../../filter-platform/XPCDecisionBridge.swift#L244) | none | `ProviderFlowEnvelope` |
