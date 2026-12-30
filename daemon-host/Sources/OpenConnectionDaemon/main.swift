@@ -34,6 +34,11 @@ private final class EndingWaiter: Sendable {
 }
 
 @main struct OpenConnectionDaemon {
+    #if OPENCONNECTION_DEVELOPMENT
+        private static let developmentBuild = true
+    #else
+        private static let developmentBuild = false
+    #endif
     static let help = """
         openconnection-daemon --settings /absolute/owned/settings.json
         openconnection-daemon --validate-settings /absolute/owned/settings.json
@@ -46,6 +51,7 @@ private final class EndingWaiter: Sendable {
         Without a settings file, --settings first sets the service up: folder, key, empty configuration, settings.
         It replaces nothing that exists. Never prompts for Keychain access, installs launchd jobs, or enables filters.
         Settings require separate explicit developer-team/bundle pins and Mach service labels.
+        A distribution build works only with \(FirstRunSetup.settingsFile.path).
         --validate-settings parses and validates only: no Keychain queries or listener startup.
         --initialize-configuration writes the first encrypted configuration (empty, Silent Allow) with the
         existing key, once; it refuses if a configuration already exists.
@@ -59,8 +65,7 @@ private final class EndingWaiter: Sendable {
         }
         let programFolder = (Bundle.main.executableURL ?? URL(fileURLWithPath: CommandLine.arguments[0])).standardizedFileURL.deletingLastPathComponent()
         if arguments.count == 2, arguments[0] == "--default-settings" { return printDefaultSettings(team: arguments[1], programFolder: programFolder) }
-        guard arguments.count == 2, ["--settings", "--validate-settings", "--initialize-configuration"].contains(arguments[0]), arguments[1].hasPrefix("/")
-        else { fail("Expected --settings, --validate-settings or --initialize-configuration and an absolute settings path. Use --help.") }
+        checkSettingsCommand(arguments)
         // The composition root: the one live clock, file system, HTTP transport and code-signing adapter of this process. Everything
         // below gets them explicitly. The transport's user agent is the online lists' (the geolocation download names its own).
         let clock = SystemClock()
@@ -92,6 +97,14 @@ private final class EndingWaiter: Sendable {
             }
             try await serve(runtime, clock: clock, fileSystem: fileSystem)
         } catch { fail("Startup rejected: \(error)") }
+    }
+    /// Ends the program unless the arguments are a command with a settings file this build may use.
+    private static func checkSettingsCommand(_ arguments: [String]) {
+        guard arguments.count == 2, ["--settings", "--validate-settings", "--initialize-configuration"].contains(arguments[0]), arguments[1].hasPrefix("/")
+        else { fail("Expected --settings, --validate-settings or --initialize-configuration and an absolute settings path. Use --help.") }
+        guard arguments[0] == "--validate-settings" || FirstRunSetup.mayUse(settingsAt: arguments[1], developmentBuild: developmentBuild) else {
+            fail("This build works only with the settings in \(FirstRunSetup.settingsFile.path).")
+        }
     }
     /// Runs the host until a signal ends it or an update replaces its program.
     private static func serve(_ runtime: DaemonRuntime, clock: any WallClock, fileSystem: any FileSystem) async throws {

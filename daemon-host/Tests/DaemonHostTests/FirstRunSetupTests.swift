@@ -109,6 +109,21 @@ struct FirstRunSetupTests {
         #expect(NSDictionary(dictionary: written).isEqual(to: expected))
     }
 
+    /// The job in the app's bundle names the settings, and they decide who is let in. Another file must not get a released daemon to let others in.
+    @Test("a distribution build works with the one settings file only")
+    func aDistributionBuildTakesTheOneSettingsFile() throws {
+        let fixed = "/Library/Application Support/OpenConnection/settings.json"
+        #expect(FirstRunSetup.mayUse(settingsAt: fixed, developmentBuild: false))
+        let others = [
+            "/tmp/settings.json", "/Library/Application Support/OpenConnection/other.json", "/Library/Application Support/OpenConnection/../settings.json",
+            "/Library/Application Support/OpenConnection/./settings.json", fixed + "/", ""
+        ]
+        for path in others {
+            #expect(!FirstRunSetup.mayUse(settingsAt: path, developmentBuild: false), "\(path)")
+            #expect(FirstRunSetup.mayUse(settingsAt: path, developmentBuild: true), "\(path)")
+        }
+    }
+
     @Test("with a settings file nothing is looked at or changed")
     func withASettingsFileNothingIsChanged() async throws {
         let folder = try scratch.privateDirectory()

@@ -464,8 +464,9 @@ def module_target(module_name, source_directory, module_dependencies):
 # for verify.py.
 RELEASE_BUILD_SETTINGS = {'DEPLOYMENT_POSTPROCESSING': 'YES', 'STRIP_INSTALLED_PRODUCT': 'YES', 'STRIP_STYLE': 'all', 'STRIP_SWIFT_SYMBOLS': 'YES'}
 
-# Compiles in the app's developer switches (the OPENCONNECTION_* variables) and its demonstration content. Every Debug build has it, and every
-# build signed for development. A distribution build (Release, signed for Developer ID or not at all) must not.
+# Compiles in the app's developer switches (the OPENCONNECTION_* variables) and its demonstration content, and lets the daemon work with settings
+# from any path. Every Debug build has it, and every build signed for development. A distribution build (Release, signed for Developer ID or not
+# at all) must not.
 DEVELOPMENT_CONDITION = 'OPENCONNECTION_DEVELOPMENT'
 
 

@@ -32,6 +32,13 @@ public struct FirstRunSetup: Sendable {
 
     /// Where the launchd job keeps the settings file (`paths.dataDirectory` of deployment/identities.json).
     public static let dataFolder = URL(fileURLWithPath: "/Library/Application Support/OpenConnection", isDirectory: true)
+    /// The settings file the launchd job names, in a folder only root writes.
+    public static let settingsFile = dataFolder.appendingPathComponent("settings.json")
+
+    /// Whether this daemon may work with the settings at `path`. The job that names them is in the app's bundle, which an administrator's programs
+    /// can write, and the settings decide who is let in, so a distribution build takes the one file and no other. Checking a file
+    /// (`--validate-settings`) starts nothing and is not asked about here.
+    public static func mayUse(settingsAt path: String, developmentBuild: Bool) -> Bool { developmentBuild || path == settingsFile.path }
 
     private let fileSystem: any FileSystem
     private let codeSigning: any CodeSigningInspecting
