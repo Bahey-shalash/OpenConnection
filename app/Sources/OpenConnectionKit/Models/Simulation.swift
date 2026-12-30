@@ -84,9 +84,6 @@ import PolicyCore
         flows.insert(flow, at: 0)
     }
 
-    /// The menu bar and the Profiles page still call this after their changes. It is not needed: the answers follow the rules by themselves.
-    public func refresh() {}
-
     private func ask() -> Answers {
         // Building the engine for nothing costs a quiet app time and memory.
         guard !flows.isEmpty else { return Answers() }

@@ -40,8 +40,8 @@ import Testing
         #expect(model.home.headline == "Your Mac is not protected")
     }
 
-    @Test("protection that was switched off for a while turns itself on again, also when the app was away at that time")
-    func aPauseEndsByItself() {
+    @Test("protection that is switched off for a while says when it is on again")
+    func aPauseSaysWhenItEnds() {
         let clock = ManualClock()
         let graph = AppGraph.testing(clock: clock)
         let controls = graph.controls
@@ -49,13 +49,8 @@ import Testing
         #expect(!controls.filterEnabled)
         #expect(controls.resumesAt == clock.now().addingTimeInterval(900))
         #expect(graph.home.explanation.contains(clock.now().addingTimeInterval(900).formatted(date: .omitted, time: .shortened)), "the panel says when")
-        clock.advance(by: 899)
-        controls.resumeIfDue()
-        #expect(!controls.filterEnabled, "not before its time")
-        clock.advance(by: 5000)
-        controls.resumeIfDue()
-        #expect(controls.filterEnabled)
-        #expect(graph.store.settings.general.filterResumesAt == nil)
+        controls.filterEnabled = true
+        #expect(controls.resumesAt == nil && graph.store.settings.general.filterResumesAt == nil, "switched on early, the end is forgotten")
     }
 
     @Test("switching protection off lets everything through, and blocking everything switches protection on")
@@ -71,21 +66,17 @@ import Testing
         #expect(controls.filterEnabled)
     }
 
-    @Test("the service hears of a pause and of its end")
+    @Test("the service, which ends a pause, hears of it and of its end")
     func thePauseReachesTheService() async throws {
         let clock = ManualClock()
         let backend = FakeBackend()
         let graph = AppGraph.testing(clock: clock)
         await graph.store.attach(backend)
-        func filterAtTheService() async throws -> Bool {
-            await graph.store.pushSettingsNow()
-            return ServiceSettings(json: try await backend.settingsSnapshot().data).filterEnabled
-        }
         graph.controls.pause(.quarterHour)
-        #expect(try await !filterAtTheService())
-        clock.advance(by: 901)
-        graph.controls.resumeIfDue()
-        #expect(try await filterAtTheService())
+        await graph.store.pushSettingsNow()
+        let settings = ServiceSettings(json: try await backend.settingsSnapshot().data)
+        #expect(!settings.filterEnabled)
+        #expect(settings.filterResumesAt == clock.now().addingTimeInterval(900))
     }
 
     @Test("switched off by the switch, protection stays off; a pause taken back does too")
@@ -96,22 +87,7 @@ import Testing
         #expect(controls.resumesAt == nil)
         controls.pause(.hour)
         controls.pause(nil)
-        clock.advance(by: 90_000)
-        controls.resumeIfDue()
-        #expect(!controls.filterEnabled)
-    }
-
-    @Test("an old end does not switch protection on after it was switched on and off elsewhere")
-    func anOldEndIsForgotten() {
-        let clock = ManualClock()
-        let graph = AppGraph.testing(clock: clock)
-        graph.controls.pause(.hour)
-        graph.store.settings.general.filterEnabled = true  // by the command line tool, say
-        graph.controls.resumeIfDue()
-        graph.store.settings.general.filterEnabled = false
-        clock.advance(by: 7200)
-        graph.controls.resumeIfDue()
-        #expect(!graph.controls.filterEnabled)
+        #expect(controls.resumesAt == nil && !controls.filterEnabled)
     }
 
     @Test("until morning is the next eight o'clock")

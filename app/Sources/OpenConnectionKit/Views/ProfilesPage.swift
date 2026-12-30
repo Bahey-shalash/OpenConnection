@@ -10,7 +10,6 @@ struct ProfilesPage: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(Navigator.self) private var navigator
     @Environment(ChangeHistory.self) private var history
-    @Environment(Simulation.self) private var simulation
     var open: (MainDestination) -> Void
     var newProfile: () -> Void
     @State private var renaming: String?
@@ -241,9 +240,6 @@ struct ProfilesPage: View {
         focusedRow = all[min(max(i + (direction == .down ? 1 : -1), 0), all.count - 1)]
     }
     private func act(_ change: () throws -> Void) {
-        do {
-            try change()
-            simulation.refresh()
-        } catch { problem = errorText(error) }
+        do { try change() } catch { problem = errorText(error) }
     }
 }

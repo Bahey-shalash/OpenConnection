@@ -87,8 +87,8 @@ extension DaemonRuntime {
     /// lists and the geolocation database.
     nonisolated var scheduledLoops: Int { 1 + (subscriptions == nil ? 0 : 1) + (geoUpdates == nil ? 0 : 1) }
     /// Returns once every loop of the started host sleeps again, so whatever the last clock step woke has finished its turn. A schedule sleeps
-    /// on the wall clock and on uptime at once, the service's tick on uptime alone.
-    func settled(on clock: TestClock) async { await clock.manual.waitForSleepers(1 + 2 * scheduledLoops) }
+    /// on the wall clock and on uptime at once, the service's tick and, without a pause, the end of one on uptime alone.
+    func settled(on clock: TestClock) async { await clock.manual.waitForSleepers(2 + 2 * scheduledLoops) }
 }
 
 extension ScratchFolder {

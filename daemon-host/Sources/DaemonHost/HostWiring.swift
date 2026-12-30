@@ -35,6 +35,7 @@ struct HostWiring {
             .run(into: core.traffic)
         var services = HostServices()
         services.register(makeTicker(core))
+        services.register(PauseEnd(configuration: core.configuration, changes: core.changes, clock: environment.clock))
         services.register(EndedRulesCleanup(configuration: core.configuration, liveness: liveness, clock: environment.clock))
         let context = HostBuildContext(settings: settings, features: features, environment: environment, core: core)
         for feature in HostFeatureCatalog.enabled(features) { try await feature.register(into: &services, context: context) }

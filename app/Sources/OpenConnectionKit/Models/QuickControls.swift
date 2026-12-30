@@ -3,11 +3,10 @@ import Foundation
 import Observation
 import PolicyCore
 
-/// The switches of the menu bar and the Control Center. Each change also re-evaluates the simulation's flows.
+/// The switches of the menu bar and the Control Center.
 @MainActor @Observable public final class QuickControls {
     public var notice: String?
     private let store: RuleStore
-    private let simulation: Simulation
     private let profiles: ProfileController
     private let clock: any WallClock
     /// The app or the service started less than `startTime` ago, so nothing is called broken yet.
@@ -16,26 +15,19 @@ import PolicyCore
     /// How long the service and the filter may take to find each other.
     static let startTime: TimeInterval = 45
 
-    init(store: RuleStore, simulation: Simulation, profiles: ProfileController, clock: any WallClock) {
+    init(store: RuleStore, profiles: ProfileController, clock: any WallClock) {
         self.clock = clock
         self.store = store
-        self.simulation = simulation
         self.profiles = profiles
     }
     public var filterEnabled: Bool {
         get { store.settings.general.filterEnabled }
         set { setFilter(on: newValue, resumesAt: nil) }
     }
-    /// When protection turns itself on again, or nil while it is on and when it stays off until the person switches it on.
+    /// When the service turns protection on again, or nil while it is on and when it stays off until the person switches it on.
     public var resumesAt: Date? { filterEnabled ? nil : store.settings.general.filterResumesAt }
     /// Switches protection off for a while, or until the person switches it on.
     public func pause(_ pause: ProtectionPause?) { setFilter(on: false, resumesAt: pause?.end(from: clock.now())) }
-    /// Ends a pause whose time has come. Asked for by the housekeeping, so it also holds after the Mac slept or the app was closed meanwhile.
-    func resumeIfDue() {
-        guard let end = store.settings.general.filterResumesAt else { return }
-        // Switched on from elsewhere: the end of that pause must not outlive it.
-        if filterEnabled || end <= clock.now() { filterEnabled = true }
-    }
     private func setFilter(on: Bool, resumesAt: Date?) {
         var general = store.settings.general
         general.filterEnabled = on
@@ -43,7 +35,6 @@ import PolicyCore
         // Off means off: the service would keep everything blocked, and this Mac offline with its protection switched off.
         if !on { general.blockAllTraffic = false }
         store.settings.general = general
-        simulation.refresh()
     }
     /// What the switch achieves. Read from the service, never from the switch alone.
     public var protection: ProtectionState { state(filterEnabled: filterEnabled) }
@@ -94,23 +85,18 @@ import PolicyCore
             general.blockAllTraffic = newValue
             if newValue { (general.filterEnabled, general.filterResumesAt) = (true, nil) }
             store.settings.general = general
-            simulation.refresh()
         }
     }
     /// "Block Everything" is on and something enforces it. With the filter missing nothing is blocked, whatever the switch says.
     public var everythingBlocked: Bool { blockAllTraffic && state(filterEnabled: true).isFiltering }
     public var operationMode: OperationMode {
         get { store.mode }
-        set {
-            store.mode = newValue
-            simulation.refresh()
-        }
+        set { store.mode = newValue }
     }
     public var activeProfileName: String { profiles.active?.name ?? tr("No Profile") }
     public func activateProfile(_ id: String?) {
         do {
             try profiles.activate(id)
-            simulation.refresh()
             notice = nil
         } catch { notice = errorText(error) }
     }

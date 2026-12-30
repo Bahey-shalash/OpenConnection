@@ -30,6 +30,8 @@ import PolicyCore
 ///   Perl, curl, shells) are left out. Deny rules and blocklists still win. Recorded as "Apple program allowed by setting".
 /// - `filterEnabled` (the switch "Network Filter", `settings.general.filterEnabled`, default on). Off: every flow is allowed, no rule is
 ///   looked at and no name is blocked, except that `blockAllTraffic` still blocks. A backup can also switch off the policy itself.
+/// - `filterResumesAt` (clone only, `settings.general.filterResumesAt`, ISO 8601): when a filter that was switched off for a while is switched on
+///   again. The service does that itself (`ConfigurationService.endPauseIfDue`), so it does not depend on the app being open.
 /// - `blockAllTraffic` (LuLu's block mode / a kill switch, `settings.general.blockAllTraffic`, default off): every flow is denied without a prompt,
 ///   rules notwithstanding, except loopback, the product's own processes and the DNS proxy's upstream traffic (`BlockAllExemptions`).
 ///   Takes effect when the setting is saved; nothing is stored as a rule.
@@ -75,6 +77,8 @@ public struct ServiceSettings: Equatable, Sendable {
     public var allowApplePrograms = true
     /// See `filterEnabled` above. On by default.
     public var filterEnabled = true
+    /// See `filterResumesAt` above. nil when the filter stays off until a person switches it on.
+    public var filterResumesAt: Date?
     /// See `blockAllTraffic` above. Off by default.
     public var blockAllTraffic = false
     /// See `filterFailMode` above. `allow` by default.
@@ -119,6 +123,7 @@ public struct ServiceSettings: Equatable, Sendable {
         let general = inner?["general"] as? [String: Any]
         allowApplePrograms = flag(general, "allowApplePrograms", "allowApplePrograms", true)
         filterEnabled = flag(general, "filterEnabled", "filterEnabled", true)
+        filterResumesAt = (general?["filterResumesAt"] as? String).flatMap { try? Date($0, strategy: .iso8601) }
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
         filterDamagedStateDefault = (general?["filterDamagedStateDefault"] as? String).map(FilterDamagedDefault.init(rawValue:))

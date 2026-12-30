@@ -1,0 +1,66 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import Testing
+
+@testable import PolicyService
+
+/// `endPauseIfDue`: protection switched off for a while comes back without the app. Before, only the open app did that, once a minute.
+extension ConfigurationServiceTests {
+    /// `now` of the fixture is second 1000.
+    private func paused(until time: String) -> String {
+        #"{"schema":1,"settings":{"general":{"filterEnabled":false,"filterResumesAt":"\#(time)","later":[1]}},"other":"x"}"#
+    }
+
+    @Test("a pause that is over ends: the filter checks again, and only that changes in the saved settings")
+    func aPauseThatIsOverEnds() async throws {
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:16:40Z"))
+        #expect(await fixture.coordinator.currentControls().filterEnabled == false)
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        #expect(await fixture.coordinator.currentControls().filterEnabled)
+        #expect(await fixture.service.enforcedSettings().filterEnabled)
+        let saved = try #require(try await fixture.settings.load())
+        #expect(String(decoding: saved.data, as: UTF8.self) == #"{"other":"x","schema":1,"settings":{"general":{"filterEnabled":true,"later":[1]}}}"#)
+        #expect(await fixture.service.settings().revision == saved.revision)
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        #expect(await fixture.service.settings().revision == saved.revision, "there is nothing left to end")
+    }
+
+    @Test("a pause that goes on says when it ends and changes nothing")
+    func aPauseThatGoesOnChangesNothing() async throws {
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:16:41Z"))
+        #expect(await fixture.service.endPauseIfDue() == Date(timeIntervalSince1970: 1_001))
+        #expect(await fixture.coordinator.currentControls().filterEnabled == false)
+    }
+
+    @Test(
+        "protection that is on, or off without an end, is left alone",
+        arguments: [#""filterEnabled":true"#, #""filterEnabled":false"#, #""filterEnabled":false,"filterResumesAt":7"#]
+    )
+    func nothingElseIsTouched(general: String) async throws {
+        let fixture = try await fixture(savedSettings: #"{"schema":1,"settings":{"general":{\#(general)}}}"#)
+        let before = await fixture.service.settings()
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        let after = await fixture.service.settings()
+        #expect((after.revision, after.data) == (before.revision, before.data))
+    }
+
+    @Test("protection that was switched on before the end of a pause forgets that end, so it cannot cut the next one short")
+    func anEndThatIsNotNeededIsForgotten() async throws {
+        let fixture = try await fixture(savedSettings: #"{"schema":1,"settings":{"general":{"filterEnabled":true,"filterResumesAt":"1970-01-01T01:00:00Z"}}}"#)
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        let settings = await fixture.service.enforcedSettings()
+        #expect(settings.filterEnabled && settings.filterResumesAt == nil)
+    }
+
+    @Test("a pause whose end cannot be saved is over all the same, and is tried again")
+    func anEndThatCannotBeSavedCountsAllTheSame() async throws {
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:00:01Z"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: fixture.directory.path)
+        #expect(await fixture.service.endPauseIfDue() == Date(timeIntervalSince1970: 1_060))
+        #expect(await fixture.coordinator.currentControls().filterEnabled)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fixture.directory.path)
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        #expect(await fixture.service.enforcedSettings().filterEnabled)
+    }
+}

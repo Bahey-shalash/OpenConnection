@@ -133,7 +133,7 @@ public struct AppPorts {
         policyFile = PolicyFileModel(mirror: store.mirror, feed: monitor.feed)
         lists = ListDownloader(fetcher: ports.fetcher)
         navigator = Navigator(monitor: monitor, repository: store.repository)
-        controls = QuickControls(store: store, simulation: simulation, profiles: profiles, clock: clock)
+        controls = QuickControls(store: store, profiles: profiles, clock: clock)
         dnsTest = DNSTestRunner(store: store, lookup: ports.nameLookup, clock: clock)
         history = ChangeHistory(repository: store.repository, clock: clock)
         history.speak = { SpokenNews.say($0) }
