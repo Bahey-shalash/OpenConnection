@@ -146,17 +146,6 @@ struct SettingsTextTests {
         #expect(SettingsText.exceptionScope(profileID: "gone", profileName: nil) == "Unknown profile")
     }
 
-    @Test("the destination file line says what was written, or why not", .shippedCatalogue())
-    func destinationFileLineSaysWhatWasWrittenOrWhyNot() {
-        #expect(SettingsText.destinationFileLine(rows: 3, fileExists: true, lastSaved: t0, problem: "disk full") == "disk full")
-        let saved = SettingsText.destinationFileLine(rows: 3, fileExists: true, lastSaved: t0, problem: nil)
-        #expect(saved == "3 rows, last written " + t0.formatted(date: .omitted, time: .standard))
-        #expect(
-            SettingsText.destinationFileLine(rows: 0, fileExists: false, lastSaved: nil, problem: nil)
-                == "0 rows · The file is written once a connection has been recorded.")
-        #expect(SettingsText.destinationFileLine(rows: 1, fileExists: true, lastSaved: nil, problem: nil) == "1 row")
-    }
-
     @Test("a signature line names the kind, the team, the identifier and the accepted changes")
     func signatureLineNamesTheKindTheTeamTheIdentifierAndTheAcceptedChanges() {
         let record = CodeRequirementRecord(

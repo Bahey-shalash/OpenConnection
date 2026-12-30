@@ -1,131 +1,200 @@
-import PolicyCore
-@testable import OpenConnectionKit
-import TrafficStats
+import Clocks
 import Foundation
-import Testing
+import PolicyWire
+import PortsTestSupport
 import SharedTestSupport
+import Testing
 
-/// The destination log: one row per program and server, the CSV, the saved file and the export.
+@testable import OpenConnectionKit
+
+/// The places the History page shows. The service keeps the list; this log reads it, holds it in memory, and writes a CSV only when asked.
 @MainActor struct DestinationLogTests {
-    /// Used by the extension files, which cannot declare stored properties.
-    let scratch = ScratchFolder("destination-log")
-    /// A folder that does not exist yet: the log creates it when it saves.
-    private var folder: URL { scratch.url.appendingPathComponent("log", isDirectory: true) }
-    private func connection(
-        _ id: String, _ path: String = "/Applications/App.app/Contents/MacOS/App", host: String? = "api.example.com", ip: String = "203.0.113.4",
-        outcome: MonitorOutcome = .allowed, sent: UInt64 = 10, received: UInt64 = 20, at seconds: TimeInterval = 100
-    ) -> MonitorConnection {
-        MonitorConnection(
-            id: id, processPath: path, host: host, remoteAddress: ip, outcome: outcome, firstSeen: Date(timeIntervalSince1970: seconds), sent: sent,
-            received: received)
+    private let scratch = ScratchFolder("destination-log")
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func row(
+        _ host: String, process: String = "/usr/bin/curl", first: Int64 = 1_799_996_400, last: Int64 = 1_799_999_000, connections: UInt64 = 3,
+        allowed: UInt64 = 3, denied: UInt64 = 0, bytesIn: UInt64 = 2_048, bytesOut: UInt64 = 100, rule: String? = nil, address: String? = "203.0.113.9",
+        location: TrafficLocation? = nil
+    ) -> TrafficDestinationRow {
+        TrafficDestinationRow(
+            process: process, host: host, firstSeen: first, lastSeen: last, connections: connections, allowed: allowed, denied: denied,
+            bytesIn: bytesIn, bytesOut: bytesOut, ruleID: rule, remoteAddress: address, location: location)
     }
 
-    @Test("there is one row per program and server, counting each connection once")
-    func oneRowPerProgramAndServerCountingEachConnectionOnce() {
-        let log = DestinationLog(fileURL: nil)
-        log.merge([connection("a"), connection("b", outcome: .denied, at: 200)])
-        log.merge([connection("a", sent: 15, received: 50)])  // the same connection again, with more bytes
-        #expect(log.records.count == 1)
-        let r = log.records[0]
-        #expect(r.connections == 2)
-        #expect(r.denied == 1)
-        #expect(r.bytesSent == 25)
-        #expect(r.bytesReceived == 70)
-        #expect(r.lastOutcome == .denied)
-        #expect(r.addresses == ["203.0.113.4"])
-        #expect(r.ports == [443])
-        log.merge([connection("c", "/usr/bin/curl"), connection("d", host: nil, ip: "198.51.100.7")])
-        #expect(log.records.count == 3, "another program, and a server known only by address, get rows of their own")
+    private func service(_ rows: [TrafficDestinationRow]) -> FakeTraffic {
+        let traffic = FakeTraffic()
+        traffic.destinationRows = rows
+        return traffic
     }
 
-    @Test("past its limit the log drops the rows seen longest ago and keeps counting the rest")
-    func pastItsLimitTheRowsSeenLongestAgoGo() {
-        let log = DestinationLog(fileURL: nil, maximumRecords: 10)
-        log.merge((0..<11).map { connection("c\($0)", host: "host\($0).example", at: TimeInterval(100 + $0)) })
-        #expect(Set(log.records.map(\.destination)) == Set((2..<11).map { "host\($0).example" }), "a tenth goes with the row too many")
-        log.merge([connection("again", host: "host5.example", at: 300)])
-        #expect(log.records.count == 9)
-        #expect(log.records.first { $0.destination == "host5.example" }?.connections == 2, "the row is found again after the others went")
-    }
-
-    @Test("the CSV round-trips and quotes what spreadsheets would misread")
-    func csvRoundTripsAndQuotesWhatSpreadsheetsWouldMisread() {
-        let log = DestinationLog(fileURL: nil)
-        log.merge([connection("a", "/Applications/Odd, \"Name\".app/Contents/MacOS/=cmd", host: "x.example")])
-        let text = DestinationLog.csv(log.records)
-        #expect(text.hasPrefix(DestinationLog.header.joined(separator: ",") + "\n"))
-        #expect(text.contains("'=cmd"), "a leading = is neutralised")
-        let back = DestinationLog.parse(text)
-        #expect(back == log.records)
-    }
-
-    @Test("a file saved by a spreadsheet, with a byte order mark and other line ends, reads the same")
-    func fileSavedByASpreadsheetReadsTheSame() {
-        let log = DestinationLog(fileURL: nil)
-        log.merge([connection("a", "/Applications/Odd, \"Name\".app/Contents/MacOS/odd", host: "x.example"), connection("b", host: "y.example")])
-        let written = DestinationLog.csv(log.records)
-        let read = DestinationLog.parse("\u{feff}" + written.replacingOccurrences(of: "\n", with: "\r\n"))
-        #expect(read.count == 2)
-        #expect(read == DestinationLog.parse(written))
-    }
-
-    @Test("absurd amounts in an edited file can still be added up")
-    func absurdAmountsInAnEditedFileCanStillBeAddedUp() {
-        let log = DestinationLog(fileURL: nil)
-        log.merge([connection("a")])
-        let edited = DestinationLog.csv(log.records).replacingOccurrences(of: ",1,0,10,20,", with: ",\(Int.max),-4,\(UInt64.max),\(UInt64.max),")
-        let row = DestinationLog.parse(edited).first
-        #expect(row?.denied == 0)
-        let most = DestinationLog.largestAmount
-        #expect([row?.bytesSent, row?.bytesReceived, row.map { UInt64($0.connections) }] == [most, most, most])
-        #expect(!most.multipliedReportingOverflow(by: 2 * UInt64(DestinationLog.defaultMaximumRecords)).overflow, "every row at the limit")
-    }
-
-    @Test("a relaunch keeps the rows and does not count the same connections again")
-    func relaunchKeepsTheRowsAndDoesNotCountTheSameConnectionsAgain() throws {
-        let url = folder.appendingPathComponent("destinations.csv")
-        let first = DestinationLog(fileURL: url)
-        first.merge([connection("a"), connection("b")])
-        first.saveIfNeeded()
-        #expect(first.lastError == nil)
-        let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        #expect((attributes[.posixPermissions] as? NSNumber)?.intValue == 0o600)
-        let second = DestinationLog(fileURL: url)
-        #expect(second.records.count == 1)
-        #expect(second.records[0].connections == 2)
-        second.merge([connection("a", sent: 12, received: 20), connection("e")])
-        #expect(second.records[0].connections == 3, "only the new connection is counted")
-        #expect(second.records[0].bytesSent == 10 + 10 + 2 + 10)
-    }
-
-    @Test("an export writes a copy of the given rows and leaves the log alone")
-    func exportWritesACopyOfTheGivenRowsAndLeavesTheLogAlone() throws {
-        let folder = try scratch.directory()
-        let log = DestinationLog(fileURL: nil)
-        log.merge([connection("a", "a.example.com"), connection("b", "b.example.com")])
-        let copy = folder.appendingPathComponent("copy.csv")
-        try log.export(Array(log.records.prefix(1)), to: copy)
-        #expect(DestinationLog.parse(try String(contentsOf: copy, encoding: .utf8)).count == 1)
-        let all = folder.appendingPathComponent("all.csv")
-        try log.export(to: all)
-        #expect(DestinationLog.parse(try String(contentsOf: all, encoding: .utf8)) == log.records)
+    @Test("a read turns the service's rows into places, with their counters, place and rule")
+    func aReadTurnsTheServiceRowsIntoPlaces() async throws {
+        let located = TrafficLocation(kind: .located, countryCode: "DE", city: "Berlin", latitude: 52.5, longitude: 13.4)
+        let traffic = service([
+            row("example.com", rule: "r1", location: located),
+            row("ads.example.net", process: "/Applications/Safari.app", connections: 2, allowed: 0, denied: 2)
+        ])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
         #expect(log.records.count == 2)
-        #expect(!log.fileExists, "an in-memory log has no file")
-        #expect(log.fileURL == nil)
+        let first = try #require(log.records.first { $0.destination == "example.com" })
+        #expect(first.processPath == "/usr/bin/curl" && first.processName == "curl")
+        #expect(first.addresses == ["203.0.113.9"] && first.ports.isEmpty, "the service keeps no ports")
+        #expect(first.connections == 3 && first.denied == 0 && first.lastOutcome == .allowed)
+        #expect(first.bytesSent == 100 && first.bytesReceived == 2_048)
+        #expect(first.lastRuleID == "r1" && first.country == "DE" && first.city == "Berlin")
+        #expect(first.lastSeen == Date(timeIntervalSince1970: 1_799_999_000) && first.firstSeen == Date(timeIntervalSince1970: 1_799_996_400))
+        let second = try #require(log.records.first { $0.destination == "ads.example.net" })
+        #expect(second.lastOutcome == .denied && second.denied == 2)
+        #expect(log.lastError == nil && log.lastRefreshed == now)
+        #expect(traffic.destinationQueries.first?.sort == .lastSeenDescending)
     }
 
-    @Test("clear and save empties the file on disk")
-    func clearAndSaveEmptiesTheFileOnDisk() throws {
+    @Test("history recorded while the app was closed is there when it opens")
+    func historyRecordedWhileClosedIsThereWhenItOpens() async throws {
+        // The service recorded these last week, with no app running. The app starts now and has seen none of the connections.
+        let lastWeek = Int64(now.timeIntervalSince1970) - 7 * 86_400
+        let traffic = service([row("old.example.org", first: lastWeek, last: lastWeek + 60)])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        #expect(log.records.isEmpty, "nothing is known before the first read")
+        log.source = { traffic }
+        await log.refresh()
+        let place = try #require(log.records.first)
+        #expect(place.destination == "old.example.org")
+        #expect(place.lastSeen == Date(timeIntervalSince1970: TimeInterval(lastWeek + 60)))
+    }
+
+    @Test("a pair that was both allowed and denied has no single last verdict")
+    func aMixedPairHasNoSingleLastVerdict() async throws {
+        let traffic = service([row("mixed.example.com", connections: 2, allowed: 1, denied: 1)])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
+        #expect(log.records.first?.lastOutcome == .unknown)
+    }
+
+    @Test("a long list is read in pages of at most a thousand, and the read ends when the list does")
+    func aLongListIsReadInPages() async throws {
+        let traffic = service((0..<2_500).map { row("h\($0).example", last: 1_799_000_000 + Int64($0)) })
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
+        #expect(log.records.count == 2_500)
+        #expect(traffic.destinationQueries.map(\.offset) == [0, 1_000, 2_000])
+        #expect(traffic.destinationQueries.map(\.limit) == [1_000, 1_000, 1_000])
+        // Newest first: the first row on the list is the one seen last.
+        #expect(log.records.first?.destination == "h2499.example")
+    }
+
+    @Test("a failed read keeps the places it had and says why")
+    func aFailedReadKeepsThePlacesAndSaysWhy() async throws {
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
+        traffic.failure = CocoaError(.fileReadUnknown)
+        await log.refresh()
+        #expect(log.records.map(\.destination) == ["example.com"])
+        #expect(log.lastError?.contains("could not be read from the service") == true, "\(log.lastError ?? "nil")")
+    }
+
+    @Test("without a service there is nothing to read and nothing changes")
+    func withoutAServiceNothingChanges() async throws {
+        let log = DestinationLog(clock: ManualClock(now: now))
+        await log.refresh()
+        #expect(log.records.isEmpty && log.lastRefreshed == nil && log.lastError == nil)
+    }
+
+    @Test("a read again within a minute is skipped, and a later look reads again")
+    func aReadWithinAMinuteIsSkipped() async throws {
+        let clock = ManualClock(now: now)
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: clock)
+        log.source = { traffic }
+        await log.refreshIfDue()
+        await log.refreshIfDue()
+        #expect(traffic.destinationQueries.count == 1)
+        clock.advance(by: DestinationLog.refreshInterval)
+        await log.refreshIfDue()
+        #expect(traffic.destinationQueries.count == 2)
+    }
+
+    @Test("forgetting forgets the rows in memory only; the service's list stays")
+    func forgettingLeavesTheServiceList() async throws {
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
+        log.forget()
+        #expect(log.records.isEmpty && log.lastRefreshed == nil)
+        #expect(traffic.destinationRows.count == 1)
+    }
+
+    @Test("reading and showing write no file: no places file is created by default")
+    func readingWritesNoFile() async throws {
+        let files = InMemoryFileSystem()
+        let leftover = URL(fileURLWithPath: "/oc-test/OpenConnection/destinations.csv")
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now), leftoverFile: leftover, fileSystem: files)
+        log.source = { traffic }
+        await log.refresh()
+        log.show([DestinationsScreenFakes.record("other.example.com")])
+        #expect(files.replacements.isEmpty, "nothing is written")
+        #expect(files.paths.filter { $0 != "/" }.isEmpty, "not even a folder is made")
+    }
+
+    @Test("an export writes exactly the copy asked for and leaves the rows alone")
+    func anExportWritesOnlyTheCopy() throws {
         let folder = try scratch.directory()
-        let url = folder.appendingPathComponent("destinations.csv")
-        let log = DestinationLog(fileURL: url)
-        log.merge([connection("a", "a.example.com")])
-        log.saveIfNeeded()
-        #expect(log.fileExists)
-        #expect(DestinationLog.parse(try String(contentsOf: url, encoding: .utf8)).count == 1)
-        log.clearAndSave()
-        #expect(log.records.isEmpty)
-        #expect(try String(contentsOf: url, encoding: .utf8) == DestinationLog.header.joined(separator: ",") + "\n")
-        #expect(log.displayPath.hasSuffix("destinations.csv"))
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.show([DestinationsScreenFakes.record("a.example.com"), DestinationsScreenFakes.record("b.example.com")])
+        let copy = folder.appendingPathComponent("copy.csv")
+        try log.export([DestinationsScreenFakes.record("b.example.com")], to: copy)
+        #expect(try String(contentsOf: copy, encoding: .utf8).contains("b.example.com"))
+        #expect(!(try String(contentsOf: copy, encoding: .utf8)).contains("a.example.com"))
+        #expect(log.records.count == 2)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == ["copy.csv"], "no other file is made")
+    }
+
+    @Test("the CSV copy has the documented columns and quotes what spreadsheets would misread")
+    func theCSVCopyQuotesWhatSpreadsheetsWouldMisread() {
+        var odd = DestinationRecord(
+            key: "x", processPath: "/usr/local/bin/=cmd, \"odd\"", destination: "x.example.net",
+            firstSeen: Date(timeIntervalSince1970: 1_800_000_005), lastSeen: Date(timeIntervalSince1970: 1_800_000_006))
+        odd.addresses = ["198.51.100.1"]
+        odd.ports = [80]
+        odd.connections = 1
+        odd.bytesSent = 1
+        odd.bytesReceived = 2
+        odd.lastOutcome = .allowed
+        let text = DestinationLog.csv([odd])
+        let expected = [
+            "process,process_path,destination,addresses,ports,first_seen,last_seen,connections,denied,bytes_sent,bytes_received,last_verdict,country,city,rule_id",
+            "\"'=cmd, \"\"odd\"\"\",\"/usr/local/bin/=cmd, \"\"odd\"\"\",x.example.net,198.51.100.1,80,2027-01-15T08:00:05Z,2027-01-15T08:00:06Z,1,0,1,2,allowed,,,",
+            ""
+        ].joined(separator: "\n")
+        #expect(text == expected, "\(text)")
+    }
+
+    @Test("removing the leftovers removes the CSV and its state file, and nothing else")
+    func removingTheLeftoversRemovesOnlyThose() throws {
+        let files = InMemoryFileSystem()
+        let folder = URL(fileURLWithPath: "/oc-test/OpenConnection", isDirectory: true)
+        try files.createDirectory(folder, mode: 0o700)
+        let csv = folder.appendingPathComponent("destinations.csv")
+        let state = folder.appendingPathComponent("destinations.state.json")
+        let keep = folder.appendingPathComponent("other.txt")
+        files.seed(csv, Data("process\n".utf8))
+        files.seed(state, Data("{}".utf8))
+        files.seed(keep, Data("keep".utf8))
+        let log = DestinationLog(clock: ManualClock(now: now), leftoverFile: csv, fileSystem: files)
+        log.removeLeftovers()
+        #expect(!files.exists(csv) && !files.exists(state))
+        #expect(files.exists(keep))
+        #expect(log.lastError == nil)
+        log.removeLeftovers()
+        #expect(log.lastError == nil, "a second run finds nothing and is not an error")
     }
 }

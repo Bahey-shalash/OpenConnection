@@ -49,7 +49,9 @@ extension ActivationModelTests {
             await store.attach(backend)
             try files.createDirectory(backup.deletingLastPathComponent(), mode: 0o700)
             files.seed(backup, Data([1]))
-            places = DestinationLog(fileURL: folder.appendingPathComponent("destinations.csv"), clock: ManualClock(), fileSystem: files)
+            places = DestinationLog(clock: ManualClock(), leftoverFile: folder.appendingPathComponent("destinations.csv"), fileSystem: files)
+            // The CSV an older version left, next to the app's own files.
+            files.seed(folder.appendingPathComponent("destinations.csv"), Data("process\n".utf8))
             model = ActivationModel(activator: uninstaller)
             model.eraser = UninstallEraser(
                 history: HistoryEraser(mirror: store.mirror, destinations: places, dns: DNSDashboardModel(clock: ManualClock())),
@@ -58,10 +60,7 @@ extension ActivationModelTests {
         }
         func visit(_ id: String) throws {
             let seen = Int64(1_800_000_000)
-            places.merge([
-                MonitorConnection(
-                    traffic: try FakeTraffic.row(id, process: "/usr/bin/curl", host: "\(id).example", domain: "\(id).example", lastSeen: seen))
-            ])
+            places.show(places.records + [DestinationsScreenFakes.record("\(id).example", path: "/usr/bin/curl")])
         }
     }
 
@@ -74,6 +73,7 @@ extension ActivationModelTests {
         #expect(await app.backend.removalOrders == 0)
         #expect(app.places.records.count == 1)
         #expect(app.files.exists(app.backup))
+        #expect(app.files.exists(app.folder.appendingPathComponent("destinations.csv")), "an older version's file stays unless erased")
         #expect(app.model.eraser?.hasErased == false)
     }
 
@@ -85,6 +85,7 @@ extension ActivationModelTests {
         #expect(await app.backend.removalOrders == 1)
         #expect(!app.model.hasLeftovers)
         #expect(app.places.records.isEmpty, "not even what was seen while macOS asked about the removal")
+        #expect(!app.files.exists(app.folder.appendingPathComponent("destinations.csv")), "the older version's file goes with the erase")
         #expect(!app.files.exists(app.folder))
         #expect(app.model.uninstallResult == "Removed.")
         #expect(app.model.eraser?.hasErased == true)
@@ -158,5 +159,22 @@ extension ActivationModelTests {
         files.seed(URL(fileURLWithPath: "/oc-test/configuration.json"), Data([1]))
         graph.lifecycle.willTerminate()
         #expect(files.paths.filter { $0.hasPrefix("/oc-test") }.isEmpty)
+    }
+
+    @Test("erasing the history from the app clears the service's list and an older destinations file, and what the app shows")
+    func eraseFromTheAppClearsEverything() async throws {
+        let files = InMemoryFileSystem()
+        let csv = URL(fileURLWithPath: "/oc-test/OpenConnection/destinations.csv")
+        let backend = FakeBackend()
+        await backend.setPush(false)
+        let graph = AppGraph.testing(activator: Uninstaller(), destinationLogURL: csv, fileSystem: files)
+        await graph.store.attach(backend)
+        files.seed(csv, Data("process\n".utf8))
+        graph.destinations.show([DestinationsScreenFakes.record("a.example.com")])
+        let result = await HistoryEraser(mirror: graph.store.mirror, destinations: graph.destinations, dns: graph.dns).erase()
+        #expect(result != nil)
+        #expect(await backend.erases.count == 1, "the service erases its own history")
+        #expect(graph.destinations.records.isEmpty)
+        #expect(!files.exists(csv), "the leftover file goes too")
     }
 }

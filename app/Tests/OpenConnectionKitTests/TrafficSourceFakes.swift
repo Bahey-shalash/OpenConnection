@@ -19,6 +19,17 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             "allowed": 0, "denied": 0
         ]
     }
+    /// The service's list of places. `destinations` answers it the way the service does: newest first, one page at a time.
+    var destinationRows: [TrafficDestinationRow] = []
+    var destinationQueries: [TrafficDestinationsQuery] = []
+    func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
+        let (rows, f): ([TrafficDestinationRow], (any Error)?) = lock.withLock {
+            destinationQueries.append(query)
+            return (destinationRows.sorted { $0.lastSeen > $1.lastSeen }, failure)
+        }
+        if let f { throw f }
+        return Array(rows.dropFirst(query.offset).prefix(query.limit))
+    }
     var activity: TrafficNewActivity?
     var lastActivityQuery: TrafficNewActivityQuery?
     func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {

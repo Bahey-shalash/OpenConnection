@@ -50,7 +50,7 @@ extension LogCommands {
 
 enum HistoryCommands {
     static let eraseSpec = CommandSpec(
-        "erase-history", summary: "Delete the recorded connection history: connections, charts, destinations, the names they used and the DNS log.",
+        "erase-history", summary: "Delete the recorded connection history: connections, charts, destinations, the names they used and the DNS log, and an older destinations file.",
         options: [
             OptionSpec("y", "yes", help: "Confirm the erase. Without it nothing is deleted."),
             OptionSpec("n", "dry-run", help: "Say what would be erased, without erasing."),
@@ -85,20 +85,52 @@ enum HistoryCommands {
         let includeRuleUsage = args.flag("include-rule-usage")
         let kept = includeRuleUsage ? "the rule usage too" : "rule usage stays"
         if args.flag("dry-run") {
-            ctx.out("Would erase the recorded history of every user (connections, charts, destinations, names, DNS log; \(kept)). Nothing was changed.")
+            ctx.out(
+                "Would erase the recorded history of every user (connections, charts, destinations, names, DNS log; \(kept)), and a destinations "
+                    + "file an older version left. Nothing was changed.")
             return
         }
         guard args.flag("yes") else {
             throw CLIError.usage(
                 "erase-history deletes the recorded history of every user and cannot be undone; run it again with --yes (or --dry-run to see what it does)")
         }
-        let result = try await ctx.service().eraseHistory(includeRuleUsage: includeRuleUsage)
+        let result: EraseHistoryResult
+        do {
+            result = try await ctx.service().eraseHistory(includeRuleUsage: includeRuleUsage)
+        } catch {
+            // The service refused or is not there, but the file an older version left is this person's and goes all the same.
+            _ = try? ctx.env.removeLeftoverDestinations()
+            throw error
+        }
+        let leftovers = try ctx.env.removeLeftoverDestinations()
         if args.flag("json") {
             ctx.out(try Format.json(result))
             return
         }
         ctx.out(
             "Erased \(result.connections) connections and \(result.destinations) destinations; "
-                + (includeRuleUsage ? "rule usage of \(result.ruleUsage) rules erased" : "rule usage kept") + "; statistics generation \(result.generation).")
+                + (includeRuleUsage ? "rule usage of \(result.ruleUsage) rules erased" : "rule usage kept") + "; statistics generation \(result.generation)."
+                + (leftovers.isEmpty ? "" : " Removed an older destinations file: \(leftovers.joined(separator: ", ")).")
+        )
+    }
+}
+
+/// The CSV file an older app kept in the user's Library, `destinations.csv`, and its `destinations.state.json`. Nothing writes them any more.
+enum LeftoverDestinations {
+    static var folder: URL {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
+        return base.appendingPathComponent("OpenConnection", isDirectory: true)
+    }
+    /// Removes whichever of the two files is in `folder` (a link itself, never what it points to) and returns their names.
+    static func remove(in folder: URL) throws -> [String] {
+        var removed: [String] = []
+        for name in ["destinations.csv", "destinations.state.json"] {
+            let url = folder.appendingPathComponent(name)
+            // attributesOfItem does not follow a link, so a link that leads nowhere is found too.
+            guard (try? FileManager.default.attributesOfItem(atPath: url.path)) != nil else { continue }
+            try FileManager.default.removeItem(at: url)
+            removed.append(name)
+        }
+        return removed
     }
 }

@@ -4,7 +4,6 @@ import Foundation
 extension AppGraph {
     func wireRest() {
         navigator.onOpen = { [rest] in rest.wake() }
-        lifecycle.hasWindow = { [rest] in rest.hasWindow }
         store.mirror.showsUsage = { [rest] in rest.hasWindow }
         rest.onRest = { [weak self] in self?.letGoOfPages() }
         rest.onWindow = { [store, service] in
@@ -46,7 +45,6 @@ extension AppGraph {
 
     private func prepareHandOver(_ note: inout RenewalNote) async {
         await store.flushRemote()
-        destinations.saveIfNeeded()
         note.connectionsSeenUntil = monitor.feed.connectionsReadAt
         note.reportedLists = listFailures.reported
         note.networkDecidedLater = network.decidedLater

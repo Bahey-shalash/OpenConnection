@@ -81,7 +81,7 @@ public struct AppPorts {
     public let programAccess: ProgramAccessModel
     public let policyFile: PolicyFileModel
     public let dns: DNSDashboardModel
-    /// One row per program and server, written to `destinations.csv` while `settings.monitor.recordDestinations` and `recordHistory` are on.
+    /// One row per program and server, read from the service's list (`DestinationLog.refresh`). The service records it while `recordHistory` is on.
     public let destinations: DestinationLog
     public let lists: ListDownloader
     public let hotKeys: HotKeyCoordinator
@@ -112,7 +112,7 @@ public struct AppPorts {
         monitor = MonitorScreenModel(clock: clock)
         service = ServiceConnection(clock: clock)
         dns = DNSDashboardModel(clock: clock)
-        destinations = DestinationLog(fileURL: ports.destinationLogURL, clock: clock, fileSystem: ports.fileSystem)
+        destinations = DestinationLog(clock: clock, leftoverFile: ports.destinationLogURL, fileSystem: ports.fileSystem)
         profiles = ProfileController(store: store)
         network = NetworkFollower(store: store, profiles: profiles, notifier: ports.notifier)
         activation = ActivationModel(activator: ports.activator)
@@ -149,7 +149,7 @@ public struct AppPorts {
             [alerts.spokenAnswer, alerts.spokenQuestion, SpokenNews.Item(key: home.headline, text: home.headline)]
         }
         lifecycle = AppLifecycle(
-            clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
+            clock: clock, store: store, alerts: alerts, updates: updates, service: service, activation: activation,
             hotKeys: hotKeys, navigator: navigator, controls: controls, dnsSettings: dnsSettings)
         rest = BackgroundRest(
             process: ports.process, notes: RenewalNoteFile(url: ports.renewalNoteURL, fileSystem: ports.fileSystem), clock: clock,
@@ -237,8 +237,10 @@ public struct AppPorts {
             }
         #endif
         monitor.feed.showsRate = { [store] in store.settings.controlCenter.showsRate }
-        monitor.feed.onConnections = { [weak self, store, destinations, ruleActions] list in
-            if store.settings.monitor.recordsDestinations { destinations.merge(list) }
+        destinations.source = { [monitor] in monitor.feed.trafficSource }
+        monitor.feed.onConnections = { [weak self, destinations, ruleActions] list in
+            // The service records the places; this only reads its list again, at most once a minute while the monitor is watched.
+            Task { await destinations.refreshIfDue() }
             let seen = self?.connectionsSeenUntil ?? .distantPast
             for c in list where c.firstSeen >= seen {
                 ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
@@ -281,6 +283,7 @@ public struct AppPorts {
             self.dns.source = client
             if let client {
                 Task {
+                    await self.destinations.refresh()
                     await self.store.attach(client)
                     self.dnsSettings.settingsMayHaveChanged()
                     // The service may have started just now, and the filter finds it a little later.

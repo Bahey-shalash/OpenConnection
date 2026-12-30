@@ -57,7 +57,7 @@ extension AppGraph {
                 fetcher: UnavailableSubscriptionFetcher(), notifier: SystemNotifier(), hotKeyRegistrar: CarbonHotKeys(),
                 adminAuthorizer: SystemAdminAuthorizer(), accessAuthorizer: TouchIDOrAdminAuthorizer(),
                 backupVault: DirectoryBackupVault(directory: AppLocations.backupDirectory(switches: switches), fileSystem: fileSystem),
-                destinationLogURL: DestinationLog.defaultURL, process: LiveAppProcess(), renewalNoteURL: AppLocations.renewalNote(switches: switches),
+                destinationLogURL: DestinationLog.leftoverURL, process: LiveAppProcess(), renewalNoteURL: AppLocations.renewalNote(switches: switches),
                 traces: AppLocations.traces(fileSystem: fileSystem, switches: switches),
                 arguments: CommandLine.arguments, switches: switches))
         if let activatorFactory { graph.activation.setFactory { activatorFactory(graph) } }

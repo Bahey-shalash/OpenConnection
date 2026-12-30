@@ -119,19 +119,52 @@ extension AppGraphTests {
         await until("the answer started a poll") { model.store.rule("elsewhere") != nil }
     }
 
-    @Test("fetched connections reach the destination log only while it records")
-    func fetchedConnectionsReachTheDestinationLogOnlyWhileRecording() async throws {
+    @Test("the places are the service's list: a live connection adds none, and the list is read when it changes")
+    func thePlacesAreTheServicesListNotLiveConnections() async throws {
         let model = AppGraph.testing(notifier: RecordingNotifier())
         let traffic = FakeTraffic()
         let seen = Int64(model.store.now.timeIntervalSince1970)
         traffic.rows = [try FakeTraffic.row("c1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", lastSeen: seen)]
         model.monitor.feed.trafficSource = traffic
-        model.store.settings.monitor.recordDestinations = false
         await model.monitor.refresh()
-        #expect(model.destinations.records.isEmpty)
-        model.store.settings.monitor.recordDestinations = true
+        #expect(model.destinations.records.isEmpty, "a live connection is not a place: the service's list is")
+        traffic.destinationRows = [TrafficDestinationRow(process: "/usr/bin/curl", host: "example.com", firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 2)]
+        await model.destinations.refresh()
+        #expect(model.destinations.records.map(\.destination) == ["example.com"])
+    }
+
+    @Test("history kept while the app was closed is read as soon as the service connects")
+    func historyIsReadWhenTheServiceConnects() async throws {
+        let model = AppGraph.testing(notifier: RecordingNotifier())
+        let configuration = try AgentServiceConfiguration(
+            serviceName: "local.openconnection.test.no-such-service", peerPin: .developer(team: "ABCDE12345", bundleIdentifier: "test.no-such-service"),
+            privileged: false)
+        model.service.onClient?(try AgentClient(configuration: configuration))
+        await until("the places are asked for when the service connects") { model.destinations.lastRefreshed != nil }
+    }
+
+    @Test("no places file is written while the app runs, not even by a round of its background work")
+    func noPlacesFileIsWritten() async throws {
+        let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let files = InMemoryFileSystem()
+        let model = AppGraph.testing(
+            notifier: RecordingNotifier(), destinationLogURL: URL(fileURLWithPath: "/oc-test/OpenConnection/destinations.csv"), clock: clock,
+            fileSystem: files)
+        let traffic = FakeTraffic()
+        let seen = Int64(clock.now().timeIntervalSince1970)
+        traffic.rows = [try FakeTraffic.row("c1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", lastSeen: seen)]
+        traffic.destinationRows = [TrafficDestinationRow(process: "/usr/bin/curl", host: "example.com", firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 2)]
+        model.monitor.feed.trafficSource = traffic
         await model.monitor.refresh()
+        await model.destinations.refresh()
+        model.lifecycle.start()
+        for _ in 0..<35 {
+            await clock.waitForSleepers()
+            clock.advance(by: 30)
+            await clock.waitForSleepers()
+        }
         #expect(model.destinations.records.count == 1)
+        #expect(!files.paths.contains { $0.hasSuffix("destinations.csv") || $0.hasSuffix("destinations.state.json") }, "the list is the service's and lives in memory here")
     }
 
     @Test("verdicts use the simulated session when there is no service")
@@ -162,7 +195,7 @@ extension AppGraphTests {
         #expect(model.store.metadata(for: "plain").lastUsedAt == used)
     }
 
-    /// Alerts every second, the update check at 5 s (and every 900 s), destinations saved and expired rules removed every 30 s after that.
+    /// Alerts every second, the update check at 5 s (and every 900 s), expired rules removed every 30 s after that.
     @Test("the background work keeps its schedule")
     func backgroundWorkKeepsItsSchedule() async throws {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -200,7 +233,7 @@ extension AppGraphTests {
         for _ in 7...34 { await runTick(sleepers: 2) }
         #expect(!files.exists(log) && model.store.rule("timed") != nil, "nothing is written before the first round")
         await runTick(sleepers: 2)
-        #expect(files.exists(log), "destinations are saved in a round")
+        #expect(!files.exists(log), "the places are the service's: a round writes no places file")
         #expect(model.store.rule("timed") == nil, "expired rules go in a round")
         #expect(updater.checks.count == 1)
     }

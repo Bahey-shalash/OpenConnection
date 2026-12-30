@@ -12,13 +12,7 @@ import Testing
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         graph.controls.operationMode = .interactive
         graph.appsScreen.readSignature = { _ in nil }
-        graph.destinations.merge(
-            records.enumerated().map { i, r in
-                var c = MonitorConnection(
-                    id: "c\(i)", processPath: r.processPath, host: r.destination, remoteAddress: "203.0.113.4", firstSeen: r.firstSeen)
-                c.lastSeen = r.lastSeen
-                return c
-            })
+        graph.destinations.show(records)
         return graph
     }
     private func record(_ host: String, _ path: String, first: TimeInterval, last: TimeInterval, bytes: UInt64 = 0) -> DestinationRecord {
@@ -104,7 +98,7 @@ import Testing
         for _ in 0..<4 { _ = (screen.entries, screen.newApps(), screen.entry("/bin/one")) }
         #expect(screen.timesWorkedOut == 1)
         let calls = Calls.ofChange { _ = screen.entries }
-        graph.destinations.merge([MonitorConnection(id: "x", processPath: "/bin/two", host: "b.example.com", remoteAddress: "192.0.2.1", firstSeen: Date())])
+        graph.destinations.show(graph.destinations.records + [DestinationsScreenFakes.record("b.example.com", path: "/bin/two")])
         #expect(calls.count == 1)
         #expect(screen.entries.count == 2 && screen.timesWorkedOut == 2)
     }
@@ -116,9 +110,9 @@ import Testing
         let screen = graph.appsScreen
         screen.readSignature = { _ in nil }
         func see(_ host: String, _ path: String, bytes: UInt64) {
-            graph.destinations.merge([
-                MonitorConnection(id: host, processPath: path, host: host, remoteAddress: "192.0.2.1", firstSeen: clock.now(), received: bytes)
-            ])
+            var place = DestinationsScreenFakes.record(host, path: path)
+            place.bytesReceived = bytes
+            graph.destinations.show(graph.destinations.records + [place])
         }
         see("a.example.com", "/bin/one", bytes: 1)
         let task = Task { await screen.keepFresh(showing: "/bin/one") }

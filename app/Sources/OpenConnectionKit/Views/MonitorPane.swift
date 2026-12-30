@@ -2,7 +2,7 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
-/// Settings > History: what is remembered, the file with every place, and how the Map shows it.
+/// Settings > History: what is remembered, when it is erased, and how the Map shows it.
 struct MonitorPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(DestinationLog.self) private var destinations
@@ -11,13 +11,10 @@ struct MonitorPane: View {
     @State private var confirmEraseHistory = false
     @State private var eraseMessage: String?
     @State private var newRange = ""
-    @State private var confirmClearDestinations = false
-    @State private var destinationsMessage: String?
     var body: some View {
         PaneScaffold(.monitor) {
             VStack(alignment: .leading, spacing: 22) {
                 historySection
-                destinationsSection
                 mapSection
                 rangeEditor
             }
@@ -28,22 +25,8 @@ struct MonitorPane: View {
         } message: {
             Text(
                 """
-                This deletes the recorded connections, charts, places and DNS lookups of every user on this Mac, and empties the file. It cannot \
-                be undone. Your rules stay.
-                """
-            )
-        }
-        .confirmationDialog("Clear the list of places?", isPresented: $confirmClearDestinations, titleVisibility: .visible) {
-            Button("Clear", role: .destructive) {
-                destinations.clearAndSave()
-                destinationsMessage = tr("The list of places was cleared.")
-            }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text(
-                """
-                This empties the list and its file. New connections are recorded from now on, and recent ones that the Map still remembers can \
-                come back. Your rules stay.
+                This deletes the recorded connections, charts, places and DNS lookups of every user on this Mac, and any places file an older \
+                version left. It cannot be undone. Your rules stay.
                 """
             )
         }
@@ -100,44 +83,6 @@ struct MonitorPane: View {
                 return
             }
             eraseMessage = tr("%lld connections were erased.", count: Int(result.connections))
-        }
-    }
-    private var destinationsSection: some View {
-        @Bindable var store = settingsStore
-        let log = destinations
-        return CardSection("Places") {
-            CheckBlock(
-                "Keep a list of places",
-                detail: """
-                    One line for every app and place, kept as a file that any spreadsheet opens. The History page shows it. The 20,000 places seen \
-                    last are kept, and nothing leaves this Mac.
-                    """,
-                isOn: $store.settings.monitor.recordDestinations)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: log.displayPath).font(.callout.monospaced()).textSelection(.enabled).lineLimit(2).truncationMode(.middle)
-                let line = SettingsText.destinationFileLine(
-                    rows: log.records.count, fileExists: log.fileExists, lastSaved: log.lastSaved, problem: log.lastError)
-                Text(verbatim: line).font(.callout).foregroundStyle(log.lastError == nil ? Color.secondary : Theme.deny)
-            }
-            VStack(alignment: .leading, spacing: 6) {
-                HStack {
-                    Button("Show in Finder") {
-                        if !log.showInFinder() {
-                            destinationsMessage = tr("There is no file yet. It is written after the first recorded connection.")
-                        }
-                    }
-                    Button(tr(DestinationLog.spreadsheetURL != nil ? "Open in Numbers" : "Open in Default App")) {
-                        if !log.openInSpreadsheet() {
-                            destinationsMessage = tr("There is no file yet. It is written after the first recorded connection.")
-                        }
-                    }
-                    .disabled(!log.fileExists)
-                    Button("Clear List…", role: .destructive) { confirmClearDestinations = true }.disabled(log.records.isEmpty && !log.fileExists)
-                }
-                if let destinationsMessage {
-                    Text(verbatim: destinationsMessage).font(.callout).foregroundStyle(.secondary).spoken(destinationsMessage)
-                }
-            }
         }
     }
     private var rangeEditor: some View {

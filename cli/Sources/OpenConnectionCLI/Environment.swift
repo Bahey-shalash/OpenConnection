@@ -142,6 +142,8 @@ public struct CLIEnvironment: Sendable {
     /// The service this tool belongs to when it is the one signed with the app: the installed policy service, pinned to the team that signed the
     /// tool, wherever it is started from. nil for an unsigned or separately built tool, which must be told.
     public var installedService: ConnectionOptions? = nil
+    /// Removes the CSV file and its state file that an older app kept in the user's Library, and returns the names removed (`erase-history`).
+    public var removeLeftoverDestinations: @Sendable () throws -> [String] = { [] }
     public init(
         connect: @escaping @Sendable (ConnectionOptions) throws -> any ServiceAPI, stdout: any TextSink, stderr: any TextSink,
         readFile: @escaping @Sendable (String) throws -> Data, readStandardInput: @escaping @Sendable () throws -> Data,

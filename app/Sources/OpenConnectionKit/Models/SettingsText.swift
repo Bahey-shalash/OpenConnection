@@ -173,15 +173,6 @@ enum SettingsText {
     private static func networkMark(_ fingerprint: String) -> String {
         fingerprint.hasPrefix("gw:") ? tr("Router %@", String(fingerprint.dropFirst(3))) : tr("Network %@…", String(fingerprint.prefix(8)))
     }
-
-    /// The line under the destination file's location: the problem, when it was last written, or that nothing was written yet.
-    static func destinationFileLine(rows: Int, fileExists: Bool, lastSaved: Date?, problem: String?) -> String {
-        if let problem { return problem }
-        if fileExists, let lastSaved {
-            return tr("%lld rows, last written %@", count: rows, lastSaved.formatted(date: .omitted, time: .standard))
-        }
-        return tr("%lld rows", count: rows) + (fileExists ? "" : " · " + tr("The file is written once a connection has been recorded."))
-    }
 }
 
 /// The additional local-network ranges the Monitor pane lists.
