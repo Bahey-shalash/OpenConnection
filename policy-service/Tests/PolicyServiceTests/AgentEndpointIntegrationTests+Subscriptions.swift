@@ -71,4 +71,33 @@ extension AgentEndpointIntegrationTests {
         await expectFailure(.unavailable) { _ = try await bare.agentCall(connection) { $0.subscriptions(withReply: $1) } }
         await bare.shutdown()
     }
+
+    /// A list of rules can allow anything in its next version, so switching one on again asks for what adding it asks for.
+    @Test("a program that may change rules cannot switch a list of rules on again")
+    func aProgramCannotSwitchAListOfRulesOnAgain() async throws {
+        let fake = FakeSubscriptions()
+        for (id, kind) in [("rules", SubscriptionKindWire.ruleGroup), ("ads", .blocklist)] {
+            _ = try await fake.add(SubscriptionDescriptor(id: id, url: "https://lists.example.com/\(id)", kind: kind, groupID: id, active: false))
+        }
+        let h = try await ServiceHarness.make(origin: .terminal, subscriptions: fake)
+        defer { Task { await h.shutdown() } }
+        func permit(_ access: String) async throws {
+            let json = #"{"settings":{"security":{"allowTerminalAccess":true,"programAccess":[\#(access)],"programAccessUntil":4000000000}}}"#
+            let revision = await h.configuration.settings().revision
+            _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: revision, data: Data(json.utf8)))
+        }
+        let program = h.connectAgent()
+        func turn(_ id: String, on: Bool) async throws {
+            let payload = try WireCoding.encoder.encode(SubscriptionActivation(id: id, active: on))
+            _ = try await h.agentCall(program) { $0.setSubscriptionActive(payload: payload, withReply: $1) }
+        }
+        try await permit(#""changeRules""#)
+        await expectFailure(.unauthorized) { try await turn("rules", on: true) }
+        try await turn("ads", on: true)
+        try await turn("rules", on: false)
+        try await permit(#""changeRules","reduceProtection""#)
+        try await turn("rules", on: true)
+        await expectFailure(.invalid("Unknown online list")) { try await turn("missing", on: true) }
+        await h.shutdown()
+    }
 }

@@ -29,6 +29,10 @@ struct AgentSubscriptionCalls: Sendable {
         let request = try AgentPayload.decode(SubscriptionActivation.self, payload)
         let manager = try available(manager)
         try await authority.authorize(.setSubscriptionActive)
+        // A list of rules can allow anything in its next version, so switching one on again asks for what adding it asks for.
+        if request.active, let list = try await manager.list().first(where: { $0.descriptor.id == request.id }), !list.descriptor.active {
+            try await authority.authorizeSubscription(list.descriptor.kind)
+        }
         return try AgentPayload.encode(try await manager.setActive(id: request.id, active: request.active))
     }
     func setSchedule(_ payload: Data) async throws -> Data {

@@ -138,17 +138,24 @@ struct RequestAuthorizerTests {
             }, "the app")
         // A change that lets more through needs its own permission.
         let changes: [(inout ServiceSettings) -> Void] = [
-            { $0.filterEnabled = false }, { $0.dnsBlocking = false }, { $0.blockAllTraffic = false }, { $0.filterFailMode = .denyOnOverload }
+            { $0.filterEnabled = false }, { $0.dnsBlocking = false }, { $0.blockAllTraffic = false }, { $0.filterFailMode = .denyOnOverload },
+            { $0.allowApplePrograms = true }, { $0.additionalLocalRanges.append("0.0.0.0/1") }, { $0.dnsProxy = Data("other".utf8) },
+            { $0.dnsProxy = nil }, { $0.allowGlobalRuleEditing = true }, { $0.allowProfileSwitching = true }
         ]
         var strict = permitting([.changeSettings])
         strict.blockAllTraffic = true
         strict.filterFailMode = .denyAll
+        strict.allowApplePrograms = false
+        strict.additionalLocalRanges = ["10.0.0.0/8"]
+        strict.dnsProxy = Data("mine".utf8)
+        strict.allowProfileSwitching = false
         for (index, change) in changes.enumerated() {
             #expect(!saves(terminal, from: strict, change), "change \(index)")
             var permitted = strict
             permitted.programAccess.insert(.reduceProtection)
             #expect(saves(terminal, from: permitted, change), "change \(index)")
         }
+        #expect(saves(terminal, from: strict) { $0.additionalLocalRanges = [] }, "fewer local addresses are stricter")
         #expect(!saves(ConfigurationActor(userID: me, isAdministrator: false, origin: .terminal)) { $0.filterVerification = true }, "not a writer")
     }
 

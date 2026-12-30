@@ -261,7 +261,10 @@ public actor ConfigurationService: ActiveProfileProviding {
         await acquire()
         defer { release() }
         guard enforced.store != nil else { throw ServiceReplyError.unavailable }
-        try authorizer.authorizeSettings(ServiceSettings(json: change.data), as: actor)
+        let proposed = ServiceSettings(json: change.data)
+        try authorizer.authorizeSettings(proposed, as: actor)
+        let inForce = (configuration, profiles.activeProfileID)
+        try authorizer.authorizeEffect(from: inForce, to: inForce, proposed: proposed, as: actor)
         let previous = try await enforced.save(change)
         let parsed = enforced.settings
         filterVerifier.setEnabled(parsed.filterVerification)

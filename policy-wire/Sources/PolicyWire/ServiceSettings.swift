@@ -72,6 +72,9 @@ public struct ServiceSettings: Equatable, Sendable {
     public var blockAllTraffic = false
     /// See `filterFailMode` above. `allow` by default.
     public var filterFailMode = FilterFailMode.allow
+    /// The app's question settings (`settings.alert`) while they have it answer Allow when nobody does, nil otherwise. The app acts on them;
+    /// the service only sees to it that no program switches this on (`answersMoreQuestions`).
+    public var automaticAllow: Data?
     /// See `recordHistory` above. On by default.
     public var recordHistory = true
     /// Whether the DNS proxy answers blocked names itself.
@@ -106,6 +109,9 @@ public struct ServiceSettings: Equatable, Sendable {
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
         dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty ? nil : Data($0.utf8) }
+        if let alert = inner?["alert"] as? [String: Any], alert["timeoutEnabled"] as? Bool == true, alert["timeoutAction"] as? String == "allow" {
+            automaticAllow = try? JSONSerialization.data(withJSONObject: alert, options: .sortedKeys)
+        }
         recordHistory = (monitor?["recordHistory"] as? Bool) ?? true
         additionalLocalRanges = ((monitor?["additionalLocalRanges"] ?? root["additionalLocalnetAddresses"]) as? [String] ?? [])
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }

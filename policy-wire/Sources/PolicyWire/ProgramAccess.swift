@@ -13,8 +13,10 @@ public enum ProgramAccess: String, Codable, CaseIterable, Sendable {
     /// Change the settings, the operation mode and the profiles; erase the history; change the log levels.
     case changeSettings
     /// Make the firewall let more through as a whole: switch the filter or the blocking of names off, leave "Block All", let connections
-    /// pass when the service does not answer, go to a more open mode, by itself or with a profile, allow every program more than a single
-    /// server, or subscribe to rules from elsewhere. Needed on top of `changeRules` or `changeSettings`.
+    /// pass when the service does not answer, let Apple's programs through, count more addresses as the local network, choose who answers
+    /// lookups, open rules or profiles to users who are not administrators, go to a more open mode, by itself, with a profile or by a switch
+    /// the network brings, allow every program more than a single server, or subscribe to rules from elsewhere. Needed on top of
+    /// `changeRules` or `changeSettings`.
     case reduceProtection
 }
 
@@ -41,10 +43,17 @@ extension ServiceSettings {
             || !programAccess.isSubset(of: current.programAccess) || (programAccessUntil ?? 0) > (current.programAccessUntil ?? 0)
     }
 
-    /// Whether these settings let connections or names through that `current` stops.
+    /// Whether these settings have the app answer questions with Allow by itself where `current` does not, or in another way than now. It
+    /// would be the program's own answer, so only the app may save such a change.
+    public func answersMoreQuestions(than current: ServiceSettings) -> Bool { automaticAllow != nil && automaticAllow != current.automaticAllow }
+
+    /// Whether these settings let connections or names through that `current` stops. Who answers the lookups counts too: a rule for a site
+    /// holds for the addresses its name leads to. What automatic switching can lead to depends on the profiles (`ProtectionState`).
     public func reducesProtection(of current: ServiceSettings) -> Bool {
         (current.filterEnabled && !filterEnabled) || (current.dnsBlocking && !dnsBlocking) || (current.blockAllTraffic && !blockAllTraffic)
-            || filterFailMode.strictness < current.filterFailMode.strictness
+            || filterFailMode.strictness < current.filterFailMode.strictness || (allowApplePrograms && !current.allowApplePrograms)
+            || !Set(additionalLocalRanges).isSubset(of: current.additionalLocalRanges) || dnsProxy != current.dnsProxy
+            || (allowGlobalRuleEditing && !current.allowGlobalRuleEditing) || (allowProfileSwitching && !current.allowProfileSwitching)
     }
 }
 

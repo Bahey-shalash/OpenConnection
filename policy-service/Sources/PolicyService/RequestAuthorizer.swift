@@ -101,14 +101,15 @@ public struct RequestAuthorizer: Sendable {
         }
     }
 
-    /// What a change makes of the configuration as a whole. A program that may change rules needs a permission of its own for a change that
-    /// lets more through (`ProtectionState`).
+    /// What a change makes of the configuration as a whole, under the settings in force or, when they are what changes, under `proposed`. A
+    /// program that may change rules or settings needs a permission of its own for a change that lets more through (`ProtectionState`).
     func authorizeEffect(
-        from current: (configuration: Configuration, active: String?), to next: (configuration: Configuration, active: String?), as actor: ConfigurationActor
+        from current: (configuration: Configuration, active: String?), to next: (configuration: Configuration, active: String?),
+        proposed: ServiceSettings? = nil, as actor: ConfigurationActor
     ) throws {
         guard actor.origin != .direct else { return }
-        let before = try ProtectionState(current.configuration, activeProfileID: current.active, at: now)
-        let after = try ProtectionState(next.configuration, activeProfileID: next.active, at: now)
+        let before = try ProtectionState(current.configuration, activeProfileID: current.active, settings: settings, at: now)
+        let after = try ProtectionState(next.configuration, activeProfileID: next.active, settings: proposed ?? settings, at: now)
         if after.opensMore(than: before) { try requireAccess([.reduceProtection], actor) }
     }
 
@@ -118,11 +119,14 @@ public struct RequestAuthorizer: Sendable {
         if kind != .blocklist { try requireAccess([.reduceProtection], actor) }
     }
 
-    /// New settings. A program that may change settings still cannot give programs more than they have, and needs a permission of its own
-    /// for a change that lets more through (`ServiceSettings.opensProgramAccess`, `reducesProtection`).
+    /// New settings. A program that may change settings still cannot give programs more than they have or have questions answer themselves,
+    /// and needs a permission of its own for a change that lets more through (`ServiceSettings.opensProgramAccess`, `answersMoreQuestions`,
+    /// `reducesProtection`).
     func authorizeSettings(_ proposed: ServiceSettings, as actor: ConfigurationActor) throws {
         try authorize(.updateSettings, as: actor)
-        guard actor.origin == .direct || !proposed.opensProgramAccess(beyond: settings) else { throw ServiceError.unauthorized }
+        guard actor.origin == .direct || !(proposed.opensProgramAccess(beyond: settings) || proposed.answersMoreQuestions(than: settings)) else {
+            throw ServiceError.unauthorized
+        }
         if proposed.reducesProtection(of: settings) { try requireAccess([.reduceProtection], actor) }
     }
 

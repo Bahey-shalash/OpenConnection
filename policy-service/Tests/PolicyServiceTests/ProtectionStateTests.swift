@@ -31,8 +31,8 @@ struct ProtectionStateTests {
     }
     private func opens(_ operations: [ConfigurationOperation], active: String? = nil) throws -> Bool {
         let edit = try ConfigurationEdits.applying(operations, to: owner, active: active)
-        let before = try ProtectionState(owner, activeProfileID: active, at: now)
-        return try ProtectionState(edit.configuration, activeProfileID: edit.active, at: now).opensMore(than: before)
+        let before = try ProtectionState(owner, activeProfileID: active, settings: ServiceSettings(), at: now)
+        return try ProtectionState(edit.configuration, activeProfileID: edit.active, settings: ServiceSettings(), at: now).opensMore(than: before)
     }
 
     @Test("a rule for every program and more than one server opens the firewall")
