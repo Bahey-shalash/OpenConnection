@@ -129,13 +129,16 @@ public enum FilterProtection: String, Codable, Equatable, Sendable, CaseIterable
 }
 
 /// The service's answer to `filterAvailability`: the fail mode in force, and the protection the filter keeps when the service is away.
-/// A nil `protection` (an answer from a service that does not send one) leaves the protection the filter already saved.
+/// A nil `protection` (an answer from a service that does not send one) leaves the protection the filter already saved. The same goes for
+/// a nil `damagedStateDefault`, which is what the filter uses when its saved copy is damaged.
 public struct FilterAvailabilityReply: Codable, Equatable, Sendable {
     public var failMode: FilterFailMode
     public var protection: FilterProtection?
-    public init(failMode: FilterFailMode, protection: FilterProtection? = nil) {
+    public var damagedStateDefault: FilterDamagedDefault?
+    public init(failMode: FilterFailMode, protection: FilterProtection? = nil, damagedStateDefault: FilterDamagedDefault? = nil) {
         self.failMode = failMode
         self.protection = protection
+        self.damagedStateDefault = damagedStateDefault
     }
 }
 

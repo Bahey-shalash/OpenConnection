@@ -208,6 +208,9 @@ public struct AppSettings: Codable, Equatable, Sendable {
         /// What the filter does with a connection no decision reaches (the service is down, silent or overloaded), owner decision 1.
         /// Read by the service as `settings.general.filterFailMode` and fetched from there by the filter. A missing key is `allow`.
         public var filterFailMode = FilterFailMode.allow
+        /// What the filter does while its saved state is damaged, until the service answers (F-02): `allow` by default, or `block`.
+        /// Read by the service as `settings.general.filterDamagedStateDefault`. A valid saved Block Everything or Silent Deny always denies.
+        public var filterDamagedStateDefault = FilterDamagedDefault.allow
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
@@ -215,12 +218,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             allowApplePrograms = try c.decodeIfPresent(Bool.self, forKey: .allowApplePrograms) ?? true
             blockAllTraffic = try c.decodeIfPresent(Bool.self, forKey: .blockAllTraffic) ?? false
             filterFailMode = try c.decodeIfPresent(FilterFailMode.self, forKey: .filterFailMode) ?? .allow
+            filterDamagedStateDefault = try c.decodeIfPresent(FilterDamagedDefault.self, forKey: .filterDamagedStateDefault) ?? .allow
             builtInBlocklistsInstalled = try c.decodeIfPresent(Bool.self, forKey: .builtInBlocklistsInstalled) ?? false
             showMenuBarExtra = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
             welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
         }
         enum Keys: String, CodingKey {
-            case filterEnabled, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic, filterFailMode
+            case filterEnabled, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic, filterFailMode, filterDamagedStateDefault
         }
     }
     public struct HotKeys: Codable, Equatable, Sendable {

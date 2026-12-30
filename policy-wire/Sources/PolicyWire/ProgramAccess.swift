@@ -56,6 +56,7 @@ extension ServiceSettings {
     public func reducesProtection(of current: ServiceSettings) -> Bool {
         (current.filterEnabled && !filterEnabled) || (current.dnsBlocking && !dnsBlocking) || (current.blockAllTraffic && !blockAllTraffic)
             || filterFailMode.strictness < current.filterFailMode.strictness || (allowApplePrograms && !current.allowApplePrograms)
+            || (current.filterDamagedStateDefault == .block && filterDamagedStateDefault != .block)
             || !Set(additionalLocalRanges).isSubset(of: current.additionalLocalRanges) || dnsProxy != current.dnsProxy || dnsChoices != current.dnsChoices
             || (allowGlobalRuleEditing && !current.allowGlobalRuleEditing) || (allowProfileSwitching && !current.allowProfileSwitching)
     }

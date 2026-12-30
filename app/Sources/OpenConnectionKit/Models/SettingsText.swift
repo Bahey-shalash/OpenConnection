@@ -5,6 +5,24 @@ import PolicyWire
 /// The words of the settings panes that depend on a value: what a choice means, what the service reported, what a list holds. The panes
 /// show them as they are.
 enum SettingsText {
+    /// The trade-off of the damaged-state default (F-02): what passes while the filter's saved state cannot be read.
+    static func damagedDefaultDetail(_ value: FilterDamagedDefault) -> String {
+        switch value {
+        case .block:
+            tr(
+                """
+                If the filter's saved state cannot be read, every connection is blocked until the service answers. A saved Block Everything \
+                or Silent Deny always blocks, whatever this is set to.
+                """)
+        case .allow, .unknown:
+            tr(
+                """
+                If the filter's saved state cannot be read, connections pass until the service answers. A saved Block Everything or Silent \
+                Deny still blocks.
+                """)
+        }
+    }
+
     /// The trade-off of each fail mode (owner decision 1): what passes while the service cannot decide, and what that costs.
     static func failModeDetail(_ mode: FilterFailMode) -> String {
         switch mode {

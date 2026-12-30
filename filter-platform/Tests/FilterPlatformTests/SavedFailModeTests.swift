@@ -10,6 +10,7 @@ import Testing
 struct SavedFailModeTests {
     private let file = URL(fileURLWithPath: "/data/filter-fail-mode")
     private let fileSystem = InMemoryFileSystem()
+    private let damagedDefaultFile = URL(fileURLWithPath: "/data/filter-damaged-state-default")
     private var saved: SavedFailMode { SavedFailMode(url: file, fileSystem: fileSystem) }
 
     @Test("a restarted filter keeps to the learned mode before the service answers", arguments: [FilterFailMode.denyOnOverload, .denyAll])
@@ -35,15 +36,53 @@ struct SavedFailModeTests {
         #expect(FailModeState(saved: saved).verdict(for: .noBridge) == .allow)
     }
 
-    /// F-02: a damaged or unreadable copy starts in the safe mode, closed, never in allow.
-    @Test("a damaged saved state starts closed and denies", arguments: ["", "denyall", "{", #"{"protection":"sometimes","failMode":"allow"}"#, "long"])
-    func aDamagedSavedStateStartsClosed(content: String) {
+    /// F-02, owner decision: a damaged copy starts by allowing until the service answers, by default.
+    @Test("a damaged saved state with the default setting allows until the service answers", arguments: ["", "denyall", "{", #"{"protection":"sometimes","failMode":"allow"}"#, "long"])
+    func aDamagedSavedStateWithTheDefaultAllows(content: String) {
         fileSystem.seed(file, Data((content == "long" ? String(repeating: "x", count: 300) : content).utf8))
         let state = FailModeState(saved: saved)
-        #expect(state.current == FailMode(.denyAll, protection: .closed), "the safe mode")
-        #expect(state.current.protection == .closed)
+        #expect(state.current == .allowAlways, "the default start allows")
+        #expect(state.verdict(for: .noBridge) == .allow)
+        #expect(state.verdict(for: .transportError) == .allow)
+    }
+
+    /// F-02, owner decision: with `block` chosen, a damaged copy blocks until the service answers.
+    @Test("a damaged saved state with the block setting blocks until the service answers", arguments: ["", "denyall", "{", #"{"protection":"sometimes","failMode":"allow"}"#, "long"])
+    func aDamagedSavedStateWithTheBlockSettingBlocks(content: String) {
+        fileSystem.seed(file, Data((content == "long" ? String(repeating: "x", count: 300) : content).utf8))
+        fileSystem.seed(damagedDefaultFile, Data("block".utf8))
+        let state = FailModeState(saved: saved)
+        #expect(state.current == FailMode(.denyAll, protection: .closed), "the block start")
         #expect(state.verdict(for: .noBridge) == .deny)
         #expect(state.verdict(for: .transportError) == .deny)
+    }
+
+    /// A word the file does not hold, or an unreadable one, is the default: allow.
+    @Test("an unknown or damaged damaged-state default is allow", arguments: ["", "askFirst", "BLOCK"])
+    func anUnknownDamagedDefaultIsAllow(word: String) {
+        fileSystem.seed(file, Data("{".utf8))
+        fileSystem.seed(damagedDefaultFile, Data(word.utf8))
+        #expect(FailModeState(saved: saved).verdict(for: .noBridge) == .allow)
+    }
+
+    /// F-02, owner decision: a valid saved closed state (Block Everything or Silent Deny) denies unanswered flows with either setting.
+    @Test("a valid saved closed state denies with either damaged-state default", arguments: [FilterDamagedDefault.allow, .block])
+    func aValidClosedStateDeniesWithEitherDefault(damagedDefault: FilterDamagedDefault) {
+        FailModeState(saved: saved).learn(.allow, protection: .closed, damagedDefault: damagedDefault)
+        fileSystem.seed(damagedDefaultFile, Data(damagedDefault.rawValue.utf8))
+        let next = FailModeState(saved: saved)
+        #expect(next.current == FailMode(.allow, protection: .closed), "the saved closed state is kept")
+        #expect(next.verdict(for: .noBridge) == .deny)
+        #expect(next.verdict(for: .transportError) == .deny)
+        #expect(next.verdict(for: .silentService) == .deny)
+    }
+
+    /// The owner's choice is saved beside the state, so it still applies to a damaged copy after a restart.
+    @Test("the damaged-state default is kept for the next start")
+    func theDamagedDefaultIsKept() {
+        FailModeState(saved: saved).learn(.allow, damagedDefault: .block)
+        fileSystem.seed(file, Data("{".utf8))
+        #expect(FailModeState(saved: saved).verdict(for: .noBridge) == .deny)
     }
 
     @Test("a copy kept before this version is read as open, with its fail mode")

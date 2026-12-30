@@ -53,6 +53,7 @@ extension AppSettings {
         var result = self
         for item in Self.protectedSwitches { result[keyPath: item.path] = current[keyPath: item.path] }
         result.general.filterFailMode = current.general.filterFailMode
+        result.general.filterDamagedStateDefault = current.general.filterDamagedStateDefault
         return result
     }
 
@@ -72,7 +73,23 @@ extension AppSettings {
                 BackupSettingChange(
                     id: "general.filterFailMode", title: "Without a decision", current: Self.failModeLabel(now), backup: Self.failModeLabel(theirs)))
         }
+        let damagedNow = general.filterDamagedStateDefault
+        let damagedTheirs = other.general.filterDamagedStateDefault
+        if damagedNow != damagedTheirs {
+            changes.append(
+                BackupSettingChange(
+                    id: "general.filterDamagedStateDefault", title: "Damaged filter state", current: Self.damagedDefaultLabel(damagedNow),
+                    backup: Self.damagedDefaultLabel(damagedTheirs)))
+        }
         return changes
+    }
+
+    /// The name of the damaged-state default as the Security settings show it.
+    static func damagedDefaultLabel(_ value: FilterDamagedDefault) -> String {
+        switch value {
+        case .allow, .unknown: "Allow until the service answers"
+        case .block: "Block until the service answers"
+        }
     }
 
     /// The name of a fail mode as the General settings show it (a catalog key).

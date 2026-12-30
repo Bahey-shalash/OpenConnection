@@ -113,4 +113,13 @@ struct AppSettingsTests {
         iso.dateDecodingStrategy = .iso8601
         #expect(throws: (any Error).self, "a number is not an ISO 8601 date") { try iso.decode(AppSettings.self, from: plain) }
     }
+
+    /// F-02, owner decision: the damaged-state default is `allow` unless the owner chooses `block`, and a value from a newer app is allow.
+    @Test("the damaged-state default is allow unless block is chosen")
+    func damagedStateDefault() throws {
+        #expect(AppSettings().general.filterDamagedStateDefault == .allow)
+        #expect(try decode(#"{"general":{}}"#).general.filterDamagedStateDefault == .allow)
+        #expect(try decode(#"{"general":{"filterDamagedStateDefault":"block"}}"#).general.filterDamagedStateDefault == .block)
+        #expect(try decode(#"{"general":{"filterDamagedStateDefault":"askFirst"}}"#).general.filterDamagedStateDefault == .unknown("askFirst"))
+    }
 }

@@ -93,15 +93,30 @@ final class FailModeState: Sendable {
         var overloads: UInt64 = 0
         /// How often each other situation came up, for the log.
         var seen: [NoDecision: UInt64] = [:]
+        /// What a damaged saved state starts with, as last saved.
+        var damagedDefault = FilterDamagedDefault.allow
     }
     private let state = Mutex(State())
     private let saved: SavedFailMode?
 
     init(saved: SavedFailMode? = nil) {
         self.saved = saved
-        guard let record = saved?.load() else { return }
-        state.withLock { $0.mode = FailMode(record.setting, protection: record.protection) }
-        Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(record.setting.rawValue), protection \(record.protection.rawValue)")
+        guard let saved else { return }
+        let damagedDefault = saved.loadDamagedDefault()
+        state.withLock { $0.damagedDefault = damagedDefault }
+        switch saved.load() {
+        case .none:
+            return
+        case .valid(let record):
+            state.withLock { $0.mode = FailMode(record.setting, protection: record.protection) }
+            Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(record.setting.rawValue), protection \(record.protection.rawValue)")
+        case .damaged:
+            // The owner's default (F-02): allow until the service answers, or block until it does. Blocking is closed, and a valid saved
+            // closed state denies whatever the default is, so this only ever applies when no valid state exists.
+            let start = damagedDefault == .block ? FailMode(.denyAll, protection: .closed) : FailMode.allowAlways
+            state.withLock { $0.mode = start }
+            Log.error(.filter, "the saved filter state is damaged, so until the service answers the filter uses: \(damagedDefault.rawValue)")
+        }
     }
 
     var current: FailMode { state.withLock { $0.mode } }
@@ -110,13 +125,19 @@ final class FailModeState: Sendable {
 
     /// The setting and protection the service answered. A nil protection (an answer that carries none) keeps the one in force. A change is
     /// logged and kept for the next start.
-    func learn(_ setting: FilterFailMode, protection: FilterProtection? = nil) {
+    func learn(_ setting: FilterFailMode, protection: FilterProtection? = nil, damagedDefault: FilterDamagedDefault? = nil) {
         let changed = state.withLock { state -> FailMode? in
             let next = FailMode(setting, protection: protection ?? state.mode.protection)
             guard state.mode != next else { return nil }
             state.mode = next
             return next
         }
+        let damagedChanged = state.withLock { state -> Bool in
+            guard let damagedDefault, state.damagedDefault != damagedDefault else { return false }
+            state.damagedDefault = damagedDefault
+            return true
+        }
+        if damagedChanged, let damagedDefault { saved?.saveDamagedDefault(damagedDefault) }
         guard let changed else { return }
         Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue), protection \(changed.protection.rawValue)")
         saved?.save(SavedFailMode.Record(protection: changed.protection, setting: setting))

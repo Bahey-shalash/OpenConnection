@@ -50,6 +50,7 @@ struct HostListeners {
             dnsBlockingEnabled: { [configuration] in await configuration.enforcedSettings().blocksNames },
             failMode: { [configuration] in await configuration.enforcedSettings().filterFailMode },
             protection: { [configuration] in await configuration.filterProtection() },
+            damagedStateDefault: { [configuration] in await configuration.enforcedSettings().filterDamagedStateDefault },
             queryIdentity: TrustedDNSQueryIdentityResolver(resolver: core.flowResolver, clock: clock))
     }
 

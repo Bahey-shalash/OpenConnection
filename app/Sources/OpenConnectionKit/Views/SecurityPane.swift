@@ -48,6 +48,14 @@ struct SecurityPane: View {
                         }
                         Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        ValueRow("If the filter's saved state is damaged") {
+                            Picker("If the filter's saved state is damaged", selection: $store.settings.general.filterDamagedStateDefault) {
+                                Text("Allow until the service answers").tag(FilterDamagedDefault.allow)
+                                Text("Block until the service answers").tag(FilterDamagedDefault.block)
+                            }.labelsHidden().fixedSize()
+                        }
+                        Text(verbatim: SettingsText.damagedDefaultDetail(store.settings.general.filterDamagedStateDefault)).font(.callout)
+                            .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 CardSection("Privacy and Verification") {
