@@ -5,7 +5,7 @@ import ProcessIdentityBoundary
 import PolicyWire
 
 public enum FlowResolutionError: Error, Equatable {
-    case missingExecutablePath, invalidRemoteAddress, missingAppAuditToken
+    case invalidRemoteAddress, missingAppAuditToken
 }
 
 /// Only an authenticated provider may create this input. Codable conformance is intentionally absent.
@@ -64,29 +64,31 @@ public struct TrustedFlowResolver: Sendable {
     /// No path, UID, signing claim, verified hostname or session is accepted from a UI caller.
     /// This resolves full audit tokens; signature trust stays unknown when it could not be checked. When the kernel gives no distinct helper, the
     /// responsible process (if any) becomes the primary program and the socket owner its helper.
+    ///
+    /// A process that cannot be identified is a flow like any other, from an unknown program. Refusing it here would leave it to the
+    /// filter's fail mode, which allows: a program could get around every rule, Block Everything included, by deleting its own file.
     public func resolve(_ input: AuditFlowInput) throws -> ResolvedFlow {
         guard !input.sourceAppAuditToken.isEmpty else { throw FlowResolutionError.missingAppAuditToken }
         guard let remote = Self.canonicalAddress(input.remoteAddress) else { throw FlowResolutionError.invalidRemoteAddress }
-        var primary = try identity.resolve(auditToken: input.sourceAppAuditToken)
+        var primary = try identify(input.sourceAppAuditToken, at: input.timestamp)
         var helper: ResolvedProcessIdentity?
         // The socket owner's credentials decide user and session: the connection is made under its effective UID and audit session,
         // and the principal must match what the Network Extension reported. Only the program labels move to the responsible app.
         let owner = primary
         if let token = input.sourceProcessAuditToken, token != input.sourceAppAuditToken {
-            helper = try identity.resolve(auditToken: token)
+            helper = try identify(token, at: input.timestamp)
         } else if let responsible = ResponsibleAttribution.promoted(
-            socketOwner: owner, responsible: responsible.responsible(forAuditToken: input.sourceAppAuditToken)),
-            (try? Self.policyIdentity(responsible)) != nil
+            socketOwner: owner, responsible: responsible.responsible(forAuditToken: input.sourceAppAuditToken))
         {
             primary = responsible
             helper = owner
         }
         let session = "audit-session:\(owner.subject.auditSessionID)"
         var flow = Flow(
-            id: input.id, process: try Self.policyIdentity(primary), userID: owner.subject.effectiveUserID,
+            id: input.id, process: Self.policyIdentity(primary), userID: owner.subject.effectiveUserID,
             direction: input.direction, transport: input.transport, remoteAddress: remote,
             remotePort: input.remotePort, timestamp: input.timestamp)
-        flow.helper = try helper.map(Self.policyIdentity)
+        flow.helper = helper.map(Self.policyIdentity)
         flow.localPort = input.localPort
         flow.assertedHostname = input.assertedHostname
         flow.verifiedHostnames = nil
@@ -95,8 +97,18 @@ public struct TrustedFlowResolver: Sendable {
             flow: flow, principal: AgentPrincipal(userID: owner.subject.effectiveUserID, sessionID: session), primaryEvidence: primary, helperEvidence: helper)
     }
 
-    private static func policyIdentity(_ identity: ResolvedProcessIdentity) throws -> ProcessIdentity {
-        guard let path = identity.executablePath, path.hasPrefix("/"), !path.isEmpty else { throw FlowResolutionError.missingExecutablePath }
+    /// Only a malformed token is refused.
+    private func identify(_ token: Data, at time: Date) throws -> ResolvedProcessIdentity {
+        do { return try identity.resolve(auditToken: token) } catch IdentityResolutionError.guestLookupFailed(let status) {
+            let path = identity.lastKnownPath(auditToken: token)
+            Log.notice(.filter, "A program could not be identified (\(status)); the rules decide by \(path == nil ? "no name" : "its last path")")
+            return .unidentified(subject: try AuditProcessIdentity.inspectToken(token), executablePath: path, status: status, resolvedAt: time)
+        }
+    }
+    private static func policyIdentity(_ identity: ResolvedProcessIdentity) -> ProcessIdentity {
+        // One name per process instance, so that an answer given for one unknown program never fits another.
+        let known = identity.executablePath.flatMap { $0.hasPrefix("/") ? $0 : nil }
+        let path = known ?? "\(ProcessIdentity.unknownProgramPrefix)\(identity.subject.pid)-\(identity.subject.pidVersion)"
         let validated = identity.signature.metadataValidatedAgainstRunningCode
         // Anyone can write another developer's team into a signature Apple's certificates do not back, so that team is not passed on.
         let trusted: Bool? =

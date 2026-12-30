@@ -82,20 +82,50 @@ struct TrustedFlowResolverTests {
         }
     }
 
-    @Test("a process the port cannot find or without a path is no flow")
-    func aProcessThePortCannotFindOrWithoutAPathIsNoFlow() throws {
+    /// The regression this exists for: the service refused such a flow, and the filter lets a refused flow through. A program that deleted
+    /// its own file while it ran was therefore free of every rule, Block Everything included.
+    @Test("a program that cannot be identified is an unknown program, never the same as another one")
+    func aProgramThatCannotBeIdentifiedIsAnUnknownProgram() async throws {
         let signing = FakeCodeSigning()
-        let gone = AuditTokenFixtures.synthetic(pid: 600)
-        #expect(throws: IdentityResolutionError.guestLookupFailed(FakeCodeSigning.noSuchCode)) { try resolver(signing).resolve(flow(gone)) }
         let refused = AuditTokenFixtures.synthetic(pid: 601)
-        signing.failLookup(auditToken: refused, with: errSecCSInvalidAttributeValues)
-        #expect(throws: IdentityResolutionError.guestLookupFailed(errSecCSInvalidAttributeValues)) { try resolver(signing).resolve(flow(refused)) }
-        // Neither Security nor the kernel names the executable: there is no path to decide by.
+        signing.failLookup(auditToken: refused, with: 100_002)
+        let unknown = try resolver(signing).resolve(flow(refused))
+        #expect(unknown.flow.process.path == "/Unknown Program 601-1")
+        #expect(unknown.flow.process.codeIdentifier == nil && unknown.flow.process.signatureTrusted == nil)
+        #expect(unknown.flow.process.instanceID == "audit-token:" + refused.base64EncodedString())
+        #expect(unknown.primaryEvidence.signature.validity == .unknown)
+        let gone = AuditTokenFixtures.synthetic(pid: 601, pidVersion: 2)
+        #expect(try resolver(signing).resolve(flow(gone)).flow.process.path == "/Unknown Program 601-2")
+        let service = try PolicyCoordinator(policy: Policy(rules: [Rule(id: "all", action: .allow)]))
+        await service.setControls(TrafficControls(blockAllTraffic: true))
+        guard case .decided(let decision) = try await service.evaluate(unknown.flow, principal: unknown.principal) else {
+            Issue.record("Block Everything asked about an unknown program")
+            return
+        }
+        #expect(decision.action == .deny)
+        #expect(throws: IdentityResolutionError.self, "a malformed token is no process") { try resolver(signing).resolve(flow(Data([1, 2, 3]))) }
+        // Neither Security nor the kernel names the executable.
         var nameless = FakeCode.developer(identifier: "org.example.app", team: "TEAM123456")
         nameless.executablePath = nil
         let token = AuditTokenFixtures.synthetic(pid: 602)
         signing.register(nameless, auditToken: token)
-        #expect(throws: FlowResolutionError.missingExecutablePath) { try resolver(signing).resolve(flow(token)) }
+        #expect(try resolver(signing).resolve(flow(token)).flow.process.path == "/Unknown Program 602-1")
+    }
+
+    @Test("a program that deleted its own file is still judged by the path it had")
+    func aProgramThatDeletedItsFileIsJudgedByItsLastPath() throws {
+        let signing = FakeCodeSigning()
+        let clock = ManualClock()
+        let resolver = TrustedFlowResolver(
+            identity: RememberingIdentityResolver(checking: ProcessIdentityResolver(inspector: signing, clock: clock), kernel: signing, clock: clock),
+            responsible: .disabled)
+        let token = AuditTokenFixtures.synthetic(pid: 610)
+        signing.register(.unsigned(path: "/usr/local/bin/tool"), auditToken: token)
+        _ = try resolver.resolve(flow(token))
+        signing.end(auditToken: token)
+        let later = try resolver.resolve(flow(token))
+        #expect(later.flow.process.path == "/usr/local/bin/tool")
+        #expect(later.flow.process.signatureTrusted == nil, "its signature is not known any more")
     }
 
     /// A distinct helper token from the kernel is resolved through the same port; a responsible app is promoted only when the injected

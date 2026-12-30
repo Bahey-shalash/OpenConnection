@@ -177,14 +177,12 @@ actor ProviderFlowSession {
         defer { gate.end() }
         let id = report.flowID.uuidString
         let now = admission.currentTime
-        guard admitted.contains(id), let resolved = resolvedFlows[id], let observedAt = admissionTimes[id]?.observed else {
+        guard admitted.contains(id), let resolved = resolvedFlows[id] else {
             verifier?.check(flowID: id, admitted: false, decided: nil, reported: report.disposition, at: now)
             Log.notice(.filter, "Provider report for an unknown flow refused")
             throw ServiceError.unauthorized
         }
-        guard report.disposition != .ask, report.observation.observedAt <= now, report.observation.observedAt >= observedAt else {
-            throw ServiceError.unauthorized
-        }
+        guard report.disposition != .ask else { throw ServiceError.unauthorized }
         let decision = try await admission.providerDecision(for: id, owner: owner)
         // Filter verification (setting): compare what the provider says it did with what the service decided.
         verifier?.check(flowID: id, admitted: true, decided: decision?.action, reported: report.disposition, at: now)
@@ -204,7 +202,8 @@ actor ProviderFlowSession {
     }
 
     /// The bytes a report adds after the last accepted one, or nil for an exact repeat of it. Every report of a flow keeps the first
-    /// one's verdict; a closed flow reports nothing more; sequence and observation time go forward and counters never go back.
+    /// one's verdict; a closed flow reports nothing more; the sequence goes forward and counters never go back. The time says nothing about the
+    /// order: it goes back when the clock is set, and reports refused for that were lost bytes and rows that never closed.
     static func accept(_ report: ProviderReport, after previous: ReportedFlow?) throws -> TrafficCounter? {
         let new = report.observation
         guard let previous else { return new.cumulative }
@@ -214,7 +213,7 @@ actor ProviderFlowSession {
             guard new == last else { throw ServiceError.flowIdentityConflict }
             return nil
         }
-        guard !last.closed, new.sequence > last.sequence, new.observedAt >= last.observedAt, new.cumulative.sent >= last.cumulative.sent,
+        guard !last.closed, new.sequence > last.sequence, new.cumulative.sent >= last.cumulative.sent,
             new.cumulative.received >= last.cumulative.received
         else { throw ServiceError.unauthorized }
         return TrafficCounter(sent: new.cumulative.sent - last.cumulative.sent, received: new.cumulative.received - last.cumulative.received)

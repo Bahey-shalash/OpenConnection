@@ -75,6 +75,14 @@ struct FlowDecisionTable<Flow> {
         if entries[id]?.early?.verdict == .allow { entries[id]?.early = .deny }
     }
 
+    /// Lets go of a paused flow that closed before its answer. Returns it, or nil when it is not held or not paused yet.
+    mutating func close(_ id: UUID) -> Flow? {
+        guard let entry = entries[id], entry.paused else { return nil }
+        entries[id] = nil
+        entry.timeout.cancel()
+        return entry.flow
+    }
+
     /// The held flows without an answer yet, in the table's order: those a failed bridge leaves to the fail mode (F09).
     var unanswered: [UUID] { entries.compactMap { $0.value.early == nil ? $0.key : nil } }
 

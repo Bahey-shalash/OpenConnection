@@ -102,6 +102,8 @@ in rule-status.md.
     names. They cannot be refused for one program: macOS merges identical lookups of different programs and gives them one answer
     (`FindDuplicateQuestion` in Apple's published mDNSResponder compares no process), so a refusal would reach programs that are allowed.
     For the same reason a rule for one program and a site leaves the lookup alone and does not see an alias (CNAME) the site points to.
+  - On a network that reaches IPv4 only through NAT64, macOS connects to an IPv6 address made from the IPv4 one (`64:ff9b::/96` or a prefix of
+    the network's own). A rule for an IPv4 address or range does not match it; rules for sites do.
   - Where one program is allowed everything with a high priority and another looks up a name on a blocklist, the allowed one can get the
     blocked answer from macOS for up to a minute.
   - Block Everything makes lookups time out instead of failing at once, on purpose. For an answer at once the filter would have to let the lookups

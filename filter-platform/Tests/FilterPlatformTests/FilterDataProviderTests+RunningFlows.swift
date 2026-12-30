@@ -94,6 +94,64 @@ extension FilterDataProviderTests {
         await provider.stopAndWait()
     }
 
+    /// The regression this exists for: the service answered a slow first question with a deny after the filter had stopped waiting, refused the
+    /// second question meanwhile, and the forbidden flow ran on for as long as it was open.
+    @Test("a flow the service gave no answer for is asked about again, less and less often, until it closes")
+    func aFlowWithoutAnAnswerIsAskedAboutAgain() async throws {
+        let clock = ManualClock()
+        let bridge = FakeDecisionBridge()
+        let provider = RecordingFilterProvider(bridges: [bridge], clock: clock)
+        try await provider.startAndWaitForBridge()
+        for _ in 0..<256 { _ = provider.handleNewFlow(socketFlow()) }
+        let held = clock.sleeperCount
+        let (denied, closing, silent) = (socketFlow(), socketFlow(), socketFlow())
+        for flow in [denied, closing, silent] { _ = provider.handleNewFlow(flow) }
+        for asked in bridge.readmitted { asked.answer(.undecided(.allow)) }
+        provider.settle()
+        await clock.waitForSleepers(held + 3)
+        provider.handle(StubFilterReport(flow: closing, action: .allow, event: .flowClosed))
+        provider.settle()
+        clock.advance(by: 5)
+        await provider.waitUntil("both open flows are asked about again") { bridge.readmitted.count == 5 }
+        provider.settle()
+        for asked in bridge.readmitted.dropFirst(3) { asked.answer(asked.id == denied.identifier ? .deny : .undecided(.allow)) }
+        provider.settle()
+        #expect(provider.updated.map(\.flowID) == [denied.identifier])
+        for flow in bridge.decided { bridge.completion(for: flow.id)?(.deny) }
+        provider.settle()
+        for (index, delay) in [10.0, 20, 40, 80].enumerated() {
+            await clock.waitForSleepers(1)
+            clock.advance(by: delay)
+            await provider.waitUntil("question \(index + 3) about the silent flow") { bridge.readmitted.count == 6 + index }
+            provider.settle()
+            bridge.readmitted.last?.answer(.undecided(.allow))
+            provider.settle()
+        }
+        clock.advance(by: 1_000)
+        provider.settle()
+        #expect(bridge.readmitted.count == 9 && clock.sleeperCount == 0, "it gives up")
+        await provider.stopAndWait()
+    }
+
+    @Test("a flow that closes while it waits is let go of, and a late allow does not bring it back")
+    func aFlowThatClosesWhileItWaitsIsLetGoOf() async throws {
+        let bridge = FakeDecisionBridge()
+        let provider = RecordingFilterProvider(bridges: [bridge])
+        try await provider.startAndWaitForBridge()
+        let flow = socketFlow()
+        #expect(kind(provider.handleNewFlow(flow)) == "pause")
+        provider.handle(StubFilterReport(flow: flow, action: .drop, event: .flowClosed))
+        provider.settle()
+        #expect(provider.pendingCount == 0 && bridge.cancelled == [flow.identifier])
+        #expect(provider.resumed.map(\.flowID) == [flow.identifier])
+        bridge.completion(for: flow.identifier)?(.allow)
+        provider.settle()
+        bridge.end([flow.identifier])
+        provider.settle()
+        #expect(provider.resumed.count == 1 && provider.updated.isEmpty)
+        await provider.stopAndWait()
+    }
+
     /// macOS uses an identifier again now and then. The second flow was taken for a duplicate and got the fail mode's verdict, so a flow that
     /// a rule denies went through. Now it is a flow of its own, with its own decision, reports and end.
     @Test("a flow with the identifier of an earlier one is decided, reported and ended on its own")

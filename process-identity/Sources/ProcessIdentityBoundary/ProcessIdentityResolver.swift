@@ -7,6 +7,12 @@ public protocol ProcessIdentityResolving: Sendable {
     /// Resolve only OS-provided NE tokens or tokens obtained from authenticated Mach/XPC metadata. Throws `IdentityResolutionError`
     /// for a malformed token or a failed guest lookup; a failed signature check is a result, never an error.
     func resolve(auditToken: Data) throws(IdentityResolutionError) -> ResolvedProcessIdentity
+    /// The path of the program in exactly this process instance, for one that `resolve` cannot look up any more: a running program can
+    /// delete its own file, and Security and the kernel then name it no longer. Nil when nobody knows it.
+    func lastKnownPath(auditToken: Data) -> String?
+}
+extension ProcessIdentityResolving {
+    public func lastKnownPath(auditToken: Data) -> String? { nil }
 }
 
 /// The identity resolver over a `CodeSigningInspecting`. The kernel selects dynamic code using the entire audit token; there is no PID fallback.
@@ -16,10 +22,12 @@ public struct ProcessIdentityResolver: ProcessIdentityResolving {
     public static let live = ProcessIdentityResolver(inspector: SecurityCodeSigning.shared, clock: SystemClock())
 
     private let inspector: CodeIdentityInspector
+    private let kernel: any CodeSigningInspecting
     private let clock: any WallClock
 
     public init(inspector: any CodeSigningInspecting, clock: any WallClock) {
         self.inspector = CodeIdentityInspector(signing: inspector)
+        kernel = inspector
         self.clock = clock
     }
 
@@ -35,6 +43,8 @@ public struct ProcessIdentityResolver: ProcessIdentityResolving {
                 metadataValidatedAgainstRunningCode: code.metadataValidated),
             resolvedAt: clock.now(), limitations: Self.limitations(validated: code.metadataValidated, kernelPath: kernelPath, pathKnown: path != nil))
     }
+
+    public func lastKnownPath(auditToken: Data) -> String? { kernel.kernelExecutablePath(auditToken: auditToken) }
 
     private static func limitations(validated: Bool, kernelPath: Bool, pathKnown: Bool) -> [String] {
         var limitations = [

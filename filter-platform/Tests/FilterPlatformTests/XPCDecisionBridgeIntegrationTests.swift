@@ -232,7 +232,9 @@ struct XPCDecisionBridgeIntegrationTests {
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 100, received: 200, closed: false, observedAt: testObservedAt)
         // Must not regress accepted cumulative state.
         f.bridge.report(flowID: input.id, disposition: .allow, sent: 50, received: 50, closed: false, observedAt: testObservedAt)
-        f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: testObservedAt)
+        // The clock was set back meanwhile, which says nothing about the order of the reports.
+        let earlier = testObservedAt.addingTimeInterval(-3_600)
+        f.bridge.report(flowID: input.id, disposition: .allow, sent: 300, received: 400, closed: true, observedAt: earlier)
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
         #expect(entry.latest?.closed == true)
         let snapshot = try await history.historySnapshot(userID: f.principal.userID)

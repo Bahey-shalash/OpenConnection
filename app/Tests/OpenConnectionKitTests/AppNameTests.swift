@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import Testing
 
 @testable import OpenConnectionKit
@@ -37,6 +38,9 @@ struct AppNameTests {
         #expect(AppName.of(path) == (path as NSString).lastPathComponent)
         #expect(AppName.fileBehindPlainName(path) == nil)
     }
+
+    @Test("a program macOS cannot identify is called unknown, with its process number")
+    func anUnidentifiedProgramIsCalledUnknown() { #expect(AppName.of("\(ProcessIdentity.unknownProgramPrefix)601-1") == "Unknown program (601-1)") }
 
     @Test("a program is an app, a part of macOS or a command line tool")
     func programIsAnAppAPartOfMacOSOrACommandLineTool() {

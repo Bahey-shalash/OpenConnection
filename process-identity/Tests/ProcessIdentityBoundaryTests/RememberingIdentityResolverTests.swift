@@ -71,6 +71,28 @@ struct RememberingIdentityResolverTests {
         #expect(throws: IdentityResolutionError.guestLookupFailed(FakeCodeSigning.noSuchCode)) { try resolver.resolve(auditToken: token) }
     }
 
+    @Test("the path of a process outlives its file, for exactly that process, and ended processes make room")
+    func pathOfAProcessOutlivesItsFile() throws {
+        var app = app
+        app.executablePath = "/fake/app"
+        fake.register(app, auditToken: token)
+        _ = try resolver.resolve(auditToken: token)
+        fake.failLookup(auditToken: token, with: 100_002)
+        #expect(resolver.lastKnownPath(auditToken: token) == "/fake/app")
+        #expect(resolver.lastKnownPath(auditToken: AuditTokenFixtures.synthetic(pid: 4242, pidVersion: 2)) == nil)
+        for pid in 0..<15 {
+            let other = AuditTokenFixtures.synthetic(pid: Int32(100 + pid))
+            fake.register(app, auditToken: other)
+            _ = try resolver.resolve(auditToken: other)
+            fake.end(auditToken: other)
+        }
+        let last = AuditTokenFixtures.synthetic(pid: 200)
+        fake.register(app, auditToken: last)
+        _ = try resolver.resolve(auditToken: last)
+        #expect(resolver.lastKnownPath(auditToken: AuditTokenFixtures.synthetic(pid: 100)) == nil)
+        #expect(resolver.lastKnownPath(auditToken: token) == "/fake/app", "it still runs")
+    }
+
     @Test("another program in the same process, or a reused pid, is another instance")
     func anotherProgramWithTheSamePidIsAnotherInstance() throws {
         _ = try resolver.resolve(auditToken: token)

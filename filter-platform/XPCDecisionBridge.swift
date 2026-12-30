@@ -33,7 +33,6 @@ final class XPCDecisionBridge: DecisionBridge {
         var sequence: UInt64 = 0
         var sent: UInt64 = 0
         var received: UInt64 = 0
-        var observedAt: Date?
         var inFlight = false
         var queued: ProviderReport?
         var closing = false
@@ -46,6 +45,8 @@ final class XPCDecisionBridge: DecisionBridge {
     /// for their answer, come first in the service. `readmitting` is the one asked about.
     private var readmissions: [Readmission] = []
     private var readmitting: UUID?
+    /// The service ordered the end of the flow asked about before its answer arrived here: the answer it gave was an allow it took back.
+    private var readmittingMustEnd = false
     private struct Readmission {
         let flow: CapturedFlow
         let state: RunningFlow
@@ -218,9 +219,12 @@ final class XPCDecisionBridge: DecisionBridge {
         let id = readmission.flow.id
         guard phase == .running, readmitting == id else { return }
         readmitting = nil
+        let mustEnd = readmittingMustEnd
+        readmittingMustEnd = false
         if let data, data.count <= 65_536, case .decided(let verdict) = try? Self.interpret(data, flowID: id) {
             active[id] = Active(verdict: verdict)
-            readmission.completion(FlowAnswer(verdict: verdict))
+            if mustEnd { markEnding(id) }
+            readmission.completion(FlowAnswer(verdict: mustEnd ? .deny : verdict))
         } else {
             retire(id)
             readmission.completion(.undecided(.allow))
@@ -301,14 +305,16 @@ final class XPCDecisionBridge: DecisionBridge {
         }
         // The service allowed a flow and forbade it before its first answer arrived here.
         for id in reply.flowIDs where pending[id] != nil { finish(id, .deny) }
+        if let readmitting, reply.flowIDs.contains(readmitting) { readmittingMustEnd = true }
         let running = reply.flowIDs.filter { active[$0]?.verdict == .allow }
-        for id in running {
-            active[id]?.isEnding = true
-            // The OS reports the close with the last byte counts; without that report the flow is retired here.
-            if active[id]?.closing == false { active[id]?.retirement = retirement(of: id) }
-        }
+        for id in running { markEnding(id) }
         if !running.isEmpty { endHandler?(running) }
         askForFlowsToEnd()
+    }
+    private func markEnding(_ id: UUID) {
+        active[id]?.isEnding = true
+        // The OS reports the close with the last byte counts; without that report the flow is retired here.
+        if active[id]?.closing == false { active[id]?.retirement = retirement(of: id) }
     }
     /// Retires a flow whose last report is not acknowledged, or never comes, within two seconds.
     private func retirement(of id: UUID) -> ClockTimer {
@@ -387,7 +393,6 @@ final class XPCDecisionBridge: DecisionBridge {
         guard var denied = active[id] else { return }
         let now = clock.now()
         denied.sequence = 1
-        denied.observedAt = now
         denied.closing = true
         denied.inFlight = true
         active[id] = denied
@@ -415,13 +420,11 @@ final class XPCDecisionBridge: DecisionBridge {
         queue.async { [self] in
             guard phase == .running, var record = active[flowID], !record.closing,
                 record.verdict == disposition || record.isEnding, record.sequence < UInt64.max,
-                sent >= record.sent, received >= record.received,
-                record.observedAt.map({ observedAt >= $0 }) ?? true
+                sent >= record.sent, received >= record.received
             else { return }
             record.sequence += 1
             record.sent = sent
             record.received = received
-            record.observedAt = observedAt
             let observation = TrafficObservation(sequence: record.sequence, observedAt: observedAt, sent: sent, received: received, closed: closed)
             let message = ProviderReport(flowID: flowID, disposition: record.verdict == .allow ? .allow : .deny, observation: observation)
             record.closing = closed

@@ -53,6 +53,17 @@ public struct ResolvedProcessIdentity: Codable, Sendable {
     public let signature: SignatureAssessment
     public let resolvedAt: Date
     public let limitations: [String]
+
+    /// What is left to say about a process whose code could not be looked up (`status`): whose it is and perhaps its path. Nothing in it
+    /// satisfies a rule about a signature.
+    public static func unidentified(subject: AuditSubject, executablePath: String?, status: Int32, resolvedAt: Date) -> ResolvedProcessIdentity {
+        ResolvedProcessIdentity(
+            subject: subject, executablePath: executablePath, codeIdentifier: nil, teamIdentifier: nil, codeDirectoryHash: nil, dynamicCodeStatus: nil,
+            signature: SignatureAssessment(
+                validity: .unknown, validationStatus: status, developerTrust: .notEvaluated, metadataStatus: status,
+                metadataValidatedAgainstRunningCode: false),
+            resolvedAt: resolvedAt, limitations: ["The running code could not be looked up, so nothing is known about its signature."])
+    }
 }
 
 public enum AuditProcessIdentity {

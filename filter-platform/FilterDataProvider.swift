@@ -25,6 +25,8 @@ class FilterDataProvider: NEFilterDataProvider {
         let flow: NEFilterSocketFlow
         /// False for a flow that only the fail mode let through.
         var isDecided: Bool
+        /// How often the connected service was asked about it in vain.
+        var vainQuestions = 0
     }
     /// The fail mode and its counts. A bridge made by `makeBridge` learns the mode into it and reports the counts from it.
     let failMode: FailModeState
@@ -94,7 +96,10 @@ class FilterDataProvider: NEFilterDataProvider {
                     if error != nil { self.scheduleReconnect() }
                     return
                 }
-                for id in self.running.keys { self.readmit(id) }
+                for id in self.running.keys {
+                    self.running[id]?.vainQuestions = 0
+                    self.readmit(id)
+                }
                 candidate.setFailureHandler { [weak provider = self, weak failed = candidate] _ in
                     guard let provider, let failed else { return }
                     provider.state.async { provider.bridgeFailed(failed) }
@@ -193,7 +198,7 @@ class FilterDataProvider: NEFilterDataProvider {
     override func handle(_ report: NEFilterReport) {
         guard let flow = report.flow, report.event == .statistics || report.event == .flowClosed else { return }
         let identifier = flow.identifier
-        if report.event == .flowClosed { state.async { self.running[self.names.name(of: identifier)] = nil } }
+        if report.event == .flowClosed { state.async { self.closed(self.names.name(of: identifier)) } }
         let disposition: BridgeVerdict
         switch report.action {
         case .allow: disposition = .allow
@@ -210,6 +215,14 @@ class FilterDataProvider: NEFilterDataProvider {
             self.connection.bridge?.report(
                 flowID: self.names.name(of: identifier), disposition: disposition, sent: sent, received: received, closed: closed, observedAt: observedAt)
         }
+    }
+
+    /// Runs on state. A flow that closes while it waits for its answer needs none: kept, it would be let through later and stay open for ever.
+    private func closed(_ id: UUID) {
+        running[id] = nil
+        guard connection.isRunning, let held = pending.close(id) else { return }
+        connection.bridge?.cancel(flowID: id)
+        resumeFlow(held, with: Self.unreportedVerdict(.deny))
     }
 
     /// Runs exclusively on state. Late and duplicate service responses have no effect.
@@ -257,10 +270,26 @@ class FilterDataProvider: NEFilterDataProvider {
                     bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: self.clock.now())
                 } else if answer.isDecided {
                     self.running[id]?.isDecided = true
+                } else if let bridge {
+                    self.readmitLater(id, with: bridge)
                 }
             }
         }
     }
+    /// Runs on state. Asks again about a flow the service gave no answer for. A slow service may still be busy with the first question, whose
+    /// late deny nobody waits for any more, and refuses the second until then; without another one the flow would run on unjudged.
+    private func readmitLater(_ id: UUID, with asked: any DecisionBridge) {
+        guard let vain = running[id]?.vainQuestions, vain < Self.maximumVainQuestions else { return }
+        running[id]?.vainQuestions = vain + 1
+        _ = ClockTimer(after: Self.firstRepeat * pow(2, Double(vain)), clock: clock, queue: state) { [weak self, weak asked] in
+            // A new bridge asks about every open flow itself.
+            guard let self, let asked, self.connection.bridge === asked, self.running[id] != nil else { return }
+            self.readmit(id)
+        }
+    }
+    /// After 5, 10, 20, 40 and 80 seconds.
+    private static let firstRepeat: TimeInterval = 5
+    private static let maximumVainQuestions = 5
     /// The verdict for a flow the service never saw: no statistics are asked for, because there is no admission to report against.
     private static func unreportedVerdict(_ verdict: BridgeVerdict) -> NEFilterNewFlowVerdict { verdict == .allow ? .allow() : .drop() }
     private static func newFlowVerdict(_ verdict: BridgeVerdict) -> NEFilterNewFlowVerdict {

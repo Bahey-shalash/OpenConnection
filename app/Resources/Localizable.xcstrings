@@ -18572,6 +18572,17 @@
         }
       }
     },
+    "Unknown program (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbekanntes Programm (%@)"
+          }
+        }
+      }
+    },
     "Unknown profile": {
       "extractionState": "manual",
       "localizations": {

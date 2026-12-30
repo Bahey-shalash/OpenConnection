@@ -214,6 +214,24 @@ struct ProviderFlowSessionIntegrationTests {
         #expect(!(ids.contains(idle.uuidString)), "an idle open row retires 3 days after its last traffic")
     }
 
+    /// Reports were refused for as long as the clock had been set back: their bytes were lost and closed connections stayed open.
+    @Test("a clock that is set back loses no report")
+    func aClockThatIsSetBackLosesNoReport() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let id = UUID()
+        try await rig.admit(id)
+        try await rig.report(id, sequence: 1, sent: 1, received: 1)
+        #expect(try await rig.rows().count == 1, "written before the clock changes, as at the service's next tick")
+        rig.clock.advance(by: -3_600)
+        try await rig.report(id, sequence: 2, sent: 5, received: 5, closed: true)
+        await #expect(throws: ServiceError.unauthorized, "a closed flow reports nothing more") {
+            try await rig.report(id, sequence: 3, sent: 6, received: 6)
+        }
+        let row = try #require(try await rig.rows().first)
+        #expect(row.bytesOut == 5 && row.closedAt != nil)
+    }
+
     @Test("provider close drains reports and is idempotent")
     func providerCloseDrainsReportsAndIsIdempotent() async throws {
         let directory = try scratch.privateDirectory()

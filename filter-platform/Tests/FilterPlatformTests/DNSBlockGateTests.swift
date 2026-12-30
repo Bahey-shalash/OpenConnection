@@ -142,6 +142,25 @@ struct DNSBlockGateTests {
         #expect(checker.queries.count == 40, "the newest entry is still cached")
     }
 
+    /// A clock set back an hour kept old answers, and the pause after a failure, for that hour: blocked names were looked up all the time.
+    @Test("a clock that is set back neither keeps an answer nor stretches the pause after a failure")
+    func aClockThatIsSetBackChangesNothing() async {
+        let clock = ManualClock()
+        let checker = FakeBlockChecker(clock: clock)
+        let gate = DNSBlockGate(checker: checker, clock: clock)
+        _ = await gate.verdict(name: "kept.example", queryType: 1, token: token)
+        clock.advance(by: -3_600)
+        clock.advance(by: 30)
+        _ = await gate.verdict(name: "kept.example", queryType: 1, token: token)
+        #expect(checker.queries.count == 2)
+        checker.fallback = .unavailable
+        _ = await gate.verdict(name: "a.example", queryType: 1, token: token)
+        clock.advance(by: -3_600)
+        clock.advance(by: 1)
+        _ = await gate.verdict(name: "b.example", queryType: 1, token: token)
+        #expect(checker.queries.count == 4)
+    }
+
     @Test("a slow service fails open within the deadline and is not cached")
     func slowServiceFailsOpenWithinTheDeadlineAndIsNotCached() async throws {
         let clock = ManualClock()

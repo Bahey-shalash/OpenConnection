@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 
 /// What a program is called and what sort of program it is, worked out from its path alone, so that a list of apps reads like the Dock
 /// and not like a file system.
@@ -37,7 +38,10 @@ public enum AppName {
 
     // MARK: parts of macOS
 
-    private static func file(_ path: String) -> String { (path as NSString).lastPathComponent }
+    private static func file(_ path: String) -> String {
+        guard path.hasPrefix(ProcessIdentity.unknownProgramPrefix) else { return (path as NSString).lastPathComponent }
+        return tr("Unknown program (%@)", String(path.dropFirst(ProcessIdentity.unknownProgramPrefix.count)))
+    }
     /// Only for a program in a folder that macOS itself protects. A program elsewhere may call itself anything, so it keeps its file name.
     private static func plainName(_ path: String) -> String? {
         guard kind(path) == .partOfMacOS else { return nil }

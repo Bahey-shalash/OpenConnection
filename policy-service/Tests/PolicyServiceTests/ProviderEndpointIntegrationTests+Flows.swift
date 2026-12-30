@@ -87,13 +87,12 @@ extension ProviderEndpointIntegrationTests {
         #expect(waiting.state == .pending)
         var refused: [String: Bool] = [:]
         refused["unknown flow"] = try await report(h, provider, UUID(), .allow, at: start)
-        refused["after the service clock"] = try await report(h, provider, allowed, .allow, at: start.addingTimeInterval(60))
-        refused["before the flow started"] = try await report(h, provider, allowed, .allow, at: start.addingTimeInterval(-60))
         refused["ask is not a disposition"] = try await report(h, provider, allowed, .ask, at: start)
         refused["allow without an allow decision"] = try await report(h, provider, asked, .allow, at: start)
         for (reason, accepted) in refused { #expect(!accepted, "\(reason)") }
         // A good report, then the refusals that depend on it.
-        let first = try await report(h, provider, allowed, .allow, at: start, sequence: 1, sent: 100, received: 100)
+        // Its time is before the flow's start, as after the clock was set back.
+        let first = try await report(h, provider, allowed, .allow, at: start.addingTimeInterval(-60), sequence: 1, sent: 100, received: 100)
         #expect(first)
         let changedVerdict = try await report(h, provider, allowed, .deny, at: start, sequence: 2, sent: 200, received: 200)
         #expect(!changedVerdict, "a repeated report keeps its verdict")
@@ -123,7 +122,7 @@ extension ProviderEndpointIntegrationTests {
     }
 
     /// BUG-SVC-03, the other direction: a filter clock that runs ahead does not expire a rule that is live by the service's clock, and
-    /// the filter's time still bounds the reports of the flow.
+    /// neither does one that runs behind.
     @Test("a live date limited rule is not expired by the filters clock")
     func aLiveDateLimitedRuleIsNotExpiredByTheFiltersClock() async throws {
         let clock = MutableClock(Date())
@@ -134,13 +133,8 @@ extension ProviderEndpointIntegrationTests {
         let provider = h.connectProvider()
         let (_, ahead) = try await admit(h, provider, address: "192.0.2.41", at: clock.now.addingTimeInterval(120))
         #expect(ahead.decision?.ruleID == "until", "a live rule decides the flow whatever time the filter sent")
-        // Reports are still bounded by the time the filter observed the flow, not by the service's admission time.
-        let (id, behind) = try await admit(h, provider, address: "192.0.2.41", at: clock.now.addingTimeInterval(-30))
+        let (_, behind) = try await admit(h, provider, address: "192.0.2.41", at: clock.now.addingTimeInterval(-30))
         #expect(behind.decision?.ruleID == "until")
-        let accepted = try await report(h, provider, id, .allow, at: clock.now.addingTimeInterval(-20))
-        #expect(accepted, "a report after the filter's observation time is accepted")
-        let early = try await report(h, provider, id, .allow, at: clock.now.addingTimeInterval(-40), sequence: 2, sent: 20, received: 20)
-        #expect(!early, "a report from before the filter's observation time is refused")
         await h.shutdown()
     }
 

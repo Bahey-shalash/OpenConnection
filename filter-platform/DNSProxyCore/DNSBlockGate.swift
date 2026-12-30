@@ -30,6 +30,7 @@ public protocol DNSBlockChecking: Sendable {
 /// - Answers (blocked and allowed) are cached per application token, lowercase name and aliases for `cacheLifetime`, so a repeated lookup costs no
 ///   round trip. The service says when the policy changed (`follow`, with the metrics every 2 s) and the answers are forgotten.
 /// - Identical lookups in flight (A and AAAA of one name) share one request; a late answer after the deadline still fills the cache.
+/// - Every span is measured in uptime: a clock that is set back must neither keep an old answer nor stop the checks for as long.
 /// - A failure or timeout is never cached, and suspends checking for `retryAfterFailure` so a dead service costs one deadline, not one per query.
 final class DNSBlockGate: Sendable {
     private struct Key: Hashable {
@@ -50,12 +51,12 @@ final class DNSBlockGate: Sendable {
         }
     }
     private struct State {
-        var cache: [Key: (verdict: DNSBlockVerdict?, at: Date)] = [:]
+        var cache: [Key: (verdict: DNSBlockVerdict?, at: TimeInterval)] = [:]
         var inflight: [Key: Task<DNSBlockCheckResult, Never>] = [:]
         /// The policy the kept answers belong to, and how often it changed: an answer asked for before a change is not kept.
         var revision: String?
         var changes = 0
-        var suspendedUntil = Date.distantPast
+        var suspendedUntil = -TimeInterval.infinity
         /// Requests sent to the checker (not served from the cache or an in-flight request).
         var requests = 0
     }
@@ -83,8 +84,8 @@ final class DNSBlockGate: Sendable {
     /// Cache hit, suspension or the (new or shared) request for `key`. Synchronous so the lock is never held across a suspension point.
     private func lookup(_ key: Key, _ query: DNSBlockQuery) -> Lookup {
         state.withLock { state in
-            let now = clock.now()
-            if let hit = state.cache[key], now.timeIntervalSince(hit.at) < cacheLifetime { return .cached(hit.verdict) }
+            let now = clock.uptime()
+            if let hit = state.cache[key], now - hit.at < cacheLifetime { return .cached(hit.verdict) }
             if now < state.suspendedUntil { return .skip }
             if let running = state.inflight[key] { return .pending(running) }
             state.requests += 1
@@ -127,7 +128,7 @@ final class DNSBlockGate: Sendable {
         }
         if case .blocked(let verdict) = result { return verdict }
         if result == .unavailable {
-            state.withLock { $0.suspendedUntil = max($0.suspendedUntil, clock.now().addingTimeInterval(retryAfterFailure)) }
+            state.withLock { $0.suspendedUntil = max($0.suspendedUntil, clock.uptime() + retryAfterFailure) }
         }
         return nil
     }
@@ -159,12 +160,12 @@ final class DNSBlockGate: Sendable {
             case .allowed: verdict = nil
             case .blocked(let found): verdict = found
             }
+            let now = clock.uptime()
             if state.cache.count >= cacheLimit {
-                let now = clock.now()
-                state.cache = state.cache.filter { now.timeIntervalSince($0.value.at) < cacheLifetime }
+                state.cache = state.cache.filter { now - $0.value.at < cacheLifetime }
                 if state.cache.count >= cacheLimit { state.cache.removeAll() }
             }
-            state.cache[key] = (verdict, clock.now())
+            state.cache[key] = (verdict, now)
         }
     }
 }

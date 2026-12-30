@@ -41,6 +41,8 @@ public struct ProcessIdentity: Codable, Equatable, Sendable {
     public var appGroup: AppGroupKind? = nil
     /// Result of checking this process against a requirement stored for it; nil when none is stored (spec row 21).
     public var storedRequirement: CodeRequirementState? = nil
+    /// Starts the path of a program macOS can no longer identify; its process number follows. No file has such a path.
+    public static let unknownProgramPrefix = "/Unknown Program "
     public init(path: String, codeIdentifier: String? = nil, teamIdentifier: String? = nil, signatureTrusted: Bool? = nil, instanceID: String? = nil) {
         self.path = path
         self.codeIdentifier = codeIdentifier

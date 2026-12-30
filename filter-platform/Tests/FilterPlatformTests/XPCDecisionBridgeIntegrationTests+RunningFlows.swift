@@ -92,6 +92,28 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("Block Everything ends it") { ended.value == [other.id] }
     }
 
+    /// The order to end a flow overtook the answer to the question about it and was lost, so the flow ran on.
+    @Test("a running flow forbidden while it is asked about ends")
+    func aRunningFlowForbiddenWhileItIsAskedAboutEnds() async throws {
+        let clock = ManualClock()
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: clock)
+        defer { bridge.stop() }
+        try await start(bridge)
+        let (forbidden, next) = (claimedFlow(token), claimedFlow(token))
+        let answer = Task { await self.readmit(bridge, forbidden, as: .undecided) }
+        await until("the service holds the question") { service.heldCount == 1 }
+        try await service.end([forbidden.id])
+        try await service.end([UUID()])  // the bridge asks for more only after it took the first order in
+        service.releaseHeld(try ScriptedProviderService.evaluation(state: "decided", flowID: forbidden.id, action: "allow"), nil)
+        #expect(await answer.value == .deny)
+        service.evaluate = .reply(try ScriptedProviderService.evaluation(state: "decided", flowID: next.id, action: "allow"), nil)
+        #expect(await readmit(bridge, next, as: .undecided) == .allow, "the order was for one flow")
+        clock.advance(by: 2)
+        await until("the ended flow is retired") { service.retired == [forbidden.id.uuidString] }
+    }
+
     /// One question at a time, and a refused one leaves the flow alone and does not hold up the next.
     @Test("flows that run already are asked about one by one")
     func flowsThatRunAlreadyAreAskedAboutOneByOne() async throws {
