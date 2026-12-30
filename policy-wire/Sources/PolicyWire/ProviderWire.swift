@@ -134,14 +134,18 @@ public struct FlowsToEndReply: Codable, Equatable, Sendable {
     public init(flowIDs: [UUID]) { self.flowIDs = flowIDs }
 }
 
-/// The only profile fact a provider learns: which profile is active. Rules, mode and profile contents stay behind the agent role.
+/// The only profile fact a provider learns: which profile is active. Rules, mode and profile contents stay behind the agent role. The proxy
+/// asks for it all the time, so the answer also tells it when to fetch its own settings again.
 public struct ActiveDNSProfileReply: Codable, Equatable, Sendable {
     /// nil when no profile is active.
     public var profileID: String?
     public var changedAt: Date?
-    public init(profileID: String?, changedAt: Date? = nil) {
+    /// Another number than last time: the service's settings changed, and `dnsProxySettings` may answer differently. nil from an older service.
+    public var settingsRevision: UInt64?
+    public init(profileID: String?, changedAt: Date? = nil, settingsRevision: UInt64? = nil) {
         self.profileID = profileID
         self.changedAt = changedAt
+        self.settingsRevision = settingsRevision
     }
 }
 

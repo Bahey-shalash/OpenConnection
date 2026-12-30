@@ -28,9 +28,11 @@ public struct DNSProxyGraph: Sendable {
 public enum DNSProxyComposition {
     /// - `channel` is nil when the service cannot be reached through the signed bundle metadata: no attribution, telemetry,
     ///   blocking or profile polling then. Attribution also needs `settings.recordAttribution`.
+    /// - `settingsChanged` runs when the service's settings changed, and returns whether the proxy's own were read again.
     /// - Every upstream of this start shares one transport, so DoH connections are reused across routes.
     public static func make(
-        settings: DNSProxySettings, channel: (any DNSServiceChannel)?, systemResolvers: DNSRoutedUpstream.SystemResolvers?, clock: any WallClock
+        settings: DNSProxySettings, channel: (any DNSServiceChannel)?, systemResolvers: DNSRoutedUpstream.SystemResolvers?, clock: any WallClock,
+        settingsChanged: @escaping @Sendable () async -> Bool = { true }
     ) -> DNSProxyGraph {
         let sink = settings.recordAttribution ? channel : nil
         let delay = settings.secondaryDelay
@@ -52,8 +54,8 @@ public enum DNSProxyComposition {
         let limits = DNSProxyLimits(
             maximumFlows: settings.maximumConcurrentFlows, maximumQueriesInFlightPerFlow: settings.maximumQueriesInFlightPerFlow,
             idleTimeout: settings.flowIdleTimeout)
-        // The channel is also the active-profile source, so a profile switch reaches the running proxy without a restart.
-        let watcher = channel.map { DNSActiveProfileWatcher(source: $0, router: router, clock: clock) }
+        // The channel is also the active-profile source, so a profile switch and changed settings reach the running proxy without a restart.
+        let watcher = channel.map { DNSActiveProfileWatcher(source: $0, router: router, clock: clock, settingsChanged: settingsChanged) }
         return DNSProxyGraph(
             engine: DNSProxyEngine(handler: handler, limits: limits, clock: clock), router: router, watcher: watcher, reporter: reporter, transport: transport)
     }

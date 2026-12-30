@@ -15,7 +15,7 @@ struct ProviderDNSHandler: Sendable {
         let bootID: String?
         let processResolver: any DNSProcessResolving
         let queryIdentity: any DNSQueryIdentityResolving
-        /// The DNS proxy's stored settings, served to the proxy at start.
+        /// The DNS proxy's stored settings, served to the proxy at start and after a change.
         let proxySettings: (@Sendable () async -> Data?)?
         /// The `dnsBlocking` setting; nil means on.
         let dnsBlockingEnabled: (@Sendable () async -> Bool)?
@@ -80,7 +80,7 @@ struct ProviderDNSHandler: Sendable {
         try await gated {
             guard let source = await services.policy.activeProfileProvider() else { throw ServiceReplyError.unavailable }
             let state = await source.activeProfileState()
-            return ActiveDNSProfileReply(profileID: state.profileID, changedAt: state.changedAt)
+            return ActiveDNSProfileReply(profileID: state.profileID, changedAt: state.changedAt, settingsRevision: await source.settingsRevision())
         }
     }
 

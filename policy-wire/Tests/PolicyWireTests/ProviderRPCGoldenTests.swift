@@ -82,6 +82,7 @@ struct ProviderRPCGoldenTests {
     func laterProviderCalls() throws {
         let profile = try expectWire(ActiveDNSProfileReply(profileID: "work", changedAt: F.date), "ActiveDNSProfileReply")
         #expect(profile.contains(#""changedAt":"\#(F.isoDate)""#))
+        try expectWire(ActiveDNSProfileReply(profileID: "work", changedAt: F.date, settingsRevision: 3), "ActiveDNSProfileReplySettings")
         try expectWire(F.metricsReport, "DNSMetricsReport")
         let record = DNSLogRecord(
             time: F.date, appAuditToken: F.auditToken, name: "tracker.example", queryType: "AAAA", outcome: .blocked, resolverRole: .none, channel: .tcp,

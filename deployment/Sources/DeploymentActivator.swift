@@ -70,12 +70,10 @@ import ServiceManagement
         (try? settings.jsonData()).map { String(decoding: $0, as: UTF8.self) }
     }
 
-    /// Call when the active profile changes (profile switch, automatic profile switching). Saves the proxy settings
-    /// again with the new `activeProfile`, so the OS restarts the DNS proxy with the profile's exceptions and resolver.
-    /// A no-op until the proxy has been configured, and when the profile did not change.
+    /// Call when the active profile changes (profile switch, automatic profile switching), so that a proxy configured later starts with it.
     func activeProfileDidChange(_ id: String?) { controller.applyDNSActiveProfile(id) }
     /// The settings the proxy would get now, as stored for it, or nil while the user's settings are not valid. The profile is the stored one: the
-    /// proxy asks the service for the active profile itself, so a profile switch alone is no reason to start it again.
+    /// proxy asks the service for the active profile itself, so a profile switch alone changes nothing here.
     private func proxySettingsToStore(like published: String?) -> String? {
         let stored = published.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) as? [String: Any] }
         return (try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: stored?["activeProfile"] as? String)).flatMap(Self.json)
@@ -89,13 +87,9 @@ import ServiceManagement
             let settings = try? DNSProxySettings(appSettings: dnsSettings(), activeProfile: activeProfile())
         else { return }
         controller.dnsProxySettings = settings
-        // Stored first: saving the configuration makes macOS start the proxy again, and it asks the service for its settings then.
+        // The running proxy fetches them within two seconds. Saving its configuration as well would do nothing: macOS does not start it again.
         publishInOrder(Self.json(settings))
         await lastPublish?.value
-        // Turned off, or given newer settings, while the service stored these.
-        guard controller.dnsProxyConfigurationStep == .completed, controller.dnsProxySettings == settings else { return }
-        controller.configureDNSProxy(settings)
-        await controller.dnsProxySave?.value
     }
     func openApprovalSettings() { SMAppService.openSystemSettingsLoginItems() }
 

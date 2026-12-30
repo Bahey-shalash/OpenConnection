@@ -26,8 +26,6 @@ import PolicyWire
     /// Resolver choice for the DNS proxy. There is deliberately no default resolver: the host UI must set this
     /// (explicit resolvers or `.system`) before activation, or call `configureDNSProxy(_:)` afterwards.
     var dnsProxySettings: DNSProxySettings?
-    /// The last save of the proxy's configuration, for a caller that waits until macOS has it.
-    private(set) var dnsProxySave: Task<Void, Never>?
     private var activation: SystemExtensionRequest?
     private var endpointSecurityActivation: SystemExtensionRequest?
     /// The replacement of an installed filter by the newer one in this app. It is asked for once per launch, and the saved configurations stay.
@@ -278,14 +276,14 @@ import PolicyWire
     /// carries both providers. macOS shows its own approval for a new DNS proxy; this method does not bypass it.
     /// Requires a successful activation first (the OS rejects a configuration for an unknown extension).
     /// Told the proxy settings each time they are configured, and nil when the proxy is disabled. The host stores them with the
-    /// service settings, where the proxy extension reads them at start (macOS does not hand it `providerConfiguration`).
+    /// service settings, where the proxy extension reads them at start and after a change (macOS does not hand it `providerConfiguration`).
     var onProxySettings: ((DNSProxySettings?) -> Void)?
 
     func configureDNSProxy(_ settings: DNSProxySettings) {
         dnsProxySettings = settings
         onProxySettings?(settings)
         dnsProxyConfigurationStep = .requested
-        dnsProxySave = Task { [weak self] in await self?.saveDNSProxyConfiguration(settings) }
+        Task { [weak self] in await self?.saveDNSProxyConfiguration(settings) }
     }
     private func saveDNSProxyConfiguration(_ settings: DNSProxySettings) async {
         do { try await dnsProxyConfiguration.load() } catch {
@@ -306,15 +304,10 @@ import PolicyWire
         }
     }
 
-    /// Records a new active profile in the proxy settings and, when the proxy is already configured, saves them again.
-    /// The OS restarts the proxy on a saved change and hands the extension the new options, which is how a profile
-    /// switch reaches the provider (the service exposes the active profile to the agent role only). Does nothing when
-    /// the profile is unchanged or no settings exist yet, so it cannot configure a proxy by itself.
+    /// Records a new active profile for the next time the proxy is configured. The running proxy asks the service for the profile itself, so
+    /// nothing is saved. Does nothing when no settings exist yet, so it cannot configure a proxy by itself.
     func applyDNSActiveProfile(_ id: String?) {
-        guard var settings = dnsProxySettings, settings.activeProfile != id else { return }
-        settings.activeProfile = id
-        dnsProxySettings = settings
-        if dnsProxyConfigurationStep == .completed { configureDNSProxy(settings) }
+        dnsProxySettings?.activeProfile = id
     }
 
     /// Removes everything this app installed, in an order that can never leave connections blocked: first the filter and

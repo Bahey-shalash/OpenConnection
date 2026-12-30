@@ -1,5 +1,6 @@
 import Foundation
 import PortsTestSupport
+import Synchronization
 import Testing
 
 @testable import DNSProxyCore
@@ -8,9 +9,10 @@ import Testing
 /// polls in the background until stopped. The source over the real service is in `XPCDNSObservationSinkIntegrationTests`.
 struct DNSActiveProfileWatcherTests {
     actor Script: DNSActiveProfileSource {
-        var results: [Result<String?, Error>]
-        init(_ results: [Result<String?, Error>]) { self.results = results }
-        func currentActiveProfile() async throws -> String? { results.isEmpty ? nil : try results.removeFirst().get() }
+        var results: [Result<DNSServiceState, Error>]
+        init(_ profiles: [Result<String?, Error>]) { results = profiles.map { $0.map { DNSServiceState(activeProfile: $0) } } }
+        init(settingsRevisions: [UInt64?]) { results = settingsRevisions.map { .success(DNSServiceState(activeProfile: nil, settingsRevision: $0)) } }
+        func currentState() async throws -> DNSServiceState { results.isEmpty ? DNSServiceState(activeProfile: nil) : try results.removeFirst().get() }
     }
 
     @Test("the watcher applies changes and keeps the last profile when the source fails")
@@ -26,6 +28,27 @@ struct DNSActiveProfileWatcherTests {
         let cleared = await watcher.refresh()
         #expect(cleared)
         #expect(router.activeProfile == nil)
+    }
+
+    @Test("the first settings revision and every other one ask for the settings again, until that worked; a service without one never does")
+    func newSettingsRevisionsAskForTheSettingsAgain() async {
+        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: nil, systemResolvers: nil) { _, _ in
+            throw DNSRoutingError.noSystemResolver
+        }
+        let asked = Mutex(0)
+        // The service cannot answer the second time it is asked.
+        let watcher = DNSActiveProfileWatcher(source: Script(settingsRevisions: [nil, 4, 4, 5, 5, 5, 2]), router: router) {
+            asked.withLock {
+                $0 += 1
+                return $0 != 2
+            }
+        }
+        var counts: [Int] = []
+        for _ in 0..<7 {
+            await watcher.refresh()
+            counts.append(asked.withLock { $0 })
+        }
+        #expect(counts == [0, 1, 1, 2, 3, 3, 4])
     }
 
     @Test("background polling starts and stops")

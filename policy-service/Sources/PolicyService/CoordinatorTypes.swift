@@ -55,6 +55,11 @@ public protocol DecisionObserver: Sendable { func decisionMade(_ event: Decision
 /// What a provider-role call may learn about the active profile (see `ProviderRPC.activeDNSProfile`).
 public protocol ActiveProfileProviding: Sendable {
     func activeProfileState() async -> ActiveProfileState
+    /// Changes with every change of the service's settings. nil from a source that keeps none.
+    func settingsRevision() async -> UInt64?
+}
+extension ActiveProfileProviding {
+    public func settingsRevision() async -> UInt64? { nil }
 }
 /// What happens to prompts that are still waiting when the policy is replaced.
 public enum PendingPolicyChange: Sendable {

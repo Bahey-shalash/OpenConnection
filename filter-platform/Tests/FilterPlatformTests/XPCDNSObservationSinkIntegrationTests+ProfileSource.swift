@@ -15,6 +15,9 @@ extension XPCDNSObservationSinkIntegrationTests {
     private final class FakeProfiles: ActiveProfileProviding, @unchecked Sendable {
         private let lock = NSLock()
         private var state = ActiveProfileState(profileID: nil, source: .startup)
+        private var revision: UInt64?
+        func settingsChanged(to revision: UInt64) { lock.withLock { self.revision = revision } }
+        func settingsRevision() async -> UInt64? { lock.withLock { revision } }
         func set(_ id: String?) {
             lock.lock()
             state = ActiveProfileState(profileID: id, source: .manual, changedAt: testObservedAt)
@@ -54,14 +57,25 @@ extension XPCDNSObservationSinkIntegrationTests {
         defer { rig.listener.invalidate() }
         let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
         defer { source.invalidate() }
-        let none = try await source.currentActiveProfile()
+        let none = try await source.currentState().activeProfile
         #expect(none == nil)
         rig.profiles.set("work")
-        let work = try await source.currentActiveProfile()
+        let work = try await source.currentState().activeProfile
         #expect(work == "work")
         rig.profiles.set(nil)
-        let cleared = try await source.currentActiveProfile()
+        let cleared = try await source.currentState().activeProfile
         #expect(cleared == nil)
+    }
+
+    @Test("the service says when its settings changed, and an older one says nothing")
+    func theServiceSaysWhenItsSettingsChanged() async throws {
+        let rig = try await profileRig()
+        defer { rig.listener.invalidate() }
+        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        defer { source.invalidate() }
+        #expect(try await source.currentState().settingsRevision == nil)
+        rig.profiles.settingsChanged(to: 7)
+        #expect(try await source.currentState().settingsRevision == 7)
     }
 
     /// macOS does not pass the saved providerConfiguration to the proxy; it fetches the settings the app stored with the service.
@@ -115,7 +129,7 @@ extension XPCDNSObservationSinkIntegrationTests {
         let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
         defer { source.invalidate() }
         await #expect(throws: DNSProxyError.serviceUnavailable, "a service without a profile source must not answer 'no profile'") {
-            _ = try await source.currentActiveProfile()
+            _ = try await source.currentState()
         }
         let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: "work", systemResolvers: nil) { _, _ in
             throw DNSRoutingError.noSystemResolver
@@ -133,7 +147,7 @@ extension XPCDNSObservationSinkIntegrationTests {
         let wrong = try PeerCodePin.codeDirectoryHash(Data(repeating: 0x42, count: 20))
         let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: wrong, requestTimeout: 1)
         defer { source.invalidate() }
-        await #expect(throws: (any Error).self, "accepted an answer from an unpinned peer") { _ = try await source.currentActiveProfile() }
+        await #expect(throws: (any Error).self, "accepted an answer from an unpinned peer") { _ = try await source.currentState() }
     }
 
     @Test("a dead service fails fast and backs off")
@@ -144,8 +158,8 @@ extension XPCDNSObservationSinkIntegrationTests {
         let source = XPCDNSObservationSink(endpoint: endpoint, daemonPin: rig.pin, requestTimeout: 0.3, retryInterval: 30)
         defer { source.invalidate() }
         let started = Date()
-        await #expect(throws: (any Error).self, "a dead service must fail the call") { _ = try await source.currentActiveProfile() }
+        await #expect(throws: (any Error).self, "a dead service must fail the call") { _ = try await source.currentState() }
         #expect(Date().timeIntervalSince(started) < 3)
-        await #expect(throws: DNSProxyError.serviceUnavailable) { _ = try await source.currentActiveProfile() }
+        await #expect(throws: DNSProxyError.serviceUnavailable) { _ = try await source.currentState() }
     }
 }

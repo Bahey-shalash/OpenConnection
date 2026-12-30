@@ -21,18 +21,6 @@ extension DeploymentControllerTests {
         }
     }
 
-    /// One profile change: the profile the proxy settings had, the one it changes to, and what is saved.
-    struct ProfileChange: Sendable, CustomTestStringConvertible {
-        let title: String
-        let start: String?
-        let change: String?
-        let configured: Bool
-        let extraSaves: Int
-        let finalProfile: String?
-
-        var testDescription: String { title }
-    }
-
     @Test("the filter configuration saved after activation is the firewall's: sockets on, packets off, provided by our extension")
     func filterConfigurationSavedAfterActivationIsTheFirewalls() async throws {
         controller.dnsProxySettings = proxySettings()
@@ -159,29 +147,16 @@ extension DeploymentControllerTests {
         #expect(controller.dnsProxyStatus == "DNS proxy could not be disabled: denied")
     }
 
-    @Test(
-        "a profile change saves the configured proxy again with the new profile and does nothing otherwise",
-        arguments: [
-            ProfileChange(title: "a first profile on a configured proxy", start: nil, change: "work", configured: true, extraSaves: 1, finalProfile: "work"),
-            ProfileChange(
-                title: "the same profile on a configured proxy", start: "work", change: "work", configured: true, extraSaves: 0, finalProfile: "work"),
-            ProfileChange(title: "no profile on a configured proxy", start: "work", change: nil, configured: true, extraSaves: 1, finalProfile: nil),
-            ProfileChange(title: "a profile before the proxy is configured", start: nil, change: "work", configured: false, extraSaves: 0, finalProfile: "work")
-        ])
-    func profileChangeSavesTheConfiguredProxyAgain(row: ProfileChange) async {
-        controller.dnsProxySettings = proxySettings(activeProfile: row.start)
-        if row.configured {
-            controller.configureDNSProxy(proxySettings(activeProfile: row.start))
-            await settle()
-        }
-        let before = dnsProxy.saved.count
-        controller.applyDNSActiveProfile(row.change)
+    @Test("a profile change is kept for the next configuration and saves nothing: the running proxy asks the service itself")
+    func profileChangeIsKeptForTheNextConfiguration() async {
+        controller.configureDNSProxy(proxySettings(activeProfile: nil))
         await settle()
-        #expect(dnsProxy.saved.count == before + row.extraSaves)
-        #expect(controller.dnsProxySettings?.activeProfile == row.finalProfile)
-        if row.extraSaves > 0, let last = dnsProxy.saved.last {
-            #expect(sameDictionary(last.providerConfiguration, proxySettings(activeProfile: row.finalProfile).providerConfiguration()))
-        }
+        let before = dnsProxy.saved.count
+        controller.applyDNSActiveProfile("work")
+        await settle()
+        #expect(controller.dnsProxySettings?.activeProfile == "work")
+        #expect(controller.dnsProxyConfigurationStep == .completed)
+        #expect(dnsProxy.saved.count == before)
     }
 
     @Test("a profile change without proxy settings does nothing, so it cannot configure a proxy by itself")

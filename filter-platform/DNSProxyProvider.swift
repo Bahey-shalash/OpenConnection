@@ -17,7 +17,8 @@ enum DNSProxyError: Error, Equatable { case alreadyStarted, noUsableSystemResolv
 /// (macOS 27) a rejected flow was not resolved by the system either, so rejecting is kept to those cases.
 ///
 /// The provider starts and stops the proxy; `DNSProxyComposition` builds it and `DNSStoredSettingsFetch` gets its settings when
-/// macOS starts it without any (SRP-PLAT-04), switching over when they arrive after the start. Every mutable field is guarded by `lock`.
+/// macOS starts it without any (SRP-PLAT-04), switching over when they arrive after the start or change while it runs. Every mutable
+/// field is guarded by `lock`.
 @available(macOS 15.4, *)
 @objc(OpenConnectionDNSProxyProvider)
 final class XPCDNSProxyProvider: NEDNSProxyProvider {
@@ -30,8 +31,9 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private var networkWatch: AnyObject?
     private var watcher: DNSActiveProfileWatcher?
     private var reporter: DNSTelemetryReporter?
-    /// The settings fetch of a start without options, and its channel; a stop cancels both (BUG-PLAT-04).
-    private var startTask: Task<Void, Never>?
+    /// The settings fetch of a start without options or after a change, and its channel; a stop cancels both (BUG-PLAT-04). One runs at a time.
+    private var settingsTask: Task<Bool, Never>?
+    private var isFetchingSettings = false
     private var settingsChannel: (any DNSStoredSettingsSource)?
     private var stopped = false
     /// The settings the running proxy was built from.
@@ -71,7 +73,12 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         // A stop cancels this task and waits for it, so the start completion comes first and nothing is built after the stop.
         lock.lock()
         settingsChannel = channel
-        startTask = Task { [self] in await fetchThenStart(fetch, channel: channel, saved: saved, completion: completion) }
+        isFetchingSettings = true
+        settingsTask = Task { [self] in
+            defer { lock.withLock { isFetchingSettings = false } }
+            await fetchThenStart(fetch, channel: channel, saved: saved, completion: completion)
+            return true
+        }
         lock.unlock()
     }
 
@@ -105,6 +112,30 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         if let late { await switchToStoredSettings(late) }
     }
 
+    /// The service's settings changed: fetches the proxy's own and switches to them. macOS does not start a running DNS proxy again when its
+    /// configuration is saved (seen in the test VM), and a restart would let lookups pass it for a moment. False when the service did not
+    /// answer, or while another fetch runs.
+    func adoptStoredSettings() async -> Bool {
+        let fetching = lock.withLock { () -> Task<Bool, Never>? in
+            guard engine != nil, !stopped, !isFetchingSettings, let channel = try? makeSettingsSource?() ?? Self.serviceChannel(clock: clock) else {
+                return nil
+            }
+            isFetchingSettings = true
+            settingsChannel = channel
+            let task = Task { [self] in
+                defer { lock.withLock { isFetchingSettings = false } }
+                let stored = try? await channel.storedProxySettings()
+                channel.invalidate()
+                guard let stored, !lock.withLock({ stopped }) else { return false }
+                await switchToStoredSettings(stored)
+                return true
+            }
+            settingsTask = task
+            return task
+        }
+        return await fetching?.value ?? false
+    }
+
     private func start(options: [String: Any]?, completionHandler: @escaping (Error?) -> Void) {
         do {
             // The settings sit under one namespaced key so extra keys added by the OS cannot be confused for settings.
@@ -134,14 +165,16 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         try? DNSProxySettings(options: [DNSProxySettings.optionsKey: dictionary])
     }
 
-    /// Replaces the proxy that started without the service with one built from the settings the service has now answered with, and saves them.
-    /// Unchanged settings keep the running proxy. It runs inside the start task, so a stop waits for it. Flows in progress end with the old engine
-    /// and their programs ask again; new flows use the new one.
+    /// Replaces the running proxy with one built from the settings the service has answered with, and saves them. Unchanged settings keep the
+    /// running proxy, and so does another active profile, which the watcher follows. It runs inside the settings task, so a stop waits for it.
+    /// Flows in progress end with the old engine and their programs ask again; new flows use the new one.
     private func switchToStoredSettings(_ stored: [String: Any]) async {
         do {
             let settings = try DNSProxySettings(options: [DNSProxySettings.optionsKey: stored])
             savedSettings.save(stored)
-            guard settingsInUse != settings else { return }
+            guard var current = settingsInUse else { return }
+            current.activeProfile = settings.activeProfile
+            guard current != settings else { return }
             let (graph, channel) = try build(settings)
             // Read and replaced in one step, so a stop either sees the old proxy or the new one. `withLock` because this function is async.
             let replaced = lock.withLock { () -> (DNSProxyEngine?, XPCDNSObservationSink?, DNSActiveProfileWatcher?, DNSTelemetryReporter?)? in
@@ -162,7 +195,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             oldChannel?.invalidate()
             Log.notice(.dns, "DNS proxy now uses its stored settings")
         } catch {
-            Log.error(.dns, "DNS proxy keeps the system resolvers: its stored settings cannot be used: \(error)")
+            Log.error(.dns, "DNS proxy keeps the settings it has: the stored ones cannot be used: \(error)")
         }
     }
 
@@ -170,14 +203,17 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         let system = systemResolvers().0
         Log.notice(
             .dns,
-            "DNS proxy starting: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
+            "DNS proxy set up: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
                 + "\(system == nil ? "not known yet" : "found")"
         )
         // One lazily connected, pinned channel to the service serves attribution, the active-profile poll, the dashboard and blocking.
         // Without attribution a missing bundle configuration only means the proxy runs without the service.
         let makeChannel = { [self] in try makeServiceChannel?() ?? Self.serviceChannel(clock: clock) }
         let channel = settings.recordAttribution ? try makeChannel() : (try? makeChannel())
-        return (DNSProxyComposition.make(settings: settings, channel: channel, systemResolvers: system, clock: clock), channel)
+        let graph = DNSProxyComposition.make(settings: settings, channel: channel, systemResolvers: system, clock: clock) { [weak self] in
+            await self?.adoptStoredSettings() ?? true
+        }
+        return (graph, channel)
     }
 
     /// The caller holds `lock`.
@@ -194,9 +230,9 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     override func stopProxy(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
         lock.lock()
         stopped = true
-        let starting = startTask
+        let starting = settingsTask
         let fetching = settingsChannel
-        startTask = nil
+        settingsTask = nil
         settingsChannel = nil
         let stopping = engine
         let closing = sink
@@ -218,7 +254,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         let completion = NECompletion<Void>(handler: completionHandler)
         Task {
             // A start still fetching its settings ends now and calls its completion (with `stopped`) before this one.
-            await starting?.value
+            _ = await starting?.value
             await stopping?.stop()
             closing?.invalidate()
             completion(())

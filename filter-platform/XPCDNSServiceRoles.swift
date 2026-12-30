@@ -34,13 +34,13 @@ extension XPCDNSObservationSink {
 // MARK: Active profile
 
 extension XPCDNSObservationSink {
-    /// Asks the service which profile is active. Any failure (service down, handshake not finished, refused, malformed answer)
+    /// Asks the service which profile is active and whether its settings changed. Any failure (service down, handshake not finished, refused, malformed answer)
     /// throws, so the watcher keeps the last known profile; an answer of nil means the service says no profile is active.
-    func currentActiveProfile() async throws -> String? {
+    func currentState() async throws -> DNSServiceState {
         guard let data = await call(timeout: max(profileTimeout, 0.2), { proxy, reply in proxy.activeDNSProfile(withReply: reply) }),
             let reply = try? WireCoding.decoder.decode(ActiveDNSProfileReply.self, from: data)
         else { throw DNSProxyError.serviceUnavailable }
-        return reply.profileID
+        return DNSServiceState(activeProfile: reply.profileID, settingsRevision: reply.settingsRevision)
     }
 }
 

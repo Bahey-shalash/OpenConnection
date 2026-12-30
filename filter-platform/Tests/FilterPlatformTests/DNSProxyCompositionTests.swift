@@ -11,7 +11,7 @@ import Testing
 struct DNSProxyCompositionTests {
     private final class Channel: DNSServiceChannel {
         func record(_ observation: DNSExchangeObservation) async -> Bool { true }
-        func currentActiveProfile() async throws -> String? { nil }
+        func currentState() async throws -> DNSServiceState { DNSServiceState(activeProfile: nil) }
         func sendMetrics(_ report: DNSMetricsReport) async -> DNSTelemetryAck? { nil }
         func sendLogEntries(_ batch: DNSLogBatch) async -> DNSTelemetryAck? { nil }
         func check(_ queries: [DNSBlockQuery]) async -> [DNSBlockCheckResult] { [] }

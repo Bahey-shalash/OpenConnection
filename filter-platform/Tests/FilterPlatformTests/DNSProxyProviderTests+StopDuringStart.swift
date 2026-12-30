@@ -224,6 +224,41 @@ extension DNSProxyProviderTests {
         await stop(provider)
     }
 
+    @Test("changed settings replace the ones of the running proxy, and a service that does not answer changes nothing")
+    func changedSettingsReplaceTheOnesOfTheRunningProxy() async throws {
+        let source = LateSettingsSource()
+        let settings = try encrypted()
+        source.answer = settings.dictionary()
+        let saved = InMemorySavedSettings()
+        let provider = await startedWithSavedCopy(source, saved, clock: ManualClock())
+        source.answer = nil
+        #expect(await !provider.adoptStoredSettings())
+        #expect(provider.settingsInUse == settings)
+        let plain = DNSProxySettings(source: .system)
+        source.answer = plain.dictionary()
+        // The start ends its own fetch a moment after it reported success, and one fetch runs at a time.
+        await until("the settings were fetched again") { await provider.adoptStoredSettings() }
+        #expect(provider.settingsInUse == plain)
+        #expect(try DNSProxySettings(options: [DNSProxySettings.optionsKey: try #require(saved.load())]) == plain)
+        await stop(provider)
+        #expect(await !provider.adoptStoredSettings(), "a stopped proxy fetches nothing")
+        #expect(provider.settingsInUse == nil)
+    }
+
+    @Test("another active profile in the settings keeps the running proxy")
+    func anotherActiveProfileKeepsTheRunningProxy() async throws {
+        let source = LateSettingsSource()
+        var settings = try encrypted()
+        source.answer = settings.dictionary()
+        let provider = await startedWithSavedCopy(source, InMemorySavedSettings(), clock: ManualClock())
+        let before = engine(of: provider)
+        settings.activeProfile = "work"
+        source.answer = settings.dictionary()
+        await until("the settings were fetched again") { await provider.adoptStoredSettings() }
+        #expect(engine(of: provider) === before)
+        await stop(provider)
+    }
+
     @Test("a start that gets the settings from the service saves them for next time")
     func aStartThatGetsTheSettingsSavesThem() async throws {
         let source = LateSettingsSource()

@@ -96,9 +96,10 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func settings() -> SettingsSnapshot { enforced.snapshot }
     /// The enforced part of the settings, as parsed from the saved object.
     public func enforcedSettings() -> ServiceSettings { enforced.settings }
-    /// What the DNS proxy reads at start (`ProviderRPC.dnsProxySettings`).
+    /// What the DNS proxy reads at start and whenever `settingsRevision` changed (`ProviderRPC.dnsProxySettings`).
     public func dnsProxySettings() -> Data? { enforced.settings.dnsProxy }
     public func activeProfileState() -> ActiveProfileState { profiles.profileState }
+    public func settingsRevision() -> UInt64? { enforced.revision }
     public func networkStatus() -> NetworkStatus { profiles.network }
     /// Revisions and active profile, for change notifications.
     public func summary() -> (revisions: ConfigurationRevisions, activeProfileID: String?) { (revisions(), profiles.activeProfileID) }

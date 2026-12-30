@@ -6,10 +6,10 @@ import Testing
 
 @testable import DNSSettingsConversion
 
-/// `DeploymentActivator` on in-memory ports: changed DNS settings reach the installed proxy, in the order it needs, and never turn one on.
+/// `DeploymentActivator` on in-memory ports: changed DNS settings are stored where the running proxy fetches them, and never turn one on.
 @MainActor
 struct DeploymentActivatorTests {
-    /// The service settings the proxy reads at its start, and the DNS settings of the app.
+    /// The service settings the proxy reads, and the DNS settings of the app.
     private final class Settings {
         var dns = DNSSettings()
         var stored: String?
@@ -50,7 +50,7 @@ struct DeploymentActivatorTests {
         #expect(controller.dnsProxySettings == nil)
     }
 
-    @Test("switching encryption on reaches a proxy that was on before this launch: stored first, then macOS starts it again")
+    @Test("switching encryption on is stored for a proxy that was on before this launch, without touching its configuration")
     func switchingEncryptionOnReachesTheRunningProxy() async throws {
         try await proxyFromAnEarlierLaunch()
         #expect(activator.dnsSettingsAreApplied)
@@ -60,10 +60,8 @@ struct DeploymentActivatorTests {
         #expect(activator.dnsSettingsAreApplied)
         let expected = try DNSProxySettings(appSettings: settings.dns)
         #expect(settings.stored == DeploymentActivator.json(expected))
-        let saved = try #require(dnsProxy.saved.last)
-        #expect(NSDictionary(dictionary: saved.providerConfiguration).isEqual(to: expected.providerConfiguration()))
-        let stored = try #require(log.index(of: "store settings"))
-        #expect(stored < (try #require(log.index(of: "dnsProxy.save"))))
+        #expect(dnsProxy.saved.isEmpty, "macOS does not start the running proxy again for it")
+        #expect(controller.dnsProxyConfigurationStep == .completed, "the proxy never counts as off meanwhile")
     }
 
     @Test("switching encryption off again reaches it too")
@@ -73,7 +71,6 @@ struct DeploymentActivatorTests {
         settings.dns.enabled = false
         await activator.applyDNSSettings()
         #expect(settings.stored == DeploymentActivator.json(DNSProxySettings(source: .system)))
-        #expect(dnsProxy.saved.count == 1)
     }
 
     @Test("a proxy without stored settings gets them")
@@ -85,13 +82,13 @@ struct DeploymentActivatorTests {
         #expect(activator.dnsSettingsAreApplied)
     }
 
-    @Test("unchanged settings, and a profile switch alone, do not start the proxy again")
-    func unchangedSettingsDoNotStartTheProxyAgain() async throws {
+    @Test("unchanged settings, and a profile switch alone, are not stored again")
+    func unchangedSettingsAreNotStoredAgain() async throws {
         try await proxyFromAnEarlierLaunch()
         await activator.applyDNSSettings()
         settings.profile = "work"
         await activator.applyDNSSettings()
-        #expect(dnsProxy.saved.isEmpty)
+        #expect(log.index(of: "store settings") == nil)
     }
 
     @Test("a proxy that is off stays off")

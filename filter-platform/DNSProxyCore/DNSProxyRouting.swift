@@ -187,32 +187,53 @@ public final class DNSRoutedUpstream: DNSUpstream {
 /// Where the provider learns which profile is active: the service channel (`ProviderRPC.activeDNSProfile`), polled by the watcher.
 /// The profile in the settings is only the starting value.
 public protocol DNSActiveProfileSource: Sendable {
-    /// The active profile id, or nil when none is active. Throws when the source is unavailable; the watcher then
-    /// keeps the last known profile instead of guessing.
-    func currentActiveProfile() async throws -> String?
+    /// Throws when the source is unavailable; the watcher then keeps the last known profile instead of guessing.
+    func currentState() async throws -> DNSServiceState
+}
+/// What the service says each time the proxy asks.
+public struct DNSServiceState: Equatable, Sendable {
+    /// The active profile id, or nil when none is active.
+    public var activeProfile: String?
+    /// Another number than last time: the proxy's own settings may have changed. nil from a service that does not say.
+    public var settingsRevision: UInt64?
+    public init(activeProfile: String?, settingsRevision: UInt64? = nil) {
+        self.activeProfile = activeProfile
+        self.settingsRevision = settingsRevision
+    }
 }
 
-/// Polls a source and applies changes to the router. A failing source never changes the profile.
+/// Polls a source, applies profile changes to the router and says when the service's settings changed. A failing source changes nothing.
 public final class DNSActiveProfileWatcher: Sendable {
     private let source: any DNSActiveProfileSource
     private let router: DNSRoutedUpstream
     private let interval: TimeInterval
     private let clock: any WallClock
     private let task = Mutex<Task<Void, Never>?>(nil)
-    init(source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2, clock: any WallClock = SystemClock()) {
+    /// The settings revision that was dealt with.
+    private let seenSettings = Mutex<UInt64?>(nil)
+    /// Fetches the proxy's settings again and returns whether that worked; if not, it is asked again at the next poll.
+    private let settingsChanged: @Sendable () async -> Bool
+    init(
+        source: any DNSActiveProfileSource, router: DNSRoutedUpstream, interval: TimeInterval = 2, clock: any WallClock = SystemClock(),
+        settingsChanged: @escaping @Sendable () async -> Bool = { true }
+    ) {
         self.source = source
         self.router = router
         self.interval = interval
         self.clock = clock
+        self.settingsChanged = settingsChanged
     }
 
     /// One poll; returns whether the profile changed.
     @discardableResult func refresh() async -> Bool {
-        let latest: String?
-        do { latest = try await source.currentActiveProfile() } catch { return false }
-        guard latest != router.activeProfile else { return false }
-        router.setActiveProfile(latest)
-        return true
+        guard let latest = try? await source.currentState() else { return false }
+        let isNew = latest.activeProfile != router.activeProfile
+        if isNew { router.setActiveProfile(latest.activeProfile) }
+        // The first answer counts as a change too: the settings may have changed between the proxy's start and this poll.
+        if let revision = latest.settingsRevision, revision != seenSettings.withLock({ $0 }), await settingsChanged() {
+            seenSettings.withLock { $0 = revision }
+        }
+        return isNew
     }
     public func start() {
         task.withLock { task in

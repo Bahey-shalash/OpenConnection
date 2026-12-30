@@ -179,6 +179,10 @@ struct ProviderEndpointIntegrationTests {
         _ = try await h.agentCall(agent) { $0.setActiveProfile(payload: clear, withReply: $1) }
         let third = try await fetch()
         #expect(third.profileID == nil, "clearing is reported as nil, distinct from an error")
+        #expect(third.settingsRevision == first.settingsRevision, "a profile switch changes no settings")
+        let settings = SettingsChange(expectedRevision: try #require(first.settingsRevision), data: Data(#"{"schema":1,"settings":{}}"#.utf8))
+        _ = try await h.configuration.updateSettings(settings)
+        #expect(try await fetch().settingsRevision != first.settingsRevision, "the proxy learns that its settings may have changed")
         // The reply carries only the id and time: no mode, no rules.
         let raw = String(decoding: try await h.providerCall(provider) { $0.activeDNSProfile(withReply: $1) }, as: UTF8.self)
         #expect(!(raw.contains("silentDeny") || raw.contains("rules")))
