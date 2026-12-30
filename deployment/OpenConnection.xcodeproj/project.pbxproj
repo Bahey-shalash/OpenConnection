@@ -552,6 +552,7 @@
 		CE674299838951BCA4E3BC15 /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		CE77D12792A78AAEAEE56B6E /* PolicyService.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = FBB3171B020B393947D92A72 /* PolicyService.framework */; };
 		CE7FC66B16CAFC9C4E43B9DF /* BundleSecurity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EA92860C3EF391E72E41674 /* BundleSecurity.swift */; };
+		CE87500CF9D520939BE92448 /* DNSLocalNames.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB0186D112061BF0BABF55F9 /* DNSLocalNames.swift */; };
 		CEDAA9BDA9231E0EDD7E568D /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		CEFE6CA72E906A5E3B178BCC /* URLSessionTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DCFEA883365472736FA7C86 /* URLSessionTransport.swift */; };
 		CF92CA95D7377BD34BC02DE7 /* ConfigurationWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = FC680851444637AA5C98A8A8 /* ConfigurationWire.swift */; };
@@ -1994,6 +1995,7 @@
 		EA2652C8DFDBB5B225732D8D /* ApplicationIdentityGuard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApplicationIdentityGuard.swift; sourceTree = "<group>"; };
 		EA71DF51507BE419EC7F2F21 /* Linger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Linger.swift; sourceTree = "<group>"; };
 		EA8516BDEC1BDF7545A2CA30 /* DNSProxyProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSProxyProvider.swift; sourceTree = "<group>"; };
+		EB0186D112061BF0BABF55F9 /* DNSLocalNames.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSLocalNames.swift; sourceTree = "<group>"; };
 		EC370C7DE72E1FAA5A347CCC /* LegacyImport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LegacyImport.swift; sourceTree = "<group>"; };
 		EC6CBFAEF650E25B67648ADB /* FileSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FileSystem.swift; sourceTree = "<group>"; };
 		ECF78FEE72FB0BB59FA59D8F /* AuditTokenSupport.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = AuditTokenSupport.framework; sourceTree = BUILT_PRODUCTS_DIR; };
@@ -3003,6 +3005,7 @@
 				5EF3A533526ACBFD944536EE /* DNSBlockGate.swift */,
 				44B498E9E503145F0587C051 /* DNSDescribe.swift */,
 				95F67A4A57724D81EE0B8FF2 /* DNSDetourNames.swift */,
+				EB0186D112061BF0BABF55F9 /* DNSLocalNames.swift */,
 				21EAACE8CEDD4FE4EE571AC0 /* DNSMetricsAggregator.swift */,
 				74FBEDFFE3606C29BA4A1184 /* DNSObservationSink.swift */,
 				844D5C8E8DD23813254AA9F7 /* DNSProxyComposition.swift */,
@@ -4779,6 +4782,7 @@
 				AE91E4F25259A78F849E70BC /* DNSBlockGate.swift in Sources */,
 				7303FFA1045FDEB15404D75C /* DNSDescribe.swift in Sources */,
 				F7CCAA14F36321EC7B777295 /* DNSDetourNames.swift in Sources */,
+				CE87500CF9D520939BE92448 /* DNSLocalNames.swift in Sources */,
 				8530DCF7D724C4FCEF4BAB4F /* DNSMetricsAggregator.swift in Sources */,
 				C39D13ADB3F71E988E64FB85 /* DNSObservationSink.swift in Sources */,
 				01532F887B48958F23E57149 /* DNSProxyComposition.swift in Sources */,

@@ -92,7 +92,18 @@ extension DNSQueryHandlerTests {
         #expect(r.handler.statistics.snapshot.blocked == 0)
     }
 
-    @Test("a name that only looks like one of these is forwarded", arguments: ["myresolver.arpa", "www.use-application-dns.net", "resolver.arpa.example"])
+    @Test("an onion name does not exist and is never forwarded", arguments: ["onion", "abc.onion", "www.ABC.Onion"], [1, 28, 65] as [UInt16])
+    func onionNamesStayHere(name: String, type: UInt16) async throws {
+        let r = blockingRig { _ in }
+        let reply = try #require(await r.handler.handle(DNS.query(name, type: type), channel: .datagram, appAuditToken: nil))
+        #expect(DNS.rcode(reply) == 3)
+        #expect(r.upstream.received.isEmpty)
+        #expect(r.handler.statistics.snapshot.answered == 1)
+    }
+
+    @Test(
+        "a name that only looks like one of these is forwarded",
+        arguments: ["myresolver.arpa", "www.use-application-dns.net", "resolver.arpa.example", "myonion", "onion.example"])
     func similarNamesAreForwarded(name: String) async throws {
         let r = blockingRig { _ in }
         _ = await r.handler.handle(DNS.query(name), channel: .datagram, appAuditToken: token)

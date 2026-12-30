@@ -35,7 +35,7 @@ struct DNSRoutedUpstreamTests {
             return DNSUpstreamAnswer(response: DNS.response(to: query, answers: [DNS.a(DNSNameFixture.firstQuestionName(query), 7)]), endpoint: primary)
         }
     }
-    private func make(_ table: DNSRoutingTable, profile: String? = nil, system: DNSRoutedUpstream.SystemResolvers? = (systemA, systemB)) -> (
+    func make(_ table: DNSRoutingTable, profile: String? = nil, system: DNSRoutedUpstream.SystemResolvers? = (systemA, systemB)) -> (
         DNSRoutedUpstream, DNSQueryHandler, Log
     ) {
         let log = Log()
@@ -45,8 +45,8 @@ struct DNSRoutedUpstreamTests {
         }
         return (router, DNSQueryHandler(upstream: router), log)
     }
-    private func ask(_ handler: DNSQueryHandler, _ host: String) async -> Data? { await handler.handle(DNS.query(host), channel: .stream, appAuditToken: nil) }
-    private let base = DNSRouteTarget.encrypted(primary: encryptedPrimary, secondary: encryptedSecondary)
+    func ask(_ handler: DNSQueryHandler, _ host: String) async -> Data? { await handler.handle(DNS.query(host), channel: .stream, appAuditToken: nil) }
+    let base = DNSRouteTarget.encrypted(primary: encryptedPrimary, secondary: encryptedSecondary)
 
     @Test("queries are routed per name and answered normally")
     func queriesAreRoutedPerNameAndAnsweredNormally() async throws {

@@ -8,4 +8,10 @@ enum DNSDetourNames {
         // for `resolver.arpa` itself. Firefox looks up the other name before it turns its own encrypted lookups on by default.
         return name == "resolver.arpa" || name.hasSuffix(".resolver.arpa") || name == "use-application-dns.net"
     }
+    /// An onion address means something only to Tor. RFC 7686 section 2 wants DNS software to say there is no such name instead of passing on
+    /// which hidden site somebody tried to open.
+    static func mustNotLeave(_ name: String) -> Bool {
+        let name = name.lowercased()
+        return name == "onion" || name.hasSuffix(".onion")
+    }
 }

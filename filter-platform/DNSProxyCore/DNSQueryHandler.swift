@@ -123,6 +123,10 @@ struct DNSQueryHandler: Sendable {
             trace.message = "answered by the DNS proxy, so that lookups stay with it"
             return empty
         }
+        if DNSDetourNames.mustNotLeave(trace.name) {
+            trace.message = "answered by the DNS proxy: onion names belong to Tor, not to DNS"
+            return reply(query, .nameError, &trace, .answered, edns) { $0.answered += 1 }
+        }
         // Pi-hole style blocking: the service decides (and fails open), the proxy answers a blocked name itself and never asks a resolver.
         if let blocked = await blockedAnswer(to: query, question, token: appAuditToken, edns: edns, trace: &trace) { return blocked }
         if Task.isCancelled { return cancelled(&trace) }
