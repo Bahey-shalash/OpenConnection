@@ -119,10 +119,17 @@ public struct MenuBarContent: View {
     private var choices: some View {
         VStack(alignment: .leading, spacing: 8) {
             NewAppsPicker(stacked: true)
-            HStack {
-                ProfileMenu()
-                if !repository.profiles.isEmpty { Spacer(minLength: Theme.Spacing.pt8) }
-                BlockEverythingButton()
+            // Side by side only while both show their whole name; a profile can have a long one.
+            ViewThatFits(in: .horizontal) {
+                HStack {
+                    ProfileMenu()
+                    if !repository.profiles.isEmpty { Spacer(minLength: Theme.Spacing.pt8) }
+                    BlockEverythingButton()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    ProfileMenu()
+                    BlockEverythingButton()
+                }
             }
         }
     }
