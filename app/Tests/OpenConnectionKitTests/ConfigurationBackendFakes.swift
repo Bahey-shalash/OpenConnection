@@ -106,6 +106,10 @@ actor FakeBackend: ConfigurationBackend {
         guard supportsPush else { throw AgentClientError.service(.unavailable) }
         if let rule = ruleMadeBeforeSubscription { setRule(rule) }
         ruleMadeBeforeSubscription = nil
+        if let data = settingsSavedBeforeSubscription { storeSettings(data) }
+        settingsSavedBeforeSubscription = nil
+        if let id = profileChosenBeforeSubscription { setActiveProfileFromOutside(id) }
+        profileChosenBeforeSubscription = nil
         // Like the service, the reply names the revisions in force.
         let state = ChangeState(revisions: try await revisions(), activeProfileID: activeProfileID, pendingPromptCount: 0)
         return ChangeNotification(sequence: 0, kinds: [], state: state)
@@ -113,14 +117,25 @@ actor FakeBackend: ConfigurationBackend {
     /// Another writer's rule that arrives after the app read the configuration and before it is subscribed, so nothing is pushed for it.
     private var ruleMadeBeforeSubscription: Rule?
     func makeRuleBeforeSubscription(_ rule: Rule) { ruleMadeBeforeSubscription = rule }
-    /// The next change is saved, but its answer stays on the way until `deliverApplyReply()`.
-    private var holdsApplyReply = false
-    private var heldApplyReply: CheckedContinuation<Void, Never>?
-    var isHoldingApplyReply: Bool { heldApplyReply != nil }
-    func holdNextApplyReply() { holdsApplyReply = true }
-    func deliverApplyReply() {
-        heldApplyReply?.resume()
-        heldApplyReply = nil
+    private var settingsSavedBeforeSubscription: Data?
+    func saveSettingsBeforeSubscription(_ data: Data) { settingsSavedBeforeSubscription = data }
+    private var profileChosenBeforeSubscription: String?
+    func chooseProfileBeforeSubscription(_ id: String) { profileChosenBeforeSubscription = id }
+    /// Stores settings, for another writer and for the app's own save.
+    func storeSettings(_ data: Data) {
+        settingsData = data
+        settingsRevision += 1
+    }
+    /// An answer can be held on its way: the service has done its part, the app does not know it until `deliver(_:)`.
+    enum HeldReply: Hashable { case apply, snapshot, settingsRead, settingsSave }
+    private var toHold: Set<HeldReply> = []
+    private var held: [HeldReply: CheckedContinuation<Void, Never>] = [:]
+    func holdNext(_ reply: HeldReply) { toHold.insert(reply) }
+    func isHolding(_ reply: HeldReply) -> Bool { held[reply] != nil }
+    func deliver(_ reply: HeldReply) { held.removeValue(forKey: reply)?.resume() }
+    private func onTheWay(_ reply: HeldReply) async {
+        guard toHold.remove(reply) != nil else { return }
+        await withCheckedContinuation { held[reply] = $0 }
     }
     func unsubscribeFromChanges() async throws -> Bool { true }
     // change protection, re-encryption and logging
@@ -214,7 +229,9 @@ actor FakeBackend: ConfigurationBackend {
             "effectiveMode": (activeProfileID.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
             "omittedRuleCounts": omitted
         ].merging(activeProfileID.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a }
-        return try WireCoding.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        let answer = try WireCoding.decoder.decode(ConfigurationSnapshot.self, from: JSONSerialization.data(withJSONObject: json))
+        await onTheWay(.snapshot)
+        return answer
     }
     func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
         guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
@@ -259,24 +276,24 @@ actor FakeBackend: ConfigurationBackend {
                 "effectiveMode": (active.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
                 "removedRuleIDs": removed
             ].merging(active.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a })
-        if holdsApplyReply {
-            holdsApplyReply = false
-            await withCheckedContinuation { heldApplyReply = $0 }
-        }
+        await onTheWay(.apply)
         return reply
     }
     func settingsSnapshot() async throws -> SettingsSnapshot {
-        try WireCoding.decoder.decode(
+        let answer = try WireCoding.decoder.decode(
             SettingsSnapshot.self, from: JSONSerialization.data(withJSONObject: ["revision": Int(settingsRevision), "data": settingsData.base64EncodedString()])
         )
+        await onTheWay(.settingsRead)
+        return answer
     }
     func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
         // Like AgentClient, a cancelled caller gets CancellationError instead of a reply.
         try Task.checkCancellation()
         guard change.expectedRevision == settingsRevision else { throw AgentClientError.service(.revisionConflict(current: settingsRevision)) }
-        settingsData = change.data
-        settingsRevision += 1
-        return try await revisions()
+        storeSettings(change.data)
+        let answer = try await revisions()
+        await onTheWay(.settingsSave)
+        return answer
     }
     func ruleUsage() async throws -> [RuleUsageEntry] { usage }
     static func decode<T: Decodable>(_ json: [String: Any]) throws -> T {

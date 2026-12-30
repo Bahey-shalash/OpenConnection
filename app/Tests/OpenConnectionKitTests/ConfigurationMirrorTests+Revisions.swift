@@ -1,3 +1,4 @@
+import Foundation
 import PolicyCore
 import PolicyWire
 import PortsTestSupport
@@ -53,9 +54,9 @@ extension ConfigurationMirrorTests {
         await clock.waitForSleepers()
         clock.advance(by: 0.4)
         await until("the first settings are saved") { !store.mirror.isSending }
-        await backend.holdNextApplyReply()
+        await backend.holdNext(.apply)
         try store.add(domainRule(.deny, "mine.example.com", id: "mine"))
-        while await !backend.isHoldingApplyReply { try await Task.sleep(for: .milliseconds(1)) }
+        try await untilHeld(.apply, by: backend)
         // The service has our rule. Another writer adds one, and the hint overtakes the answer to our change.
         await backend.setRule(domainRule(.deny, "elsewhere.example.com", id: "elsewhere"))
         await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.configuration]))
@@ -64,8 +65,140 @@ extension ConfigurationMirrorTests {
         clock.advance(by: 0.3)
         // Real time for the check to run while the answer is still out. A slower machine can only make this case easier to pass.
         try await Task.sleep(for: .milliseconds(100))
-        await backend.deliverApplyReply()
+        await backend.deliver(.apply)
         await until("the other writer's rule appears", limit: 20) { store.rule("elsewhere") != nil }
         #expect(await backend.revision == store.knownRevision)
+    }
+
+    private func untilHeld(_ reply: FakeBackend.HeldReply, by backend: FakeBackend) async throws {
+        while await !backend.isHolding(reply) { try await Task.sleep(for: .milliseconds(1)) }
+    }
+    /// A store on a backend that pushes nothing by itself, with the first save of settings behind it.
+    private func settled(_ backend: FakeBackend, _ clock: ManualClock) async -> RuleStore {
+        await backend.setPush(false)
+        let store = makeStore(clock)
+        await store.attach(backend)
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("the first settings are saved") { !store.mirror.isSending }
+        return store
+    }
+    private func settings(timeout: Int) throws -> Data {
+        var settings = AppSettings()
+        settings.alert.timeoutSeconds = timeout
+        return try SettingsEnvelope(settings: settings, groups: [:], rules: [:]).encoded()
+    }
+
+    @Test("a settings hint that arrives while the app's own save is on the way is not lost")
+    func aSettingsHintThatArrivesWhileASaveIsOnTheWayIsNotLost() async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        await backend.holdNext(.settingsSave)
+        store.settings.alert.timeoutSeconds = 45
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        try await untilHeld(.settingsSave, by: backend)
+        // The service has our settings. Another writer changes them, and the hint overtakes the answer to our save.
+        await backend.storeSettings(try settings(timeout: 22))
+        let hint = Task { await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.settings])) }
+        await until("the hint is taken in") { store.mirror.lastPushSequence == 1 }
+        await backend.deliver(.settingsSave)
+        await hint.value
+        #expect(store.settings.alert.timeoutSeconds == 22)
+    }
+
+    @Test("settings saved before the subscription stands appear without a poll and are not seeded over", arguments: [false, true])
+    func settingsSavedBeforeTheSubscriptionStandsAppear(serviceStartsEmpty: Bool) async throws {
+        let backend = FakeBackend()
+        if !serviceStartsEmpty { await backend.storeSettings(try settings(timeout: 11)) }
+        await backend.saveSettingsBeforeSubscription(try settings(timeout: 22))
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        await store.attach(backend)
+        #expect(store.settings.alert.timeoutSeconds == 22)
+        #expect(store.mirror.settingsSync.task == nil, "nothing is sent over the other writer's settings")
+    }
+
+    @Test("a profile chosen before the subscription stands appears without a poll")
+    func aProfileChosenBeforeTheSubscriptionStandsAppears() async {
+        let backend = FakeBackend(profiles: [Profile(id: "cafe", name: "Café", mode: .silentDeny, priority: 0, networks: [])])
+        await backend.chooseProfileBeforeSubscription("cafe")
+        let store = makeStore(ManualClock())
+        await store.attach(backend)
+        #expect(store.activeProfileID == "cafe")
+        #expect(store.mirror.status.activeProfileState?.profileID == "cafe")
+        #expect(store.mode == .silentDeny)
+    }
+
+    @Test("a rule added while a reload awaits its answer stays on screen")
+    func aRuleAddedWhileAReloadAwaitsItsAnswerStaysOnScreen() async throws {
+        let backend = FakeBackend()
+        let store = await settled(backend, ManualClock())
+        await backend.holdNext(.snapshot)
+        let reload = Task { await store.mirror.reloadConfiguration() }
+        try await untilHeld(.snapshot, by: backend)
+        await backend.holdNext(.apply)
+        try store.add(domainRule(.deny, "mine.example.com", id: "mine"))
+        try await untilHeld(.apply, by: backend)
+        await backend.deliver(.snapshot)
+        await reload.value
+        #expect(store.rules.map(\.id) == ["mine"], "while the change is on the way")
+        await backend.deliver(.apply)
+        await store.flushRemote()
+        await store.poll()
+        #expect(store.rules.map(\.id) == ["mine"], "after the service accepted it")
+        #expect(await backend.configuration.policy.rules.map(\.id) == ["mine"])
+    }
+
+    @Test("a rule added while a refused change is read again stays on screen")
+    func aRuleAddedWhileARefusedChangeIsReadAgainStaysOnScreen() async throws {
+        let backend = FakeBackend()
+        let store = await settled(backend, ManualClock())
+        await backend.setRule(domainRule(.deny, "elsewhere.example.com", id: "elsewhere"))
+        await backend.holdNext(.snapshot)
+        try store.add(domainRule(.deny, "refused.example.com", id: "refused"))
+        try await untilHeld(.snapshot, by: backend)
+        try store.add(domainRule(.deny, "second.example.com", id: "second"))
+        await backend.deliver(.snapshot)
+        await store.flushRemote()
+        #expect(await backend.configuration.policy.rules.map(\.id) == ["elsewhere", "second"])
+        #expect(store.rules.map(\.id) == ["elsewhere", "second"])
+    }
+
+    @Test("a late settings answer does not put back what was saved meanwhile")
+    func aLateSettingsAnswerDoesNotPutBackWhatWasSavedMeanwhile() async throws {
+        let backend = FakeBackend()
+        let store = await settled(backend, ManualClock())
+        await backend.storeSettings(try settings(timeout: 22))
+        await backend.holdNext(.settingsRead)
+        let hint = Task { await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.settings])) }
+        try await untilHeld(.settingsRead, by: backend)
+        await store.pushSettingsNow()  // refused, so the other writer's settings are loaded
+        store.settings.alert.timeoutSeconds = 45
+        await store.pushSettingsNow()
+        await backend.deliver(.settingsRead)
+        await hint.value
+        #expect(store.settings.alert.timeoutSeconds == 45)
+    }
+
+    @Test("a setting changed while the service's settings are read is not overwritten in silence")
+    func aSettingChangedWhileTheServicesSettingsAreReadIsNotOverwrittenInSilence() async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        await backend.storeSettings(try settings(timeout: 22))
+        await backend.holdNext(.settingsRead)
+        let hint = Task { await store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.settings])) }
+        try await untilHeld(.settingsRead, by: backend)
+        store.settings.alert.timeoutSeconds = 45
+        await backend.deliver(.settingsRead)
+        await hint.value
+        #expect(store.settings.alert.timeoutSeconds == 45, "the edit waits for its save")
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("the save is answered") { !store.mirror.isSending }
+        #expect(store.settings.alert.timeoutSeconds == 22, "the other writer was first")
+        #expect(store.syncMessage != nil, "and the user is told")
     }
 }

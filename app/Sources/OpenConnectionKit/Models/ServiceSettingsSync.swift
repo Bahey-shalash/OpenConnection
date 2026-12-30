@@ -116,6 +116,16 @@ extension SettingsEnvelope {
         }
     }
 
+    /// Reads the service's settings if they moved on. A save of ours that is on its way is waited for: until it is answered there is nothing to
+    /// compare their revision with. A save that is only scheduled settles it by itself: it is refused if they moved.
+    func readIfMoved() async {
+        await inFlight.waitForTurn()
+        guard task == nil, !pushInFlight, let backend = mirror?.backend, let snap = try? await backend.settingsSnapshot() else { return }
+        // Again after the wait: a setting changed meanwhile is not overwritten, and an answer older than our own save is dropped.
+        guard task == nil, !pushInFlight, snap.revision > knownRevision else { return }
+        apply(snap)
+    }
+
     func schedule() {
         guard !envelopeUnreadable else { return }
         task?.cancel()

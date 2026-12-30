@@ -33,6 +33,8 @@ import PolicyWire
     @ObservationIgnored var knownRevision: UInt64 = 0
     @ObservationIgnored var pendingOps: [ConfigurationOperation] = []
     @ObservationIgnored let flushing = AsyncTurnstile()
+    /// The screen was set to the service's state while newer edits were still queued, so it lacks them until it is read again.
+    @ObservationIgnored private var screenLacksQueuedEdits = false
     @ObservationIgnored private var applyingRemote = false
     @ObservationIgnored private var localBackup: PersistedState?
     @ObservationIgnored var pollCounter = 0
@@ -115,8 +117,9 @@ import PolicyWire
             status.repairs = (try? await backend.revisions())?.repairs
             await startPush()
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
-            // Seed the service only when it holds no settings at all. Settings it holds but this build cannot read stay untouched.
-            if SettingsEnvelope.isEmpty(settings.data) { settingsSync.seed() }
+            // Seed the service only when it holds no settings at all, also none saved since we read them. Settings it holds but this build cannot
+            // read stay untouched.
+            if SettingsEnvelope.isEmpty(settings.data) && settingsSync.knownRevision == settings.revision { settingsSync.seed() }
         } catch {
             if serviceAway { detach() }
             syncMessage = tr("The rules in the background service could not be read, so you see the copy kept by this app. (%@)", errorText(error))
@@ -172,7 +175,8 @@ import PolicyWire
             repository.reconcileMetadata()
         }
     }
-    func reloadConfiguration() async {
+    /// `afterRefusal`: the service's state is wanted even though newer edits are queued, because those are sent against it.
+    func reloadConfiguration(afterRefusal: Bool = false) async {
         guard let backend else { return }
         do {
             let snap: ConfigurationSnapshot
@@ -181,6 +185,9 @@ import PolicyWire
             }
             // Two reloads can overlap and their answers change places. The service only counts up, so the older answer is dropped.
             guard snap.revision >= knownRevision else { return }
+            // An edit made while we waited is not in this answer, and applying it would take the edit off the screen. Sending the edit
+            // settles things: it is refused and everything read again if the service moved, and otherwise there was nothing new here.
+            guard afterRefusal || pendingOps.isEmpty && !flushing.busy else { return }
             applyConfiguration(snap)
         } catch { syncMessage = tr("The rules in the background service could not be read again. (%@)", errorText(error)) }
     }
@@ -243,10 +250,15 @@ import PolicyWire
                 lastChangeFailed = true
                 pendingOps = []
                 syncMessage = errorText(error)
-                await reloadConfiguration()
+                await readWhileSending()
                 return
             }
         }
+        if screenLacksQueuedEdits { await readWhileSending() }
+    }
+    private func readWhileSending() async {
+        await reloadConfiguration(afterRefusal: true)
+        screenLacksQueuedEdits = !pendingOps.isEmpty
     }
 
     // MARK: push
@@ -260,7 +272,12 @@ import PolicyWire
             lastPushSequence = first.sequence
             pushActive = true
             // Nothing is pushed for a change made after our read and before this subscription; the reply's revision shows it.
-            if let revision = first.state?.revisions.revision, revision != knownRevision { await reloadConfiguration() }
+            guard let current = first.state else { return }
+            if current.revisions.revision != knownRevision || current.activeProfileID != status.activeProfileState?.profileID {
+                if let chosen = try? await backend.activeProfile() { status.activeProfileState = chosen }
+                await reloadConfiguration()
+            }
+            if current.revisions.settingsRevision > settingsSync.knownRevision { await settingsSync.readIfMoved() }
         } catch {
             pushActive = false
             backend.setChangeHandler(nil)
@@ -274,11 +291,6 @@ import PolicyWire
         let kinds = gap ? Set(ChangeKind.allCases) : Set(note.kinds)
         if kinds.contains(.configuration) || kinds.contains(.activeProfile), pendingOps.isEmpty, !flushing.busy { await reloadConfiguration() }
         if kinds.contains(.configuration) || kinds.contains(.activeProfile) { scheduleRevisionCheck() }
-        if kinds.contains(.settings), settingsSync.task == nil, !settingsSync.pushInFlight, let snap = try? await backend.settingsSnapshot(),
-            snap.revision != settingsSync.knownRevision
-        {
-            settingsSync.apply(snap)
-        }
         if kinds.contains(.activeProfile), let s = try? await backend.activeProfile() {
             status.activeProfileState = s
             applying { repository.activeProfileID = s.profileID }
@@ -290,6 +302,8 @@ import PolicyWire
         if kinds.contains(.network) { status.networkStatus = try? await backend.networkStatus() }
         if kinds.contains(.filterVerification) { status.filterVerification = try? await backend.filterVerification() }
         if kinds.contains(.prompts) { onPromptsChanged?() }
+        // Last, because it may wait for a save of ours and the rest, a question above all, must not.
+        if kinds.contains(.settings) { await settingsSync.readIfMoved() }
     }
     /// A hint can be delivered just before the service has finished saving. One cheap check shortly afterwards catches that.
     private func scheduleRevisionCheck() {
@@ -323,7 +337,7 @@ import PolicyWire
             let revs = try await backend.revisions()
             status.repairs = revs.repairs
             if revs.revision != knownRevision { await reloadConfiguration() }
-            if revs.settingsRevision != settingsSync.knownRevision, settingsSync.task == nil { settingsSync.apply(try await backend.settingsSnapshot()) }
+            if revs.settingsRevision != settingsSync.knownRevision { await settingsSync.readIfMoved() }
             if pollCounter % 3 == 1 || pushActive {
                 if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }
                 await refreshStatus()
