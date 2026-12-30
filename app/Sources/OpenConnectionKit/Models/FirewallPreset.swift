@@ -74,7 +74,7 @@ extension RuleRepository {
         let isAsNew = policy.mode == .silentAllow || (!isRemote && mode == .interactive)
         let lists = Set(blocklists.map(\.id))
         return isAsNew && profiles.isEmpty && ruleGroups.isEmpty
-            && policy.rules.allSatisfy { $0.groupID.map(lists.contains) ?? false }
+            && policy.rules.rules(outside: lists).isEmpty
     }
     /// Nothing was decided here yet, so the first run may ask how strict to be. Someone with rules or settings is not asked.
     var isUnused: Bool { holdsNoRulesYet && settings.hasOnlyDefaultDecisions }
