@@ -86,8 +86,8 @@ public struct PolicyEngine {
         }
     }
 
-    /// One evaluation per name (row 12). The asserted name, or without one a suspected name, is adopted only if
-    /// it yields a deny.
+    /// One evaluation per name (row 12). The asserted name, or without one a suspected name, is adopted only if it yields a deny. A TCP
+    /// connection may mean any of the sites at its address, so it is denied by suspicion only when every name known there is denied.
     private func nameEvaluations(
         _ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts, leavingOut omission: RuleOmission?
     ) throws -> [NameEvaluation] {
@@ -100,10 +100,18 @@ public struct PolicyEngine {
         let evaluations = try names.map(evaluate)
         if flow.connectName == nil, flow.direction == .outgoing, compiled.options.adoptAssertedNameOnlyToDeny {
             let unconfirmed = flow.assertedHostname.map { [$0] } ?? flow.suspectedHostnames ?? []
+            let needsAll = flow.assertedHostname == nil && flow.transport != .udp
+            var denied: NameEvaluation?
             for name in unconfirmed.map(matcher.normalize) where !name.isEmpty {
                 let probe = try evaluate(name)
-                if probe.kind == .deny { return [probe] }
+                if probe.kind == .deny {
+                    denied = denied ?? probe
+                    if !needsAll { break }
+                } else if needsAll {
+                    return evaluations
+                }
             }
+            if let denied { return [denied] }
         }
         return evaluations
     }

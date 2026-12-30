@@ -93,11 +93,12 @@ extension PolicyEngineTests {
     }
 
     /// Found in the test VM: one UDP socket for several servers gives no name, so a blocked server answered.
-    @Test("a suspected name can only deny, any of them can, and the name macOS reports goes first")
+    @Test("a suspected name can only deny, any of them can for UDP, and the name macOS reports goes first")
     func aSuspectedNameCanOnlyDeny() throws {
         let rules = [hostRule("deny-a", .deny, "a.example.com"), hostRule("allow-b", .allow, "b.example.com")]
         var e = try makeEngine(rules, mode: .silentAllow)
         var input = rowFlow(names: [])
+        input.transport = .udp
         input.suspectedHostnames = ["b.example.com", "A.example.com."]
         #expect(e.evaluate(input).ruleID == "deny-a")
         input.assertedHostname = "c.example.com"
@@ -107,6 +108,24 @@ extension PolicyEngineTests {
         e = try makeEngine(rules, mode: .silentDeny)
         let decision = e.evaluate(input)
         #expect(decision.action == .deny && decision.ruleID == nil, "an allow rule needs a confirmed name")
+    }
+
+    /// Found in the test VM: a program that connected a minute after its lookup reached a blocked site, because macOS no longer named it.
+    @Test("a TCP connection nobody names is denied when every site known at its address is, and not when one of them is not")
+    func aNamelessTCPConnectionIsDeniedWhenEverySiteAtItsAddressIs() throws {
+        let rules = [hostRule("deny-a", .deny, "a.example.com"), hostRule("deny-b", .deny, "b.example.com")]
+        func decision(_ names: [String]) throws -> Decision {
+            var engine = try makeEngine(rules, mode: .silentAllow)
+            var input = rowFlow(names: [])
+            input.transport = .tcp
+            input.suspectedHostnames = names
+            return engine.evaluate(input)
+        }
+        #expect(try decision(["a.example.com"]).ruleID == "deny-a")
+        #expect(try decision(["b.example.com", "a.example.com"]).ruleID == "deny-b", "the site seen last is named as the reason")
+        #expect(try decision(["a.example.com", "c.example.com"]).action == .allow, "it may be the other site")
+        #expect(try decision(["c.example.com", "a.example.com"]).action == .allow)
+        #expect(try decision([]).action == .allow)
     }
 
     // MARK: Row 14

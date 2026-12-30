@@ -61,7 +61,8 @@ public struct Flow: Codable, Sendable {
     public var remotePort: UInt16?
     public var verifiedHostnames: [String]?
     public var assertedHostname: String?
-    /// Names that lookups by any program led to `remoteAddress`, for a connection nobody names. Like the asserted name they can only deny.
+    /// Names that lookups by any program led to `remoteAddress`, for a connection nobody names. Like the asserted name they can only deny,
+    /// and a TCP connection only when all of them are denied.
     public var suspectedHostnames: [String]? = nil
     public var isLocalNetwork: Bool?
     public var profileID: String?

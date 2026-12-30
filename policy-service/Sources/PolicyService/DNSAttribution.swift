@@ -29,6 +29,7 @@ public actor DNSAttributionService {
     public let networkID: String
     public let selection: DNSNameSelection
     private var confirmations = NameConfirmations()
+    private var used = NamesInUse()
 
     /// `networkID` is a single configured label until OS network discovery exists. Every observation
     /// and every lookup therefore shares one network scope; no per-network separation is claimed.
@@ -79,14 +80,31 @@ public actor DNSAttributionService {
 
     /// The verified names of a connection to `address`. The name macOS reports for it (`assertedName`) is the answer when a lookup by any
     /// program led that name to this address: it says which of several names on a shared address was meant. Otherwise the names this exact
-    /// process instance and user looked up. nil when none.
-    public func verifiedHostnames(forAddress address: String, processInstanceID: String?, userID: UInt32, assertedName: String? = nil) async -> [String]? {
+    /// process instance and user looked up, or its helper: when the responsible app stands in front of a tool (`curl` in a terminal), the
+    /// tool's lookups are recorded under the tool. Otherwise the names macOS reported before for this same pair that also lead to
+    /// `address`: macOS names a connection only for about 45 seconds after the lookup, and programs reconnect later. nil when none.
+    public func verifiedHostnames(
+        forAddress address: String, processInstanceID: String?, helperInstanceID: String? = nil, userID: UInt32, assertedName: String? = nil
+    ) async -> [String]? {
+        let user = NamesInUse.User(process: processInstanceID, helper: helperInstanceID)
         if let name = assertedName.flatMap({ HostnameNormalizer.aceName($0, trailingDot: .stripOne) }),
             confirmations.confirms(name, at: address, now: clock.now())
         {
+            used.record(name, by: user, at: clock.now())
             return [name]
         }
-        guard let processInstanceID, let scope = try? DNSObservationScope(processInstanceID: processInstanceID, userID: userID, networkID: networkID),
+        for instance in [processInstanceID, helperInstanceID].compactMap(\.self) {
+            if let names = await lookedUpNames(forAddress: address, by: instance, userID: userID) { return names }
+        }
+        // A name macOS reports now and nobody can confirm is not replaced by an older one.
+        guard assertedName == nil else { return nil }
+        let now = clock.now()
+        let names = used.names(by: user, now: now).filter { confirmations.confirms($0, at: address, now: now) }
+        return names.isEmpty ? nil : names.sorted()
+    }
+
+    private func lookedUpNames(forAddress address: String, by instance: String, userID: UInt32) async -> [String]? {
+        guard let scope = try? DNSObservationScope(processInstanceID: instance, userID: userID, networkID: networkID),
             let entries = try? await cache.names(for: address, scope: scope, at: clock.now())
         else { return nil }
         var names: [String] = []
@@ -102,12 +120,14 @@ public actor DNSAttributionService {
     }
 
     /// The names lookups by any program led to `address`, latest first. For a connection that carries no name and whose program looked none
-    /// up itself, which is every UDP socket that is not connected to one server while macOS answers from its shared cache. The address can
-    /// belong to other sites too, so such a name may only deny (`Flow.suspectedHostnames`).
+    /// up itself: every UDP socket that is not connected to one server while macOS answers from its shared cache, and a TCP connection made
+    /// longer after the lookup than macOS remembers it. The address can belong to other sites too, so such a name may only deny
+    /// (`Flow.suspectedHostnames`).
     func suspectedHostnames(forAddress address: String) -> [String] { confirmations.names(at: address, now: clock.now()) }
 
     public func flush() async {
         confirmations = NameConfirmations()
+        used = NamesInUse()
         await cache.flush()
     }
 }

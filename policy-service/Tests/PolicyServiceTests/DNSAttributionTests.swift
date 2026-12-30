@@ -63,12 +63,42 @@ struct DNSAttributionTests {
         #expect(await names("A.Example.", "192.0.2.9", nil) == ["a.example"], "any spelling, and a program without an instance")
         #expect(await names("claimed.example") == nil, "a name nobody looked up stays unverified")
         #expect(await names("a.example", "192.0.2.10") == nil, "another address of that name was not seen")
-        #expect(await names(nil) == nil, "without a reported name, another program's lookups say nothing")
+        #expect(await names(nil, "192.0.2.9", "audit-token:new") == nil, "without a reported name, another program's lookups say nothing")
         let own = "audit-token:" + observer.base64EncodedString()
         let mine = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: own, userID: 0, assertedName: "b.example")
         #expect(mine == ["b.example"], "on a shared address the reported name says which one was meant")
         clock.advance(by: NameConfirmations.lifetime)
         #expect(await names("a.example") == nil)
+    }
+
+    /// Found in the test VM: macOS names a connection for about 45 seconds after the lookup. A program that connects again later came with
+    /// the bare address, was asked about again, and its rules for the site no longer applied.
+    @Test("a program that connects again later keeps the names macOS reported for it before")
+    func aProgramThatConnectsAgainKeepsItsNames() async throws {
+        let signing = FakeCodeSigning()
+        let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: observer)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        let both = [DNSPacketFixture.a("a.example", [192, 0, 2, 9]), DNSPacketFixture.a("a.example", [192, 0, 2, 10])]
+        _ = try await dns.record(envelope(observer, host: "a.example", answers: both))
+        _ = try await dns.record(envelope(observer, host: "b.example"))
+        func names(_ asserted: String?, _ address: String = "192.0.2.9", helper: String? = "audit-token:curl") async -> [String]? {
+            await dns.verifiedHostnames(
+                forAddress: address, processInstanceID: "audit-token:terminal", helperInstanceID: helper, userID: 501, assertedName: asserted)
+        }
+        #expect(await names(nil) == nil, "it has used no name yet")
+        #expect(await names("a.example") == ["a.example"])
+        clock.advance(by: 3_600)
+        #expect(await names(nil) == ["a.example"], "not the other site at this address, which it never used")
+        #expect(await names(nil, "192.0.2.10") == ["a.example"], "the site's other address as well")
+        #expect(await names(nil, "192.0.2.11") == nil, "nobody saw the site lead there")
+        #expect(await names("claimed.example") == nil, "what macOS says now goes first")
+        #expect(await names(nil, helper: "audit-token:git") == nil, "another tool of the same terminal")
+        #expect(await names("b.example") == ["b.example"])
+        #expect(await names(nil) == ["a.example", "b.example"], "both were used here, so neither can be told apart")
+        await dns.flush()
+        #expect(await names(nil) == nil)
     }
 
     /// Found in the test VM with www.iana.org: the resolver answered with the alias alone, macOS asked for the name behind it, and the

@@ -178,9 +178,10 @@ struct DNSAttributionIntegrationTests {
     }
 
     /// Found in the test VM: a program with one UDP socket for several servers reached a site that was blocked for it. macOS had answered
-    /// its lookup from the shared cache and names no such connection.
-    @Test("a UDP connection without a name is denied by the name another program looked up, and never allowed by it")
-    func unnamedUDPConnectionIsDeniedByTheNameAnotherProgramLookedUp() async throws {
+    /// its lookup from the shared cache and names no such connection. A program that connected by TCP a minute after its lookup reached the
+    /// blocked site as well.
+    @Test("a connection without a name is denied by the name another program looked up, and never allowed by it")
+    func unnamedConnectionIsDeniedByTheNameAnotherProgramLookedUp() async throws {
         let me = try identity()
         let browser = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
         let signing = FakeCodeSigning()
@@ -199,8 +200,12 @@ struct DNSAttributionIntegrationTests {
         }
         #expect(try await action(.deny, .silentAllow, .udp) == .deny)
         #expect(try await action(.deny, .silentAllow, .udp, "192.0.2.10") == .allow, "another address")
-        #expect(try await action(.deny, .silentAllow, .tcp) == .allow, "a program that opens an address itself may mean another site there")
+        #expect(try await action(.deny, .silentAllow, .tcp) == .deny)
         #expect(try await action(.allow, .silentDeny, .udp) == .deny, "it gives no access")
+        #expect(try await action(.allow, .silentDeny, .tcp) == .deny, "it gives no access")
+        _ = try await dns.record(envelope(browser, host: "other.example"))
+        #expect(try await action(.deny, .silentAllow, .tcp) == .allow, "it may mean the other site at this address")
+        #expect(try await action(.deny, .silentAllow, .udp) == .deny)
     }
 
     /// Found in the test VM: after `curl`, run by another program, was refused the first address of a site, its next try at the site's other
@@ -215,6 +220,9 @@ struct DNSAttributionIntegrationTests {
         signing.register(.apple(identifier: "com.apple.curl"), auditToken: tool)
         let identity = ProcessIdentityResolver(inspector: signing, clock: clock)
         let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: identity, clock: clock)
+        let browser = try scriptedToken(pid: 5_002)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: browser)
+        _ = try await dns.record(envelope(browser, host: "other.example"))
         _ = try await dns.record(envelope(tool, host: "site.example"))
         let rules = [Rule(id: "site", action: .deny, destination: Destination(.host, "site.example"))]
         let session = ProviderFlowSession(
@@ -228,7 +236,7 @@ struct DNSAttributionIntegrationTests {
                     observedAt: clock.now())
             ).decision?.action
         }
-        #expect(try await action(tool) == .deny)
-        #expect(try await action(terminal) == .allow, "the terminal itself looked nothing up")
+        #expect(try await action(tool) == .deny, "the tool looked up which of the two sites at this address it wants")
+        #expect(try await action(terminal) == .allow, "the terminal itself looked nothing up, so it may mean the other site")
     }
 }

@@ -481,6 +481,7 @@
 		B2B7258E6F3D44D6F1EF87A8 /* NameSweep.swift in Sources */ = {isa = PBXBuildFile; fileRef = 057A242B95C1E8E3221E280B /* NameSweep.swift */; };
 		B2C9CC6EBE9A3642C70BD68C /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98D1F0BB57F0BF11327381A5 /* SettingsView.swift */; };
 		B35E89A37C215D1CF7707FF9 /* DeploymentSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEC626FBE692413CD96F32C1 /* DeploymentSupport.swift */; };
+		B43058087CA5A002CD0B66B9 /* HistoryEraser.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2AD7A7AE8A3449260F77DFF /* HistoryEraser.swift */; };
 		B451DB05422D19F2EBF50507 /* libbsm.tbd in Frameworks */ = {isa = PBXBuildFile; fileRef = 0ED148D42F811443A45CE9DF /* libbsm.tbd */; };
 		B463D2E5BED8854AD641A5BA /* LSBackupReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A2E54A841B91C1BBC4E48C9 /* LSBackupReader.swift */; };
 		B471A6F0E32683EC5795FA0C /* ConfigurationLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51F47696EAEB3764D32453BA /* ConfigurationLink.swift */; };
@@ -549,6 +550,7 @@
 		CB258302F638CE1D07246AD9 /* RuleIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77178D170192A98C3E9A91E3 /* RuleIndex.swift */; };
 		CB29B5E627F91975175DCB56 /* BlockingShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B04C2C3464190D7F30D8EEF /* BlockingShared.swift */; };
 		CB400E4310A7B914CA760056 /* ResponsePolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E707DCEC92A3CA9496714FE /* ResponsePolicy.swift */; };
+		CC4D5433E5715BC112CCED7A /* NamesInUse.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10780A06011716E2FE7CD2ED /* NamesInUse.swift */; };
 		CD4D9B71BE3D82DCF28B7E51 /* OtherCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = F70BA0981D1DB245057553BC /* OtherCommands.swift */; };
 		CE51E149584216E5017E4A7D /* TrafficNewActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C1A2D1D3AE37F9967F625AA /* TrafficNewActivity.swift */; };
 		CE674299838951BCA4E3BC15 /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
@@ -1494,6 +1496,7 @@
 		0E0FCC239C454D84D906E2C6 /* TextMorph.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TextMorph.swift; sourceTree = "<group>"; };
 		0ED148D42F811443A45CE9DF /* libbsm.tbd */ = {isa = PBXFileReference; lastKnownFileType = "sourcecode.text-based-dylib-definition"; name = libbsm.tbd; path = usr/lib/libbsm.tbd; sourceTree = SDKROOT; };
 		0EF7E5A3400F32E155F65879 /* FirstRunSetup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FirstRunSetup.swift; sourceTree = "<group>"; };
+		10780A06011716E2FE7CD2ED /* NamesInUse.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NamesInUse.swift; sourceTree = "<group>"; };
 		10AF983D032B1E7E34BF21B8 /* OptionalHostFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OptionalHostFeatures.swift; sourceTree = "<group>"; };
 		11B4692EFD34771839A78764 /* ProposeRuleCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProposeRuleCommand.swift; sourceTree = "<group>"; };
 		11F851B8EC322863AD6FB033 /* ProgramAccessSection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgramAccessSection.swift; sourceTree = "<group>"; };
@@ -1942,6 +1945,7 @@
 		D1A97323DD5A633286C62592 /* GroupMembershipPort.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = GroupMembershipPort.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		D1AB231BEE2031C36C7E07BA /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 		D1F563B7F72E3901DA3D4610 /* Formatting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatting.swift; sourceTree = "<group>"; };
+		D2AD7A7AE8A3449260F77DFF /* HistoryEraser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryEraser.swift; sourceTree = "<group>"; };
 		D2CBB7B61FAC81102167F949 /* DestinationValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationValues.swift; sourceTree = "<group>"; };
 		D397C456DB18EB111A019103 /* PersistedState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PersistedState.swift; sourceTree = "<group>"; };
 		D3CD36FDD1B31966D3EA8327 /* ConfigurationEdits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationEdits.swift; sourceTree = "<group>"; };
@@ -2612,6 +2616,7 @@
 				D689591703EC766336CA9EAC /* Geo.swift */,
 				5A22C5EDBCCC2360E2F5A731 /* GeoLabelLayout.swift */,
 				4036A1110B29AFD3C4A99369 /* GeoMapFocus.swift */,
+				D2AD7A7AE8A3449260F77DFF /* HistoryEraser.swift */,
 				E7AFE2BE3052A602E35F14A5 /* HomeModel.swift */,
 				19F2F33F2CFE0E6FAD8E75D2 /* HotKeys.swift */,
 				F9C35C09E9229861E59A3A7A /* InactiveRuleReasons.swift */,
@@ -3083,6 +3088,7 @@
 				1932AE43567B9D964D1EF544 /* ListenerOperationGate.swift */,
 				BCEACE0ABADE3606FB754DD0 /* ManagementSeams.swift */,
 				2C417946C3AE328EF3FE0642 /* NameConfirmations.swift */,
+				10780A06011716E2FE7CD2ED /* NamesInUse.swift */,
 				BF8056C575533E6621B2A253 /* ObservedAliases.swift */,
 				8C00DA9155FDF5FB8DAB4C3C /* PinnedListener.swift */,
 				F0149834B2BD713F85520FEF /* PolicyCoordinator.swift */,
@@ -4310,6 +4316,7 @@
 				C5A9F7A66438AC404AC2473E /* ListenerOperationGate.swift in Sources */,
 				67A3C0EA370AE8B16DF1A5E9 /* ManagementSeams.swift in Sources */,
 				9C1C4B2A57CFE369BB913AEB /* NameConfirmations.swift in Sources */,
+				CC4D5433E5715BC112CCED7A /* NamesInUse.swift in Sources */,
 				77B993F15CAD636A17E66456 /* ObservedAliases.swift in Sources */,
 				C75C6799DDAF5C733769D94E /* PinnedListener.swift in Sources */,
 				70666EE3E4357687726A670A /* PolicyCoordinator.swift in Sources */,
@@ -4561,6 +4568,7 @@
 				6D3289989D32BA1F3B2BF6B6 /* GlobalControls.swift in Sources */,
 				0F681AE7491A165CAC94B57D /* GoCommands.swift in Sources */,
 				78F6D5407C882A0AADBFC505 /* GroupViews.swift in Sources */,
+				B43058087CA5A002CD0B66B9 /* HistoryEraser.swift in Sources */,
 				8314CEB7C898478E53E70323 /* HomeModel.swift in Sources */,
 				0273E19FA7CAD24280AE506D /* HomeView.swift in Sources */,
 				A08B2CA914257A7D57607BA6 /* HotKeyViews.swift in Sources */,

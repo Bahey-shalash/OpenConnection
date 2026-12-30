@@ -122,14 +122,10 @@ actor ProviderFlowSession {
             resolved.flow.verifiedHostnames = previous.flow.verifiedHostnames
             resolved.flow.suspectedHostnames = previous.flow.suspectedHostnames
         } else if let dns {
-            // Lookups are recorded under the process that made them. When the responsible app stands in front (a tool run in a terminal), that
-            // is the helper: its own lookups count as well, or the site's next address would arrive without a name.
-            for process in [resolved.flow.process, resolved.flow.helper].compactMap(\.self) where resolved.flow.verifiedHostnames == nil {
-                resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
-                    forAddress: resolved.flow.remoteAddress, processInstanceID: process.instanceID, userID: resolved.flow.userID,
-                    assertedName: resolved.flow.assertedHostname)
-            }
-            if resolved.flow.verifiedHostnames == nil, resolved.flow.assertedHostname == nil, resolved.flow.transport == .udp,
+            resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
+                forAddress: resolved.flow.remoteAddress, processInstanceID: resolved.flow.process.instanceID,
+                helperInstanceID: resolved.flow.helper?.instanceID, userID: resolved.flow.userID, assertedName: resolved.flow.assertedHostname)
+            if resolved.flow.verifiedHostnames == nil, resolved.flow.assertedHostname == nil, [.udp, .tcp].contains(resolved.flow.transport),
                 resolved.flow.direction == .outgoing
             {
                 let suspected = await dns.suspectedHostnames(forAddress: resolved.flow.remoteAddress)
