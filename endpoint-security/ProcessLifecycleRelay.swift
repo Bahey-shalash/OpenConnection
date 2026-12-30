@@ -41,6 +41,8 @@ final class ProcessLifecycleRelay: Sendable {
     private let interval: TimeInterval
     private let retryInterval: TimeInterval
     private let clock: any WallClock
+    /// Ended by an event that arrives while none waits.
+    private let arrival: WakeableSleep
 
     init(
         sender: any ProcessLifecycleSender, capacity: Int = 4096, batchSize: Int = 256, interval: TimeInterval = 0.25, retryInterval: TimeInterval = 2,
@@ -48,6 +50,7 @@ final class ProcessLifecycleRelay: Sendable {
     ) {
         self.sender = sender
         self.clock = clock
+        arrival = WakeableSleep(clock: clock)
         self.capacity = max(1, capacity)
         self.batchSize = min(max(1, batchSize), ProcessLifecycleBatch.maximumEvents)
         self.interval = interval
@@ -63,7 +66,8 @@ final class ProcessLifecycleRelay: Sendable {
     }
 
     func submit(_ event: ProcessLifecycleEvent) {
-        state.withLock { state in
+        let isFirst = state.withLock { state in
+            let wasEmpty = state.buffer.isEmpty
             state.counters.submitted += 1
             if let sequence = event.sequence {
                 if let last = state.lastSequence[event.kind], sequence > last + 1 { state.lose(sequence - last - 1) }
@@ -71,7 +75,9 @@ final class ProcessLifecycleRelay: Sendable {
             }
             state.buffer.append(event)
             state.trim(to: capacity)
+            return wasEmpty
         }
+        if isFirst { arrival.wake() }
     }
 
     /// Sends buffered events batch by batch until the buffer is empty or a batch fails. A failed batch goes back to the front.
@@ -110,6 +116,8 @@ final class ProcessLifecycleRelay: Sendable {
         }
     }
 
+    /// Delivers what is there, then waits for the next event. The pause after a delivery lets the events of a burst travel together, and the
+    /// one after a failure gives the service time to come back.
     func start() {
         state.withLock { state in
             guard state.task == nil else { return }
@@ -117,6 +125,7 @@ final class ProcessLifecycleRelay: Sendable {
                 while !Task.isCancelled {
                     let delivered = await flush()
                     try? await clock.sleep(for: delivered ? interval : retryInterval)
+                    if delivered { await arrival.sleep(untilUptime: .infinity, tolerance: 0) }
                 }
             }
         }
