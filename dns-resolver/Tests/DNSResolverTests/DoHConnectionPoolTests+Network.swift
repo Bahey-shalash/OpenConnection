@@ -75,13 +75,34 @@ extension DoHConnectionPoolTests {
         defer { transport.closeConnections() }
         let query = Task { try await self.ask(transport, id: 1, timeout: 60) }
         await until("the handshake") { network.linkCount == 1 }
-        await clock.waitForSleepers(1)
+        await clock.waitForSleepers(2)
         query.cancel()
         _ = try? await query.value
         await until("the handshake limit alone") { clock.sleeperCount == 1 }
         clock.advance(by: 5)
         await until("the close") { network.links[0].closedByClient }
         #expect(network.linkCount == 1)
+    }
+
+    /// Queries that overlap: at every moment one waits whose own deadline has not come, and only a deadline with nobody left ended the
+    /// connection. After the server came back every lookup still failed, for as long as programs kept asking.
+    @Test("a handshake that leads nowhere is started again although queries keep coming", arguments: ["h2", "http/1.1"])
+    func aStalledHandshakeIsStartedAgain(applicationProtocol: String) async throws {
+        let network = ScriptedNetwork(applicationProtocol: applicationProtocol)
+        network.holdHandshake = true
+        let transport = transport(network)
+        defer { transport.closeConnections() }
+        let first = Task { try await self.ask(transport, id: 1) }
+        await clock.waitForSleepers(2)
+        clock.advance(by: 3)
+        let second = Task { try await self.ask(transport, id: 2) }
+        await clock.waitForSleepers(3)
+        network.holdHandshake = false  // the server is back; the packets of the first handshake are lost
+        clock.advance(by: 2)
+        _ = try? await first.value
+        #expect(try await second.value == queryPacket(id: 2, response: true))
+        #expect(network.links[0].closedByClient)
+        #expect(network.linkCount == 2)
     }
 
     @Test("after three seconds of silence the next query gets a new connection and the waiting one moves along")

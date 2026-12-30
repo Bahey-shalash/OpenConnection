@@ -32,6 +32,16 @@ struct DNSProxySystemResolversTests {
         #expect(throws: (any Error).self) { try DNSProxySystemResolvers.endpoints(from: [NEDNSSettings(servers: ["not an address!"])]) }
     }
 
+    /// Foundation takes any number for the port of an address, and a configuration profile can hold one: converting it stopped the proxy.
+    @Test("an encrypted resolver with an impossible port is left out", arguments: [70_000, 0])
+    func anEncryptedResolverWithAnImpossiblePortIsLeftOut(port: Int) throws {
+        let broken = NEDNSOverHTTPSSettings(servers: ["192.0.2.9"])
+        broken.serverURL = try #require(URL(string: "https://doh.example:\(port)/dns-query"))
+        let mapped = try DNSProxySystemResolvers.endpoints(from: [broken, NEDNSSettings(servers: ["192.0.2.1"])])
+        #expect(try mapped.primary == ResolverEndpoint(kind: .udp, host: "192.0.2.1"))
+        #expect(mapped.secondary == nil)
+    }
+
     /// Pins invariants.md N19: the NetworkExtension view wins over the global configuration, and an empty one is not enough.
     /// (The `State:/Network/Global/DNS` read has no seam, so the fallback branch is not exercised.)
     @Test("the NetworkExtension view is used before the global configuration")

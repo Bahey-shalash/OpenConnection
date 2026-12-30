@@ -91,8 +91,8 @@ public enum DNSCacheError: Error, Equatable {
         expiredQuery, invalidResponse, ambiguousCNAME, cnameLoop
 }
 public enum DNSObservationOutcome: Sendable {
-    /// `chain` is the queried name and the aliases it led through, in canonical form; `addresses` are the canonical addresses of the last
-    /// one, including those with a zero TTL, which the cache itself does not keep.
+    /// `chain` is the queried name and the aliases it led through, in canonical form; `addresses` are the first canonical addresses of the
+    /// last one (`DNSHostnameCache.maximumAddressesPerAnswer`), including those with a zero TTL, which the cache itself does not keep.
     case positive(chain: [String], addresses: Set<String>)
     /// The resolver answered with aliases only and leaves their addresses to another query. The cache keeps nothing.
     case alias(chain: [String])
@@ -156,6 +156,9 @@ public actor DNSHostnameCache {
     /// Expired answers are swept out this often, not on every call: a sweep visits every entry, and lookups are part of admitting a
     /// connection. No expired answer is returned in between, because every read compares its expiry itself.
     private static let sweepInterval: TimeInterval = 10
+    /// So many addresses of one answer are kept, the first ones. A name has a handful; a 64 KB answer has room for thousands, and each is
+    /// kept once per alias, so a single one could push out what everybody else looked up.
+    static let maximumAddressesPerAnswer = 64
     private var lastSweep = Date.distantPast
 
     public init(
@@ -244,6 +247,10 @@ public actor DNSHostnameCache {
             for record in addresses {
                 guard case .address(let address) = record.value else { continue }
                 answered.insert(address)
+                if answered.count > Self.maximumAddressesPerAnswer {
+                    answered.remove(address)
+                    break
+                }
                 let ttl = min(chainTTL, answerTTL)
                 guard ttl > 0 else { continue }
                 for name in chainNames {
@@ -293,6 +300,9 @@ public actor DNSHostnameCache {
         return .negative(kind)
     }
 
+    /// Forgets a query whose response was refused, when no other one will come for it. It would hold its place until it expires.
+    public func abandon(_ token: DNSQueryToken) { pending.removeValue(forKey: token) }
+
     public func names(for address: String, scope: DNSObservationScope, at now: Date) throws -> [DNSHostnameAttribution] {
         guard let ip = IPAddress(address) else { throw PolicyError.invalid("Lookup requires numeric IP address") }
         let canonical = try DNSWireParser.addressString(ip.bytes)
@@ -335,16 +345,15 @@ public actor DNSHostnameCache {
             return positive.byOrigin.count + negative.count + addsOrigin > maximumOrigins
                 || positive.attributionCount - (positive[origin]?.count ?? 0) + incomingEntries > maximumAttributions
         }
-        while overLimit() {
-            let oldestPositive = positive.byOrigin.min { ($0.value.map(\.expiresAt).min() ?? .distantPast) < ($1.value.map(\.expiresAt).min() ?? .distantPast) }
-            let oldestNegative = negative.min { $0.value < $1.value }
-            if let oldestPositive, oldestNegative == nil || (oldestPositive.value.map(\.expiresAt).min() ?? .distantPast) <= oldestNegative!.value {
-                positive[oldestPositive.key] = nil
-            } else if let oldestNegative {
-                negative.removeValue(forKey: oldestNegative.key)
-            } else {
-                break
-            }
+        guard overLimit() else { return }
+        // Put in order once: one answer can push out hundreds, and connections wait for this actor meanwhile.
+        let expiries =
+            positive.byOrigin.map { (origin: $0.key, at: $0.value.map(\.expiresAt).min() ?? .distantPast) }
+            + negative.map { (origin: $0.key, at: $0.value) }
+        for oldest in expiries.sorted(by: { $0.at < $1.at }) where overLimit() {
+            // An origin is in one of the two only.
+            positive[oldest.origin] = nil
+            negative.removeValue(forKey: oldest.origin)
         }
     }
     private static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }

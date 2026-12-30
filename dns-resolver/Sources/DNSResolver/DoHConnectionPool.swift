@@ -116,9 +116,7 @@ final class DoHConnectionPool {
             state.waiters.removeAll { $0 === request }
             if state.waiters.isEmpty {
                 // A cancelled query was answered by another server first. The handshake goes on, so that the next query finds this one ready.
-                for connection in state.connections where connection.isConnecting {
-                    if timedOut { connection.close() } else { connection.limitHandshake() }
-                }
+                if timedOut { for connection in state.connections where connection.isConnecting { connection.close() } }
             }
         }
         pump(state)
@@ -154,6 +152,7 @@ final class DoHConnectionPool {
             let link = try factory.makeLink(endpoint: state.endpoint, bootstrapAddress: state.bootstrapAddress)
             let connection = DoHPooledConnection(pool: self, state: state, link: link)
             state.connections.append(connection)
+            connection.limitHandshake()
             link.start(queue: queue) { [weak connection] event in connection?.handle(event) }
         } catch {
             let waiting = state.waiters
@@ -415,9 +414,10 @@ final class DoHPooledConnection {
     private func refreshIdle() {
         if isIdle { if idleTimer == nil { pool.scheduleIdle(self) } } else { cancelIdle() }
     }
-    /// Gives a handshake nobody waits for a limited time. It uses the idle timer, which a connection being made does not need.
+    /// Gives the handshake a limited time, after which the queries that wait get a new connection. Each query brings its own deadline, so a
+    /// steady stream of them would otherwise keep one that leads nowhere for good. It uses the idle timer, which a connection being made
+    /// does not need.
     fileprivate func limitHandshake() {
-        guard idleTimer == nil else { return }
         idleTimer = ClockTimer(after: DNSConnectionPool.handshakeLimit, clock: pool.clock, queue: pool.queue) { [weak self] in
             guard let self, self.isConnecting else { return }
             self.close()

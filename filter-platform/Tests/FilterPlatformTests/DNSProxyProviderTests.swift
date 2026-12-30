@@ -56,7 +56,7 @@ struct DNSProxyProviderTests {
         #expect(engine.handler.blocker == nil)
         #expect(engine.handler.maximumUDPPayload == 1400)
         #expect(engine.handler.sinkTimeout == 0.25)
-        #expect(engine.limits == DNSProxyLimits(maximumFlows: 100, maximumQueriesInFlightPerFlow: 7, idleTimeout: 45))
+        #expect(engine.limits == DNSProxyLimits(maximumFlows: 200, maximumFlowsPerProgram: 100, maximumQueriesInFlightPerFlow: 7, idleTimeout: 45))
         let router = try #require(engine.handler.upstream as? DNSRoutedUpstream)
         #expect(router.activeProfile == "work")
         #expect(router.decision(for: try #require(DNSDomain("www.corp.example"))).reason == .exception(domain: "corp.example", profile: "work"))

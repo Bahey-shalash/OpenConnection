@@ -45,6 +45,26 @@ struct DNSAttributionTests {
         #expect(names == ["app.example"])
     }
 
+    /// A refused answer kept its place for ten seconds, so a program with about a hundred such lookups a second left no name to anyone.
+    @Test("a refused answer leaves its place to the next lookup")
+    func aRefusedAnswerLeavesItsPlace() async throws {
+        let signing = FakeCodeSigning()
+        let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: observer)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(
+            cache: try DNSHostnameCache(maximumPending: 1), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        let good = envelope(observer)
+        let other = DNSPacketFixture.query("other.example")
+        let refused = DNSObservationEnvelope(
+            appAuditToken: observer, query: good.query, response: DNSPacketFixture.response(to: other, answers: []), resolverHost: "192.0.2.53",
+            resolverAddress: "192.0.2.53", resolverPort: 53, resolverTransport: .udp)
+        await #expect(throws: DNSCacheError.questionMismatch) { try await dns.record(refused) }
+        _ = try await dns.record(good)
+        let names = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: "audit-token:" + observer.base64EncodedString(), userID: 0)
+        #expect(names == ["app.example"])
+    }
+
     /// Found in the test VM: macOS answers from a cache all programs share, so the program that connects is rarely the one whose lookup
     /// was seen, and an allow rule for a site never applied to it.
     @Test("a lookup by any program confirms the name macOS reports for a connection, for that address and for a day")

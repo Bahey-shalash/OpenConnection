@@ -179,6 +179,45 @@ struct DNSProxyEngineTests {
         #expect(!engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: nil))
     }
 
+    /// Without it one program that opens flows and leaves them open takes the name lookups of the whole Mac away.
+    @Test("a program at its flow limit leaves room for the others, and gets a place back when a flow ends")
+    func aProgramAtItsFlowLimitLeavesRoomForTheOthers() async throws {
+        let engine = engine(limits: DNSProxyLimits(maximumFlows: 4, maximumFlowsPerProgram: 2, idleTimeout: 5))
+        let greedy = Data(repeating: 7, count: 32)
+        let first = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(first, appAuditToken: greedy))
+        #expect(engine.acceptStreamFlow(FakeStreamFlow(), appAuditToken: greedy))
+        #expect(!engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: greedy))
+        #expect(engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: token))
+        first.close(nil)
+        let ended = await eventually { engine.activeFlowCount == 2 }
+        #expect(ended)
+        #expect(engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: greedy))
+        #expect(!engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: greedy))
+        await engine.stop()
+    }
+
+    /// The proxy runs all day with some flows always open: a watch that wakes every second for each of them keeps the Mac awake for nothing.
+    @Test("the idle watch sleeps until the flow could be idle, and traffic moves that moment")
+    func theIdleWatchSleepsUntilTheFlowCouldBeIdle() async throws {
+        let clock = ManualClock()
+        let engine = engine(limits: DNSProxyLimits(idleTimeout: 30), clock: clock)
+        let flow = FakeDatagramFlow()
+        #expect(engine.acceptDatagramFlow(flow, appAuditToken: token))
+        await clock.waitForSleepers(1)
+        clock.advance(by: 20)
+        #expect(clock.sleeperCount == 1, "still the first sleep")
+        flow.push([(DNS.query("active.example"), 1)])
+        let answered = await eventually { flow.writes.count == 1 }
+        #expect(answered)
+        clock.advance(by: 10)
+        await clock.waitForSleepers(1)
+        #expect(!flow.isClosed, "thirty seconds after it opened, but only ten after its last query")
+        clock.advance(by: 20)
+        await engine.waitForFlows()
+        #expect(flow.isClosed)
+    }
+
     @Test("a stop cancels queries stuck in the resolver")
     func stopCancelsQueriesStuckInTheResolver() async throws {
         let clock = ManualClock()

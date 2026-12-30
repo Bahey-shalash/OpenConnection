@@ -19,8 +19,11 @@ enum DNSProxySystemResolvers {
             case .TLS:
                 return try? ResolverEndpoint(kind: .tls, host: server, serverName: (entry as? NEDNSOverTLSSettings)?.serverName)
             case .HTTPS:
-                guard let url = (entry as? NEDNSOverHTTPSSettings)?.serverURL, let host = url.host else { return nil }
-                return try? ResolverEndpoint(kind: .https, host: host, port: UInt16(url.port ?? 443), url: url)
+                // The address comes from a configuration profile, and Foundation takes any number for a port.
+                guard let url = (entry as? NEDNSOverHTTPSSettings)?.serverURL, let host = url.host, let port = UInt16(exactly: url.port ?? 443) else {
+                    return nil
+                }
+                return try? ResolverEndpoint(kind: .https, host: host, port: port, url: url)
             @unknown default: return nil
             }
         }

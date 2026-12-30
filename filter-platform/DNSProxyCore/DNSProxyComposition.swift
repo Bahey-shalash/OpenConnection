@@ -54,8 +54,8 @@ public enum DNSProxyComposition {
             upstream: router, sink: sink, maximumUDPPayload: settings.maximumUDPPayload, telemetry: reporter == nil ? nil : collector, blocker: blocker,
             clock: clock)
         let limits = DNSProxyLimits(
-            maximumFlows: settings.maximumConcurrentFlows, maximumQueriesInFlightPerFlow: settings.maximumQueriesInFlightPerFlow,
-            idleTimeout: settings.flowIdleTimeout)
+            maximumFlows: 2 * settings.maximumConcurrentFlows, maximumFlowsPerProgram: settings.maximumConcurrentFlows,
+            maximumQueriesInFlightPerFlow: settings.maximumQueriesInFlightPerFlow, idleTimeout: settings.flowIdleTimeout)
         // The channel is also the active-profile source, so a profile switch and changed settings reach the running proxy without a restart.
         let watcher = channel.map { DNSActiveProfileWatcher(source: $0, router: router, clock: clock, settingsChanged: settingsChanged) }
         return DNSProxyGraph(

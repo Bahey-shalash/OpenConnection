@@ -30,6 +30,7 @@ public struct DNSProxySettings: Equatable, Sendable {
     public var flowIdleTimeout: TimeInterval = 30
     /// Largest UDP answer returned when a client advertises a bigger EDNS buffer.
     public var maximumUDPPayload: Int = 1232
+    /// Of one program; twice as many in all, so that no program can take every place.
     public var maximumConcurrentFlows: Int = 256
     public var maximumQueriesInFlightPerFlow: Int = 32
     /// Report completed lookups to the policy service for hostname attribution.

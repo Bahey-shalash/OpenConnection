@@ -23,7 +23,9 @@ public protocol DNSStreamIO: DNSFlowIO {
 }
 
 struct DNSProxyLimits: Equatable, Sendable {
-    var maximumFlows = 256
+    var maximumFlows = 512
+    /// A program that opens more gets no answer for them. mDNSResponder asks for nearly everybody, so it must not run into this.
+    var maximumFlowsPerProgram = 256
     var maximumQueriesInFlightPerFlow = 32
     var idleTimeout: TimeInterval = 30
 }
@@ -90,6 +92,8 @@ public final class DNSProxyEngine: Sendable {
     private struct State {
         var stopped = false
         var sessions: [UUID: Task<Void, Never>] = [:]
+        /// Open flows by the audit token of their program; those without one count together.
+        var flowsByProgram: [Data?: Int] = [:]
     }
     let handler: DNSQueryHandler
     let limits: DNSProxyLimits
@@ -105,10 +109,10 @@ public final class DNSProxyEngine: Sendable {
     var activeFlowCount: Int { state.withLock { $0.sessions.count } }
 
     @discardableResult public func acceptDatagramFlow<IO: DNSDatagramIO>(_ io: IO, appAuditToken: Data?, forLoginWindow: Bool = false) -> Bool {
-        start { await self.runDatagram(io, token: appAuditToken, forLoginWindow: forLoginWindow) }
+        start(for: appAuditToken) { await self.runDatagram(io, token: appAuditToken, forLoginWindow: forLoginWindow) }
     }
     @discardableResult public func acceptStreamFlow<IO: DNSStreamIO>(_ io: IO, appAuditToken: Data?, forLoginWindow: Bool = false) -> Bool {
-        start { await self.runStream(io, token: appAuditToken, forLoginWindow: forLoginWindow) }
+        start(for: appAuditToken) { await self.runStream(io, token: appAuditToken, forLoginWindow: forLoginWindow) }
     }
     /// Cancels every flow and waits until all are closed. New flows are rejected afterwards.
     public func stop() async {
@@ -128,30 +132,35 @@ public final class DNSProxyEngine: Sendable {
     }
     private func currentSessions() -> [Task<Void, Never>] { state.withLock { Array($0.sessions.values) } }
 
-    private func start(_ body: @escaping @Sendable () async -> Void) -> Bool {
+    private func start(for program: Data?, _ body: @escaping @Sendable () async -> Void) -> Bool {
         state.withLock { state in
-            guard !state.stopped, state.sessions.count < limits.maximumFlows else { return false }
+            let open = state.flowsByProgram[program] ?? 0
+            guard !state.stopped, state.sessions.count < limits.maximumFlows, open < limits.maximumFlowsPerProgram else { return false }
             let id = UUID()
+            state.flowsByProgram[program] = open + 1
             state.sessions[id] = Task { [weak self] in
                 await body()
-                self?.finished(id)
+                self?.finished(id, of: program)
             }
             return true
         }
     }
-    private func finished(_ id: UUID) { state.withLock { _ = $0.sessions.removeValue(forKey: id) } }
+    private func finished(_ id: UUID, of program: Data?) {
+        state.withLock { state in
+            state.sessions.removeValue(forKey: id)
+            let left = (state.flowsByProgram[program] ?? 1) - 1
+            state.flowsByProgram[program] = left > 0 ? left : nil
+        }
+    }
 
     private func watchIdle(_ activity: DNSFlowActivity, close: @escaping @Sendable () -> Void) -> Task<Void, Never> {
         let timeout = limits.idleTimeout
-        let step = max(0.01, min(1, timeout / 4))
         return Task { [clock] in
             while !Task.isCancelled {
-                try? await clock.sleep(for: step)
-                if Task.isCancelled { return }
-                if activity.idleSeconds() >= timeout {
-                    close()
-                    return
-                }
+                let left = timeout - activity.idleSeconds()
+                if left <= 0 { return close() }
+                // At least a moment: what is left can be too little for the clock to move on.
+                try? await clock.sleep(for: max(0.01, left))
             }
         }
     }
