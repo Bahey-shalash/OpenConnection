@@ -93,6 +93,7 @@ struct TrafficCapsule: View {
             if let label { Text(verbatim: tr(label)).fixedSize() }
             Spacer(minLength: 4)
             Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
+                .fixedSize(horizontal: label != nil, vertical: false)
                 .contentTransition(.numericText()).motion(.quick, value: bytes)
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)

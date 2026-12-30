@@ -51,7 +51,11 @@ struct MonitorLogPane: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
-        .onGeometryChange(for: Bool.self) { $0.size.width < 430 } action: { narrow = $0 }
+        .onGeometryChange(for: Bool.self) {
+            $0.size.width < 430
+        } action: {
+            narrow = $0
+        }
     }
     @ViewBuilder private func menu(_ chosen: [MonitorConnection]) -> some View {
         Button("Copy Place") {
@@ -86,7 +90,8 @@ private struct LogRow: View {
             Text(c.lastSeen.formatted(date: .omitted, time: .standard)).font(.system(.callout, design: .monospaced)).foregroundStyle(.secondary).frame(
                 minWidth: narrow ? nil : 78, alignment: .leading
             ).fixedSize()
-            Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1).frame(minWidth: 50, idealWidth: 110, maxWidth: 140, alignment: .leading)
+            Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1)
+                .frame(minWidth: narrow ? 66 : 50, idealWidth: narrow ? 66 : 110, maxWidth: narrow ? 66 : 140, alignment: .leading)
             if let u = c.userID, showUser || SystemAccounts.contains(u) {
                 Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary)
             }
