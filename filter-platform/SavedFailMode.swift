@@ -31,6 +31,8 @@ struct SavedFailMode: Sendable {
 
     /// A file that cannot be read, is too large or does not parse, or holds a protection this version does not know, is damaged. A fail mode
     /// this version does not know is kept as it is (it allows, as any unknown mode does), so a newer version's choice is not taken for damage.
+    /// A damaged copy says nothing about what the person wanted, so it is no reason to take the Mac off the network by itself (owner decision
+    /// 1): the caller starts open, or closed only when the owner chose Block until the service answers (`FailModeState`).
     func load() -> Loaded {
         let data: Data?
         do {

@@ -143,6 +143,15 @@ public struct FilterAvailabilityReply: Codable, Equatable, Sendable {
         self.protection = protection
         self.damagedStateDefault = damagedStateDefault
     }
+    /// A protection only a later version knows is none at all here, so that the rest of its answer still counts.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        failMode = try values.decode(FilterFailMode.self, forKey: .failMode)
+        protection = try values.decodeIfPresent(String.self, forKey: .protection).flatMap(FilterProtection.init(rawValue:))
+        // An answer this version does not know is no answer (nil), as in `ServiceSettings`.
+        damagedStateDefault = try values.decodeIfPresent(String.self, forKey: .damagedStateDefault)
+            .map(FilterDamagedDefault.init(rawValue:)).flatMap { $0.isKnown ? $0 : nil }
+    }
 }
 
 /// Running connections the filter must end, at most 1,000 per answer.

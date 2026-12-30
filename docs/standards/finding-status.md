@@ -292,7 +292,7 @@ traffic-stats/: [monitor.md](areas/monitor.md).
 | SRP-MON-04 | Closed | Snapshot.swift 82 lines plus SnapshotSections.swift; each section's encode and decode side by side. |
 | SRP-MON-05 | Superseded | ConnectionHistory target and file deleted; LegacyConnectionHistoryArchive.swift is a read-only decoder. |
 | SRP-MON-06 | Closed | Counter, snapshot and log header all use `FileSystem.replace(... durable:)` (Generation.swift:69, PTH:424-426). |
-| SRP-MON-07 | Closed | One store; owner decisions applied; no ConnectionHistory import anywhere (app DestinationLog remains by decision). |
+| SRP-MON-07 | Closed | One store; owner decisions applied; no ConnectionHistory import anywhere (the app's DestinationLog only shows the service's list). |
 | SRP-MON-08 | Open | `connections`, `top`, `counters`, `timeSeries`, `topX` still on both types (Queries.swift, TrafficHistory.swift:144-253). |
 | OCP-MON-01 | Open | (partly: UTH switch fixed) / `default:` remains at Queries.swift:120,141 and DestinationQueries.swift:43. |
 | OCP-MON-02 | Closed | One `JournalTag` table drives encode and decode (JournalCodec.swift:9-70). |
@@ -483,7 +483,7 @@ app/ models: [app-models.md](areas/app-models.md).
 | BUG-MDL-05 | Closed | availableFilters hides Incoming/Outgoing without direction, MonitorScreenModel.swift:103-106 |
 | BUG-MDL-06 | Closed | MonitorAggregator.swift:19,30 uses PolicyCore LocalNetwork with additional ranges |
 | BUG-MDL-07 | Closed | RuleActionDispatcher evicts oldest half, Notifier.swift:51-65 |
-| BUG-MDL-08 | Closed | DestinationLog.keepUnreadable moves CSV aside, DestinationLog.swift:293-310 |
+| BUG-MDL-08 | Superseded | The app writes and reads no destinations CSV since merge `c6123ef`; the list is the service's. |
 | BUG-MDL-09 | Open | (partly: the DNS test is real, `DNSTestRunner`) / the local list download is a stub, AppGraphLive.swift; the service downloads |
 | BUG-MDL-10 | Closed | refreshSeconds and floatOnTop are read; includeExtensionTraffic was removed on 30 December 2026 |
 | BUG-MDL-11 | Closed | AlertWindowPresenter in the model layer, attached by the scene Scenes.swift:20-23 |
@@ -659,7 +659,7 @@ deployment/: [deployment.md](areas/deployment.md).
 | TST-DEP-03 | Open | O (partly): @testable gone, Swift Testing; package Swift 5 mode, activator excluded (Package.swift:22,34) |
 | BUG-DEP-01 | Closed | verify.py:94-97 LIMITATIONS names the daemon run; VerifyClaimsTests pins it |
 | BUG-DEP-02 | Closed | generate.py:78-99 integer build number, validated; BuildNumberTests |
-| BUG-DEP-03 | Open | O (partly): text true now (DeploymentSupport.swift:73-79); activateEndpointSecurity has no caller |
+| BUG-DEP-03 | Open | O (partly): the System page no longer lists the part (ActivationComponent in Services.swift); activateEndpointSecurity has no caller |
 | BUG-DEP-04 | Closed | uninstall awaits PendingRequests (DeploymentController.swift:278, 300 s on clock); 3 s sleep gone |
 | BUG-DEP-05 | Closed | registerPolicyDaemon follows daemon.step after register (DeploymentController.swift:85-99) |
 

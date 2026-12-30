@@ -19,6 +19,13 @@ struct FlowEndings {
         calls.removeValue(forKey: owner)?.resume(returning: [])
         if due[owner] == nil { calls[owner] = call } else { call.resume(returning: take(for: owner)) }
     }
+    /// Answers every open call with nothing to end: the filter asks for the protection in force after each answer, so it learns of a change
+    /// although no connection opens or ends.
+    mutating func wake() {
+        let open = calls
+        calls = [:]
+        for call in open.values { call.resume(returning: []) }
+    }
     /// Forgets a provider connection that closes and ends its open call.
     mutating func forget(_ owner: UUID) {
         due.removeValue(forKey: owner)

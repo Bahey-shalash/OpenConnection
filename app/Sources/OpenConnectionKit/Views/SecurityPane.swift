@@ -48,6 +48,7 @@ struct SecurityPane: View {
                         }
                         Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
+                        Text("Block mode and Block Everything stay in force either way.").font(.callout).foregroundStyle(.secondary)
                         ValueRow("If the filter's saved state is damaged") {
                             // Unanswered means allow, the default; the launch question sets the answer.
                             Picker("If the filter's saved state is damaged", selection: Binding(

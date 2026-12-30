@@ -17,6 +17,28 @@ import Testing
         #expect(!model.controls.blockAllTraffic, "the setting and the switch are one state")
     }
 
+    @Test("a filter that keeps blocking without its service says so and can be switched off")
+    func aFilterThatKeepsBlockingCanBeSwitchedOff() async {
+        let model = AppGraph.testing()
+        var runs = true
+        model.controls.filterRuns = { runs }
+        model.controls.switchFilterOff = { runs = false }
+        #expect(model.controls.protection == .noService)
+        #expect(!model.controls.isHeldClosed, "nothing was blocked")
+        model.controls.operationMode = .silentDeny
+        #expect(model.controls.isHeldClosed)
+        #expect(model.controls.protectionDetail != ProtectionState.noService.detail)
+        #expect(model.home.headline == "Every new connection is blocked")
+        model.controls.filterEnabled = false
+        #expect(!model.controls.isHeldClosed, "a protection that is off keeps nothing blocked")
+        model.controls.blockAllTraffic = true
+        model.controls.filterEnabled = true
+        #expect(model.controls.isHeldClosed)
+        await model.controls.letEverythingThrough()
+        #expect(!model.controls.isHeldClosed)
+        #expect(model.home.headline == "Your Mac is not protected")
+    }
+
     @Test("the tiles drive the same state as the settings")
     func tilesDriveTheSameStateAsTheSettings() throws {
         let model = AppGraph.testing()

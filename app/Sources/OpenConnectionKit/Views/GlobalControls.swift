@@ -146,7 +146,7 @@ struct ProtectionBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             if controls.protection.isBroken {
-                WindowStrip(symbol: controls.protection.symbol, text: controls.protection.detail, button: "Fix It…", isAlarm: true, action: openSetup)
+                WindowStrip(symbol: controls.protection.symbol, text: controls.protectionDetail, button: "Fix It…", isAlarm: true, action: openSetup)
             }
         }
         .clipped().motion(.standard, value: controls.protection.isBroken)

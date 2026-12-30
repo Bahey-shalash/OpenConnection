@@ -32,8 +32,8 @@ in rule-status.md.
   Recorded in policy-core.md CC-CORE-04; rule-status.md FR-10, FR-46.
 - Demo and sample code in release builds: `Simulation` (the "Try Your Rules" page, whose fields start with an example app, site and address) and the
   service-pin editor still ship: decide before the first release. Recorded in fix-waves.md decision 4; app-models.md DIP-MDL-06.
-- Retire the app's `destinations.csv` / `DestinationLog` in favour of the destination table, and its second registrable-domain policy. Recorded in
-  history-store-design.md question 5; rule-status.md FR-04.
+- The app has its own registrable-domain policy (`RegistrableDomain.swift`) beside the one in `traffic-stats`; the two differ on IP addresses.
+  Recorded in monitor.md DIP-MON-03; rule-status.md FR-04.
 - Display names ("All traffic", "Hidden Connections") are persisted in traffic snapshots: a format change to version 5 and new goldens. Recorded in
   monitor.md CC-MON-03.
 - Inject the Public Suffix List into the history, journal the derived domain, and say how a failed list load is reported. Recorded in monitor.md
@@ -163,7 +163,10 @@ still open.
 - The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
   the window closes: Apple's map redraws on its own and its engine is never unloaded. The owner decided on 29 December 2026 to keep Apple's
   map all the same, and a poll that brings nothing new no longer has it drawn again. Measured in the VM on
-  29 December 2026 before that change; it has to be measured again.
+  29 December 2026 before that change; it has to be measured again. The memory no longer stays: the app replaces itself with a fresh copy
+  once its windows are closed (`RenewalPolicy` in Renewal.swift).
+- Decided: no separate small process for the menu bar. Measured in the VM on 30 December 2026, an empty SwiftUI menu bar app took 56 MB there
+  and an empty AppKit one 28 MB, against about 46 MB for the whole app at rest. A second process would add memory, not save it.
 - Ten view files call platform APIs directly (`NSSavePanel`/`NSOpenPanel`, `NSWorkspace`, `FileManager`, `MKLocalSearch`, `clock.sleep`): ports for
   icon source, pasteboard, place search, file export and Finder reveal. Recorded in app-views-activity.md DIP-ACT-02; app-views-configuration.md
   DIP-CFG-01; rule-status.md FR-08.

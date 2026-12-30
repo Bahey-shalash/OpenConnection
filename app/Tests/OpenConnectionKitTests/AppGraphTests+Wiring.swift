@@ -128,7 +128,10 @@ extension AppGraphTests {
         model.monitor.feed.trafficSource = traffic
         await model.monitor.refresh()
         #expect(model.destinations.records.isEmpty, "a live connection is not a place: the service's list is")
-        traffic.destinationRows = [TrafficDestinationRow(process: "/usr/bin/curl", host: "example.com", firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 2)]
+        traffic.destinationRows = [
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: "example.com", firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 2)
+        ]
         await model.destinations.refresh()
         #expect(model.destinations.records.map(\.destination) == ["example.com"])
     }
@@ -153,7 +156,10 @@ extension AppGraphTests {
         let traffic = FakeTraffic()
         let seen = Int64(clock.now().timeIntervalSince1970)
         traffic.rows = [try FakeTraffic.row("c1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", lastSeen: seen)]
-        traffic.destinationRows = [TrafficDestinationRow(process: "/usr/bin/curl", host: "example.com", firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 2)]
+        traffic.destinationRows = [
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: "example.com", firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 2)
+        ]
         model.monitor.feed.trafficSource = traffic
         await model.monitor.refresh()
         await model.destinations.refresh()
@@ -164,7 +170,9 @@ extension AppGraphTests {
             await clock.waitForSleepers()
         }
         #expect(model.destinations.records.count == 1)
-        #expect(!files.paths.contains { $0.hasSuffix("destinations.csv") || $0.hasSuffix("destinations.state.json") }, "the list is the service's and lives in memory here")
+        #expect(
+            !files.paths.contains { $0.hasSuffix("destinations.csv") || $0.hasSuffix("destinations.state.json") },
+            "the list is the service's and lives in memory here")
     }
 
     @Test("verdicts use the simulated session when there is no service")

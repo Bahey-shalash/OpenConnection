@@ -65,26 +65,11 @@ enum DeploymentStep: Equatable {
     }
 }
 
-/// Why the activator reports the Endpoint Security extension as unavailable.
-enum EndpointSecurityAvailability {
-    static let extensionPath = "Contents/Library/SystemExtensions/\(ServiceNames.endpointSecurityBundleIdentifier).systemextension"
-
-    /// The extension cannot be activated in any build: macOS loads an Endpoint Security client only with Apple's
-    /// `com.apple.developer.endpoint-security.client` entitlement, which Apple grants on request and this project does not hold.
-    /// The text says which situation this build is in, and is true for both.
-    static func reason(appBundle: URL) -> String {
-        guard FileManager.default.fileExists(atPath: appBundle.appendingPathComponent(extensionPath).path) else {
-            return tr("this copy of OpenConnection does not contain it.")
-        }
-        return tr("Apple allows this only to developers it has approved for it, and OpenConnection is not one of them.")
-    }
-}
-
 /// What uninstall tells the person, in the words of the System page.
 enum UninstallText {
-    /// The part's name on the System page. The network filter and the DNS proxy are one extension.
+    /// The network filter and the DNS proxy are one extension. The other one was never on the System page: only a copy built with it left it.
     private static func part(_ identifier: String) -> String {
-        identifier == ServiceNames.filterBundleIdentifier ? ActivationComponent.filterExtension.title : ActivationComponent.endpointSecurity.title
+        identifier == ServiceNames.filterBundleIdentifier ? ActivationComponent.filterExtension.title : tr("Packet filter monitoring")
     }
     static func removed(_ identifier: String, _ outcome: SystemExtensionOutcome) -> String {
         outcome == .completed ? tr("%@ was removed.", part(identifier)) : tr("%@ is removed when you restart this Mac.", part(identifier))

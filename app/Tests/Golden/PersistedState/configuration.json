@@ -96,8 +96,7 @@
     "advanced" : {
       "approveRulesAutomatically" : false,
       "markNewBlocklistEntriesUnapproved" : false,
-      "markNewRulesUnapproved" : true,
-      "packetFilterMonitoring" : false
+      "markNewRulesUnapproved" : true
     },
     "alert" : {
       "alwaysShowPortDetails" : false,

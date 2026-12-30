@@ -161,7 +161,7 @@ struct WelcomeTourView: View {
         VStack(alignment: .leading, spacing: 20) {
             heading("Turn on protection", "OpenConnection adds three parts to macOS. You can see and remove them at any time under System.")
             VStack(alignment: .leading, spacing: 0) {
-                ForEach(ActivationComponent.allCases.filter(\.required)) { c in
+                ForEach(ActivationComponent.allCases) { c in
                     if c != .filterExtension { Divider() }
                     ComponentLine(component: c)
                 }
@@ -199,7 +199,7 @@ struct WelcomeTourView: View {
     }
 
     /// macOS waits for the person's word in System Settings.
-    private var waits: Bool { ActivationComponent.allCases.contains { $0.required && activation.state($0) == .awaitingUserApproval } }
+    private var waits: Bool { ActivationComponent.allCases.contains { activation.state($0) == .awaitingUserApproval } }
 
     // MARK: 3. new apps
 

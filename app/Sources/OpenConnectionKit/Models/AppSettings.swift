@@ -448,17 +448,15 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var approveRulesAutomatically = false
         public var markNewRulesUnapproved = false
         public var markNewBlocklistEntriesUnapproved = false
-        public var packetFilterMonitoring = false
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)
             approveRulesAutomatically = try c.decodeIfPresent(Bool.self, forKey: .approveRulesAutomatically) ?? false
             markNewRulesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markNewRulesUnapproved) ?? false
             markNewBlocklistEntriesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markNewBlocklistEntriesUnapproved) ?? false
-            packetFilterMonitoring = try c.decodeIfPresent(Bool.self, forKey: .packetFilterMonitoring) ?? false
         }
         enum Keys: String, CodingKey {
-            case approveRulesAutomatically, markNewRulesUnapproved, markNewBlocklistEntriesUnapproved, packetFilterMonitoring
+            case approveRulesAutomatically, markNewRulesUnapproved, markNewBlocklistEntriesUnapproved
         }
     }
     public var general = General()

@@ -115,7 +115,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     /// The sentence at the top. It names the one thing in force that matters most.
     public var headline: String {
-        if controls.everythingBlocked { return tr("Every new connection is blocked") }
+        if controls.everythingBlocked || controls.isHeldClosed { return tr("Every new connection is blocked") }
         switch controls.protection {
         case .off: return tr("Protection is off")
         case .starting: return tr("Starting up…")
@@ -128,7 +128,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if controls.everythingBlocked {
             return tr("Open connections were ended too. Click “Unblock Everything” to let apps connect again.")
         }
-        return controls.protection == .protected ? controls.operationMode.promise : controls.protection.detail
+        return controls.protection == .protected ? controls.operationMode.promise : controls.protectionDetail
     }
 
     /// How many apps talked to how many places since yesterday at this time, from the recorded list.

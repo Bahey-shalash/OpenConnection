@@ -113,6 +113,13 @@ extension DeploymentControllerTests {
         #expect(log.entries == ["dnsProxy.load", "dnsProxy.save"])
     }
 
+    @Test("disabling the filter saves it switched off and says when macOS refuses")
+    func disablingTheFilterSavesItSwitchedOff() async {
+        await controller.disableFilter()
+        #expect(log.entries == ["filter.load", "filter.saveDisabled"])
+        #expect(controller.filterConfigurationStep == .idle)
+    }
+
     @Test("disabling the DNS proxy tells the host, then loads the configuration and saves it switched off")
     func disablingTheDNSProxyTellsTheHostThenSavesItSwitchedOff() async {
         var told: [DNSProxySettings?] = [proxySettings()]

@@ -29,4 +29,34 @@ struct FilterProtectionTests {
             SettingsChange(expectedRevision: revision, data: Data(#"{"schema":1,"settings":{"general":{"filterDamagedStateDefault":"block"}}}"#.utf8)))
         #expect(await h.configuration.enforcedSettings().filterDamagedStateDefault == .block)
     }
+
+    /// A filter that starts before the service would otherwise block everything although nothing was to be checked.
+    @Test("a protection that is switched off is open, whatever the mode, and Block Everything wins over it")
+    func aProtectionThatIsSwitchedOffIsOpen() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        _ = try await h.configuration.apply(
+            ConfigurationChange(expectedRevision: await h.configuration.revisions().revision, operations: [.setOperationMode(.silentDeny)]))
+        #expect(await h.configuration.filterProtection() == .closed, "Block mode is closed")
+        for (general, expected) in [(#""filterEnabled":false"#, FilterProtection.open), (#""filterEnabled":false,"blockAllTraffic":true"#, .closed)] {
+            let revision = await h.configuration.settings().revision
+            _ = try await h.configuration.updateSettings(
+                SettingsChange(expectedRevision: revision, data: Data(#"{"schema":1,"settings":{"general":{\#(general)}}}"#.utf8)))
+            #expect(await h.configuration.filterProtection() == expected, "\(general)")
+        }
+    }
+
+    @Test("a changed switch or mode answers the filter's open call, so it asks for the protection at once")
+    func aChangeWakesTheFilter() async throws {
+        let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .interactive))
+        let owner = UUID()
+        async let first = coordinator.flowsToEnd(owner: owner) { true }
+        try await Task.sleep(for: .milliseconds(50))
+        await coordinator.setControls(TrafficControls(blockAllTraffic: true))
+        #expect(await first.isEmpty)
+        async let second = coordinator.flowsToEnd(owner: owner) { true }
+        try await Task.sleep(for: .milliseconds(50))
+        try await coordinator.replacePolicy(Policy(rules: [], mode: .silentDeny))
+        #expect(await second.isEmpty)
+    }
 }

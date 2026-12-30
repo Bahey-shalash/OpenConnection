@@ -104,8 +104,6 @@ import ServiceManagement
         case .filterExtension: return extensionPart(controller.filterConfigurationStep)
         case .dnsProxy: return extensionPart(controller.dnsProxyConfigurationStep)
         case .policyDaemon: return Self.map(controller.daemonStep)
-        // No activation path exists: the extension needs Apple's Endpoint Security entitlement, which this project does not hold.
-        case .endpointSecurity: return .unavailable(EndpointSecurityAvailability.reason(appBundle: Bundle.main.bundleURL))
         }
     }
 
@@ -120,7 +118,6 @@ import ServiceManagement
         do {
             switch component {
             case .policyDaemon: try controller.registerPolicyDaemon()
-            case .endpointSecurity: return state(of: component)
             case .filterExtension, .dnsProxy:
                 if component == .dnsProxy {
                     // Never fall back to a built-in resolver: the user's enabled DNS settings must name a valid one.
@@ -162,7 +159,6 @@ import ServiceManagement
         case .dnsProxy:
             await controller.stopDNSProxyForRestart()
             return await activate(component)
-        case .endpointSecurity: return state(of: component)
         }
     }
 
@@ -171,6 +167,9 @@ import ServiceManagement
         case .dnsProxy:
             controller.disableDNSProxy()
             return controller.extensionStep == .completed ? .turnedOff : .notInstalled
+        case .filterExtension:
+            await controller.disableFilter()
+            return state(of: component)
         default: return .failed(tr("Use Uninstall OpenConnection below. It removes the parts in a safe order."))
         }
     }

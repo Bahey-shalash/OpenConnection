@@ -7,7 +7,7 @@ This audit checks OpenConnection against Bahey's coding standards: the 49 rules 
 checklist in `~/coding-standards/docs/solid/rewrite-foundations.md` §11, with the clean-code rules
 (`principles/clean-code.md` §5) and the test rules (`testing.md` §6) behind them. Those were written for the Reference App app. This audit carries over the principles, not that app's names.
 
-Every production line of the 14 Swift packages, the deployment scripts and `design/make_frames.py` was read, and the
+Every production line of the 14 Swift packages there were then (16 now), the deployment scripts and `design/make_frames.py` was read, and the
 tests were read for structure. 329 Swift files and 59,709 lines were covered (217 source files, 112 test files with
 1,148 test functions).
 
@@ -110,7 +110,7 @@ Finding IDs read `<PRINCIPLE>-<AREA>-<NN>`: SRP, OCP, LSP, ISP, DIP (the five SO
 | Platform adapters (FR-32) | NetworkExtension, Endpoint Security, XPC, Security, CoreWLAN, Network.framework, MapKit, AppKit, `FileManager`, `ServiceManagement` |
 | Core, domain (FR-10, FR-34) | `PolicyCore` and other pure logic |
 | Providers and their transport (FR-35, FR-37) | DoH, DoT and DoQ servers, subscription hosts, the update feed, the geo download, and XPC peers as transports |
-| Persisted formats (FR-23, FR-40) | The configuration store, `.lsrules` and backups, traffic snapshots and journal, `destinations.csv`, `.ocgeo`, XPC payloads, service names |
+| Persisted formats (FR-23, FR-40) | The configuration store, `.lsrules` and backups, traffic snapshots and journal, the CSV copy of the list of places, `.ocgeo`, XPC payloads, service names |
 | String catalogue (FR-46), design tokens (FR-44) | `Localizable.xcstrings` with `tr`, `Theme.swift` |
 | Sample mode (FR-36) | `Simulation`, `DemoData`, the `OPENCONNECTION_*` switches |
 | Page scripts (FR-48), widgets, App Intents | No counterpart: N/A |

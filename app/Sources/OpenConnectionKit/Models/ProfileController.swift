@@ -160,7 +160,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         return await activator.applyDNSSettings()
     }
     public func state(_ c: ActivationComponent) -> ActivationState { states[c] ?? .notInstalled }
-    public var canRunFilter: Bool { ActivationComponent.allCases.filter(\.required).allSatisfy { state($0).isActive } }
+    public var canRunFilter: Bool { ActivationComponent.allCases.allSatisfy { state($0).isActive } }
     private func realActivator() -> any SystemExtensionActivating {
         if let factory {
             activator = factory()
@@ -213,7 +213,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// Turns on every required part that is not running, one after the other: macOS shows one permission request at a time.
     public func activateRequired() async {
-        for c in ActivationComponent.allCases where c.required && !state(c).isActive { await activate(c) }
+        for c in ActivationComponent.allCases where !state(c).isActive { await activate(c) }
     }
     public func deactivate(_ c: ActivationComponent) async {
         guard !busy.contains(c) else { return }
@@ -259,7 +259,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     /// Everything was to be erased and something could not be.
     private var dataStayed = false
     /// Whether a needed part, or data that was to be erased, is still on this Mac, so an uninstall did not finish.
-    var hasLeftovers: Bool { dataStayed || ActivationComponent.allCases.contains { $0.required && state($0) != .notInstalled } }
+    var hasLeftovers: Bool { dataStayed || ActivationComponent.allCases.contains { state($0) != .notInstalled } }
     func openApprovalSettings() { activator.openApprovalSettings() }
     /// What the activator says now. A component a request is running for keeps its own state until the request returns.
     private func readStates() {

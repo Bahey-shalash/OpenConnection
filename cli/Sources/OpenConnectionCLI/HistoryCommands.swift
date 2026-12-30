@@ -50,7 +50,9 @@ extension LogCommands {
 
 enum HistoryCommands {
     static let eraseSpec = CommandSpec(
-        "erase-history", summary: "Delete the recorded connection history: connections, charts, destinations, the names they used and the DNS log, and an older destinations file.",
+        "erase-history",
+        summary:
+            "Delete the recorded connection history: connections, charts, destinations, the names they used and the DNS log, and an older destinations file.",
         options: [
             OptionSpec("y", "yes", help: "Confirm the erase. Without it nothing is deleted."),
             OptionSpec("n", "dry-run", help: "Say what would be erased, without erasing."),

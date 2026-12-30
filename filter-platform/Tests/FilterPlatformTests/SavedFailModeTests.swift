@@ -44,6 +44,9 @@ struct SavedFailModeTests {
         #expect(state.current == .allowAlways, "the default start allows")
         #expect(state.verdict(for: .noBridge) == .allow)
         #expect(state.verdict(for: .transportError) == .allow)
+        // Main's check: a valid answer from the service replaces the damaged copy.
+        state.learn(.allow, protection: .closed)
+        #expect(FailModeState(saved: saved).current.protection == .closed, "the next answer replaces the damaged copy")
     }
 
     /// F-02, owner decision: with `block` chosen, a damaged copy blocks until the service answers.

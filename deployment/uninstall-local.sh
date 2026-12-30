@@ -16,6 +16,7 @@ DIR=$(identity paths.dataDirectory)
 if [[ "${1:-}" != --yes ]]; then
   echo "This deletes every rule, the whole history and the key that opens them:"
   echo "  $DIR"
+  echo "and an older version's list of places (destinations.csv) in your Library, if there is one."
   read -r "ANSWER?Type delete to go on: "
   [[ "$ANSWER" == delete ]] || { echo "Nothing was deleted."; exit 1; }
 fi
@@ -28,8 +29,7 @@ echo "Removed the OpenConnection daemon data and key."
 PLACES="$(eval echo "~${SUDO_USER:-root}")/Library/Application Support/OpenConnection"
 if [[ -d "$PLACES" ]]; then
   echo "The app's own files are still in: $PLACES"
-  # The first line only names the columns.
-  if (( $(wc -l 2>/dev/null < "$PLACES/destinations.csv" || echo 0) > 1 )); then
-    echo "They include destinations.csv, the list of places your apps connected to."
-  fi
+  # An older version's list of the places your apps connected to. Nothing writes it any more. Removed as the person who
+  # owns the folder, so a link in it cannot make root delete something else.
+  sudo -u "${SUDO_USER:-root}" rm -f "$PLACES/destinations.csv" "$PLACES/destinations.state.json"
 fi
