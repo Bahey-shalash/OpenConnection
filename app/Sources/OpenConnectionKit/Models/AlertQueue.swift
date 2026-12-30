@@ -57,9 +57,11 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     static let remembersPick: TimeInterval = 600
     @ObservationIgnored private var picked: (lifetime: LifetimeOption, at: Date)?
     private var lastCurrent: UUID?
+    /// The answer to the question in front counts for longer than it did a moment ago.
+    @ObservationIgnored private var offerChanged = false
     /// Questions that left here while the service may still name them: answered a moment ago, or dismissed.
     private var gone: Set<UUID> = []
-    /// So many questions that came too late are kept; the oldest go first.
+    /// So many questions that came too late are kept.
     static let lateLimit = 20
     private let context: AlertContext
 
@@ -99,10 +101,24 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
                 kept.attempts = new.attempts
                 return kept
             } + added
-        let late = pending.filter(\.isLate).map(\.id)
-        remove(late.prefix(max(0, late.count - Self.lateLimit)))
+        remove(lateOnesOverTheLimit())
         offerWhatHolds()
         return added
+    }
+    /// The late questions to drop, never the one in front: the oldest of the program that has the most, so that no program can push out the
+    /// questions about another.
+    private func lateOnesOverTheLimit() -> [UUID] {
+        var kept = pending.filter(\.isLate)
+        var over: [UUID] = []
+        while kept.count > Self.lateLimit {
+            let share = Dictionary(grouping: kept, by: \.processPath).mapValues(\.count)
+            let behind = kept.filter { $0.id != current?.id }
+            let most = behind.compactMap { share[$0.processPath] }.max()
+            guard let next = behind.first(where: { share[$0.processPath] == most }) else { break }
+            over.append(next.id)
+            kept.removeAll { $0.id == next.id }
+        }
+        return over
     }
     /// The questions nobody waits for any more that are still worth an answer. A failed identity check is not: it is about that one connection.
     private func openOnes(among requests: [AlertRequest]) -> Set<UUID> {
@@ -127,6 +143,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     private func offerWhatHolds() {
         guard let current, current.id == lastCurrent, current.isLate, !AlertRuleBuilder.lifetimes(for: current).contains(choice.lifetime) else { return }
         choice.lifetime = AlertRuleBuilder.fallbackLifetime(for: current)
+        offerChanged = true
     }
     func add(_ request: AlertRequest) -> Bool {
         guard !pending.contains(where: { $0.id == request.id }) else { return false }
@@ -153,11 +170,18 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// What changed in front of the queue.
     enum FrontChange {
         case unchanged, emptied
+        /// The same question, but its answer counts for longer now: a click on its way was meant for less.
+        case offerChanged
         case shown(AlertRequest)
     }
     /// After a change of the queue: when another alert is in front, gives it the default choice and restores it from the badge.
     func syncFront() -> FrontChange {
-        guard lastCurrent != current?.id else { return .unchanged }
+        defer { offerChanged = false }
+        guard lastCurrent != current?.id else {
+            guard offerChanged else { return .unchanged }
+            shownAt = context.clock.now()
+            return .offerChanged
+        }
         lastCurrent = current?.id
         if !keepMinimized { isMinimized = false }
         guard let current else {

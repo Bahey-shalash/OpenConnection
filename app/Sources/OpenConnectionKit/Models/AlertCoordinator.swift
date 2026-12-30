@@ -21,10 +21,11 @@ import PolicyWire
     public private(set) var receipt: AlertReceipt?
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
-    /// How long Block and Allow take no click after another question came to the front.
+    /// How long Block and Allow take no click after another question came to the front, or after the answer came to count for longer.
     static let settle: TimeInterval = 0.5
     /// True just after another question came to the front: it took the place of the one before, with its buttons under the pointer, so a click
-    /// (or the second half of a double-click) meant for that one must not answer this one. The view dims the buttons and calls `settle()`.
+    /// (or the second half of a double-click) meant for that one must not answer this one. Also when macOS gave the connection up, and Once
+    /// became an hour. The view dims the buttons and calls `settle()`.
     public private(set) var isSettling = false
 
     public init(clock: any WallClock = SystemClock()) {
@@ -69,6 +70,7 @@ import PolicyWire
         case .emptied:
             countdown.stop()
             isSettling = false
+        case .offerChanged: isSettling = true
         case .shown(let request):
             countdown.restart(for: request, settings: context.settings(), now: context.clock.now())
             isSettling = true
@@ -126,6 +128,7 @@ import PolicyWire
         case .kept(let message):
             status = message
             problem = message
+            syncFront()
         case .stale(let message):
             frontLeft()
             status = message

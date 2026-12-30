@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 99 items in four groups: 24 need an owner decision, 29 are real defects or gaps, 16 are left from the UI rebuild and
+The list has 100 items in four groups: 24 need an owner decision, 30 are real defects or gaps, 16 are left from the UI rebuild and
 30 are remaining refactors (updated 30 December 2026: demonstration content and developer switches are out of distribution builds, and the
 question about a new network and what it is answered with work). Each item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -107,6 +107,8 @@ in rule-status.md.
   - Block Everything makes lookups time out instead of failing at once, on purpose. For an answer at once the filter would have to let the lookups
     out and rely on macOS handing each one to our DNS proxy. Neither the filter nor the service can see whether it does: a proxy that is being
     stopped or has just crashed still counts as connected for a moment. A lookup let out then could reach the network, and with it data in its name.
+- An answer to a question that came too late is a plain rule. For a program that is signed without a developer certificate it holds the path and the
+  identifier only, like a rule made by hand, so another program put in its place matches it without a warning.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
   by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The

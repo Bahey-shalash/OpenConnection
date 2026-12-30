@@ -100,13 +100,13 @@ extension AlertCoordinatorTests {
         #expect(r.store.rules.count == 1)
     }
 
-    @Test("at most twenty late questions are kept, the newest ones")
+    @Test("at most twenty late questions are kept, the one in front and the newest")
     func atMostTwentyLateQuestionsAreKept() async throws {
         let r = try await rig((1...23).map { question("site\($0).example.com") })
         await r.source.setRequests([])
         await r.alerts.refresh()
         #expect(r.alerts.queue.pending.count == AlertQueue.lateLimit)
-        #expect(r.alerts.queue.current?.displayHost == "site4.example.com")
+        #expect(r.alerts.queue.pending.prefix(2).map(\.displayHost) == ["site1.example.com", "site5.example.com"])
     }
 
     @Test("a dismissed question does not come back while the service still waits")

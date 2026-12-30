@@ -235,10 +235,12 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
         late.attempts = nil
         return late
     }
-    /// Whether the program asks for the same as in `other`, on another try.
+    /// Whether the program asks for the same as in `other`, on another try. A program with another signature is another one, also at the same place.
     func repeats(_ other: AlertRequest) -> Bool {
         processPath == other.processPath && helperPath == other.helperPath && displayHost == other.displayHost && remotePort == other.remotePort
             && transport == other.transport && direction == other.direction && userID == other.userID && signatureIssue == other.signatureIssue
+            && processCodeID == other.processCodeID && processTeam == other.processTeam && helperCodeID == other.helperCodeID
+            && helperTeam == other.helperTeam
     }
     static func issue(from change: IdentityChange) -> SignatureIssue {
         let reasons = Array(Set(change.subjects.flatMap(\.issues))).sorted { $0.rawValue < $1.rawValue }.map(IdentityText.issue)
