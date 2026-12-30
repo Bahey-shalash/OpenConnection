@@ -119,4 +119,82 @@ extension SubscriptionUpdaterTests {
         #expect(ok.status.lastError == nil)
         #expect(BackoffPolicy().delay(afterFailures: 1000) == 86_400)
     }
+
+    // MARK: a clock that was ahead
+
+    @Test("a list updated while the clock was ahead is due once the clock is right again")
+    func listUpdatedWhileTheClockWasAheadIsDue() async throws {
+        net.reset { _ in self.text("ads.example.com\n") }
+        let u = try makeUpdater()
+        let right = clock.now()
+        clock.setWallClock(to: right.addingTimeInterval(30 * 86_400))
+        try await u.add(config())
+        _ = try await u.update(id: "s1", policy: emptyPolicy())
+        clock.setWallClock(to: right)
+        #expect(try await u.dueIDs() == ["s1"])
+        #expect(try await u.nextWake() == right)
+        let again = try await u.update(id: "s1", policy: emptyPolicy())
+        #expect(again.outcome == .updated(ruleCount: 1), "the update itself is not skipped either")
+        #expect(try await u.dueIDs() == [], "and the schedule is an ordinary one again")
+        #expect(try await u.nextWake() == right.addingTimeInterval(3600))
+    }
+
+    @Test("a list that failed, or was added, while the clock was ahead is due once the clock is right again", arguments: [true, false])
+    func listThatFailedOrWasAddedWhileTheClockWasAheadIsDue(attempted: Bool) async throws {
+        net.reset { _ in .init(status: 503) }
+        let u = try makeUpdater()
+        let right = clock.now()
+        clock.setWallClock(to: right.addingTimeInterval(1800))
+        try await u.add(config())
+        if attempted { _ = try await u.update(id: "s1", policy: emptyPolicy()) }
+        clock.setWallClock(to: right)
+        #expect(try await u.dueIDs() == ["s1"])
+    }
+
+    @Test("a due time further away than any wait of the list counts as due")
+    func dueTimeFurtherAwayThanAnyWaitCountsAsDue() {
+        let now = clock.now()
+        let backoff = BackoffPolicy(base: 300, maximum: 7200)
+        var record = SubscriptionRecord(config: config(), state: SubscriptionState())
+        record.state.lastAttempt = now
+        record.state.nextDue = now.addingTimeInterval(3600)
+        #expect(record.nextDue(at: now, backoff: backoff) == now.addingTimeInterval(3600))
+        record.state.nextDue = now.addingTimeInterval(3601)
+        #expect(record.nextDue(at: now, backoff: backoff) == now)
+        record.state.consecutiveFailures = 1
+        #expect(record.nextDue(at: now, backoff: backoff) == now.addingTimeInterval(3601), "a failing list may wait as long as the backoff allows")
+        record.state.nextDue = nil
+        #expect(record.nextDue(at: now, backoff: backoff) == nil, "a manual list stays manual")
+    }
+
+    // MARK: a schedule changed during the download
+
+    @Test("a schedule changed during a download is kept", arguments: [604_800, SubscriptionConfig.manualInterval], [200, 304])
+    func scheduleChangedDuringADownloadIsKept(interval: TimeInterval, status: Int) async throws {
+        net.reset { _ in self.text("ads.example.com\n") }
+        let transport = InterruptedTransport(net.transport)
+        let u = try makeUpdater(transport: transport)
+        try await u.add(config())
+        let first = try await u.update(id: "s1", policy: emptyPolicy())
+        clock.advance(by: 3600)
+        if status == 304 { net.reset { _ in .init(status: 304) } }
+        transport.meanwhile.value = { try await u.setInterval(id: "s1", interval) }
+        let second = try await u.update(id: "s1", policy: first.policy)
+        #expect(second.outcome == (status == 304 ? .notModified : .updated(ruleCount: 1)))
+        let expected = interval == SubscriptionConfig.manualInterval ? nil : clock.now().addingTimeInterval(interval)
+        #expect(try await u.statuses()[0].nextDue == expected)
+    }
+
+    @Test("a manual list put on a schedule during a download that fails is retried")
+    func manualListPutOnAScheduleDuringAFailingDownloadIsRetried() async throws {
+        net.reset { _ in self.text("ads.example.com\n") }
+        let transport = InterruptedTransport(net.transport)
+        let u = try makeUpdater(transport: transport)
+        try await u.add(SubscriptionConfig(id: "s1", url: url, kind: .blocklist, groupID: "g1"))
+        let first = try await u.update(id: "s1", policy: emptyPolicy())
+        net.reset { _ in .init(status: 503) }
+        transport.meanwhile.value = { try await u.setInterval(id: "s1", 3600) }
+        _ = try await u.update(id: "s1", policy: first.policy, force: true)
+        #expect(try await u.nextWake() == clock.now().addingTimeInterval(300))
+    }
 }

@@ -155,7 +155,7 @@ public final class UpdateController {
             try fileSystem.createDirectory(out, mode: 0o755)
             try unarchiver.unpack(archive: archive, into: out)
             let app = try BundleFinder.findApp(in: out, fileSystem: fileSystem)
-            try admission.admit(app, as: .update(item))
+            try admission.admit(app, as: .update(item), matching: admission.runningIdentity())
             return StagedUpdate(item: item, bundle: app, stagingDirectory: dir)
         } catch {
             try? fileSystem.remove(dir)
@@ -165,16 +165,23 @@ public final class UpdateController {
 
     // MARK: Install
 
-    /// Atomic replace of the running app's bundle. The admission runs again on the copy about to be swapped in and on the installed copy.
+    /// Atomic replace of the running app's bundle. The admission runs again on the copy about to be swapped in and on the installed copy,
+    /// both times against the identity the running app had before the swap.
     public func install(_ staged: StagedUpdate, over target: URL? = nil) throws -> InstallReceipt {
         let dest = target ?? configuration.runningApp
         defer { try? fileSystem.remove(staged.stagingDirectory) }
-        return try installer.install(new: staged.bundle, over: dest) { [admission] in try admission.admit($0, as: .update(staged.item)) }
+        let running = try admission.runningIdentity()
+        return try installer.install(new: staged.bundle, over: dest) { [admission] in
+            try admission.admit($0, as: .update(staged.item), matching: running)
+        }
     }
 
     /// Puts the kept previous version back. The backup gets the same admission as an update, before the swap and again on the installed
     /// copy; a refused backup leaves the installed app untouched.
     public func rollbackToPrevious(over target: URL? = nil) throws -> InstallReceipt {
-        try installer.restorePrevious(over: target ?? configuration.runningApp) { [admission] in try admission.admit($0, as: .restore) }
+        let running = try admission.runningIdentity()
+        return try installer.restorePrevious(over: target ?? configuration.runningApp) { [admission] in
+            try admission.admit($0, as: .restore, matching: running)
+        }
     }
 }

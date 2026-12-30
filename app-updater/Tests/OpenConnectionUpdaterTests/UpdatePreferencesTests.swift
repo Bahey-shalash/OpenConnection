@@ -19,4 +19,14 @@ struct UpdatePreferencesTests {
         p.automaticChecks = false
         #expect(!p.isCheckDue(now: now.addingTimeInterval(1e9)))
     }
+
+    @Test("a check stamped by a clock that ran ahead does not hold the next one back", arguments: [false, true])
+    func checkStampedByAClockThatRanAheadDoesNotHoldTheNextOneBack(failed: Bool) {
+        var p = UpdatePreferences()
+        p.lastCheck = now.addingTimeInterval(30 * 86_400)
+        p.lastCheckFailed = failed
+        #expect(p.isCheckDue(now: now))
+        p.lastCheck = now
+        #expect(!p.isCheckDue(now: now))
+    }
 }

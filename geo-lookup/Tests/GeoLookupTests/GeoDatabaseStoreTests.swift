@@ -154,6 +154,52 @@ struct GeoDatabaseStoreTests {
         #expect(store.state().installed?.installedAt == clock.now())
     }
 
+    /// The daemon is root and the seed lies in the app, which its owner may be able to write.
+    @Test("a seed that is a link is refused, and the file it names is left alone")
+    func aSeedThatIsALinkIsRefused() throws {
+        let dir = try scratch.directory()
+        let other = dir.appendingPathComponent("other.ocgeo")
+        try Fixture.build(Fixture.small).0.write(to: other)
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: other.path)
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        try FileManager.default.createSymbolicLink(at: seed, withDestinationURL: other)
+        let logged = LockedBox<[String]>([])
+        let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed, clock: ManualClock()) { logged.value.append($0) }
+        #expect(store.openCurrent() == nil)
+        #expect(!LiveFileSystem().exists(store.currentURL))
+        #expect(try LiveFileSystem().attributes(other).mode == 0o644)
+        #expect(logged.value.count == 1, "\(logged.value)")
+    }
+
+    @Test("the copy of the seed is a private file of its own")
+    func theCopyOfTheSeedIsAPrivateFileOfItsOwn() throws {
+        let dir = try scratch.directory()
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        let bytes = try Fixture.build(Fixture.small).0
+        try bytes.write(to: seed)
+        let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed, clock: ManualClock())
+        let database = try #require(store.openCurrent())
+        let copy = try LiveFileSystem().attributes(store.currentURL)
+        #expect(copy.kind == .regular && copy.mode == 0o600)
+        #expect(try Data(contentsOf: store.currentURL) == bytes)
+        // What becomes of the seed afterwards does not reach the open database.
+        let handle = try FileHandle(forWritingTo: seed)
+        try handle.truncate(atOffset: 0)
+        try handle.close()
+        #expect(database.lookup("8.8.8.8") != nil)
+    }
+
+    @Test("a seed that cannot be copied still answers lookups")
+    func aSeedThatCannotBeCopiedStillAnswersLookups() throws {
+        let seed = try scratch.directory().appendingPathComponent("seed.ocgeo")
+        try Fixture.build(Fixture.small).0.write(to: seed)
+        let store = try GeoDatabaseStore(directory: directory, seed: seed, clock: ManualClock(), fileSystem: files, log: { _ in })
+        files.failNext(.replace, at: store.currentURL)
+        #expect(store.openCurrent()?.lookup("8.8.8.8") != nil)
+        #expect(!files.exists(store.currentURL))
+        #expect(store.state().installed == nil)
+    }
+
     @Test("the store falls back to the previous database when the current one is damaged, and to the seed")
     func storeFallsBackToPreviousWhenCurrentIsDamagedAndToSeed() throws {
         let dir = try scratch.directory()

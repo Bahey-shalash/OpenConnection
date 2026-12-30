@@ -76,10 +76,14 @@ public actor SubscriptionUpdater {
     public func statuses() throws -> [SubscriptionStatus] { try store.load().map(SubscriptionStatus.init) }
     public func dueIDs() throws -> [String] {
         let now = clock.now()
-        return try store.load().filter { record in record.config.active && record.state.nextDue.map { $0 <= now } == true }.map { $0.config.id }
+        return try store.load().filter { record in record.config.active && record.nextDue(at: now, backoff: backoff).map { $0 <= now } == true }
+            .map { $0.config.id }
     }
-    /// Earliest nextDue among active subscriptions, for a scheduler to sleep until.
-    public func nextWake() throws -> Date? { try store.load().filter { $0.config.active }.compactMap { $0.state.nextDue }.min() }
+    /// Earliest due time among active subscriptions, for a scheduler to sleep until.
+    public func nextWake() throws -> Date? {
+        let now = clock.now()
+        return try store.load().filter { $0.config.active }.compactMap { $0.nextDue(at: now, backoff: backoff) }.min()
+    }
 
     // MARK: updating
 
@@ -109,7 +113,7 @@ public actor SubscriptionUpdater {
     public func prepare(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let now = clock.now()
-        if !record.config.active || (!force && record.state.nextDue.map({ $0 > now }) == true) {
+        if !record.config.active || (!force && record.nextDue(at: now, backoff: backoff).map({ $0 > now }) == true) {
             return UpdateResult(policy: policy, status: SubscriptionStatus(record), outcome: .skipped)
         }
         do {
@@ -135,11 +139,13 @@ public actor SubscriptionUpdater {
         } catch {
             // Keep the last good version: the policy is returned untouched, ruleCount and validators are not changed.
             let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
+            // The schedule may have been changed during the download: what is saved now has to follow the list as it is now.
+            let current = try store.load().first { $0.config.id == id } ?? record
             // A manual list retries on its own only until its first download has worked.
-            let retries = record.config.updatesAutomatically || record.state.lastSuccess == nil
-            let state = record.state.recordingFailure(at: now, message: message, backoff: backoff, retries: retries)
+            let retries = current.config.updatesAutomatically || current.state.lastSuccess == nil
+            let state = current.state.recordingFailure(at: now, message: message, backoff: backoff, retries: retries)
             try save(state, id: id)
-            return UpdateResult(policy: policy, status: SubscriptionStatus(record.config, state), outcome: .failed(message))
+            return UpdateResult(policy: policy, status: SubscriptionStatus(current.config, state), outcome: .failed(message))
         }
     }
 
@@ -154,11 +160,13 @@ public actor SubscriptionUpdater {
     /// Records a prepared update as the live version: the last-good rules first, then the validators, success time, rule count and next
     /// due time. Call it after the policy the result carried was stored. Until then the old version stays recorded, so a failed apply or
     /// a restart in between fetches the list again instead of answering 304 for rules that never went live (BUG-SUB-05). A list that was
-    /// removed in the meantime is left removed.
+    /// removed in the meantime is left removed, and one whose schedule was changed in the meantime follows the new schedule.
     public func commit(_ pending: PendingUpdate) throws {
-        guard try store.load().contains(where: { $0.config.id == pending.id }) else { return }
+        guard let config = try store.load().first(where: { $0.config.id == pending.id })?.config else { return }
         if let rules = pending.lastGood { try store.saveLastGood(rules, id: pending.id) }
-        try save(pending.state, id: pending.id)
+        var state = pending.state
+        state.nextDue = state.lastSuccess.flatMap { config.nextScheduledUpdate(after: $0) }
+        try save(state, id: pending.id)
     }
 
     /// Records that a fetched version could not be stored by the caller. Nothing about that version becomes live: the validators and counts

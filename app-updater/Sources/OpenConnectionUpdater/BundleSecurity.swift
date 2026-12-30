@@ -3,11 +3,13 @@ import Security
 
 /// Decides whether a downloaded bundle may replace the running one.
 public protocol BundleVerifier {
-    /// Throws `codeSignatureInvalid` or `teamIDMismatch` to refuse.
-    func verify(candidate: URL, runningApp: URL) throws
+    /// The Team ID `app` is signed with, nil when it has none. Read from the running app before anything replaces it.
+    func signingTeam(of app: URL) throws -> String?
+    /// Throws `codeSignatureInvalid` or `teamIDMismatch` to refuse a candidate that is not validly signed by `team`.
+    func verify(candidate: URL, signedBy team: String?) throws
 }
 
-/// Real check: strict static code validation of the candidate, then its Team ID must equal the running app's, and the signature must chain
+/// Real check: strict static code validation of the candidate, then its Team ID must equal the expected one, and the signature must chain
 /// to Apple's CA for that Team ID (`signerRequirement`), so a matching Team ID string alone is not enough (DIP-UPD-04).
 public struct SecurityBundleVerifier: BundleVerifier {
     public init() {}
@@ -54,8 +56,9 @@ public struct SecurityBundleVerifier: BundleVerifier {
         }
     }
 
-    public func verify(candidate: URL, runningApp: URL) throws {
-        let expected = try Self.teamID(of: runningApp, validate: false)
+    public func signingTeam(of app: URL) throws -> String? { try Self.teamID(of: app, validate: false) }
+
+    public func verify(candidate: URL, signedBy expected: String?) throws {
         let actual = try Self.teamID(of: candidate, validate: true)
         // An unsigned running app (development build) has no Team ID: refuse rather than accept anything.
         guard let expected, let actual, expected == actual, let requirement = Self.signerRequirement(team: expected) else {

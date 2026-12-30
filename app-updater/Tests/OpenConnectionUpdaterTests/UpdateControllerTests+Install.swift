@@ -45,6 +45,27 @@ extension UpdateControllerTests {
         #expect(stagingItems().isEmpty, "staging not cleaned: \(stagingItems())")
     }
 
+    /// After the swap the running app's path holds the new bundle, so reading the expected Team ID there compared it with itself.
+    @Test("a bundle of another team that takes the admitted one's place before the swap is rolled back")
+    func bundleOfAnotherTeamThatTakesTheAdmittedOnesPlaceIsRolledBack() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        try TeamFileVerifier.sign(running, team: "AAAA")
+        let update = try newApp()
+        try TeamFileVerifier.sign(update, team: "AAAA")
+        let files = FlakyFileSystem()
+        let c = try controller(verifier: TeamFileVerifier(), unarchiver: FakeUnarchiver(source: update), fileSystem: files)
+        let staged = try await c.stage(item)
+        files.beforeSwap = { [files] in
+            files.beforeSwap = nil  // the swap of the rollback is left alone
+            try TeamFileVerifier.sign($0, team: "BBBB")
+        }
+        let error = #expect(throws: UpdateError.self) { try c.install(staged) }
+        #expect(error?.isRolledBack == true, "\(String(describing: error))")
+        #expect(Fixture.marker(running) == "old")
+        #expect(try installedFolderEntries() == ["OpenConnection.app"])
+    }
+
     @Test("an unsupported swap falls back to renames")
     func swapUnsupportedFallsBackToRenames() async throws {
         let item = Fixture.item()

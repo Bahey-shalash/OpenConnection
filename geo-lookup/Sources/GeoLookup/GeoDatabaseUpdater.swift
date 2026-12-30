@@ -71,8 +71,10 @@ public actor GeoDatabaseUpdater {
         return retryAt(state: state, now: now) == nil
     }
 
+    /// The end of the wait after the last attempt, nil when it is over. An attempt later than `now` was stamped by a clock that ran ahead,
+    /// and waiting from there would hold updates back until the real time catches up, so there is no wait.
     private func retryAt(state: GeoState, now: Date) -> Date? {
-        guard let attempt = state.lastAttemptAt else { return nil }
+        guard let attempt = state.lastAttemptAt, attempt <= now else { return nil }
         let wait = state.lastFailure == Self.notPublishedMessage ? policy.retryWhenNotPublished : policy.retryAfterFailure
         let at = attempt.addingTimeInterval(wait)
         return at > now ? at : nil

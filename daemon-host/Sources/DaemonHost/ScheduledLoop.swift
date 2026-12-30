@@ -40,12 +40,17 @@ final class ScheduledLoop: Sendable {
     /// Ends the sleep in progress now, so the loop reads its schedule again.
     func wake() { running.withLock { $0.sleeper?.cancel() } }
 
-    /// Sleeps until `deadline` on the clock; returns early when `wake` or `stop` cancels it.
+    /// Sleeps until `deadline` on the clock, and no longer than it is away now: a clock that is set back would otherwise hold up the loop until
+    /// it reaches the old time again. Returns early when `wake` or `stop` cancels it.
     func sleep(until deadline: Date) async {
         let clock = clock
+        let latest = clock.uptime() + deadline.timeIntervalSince(clock.now())
         let sleeper = Task<Void, Never> {
-            // Cancelling the sleep is how `wake` and `stop` end it; the loop looks at its own cancellation afterwards.
-            _ = try? await clock.sleep(until: deadline)
+            // Uptime stands still while the Mac sleeps, so the clock is read again every minute.
+            while clock.now() < deadline, clock.uptime() < latest {
+                // Cancelling the sleep is how `wake` and `stop` end it; the loop looks at its own cancellation afterwards.
+                do { try await clock.sleep(untilUptime: min(latest, clock.uptime() + 60)) } catch { return }
+            }
         }
         running.withLock { $0.sleeper = sleeper }
         // Not a child task: when stop() ran before it existed, cancel it here or stop() waits out the whole delay.

@@ -120,6 +120,22 @@ struct GeoDatabaseUpdaterTests {
         #expect(String(decoding: onDisk, as: UTF8.self).contains("2026-11"))
     }
 
+    @Test("a failure while the clock was ahead does not hold updates back once the clock is right again")
+    func failureWhileTheClockWasAheadDoesNotHoldUpdatesBack() async throws {
+        let (_, downloader, clock, updater) = try setup()
+        clock.setWallClock(to: date("2026-11-15T12:00:00Z"))
+        downloader.set("2026-11", .fail)
+        _ = await updater.check()
+        clock.setWallClock(to: date("2026-10-15T12:00:00Z"))
+        downloader.set("2026-10", .serve(try Fixture.gzip(Fixture.csv(city: "Alpha"))))
+        #expect(await updater.isDue())
+        guard case .installed(let month, _, _) = await updater.check() else {
+            Issue.record("the update must run")
+            return
+        }
+        #expect(month == "2026-10")
+    }
+
     @Test("failures keep the installed database and back off")
     func failuresKeepTheInstalledDatabaseAndBackOff() async throws {
         let (store, downloader, clock, updater) = try setup()

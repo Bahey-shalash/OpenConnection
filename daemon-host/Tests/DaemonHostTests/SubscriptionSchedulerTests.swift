@@ -1,4 +1,6 @@
 import Foundation
+import PolicyCore
+import PolicyService
 import PolicyWire
 import SharedTestSupport
 import SubscriptionUpdater
@@ -53,5 +55,90 @@ struct SubscriptionSchedulerTests {
     @Test("a write that keeps failing is retried less and less often", arguments: [(1, 5.0), (2, 10), (3, 20), (6, 160), (12, 3600), (5000, 3600)])
     func aWriteThatKeepsFailingIsRetriedLessAndLessOften(failedPasses: Int, seconds: TimeInterval) {
         #expect(SubscriptionScheduler.retryDelay(failedPasses: failedPasses, minimumGap: 5, maximum: 3600) == seconds)
+    }
+
+    // MARK: a list that goes away during its download
+
+    private func served(_ h: SubscriptionHost) {
+        h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("ads.example.com\n".utf8)) }
+    }
+    private func policy(_ h: SubscriptionHost) async -> Policy { await h.runtime.configuration.currentPolicy() }
+
+    @Test("a list removed with its rules during its download does not come back")
+    func listRemovedDuringItsDownloadDoesNotComeBack() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        served(h)
+        h.transport.meanwhile.value = { try await manager.remove(id: "ads", deleteRules: true) }
+        let run = await scheduler.updateNow(id: "ads")
+        #expect(run.outcome == .skipped && !run.applied && run.applyError == nil)
+        #expect(h.network.requestCount == 1)
+        #expect(await policy(h).rules.isEmpty)
+        #expect(await policy(h).groups?.contains { $0.id == "ads-group" } != true)
+        #expect(try await manager.list().isEmpty)
+    }
+
+    @Test("a list switched off during its download keeps the rules it had")
+    func listSwitchedOffDuringItsDownloadKeepsTheRulesItHad() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        served(h)
+        h.transport.meanwhile.value = { _ = try await manager.setActive(id: "ads", active: false) }
+        let run = await scheduler.updateNow(id: "ads")
+        #expect(run.outcome == .skipped && !run.applied)
+        #expect(await policy(h).rules.isEmpty)
+        // Switched on again, it is still due and is fetched.
+        h.transport.meanwhile.value = nil
+        _ = try await manager.setActive(id: "ads", active: true)
+        #expect(await scheduler.runDue().map(\.applied) == [true])
+        #expect(await policy(h).rules.count == 1)
+    }
+
+    /// `SubscriptionManager.remove` deletes the group first and the list after it: an update that writes between the two still finds the list.
+    @Test("a group deleted during the download is not created again by it")
+    func groupDeletedDuringTheDownloadIsNotCreatedAgainByIt() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        let configuration = h.runtime.configuration
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        served(h)
+        h.transport.meanwhile.value = {
+            let revision = await configuration.currentConfiguration().revision
+            try await configuration.apply(
+                ConfigurationChange(expectedRevision: revision, operations: [.deleteGroup(id: "ads-group", deleteRules: true)]), as: .internal)
+        }
+        let run = await scheduler.updateNow(id: "ads")
+        #expect(run.outcome == .skipped && !run.applied && run.applyError == nil)
+        #expect(await policy(h).groups?.contains { $0.id == "ads-group" } != true)
+        // The list itself was not removed, so its next update fills the group again.
+        h.transport.meanwhile.value = nil
+        #expect(await scheduler.runDue().map(\.applied) == [true])
+        #expect(await policy(h).rules.count == 1)
+    }
+
+    // MARK: a clock that was ahead
+
+    @Test("a pass made while the clock was ahead does not hold the next one back")
+    func passMadeWhileTheClockWasAheadDoesNotHoldTheNextOneBack() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let scheduler = try #require(h.runtime.subscriptions)
+        served(h)
+        let right = h.clock.now
+        h.clock.advance(30 * 86_400)
+        await scheduler.runDue()
+        h.clock.manual.setWallClock(to: right)
+        try await #require(h.runtime.subscriptionUpdater).add(
+            SubscriptionConfig(id: "ads", url: SubscriptionHost.descriptor.url, kind: .blocklist, groupID: "ads-group", updateInterval: 3600))
+        await scheduler.start()
+        await h.clock.manual.waitForSleepers(1)
+        h.clock.advance(HostPolicy.subscriptionMinimumGap)
+        await h.clock.manual.waitForSleepers(1)
+        #expect(h.network.requestCount == 1)
+        await scheduler.stop()
     }
 }

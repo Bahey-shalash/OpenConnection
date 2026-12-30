@@ -53,7 +53,8 @@ public protocol GeoStoring: Sendable {
 /// the install is a copy of the current file to the previous name followed by one rename (see `install`).
 ///
 /// Every write, rename, swap, copy, listing and removal goes through the injected `FileSystem`. Reading the database itself (a mapped
-/// 50 MB file, hashed in a stream) stays in `GeoDatabase`, which maps the file in place instead of copying it to the heap.
+/// 50 MB file, hashed in a stream) stays in `GeoDatabase`, which maps the file in place instead of copying it to the heap. The seed is
+/// read by `GeoSeedFile`, because it lies in a folder that others may write to.
 public final class GeoDatabaseStore: GeoStoring {
     public let directory: URL
     public let seed: URL?
@@ -172,24 +173,39 @@ public final class GeoDatabaseStore: GeoStoring {
             let recorded = readState(&memory)
             if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
             if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
-            guard let seed, let database = try? GeoDatabase(contentsOf: seed) else { return nil }
-            // Best effort: keep a private copy so updates swap against it. The seed itself serves lookups either way.
-            let staged = stagingURL()
-            do {
-                try fileSystem.copy(seed, to: staged)
-                try fileSystem.setMode(staged, mode: 0o600)
-                try fileSystem.move(staged, to: currentURL)
-            } catch {
-                try? fileSystem.remove(staged)
-                return database
-            }
-            var state = recorded
-            state.installed = GeoInstallRecord(
-                datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
-                fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-            do { try writeState(state, &memory) } catch { log("The record of the shipped database could not be written") }
-            return database
+            return seed.flatMap { installSeed($0, recorded: recorded, &memory) }
         }
+    }
+
+    /// Copies the shipped database into the directory and opens the copy. The app's owner may be able to write in the app, and the daemon
+    /// runs as root, so the seed is read once without following a link, checked, and those same bytes are written: nothing here copies,
+    /// changes the mode of, or maps a file somebody else can swap.
+    private func installSeed(_ seed: URL, recorded: GeoState, _ memory: inout Memory) -> GeoDatabase? {
+        let bytes: Data
+        let shipped: GeoDatabase
+        do {
+            guard let found = try GeoSeedFile.read(seed) else { return nil }
+            bytes = found
+            shipped = try GeoDatabase(data: bytes)
+        } catch {
+            log("The shipped database cannot be used: \(error)")
+            return nil
+        }
+        let database: GeoDatabase
+        do {
+            try fileSystem.replace(currentURL, with: bytes, mode: 0o600, durable: true)
+            database = try GeoDatabase(contentsOf: currentURL)
+        } catch {
+            // Lookups still work from the bytes in memory; the next start tries to write the copy again.
+            log("The shipped database could not be copied and is used from memory")
+            return shipped
+        }
+        var state = recorded
+        state.installed = GeoInstallRecord(
+            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
+            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
+        do { try writeState(state, &memory) } catch { log("The record of the shipped database could not be written") }
+        return database
     }
 
     /// Opens a file in place. The whole-file hash (which streams 50 MB) runs only when the install record does not already vouch for it:

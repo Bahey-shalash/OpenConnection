@@ -23,6 +23,8 @@ import PolicyWire
 ///   the rules wait to be written; a list whose record cannot be saved stays due, and is fetched again only after that wait.
 /// - A failed update shows on the list itself (`lastError`, `lastAttempt`, `consecutiveFailures`, `nextDue`), a failed write of its
 ///   rules included, and the last good version stays in force.
+/// - A list that was removed or switched off while its download ran is not written: `apply` looks at the list again right before the write,
+///   and a group that was there before the download and is gone since is not created again.
 /// - The loop never spins: it sleeps until `min(nextWake, now + maximumIdle)` and waits at least `minimumGap` between passes.
 public actor SubscriptionScheduler {
     private struct Unapplied {
@@ -30,6 +32,9 @@ public actor SubscriptionScheduler {
         var kind: SubscriptionKind
         var rules: [Rule]
         var pending: PendingUpdate
+        /// The group was missing already when the download began, so writing the rules may create it. One that was there and is missing at
+        /// the write was deleted meanwhile, with the list or by hand.
+        var createsGroup: Bool
     }
 
     /// An update whose outcome is missing from the list store.
@@ -98,6 +103,8 @@ public actor SubscriptionScheduler {
         await refillEmptiedLists()
         while !Task.isCancelled {
             let now = clock.now()
+            // The clock was set back since the last pass: the gaps count from now, or they would last until the old time is reached again.
+            lastPass = min(lastPass, now)
             var target = now.addingTimeInterval(maximumIdle)
             if let wake = (try? await updater.nextWake()) ?? nil { target = min(target, wake) }
             // An unapplied list is still due, so `nextWake` is in the past. Writing the configuration failed, which the other lists would
@@ -224,7 +231,8 @@ public actor SubscriptionScheduler {
         let groupID = record.config.groupID
         let rules = result.policy.rules.filter { $0.groupID == groupID }
         guard let pending = result.pending else { return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil) }
-        let held = Unapplied(groupID: groupID, kind: record.config.kind, rules: rules, pending: pending)
+        let held = Unapplied(
+            groupID: groupID, kind: record.config.kind, rules: rules, pending: pending, createsGroup: !(base.groups ?? []).contains { $0.id == groupID })
         switch result.outcome {
         case .updated:
             return await apply(id: id, held: held, outcome: result.outcome)
@@ -249,11 +257,18 @@ public actor SubscriptionScheduler {
     }
 
     /// Writes the group's rules, and only then commits the updater's record of the version, so the stored state never runs ahead of the
-    /// policy. A write that fails keeps `held` for the next pass.
+    /// policy. A write that fails keeps `held` for the next pass. A list that is no longer wanted is not written.
     private func apply(id: String, held: Unapplied, outcome: UpdateOutcome) async -> Run {
         do {
-            let revision = try await configuration.replaceGroupRules(
-                groupID: held.groupID, rules: held.rules, creating: RuleGroup(id: held.groupID, enabled: true, isBlocklist: held.kind == .blocklist))
+            guard try isWanted(id: id, groupID: held.groupID) else { return dropped(id) }
+        } catch {
+            noteUnsaved(id, error)
+            Log.error(.subscriptions, "Online list not applied: the list store is unreadable", detail: "\(id): \(error)")
+            return Run(subscriptionID: id, outcome: .failed("The online list store is unreadable"), applied: false, revision: nil, applyError: nil)
+        }
+        let group = RuleGroup(id: held.groupID, enabled: true, isBlocklist: held.kind == .blocklist)
+        do {
+            let revision = try await configuration.replaceGroupRules(groupID: held.groupID, rules: held.rules, creating: held.createsGroup ? group : nil)
             unapplied.removeValue(forKey: id)
             Log.notice(.subscriptions, "Online list applied: \(held.rules.count) rules in group (revision \(revision))", detail: id)
             // The rules are live. If the record cannot be saved, the list is still due and is fetched again, which re-applies the same rules.
@@ -267,12 +282,25 @@ public actor SubscriptionScheduler {
             }
             return Run(subscriptionID: id, outcome: outcome, applied: true, revision: revision, applyError: nil)
         } catch {
+            if !held.createsGroup, await !(configuration.currentPolicy().groups ?? []).contains(where: { $0.id == held.groupID }) { return dropped(id) }
             unapplied[id] = held
             let code = ServiceReplyError.wire(for: error)
             Log.error(.subscriptions, "Online list update could not be applied: \(code)", detail: id)
             await recordUnapplied(id: id, code: code)
             return Run(subscriptionID: id, outcome: outcome, applied: false, revision: nil, applyError: code)
         }
+    }
+
+    /// Whether the list is still there, switched on and filling the same group.
+    private func isWanted(id: String, groupID: String) throws -> Bool {
+        try store.load().contains { $0.config.id == id && $0.config.active && $0.config.groupID == groupID }
+    }
+
+    /// The end of an update whose list or group went away meanwhile. A list that is still registered stays due and is fetched again.
+    private func dropped(_ id: String) -> Run {
+        unapplied[id] = nil
+        Log.notice(.subscriptions, "Online list not applied: it was removed or switched off, or its rule group was deleted, during the update", detail: id)
+        return Run(subscriptionID: id, outcome: .skipped, applied: false, revision: nil, applyError: nil)
     }
 
     /// Shows on the list itself that its new version is not in force, and when the write is tried again.

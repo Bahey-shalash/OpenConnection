@@ -15,10 +15,11 @@ public struct UpdatePreferences: Codable, Equatable, Sendable {
     public var lastCheckFailed = false
     public init() {}
 
-    /// Whether a background check is due. A failed check retries sooner.
+    /// Whether a background check is due. A failed check retries sooner. A last check later than `now` was stamped by a clock that ran ahead
+    /// and says nothing about how long ago it was, so a check is due.
     public func isCheckDue(now: Date) -> Bool {
         guard automaticChecks else { return false }
-        guard let last = lastCheck else { return true }
+        guard let last = lastCheck, last <= now else { return true }
         return now.timeIntervalSince(last) >= (lastCheckFailed ? retryInterval : checkInterval)
     }
 }

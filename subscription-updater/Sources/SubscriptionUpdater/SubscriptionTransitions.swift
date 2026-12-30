@@ -61,6 +61,18 @@ extension SubscriptionConfig {
     func nextScheduledUpdate(after now: Date) -> Date? { updatesAutomatically ? now.addingTimeInterval(updateInterval) : nil }
 }
 
+extension SubscriptionRecord {
+    /// When the list is due, nil when nothing is scheduled. A saved time that a clock running ahead must have left behind counts as due
+    /// now, or the list would wait, without a word, until the real time catches up. It is one saved by an attempt later than `now` (or
+    /// before any attempt: a new list is due at once), or one further away than any wait the schedule or the backoff sets.
+    func nextDue(at now: Date, backoff: BackoffPolicy) -> Date? {
+        guard let due = state.nextDue, due > now else { return state.nextDue }
+        guard let attempt = state.lastAttempt, attempt <= now else { return now }
+        let longestWait = max(config.updateInterval, state.consecutiveFailures > 0 ? backoff.maximum : 0)
+        return due.timeIntervalSince(now) > longestWait ? now : due
+    }
+}
+
 extension SubscriptionStatus {
     init(_ record: SubscriptionRecord) { self.init(record.config, record.state) }
 

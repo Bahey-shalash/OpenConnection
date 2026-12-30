@@ -90,6 +90,8 @@ in rule-status.md.
 - Online lists, after the changes of 29 December 2026 (M22, M23):
   - A download cut off by a server that announces no length (chunked) is reported as complete by macOS (measured over plain HTTP on this Mac). Only
     the half-size rule catches it, so a smaller cut, a list under 100 entries and a first download are not caught.
+  - A list switched off or removed in the moment between the last look at it and the write of its new rules still gets them; the look comes right
+    before the write. A removed list can come back as a group only when its group was missing already when the download began.
 - Site rules, seen in the VM on 29 December 2026:
   - An allow rule for a site needs our DNS proxy: with DNS protection off, or for a program that looks names up over its own encrypted DNS, Block mode
     refuses the site. The same holds after a restart for a program that keeps an address in its own memory.

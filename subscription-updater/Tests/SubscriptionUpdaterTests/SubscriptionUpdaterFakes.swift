@@ -2,6 +2,7 @@ import Foundation
 import HTTPTransport
 import PolicyCore
 import PortsTestSupport
+import SharedTestSupport
 
 @testable import SubscriptionUpdater
 
@@ -56,6 +57,22 @@ final class HangingTransport: HTTPTransport, @unchecked Sendable {
         lock.withLock { began = true }
         while !Task.isCancelled { await Task.yield() }
         throw .cancelled
+    }
+
+    func download(_ request: HTTPRequest, to destination: URL, limits: TransportLimits) async throws(HTTPTransportError) -> HTTPDownload {
+        throw .transport("not used")
+    }
+}
+
+/// Does something else while a request is under way, such as the person changing the list, and then answers as `base` does.
+final class InterruptedTransport: HTTPTransport {
+    let base: any HTTPTransport
+    let meanwhile = LockedBox<(@Sendable () async throws -> Void)?>(nil)
+    init(_ base: any HTTPTransport) { self.base = base }
+
+    func get(_ request: HTTPRequest, limits: TransportLimits) async throws(HTTPTransportError) -> HTTPResponse {
+        do { try await meanwhile.value?() } catch { throw .transport("the change during the download failed: \(error)") }
+        return try await base.get(request, limits: limits)
     }
 
     func download(_ request: HTTPRequest, to destination: URL, limits: TransportLimits) async throws(HTTPTransportError) -> HTTPDownload {

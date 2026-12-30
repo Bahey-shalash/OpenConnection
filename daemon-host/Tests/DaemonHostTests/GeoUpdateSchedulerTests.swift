@@ -33,6 +33,7 @@ struct GeoUpdateSchedulerTests {
         await clock.waitForSleepers(1)
         #expect(clock.sleeperCount == 1, "one loop, however often it is started")
         clock.advance(by: 99)
+        await clock.waitForSleepers(1)  // it reads the clock every minute
         #expect(clock.sleeperCount == 1, "waits for the start delay first")
         #expect(downloader.requested.isEmpty)
         clock.advance(by: 1)

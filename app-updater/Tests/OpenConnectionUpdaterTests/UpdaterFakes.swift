@@ -6,7 +6,8 @@ import Synchronization
 
 struct FakeVerifier: BundleVerifier {
     var error: UpdateError?
-    func verify(candidate: URL, runningApp: URL) throws { if let error { throw error } }
+    func signingTeam(of app: URL) throws -> String? { nil }
+    func verify(candidate: URL, signedBy team: String?) throws { if let error { throw error } }
 }
 
 /// "Unpacks" by copying a prepared app into the destination, so no archive tool is needed.
@@ -22,6 +23,8 @@ final class FlakyFileSystem: FileSystem, @unchecked Sendable {
     enum Step { case swap, move, copy, list }
     var failOn: Set<Step>
     var failMoves: Set<Int>
+    /// Runs on the bundle about to be swapped in, after it was admitted: what somebody else could do to it at that moment.
+    var beforeSwap: ((URL) throws -> Void)?
     private let lock = NSLock()
     private var moves = 0
     private let base = LiveFileSystem()
@@ -57,6 +60,7 @@ final class FlakyFileSystem: FileSystem, @unchecked Sendable {
     }
     func swap(_ first: URL, _ second: URL) throws(FileSystemError) {
         if failOn.contains(.swap) { throw injected }
+        do { try beforeSwap?(first) } catch { throw .io("\(error)", code: 5) }
         try base.swap(first, second)
     }
     func moveAside(_ url: URL, suffix: String) throws(FileSystemError) -> URL? { try base.moveAside(url, suffix: suffix) }
@@ -107,7 +111,8 @@ final class CountingVerifier: BundleVerifier {
         self.passes = passes
         self.error = error
     }
-    func verify(candidate: URL, runningApp: URL) throws {
+    func signingTeam(of app: URL) throws -> String? { nil }
+    func verify(candidate: URL, signedBy team: String?) throws {
         calls += 1
         if calls > passes { throw error }
     }
@@ -116,7 +121,24 @@ final class CountingVerifier: BundleVerifier {
 /// Passes every check and records each candidate it saw.
 final class RecordingVerifier: BundleVerifier {
     var candidates: [URL] = []
-    func verify(candidate: URL, runningApp: URL) throws { candidates.append(candidate) }
+    func signingTeam(of app: URL) throws -> String? { nil }
+    func verify(candidate: URL, signedBy team: String?) throws { candidates.append(candidate) }
+}
+
+/// Takes the text of a bundle's `Contents/team.txt` for its Team ID, and otherwise decides as the real verifier does.
+struct TeamFileVerifier: BundleVerifier {
+    static func sign(_ app: URL, team: String) throws { try Data(team.utf8).write(to: app.appendingPathComponent("Contents/team.txt")) }
+    func signingTeam(of app: URL) throws -> String? { String(decoding: try Data(contentsOf: app.appendingPathComponent("Contents/team.txt")), as: UTF8.self) }
+    func verify(candidate: URL, signedBy team: String?) throws {
+        let actual = try signingTeam(of: candidate)
+        guard actual == team else { throw UpdateError.teamIDMismatch(expected: team, actual: actual) }
+    }
+}
+
+extension BundleAdmission {
+    /// `admit` while the running app is still in place, as at stage time.
+    @discardableResult
+    func admit(_ bundle: URL, as purpose: Purpose) throws -> BundleInfo { try admit(bundle, as: purpose, matching: runningIdentity()) }
 }
 
 extension UpdateError {

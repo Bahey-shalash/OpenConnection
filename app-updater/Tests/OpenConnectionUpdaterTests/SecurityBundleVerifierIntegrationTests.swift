@@ -22,7 +22,7 @@ struct SecurityBundleVerifierIntegrationTests {
     @Test("the real verifier refuses an unsigned candidate")
     func refusesAnUnsignedCandidate() throws {
         let running = Fixture.makeApp(in: try scratch.directory(), version: "1.0", build: 10)
-        let error = #expect(throws: UpdateError.self) { try SecurityBundleVerifier().verify(candidate: running, runningApp: running) }
+        let error = #expect(throws: UpdateError.self) { try SecurityBundleVerifier().verify(candidate: running, signedBy: nil) }
         switch try #require(error) {
         case .codeSignatureInvalid, .teamIDMismatch: break
         case let other: Issue.record("\(other)")
