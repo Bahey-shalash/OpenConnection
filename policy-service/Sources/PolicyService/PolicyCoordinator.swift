@@ -24,6 +24,7 @@ public actor PolicyCoordinator {
     private(set) var observedAliases = ObservedAliases()
     private var ledger = FlowLedger()
     private var endings = FlowEndings()
+    private var waits = DecisionWaits()
     private var stopped = false
     private let limits: Limits
     private let clock: any WallClock
@@ -183,10 +184,19 @@ public actor PolicyCoordinator {
         guard ledger.isLeased(flowID, to: owner) else { throw ServiceError.unauthorized }
         return decision(for: flowID)
     }
+    /// The same, as soon as there is a decision. nil when the flow is retired, the provider connection closes or it asks again.
+    /// - Parameter isOpen: whether that connection is still open. It turns false before `forgetCalls` is called, so no call is left waiting.
+    func nextProviderDecision(for flowID: String, owner: UUID, isOpen: @Sendable () -> Bool) async throws -> ServiceDecision? {
+        if let decided = try providerDecision(for: flowID, owner: owner) { return decided }
+        return await withCheckedContinuation { call in
+            if isOpen() { waits.add(call, flowID: flowID, owner: owner) } else { call.resume(returning: nil) }
+        }
+    }
     /// The flow-close lifecycle of the provider connection that owns the flow; the only way a flow is retired.
     @discardableResult public func retireProvider(flowID: String, owner: UUID) -> Bool {
         guard ledger.isLeased(flowID, to: owner) else { return false }
         if ledger.retire(flowID) { changes?.publish(.prompts) }
+        waits.end(flowID: flowID, with: nil)
         if let identityGuard { Task { await identityGuard.forget(flowID: flowID) } }
         return true
     }
@@ -194,14 +204,17 @@ public actor PolicyCoordinator {
     // MARK: running connections
 
     /// The connections of `owner` that must end, as soon as there are any. Empty when the provider connection closes or asks again.
-    /// - Parameter isOpen: whether that connection is still open. It turns false before `forgetFlowsToEnd` is called, so no call is left waiting.
+    /// - Parameter isOpen: whether that connection is still open. It turns false before `forgetCalls` is called, so no call is left waiting.
     func flowsToEnd(owner: UUID, isOpen: @Sendable () -> Bool) async -> [String] {
         await withCheckedContinuation { call in
             if isOpen() { endings.answer(call, for: owner) } else { call.resume(returning: []) }
         }
     }
-    /// The provider connection closes: its open `flowsToEnd` call ends.
-    func forgetFlowsToEnd(owner: UUID) { endings.forget(owner) }
+    /// The provider connection closes: its open `flowsToEnd` and `nextProviderDecision` calls end.
+    func forgetCalls(owner: UUID) {
+        endings.forget(owner)
+        waits.forget(owner)
+    }
 
     /// Ends the allowed connections that the switches and the policy in force forbid. They are judged at `now`, so a rule that expired
     /// since the connection opened no longer counts.
@@ -439,6 +452,7 @@ public actor PolicyCoordinator {
     /// Ends the wait of one flow and announces its decision.
     private func finish(flow: Flow, source: DecisionSource, now: Date, _ decide: (Prompt) -> ServiceDecision) -> ServiceDecision? {
         guard let result = ledger.finish(flow: flow.id, decide) else { return nil }
+        waits.end(flowID: flow.id, with: result)
         observer?.decisionMade(DecisionEvent(flow: flow, decision: result, source: source, at: now))
         Log.info(.prompts, "Prompt finished: \(source.rawValue) \(result.action.rawValue)", detail: "\(flow.process.path) -> \(flow.remoteAddress)")
         changes?.publish(.prompts)

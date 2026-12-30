@@ -155,11 +155,12 @@ actor ProviderFlowSession {
         if resolved.flow.helper != nil { resolved.flow.helper?.storedRequirement = found.helper }
         return found
     }
+    /// The decision of a flow that waits for an answer, held open until there is one. Like `flowsToEnd` it stays outside the operation gate:
+    /// the close ends it itself.
     func poll(_ id: String) async throws -> ProviderEvaluation {
-        guard gate.begin() else { throw ServiceError.stopped }
-        defer { gate.end() }
+        guard !gate.isClosed else { throw ServiceError.stopped }
         guard admitted.contains(id) else { throw ServiceError.unauthorized }
-        let result = try await admission.providerDecision(for: id, owner: owner)
+        let result = try await admission.nextProviderDecision(for: id, owner: owner) { [gate] in !gate.isClosed }
         guard !gate.isClosed else { throw ServiceError.stopped }
         return ProviderEvaluation(state: result == nil ? .pending : .decided, decision: result)
     }
@@ -260,7 +261,7 @@ actor ProviderFlowSession {
     }
     private func retireAll() async {
         await gate.closeAndWait()
-        await admission.forgetFlowsToEnd(owner: owner)
+        await admission.forgetCalls(owner: owner)
         let ids = admitted
         // The rows of the flows this connection admitted stay open until a report closes them, so close those it never did.
         var open: [UInt32: [String]] = [:]

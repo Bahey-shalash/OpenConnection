@@ -278,8 +278,7 @@ extension XPCDecisionBridgeIntegrationTests {
         listener.activate()
         defer { listener.invalidate() }
         let clock = ManualClock()
-        // The poll interval is long, so the only timers are the two deadlines and the polls that wait behind them.
-        let bridge = try bridge(listener.listener.endpoint, poll: 60, udp: 0.2, tcp: 1.5, clock: clock)
+        let bridge = try bridge(listener.listener.endpoint, udp: 0.2, tcp: 1.5, clock: clock)
         defer { bridge.stop() }
         try await start(bridge)
         let tcpDone = CompletionFlag()
@@ -289,8 +288,8 @@ extension XPCDecisionBridgeIntegrationTests {
             tcpDone.set()
         }
         let udpDecision = Task { await self.decide(bridge, self.flow(transport: .udp, type: SOCK_DGRAM, proto: IPPROTO_UDP)) }
-        // A deadline and a poll timer per flow: the service has answered both flows as pending, which is what lets a deadline deny.
-        await clock.waitForSleepers(4)
+        // The service has answered both flows as pending, which is what lets a deadline deny.
+        await until("both questions are open") { bridge.openQuestionCount == 2 }
         clock.advance(by: 0.2)
         let udp = await udpDecision.value
         #expect(udp == .deny, "the UDP alert is denied at the UDP duration")

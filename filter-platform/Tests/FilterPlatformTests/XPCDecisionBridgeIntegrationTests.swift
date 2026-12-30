@@ -147,7 +147,7 @@ struct XPCDecisionBridgeIntegrationTests {
         try await start(f.bridge)
         let decided = Task { await self.decide(f.bridge, self.claimedFlow(f.token)) }
         _ = try await waitForPrompt(f)
-        await clock.waitForSleepers(2)  // the alert's deadline and the poll for its answer, once the service said "pending"
+        await until("the service said that the question is open") { f.bridge.openQuestionCount == 1 }
         clock.advance(by: 0.1)
         let result = await decided.value
         #expect(result == .deny)
@@ -340,7 +340,7 @@ struct XPCDecisionBridgeIntegrationTests {
         try await start(f.bridge)
         let decided = Task { await self.decide(f.bridge, self.claimedFlow(f.token)) }
         _ = try await waitForPrompt(f)
-        await clock.waitForSleepers(2)  // the alert's deadline and the poll for its answer
+        await until("the service said that the question is open") { f.bridge.openQuestionCount == 1 }
         clock.advance(by: 0.3)
         let result = await decided.value
         #expect(result == .deny)

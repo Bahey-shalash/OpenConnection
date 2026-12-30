@@ -36,6 +36,15 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         get { lock.withLock { _evaluate } }
         set { lock.withLock { _evaluate = newValue } }
     }
+    /// The answer to `poll`.
+    private var _poll = Answer.reply(nil, "not scripted")
+    private var _polls = 0
+    var poll: Answer {
+        get { lock.withLock { _poll } }
+        set { lock.withLock { _poll = newValue } }
+    }
+    /// How often the bridge asked for a decision.
+    var pollCount: Int { lock.withLock { _polls } }
     /// The answer to a report; nil never answers.
     var reportAck: Bool? {
         get { lock.withLock { _report } }
@@ -118,7 +127,16 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         case .silent: lock.withLock { _held.append(reply) }
         }
     }
-    func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { reply(nil, "not scripted") }
+    func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
+        let answer = lock.withLock { () -> Answer in
+            _polls += 1
+            return _poll
+        }
+        switch answer {
+        case .reply(let data, let error): reply(data, error)
+        case .silent: lock.withLock { _held.append(reply) }
+        }
+    }
     func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
         lock.withLock { _retired.append(flowID) }
         reply(true)

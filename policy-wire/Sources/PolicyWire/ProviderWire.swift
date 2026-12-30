@@ -76,6 +76,9 @@ public struct ProviderReport: Codable, Sendable {
     func ready(withReply reply: @escaping @Sendable (Bool) -> Void)
     func report(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
     func evaluate(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
+    /// Filter provider role: -> `ProviderEvaluation` JSON for a flow `evaluate` answered as pending. Since 30 December 2026 the service answers
+    /// once the flow is decided, so the filter leaves the call open. An older service answers `pending` at once and is asked again after a
+    /// pause, and so is this one when a second call for the same flow ended the first.
     func poll(flowID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void)
     /// DNS-proxy provider role: one completed exchange, as `DNSObservationEnvelope` JSON.

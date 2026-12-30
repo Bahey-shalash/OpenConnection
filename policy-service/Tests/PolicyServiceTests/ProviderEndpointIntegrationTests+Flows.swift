@@ -72,6 +72,37 @@ extension ProviderEndpointIntegrationTests {
         await #expect(throws: (any Error).self, "the other connection had nothing to end") { _ = try await idle.value }
     }
 
+    /// Pins R-30: the filter asked four times a second whether a question was answered, and learned the answer up to that much later.
+    @Test("the call for a waiting flow's decision is ended by the answer, by the flow's end and by a shutdown", .timeLimit(.minutes(1)))
+    func pollWaitsForTheDecision() async throws {
+        let h = try await ServiceHarness.make(rules: [])
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let connection = XPCConnectionReference(connection: provider)
+        func poll(_ id: UUID) -> Task<Data, any Error> {
+            Task { try await h.providerCall(connection.connection) { $0.poll(flowID: id.uuidString, withReply: $1) } }
+        }
+        let agent = h.connectAgent()
+        let (answered, evaluation) = try await h.admit(provider, address: "192.0.2.31")
+        #expect(evaluation.state == .pending)
+        let open = poll(answered)
+        let prompt = try #require(try await h.prompts(agent).first)
+        _ = try await h.agentCall(agent) { $0.respond(token: prompt.token.uuidString, action: "allow", withReply: $1) }
+        #expect(try WireCoding.decoder.decode(ProviderEvaluation.self, from: try await open.value).decision?.action == .allow)
+
+        let (retired, _) = try await h.admit(provider, address: "192.0.2.32")
+        let gone = poll(retired)
+        _ = try await h.providerCall(provider) { proxy, reply in proxy.retire(flowID: retired.uuidString) { reply(Data([$0 ? 1 : 0]), nil) } }
+        // Refused when the end of the flow came first, else ended by it.
+        if let data = try? await gone.value { #expect(try WireCoding.decoder.decode(ProviderEvaluation.self, from: data).state == .pending) }
+
+        let (last, _) = try await h.admit(provider, address: "192.0.2.33")
+        let left = poll(last)
+        await h.shutdown()
+        // A stopping service denies its questions, unless the connection went first.
+        if let data = try? await left.value { #expect(try WireCoding.decoder.decode(ProviderEvaluation.self, from: data).decision?.action != .allow) }
+    }
+
     /// Pins invariants.md X35: one test per refusal reason of `report`.
     @Test("every report refusal reason")
     func everyReportRefusalReason() async throws {

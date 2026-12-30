@@ -62,6 +62,7 @@ filter-platform/DNSProxyCore/DNSProxyRouting.swift:DNSRoutedUpstream.cannotAnswe
 filter-platform/DNSProxyCore/DNSProxyStatistics.swift:DNSProxyStatistics.snapshot | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/DNSProxyCore/DNSStreamFrameBuffer.swift:DNSStreamFrameBuffer.bufferedByteCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/DNSProxyCore/DNSTelemetryCollector.swift:DNSTelemetryCollector.pendingCount | test observation accessor over private state; a test-side extension could not reach it without widening access
+filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.openQuestionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.serviceUnavailableVerdict | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.unbuildableEnvelopeCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 geo-lookup/Sources/GeoLookup/GeoDatabase.swift:GeoDatabase.datasetDate | test observation accessor over private state; a test-side extension could not reach it without widening access

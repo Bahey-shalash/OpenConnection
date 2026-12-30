@@ -337,6 +337,8 @@ final class XPCDecisionBridge: DecisionBridge {
             self.retire(id)
         }
     }
+    /// How many flows wait for a person's answer: the service reported their question as open.
+    var openQuestionCount: Int { queue.sync { pending.values.count { $0.serviceAnswered } } }
     /// Number of flows ended so far without a decision because no envelope could be built for them.
     var unbuildableEnvelopeCount: Int { queue.sync { unbuildableEnvelopes } }
 
@@ -386,13 +388,24 @@ final class XPCDecisionBridge: DecisionBridge {
         case .decided(let verdict): finish(id, FlowAnswer(verdict: verdict), keepForReports: true)
         case .pending:
             pending[id]?.serviceAnswered = true
-            pending[id]?.poll = ClockTimer(after: pollInterval, clock: clock, queue: queue) { [weak self] in
-                guard let self, self.pending[id] != nil, self.phase == .running else { return }
-                self.proxy()?.poll(flowID: id.uuidString) { [weak self] data, error in
-                    self?.queue.async { [weak self] in self?.receive(data, error: error, id: id) }
-                }
-            }
+            askForDecision(id)
         }
+    }
+    /// `ProviderRPC.poll`: leaves a call open that the service answers once the flow is decided. Runs on the bridge queue.
+    private func askForDecision(_ id: UUID) {
+        guard phase == .running, pending[id] != nil else { return }
+        proxy()?.poll(flowID: id.uuidString) { [weak self] data, error in
+            self?.queue.async { [weak self] in self?.receiveDecision(data, error: error, id: id) }
+        }
+    }
+    private func receiveDecision(_ data: Data?, error: String?, id: UUID) {
+        // Nobody waits any more: the flow was cancelled or timed out, and retired then.
+        guard phase == .running, pending[id] != nil else { return }
+        guard error == nil, let data, data.count <= 65_536, case .pending = try? Self.interpret(data, flowID: id) else {
+            return receive(data, error: error, id: id)
+        }
+        // An older service answers at once, decided or not.
+        pending[id]?.poll = ClockTimer(after: pollInterval, clock: clock, queue: queue) { [weak self] in self?.askForDecision(id) }
     }
     /// An alert the service reported as open and that nobody answered is denied, as in the vendor; a flow the service
     /// never answered is a silent service and gets the fail mode's verdict.
