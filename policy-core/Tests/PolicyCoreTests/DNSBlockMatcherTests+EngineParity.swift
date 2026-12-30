@@ -103,12 +103,6 @@ extension DNSBlockMatcherTests {
                 rules: [Parity.deny(.domain, "ads.example", id: "first"), Parity.deny(.domain, "example", id: "second") { $0.priority = 1 }],
                 process: Parity.curl),
             CreditCase(
-                label: "a process-scoped deny beats an unscoped one of the same priority",
-                rules: [
-                    Parity.deny(.domain, "example", id: "any"),
-                    Parity.deny(.domain, "ads.example", id: "scoped") { $0.process = IdentityPattern(path: Parity.firefox.path) }
-                ], process: Parity.firefox),
-            CreditCase(
                 label: "a priority-1 ordinary deny beats a blocklist host entry",
                 rules: [
                     Parity.rule("bl", .deny, .host, "ads.example", group: "list"), Parity.deny(.domain, "example", id: "mine") { $0.priority = 1 }
@@ -135,7 +129,8 @@ extension DNSBlockMatcherTests {
         }
     }
 
-    /// The same over generated pairs of deny rules (ordinary and blocklist, host and domain, two priorities, two process scopes).
+    /// The same over generated pairs of deny rules (ordinary and blocklist, host and domain, two priorities, two process scopes). Where the
+    /// engine credits a deny for one program, the matcher, which leaves those out, names the other rule if that one blocks for everyone.
     @Test("generated pairs of denies credit the same rule in the matcher and the engine")
     func generatedPairsOfDeniesCreditTheSameRuleInTheMatcherAndTheEngine() throws {
         let ff = Parity.firefox
@@ -157,8 +152,10 @@ extension DNSBlockMatcherTests {
                         let label = "\(denies[first].id) + \(denies[second].id), \(name), \(process.path)"
                         let testCase = Parity.Case(label: label, rules: [denies[first], denies[second]], name: name, process: process, engine: .deny)
                         let (blocked, decision) = try run(testCase)
+                        let scoped = [first, second].map { denies[$0] }.filter { $0.process != nil }.map(\.id)
+                        #expect(blocked.map(scoped.contains) != true, "\(label)")
                         if decision.action == .deny, blocked != nil, decision.selectionStatus != .ambiguousAttribution {
-                            #expect(blocked == decision.ruleID, "\(label)")
+                            #expect(blocked == decision.ruleID || scoped.contains(decision.ruleID ?? ""), "\(label)")
                             checked += 1
                         }
                     }

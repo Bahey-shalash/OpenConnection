@@ -29,8 +29,9 @@ extension XPCDNSObservationSinkIntegrationTests {
         // the filter's own attribution (may be the responsible app)
         let resolver = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
         scoped.process = IdentityPattern(path: try #require(resolver.identity(forAuditToken: myToken)).process.path)
-        var elsewhere = Rule(id: "r-elsewhere", action: .deny, destination: Destination(.host, "else.example"))
+        var elsewhere = Rule(id: "r-elsewhere", action: .allow)
         elsewhere.process = IdentityPattern(path: "/usr/bin/curl")
+        elsewhere.priority = 1
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [rule, allow, scoped, elsewhere], groups: [group]))
         let enabled = LockedFlag(true)
         let listener = AuthenticatedProviderListener(
@@ -43,16 +44,12 @@ extension XPCDNSObservationSinkIntegrationTests {
         let results = await sink.check([
             DNSBlockQuery(name: "x.ads.example", queryType: 1, appAuditToken: myToken),
             DNSBlockQuery(name: "ok.ads.example", queryType: 1, appAuditToken: myToken),
-            DNSBlockQuery(name: "me.example", queryType: 28, appAuditToken: myToken), DNSBlockQuery(name: "else.example", queryType: 1, appAuditToken: myToken),
+            DNSBlockQuery(name: "me.example", queryType: 28, appAuditToken: myToken),
             DNSBlockQuery(name: "fine.example", queryType: 1, appAuditToken: myToken)
         ])
-        // ok.ads.example has an allow rule (for another process, which still counts): the filter decides per connection. else.example is
-        // denied for curl only, and this process is not curl.
-        #expect(
-            results == [
-                .blocked(DNSBlockVerdict(ruleID: "r-ads", groupID: "ads")), .allowed,
-                .blocked(DNSBlockVerdict(ruleID: "r-scoped", groupID: nil)), .allowed, .allowed
-            ])
+        // x.ads.example is blocked because the service knows this process is not curl, which may reach everything. ok.ads.example has an allow
+        // rule (for another process, which still counts) and me.example is denied for this program only: the filter decides both per connection.
+        #expect(results == [.blocked(DNSBlockVerdict(ruleID: "r-ads", groupID: "ads")), .allowed, .allowed, .allowed])
         // Setting off: the service answers "not blocked" for everything.
         enabled.value = false
         let off = await sink.check([DNSBlockQuery(name: "x.ads.example", queryType: 1, appAuditToken: myToken)])

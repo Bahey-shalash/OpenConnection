@@ -107,7 +107,13 @@ in rule-status.md.
     blocked shares the address it goes through, because it may be that one. An allow rule covers such a connection only while its site is the one
     name known at the address; otherwise Block mode refuses it and Ask mode asks. A program with its own encrypted DNS reaches a blocked site,
     unless another program looked the site up. The service keeps these names in memory only, so they are gone after it restarts.
-  - In Block mode lookups still leave the Mac, so a blocked program can send data inside names. Block All makes lookups time out instead of failing
+  - The lookups of a blocked program still leave the Mac, in Block mode and with a rule that blocks it everywhere, so it can send data inside
+    names. They cannot be refused for one program: macOS merges identical lookups of different programs and gives them one answer
+    (`FindDuplicateQuestion` in Apple's published mDNSResponder compares no process), so a refusal would reach programs that are allowed.
+    For the same reason a rule for one program and a site leaves the lookup alone and does not see an alias (CNAME) the site points to.
+  - Where one program is allowed everything with a high priority and another looks up a name on a blocklist, the allowed one can get the
+    blocked answer from macOS for up to a minute.
+  - Block All makes lookups time out instead of failing
     at once.
 - "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
   by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.

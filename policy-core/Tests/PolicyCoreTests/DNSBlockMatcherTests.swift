@@ -198,35 +198,22 @@ struct DNSBlockMatcherTests {
         bpf.bpfTarget = true
         #expect(try matcher([ask, hide, bpf]).isEmpty)
     }
-    @Test("a process scoped rule applies to the querying process only")
-    func aProcessScopedRuleAppliesToTheQueryingProcessOnly() throws {
-        var rule = deny("safari-only", .domain, "social.example")
-        rule.process = IdentityPattern(path: Self.safari.path)
-        var team = deny("team", .domain, "team.example")
-        team.process = IdentityPattern(teamIdentifier: "TEAM123")
-        let m = try matcher([rule, team, deny("all", .domain, "all.example")])
-        #expect(blocked(m, "social.example", Self.safari) == "safari-only")
-        #expect(blocked(m, "social.example", Self.curl) == nil)
-        #expect(blocked(m, "social.example", nil) == nil)
-        #expect(blocked(m, "team.example", Self.safari) == nil)
-        var signed = Self.safari
-        signed.teamIdentifier = "TEAM123"
-        #expect(blocked(m, "team.example", signed) == "team")
-        // A rule without a process pattern blocks every process, and an unknown one too.
-        #expect(blocked(m, "all.example", Self.curl) == "all")
-        #expect(blocked(m, "all.example", nil) == "all")
-        // The process-scoped rule loses to nothing: another process falls back to the unscoped rule when both match.
-        let both = try matcher([rule, deny("fallback", .domain, "example")])
-        #expect(blocked(both, "social.example", Self.curl) == "fallback")
-    }
-    @Test("a user scoped rule applies to that user only")
-    func aUserScopedRuleAppliesToThatUserOnly() throws {
-        var rule = deny("u", .domain, "u.test")
-        rule.userID = 501
-        let m = try matcher([rule])
-        #expect(m.decision(name: "u.test", process: nil, userID: 501, now: Date())?.ruleID == "u")
-        #expect(m.decision(name: "u.test", process: nil, userID: 502, now: Date()) == nil)
-        #expect(m.decision(name: "u.test", process: nil, now: Date()) == nil)
+    /// macOS gives the answer one program got to all of them, so blocking the name for Safari broke the site for every other program.
+    @Test("a rule for one program or user blocks no name, a rule for everyone does")
+    func aRuleForOneProgramOrUserBlocksNoName() throws {
+        var program = deny("safari-only", .domain, "social.example")
+        program.process = IdentityPattern(path: Self.safari.path)
+        var user = deny("u", .domain, "u.test")
+        user.userID = 501
+        let m = try matcher([program, user, deny("all", .domain, "all.example")])
+        for process in [Self.safari, Self.curl, nil] {
+            #expect(blocked(m, "social.example", process) == nil)
+            #expect(m.decision(name: "u.test", process: process, userID: 501, now: Date()) == nil)
+            #expect(blocked(m, "all.example", process) == "all")
+        }
+        let both = try matcher([program, deny("fallback", .domain, "example")])
+        #expect(blocked(both, "social.example", Self.safari) == "fallback")
+        #expect(try matcher([program, user]).isEmpty)
     }
     @Test("a lifetime rule blocks only while its date, process or boot holds")
     func aLifetimeRuleBlocksOnlyWhileItsDateProcessOrBootHolds() throws {

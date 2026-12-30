@@ -92,17 +92,26 @@ struct DNSBlockingIntegrationTests {
         #expect(reply.answers.map(\.alias) == ["x.cdn.example", "x.cdn.example", nil, nil, listed, nil], "the answer says which one it was")
     }
 
+    @Test("a rule for one program leaves the lookup alone, a rule for everyone blocks it for an unknown program too")
+    func aRuleForOneProgramLeavesTheLookupAlone() async throws {
+        let h = try await ServiceHarness.make(
+            rules: [deny("curl-only", .domain, "social.example", process: "/usr/bin/curl"), deny("any", .domain, "x.example")], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let asked = [("social.example", curlToken), ("social.example", safariToken), ("x.example", curlToken), ("x.example", ghostToken)]
+        let reply = try await ask(h, h.connectProvider(), asked)
+        #expect(reply.answers.map(\.blocked) == [false, false, true, true])
+    }
+
+    /// Which program asks still decides whether an allow for one program keeps a listed name resolving.
     @Test("process is resolved by the service from the audit token")
     func processIsResolvedByTheServiceFromTheAuditToken() async throws {
-        let h = try await ServiceHarness.make(rules: [deny("curl-only", .domain, "social.example", process: "/usr/bin/curl")], queryIdentity: identities())
+        var allow = Rule(id: "curl-all", action: .allow)
+        allow.process = IdentityPattern(path: "/usr/bin/curl")
+        allow.priority = 1
+        let h = try await ServiceHarness.make(rules: [deny("t", .domain, "tracker.example", group: "list"), allow], groups: [list], queryIdentity: identities())
         defer { Task { await h.shutdown() } }
-        let provider = h.connectProvider()
-        let reply = try await ask(h, provider, [("social.example", curlToken), ("social.example", safariToken), ("social.example", ghostToken)])
-        #expect(reply.answers.map(\.blocked) == [true, false, false], "an unresolvable token is an unknown process: a rule naming a process does not apply")
-        let unscoped = try await ServiceHarness.make(rules: [deny("any", .domain, "x.example")], queryIdentity: identities())
-        defer { Task { await unscoped.shutdown() } }
-        let again = try await ask(unscoped, unscoped.connectProvider(), [("x.example", ghostToken)])
-        #expect(again.answers.map(\.blocked) == [true])
+        let reply = try await ask(h, h.connectProvider(), [("tracker.example", curlToken), ("tracker.example", safariToken), ("tracker.example", ghostToken)])
+        #expect(reply.answers.map(\.blocked) == [false, true, false], "an unknown program may be the allowed one, so the filter decides")
     }
 
     @Test("the real audit token resolution matches the filter identity")
@@ -115,10 +124,13 @@ struct DNSBlockingIntegrationTests {
         #expect(resolved.userID == me)
         #expect(resolved.process.path.hasPrefix("/"))
         #expect(live.identity(forAuditToken: Data(repeating: 0, count: 3)) == nil)
-        let scoped = try await ServiceHarness.make(rules: [deny("mine", .domain, "mine.example", process: resolved.process.path)])
+        var allow = Rule(id: "mine", action: .allow)
+        allow.process = IdentityPattern(path: resolved.process.path)
+        allow.priority = 1
+        let scoped = try await ServiceHarness.make(rules: [deny("t", .domain, "tracker.example", group: "list"), allow], groups: [list])
         defer { Task { await scoped.shutdown() } }
-        let reply = try await ask(scoped, scoped.connectProvider(), [("mine.example", scoped.token)])
-        #expect(reply.answers.first?.ruleID == "mine")
+        let reply = try await ask(scoped, scoped.connectProvider(), [("tracker.example", scoped.token)])
+        #expect(reply.answers.map(\.blocked) == [false], "the allow for this very program was found")
     }
 
     @Test("allow rule keeps a name resolvable")

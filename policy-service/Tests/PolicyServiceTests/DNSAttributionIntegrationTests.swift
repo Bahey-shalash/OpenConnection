@@ -276,4 +276,38 @@ struct DNSAttributionIntegrationTests {
         #expect(refused.host == "site.example" && refused.remoteAddress == "192.0.2.9", "the history says which site was refused")
         #expect(refused.detail?.verifiedHostnames.isEmpty == true, "and does not claim that the connection had this name")
     }
+
+    /// The DNS proxy answers the lookup of a site blocked for one program, because macOS would give a refusal to all programs. So the filter
+    /// alone has to keep that program out, also when macOS no longer names its connection.
+    @Test("a site blocked for one program stays blocked for it without a name, and open for another program")
+    func aSiteBlockedForOneProgramStaysBlockedForItWithoutAName() async throws {
+        let clock = ManualClock()
+        let signing = FakeCodeSigning()
+        let blocked = try scriptedToken(pid: 5_000)
+        let other = try scriptedToken(pid: 5_002)
+        signing.register(.developer(identifier: "org.example.blocked", team: "TEAM123456"), auditToken: blocked)
+        signing.register(.developer(identifier: "org.example.other", team: "TEAM123456"), auditToken: other)
+        let identity = ProcessIdentityResolver(inspector: signing, clock: clock)
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: identity, clock: clock)
+        var rule = Rule(id: "site", action: .deny, destination: Destination(.host, "site.example"))
+        rule.process = IdentityPattern(codeIdentifier: "org.example.blocked")
+        let session = ProviderFlowSession(
+            admission: try PolicyCoordinator(policy: Policy(rules: [rule], mode: .silentAllow), clock: clock),
+            flowResolver: TrustedFlowResolver(identity: identity, responsible: ResponsibleAttribution { _ in nil }), dns: dns)
+        func action(_ token: Data, name: String? = nil) async throws -> Action? {
+            try await session.evaluate(
+                ProviderFlowEnvelope(
+                    id: UUID(), sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.9", remotePort: 443,
+                    assertedHostname: name, observedAt: clock.now())
+            ).decision?.action
+        }
+        for token in [blocked, other] { _ = try await dns.record(envelope(token, host: "site.example")) }
+        #expect(try await action(blocked) == .deny, "it looked the site up itself")
+        #expect(try await action(blocked, name: "site.example") == .deny)
+        #expect(try await action(other, name: "site.example") == .allow)
+        #expect(try await action(other) == .allow)
+        clock.advance(by: 3_600)
+        #expect(try await action(blocked) == .deny, "long after the lookup expired")
+        #expect(try await action(other) == .allow)
+    }
 }

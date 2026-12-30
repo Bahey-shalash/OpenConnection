@@ -15,6 +15,9 @@ extension DNSBlockMatcherTests {
             /// N10: a deny that names facts a DNS query does not carry (ports, transport, protocol, helper, profile, incoming) or that has no
             /// host or domain destination never blocks a name. The matcher resolves where the engine denies.
             case denyNeedsFactsTheQueryLacks
+            /// N10: a deny for one program or user never blocks a name, because macOS gives every program the same answer. The matcher resolves
+            /// where the engine denies.
+            case answerReachesEveryProgram
             /// N10: a Once rule never blocks a name (a query cannot consume it). The matcher resolves where the engine denies.
             case onceNeverBlocks
             /// N10: the operation mode is not consulted, so Silent Deny (or an Ask winner under it) blocks no name.
@@ -158,13 +161,13 @@ extension DNSBlockMatcherTests {
                 Case(
                     label: "an Ask winner under Silent Deny", rules: [rule("q", .ask, priority: 1), deny()], mode: .silentDeny, blockedBy: nil, engine: .deny,
                     divergence: .operationModeNotConsulted),
-                // Scope that a query carries (process, user, lifetime) and scope it does not.
+                // Scope that a query carries (lifetime), scope the answer cannot keep to (process, user) and scope the query lacks.
                 Case(label: "process-scoped deny, other process", rules: [deny { $0.process = IdentityPattern(path: ff.path) }], blockedBy: nil, engine: .ask),
                 Case(
-                    label: "process-scoped deny, that process", rules: [deny { $0.process = IdentityPattern(path: ff.path) }], process: ff, blockedBy: "d",
-                    engine: .deny),
+                    label: "process-scoped deny, that process", rules: [deny { $0.process = IdentityPattern(path: ff.path) }], process: ff, blockedBy: nil,
+                    engine: .deny, divergence: .answerReachesEveryProgram),
                 Case(label: "deny for another user", rules: [deny { $0.userID = 502 }], blockedBy: nil, engine: .ask),
-                Case(label: "deny for this user", rules: [deny { $0.userID = 501 }], blockedBy: "d", engine: .deny),
+                Case(label: "deny for this user", rules: [deny { $0.userID = 501 }], blockedBy: nil, engine: .deny, divergence: .answerReachesEveryProgram),
                 Case(label: "outgoing deny", rules: [deny { $0.direction = .outgoing }], blockedBy: "d", engine: .deny),
                 Case(label: "incoming deny", rules: [deny { $0.direction = .incoming }], blockedBy: nil, engine: .ask),
                 Case(

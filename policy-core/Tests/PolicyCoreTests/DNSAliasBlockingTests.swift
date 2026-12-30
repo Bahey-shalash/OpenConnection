@@ -65,17 +65,13 @@ struct DNSAliasBlockingTests {
         #expect(try blocked([host], list(), aliases: ["edge.cdn.example"]) == "host")
         #expect(try blocked([host], list(), aliases: ["other.cdn.example"]) == nil)
     }
-    @Test("a deny rule for one program blocks the alias for that program only")
-    func aDenyRuleForOneProgramBlocksTheAliasForItOnly() throws {
+    @Test("a deny rule for one program blocks no alias, because the answer would reach every program")
+    func aDenyRuleForOneProgramBlocksNoAlias() throws {
         var deny = Rule(id: "own", action: .deny, destination: Destination(.domain, "cdn.example"))
         deny.process = IdentityPattern(path: "/usr/bin/curl")
         let matcher = try DNSBlockMatcher(policy: Policy(rules: [deny], groups: []))
-        func ruleID(_ path: String?) -> String? {
-            matcher.aliasDecision(aliases: ["edge.cdn.example"], of: "www.shop.example", process: path.map { ProcessIdentity(path: $0) }, now: now)?.ruleID
-        }
-        #expect(ruleID("/usr/bin/curl") == "own")
-        #expect(ruleID("/usr/bin/nc") == nil)
-        #expect(ruleID(nil) == nil)
+        let curl = ProcessIdentity(path: "/usr/bin/curl")
+        #expect(matcher.aliasDecision(aliases: ["edge.cdn.example"], of: "www.shop.example", process: curl, now: now) == nil)
     }
     @Test("allowing the site repairs it when its alias is denied by a rule")
     func allowingTheSiteRepairsItWhenItsAliasIsDenied() throws {

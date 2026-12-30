@@ -24,8 +24,9 @@ public struct DNSBlockDecision: Equatable, Sendable {
 ///
 /// Conservative by design: a name is blocked only when the verdict cannot depend on anything the DNS query does not carry.
 /// - A deny rule counts when it is enabled, its group is enabled, its destination is a domain or host, it is in effect (lifetime),
-///   and it has no ports, transport, protocol number, helper, profile, and direction nil or outgoing. A process pattern counts only
-///   when the querying process matches it; a user restriction only when the caller knows the user.
+///   and it has no process pattern, user, ports, transport, protocol number, helper, profile, and direction nil or outgoing.
+/// - A deny for one program or user never blocks a name: macOS answers all programs from one cache and merges their identical questions,
+///   so the blocked answer for that program would reach the others for up to a minute. The filter refuses its connection instead.
 /// - Name matching is the engine's: a domain rule matches itself and everything below it on a label boundary, a host rule only the
 ///   exact name; names are lowercase ACE; entries a blocklist group disabled (`disabledDomains`, `disabledHosts`) are ignored,
 ///   and so is a blocklist for the names it has an exception for (`RuleGroup.exceptions`).
@@ -46,8 +47,6 @@ public struct DNSBlockMatcher: Sendable {
         let id: String
         let groupID: String?
         let position: Int
-        let process: IdentityPattern?
-        let userID: UInt32?
         let lifetime: Lifetime?
         /// Indices into `overrides` of the rules this entry does not outrank for certain.
         let outrankedBy: [Int]
@@ -122,6 +121,8 @@ public struct DNSBlockMatcher: Sendable {
 
     /// A rule the DNS matcher looks at: a switched-on filter rule.
     private static func live(_ rule: Rule, _ matcher: RuleMatcher) -> Bool { matcher.isFilterRule(rule) && matcher.isSwitchedOn(rule) }
+    /// Whether a deny holds for whoever asks, so that its answer may reach every program (see the type comment).
+    private static func holdsForEveryone(_ rule: Rule) -> Bool { rule.process == nil && rule.userID == nil }
 
     /// Allow and ask rules that the engine may rank above a deny for this name (see the type comment). Returns them in index order.
     private mutating func indexOverrides(_ rules: [Rule], _ matcher: RuleMatcher) -> [Rule] {
@@ -186,7 +187,7 @@ public struct DNSBlockMatcher: Sendable {
     private mutating func indexDeny(
         _ rule: Rule, position: Int, names: [String], _ ranking: CandidateRanking, _ overrideRanking: OverrideRanking
     ) -> Bool {
-        guard rule.ports == nil, rule.transport == nil, rule.protocolNumber == nil, rule.helper == nil, rule.profileID == nil,
+        guard Self.holdsForEveryone(rule), rule.ports == nil, rule.transport == nil, rule.protocolNumber == nil, rule.helper == nil, rule.profileID == nil,
             rule.direction == nil || rule.direction == .outgoing
         else { return false }
         guard let host = try? ranking.blocklistHitReplaces(rule, hitKind: .host), let domain = try? ranking.blocklistHitReplaces(rule, hitKind: .domain)
@@ -194,8 +195,8 @@ public struct DNSBlockMatcher: Sendable {
         gatewayReplacement[position] = GatewayReplacement(host: host, domain: domain)
         let isHost = rule.destination?.kind == .host
         let entry = Entry(
-            id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID, lifetime: rule.lifetime,
-            outrankedBy: overrideRanking.outrankedBy(rule), isBlocklist: false, isHost: isHost)
+            id: rule.id, groupID: rule.groupID, position: position, lifetime: rule.lifetime, outrankedBy: overrideRanking.outrankedBy(rule),
+            isBlocklist: false, isHost: isHost)
         for name in names {
             if isHost { denyHosts[name, default: []].append(entry) } else { denyDomains[name, default: []].append(entry) }
         }
@@ -210,12 +211,13 @@ public struct DNSBlockMatcher: Sendable {
         let excepting = rules.compiled.exceptions.groups(excepting: name, at: now)
         return rules.compiled.index.namedCandidates(for: name).compactMap { position in
             let rule = rules.compiled.policy.rules[position]
-            guard rules.isBlocklistEntry(rule), Self.live(rule, rules), !rules.isExcepted(rule, groups: excepting) else { return nil }
+            guard rules.isBlocklistEntry(rule), Self.live(rule, rules), Self.holdsForEveryone(rule) else { return nil }
+            guard !rules.isExcepted(rule, groups: excepting) else { return nil }
             let isHost = rule.destination?.kind == .host
             let names = rules.destinationNames(rule)
             guard let match = isHost ? names.first(where: { $0 == name }) : suffixes.first(where: names.contains) else { return nil }
             let entry = Entry(
-                id: rule.id, groupID: rule.groupID, position: position, process: rule.process, userID: rule.userID, lifetime: rule.lifetime,
+                id: rule.id, groupID: rule.groupID, position: position, lifetime: rule.lifetime,
                 outrankedBy: isHost ? blocklistOutrankedBy.host : blocklistOutrankedBy.domain, isBlocklist: true, isHost: isHost)
             return (entry, match.count)
         }
@@ -244,8 +246,8 @@ public struct DNSBlockMatcher: Sendable {
 
     /// The rule that blocks `name` for `process`, or nil when the name must be resolved normally.
     /// - Parameter name: the queried name without trailing dot (a trailing dot is significant, as in the engine).
-    /// - Parameter process: the process behind the query, resolved by the trusted adapter; nil when unknown, so rules naming a process do not apply.
-    /// - Parameter userID: the effective user of the query; nil when unknown, so user-restricted rules do not apply.
+    /// - Parameter process: the process behind the query, resolved by the trusted adapter; nil when unknown, so an allow for any program may be its own.
+    /// - Parameter userID: the effective user of the query; nil when unknown, so an allow for any user may be theirs.
     /// - Parameter now, bootID, loginSessionID: the facts lifetimes are checked against, as for a flow. `now` is the caller's clock (the
     ///   service's); there is no default, so a lifetime is never judged on a wall clock nobody chose.
     public func decision(
@@ -356,7 +358,7 @@ public struct DNSBlockMatcher: Sendable {
             }
         }
         var survivors: [Int: Survivor] = [:]
-        for (entry, length) in candidates where Self.denyApplies(entry, query.process, query.userID, query.denyFacts) && !outranked(entry) {
+        for (entry, length) in candidates where RuleMatcher.lifetimeInEffect(entry.lifetime, of: entry.id, query.denyFacts) && !outranked(entry) {
             if let known = survivors[entry.position], known.length >= length { continue }
             survivors[entry.position] = Survivor(entry: entry, length: length)
         }
@@ -383,14 +385,6 @@ public struct DNSBlockMatcher: Sendable {
             if index < name.endIndex { result.append(String(name[index...])) }
         }
         return result
-    }
-
-    private static func denyApplies(_ entry: Entry, _ process: ProcessIdentity?, _ userID: UInt32?, _ facts: LifetimeFacts) -> Bool {
-        if let wanted = entry.userID, wanted != userID { return false }
-        if let pattern = entry.process {
-            guard let process, RuleMatcher.patternMatches(pattern, process, permitUnknownTrust: true, ignoreTrust: false) else { return false }
-        }
-        return RuleMatcher.lifetimeInEffect(entry.lifetime, of: entry.id, facts)
     }
 
     /// An allow or ask rule that may outrank a deny counts unless the query shows it cannot apply: another process or user, or a
