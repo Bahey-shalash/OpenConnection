@@ -76,8 +76,8 @@ import Testing
         #expect(n.posted.isEmpty, "a disabled rule shows nothing")
     }
 
-    @Test("simulation decisions and monitor connections reach the dispatcher")
-    func simulationDecisionsAndMonitorConnectionsReachTheDispatcher() async throws {
+    @Test("monitor connections reach the dispatcher, made-up ones do not")
+    func monitorConnectionsReachTheDispatcherAndMadeUpOnesDoNot() async throws {
         let n = RecordingNotifier()
         let model = AppGraph.testing(notifier: n)
         var r = domainRule(.deny, "example.com", id: "r1")
@@ -85,14 +85,13 @@ import Testing
         try model.store.add(r)
         model.simulation.hostname = "example.com"
         model.simulation.simulate()
-        #expect(n.posted.count == 1, "the simulated connection matched the notifying rule once")
-        model.simulation.refresh()
-        #expect(n.posted.count == 1, "re-evaluating the same flow does not notify again")
+        #expect(model.simulation.entries.first?.decision.ruleID == "r1")
+        #expect(n.posted.isEmpty, "nothing connected")
         let t = FakeTraffic()
         let ts = Int64(model.store.now.timeIntervalSince1970)
         t.rows = [try FakeTraffic.row("svc-1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", rule: "r1", lastSeen: ts)]
         model.monitor.feed.trafficSource = t
         await model.monitor.refresh()
-        #expect(n.posted.count == 2)
+        #expect(n.posted.count == 1)
     }
 }

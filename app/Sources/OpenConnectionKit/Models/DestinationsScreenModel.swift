@@ -158,20 +158,18 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     private let history: ChangeHistory
     private let repository: RuleRepository
     private let settings: SettingsStore
-    private let simulation: Simulation
     private let monitor: MonitorScreenModel
     private let navigator: Navigator
     private let clock: any WallClock
 
     public init(
-        log: DestinationLog, repository: RuleRepository, settings: SettingsStore, simulation: Simulation, monitor: MonitorScreenModel, navigator: Navigator,
+        log: DestinationLog, repository: RuleRepository, settings: SettingsStore, monitor: MonitorScreenModel, navigator: Navigator,
         history: ChangeHistory, clock: any WallClock
     ) {
         self.history = history
         self.log = log
         self.repository = repository
         self.settings = settings
-        self.simulation = simulation
         self.monitor = monitor
         self.navigator = navigator
         self.clock = clock
@@ -279,7 +277,6 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         do {
             try history.perform(name, saying: success) { try work() }
             if history.said?.text != success { history.say(success) }
-            simulation.refresh()
             return .done(success)
         } catch { return .failed(errorText(error)) }
     }

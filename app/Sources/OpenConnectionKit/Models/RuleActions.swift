@@ -92,7 +92,6 @@ import PolicyCore
     func setGroup(_ id: String, on: Bool) {
         perform(on ? tr("Turn On Group") : tr("Turn Off Group")) {
             try repository.setGroupEnabled(on, groupID: id)
-            screen.ruleEdited()
         }
     }
     /// What is dropped on a blocklist the person keeps joins it. What the list already has stays as it is.
@@ -103,7 +102,6 @@ import PolicyCore
             var added = 0
             try history.perform(tr("Add to This List")) {
                 for data in data { added += try repository.addEntries(data, to: id) }
-                screen.ruleEdited()
             }
             history.say(tr("%lld sites added.", count: added), offersUndo: added > 0 && history.undoName == tr("Add to This List"))
         }

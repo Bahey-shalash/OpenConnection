@@ -4,7 +4,6 @@ import PolicyCore
 /// Leaves a site out of the blocklists: which name, in which lists, in which profile and until when.
 struct AllowedSiteSheet: View {
     @Environment(RuleRepository.self) private var repository
-    @Environment(Simulation.self) private var simulation
     @Environment(\.dismiss) private var dismiss
     @Environment(ChangeHistory.self) private var history
     @FocusState private var nameFocused: Bool
@@ -70,7 +69,6 @@ struct AllowedSiteSheet: View {
             try history.perform(tr("Allow Site"), saying: tr("%@ allowed", site)) {
                 try repository.allowSite(name, includesSubdomains: includesSubdomains, lists: chosen, profiles: profile.map { [$0] }, until: ends ? end : nil)
             }
-            simulation.refresh()
             dismiss()
         } catch { problem = errorText(error) }
     }

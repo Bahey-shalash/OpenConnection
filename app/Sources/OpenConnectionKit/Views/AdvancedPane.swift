@@ -7,7 +7,6 @@ import PolicyWire
 struct AdvancedPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
-    @Environment(Simulation.self) private var simulation
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
     @Environment(Navigator.self) private var navigator
@@ -119,7 +118,6 @@ struct AdvancedPane: View {
         loadProblem = nil
         do {
             try backup.loadRules(Data(contentsOf: url), name: url.lastPathComponent)
-            simulation.refresh()
         } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
     }
     /// A file from the Finder goes where its kind belongs.
@@ -262,7 +260,6 @@ struct EncryptionAndLoggingSection: View {
 /// What "Load Rules and Settings…" replaced, with the way back. It asks first when that would lose changes made since.
 private struct LoadResult: View {
     @Environment(BackupController.self) private var backup
-    @Environment(Simulation.self) private var simulation
     @Environment(SettingsStore.self) private var settingsStore
     let loaded: LoadedRules
     @Binding var problem: String?
@@ -292,7 +289,6 @@ private struct LoadResult: View {
         do {
             if confirmed { try backup.confirmGoBack() } else { try backup.goBack() }
             problem = nil
-            simulation.refresh()
         } catch { problem = errorText(error) }
     }
 }

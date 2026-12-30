@@ -13,6 +13,7 @@ app-updater/Sources/OpenConnectionUpdater/Preferences.swift:FilePreferencesStore
 app-updater/Sources/OpenConnectionUpdater/Preferences.swift:PreferencesStore.saveOrThrow | Declared for the update check, which uses `updateOrThrow` instead. Only the tests save through it
 app/Sources/OpenConnectionKit/Models/AlertCancellation.swift:AlertCancellation.processDidTerminate | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift:AlertCoordinator.cancelCurrent | no production caller; tests pin it and no test may be dropped
+app/Sources/OpenConnectionKit/Models/AlertCoordinator.swift:AlertCoordinator.enqueue | no production caller since Try Your Rules asks no question; tests put a question in front with it
 app/Sources/OpenConnectionKit/Models/AlertRuleBuilder.swift:AlertRuleBuilder.disabledReason | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AlertRuleBuilder.swift:AlertRuleBuilder.scopes | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AlertWindowPresenter.swift:AlertWindowPresenter.isAttached | test observation accessor over private state; a test-side extension could not reach it without widening access

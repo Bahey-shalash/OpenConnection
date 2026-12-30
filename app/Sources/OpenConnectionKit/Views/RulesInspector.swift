@@ -3,7 +3,6 @@ import PolicyCore
 
 /// The column beside the list: the selected rule, the selected rules, or with nothing selected the list itself.
 struct RulesInspector: View {
-    @Environment(RulesScreenModel.self) private var screen
     @Environment(RuleRepository.self) private var repository
     let actions: RuleActions
     let selection: Set<String>
@@ -19,10 +18,7 @@ struct RulesInspector: View {
         } else if selection.count == 1, let id = selection.first, let rule = repository.rule(id) {
             RuleEditorView(
                 now: repository.now, rule: rule, style: .inspector,
-                onDone: { id in
-                    screen.ruleEdited()
-                    if let id { actions.reveal(id) }
-                }
+                onDone: { id in if let id { actions.reveal(id) } }
             ).id(rule.id)
         } else if selection.count > 1 {
             SeveralRulesInspector(actions: actions, selection: selection)

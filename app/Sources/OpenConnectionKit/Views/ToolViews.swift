@@ -415,6 +415,12 @@ private struct SimulationResults: View {
 }
 
 extension Simulation.Entry {
-    fileprivate var answer: String { answeredAs.map { tr("Answered %@", $0.title) } ?? decision.action.title }
+    fileprivate var answer: String {
+        switch decision.action {
+        case .allow: tr("Would be allowed")
+        case .deny: tr("Would be blocked")
+        case .ask: tr("Would ask you")
+        }
+    }
     fileprivate var why: String { decision.ruleID == nil ? tr("The choice for new apps applies") : tr("One of your rules decided this") }
 }

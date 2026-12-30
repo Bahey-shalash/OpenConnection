@@ -323,7 +323,7 @@ public struct PromptOutcome: Equatable, Sendable {
     }
 }
 
-/// Where alerts come from. `AgentClient` is the real source; `SimulatedPromptSource` feeds the synthetic workspace.
+/// Where alerts come from. `AgentClient` is the real source, `ServicePromptSource` the one of the moment.
 public protocol PromptSource: Sendable {
     func fetchRequests() async throws -> [AlertRequest]
     func respond(to request: AlertRequest, action: Action) async throws
@@ -382,18 +382,6 @@ extension AgentClient: PromptSource {
         return IdentityResolution(
             action: action, answered: r.decision != nil, answeredAs: r.decision?.action, next: r.prompt.map(AlertRequest.init(prompt:)),
             updatedKeys: r.records.map(\.key), removedKeys: r.removedKeys, ruleID: r.ruleID, ruleError: r.ruleError)
-    }
-}
-public actor SimulatedPromptSource: PromptSource {
-    private var queue: [AlertRequest] = []
-    public private(set) var answered: [(UUID, Action)] = []
-    public init() {}
-    public func enqueue(_ request: AlertRequest) { queue.append(request) }
-    public func fetchRequests() async throws -> [AlertRequest] { queue }
-    public func respond(to request: AlertRequest, action: Action) async throws {
-        guard queue.contains(where: { $0.id == request.id }) else { throw AgentClientError.remote(tr("This question no longer waits for an answer.")) }
-        queue.removeAll { $0.id == request.id }
-        answered.append((request.id, action))
     }
 }
 

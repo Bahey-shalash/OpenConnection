@@ -64,7 +64,7 @@ public struct AppPorts {
     /// The time of the process, handed to every model.
     public let clock: any WallClock
     public let store: RuleStore
-    public let router = RoutingPromptSource()
+    public let router = ServicePromptSource()
     public let alerts: AlertCoordinator
     public let monitor: MonitorScreenModel
     public let profiles: ProfileController
@@ -122,7 +122,7 @@ public struct AppPorts {
         activation.eraser = UninstallEraser(
             history: HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns), traces: ports.traces)
         dnsSettings = DNSSettingsFollower(activation: activation, clock: clock, hasServiceSettings: { [store] in store.isRemote })
-        simulation = Simulation(store: store, router: router, alerts: alerts)
+        simulation = Simulation(store: store)
         verdicts = TemporaryVerdicts(store: store)
         notifier = ports.notifier
         ruleActions = RuleActionDispatcher(store: store, notifier: ports.notifier)
@@ -138,14 +138,14 @@ public struct AppPorts {
         history = ChangeHistory(repository: store.repository, clock: clock)
         history.speak = { SpokenNews.say($0) }
         appsScreen = AppsScreenModel(
-            log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, clock: clock)
+            log: destinations, repository: store.repository, settings: store.settingsStore, monitor: monitor, clock: clock)
         monitorActions = MonitorActions(
-            verdicts: verdicts, simulation: simulation, monitor: monitor, repository: store.repository, history: history, apps: appsScreen)
+            verdicts: verdicts, monitor: monitor, repository: store.repository, history: history, apps: appsScreen)
         rulesScreen = RulesScreenModel(
-            repository: store.repository, settings: store.settingsStore, simulation: simulation, currentUserID: getuid())
+            repository: store.repository, settings: store.settingsStore, currentUserID: getuid())
         rulesScreen.seenPrograms = { [destinations] in destinations.programs }
         destinationsScreen = DestinationsScreenModel(
-            log: destinations, repository: store.repository, settings: store.settingsStore, simulation: simulation, monitor: monitor, navigator: navigator,
+            log: destinations, repository: store.repository, settings: store.settingsStore, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
         home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
         spokenNews = SpokenNews { [alerts, home, network] in
@@ -178,27 +178,15 @@ public struct AppPorts {
 
     private func wireConfiguration() {
         store.onPromptsChanged = { [alerts] in Task { await alerts.refresh() } }
-        store.onActiveProfileChange = { [activation, simulation] id in
-            activation.activeProfileDidChange(id)
-            simulation.refresh()
-        }
+        store.onActiveProfileChange = { [activation] in activation.activeProfileDidChange($0) }
         store.mirror.onStrictBeforeService = { [history, store] in history.use(.strict, in: store.repository) }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
         controls.switchFilterOff = { [activation] in await activation.deactivate(.filterExtension) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
-        history.onChange = { [simulation, alerts] in
-            simulation.refresh()
-            alerts.rulesChanged()
-        }
+        history.onChange = { [alerts] in alerts.rulesChanged() }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
-        simulation.onDecision = { [ruleActions] flow, decision in
-            guard let id = decision.ruleID else { return }
-            ruleActions.connectionSeen(
-                id: flow.id, ruleID: id, process: AppName.ofProcess(flow.process.path), host: flow.verifiedHostnames?.first ?? flow.remoteAddress,
-                outcome: decision.action.rawValue)
-        }
     }
 
     private func wireAlerts() {
@@ -223,8 +211,7 @@ public struct AppPorts {
         alerts.context.sessionUserID = { [service] in service.userID ?? getuid() }
         alerts.context.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }
         alerts.context.stillAsked = { [store] in store.stillAsked($0) }
-        alerts.onAnswered = { [simulation, store, alerts] request, action, _ in
-            simulation.recordAnswer(request: request, action: action)
+        alerts.onAnswered = { [store, alerts] _, _, _ in
             guard store.isRemote else { return }
             Task {
                 await store.poll()
@@ -296,13 +283,11 @@ public struct AppPorts {
                     // The service may have started just now, and the filter finds it a little later.
                     if self.controls.protection.isBroken { self.controls.beginStart() }
                     self.lifecycle.installBuiltInBlocklistsOnce()
-                    self.simulation.refresh()
                 }
             } else {
                 if self.store.isRemote { self.controls.endStart() }
                 // A drop that is being retried keeps the service's snapshot read-only. Anything else returns to the local file.
                 if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
-                self.simulation.refresh()
             }
         }
         monitor.feed.onWatch = { [service] in service.pollSoon() }

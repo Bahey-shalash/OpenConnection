@@ -5,7 +5,6 @@ import PolicyCore
 struct BlockingListsCard: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(Simulation.self) private var simulation
     @Environment(ChangeHistory.self) private var history
     private let page: BlockingPageState
     var open: (MainDestination) -> Void
@@ -91,7 +90,6 @@ struct BlockingListsCard: View {
         defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
             let result = try history.perform(tr("Import List")) { try repository.importList(Data(contentsOf: url), fileName: url.lastPathComponent) }
-            simulation.refresh()
             imported = (result.groupID, CommandOutcome(text: ImportNotice.text(imported: result.imported, rejected: result.rejected), failed: false))
             page.show(["list:" + result.groupID])
         } catch { imported = (nil, CommandOutcome(text: tr("Could not import %@: %@", url.lastPathComponent, errorText(error)), failed: true)) }

@@ -17,13 +17,6 @@ import Testing
     private func rows(_ graph: AppGraph, item: RuleSidebarItem = .all, search: String = "", query: RuleListQuery? = nil) -> [RuleRow] {
         graph.rulesScreen.rows(item: item, search: search, changeKind: .all, unusedPeriod: .month, query: query ?? RuleListQuery(item: item))
     }
-    /// Counts how many times the simulation re-evaluates its one flow.
-    private func countingRefreshes(_ graph: AppGraph) -> () -> Int {
-        graph.simulation.simulate()
-        var count = 0
-        graph.simulation.onDecision = { _, _ in count += 1 }
-        return { count }
-    }
 
     @Test("the list runs the query, then the filter, then makes the rows")
     func listRunsTheQueryThenTheFilterThenMakesTheRows() throws {
@@ -58,7 +51,7 @@ import Testing
     func currentUserIsAnInput() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = RulesScreenModel(
-            repository: graph.store.repository, settings: graph.store.settingsStore, simulation: graph.simulation, currentUserID: 777)
+            repository: graph.store.repository, settings: graph.store.settingsStore, currentUserID: 777)
         var mine = allow("mine")
         mine.userID = 777
         try graph.store.repository.add(mine, approved: true)
@@ -125,22 +118,17 @@ import Testing
         #expect(screen.approveAndNext(selection: ["c"], visible: visible) == [], "nothing left: the selection empties")
     }
 
-    @Test("the composed actions refresh the simulation")
-    func composedActionsRefreshTheSimulation() throws {
+    @Test("the composed actions change the rules")
+    func composedActionsChangeTheRules() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         for id in ["a", "b", "c", "d"] { try graph.store.repository.add(allow(id), approved: true) }
-        let refreshes = countingRefreshes(graph)
         let screen = graph.rulesScreen
         try screen.setEnabled(false, rule: "a")
         #expect(graph.store.rule("a")?.enabled == false)
-        #expect(refreshes() == 1)
         try screen.delete(["b"])
         #expect(graph.store.rule("b") == nil)
-        #expect(refreshes() == 2)
         try screen.makeSuggestedPermanent(["c"])
-        #expect(refreshes() == 3)
-        screen.ruleEdited()
-        #expect(refreshes() == 4)
+        #expect(graph.store.rule("c")?.lifetime == nil)
     }
 
     @Test("an expired rule becomes permanent through the screen")
@@ -153,10 +141,8 @@ import Testing
         clock.advance(by: 120)
         #expect(try graph.store.removeExpiredRules() == 1)
         #expect(graph.store.expiredTemporary.map(\.id) == ["t"])
-        let refreshes = countingRefreshes(graph)
         try graph.rulesScreen.makeExpiredPermanent(["t"])
         #expect(graph.store.expiredTemporary.isEmpty)
-        #expect(refreshes() == 1)
     }
 
 }

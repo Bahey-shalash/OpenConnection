@@ -602,7 +602,6 @@ private struct NextQuestions: View {
 private struct AlertReceiptLine: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
-    @Environment(Simulation.self) private var simulation
     @Environment(SettingsStore.self) private var settingsStore
     let receipt: AlertReceipt
     @State private var problem: String?
@@ -636,7 +635,6 @@ private struct AlertReceiptLine: View {
         do {
             try make()
             problem = nil
-            simulation.refresh()
         } catch { problem = errorText(error) }
     }
 }

@@ -83,18 +83,16 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     private let log: DestinationLog
     private let repository: RuleRepository
     private let settings: SettingsStore
-    private let simulation: Simulation
     private let monitor: MonitorScreenModel
     private let clock: any WallClock
 
     public init(
-        log: DestinationLog, repository: RuleRepository, settings: SettingsStore, simulation: Simulation, monitor: MonitorScreenModel,
+        log: DestinationLog, repository: RuleRepository, settings: SettingsStore, monitor: MonitorScreenModel,
         clock: any WallClock
     ) {
         self.log = log
         self.repository = repository
         self.settings = settings
-        self.simulation = simulation
         self.monitor = monitor
         self.clock = clock
     }
@@ -272,7 +270,6 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         do {
             try change()
             changes += 1
-            simulation.refresh()
             problem = nil
         } catch { problem = errorText(error) }
     }

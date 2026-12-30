@@ -20,7 +20,6 @@ private struct GroupInspectorTitle: View {
 }
 
 struct GroupInspector: View {
-    @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RulesScreenModel.self) private var screen
@@ -116,7 +115,6 @@ struct GroupInspector: View {
     private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
             try history.perform(name, saying: saying, change)
-            simulation.refresh()
         } catch {
             self.error = errorText(error)
             load()
@@ -162,7 +160,6 @@ private struct ProfileApplicability: View {
 
 /// Whether a list or group applies while one profile is active.
 private struct ProfileSwitchRow: View {
-    @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ChangeHistory.self) private var history
@@ -187,14 +184,12 @@ private struct ProfileSwitchRow: View {
     private func set(_ on: Bool) {
         do {
             try history.perform(tr("Change Profiles of a List")) { try repository.setGroup(groupID, disabled: !on, inProfile: profile.id) }
-            simulation.refresh()
         } catch { self.error = errorText(error) }
     }
 }
 
 struct BlocklistInspector: View {
     @Environment(ListDownloader.self) private var lists
-    @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ConfigurationMirror.self) private var mirror
@@ -292,7 +287,6 @@ struct BlocklistInspector: View {
     private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
             try history.perform(name, saying: saying, change)
-            simulation.refresh()
         } catch { self.error = errorText(error) }
     }
 
@@ -324,7 +318,6 @@ struct BlocklistInspector: View {
             try history.perform(tr("Update List"), saying: tr("List updated")) {
                 _ = try repository.importBlocklist(data, name: repository.groupName(groupID), into: groupID, subscriptionURL: text)
             }
-            simulation.refresh()
         } catch {
             repository.updateGroupMetadata(groupID) {
                 $0.lastChecked = repository.now
@@ -338,7 +331,6 @@ struct BlocklistInspector: View {
 struct ProfileInspector: View {
     @Environment(ProfileController.self) private var profiles
     @Environment(QuickControls.self) private var controls
-    @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RulesScreenModel.self) private var screen
@@ -433,7 +425,6 @@ struct ProfileInspector: View {
     }
     private func delete(rules: Bool) {
         run(tr("Delete Profile"), saying: tr("Profile deleted")) { try repository.deleteProfile(profileID, deleteRules: rules) }
-        simulation.refresh()
     }
     private func run(_ name: String, saying: String? = nil, _ work: () throws -> Void) {
         do { try history.perform(name, saying: saying, work) } catch { self.error = errorText(error) }

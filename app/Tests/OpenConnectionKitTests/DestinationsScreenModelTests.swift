@@ -170,14 +170,12 @@ struct DestinationsScreenModelTests {
 
     // MARK: actions
 
-    @Test("blocking says what it did and refreshes the simulation")
-    func blockingSaysWhatItDidAndRefreshesTheSimulation() {
+    @Test("blocking says what it did")
+    func blockingSaysWhatItDid() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = graph.destinationsScreen
-        let refreshes = graph.countingSimulationRefreshes()
         let one = screen.blockEverywhere([record("Tracker.Example.com")])
         #expect(one == .done(String(format: tr("Blocked %@ for every app. It is in My Blocklist."), "example.com")), "the rule covers the whole domain")
-        #expect(refreshes() == 1)
         let two = screen.blockEverywhere([record("a.example.com"), record("A.example.com", path: "/bin/b"), record("b.example.com")])
         #expect(two == .done(String(format: tr("Blocked %d places for every app. They are in My Blocklist."), 2)), "servers are counted once")
         let program = screen.blockForProgram([record("c.example.com")])
@@ -198,17 +196,15 @@ struct DestinationsScreenModelTests {
         #expect(inHome == .done(String(format: tr("Allowed %d places for their apps %@."), 2, String(format: tr("in the profile %@"), "Home"))))
     }
 
-    @Test("a failed action reports the error and does not refresh")
-    func failedActionReportsTheErrorAndDoesNotRefresh() {
+    @Test("a failed action reports the error")
+    func failedActionReportsTheError() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
-        let refreshes = graph.countingSimulationRefreshes()
         graph.store.editingLocked = true
         let outcome = graph.destinationsScreen.blockEverywhere([record()])
         guard case .failed = outcome else {
             Issue.record("rule editing is locked")
             return
         }
-        #expect(refreshes() == 0)
     }
 
     @Test("an export says how many rows it saved and a failure comes back in words")

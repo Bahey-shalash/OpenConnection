@@ -212,7 +212,6 @@ private func copy(_ text: String) {
 /// "Allow" on something that was blocked: for a moment, or for good. Once allowed it says so, and for how long, with the way to end it.
 struct AllowMenu: View {
     @Environment(TemporaryVerdicts.self) private var verdicts
-    @Environment(Simulation.self) private var simulation
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     @Environment(MonitorScreenModel.self) private var monitor
@@ -263,12 +262,10 @@ struct AllowMenu: View {
     private func allow(_ duration: VerdictDuration) {
         justAllowed = true
         history.perform(tr("Allow"), saying: tr("Allowed %@.", connection.displayHost)) { _ = verdicts.allowBlocked(connection, duration: duration) }
-        simulation.refresh()
     }
     private func end(_ allowance: Allowance) {
         justAllowed = false
         history.perform(tr("End"), saying: tr("The usual rules apply again")) { verdicts.end(allowance) }
-        simulation.refresh()
     }
 }
 

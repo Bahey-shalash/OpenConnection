@@ -75,7 +75,7 @@ extension AppGraphTests {
         let traffic = FakeTraffic()
         model.monitor.feed.trafficSource = traffic
         model.monitor.feed.watch()
-        await model.router.simulated.enqueue(sampleRequest())
+        model.router.setService(FakeSource([sampleRequest()]))
         await backend.setRule(domainRule(.allow, "other.example.com", id: "elsewhere"))
         await model.service.onPoll?()
         #expect(model.alerts.queue.pending.count == 1, "the poll fetched the prompts")
@@ -86,21 +86,18 @@ extension AppGraphTests {
     @Test("a pushed prompt hint refreshes the alerts")
     func pushedPromptHintRefreshesTheAlerts() async {
         let model = AppGraph.testing(notifier: RecordingNotifier())
-        await model.router.simulated.enqueue(sampleRequest())
+        model.router.setService(FakeSource([sampleRequest()]))
         model.store.onPromptsChanged?()
         await until("the hint fetched the prompts") { !model.alerts.queue.pending.isEmpty }
     }
 
-    @Test("an active profile change reaches the activation and the simulation")
-    func activeProfileChangeReachesActivationAndTheSimulation() async throws {
+    @Test("an active profile change reaches the activation")
+    func activeProfileChangeReachesActivation() async throws {
         let activator = RecordingActivator()
         let model = AppGraph.testing(activator: activator, notifier: RecordingNotifier())
-        let before = model.simulation.notice
         try model.store.addProfile(Profile(id: "p", name: "Work"))
         model.store.activeProfileID = "p"
         #expect(activator.profileChanges == ["p"])
-        #expect(model.simulation.notice != before, "the simulation evaluated its flows again")
-        #expect(model.simulation.notice.hasPrefix("Tried"))
     }
 
     @Test("an answered alert is recorded and a remote store polls")
@@ -109,13 +106,12 @@ extension AppGraphTests {
         let backend = FakeBackend()
         await backend.setPush(false)
         await model.store.attach(backend)
-        await model.router.simulated.enqueue(sampleRequest())
+        model.router.setService(FakeSource([sampleRequest()]))
         await model.alerts.refresh()
         await backend.setRule(domainRule(.allow, "other.example.com", id: "elsewhere"))
         model.alerts.queue.choice.lifetime = .once
         await model.alerts.submit(.deny)
         #expect(model.alerts.queue.pending.isEmpty)
-        #expect(model.simulation.notice.hasPrefix("Tried"), "the answer was recorded in the simulation")
         await until("the answer started a poll") { model.store.rule("elsewhere") != nil }
     }
 

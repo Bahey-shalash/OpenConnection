@@ -3,29 +3,16 @@ import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
-/// The monitor's composed actions: a verdict on a row or a connection adds a rule and refreshes the simulation.
+/// The monitor's composed actions: a verdict on a row or a connection adds a rule.
 @MainActor struct MonitorActionsTests {
-    @Test("a verdict on a row adds the rule and refreshes the simulation")
-    func verdictOnARowAddsTheRuleAndRefreshesTheSimulation() {
+    @Test("allowing from the log adds a temporary rule")
+    func allowingFromTheLogAddsATemporaryRule() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
-        graph.monitor.feed.readPreferences = { AppSettings.Monitor() }
-        let refreshes = graph.countingSimulationRefreshes()
-        var row = MonitorRow(id: "r", level: .process, title: "curl")
-        row.subtitle = "/usr/bin/curl"
-        graph.monitorActions.apply(.deny, to: row, for: .permanent)
-        #expect(refreshes() == 1)
-    }
-
-    @Test("allowing from the log adds a temporary rule and refreshes the simulation")
-    func allowingFromTheLogAddsATemporaryRuleAndRefreshesTheSimulation() {
-        let graph = AppGraph.testing(notifier: RecordingNotifier())
-        let refreshes = graph.countingSimulationRefreshes()
         let before = graph.store.rules.count
         graph.monitorActions.allowTemporarily(
             MonitorConnection(id: "1", processPath: "/usr/bin/curl", host: "a.example.com", remoteAddress: "192.0.2.1", firstSeen: Date()))
         #expect(graph.store.rules.count == before + 1)
         #expect(graph.verdicts.active.count == 1)
-        #expect(refreshes() == 1)
     }
 
     @Test("a row shows the verdict given to it until the rule goes, and Undo takes the rule back")
@@ -62,12 +49,10 @@ import Testing
     @Test("an app dropped on Blocking is blocked, and Undo lets it connect again")
     func anAppDroppedOnBlockingIsBlocked() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
-        let refreshes = graph.countingSimulationRefreshes()
         graph.monitorActions.block([.app("/usr/bin/curl")])
         let rule = graph.store.rules.first
         #expect(rule?.action == .deny && rule?.process?.path == "/usr/bin/curl" && rule?.destination == nil)
         #expect(graph.history.said?.text == tr("%@ is blocked from now on", "curl"))
-        #expect(refreshes() == 1)
         graph.monitorActions.block([.app("/usr/bin/curl")])
         #expect(graph.store.rules.count == 1, "a second time replaces the rule")
         graph.history.undo()

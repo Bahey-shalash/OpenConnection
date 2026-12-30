@@ -5,7 +5,6 @@ import PolicyWire
 /// The signed apps in Applications, with the ones that already have an allow rule left out. Signed apps start ticked,
 /// unsigned or ad hoc ones unticked; each ticked app gets an allow rule for any server.
 struct InstalledAppsSheet: View {
-    @Environment(Simulation.self) private var simulation
     @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
     @Environment(ChangeHistory.self) private var history
@@ -123,7 +122,6 @@ struct InstalledAppsSheet: View {
         }
         // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
         apps = outcome.remaining
-        simulation.refresh()
         if let error = outcome.error { problem = errorText(error) } else { dismiss() }
     }
 }

@@ -21,8 +21,8 @@ import SharedTestSupport
         #expect(model.monitor.feed.trafficSource != nil)
         #expect(model.monitor.geo.source != nil)
         #expect(model.dns.source != nil)
-        await until("the failed attach reported and the simulation refreshed") {
-            model.store.syncMessage != nil && model.simulation.notice.hasPrefix("Tried")
+        await until("the failed attach was reported") {
+            model.store.syncMessage != nil
         }
         #expect(!model.store.isRemote, "a service that cannot be read leaves the local configuration in place")
         model.service.onClient?(nil)

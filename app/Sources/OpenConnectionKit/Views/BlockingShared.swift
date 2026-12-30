@@ -13,13 +13,11 @@ import PolicyCore
 @MainActor struct BlockingChanges: DynamicProperty {
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
-    @Environment(Simulation.self) private var simulation
     let page: BlockingPageState
 
     @discardableResult func act(_ name: String, saying text: String? = nil, _ change: () throws -> Void) -> Bool {
         do {
             try history.perform(name, saying: text, change)
-            simulation.refresh()
             return true
         } catch {
             page.problem = errorText(error)

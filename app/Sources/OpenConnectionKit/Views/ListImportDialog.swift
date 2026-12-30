@@ -6,7 +6,6 @@ import UniformTypeIdentifiers
 private struct ListImport: ViewModifier {
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
-    @Environment(Simulation.self) private var simulation
     /// The list to import into; set it to start.
     @Binding var groupID: String?
     let done: (_ groupID: String, _ outcome: CommandOutcome) -> Void
@@ -62,7 +61,6 @@ private struct ListImport: ViewModifier {
     private func apply(_ id: String, _ change: () throws -> String) {
         do {
             let text = try history.perform(tr("Import List File"), change)
-            simulation.refresh()
             done(id, CommandOutcome(text: text, failed: false))
         } catch { done(id, CommandOutcome(text: errorText(error), failed: true)) }
     }

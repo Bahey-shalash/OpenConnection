@@ -8876,6 +8876,39 @@
         }
       }
     },
+    "Would be allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Würde erlaubt"
+          }
+        }
+      }
+    },
+    "Would be blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Würde blockiert"
+          }
+        }
+      }
+    },
+    "Would ask you": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Würde nachfragen"
+          }
+        }
+      }
+    },
     "Turn Off Identity Checks": {
       "extractionState": "manual",
       "localizations": {
@@ -13186,17 +13219,6 @@
         }
       }
     },
-    "Answered %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beantwortet %@"
-          }
-        }
-      }
-    },
     "Answered %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -16561,17 +16583,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Profilwechsel ist in den Sicherheitseinstellungen ausgeschaltet."
-          }
-        }
-      }
-    },
-    "This question no longer waits for an answer.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese Frage wartet nicht mehr auf eine Antwort."
           }
         }
       }

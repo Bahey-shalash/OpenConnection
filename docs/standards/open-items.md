@@ -183,8 +183,8 @@ still open.
   SRP-CFG-07; app-views-activity.md CC-ACT-09.
 - Counted sentences without plural variants (monitor inspector, log pane, destinations) and `String(format:)` fact-in-text such as "exceeds 200ms".
   Recorded in app-views-activity.md CC-ACT-07; app-views-configuration.md CC-CFG-04, CC-CFG-09.
-- `simulation.refresh()` still has to be remembered at 13 view call sites (the rules context menu omits it): `Simulation` should observe the
-  repository. Recorded in app-views-configuration.md SRP-CFG-09; app-models.md CC-MDL-12.
+- `Simulation` observes the rules since 30 December 2026. `QuickControls` and `ProfilesPage` still call its empty `refresh()`: take the calls, the
+  method and `QuickControls`' `simulation` out when those files are worked on. Recorded in app-views-configuration.md SRP-CFG-09.
 - The DNS tab is an `Int` index with a `default:` branch, settings rows are hand-written per pane and pane heights are literals.
   Recorded in app-views-configuration.md OCP-CFG-01, OCP-CFG-04.
 - About 27 unowned `Task {}` blocks each in the configuration and activity views. Recorded in app-views-configuration.md CC-CFG-10;

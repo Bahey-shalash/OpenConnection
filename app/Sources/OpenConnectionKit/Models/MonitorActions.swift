@@ -1,10 +1,9 @@
 import Foundation
 import PolicyCore
 
-/// What the monitor's rows and log do to the rules: a verdict, then the simulation catches up.
+/// What the monitor's rows and log do to the rules.
 @MainActor @Observable public final class MonitorActions {
     private let verdicts: TemporaryVerdicts
-    private let simulation: Simulation
     private let monitor: MonitorScreenModel
     private let repository: RuleRepository
     private let history: ChangeHistory
@@ -13,11 +12,10 @@ import PolicyCore
     private var given: [String: (rule: String, action: Action)] = [:]
 
     init(
-        verdicts: TemporaryVerdicts, simulation: Simulation, monitor: MonitorScreenModel, repository: RuleRepository, history: ChangeHistory,
+        verdicts: TemporaryVerdicts, monitor: MonitorScreenModel, repository: RuleRepository, history: ChangeHistory,
         apps: AppsScreenModel
     ) {
         self.verdicts = verdicts
-        self.simulation = simulation
         self.monitor = monitor
         self.repository = repository
         self.history = history
@@ -35,13 +33,11 @@ import PolicyCore
             verdicts.apply(action: action, row: row, in: monitor, duration: duration)
         }
         if made, let rule = repository.rules.last { given[row.id] = (rule.id, action) }
-        simulation.refresh()
     }
     public func allowTemporarily(_ connection: MonitorConnection) {
         history.perform(Self.name(.allow), saying: Self.said(.allow, connection.displayHost, .fiveMinutes)) {
             _ = verdicts.allowBlocked(connection, duration: .fiveMinutes)
         }
-        simulation.refresh()
     }
     /// Blocks what was dropped on Blocking: sites for every app, and apps altogether.
     public func block(_ items: [Carried]) {
@@ -55,7 +51,6 @@ import PolicyCore
         do {
             let text = programs.count == 1 ? Self.said(.deny, AppName.of(first), .permanent) : tr("%lld apps are blocked from now on", count: programs.count)
             try history.perform(Self.name(.deny), saying: text) { try apps.block(programs) }
-            simulation.refresh()
         } catch { history.say(errorText(error)) }
     }
     /// Puts sites on the person's own list, which holds for every app.
@@ -64,7 +59,6 @@ import PolicyCore
         do {
             let text = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
             try history.perform(Self.name(.deny), saying: text) { for site in sites { try repository.blockSite(site) } }
-            simulation.refresh()
         } catch { verdicts.lastError = errorText(error) }
     }
     private static func name(_ action: Action) -> String { action == .allow ? tr("Allow") : tr("Block") }

@@ -59,7 +59,6 @@ extension RuleSidebarItem {
 @MainActor @Observable public final class RulesScreenModel {
     private let repository: RuleRepository
     private let settings: SettingsStore
-    private let simulation: Simulation
     private let currentUserID: UInt32
 
     /// One search for every list: looking in another one keeps it.
@@ -89,10 +88,9 @@ extension RuleSidebarItem {
     @ObservationIgnored var seenPrograms: () -> [String] = { [] }
     @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
 
-    public init(repository: RuleRepository, settings: SettingsStore, simulation: Simulation, currentUserID: UInt32) {
+    public init(repository: RuleRepository, settings: SettingsStore, currentUserID: UInt32) {
         self.repository = repository
         self.settings = settings
-        self.simulation = simulation
         self.currentUserID = currentUserID
     }
 
@@ -260,7 +258,6 @@ extension RuleSidebarItem {
         let rule = try draft.makeRule()
         if isNew { try repository.add(rule) } else { try repository.update(rule) }
         edits[rule.id] = nil
-        simulation.refresh()
     }
     public func openEditor() {
         showsInspector = true
@@ -277,15 +274,12 @@ extension RuleSidebarItem {
 
     public func setEnabled(_ on: Bool, rule id: String) throws {
         try repository.setEnabled(on, ruleIDs: [id])
-        simulation.refresh()
     }
     public func setEnabled(_ on: Bool, rules ids: [String]) throws {
         try repository.setEnabled(on, ruleIDs: ids)
-        simulation.refresh()
     }
     public func delete(_ ids: [String]) throws {
         try repository.delete(ruleIDs: ids)
-        simulation.refresh()
     }
     /// Removes rows from a list and selects their neighbour. An expired rule is not a rule any more, so it is dismissed.
     public func remove(_ ids: Set<String>, from item: RuleSidebarItem) throws {
@@ -299,11 +293,9 @@ extension RuleSidebarItem {
     }
     public func makeExpiredPermanent(_ ids: [String]) throws {
         for id in ids { try repository.makeExpiredPermanent(id) }
-        simulation.refresh()
     }
     public func makeSuggestedPermanent(_ ids: [String]) throws {
         try repository.makePermanent(ruleIDs: ids)
-        simulation.refresh()
     }
     /// Moves rules into a group, or out of every group.
     public func move(_ ids: [String], toGroup group: String?) throws {
@@ -322,7 +314,6 @@ extension RuleSidebarItem {
             edit(&rule)
             if rule != old { try repository.update(rule) }
         }
-        simulation.refresh()
     }
     /// Puts the rules of a file into a group, or into a new one with the file's name.
     public func importRules(_ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy) throws -> String {
@@ -332,11 +323,8 @@ extension RuleSidebarItem {
             if group == nil { try repository.deleteGroup(target, deleteRules: true) }
             throw error
         }
-        simulation.refresh()
         return target
     }
-    /// A rule was saved in the editor.
-    public func ruleEdited() { simulation.refresh() }
     // MARK: names
 
     /// Why a group or a list cannot be called this, while it is typed. Nothing for an empty field: the button is off then.
@@ -365,7 +353,6 @@ extension RuleSidebarItem {
     public func use(suggestion rule: Rule) throws {
         let index = suggestions.firstIndex { $0.id == rule.id } ?? 0
         try repository.approveProposal(rule.id)
-        simulation.refresh()
         used.append((index, rule))
         Task { [weak self, clock = repository.clock] in
             try? await clock.sleep(for: Self.shows)

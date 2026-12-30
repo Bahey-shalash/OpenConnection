@@ -4,53 +4,89 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// The simulation: a synthetic flow is evaluated against the rules, raises an alert when the answer is Ask, and is evaluated again when the rules change.
+/// "Try Your Rules": a made-up connection is held against the rules, and that is all that happens (F-25 of the December 2026 audit: it counted as
+/// a use of real rules and put a made-up question among the real ones).
 @MainActor struct SimulationTests {
-    @Test("an Ask flow raises an alert and its answer makes a rule and evaluates the flow again")
-    func askFlowRaisesAnAlertAndItsAnswerMakesARuleAndEvaluatesTheFlowAgain() async throws {
-        let model = AppGraph.testing()
-        try model.store.add(
-            {
-                var r = Rule(id: "ask", action: .ask)
-                r.process = IdentityPattern(path: "/usr/bin/curl")
-                return r
-            }())
+    private func askRule() -> Rule {
+        var rule = Rule(id: "ask", action: .ask)
+        rule.process = IdentityPattern(path: "/usr/bin/curl")
+        return rule
+    }
+
+    @Test("trying asks no question, counts no use and shows no notification")
+    func tryingChangesNothing() async throws {
+        let notifier = RecordingNotifier()
+        let model = AppGraph.testing(notifier: notifier)
+        var deny = domainRule(.deny, "example.com", id: "deny")
+        deny.notify = true
+        deny.playSound = true
+        try model.store.add(deny)
+        try model.store.add(askRule())
         let sim = model.simulation
+        sim.hostname = "example.com"
+        sim.simulate()
+        #expect(sim.entries.first?.decision.ruleID == "deny")
         sim.processPath = "/usr/bin/curl"
         sim.hostname = "files.example.org"
         sim.simulate()
-        #expect(sim.entries.first?.decision.action == .ask)
-        await until("the simulated alert is queued") { model.alerts.queue.current != nil }
-        let request = try #require(model.alerts.queue.current)
-        #expect(request.processName == "curl")
-        #expect(request.bestName == "files.example.org")
-        model.alerts.queue.choice.scope = .host
-        model.alerts.queue.choice.lifetime = .untilQuit
-        await model.alerts.submit(.allow)
-        #expect(model.alerts.queue.pending.isEmpty)
-        #expect(model.store.rules.count == 2)
-        let saved = try #require(model.store.rules.last)
-        #expect(saved.lifetime?.kind == .untilProcessExit)
-        // The until-quit rule uses the simulated process instance, so it matches the same flow after refresh.
-        #expect(
-            sim.entries.first?.decision.action != .ask, "decision after answering is no longer Ask: \(String(describing: sim.entries.first?.decision))")
+        #expect(sim.entries.first?.decision.action == .ask, "the page says that it would ask")
+        await model.alerts.refresh()
+        for _ in 0..<100 { await Task.yield() }
+        #expect(model.alerts.queue.pending.isEmpty, "no question among the real ones")
+        #expect(model.store.rules.allSatisfy { model.store.metadata(for: $0.id).useCount == 0 })
+        #expect(notifier.posted.isEmpty)
     }
 
-    @Test("a domain rule and the mode change the answer of the simulation")
-    func domainRuleAndTheModeChangeTheAnswerOfTheSimulation() throws {
+    @Test("the answers follow the rules, the mode and the profile by themselves")
+    func theAnswersFollowTheRules() throws {
         let model = AppGraph.testing()
         let sim = model.simulation
+        sim.hostname = "example.com"
+        sim.simulate()
+        func answer() -> Action? { sim.entries.first?.decision.action }
+        #expect(answer() == .ask)
+        try model.store.add(domainRule(.deny, "example.com", id: "r1"))
+        #expect(answer() == .deny)
+        try model.store.repository.setEnabled(false, ruleIDs: ["r1"])
+        #expect(answer() == .ask)
+        model.store.mode = .silentAllow
+        #expect(answer() == .allow)
+        try model.store.addProfile(Profile(id: "p", name: "Work", mode: .silentDeny))
+        model.store.activeProfileID = "p"
+        #expect(answer() == .deny)
+    }
+
+    @Test("a view that shows the answers is told when a rule changes them")
+    func aViewIsToldWhenARuleChangesTheAnswers() throws {
+        let model = AppGraph.testing()
+        model.simulation.simulate()
+        final class Told: @unchecked Sendable { var isTold = false }
+        let told = Told()
+        withObservationTracking {
+            _ = model.simulation.entries
+        } onChange: {
+            told.isTold = true
+        }
+        try model.store.add(domainRule(.deny, "example.com", id: "r1"))
+        #expect(told.isTold)
+    }
+
+    @Test("a made-up connection becomes a rule and is answered by it")
+    func aMadeUpConnectionBecomesARule() {
+        let sim = AppGraph.testing().simulation
         sim.hostname = "example.com"
         sim.selectedAction = .deny
         sim.addDomainRule()
         sim.simulate()
         #expect(sim.entries.first?.decision.action == .deny)
-        #expect(model.store.metadata(for: model.store.rules[0].id).useCount == 1, "the evaluation is recorded as rule use")
-        model.controls.operationMode = .silentAllow
         sim.hostname = "other.example.org"
         sim.simulate()
-        #expect(sim.entries.first?.decision.action == .allow)
+        #expect(sim.entries.map(\.decision.action) == [.ask, .deny], "the newest first")
         #expect(sim.notice == "Tried 2 made-up connections. No real connection was touched.")
+        sim.port = "x"
+        sim.simulate()
+        #expect(sim.notice == sim.portProblem)
+        #expect(sim.entries.count == 2)
     }
 
     @Test("with nothing tried a change of the rules leaves the page empty, and taking the tries away empties it again")
@@ -58,13 +94,11 @@ import Testing
         let model = AppGraph.testing()
         let sim = model.simulation
         _ = try model.store.add(Rule(id: UUID().uuidString, action: .deny, destination: Destination(.domain, "example.com")))
-        sim.refresh()
         #expect(sim.entries.isEmpty)
         #expect(sim.notice == "Tried nothing yet. No real connection is ever touched.")
         sim.simulate()
         #expect(sim.entries.count == 1)
         sim.flows = []
-        sim.refresh()
         #expect(sim.entries.isEmpty)
     }
 }
