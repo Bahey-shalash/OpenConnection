@@ -259,6 +259,8 @@ import PolicyWire
             let first = try await backend.subscribeToChanges()
             lastPushSequence = first.sequence
             pushActive = true
+            // Nothing is pushed for a change made after our read and before this subscription; the reply's revision shows it.
+            if let revision = first.state?.revisions.revision, revision != knownRevision { await reloadConfiguration() }
         } catch {
             pushActive = false
             backend.setChangeHandler(nil)
@@ -293,6 +295,9 @@ import PolicyWire
     private func scheduleRevisionCheck() {
         Task { [weak self, clock] in
             try? await clock.sleep(for: 0.3)
+            // A hint can overtake the answer to our own change, and `handleChange` leaves it then. So the check waits for that answer
+            // instead of giving up. Changes still queued will be refused and reload if anything moved, so they need no check.
+            await self?.flushing.waitForTurn()
             guard let self, let backend = self.backend, self.pendingOps.isEmpty, !self.flushing.busy else { return }
             guard let revs = try? await backend.revisions() else { return }
             self.status.repairs = revs.repairs

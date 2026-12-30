@@ -132,8 +132,12 @@ private struct FixedKeys: ConfigurationKeyProvider {
         await store.pushSettingsNow()
         let copy = try await h.client.settings()
         #expect(copy.revision > 0)
+        // A second app has its own connection. A connection holds one subscription and one handler, so sharing `h.client`
+        // would take the pushes away from `store`.
+        let second = try AgentClient(listenerEndpoint: h.server.listener.endpoint, peerPin: h.pin, timeoutSeconds: 10)
+        defer { second.disconnect() }
         let fresh = makeStore(SystemClock())
-        await fresh.attach(h.client)
+        await fresh.attach(second)
         #expect(fresh.settings.alert.timeoutSeconds == 61)
         #expect(fresh.groupName(group.id) == "Real group")
 
@@ -152,6 +156,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
         #expect(request.remoteAddress == "192.0.2.77")
         alerts.queue.choice.scope = .host
         alerts.queue.choice.lifetime = .untilQuit
+        let hintsBefore = store.mirror.lastPushSequence
         await alerts.submit(.allow)
         #expect(alerts.status.contains("saved by the service"), "\(alerts.status)")
         let stored = try await h.client.configuration(includeBlocklistRules: true).configuration.policy.rules.first {
@@ -162,13 +167,13 @@ private struct FixedKeys: ConfigurationKeyProvider {
         #expect(rule.lifetime?.kind == .untilProcessExit)
         #expect(rule.lifetime?.token != nil, "the service filled the process-instance token")
         #expect(rule.destination?.value == "192.0.2.77")
-        // The service pushes a hint when it stores the rule; the poll is only a safety net.
-        for _ in 0..<80 where store.rule(rule.id) == nil { try await Task.sleep(nanoseconds: 50_000_000) }
+        // The service pushes a hint when it stores the rule. Nothing polls here, so only that can bring it, however long a busy machine takes.
+        await until("the pushed hint shows the rule") { store.rule(rule.id) != nil && store.mirror.lastPushSequence != hintsBefore }
         let revs = try await h.client.configurationRevisions()
         #expect(
             store.rule(rule.id) != nil,
             """
-            known=\(store.knownRevision) service=\(revs.revision) ids=\(store.rules.map(\.id)) the pushed hint (or a later poll) \
+            known=\(store.knownRevision) service=\(revs.revision) ids=\(store.rules.map(\.id)) the pushed hint \
             shows the rule the service stored; push=\(store.mirror.pushActive) seq=\(String(describing: store.mirror.lastPushSequence)) \
             pending=\(store.mirror.pendingOps.count) flushing=\(store.mirror.flushing.busy) msg=\(store.syncMessage ?? "-")
             """

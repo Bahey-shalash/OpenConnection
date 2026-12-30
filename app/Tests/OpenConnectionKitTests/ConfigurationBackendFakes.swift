@@ -104,7 +104,23 @@ actor FakeBackend: ConfigurationBackend {
     func subscribeToChanges() async throws -> ChangeNotification {
         subscribeCalls += 1
         guard supportsPush else { throw AgentClientError.service(.unavailable) }
-        return try WireCoding.decoder.decode(ChangeNotification.self, from: Data("{\"sequence\":0,\"kinds\":[]}".utf8))
+        if let rule = ruleMadeBeforeSubscription { setRule(rule) }
+        ruleMadeBeforeSubscription = nil
+        // Like the service, the reply names the revisions in force.
+        let state = ChangeState(revisions: try await revisions(), activeProfileID: activeProfileID, pendingPromptCount: 0)
+        return ChangeNotification(sequence: 0, kinds: [], state: state)
+    }
+    /// Another writer's rule that arrives after the app read the configuration and before it is subscribed, so nothing is pushed for it.
+    private var ruleMadeBeforeSubscription: Rule?
+    func makeRuleBeforeSubscription(_ rule: Rule) { ruleMadeBeforeSubscription = rule }
+    /// The next change is saved, but its answer stays on the way until `deliverApplyReply()`.
+    private var holdsApplyReply = false
+    private var heldApplyReply: CheckedContinuation<Void, Never>?
+    var isHoldingApplyReply: Bool { heldApplyReply != nil }
+    func holdNextApplyReply() { holdsApplyReply = true }
+    func deliverApplyReply() {
+        heldApplyReply?.resume()
+        heldApplyReply = nil
     }
     func unsubscribeFromChanges() async throws -> Bool { true }
     // change protection, re-encryption and logging
@@ -237,12 +253,17 @@ actor FakeBackend: ConfigurationBackend {
         activeProfileID = active
         revision += 1
         applied.append(change)
-        return try Self.decode(
+        let reply: ConfigurationChangeResult = try Self.decode(
             [
                 "revision": Int(revision),
                 "effectiveMode": (active.flatMap { id in c.profiles.first { $0.id == id }?.mode } ?? c.policy.mode ?? .interactive).rawValue,
                 "removedRuleIDs": removed
             ].merging(active.map { ["activeProfileID": $0] } ?? [:]) { a, _ in a })
+        if holdsApplyReply {
+            holdsApplyReply = false
+            await withCheckedContinuation { heldApplyReply = $0 }
+        }
+        return reply
     }
     func settingsSnapshot() async throws -> SettingsSnapshot {
         try WireCoding.decoder.decode(
