@@ -74,7 +74,8 @@ public final class DNSRoutedUpstream: DNSUpstream {
         return table.decide(name: name, activeProfile: active)
     }
 
-    func resolve(_ query: Data) async throws -> DNSUpstreamAnswer {
+    func resolve(_ query: Data) async throws -> DNSUpstreamAnswer { try await resolve(query, forLoginWindow: false) }
+    func resolve(_ query: Data, forLoginWindow: Bool) async throws -> DNSUpstreamAnswer {
         guard let message = try? DNSWireParser.parse(query), let question = message.questions.first else {
             // The handler validates queries first; an unparsable one can only reach the base route.
             return try await forward(to: table.base, reason: .base, query)
@@ -88,6 +89,10 @@ public final class DNSRoutedUpstream: DNSUpstream {
             var reason = DNSRouteReason.exception(domain: scope.domain.description, profile: nil)
             if case .exception = decision.reason { reason = decision.reason }
             return try await forward(to: .system, reason: reason, query, network: scope.resolvers)
+        }
+        // Before the login on a Wi-Fi's own page no other server can be reached, so this must not wait for the encrypted one.
+        if case .encrypted = decision.target, forLoginWindow || name == WiFiLogin.checkName, let network = state.withLock({ $0.system }) {
+            return try await forward(to: .system, reason: .exception(domain: name.description, profile: nil), query, network: network)
         }
         // An encrypted server on this network is the user's own and may know such names, so it keeps them.
         if case .encrypted(let chosen, _) = decision.target, !DNSLocalNames.isOnLocalNetwork(chosen),

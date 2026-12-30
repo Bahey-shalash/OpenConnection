@@ -14,6 +14,12 @@ struct DNSUpstreamAnswer: Sendable {
 protocol DNSUpstream: Sendable {
     /// Must return a response whose transaction ID and question match `query`, or throw.
     func resolve(_ query: Data) async throws -> DNSUpstreamAnswer
+    /// The same for a program that may be macOS's window for the login page of a Wi-Fi (`WiFiLogin`).
+    func resolve(_ query: Data, forLoginWindow: Bool) async throws -> DNSUpstreamAnswer
+}
+extension DNSUpstream {
+    /// Only the router has several servers to choose from.
+    func resolve(_ query: Data, forLoginWindow: Bool) async throws -> DNSUpstreamAnswer { try await resolve(query) }
 }
 
 /// Production upstream: the resolver package's primary/secondary race over UDP/TCP/DoT/DoH/DoQ.

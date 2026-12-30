@@ -275,8 +275,9 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         guard let engine = lock.withLock({ engine }) else { return false }
         followSystemResolvers()
         let token = flow.metaData.sourceAppAuditToken
-        if let tcp = flow as? NEAppProxyTCPFlow { return engine.acceptStreamFlow(NETCPFlowIO(tcp), appAuditToken: token) }
-        if let udp = flow as? NEAppProxyUDPFlow { return engine.acceptDatagramFlow(NEUDPFlowIO(udp), appAuditToken: token) }
+        let login = WiFiLogin.isLoginWindow(flow.metaData.sourceAppSigningIdentifier)
+        if let tcp = flow as? NEAppProxyTCPFlow { return engine.acceptStreamFlow(NETCPFlowIO(tcp), appAuditToken: token, forLoginWindow: login) }
+        if let udp = flow as? NEAppProxyUDPFlow { return engine.acceptDatagramFlow(NEUDPFlowIO(udp), appAuditToken: token, forLoginWindow: login) }
         return false
     }
 

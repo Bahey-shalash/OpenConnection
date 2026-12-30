@@ -457,6 +457,7 @@
 		AB33F9E829FB3FAEC7D20A65 /* FirstRunSetup.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0EF7E5A3400F32E155F65879 /* FirstRunSetup.swift */; };
 		AB4C295DEC70B300D4D42A3A /* DNSCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = E943CAA449686DC22F86D854 /* DNSCommands.swift */; };
 		ABC51B983926D70A6D21242D /* RuleProposals.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A516E9B8807E91022975B83 /* RuleProposals.swift */; };
+		ABFB62E141C72646DCF614F1 /* WiFiLogin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E38F3DE47833664F2E5B502 /* WiFiLogin.swift */; };
 		AC276D990F3B19BD83A0A630 /* HTTPTransport.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = DF0768C61C7194704A69D5A7 /* HTTPTransport.framework */; };
 		AC28CD510B52417D5905D4AF /* DNSSettingsConversion.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFEC7FCB8BA9F0D313531037 /* DNSSettingsConversion.swift */; };
 		AC3EF3F8A01390CC77FCCEF7 /* GroupMembership.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41F7A27B593736D7378DD58D /* GroupMembership.swift */; };
@@ -1646,6 +1647,7 @@
 		4B077B7EE510D0E1BCCABC25 /* ConfigurationService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationService.swift; sourceTree = "<group>"; };
 		4C2F60114FC4CEF6BB1655CB /* WhileSeen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhileSeen.swift; sourceTree = "<group>"; };
 		4DE0896339D2AB8FA3959F25 /* ProviderIPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderIPC.swift; sourceTree = "<group>"; };
+		4E38F3DE47833664F2E5B502 /* WiFiLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiLogin.swift; sourceTree = "<group>"; };
 		4EA92860C3EF391E72E41674 /* BundleSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleSecurity.swift; sourceTree = "<group>"; };
 		4EF66CFC67C75246FBC0C8E8 /* BundleFinder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleFinder.swift; sourceTree = "<group>"; };
 		4F41EBA5D160952B8B976455 /* RuleListQuery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleListQuery.swift; sourceTree = "<group>"; };
@@ -3021,6 +3023,7 @@
 				A45FC086FDE3009879F5845F /* DNSTelemetryCollector.swift */,
 				017C66B0D342D22413B874B9 /* DNSTelemetryReporter.swift */,
 				1A32FA34E1B559F51A00D740 /* DNSUpstream.swift */,
+				4E38F3DE47833664F2E5B502 /* WiFiLogin.swift */,
 			);
 			path = DNSProxyCore;
 			sourceTree = "<group>";
@@ -4798,6 +4801,7 @@
 				C19E106AAE65A6999449F0FC /* DNSTelemetryCollector.swift in Sources */,
 				497E455801542762212132A5 /* DNSTelemetryReporter.swift in Sources */,
 				B9C2F76E5A62A529668C7BDE /* DNSUpstream.swift in Sources */,
+				ABFB62E141C72646DCF614F1 /* WiFiLogin.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

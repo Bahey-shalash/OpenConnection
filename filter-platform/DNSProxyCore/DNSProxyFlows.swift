@@ -104,11 +104,11 @@ public final class DNSProxyEngine: Sendable {
 
     var activeFlowCount: Int { state.withLock { $0.sessions.count } }
 
-    @discardableResult public func acceptDatagramFlow<IO: DNSDatagramIO>(_ io: IO, appAuditToken: Data?) -> Bool {
-        start { await self.runDatagram(io, token: appAuditToken) }
+    @discardableResult public func acceptDatagramFlow<IO: DNSDatagramIO>(_ io: IO, appAuditToken: Data?, forLoginWindow: Bool = false) -> Bool {
+        start { await self.runDatagram(io, token: appAuditToken, forLoginWindow: forLoginWindow) }
     }
-    @discardableResult public func acceptStreamFlow<IO: DNSStreamIO>(_ io: IO, appAuditToken: Data?) -> Bool {
-        start { await self.runStream(io, token: appAuditToken) }
+    @discardableResult public func acceptStreamFlow<IO: DNSStreamIO>(_ io: IO, appAuditToken: Data?, forLoginWindow: Bool = false) -> Bool {
+        start { await self.runStream(io, token: appAuditToken, forLoginWindow: forLoginWindow) }
     }
     /// Cancels every flow and waits until all are closed. New flows are rejected afterwards.
     public func stop() async {
@@ -158,7 +158,7 @@ public final class DNSProxyEngine: Sendable {
 
     // MARK: UDP
 
-    private func runDatagram<IO: DNSDatagramIO>(_ io: IO, token: Data?) async {
+    private func runDatagram<IO: DNSDatagramIO>(_ io: IO, token: Data?, forLoginWindow: Bool) async {
         await withTaskCancellationHandler {
             do { try await io.open() } catch {
                 io.close(error)
@@ -188,7 +188,8 @@ public final class DNSProxyEngine: Sendable {
                             continue
                         }
                         group.addTask {
-                            guard let reply = await handler.handle(datagram, channel: .datagram, appAuditToken: token) else {
+                            guard let reply = await handler.handle(datagram, channel: .datagram, appAuditToken: token, forLoginWindow: forLoginWindow)
+                            else {
                                 await limiter.release()
                                 return
                             }
@@ -209,7 +210,7 @@ public final class DNSProxyEngine: Sendable {
 
     // MARK: TCP
 
-    private func runStream<IO: DNSStreamIO>(_ io: IO, token: Data?) async {
+    private func runStream<IO: DNSStreamIO>(_ io: IO, token: Data?, forLoginWindow: Bool) async {
         await withTaskCancellationHandler {
             do { try await io.open() } catch {
                 io.close(error)
@@ -241,7 +242,8 @@ public final class DNSProxyEngine: Sendable {
                         // TCP applies backpressure: stop reading until an in-flight slot frees up.
                         await limiter.acquire()
                         group.addTask {
-                            if let reply = await handler.handle(frame, channel: .stream, appAuditToken: token), let framed = DNSStreamFrameBuffer.encode(reply)
+                            if let reply = await handler.handle(frame, channel: .stream, appAuditToken: token, forLoginWindow: forLoginWindow),
+                                let framed = DNSStreamFrameBuffer.encode(reply)
                             {
                                 await writer.withLock { try? await io.write(framed) }
                                 activity.touch()

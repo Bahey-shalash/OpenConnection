@@ -54,13 +54,15 @@ struct DNSQueryHandler: Sendable {
         self.clock = clock
     }
 
-    func handle(_ query: Data, channel: DNSChannel, appAuditToken: Data?) async -> Data? {
+    func handle(_ query: Data, channel: DNSChannel, appAuditToken: Data?, forLoginWindow: Bool = false) async -> Data? {
         var trace = DNSQueryTrace()
-        guard let telemetry else { return await process(query, channel: channel, appAuditToken: appAuditToken, trace: &trace) }
+        guard let telemetry else {
+            return await process(query, channel: channel, appAuditToken: appAuditToken, forLoginWindow: forLoginWindow, trace: &trace)
+        }
         telemetry.queryBegan()
         let started = clock.now()
         let startedUptime = clock.uptime()
-        let reply = await process(query, channel: channel, appAuditToken: appAuditToken, trace: &trace)
+        let reply = await process(query, channel: channel, appAuditToken: appAuditToken, forLoginWindow: forLoginWindow, trace: &trace)
         let elapsed = clock.uptime() - startedUptime
         telemetry.queryEnded(
             DNSQueryEvent(
@@ -70,7 +72,9 @@ struct DNSQueryHandler: Sendable {
         return reply
     }
 
-    private func process(_ query: Data, channel: DNSChannel, appAuditToken: Data?, trace: inout DNSQueryTrace) async -> Data? {
+    private func process(
+        _ query: Data, channel: DNSChannel, appAuditToken: Data?, forLoginWindow: Bool, trace: inout DNSQueryTrace
+    ) async -> Data? {
         statistics.update { $0.received += 1 }
         let query = Data(query)
         guard query.count >= 12 else {
@@ -132,7 +136,7 @@ struct DNSQueryHandler: Sendable {
         if Task.isCancelled { return cancelled(&trace) }
 
         let answer: DNSUpstreamAnswer
-        do { answer = try await upstream.resolve(query) } catch {
+        do { answer = try await upstream.resolve(query, forLoginWindow: forLoginWindow) } catch {
             let (underlying, route) = DNSUpstreamFailure.unwrap(error)
             trace.route = route
             trace.endpoint = route?.primary
