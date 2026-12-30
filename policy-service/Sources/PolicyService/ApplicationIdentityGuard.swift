@@ -25,6 +25,21 @@ public actor ApplicationIdentityGuard {
         var record: CodeRequirementRecord?
         var unsatisfied = false
     }
+    /// What was true of a running process when its check passed: the kernel's code flags, the executable's path and the file there.
+    private struct Standing: Equatable {
+        let status: UInt32
+        let path: String
+        let file: [Int]
+    }
+    private struct PassedKey: Hashable {
+        let token: Data
+        let requirement: String
+    }
+    private struct Passed {
+        let report: CodeSignatureReport
+        let standing: Standing
+        let checkedAt: Date
+    }
     private struct FlowState {
         var process: Observed
         var helper: Observed?
@@ -39,6 +54,12 @@ public actor ApplicationIdentityGuard {
     private var flows: [String: FlowState] = [:]
     private var serial: UInt64 = 0
     private let maximumFlows: Int
+    /// Checks that passed, so a program that opens many connections is checked once and not for every one (it was about 5 ms each, several
+    /// times the rest of the verdict). One answers only for the same process instance (full audit token) and requirement text, for under
+    /// `passedLifetime`, while its `Standing` is unchanged. A check that failed or could not be made is never remembered.
+    private var passed: [PassedKey: Passed] = [:]
+    private static let passedLifetime: TimeInterval = 60
+    private static let passedCapacity = 512
 
     /// `codeSigning` is the Security boundary the running code is checked through (the daemon's live adapter, or `FakeCodeSigning` in a
     /// test); `clock` dates the stored records and the checker's cache.
@@ -183,15 +204,52 @@ public actor ApplicationIdentityGuard {
         guard let record = await store.record(forKey: key) else { return nil }
         observed.record = record
         let token = observed.token
+        let passedKey = PassedKey(token: token, requirement: record.requirement)
+        // Read before the full check: a change during it makes the next reading differ, never this answer look current.
+        let standing = standing(of: token)
+        let checkedAt = clock.now()
+        if let standing, let hit = passed[passedKey], hit.standing == standing, isRecent(hit, checkedAt) {
+            observed.report = hit.report
+            return .satisfied
+        }
         let (report, outcome) = await Task.detached(priority: .userInitiated) { () -> (CodeSignatureReport?, RequirementOutcome) in
             guard let report = try? checker.inspect(auditToken: token) else { return (nil, .indeterminate(status: errSecCSNoSuchCode)) }
             let outcome = (try? checker.evaluate(requirement: record.requirement, auditToken: token)) ?? .indeterminate(status: errSecCSNoSuchCode)
             return (report, outcome)
         }.value
         observed.report = report
-        if outcome == .satisfied { return .satisfied }
+        if outcome == .satisfied {
+            if let standing, let report, report.runningValidity == .valid, report.runningMetadataValidated {
+                remember(Passed(report: report, standing: standing, checkedAt: checkedAt), for: passedKey)
+            }
+            return .satisfied
+        }
+        passed[passedKey] = nil
         observed.unsatisfied = true
         return .unsatisfied
+    }
+    /// Nil when the process is gone, its code is no longer valid (the kernel clears `CS_VALID`, 0x1, when a page was modified) or its file
+    /// cannot be seen: then nothing is remembered or reused. The file's inode and change time also give away a replaced or rewritten file.
+    private func standing(of token: Data) -> Standing? {
+        guard let status = codeSigning.kernelCodeStatus(auditToken: token), status & 0x1 != 0,
+            let path = codeSigning.kernelExecutablePath(auditToken: token)
+        else { return nil }
+        var info = stat()
+        guard stat(path, &info) == 0 else { return nil }
+        let file = [
+            Int(info.st_dev), Int(truncatingIfNeeded: info.st_ino), Int(info.st_size), info.st_mtimespec.tv_sec, info.st_mtimespec.tv_nsec,
+            info.st_ctimespec.tv_sec, info.st_ctimespec.tv_nsec
+        ]
+        return Standing(status: status, path: path, file: file)
+    }
+    /// A clock that was set back makes an answer old, not eternal.
+    private func isRecent(_ entry: Passed, _ now: Date) -> Bool { (0..<Self.passedLifetime).contains(now.timeIntervalSince(entry.checkedAt)) }
+    private func remember(_ entry: Passed, for key: PassedKey) {
+        if passed.count >= Self.passedCapacity, passed[key] == nil {
+            passed = passed.filter { isRecent($0.value, entry.checkedAt) }
+            if passed.count >= Self.passedCapacity { passed.removeAll() }
+        }
+        passed[key] = entry
     }
     private func inspect(_ token: Data, _ checker: CodeSignatureChecker) async -> CodeSignatureReport? {
         await Task.detached(priority: .userInitiated) { try? checker.inspect(auditToken: token) }.value

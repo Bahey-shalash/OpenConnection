@@ -77,9 +77,9 @@ SIGNING_IDENTIFIERS = {
 }
 
 # Symbol name fragments checked with substring matches against mangled names: layout evidence only.
-FILTER_DNS_EXCEPTION_SYMBOLS = ['DNSRoutedUpstream', 'DNSRoutingTable', 'DNSExceptionRule', 'DNSActiveProfileWatcher']
+FILTER_DNS_EXCEPTION_SYMBOLS = ['DNSRoutedUpstream', 'DNSRoutingTable', 'DNSExceptionRule', 'DNSActiveProfileWatcher', 'adoptStoredSettings']
 FILTER_DOH_BOOTSTRAP_SYMBOLS = ['NWDoHLink', 'DoHConnectionPool', 'HTTP2DoHConnection', 'HPACKDecoder']
-HOST_DNS_SYMBOLS = ['DNSExceptionRule', 'DNSRoutingTable', 'DNSSettingsConversionError', 'applyDNSActiveProfile']
+HOST_DNS_SYMBOLS = ['DNSExceptionRule', 'DNSRoutingTable', 'DNSSettingsConversionError', 'applyDNSSettings']
 FILTER_TELEMETRY_SYMBOLS = ['DNSTelemetryCollector', 'DNSTelemetryReporter', 'DNSQueryEvent']
 DAEMON_GEO_AND_TELEMETRY_SYMBOLS = [
     'GeoDatabaseUpdater', 'GeoUpdateScheduler', 'GeoDatabaseProvider', 'HTTPGeoDownloader', 'DNSTelemetryHub', 'GeoDatabaseStore',
