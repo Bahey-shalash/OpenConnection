@@ -18,7 +18,8 @@ public struct MainWindowView: View {
         var id: Self { self }
     }
 
-    public init(start: MainDestination = .home) { _location = State(initialValue: MainLocation(start: start)) }
+    public init(start: MainDestination = .home) { self.init(location: MainLocation(start: start)) }
+    init(location: MainLocation) { _location = State(initialValue: location) }
 
     public var body: some View {
         NavigationSplitView {
@@ -46,7 +47,10 @@ public struct MainWindowView: View {
         .frame(minWidth: WindowLayout.main, minHeight: 640)
         .sheet(isPresented: $location.showTour) { WelcomeTourView() }
         .onChange(of: navigator.pending) { _, _ in navigator.deliverPending(to: &location) }
-        .onOpenURL { navigator.handle($0) }
+        .onChange(of: location, initial: true) { _, now in
+            navigator.leftAt = now
+            navigator.leftAt?.showTour = false
+        }
         .onAppear {
             // A window opened by the request itself (closed before) never sees `onChange` for the value that was already set.
             navigator.deliverPending(to: &location)

@@ -37,6 +37,10 @@ import PolicyWire
     /// After a failed request, connect again every few seconds (the service restarts after an update). Set by `useInstalledService`.
     public var reconnectAutomatically = false
     public var retryDelay: TimeInterval = 3
+    /// A service that stays away is tried less often after the first tries. Still well within the half minute a question waits.
+    static let quickRetries = 20, slowRetryDelay: TimeInterval = 10
+    private var retries = 0
+    func pause(afterTries tries: Int) -> TimeInterval { tries > Self.quickRetries ? max(retryDelay, Self.slowRetryDelay) : retryDelay }
     private let clock: any WallClock
 
     public init(clock: any WallClock = SystemClock()) { self.clock = clock }
@@ -104,6 +108,7 @@ import PolicyWire
                         guard self.generation == activeGeneration else { return }
                         if !self.authenticated {
                             self.authenticated = true
+                            self.retries = 0
                             self.sessionID = next.principal.sessionID
                             self.userID = next.principal.userID
                             self.principalDescription = tr("User %lld · %@", Int(next.principal.userID), next.principal.sessionID)
@@ -129,7 +134,8 @@ import PolicyWire
                             was
                             ? tr("Lost the background service; reconnecting…")
                             : tr("%@ Trying again…", errorText(error))
-                        do { try await clock.sleep(for: self.retryDelay) } catch { return }
+                        self.retries += 1
+                        do { try await clock.sleep(for: self.pause(afterTries: self.retries)) } catch { return }
                         guard self.generation == activeGeneration else { return }
                         self.tearDown()
                         self.start()

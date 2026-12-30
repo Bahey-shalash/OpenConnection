@@ -7,6 +7,10 @@ import Observation
     /// Where the main window should go next. The window takes it with `deliverPending(to:)`.
     public private(set) var pending: MainDestination?
     public var settingsPane: SettingsPane = .general
+    /// Where the main window was last. It starts there when its content is built again. Not observed: only a window that is built reads it.
+    @ObservationIgnored var leftAt: MainLocation?
+    /// Told that a window is about to open.
+    @ObservationIgnored var onOpen: () -> Void = {}
     /// Asks the host to open a window by id. Set when the scenes hand over their window actions.
     public var windowOpener: ((String) -> Void)?
     public var settingsOpener: (() -> Void)?
@@ -42,6 +46,7 @@ import Observation
             if !waitingWindows.contains(window) { waitingWindows.append(window) }
             return
         }
+        onOpen()
         windowOpener(window.id)
     }
 

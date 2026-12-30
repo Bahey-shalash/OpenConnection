@@ -14,6 +14,10 @@ public enum AppLocations {
         if let dir = environment["OPENCONNECTION_STATE_DIR"] { return URL(fileURLWithPath: dir).appendingPathComponent("Backups") }
         return base().appendingPathComponent("Backups")
     }
+    /// The note for the copy of the app that replaces this one (`RenewalNote`).
+    static func renewalNote(environment: [String: String]) -> URL {
+        (environment["OPENCONNECTION_STATE_DIR"].map { URL(fileURLWithPath: $0) } ?? base()).appendingPathComponent("renewal.json")
+    }
     /// Default location for saved state.
     public static func persistence(
         fileSystem: any FileSystem, environment: [String: String] = ProcessInfo.processInfo.environment
@@ -43,7 +47,8 @@ extension AppGraph {
                 fetcher: UnavailableSubscriptionFetcher(), notifier: SystemNotifier(), hotKeyRegistrar: CarbonHotKeys(),
                 adminAuthorizer: SystemAdminAuthorizer(), accessAuthorizer: TouchIDOrAdminAuthorizer(),
                 backupVault: DirectoryBackupVault(directory: AppLocations.backupDirectory(environment: environment), fileSystem: fileSystem),
-                destinationLogURL: DestinationLog.defaultURL))
+                destinationLogURL: DestinationLog.defaultURL, process: LiveAppProcess(), renewalNoteURL: AppLocations.renewalNote(environment: environment),
+                arguments: CommandLine.arguments, environment: environment))
         if let activatorFactory { graph.activation.setFactory { activatorFactory(graph) } }
         if let paneName = environment["OPENCONNECTION_SETTINGS_PANE"], let pane = SettingsPane(rawValue: paneName) {
             graph.navigator.settingsPane = pane

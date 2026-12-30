@@ -1,7 +1,7 @@
 import Foundation
 
 /// The part of the loaded traffic series that is on screen: each zoom step halves it, and it can be paged back from the newest point.
-public struct ChartWindow: Equatable, Sendable {
+public struct ChartWindow: Codable, Equatable, Sendable {
     /// The fewest points a zoomed window shows.
     public static let minimumPoints = 6
     public private(set) var zoom = 0

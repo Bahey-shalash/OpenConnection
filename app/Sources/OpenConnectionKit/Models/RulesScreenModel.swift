@@ -240,6 +240,8 @@ extension RuleSidebarItem {
         guard edits[id] != nil, let rule = repository.rule(id) else { return false }
         return draft(for: rule).differs(from: RuleDraft(rule: rule, now: repository.now))
     }
+    /// Something was typed into an editor and not saved.
+    var hasDrafts: Bool { edits.keys.contains(where: hasDraft) }
     public func discardDraft(_ id: String) { edits[id] = nil }
     /// Saves what the editor holds, as a new rule or over the one it came from.
     public func save(_ draft: RuleDraft, isNew: Bool) throws {

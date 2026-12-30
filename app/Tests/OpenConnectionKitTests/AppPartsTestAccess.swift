@@ -25,7 +25,8 @@ extension AppGraph {
         fetcher: any SubscriptionFetching = UnavailableSubscriptionFetcher(), notifier: (any UserNotifying)? = nil,
         hotKeyRegistrar: (any HotKeyRegistering)? = nil,
         adminAuthorizer: any AdminAuthorizing = FixedAuthorizer(true), backupVault: (any BackupVaulting)? = nil, destinationLogURL: URL? = nil,
-        clock: any WallClock = ManualClock(), fileSystem: any FileSystem = InMemoryFileSystem()
+        clock: any WallClock = ManualClock(), fileSystem: any FileSystem = InMemoryFileSystem(), process: (any AppProcess)? = nil,
+        arguments: [String] = [], environment: [String: String] = [:]
     ) -> AppGraph {
         AppGraph(
             ports: AppPorts(
@@ -33,6 +34,7 @@ extension AppGraph {
                 updater: updater, fetcher: fetcher, notifier: notifier ?? RecordingNotifier(), hotKeyRegistrar: hotKeyRegistrar ?? NoHotKeys(),
                 adminAuthorizer: adminAuthorizer, accessAuthorizer: adminAuthorizer,
                 backupVault: backupVault ?? DirectoryBackupVault(directory: URL(fileURLWithPath: "/oc-test/backups"), fileSystem: fileSystem),
-                destinationLogURL: destinationLogURL))
+                destinationLogURL: destinationLogURL, process: process ?? FakeAppProcess(),
+                renewalNoteURL: URL(fileURLWithPath: "/oc-test/renewal.json"), arguments: arguments, environment: environment))
     }
 }

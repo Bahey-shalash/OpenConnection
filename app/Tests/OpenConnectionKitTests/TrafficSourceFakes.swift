@@ -50,8 +50,10 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         if let f { throw f }
         return rows
     }
+    var seriesCalls = 0
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
-        [
+        lock.withLock { seriesCalls += 1 }
+        return [
             try FakeBackend.decode(["start": query.from, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50)]),
             try FakeBackend.decode(["start": query.from + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
         ]

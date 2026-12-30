@@ -66,7 +66,8 @@ public struct CodeSignatureInfo: Equatable, Sendable {
     }
 
     @MainActor private static var cache: [String: CodeSignatureInfo?] = [:]
-    /// `read` off the main thread, remembered for the rest of the run.
+    @MainActor static func forgetAll() { cache = [:] }
+    /// `read` off the main thread, remembered until the app rests without a window.
     @MainActor public static func load(path: String) async -> CodeSignatureInfo? {
         if let hit = cache[path] { return hit }
         let value = await Task.detached(priority: .utility) { read(path: path) }.value

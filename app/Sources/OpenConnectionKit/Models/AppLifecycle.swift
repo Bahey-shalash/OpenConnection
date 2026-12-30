@@ -24,6 +24,11 @@ import PolicyCore
     /// The seconds between two rounds of housekeeping, and until the first look for an update.
     private static let interval: TimeInterval = 30, firstUpdateCheck: TimeInterval = 5
     private static let updateCheckInterval: TimeInterval = 900
+    /// Writing the destinations writes all of them. With no window to show the file from, that is done less often: what a crash would lose is
+    /// read again from the service.
+    private static let quietSaveInterval: TimeInterval = 300
+    /// One of the app's windows is open.
+    var hasWindow: () -> Bool = { true }
     private var started = false
 
     init(
@@ -123,11 +128,16 @@ import PolicyCore
             try? await clock.sleep(for: Self.firstUpdateCheck)
             await self?.updates.checkIfDue()
             var sinceCheck: TimeInterval = 0
+            var sinceSave: TimeInterval = 0
             while !Task.isCancelled {
                 try? await clock.sleep(for: Self.interval)
                 guard let self else { return }
                 _ = try? self.store.removeExpiredRules()
-                self.destinations.saveIfNeeded()
+                sinceSave += Self.interval
+                if self.hasWindow() || sinceSave >= Self.quietSaveInterval {
+                    sinceSave = 0
+                    self.destinations.saveIfNeeded()
+                }
                 sinceCheck += Self.interval
                 if sinceCheck >= Self.updateCheckInterval {
                     sinceCheck = 0

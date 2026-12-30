@@ -235,6 +235,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var silentModeSymbol = true
         public var rateUnit: RateUnit = .bytes
         public var menuBarStyle: MenuBarStyle = .symbol
+        /// The menu bar item shows the speed.
+        var showsRate: Bool { menuBarStyle == .rates || numericRates }
         public init() {}
         public init(from d: Decoder) throws {
             let c = try d.container(keyedBy: Keys.self)

@@ -25,6 +25,8 @@ import PolicyWire
     /// Blocklist group id to the number of entries the service did not send (replies stay below the size limit).
     public internal(set) var partialBlocklists: [String: Int] = [:]
     public let status = ServiceStatus()
+    /// Whether a window can show how often rules were used. Without one the poll does not ask.
+    @ObservationIgnored var showsUsage: () -> Bool = { true }
     /// Set by the host so that a pushed prompt change makes the alert list refresh at once.
     public var onPromptsChanged: (() -> Void)?
 
@@ -72,6 +74,8 @@ import PolicyWire
         pendingOps.append(contentsOf: operations)
         Task { await flushOperations() }
     }
+    /// A change is on its way to the service, or waits for its turn.
+    var isSending: Bool { !pendingOps.isEmpty || flushing.busy || settingsSync.task != nil || settingsSync.pushInFlight }
     func modeChanged(to mode: OperationMode) {
         guard isRemote else { return }
         remoteEffectiveMode = mode
@@ -296,6 +300,9 @@ import PolicyWire
         }
     }
 
+    /// A window opened after a time without one: its pages show how often rules were used.
+    func readUsage() async { if let usage = try? await backend?.ruleUsage() { repository.applyUsage(usage) } }
+
     // MARK: polling
 
     private static let pushedPollInterval: TimeInterval = 12
@@ -313,7 +320,7 @@ import PolicyWire
             if revs.revision != knownRevision { await reloadConfiguration() }
             if revs.settingsRevision != settingsSync.knownRevision, settingsSync.task == nil { settingsSync.apply(try await backend.settingsSnapshot()) }
             if pollCounter % 3 == 1 || pushActive {
-                repository.applyUsage(try await backend.ruleUsage())
+                if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }
                 await refreshStatus()
             }
         } catch { syncMessage = errorText(error) }

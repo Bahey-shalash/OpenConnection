@@ -47,14 +47,20 @@ import PolicyWire
     public var onConnections: (([MonitorConnection]) -> Void)?
     /// Demonstration only: gives history connections a location, since the local history store has none.
     public var locate: ((String) -> TrafficLocation?)?
-    /// Views that show live connection details (the monitor, the destinations list, the menu bar panel). While none is open
-    /// the app runs light: each poll fetches only the five-minute series the menu bar item draws, and the full connection list
-    /// (needed for the destinations log and the denied counts) once every `idleFullRefresh` seconds.
+    /// Views that show live connection details (the monitor, the destinations list, the menu bar panel). While none is open the app runs
+    /// light: the five-minute series only when the menu bar item draws the speed, and once every `idleFullRefresh` seconds the connections
+    /// that were active since (for the destinations log, rule notifications and the red shield). The charts and totals wait for a view.
     public private(set) var watchers = 0
     /// Called when the first watching view appears, which needs numbers now and not at the next slow poll.
     var onWatch: (() -> Void)?
     public var idleFullRefresh: TimeInterval = 30
+    /// Whether the menu bar item shows the speed.
+    var showsRate: () -> Bool = { true }
+    /// Seconds between two readings of the speed for the menu bar item: half a bucket of its series.
+    static let rateInterval: TimeInterval = 5
     private var lastFull = Date.distantPast
+    /// When the connections were last read, by a full or a light refresh.
+    private(set) var connectionsReadAt: Date?
     private var lastScheduled = Date.distantPast
     private static let pollSeconds: TimeInterval = 2
     private static let mostConnections = 1000
@@ -99,18 +105,19 @@ import PolicyWire
         }
     }
 
+    private static func connectionsQuery(_ preferences: AppSettings.Monitor, since: Date?) -> TrafficConnectionsQuery {
+        var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: mostConnections)
+        if preferences.userScope == .all { query.includeOtherUsers = true }
+        query.seenSince = since.map { Int64($0.timeIntervalSince1970) }
+        return query
+    }
     private func refresh(traffic: any TrafficSource, light: Bool) async {
         let now = clock.now()
-        if light, now.timeIntervalSince(lastFull) < idleFullRefresh, hasData {
-            if let rs = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) { recent = MonitorAggregator.chart(rs) }
-            return
-        }
+        if light { return await refreshLight(traffic: traffic, now: now) }
         lastFull = now
         let preferences = readPreferences()
         do {
-            var query = TrafficConnectionsQuery(sort: .lastSeenDescending, limit: Self.mostConnections)
-            if preferences.userScope == .all { query.includeOtherUsers = true }
-            if let seconds = preferences.range.seconds { query.seenSince = Int64(now.timeIntervalSince1970 - seconds) }
+            let query = Self.connectionsQuery(preferences, since: preferences.range.seconds.map { now.addingTimeInterval(-$0) })
             async let rows = traffic.connections(query)
             async let overview = traffic.overview()
             async let series = traffic.series(MonitorAggregator.seriesQuery(range: preferences.range, now: now))
@@ -118,10 +125,43 @@ import PolicyWire
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now)
-        } catch {
-            status = tr("The statistics could not be read. %@", errorText(error))
-            if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = errorText(error) }
+        } catch { failed(error) }
+    }
+    private func failed(_ error: any Error) {
+        status = tr("The statistics could not be read. %@", errorText(error))
+        if case AgentClientError.service(let reply) = error, reply.failure?.isStatistics == true { statisticsProblem = errorText(error) }
+    }
+    /// What the app needs with no view watching.
+    private func refreshLight(traffic: any TrafficSource, now: Date) async {
+        if showsRate(), let points = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) {
+            recent = MonitorAggregator.chart(points)
         }
+        guard !hasData || now.timeIntervalSince(lastFull) >= idleFullRefresh else { return }
+        lastFull = now
+        let preferences = readPreferences()
+        // The first reading catches up on the time before the app ran. A later one goes back far enough to miss nothing.
+        let since =
+            connectionsReadAt.map { min($0, now.addingTimeInterval(-Self.panelSeconds)) } ?? preferences.range.seconds.map { now.addingTimeInterval(-$0) }
+        do {
+            let list = try await traffic.connections(Self.connectionsQuery(preferences, since: since)).map(MonitorConnection.init(traffic:))
+            connectionsReadAt = now
+            onConnections?(list)
+            connections = Self.forPanel(list, before: connections, now: now)
+            fetched()
+        } catch { failed(error) }
+    }
+    /// What the menu bar panel shows the moment it opens: who talked in the last five minutes and what was blocked last.
+    private static func forPanel(_ list: [MonitorConnection], before: [MonitorConnection] = [], now: Date) -> [MonitorConnection] {
+        let known = Set(list.map(\.id))
+        let all = (list + before.filter { !known.contains($0.id) }).sorted { $0.lastSeen > $1.lastSeen }
+        let blocked = Set(all.filter { $0.outcome == .denied }.prefix(panelBlocked).map(\.id))
+        return all.filter { now.timeIntervalSince($0.lastSeen) <= panelSeconds || blocked.contains($0.id) }
+    }
+    private static let panelSeconds: TimeInterval = 300, panelBlocked = 20
+    /// No window is open: lets go of the rows and charts the pages showed. They are fetched again when one opens.
+    func rest() {
+        connections = Self.forPanel(connections, now: clock.now())
+        chart = []
     }
     /// A full fetch came back: fills everything the views read from it.
     private func adopt(
@@ -136,6 +176,7 @@ import PolicyWire
             day.denied += Int(p.totals.denied)
         }
         connections = rows.map(MonitorConnection.init(traffic:))
+        connectionsReadAt = now
         onConnections?(connections)
         // Written once: a day without its blocked count first would be two changes for the views, even with the same numbers as before.
         // Asked for only when there is something to list: the totals already say whether anything was blocked.
@@ -147,6 +188,9 @@ import PolicyWire
         chart = MonitorAggregator.chart(series)
         hiddenTraffic = TrafficCounter(sent: overview.hidden.bytesOut, received: overview.hidden.bytesIn)
         hiddenConnections = overview.hidden.connections
+        fetched()
+    }
+    private func fetched() {
         hasData = true
         statisticsProblem = nil
         status =

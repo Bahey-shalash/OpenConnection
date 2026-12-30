@@ -512,6 +512,7 @@ struct EntityIcon: View {
 
 @MainActor enum IconCache {
     private static var cache: [String: NSImage?] = [:]
+    static func empty() { cache = [:] }
     /// The icon of the application that contains the executable; nil when the file does not exist on this Mac.
     static func icon(forExecutable path: String) -> NSImage? {
         if let hit = cache[path] { return hit }

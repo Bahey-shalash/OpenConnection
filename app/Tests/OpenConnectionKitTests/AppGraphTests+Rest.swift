@@ -1,0 +1,137 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// The graph while no window is open, and from one copy of the app to the next.
+extension AppGraphTests {
+    @Test("resting drops fetched data and keeps what the person chose")
+    func restingDropsFetchedDataAndKeepsChoices() async throws {
+        let clock = ManualClock()
+        let model = AppGraph.testing(clock: clock)
+        let now = Int64(clock.now().timeIntervalSince1970)
+        let traffic = FakeTraffic()
+        traffic.geo = try GeoMapFakes.standard()
+        traffic.rows = [
+            try FakeTraffic.row("new", process: "/usr/bin/curl", host: "a.example", domain: nil, lastSeen: now - 10),
+            try FakeTraffic.row("old", process: "/usr/bin/curl", host: "b.example", domain: nil, lastSeen: now - 3000),
+            try FakeTraffic.row("blocked", process: "/usr/bin/curl", host: "c.example", domain: nil, outcome: .denied, lastSeen: now - 2000)
+        ]
+        model.monitor.feed.trafficSource = traffic
+        model.monitor.geo.source = traffic
+        model.monitor.geo.visible = true
+        await model.monitor.refresh()
+        model.monitor.search = "example"
+        model.monitor.filter = .denied
+        model.monitor.page.list.selection = "row"
+        #expect(model.monitor.geo.summary != nil)
+        model.rest.windowsChanged(open: false)
+        await clock.waitForSleepers()
+        clock.advance(by: BackgroundRest.release)
+        await until("the app rests") { model.rest.isResting }
+        #expect(model.monitor.feed.connections.map(\.id) == ["new", "blocked"], "what the panel shows the moment it opens")
+        #expect(model.monitor.feed.chart.isEmpty)
+        #expect(model.monitor.geo.summary == nil)
+        #expect(model.monitor.search == "example")
+        #expect(model.monitor.filter == .denied)
+        #expect(model.monitor.page.list.selection == "row")
+    }
+
+    @Test("a window that is asked for finds its content already there")
+    func aWindowThatIsAskedForFindsItsContent() async {
+        let clock = ManualClock()
+        let model = AppGraph.testing(clock: clock)
+        var restingAtOpening: Bool?
+        model.navigator.attachWindows(open: { _ in restingAtOpening = model.rest.isResting }, dismiss: { _ in })
+        model.rest.windowsChanged(open: false)
+        await clock.waitForSleepers()
+        clock.advance(by: BackgroundRest.release)
+        await until("the app rests") { model.rest.isResting }
+        model.navigator.open(.main)
+        #expect(restingAtOpening == false)
+    }
+
+    @Test("a question, the panel, a half-typed rule and made-up connections each hold a renewal back")
+    func unfinishedWorkHoldsARenewalBack() throws {
+        let model = AppGraph.testing()
+        #expect(!model.hasUnfinishedWork)
+        model.monitor.feed.watch()
+        #expect(model.hasUnfinishedWork, "the panel is open")
+        model.monitor.feed.unwatch()
+        let rule = try model.store.add(domainRule())
+        var draft = model.rulesScreen.draft(for: rule)
+        draft.notes = "half a sentence"
+        model.rulesScreen.keep(draft, for: rule)
+        #expect(model.hasUnfinishedWork, "a rule is half typed")
+        model.rulesScreen.discardDraft(rule.id)
+        #expect(!model.hasUnfinishedWork)
+        model.alerts.enqueue(sampleRequest())
+        #expect(model.hasUnfinishedWork, "a question waits")
+        model.alerts.dismissCurrent()
+        #expect(!model.hasUnfinishedWork)
+        model.simulation.simulate()
+        #expect(model.hasUnfinishedWork, "made-up connections are nowhere else")
+    }
+
+    /// Closes the last window of `old`, waits until it has left, and gives the copy that takes its place, not at work yet.
+    private func successor(of old: AppGraph, process: FakeAppProcess, clock: ManualClock, files: InMemoryFileSystem, notifier: RecordingNotifier) async
+        -> AppGraph
+    {
+        process.footprint = 115 << 20
+        old.rest.windowsChanged(open: false)
+        await clock.waitForSleepers()
+        clock.advance(by: BackgroundRest.release)
+        await until("the app rests") { old.rest.isResting }
+        await clock.waitForSleepers()
+        clock.advance(by: BackgroundRest.renewal)
+        await until("the old copy left") { process.hasQuit }
+        return AppGraph.testing(
+            notifier: notifier, clock: clock, fileSystem: files, process: FakeAppProcess(identifier: 8), arguments: process.starts[0].arguments)
+    }
+
+    @Test("the next copy of the app starts its work without a window and has every page as it was left")
+    func theNextCopyGoesOnWhereThisOneStopped() async throws {
+        let (clock, files, process) = (ManualClock(), InMemoryFileSystem(), FakeAppProcess(identifier: 7))
+        let old = AppGraph.testing(clock: clock, fileSystem: files, process: process)
+        old.navigator.leftAt = MainLocation(start: .rules(.denied))
+        old.rulesScreen.search = "curl"
+        old.destinationsScreen.state.search = "berlin"
+        let new = await successor(of: old, process: process, clock: clock, files: files, notifier: RecordingNotifier())
+        var opened: [String] = []
+        new.navigator.attachWindows(open: { opened.append($0) }, dismiss: { _ in })
+        #expect(!new.lifecycle.backgroundTasksRunning, "nothing runs before the old copy has left")
+        await new.takeOver(environment: [:])
+        #expect(new.lifecycle.backgroundTasksRunning)
+        #expect(opened.isEmpty, "no window")
+        #expect(new.navigator.leftAt == old.navigator.leftAt)
+        #expect(new.rulesScreen.search == "curl")
+        #expect(new.destinationsScreen.state.search == "berlin")
+    }
+
+    @Test("the next copy of the app repeats no notification")
+    func theNextCopyRepeatsNoNotification() async throws {
+        let (clock, files, process) = (ManualClock(), InMemoryFileSystem(), FakeAppProcess(identifier: 7))
+        let now = Int64(clock.now().timeIntervalSince1970)
+        let traffic = FakeTraffic()
+        traffic.rows = [try FakeTraffic.row("told", process: "/usr/bin/curl", host: "a.example", domain: nil, rule: "loud", lastSeen: now - 10)]
+        let old = AppGraph.testing(clock: clock, fileSystem: files, process: process)
+        old.monitor.feed.trafficSource = traffic
+        await old.monitor.refresh()
+        old.listFailures.reported = ["broken"]
+        let notifier = RecordingNotifier()
+        let new = await successor(of: old, process: process, clock: clock, files: files, notifier: notifier)
+        await new.takeOver(environment: [:])
+        #expect(new.listFailures.reported == ["broken"])
+        var rule = domainRule(id: "loud")
+        rule.notify = true
+        try new.store.add(rule)
+        new.store.settings.notifications.enableShowNotificationRules = true
+        traffic.rows.append(
+            try FakeTraffic.row("news", process: "/usr/bin/curl", host: "b.example", domain: nil, rule: "loud", lastSeen: now + 30))
+        new.monitor.feed.trafficSource = traffic
+        await new.monitor.refresh(background: true)
+        #expect(notifier.posted.count == 1, "only the connection the old copy had not seen")
+    }
+}

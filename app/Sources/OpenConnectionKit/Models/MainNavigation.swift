@@ -7,13 +7,13 @@ public enum AppWindow: String, Sendable {
 }
 
 /// The tabs of the System page.
-public enum StatusTab: String, CaseIterable, Identifiable, Sendable {
+public enum StatusTab: String, Codable, CaseIterable, Identifiable, Sendable {
     case components, service, simulation
     public var id: String { rawValue }
 }
 
 /// A page of the main window: one sidebar row, or a page shown under one (Subscriptions under Blocklists).
-public enum MainSection: Hashable, Sendable {
+public enum MainSection: Codable, Hashable, Sendable {
     case home, activity, apps, destinations, alerts, rules, blocklists, subscriptions, dns, profiles, status
 }
 
@@ -63,8 +63,8 @@ public enum MainDestination: Hashable, Sendable {
 }
 
 /// Where one main window is: the page, the Rules and Status tabs it remembers while another page shows, and what its rules list and
-/// tour still have to take. A value the window keeps as its own state, so a closed window starts afresh.
-public struct MainLocation: Equatable, Sendable {
+/// tour still have to take. The window keeps it as its own state, and `Navigator.leftAt` remembers it for when the window opens again.
+public struct MainLocation: Codable, Equatable, Sendable {
     public private(set) var section: MainSection = .home
     public var ruleScope: RuleSidebarItem = .all
     public var statusTab: StatusTab = .components

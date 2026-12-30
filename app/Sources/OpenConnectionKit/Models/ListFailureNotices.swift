@@ -9,7 +9,7 @@ import PolicyWire
     private let settings: SettingsStore
     private let notifier: any UserNotifying
     /// Lists already reported. A list leaves when it updates again, so a later failure is news again.
-    private var reported = Set<String>()
+    var reported = Set<String>()
 
     init(repository: RuleRepository, settings: SettingsStore, notifier: any UserNotifying) {
         self.repository = repository

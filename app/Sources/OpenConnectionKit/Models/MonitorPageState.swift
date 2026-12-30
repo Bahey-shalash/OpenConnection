@@ -1,7 +1,7 @@
 import Foundation
 
 /// How the Map page looks and what is open on it. Kept by `MonitorScreenModel`, so that the page is as it was left after a visit to another one.
-public struct MonitorPageState: Equatable, Sendable {
+public struct MonitorPageState: Codable, Equatable, Sendable {
     public var list = MonitorListState()
     /// Inspector sections closed by title, kept while the inspector switches between row, place and summary.
     public var collapsed: Set<String> = []
@@ -18,6 +18,6 @@ public enum MapLook: String, CaseIterable, Identifiable, Sendable {
 }
 
 /// Where the camera was when the map left the screen, once a person had moved it by hand.
-public struct MapCameraMemory: Equatable, Sendable {
+public struct MapCameraMemory: Codable, Equatable, Sendable {
     public let x: Double, y: Double, width: Double, height: Double
 }

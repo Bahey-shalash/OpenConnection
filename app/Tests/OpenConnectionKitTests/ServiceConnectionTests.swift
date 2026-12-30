@@ -64,4 +64,12 @@ import Testing
         #expect(connection.useInstalledService(team: "ABCDE12345"))
         #expect(connection.reconnectAutomatically)
     }
+
+    @Test("a service that stays away is asked less often, and still well within the half minute a question waits")
+    func aServiceThatStaysAwayIsAskedLessOften() {
+        let connection = ServiceConnection()
+        #expect(connection.pause(afterTries: 1) == 3)
+        #expect(connection.pause(afterTries: ServiceConnection.quickRetries) == 3)
+        #expect(connection.pause(afterTries: ServiceConnection.quickRetries + 1) == 10)
+    }
 }

@@ -40,4 +40,14 @@ import Testing
         #expect(model.navigator.linkMessage?.contains("stalled") == true)
         #expect(model.navigator.handle(URL(string: "https://example.com")!) == nil)
     }
+
+    @Test("the app hears of a window before it opens")
+    func theAppHearsOfAWindowBeforeItOpens() {
+        let navigator = AppGraph.testing().navigator
+        var order: [String] = []
+        navigator.onOpen = { order.append("told") }
+        navigator.windowOpener = { order.append($0) }
+        navigator.open(.main)
+        #expect(order == ["told", "main"])
+    }
 }

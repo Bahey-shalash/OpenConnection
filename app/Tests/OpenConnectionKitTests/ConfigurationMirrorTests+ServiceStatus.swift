@@ -129,4 +129,17 @@ extension ConfigurationMirrorTests {
         let sets = await backend.profileSets
         #expect(sets.isEmpty, "a pushed change is not sent back")
     }
+
+    @Test("how often rules were used is asked for only while a window can show it, and at once when one opens")
+    func usageIsAskedForOnlyWhileAWindowCanShowIt() async throws {
+        let backend = FakeBackend()
+        await backend.setRule(domainRule(.deny, "used.example.com", id: "used"))
+        let store = await attached(backend)
+        store.mirror.showsUsage = { false }
+        await backend.setUsage([RuleUsageEntry(ruleID: "used", lastMatch: 1_800_000_000, matchCount: 7)])
+        await store.mirror.poll()
+        #expect(store.repository.ruleMetadata["used"]?.useCount != 7)
+        await store.mirror.readUsage()
+        #expect(store.repository.ruleMetadata["used"]?.useCount == 7)
+    }
 }

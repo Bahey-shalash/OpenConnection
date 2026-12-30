@@ -53,4 +53,36 @@ extension AppLifecycleTests {
         #expect(registrar.registered[.monitor] == nil, "the second start did not re-apply shortcuts")
         #expect(model.lifecycle.backgroundTasksRunning)
     }
+
+    @Test("with no window the destinations are written every five minutes, with one every half minute")
+    func destinationsAreWrittenSeldomWithNoWindow() async throws {
+        let clock = ManualClock()
+        let files = InMemoryFileSystem()
+        let url = URL(fileURLWithPath: "/oc-test/destinations.csv")
+        let model = AppGraph.testing(destinationLogURL: url, clock: clock, fileSystem: files)
+        func connect(_ id: String) {
+            model.destinations.merge([
+                MonitorConnection(
+                    id: id, processPath: "/usr/bin/curl", host: "\(id).example.com", remoteAddress: "203.0.113.4", outcome: .allowed,
+                    firstSeen: clock.now(), sent: 1, received: 2)
+            ])
+        }
+        func round() async {
+            await clock.waitForSleepers()
+            clock.advance(by: 30)
+            await clock.waitForSleepers()
+        }
+        model.rest.windowsChanged(open: false)
+        model.lifecycle.start()
+        for _ in 0..<4 { await round() }
+        connect("quiet")
+        await round()
+        #expect(!files.exists(url))
+        for _ in 0..<8 { await round() }
+        #expect(files.exists(url), "five minutes on it is saved")
+        model.rest.windowsChanged(open: true)
+        connect("shown")
+        for _ in 0..<2 { await round() }
+        #expect(String(decoding: try files.read(url), as: UTF8.self).contains("shown.example.com"))
+    }
 }

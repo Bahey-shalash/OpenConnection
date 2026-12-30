@@ -16,6 +16,8 @@ import AppKit
     private let windows: @MainActor () -> [WindowFacts]
     private let isHidden: @MainActor () -> Bool
     private let show: @MainActor (Bool) -> Void
+    /// Told when the first of these windows opened (true) or the last one closed (false).
+    public var onChange: @MainActor (Bool) -> Void = { _ in }
     private var isShown = true
     private var observers: [any NSObjectProtocol] = []
 
@@ -75,5 +77,6 @@ import AppKit
         guard shown != isShown else { return }
         isShown = shown
         show(shown)
+        onChange(shown)
     }
 }

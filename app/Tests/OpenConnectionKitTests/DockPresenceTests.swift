@@ -62,4 +62,20 @@ import Testing
         screen.dock.update()
         #expect(screen.changes == [false])
     }
+
+    @Test("it tells when the last window closed and when one opens again, and not at the start")
+    func itTellsWhenTheLastWindowClosed() {
+        let screen = Screen()
+        var open: [Bool] = []
+        screen.dock.start(withoutWindow: true)
+        screen.dock.onChange = { open.append($0) }
+        screen.windows = [window("main-AppWindow-1"), window("monitor-AppWindow-1")]
+        screen.dock.update()
+        screen.windows = [window("main-AppWindow-1", visible: false), window("monitor-AppWindow-1")]
+        screen.dock.update()
+        #expect(open == [true], "one window is still open")
+        screen.windows = [window("main-AppWindow-1", visible: false), window("monitor-AppWindow-1", visible: false)]
+        screen.dock.update()
+        #expect(open == [true, false])
+    }
 }

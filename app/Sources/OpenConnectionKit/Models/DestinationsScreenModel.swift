@@ -89,6 +89,12 @@ public struct DestinationsScreenState {
         self.statuses = statuses
         statusesReady = true
     }
+    /// Lets go of the statuses. The list says nothing about its places until they are worked out again.
+    mutating func forgetStatuses() {
+        statuses = [:]
+        statusesReady = false
+        heldOrder = nil
+    }
     /// What went well is said by the strip at the bottom of the window; only a failure is kept here.
     public mutating func receive(_ outcome: DestinationActionOutcome) {
         if case .failed(let text) = outcome { error = text }

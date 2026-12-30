@@ -166,6 +166,14 @@ extension DNSLogOutcome {
         subscribed = false
     }
 
+    /// No window is open: lets go of the log and the chart. The service keeps the log, and the next page reads it again.
+    func rest() {
+        guard users == 0 else { return }
+        entries = []
+        samples = []
+        snapshot = nil
+    }
+
     // MARK: data
 
     func apply(_ s: DNSMetricsSnapshot) {

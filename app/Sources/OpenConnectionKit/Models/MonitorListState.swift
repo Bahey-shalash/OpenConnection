@@ -1,7 +1,7 @@
 import Foundation
 
 /// What one connection list has open and selected, and the lines it shows for the monitor's rows. A value, so each window keeps its own.
-public struct MonitorListState: Equatable, Sendable {
+public struct MonitorListState: Codable, Equatable, Sendable {
     /// One line of the list.
     public enum Item: Identifiable, Sendable {
         case row(MonitorRow, depth: Int)

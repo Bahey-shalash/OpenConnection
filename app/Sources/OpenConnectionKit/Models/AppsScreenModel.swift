@@ -216,6 +216,14 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         sinceUpdate = reply?.programs.first { $0.process == path && !$0.updates.isEmpty }
     }
 
+    /// No window is open: what was worked out about each app goes. The page works it out again when it shows.
+    func rest() {
+        standings = [:]
+        placeStatuses = [:]
+        subjects = [:]
+        sinceUpdate = nil
+    }
+
     // MARK: actions
 
     /// nil goes back to the general choice.

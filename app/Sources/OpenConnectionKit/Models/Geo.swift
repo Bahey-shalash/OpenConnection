@@ -109,6 +109,8 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
         }
     }
     public func clearSelection() { selection = [] }
+    /// No window is open: the places are fetched again for the next map. The picked ones stay picked.
+    func rest() { summary = nil }
 
     /// Marker radius in points: the area follows the bytes, within limits, and a place with no bytes still shows.
     public static func radius(bytes: UInt64, maximum: UInt64, smallest: Double = 7, largest: Double = 30) -> Double {

@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
+public enum RuleSidebarItem: Codable, Hashable, Identifiable, Sendable {
     case all, active, recentlyUsed, recentChanges, unapproved, temporary, denied
     /// Suggested by programs. They are off, and no other list shows them.
     case proposed
@@ -77,7 +77,7 @@ public enum RuleSidebarItem: Hashable, Identifiable, Sendable {
     }
 }
 
-public enum MaintenanceKind: String, CaseIterable, Identifiable, Sendable {
+public enum MaintenanceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case invalid, noIdentityCheck, redundant, unused
     public var id: String { rawValue }
     public var title: String {
@@ -105,7 +105,7 @@ public enum MaintenanceKind: String, CaseIterable, Identifiable, Sendable {
         }
     }
 }
-public enum SuggestionKind: String, CaseIterable, Identifiable, Sendable {
+public enum SuggestionKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case alertTimeout, expiredTemporary
     public var id: String { rawValue }
     public var title: String { self == .alertTimeout ? tr("Answered by the Countdown") : tr("Expired Temporary Rules") }

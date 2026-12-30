@@ -233,7 +233,7 @@ extension AppGraphTests {
         #expect(model.service.pollInterval() == 2, "a view that shows live numbers")
         model.monitor.feed.unwatch()
         model.store.settings.controlCenter.numericRates = true
-        #expect(model.service.pollInterval() == 2, "rates in the menu bar")
+        #expect(model.service.pollInterval() == MonitorFeed.rateInterval, "the speed in the menu bar, of which the service has ten seconds at a time")
         model.store.settings.controlCenter.numericRates = false
         model.alerts.enqueue(sampleRequest())
         #expect(model.service.pollInterval() == 2, "an open question")

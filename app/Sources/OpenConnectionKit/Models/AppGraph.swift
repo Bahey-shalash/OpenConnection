@@ -21,12 +21,19 @@ public struct AppPorts {
     public var accessAuthorizer: any AdminAuthorizing
     public var backupVault: any BackupVaulting
     public var destinationLogURL: URL?
+    public var process: any AppProcess
+    /// Where the app leaves a note for the copy that replaces it.
+    public var renewalNoteURL: URL
+    /// What the process was started with.
+    public var arguments: [String]
+    public var environment: [String: String]
 
     public init(
         clock: any WallClock, fileSystem: any FileSystem, persistence: any ConfigurationPersisting, activator: any SystemExtensionActivating,
         nameLookup: any NameLookup, updater: any SoftwareUpdating, fetcher: any SubscriptionFetching, notifier: any UserNotifying,
         hotKeyRegistrar: any HotKeyRegistering, adminAuthorizer: any AdminAuthorizing, accessAuthorizer: any AdminAuthorizing,
-        backupVault: any BackupVaulting, destinationLogURL: URL?
+        backupVault: any BackupVaulting, destinationLogURL: URL?, process: any AppProcess, renewalNoteURL: URL, arguments: [String],
+        environment: [String: String]
     ) {
         self.clock = clock
         self.fileSystem = fileSystem
@@ -41,6 +48,10 @@ public struct AppPorts {
         self.accessAuthorizer = accessAuthorizer
         self.backupVault = backupVault
         self.destinationLogURL = destinationLogURL
+        self.process = process
+        self.renewalNoteURL = renewalNoteURL
+        self.arguments = arguments
+        self.environment = environment
     }
 }
 
@@ -83,6 +94,10 @@ public struct AppPorts {
     public let appsScreen: AppsScreenModel
     public let home: HomeModel
     private let spokenNews: SpokenNews
+    public let rest: BackgroundRest
+    let listFailures: ListFailureNotices
+    /// The copy of the app before this one saw the connections up to here, with their notifications and sounds; nil without one.
+    var connectionsSeenUntil: Date?
 
     public init(ports: AppPorts) {
         clock = ports.clock
@@ -124,10 +139,15 @@ public struct AppPorts {
         lifecycle = AppLifecycle(
             clock: clock, store: store, alerts: alerts, updates: updates, destinations: destinations, service: service, activation: activation,
             hotKeys: hotKeys, navigator: navigator, controls: controls, dnsSettings: dnsSettings)
+        rest = BackgroundRest(
+            process: ports.process, notes: RenewalNoteFile(url: ports.renewalNoteURL, fileSystem: ports.fileSystem), clock: clock,
+            predecessor: RenewalArgument.predecessor(in: ports.arguments), environment: ports.environment)
+        listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: ports.notifier)
         wireConfiguration()
         wireAlerts()
         wireMonitor()
         wireService()
+        wireRest()
     }
 
     /// The app has launched: runs the lifecycle, with the demonstration content when the launch environment asks for it (OPENCONNECTION_DEMO=1).
@@ -192,9 +212,11 @@ public struct AppPorts {
             guard let self else { return }
             await DemoHistory.install(in: self)
         }
-        monitor.feed.onConnections = { [store, destinations, ruleActions] list in
+        monitor.feed.showsRate = { [store] in store.settings.controlCenter.showsRate }
+        monitor.feed.onConnections = { [weak self, store, destinations, ruleActions] list in
             if store.settings.monitor.recordsDestinations { destinations.merge(list) }
-            for c in list {
+            let seen = self?.connectionsSeenUntil ?? .distantPast
+            for c in list where c.firstSeen >= seen {
                 ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
             }
         }
@@ -206,12 +228,12 @@ public struct AppPorts {
         dns.includeOtherUsers = { [monitor] in monitor.userScope == .all }
     }
 
-    /// Every two seconds while something on screen shows live numbers or a question is open. Otherwise the service's pushes bring the news
-    /// (questions, changed rules), and the poll is the safety net and the red shield's source, at the pace of the idle refresh.
-    private var pollInterval: TimeInterval {
-        let bar = store.settings.controlCenter
-        let isLive = monitor.feed.watchers > 0 || bar.menuBarStyle == .rates || bar.numericRates || !alerts.queue.pending.isEmpty
-        return isLive || !store.mirror.pushActive ? 2 : monitor.feed.idleFullRefresh
+    /// Every two seconds while a view shows live numbers or a question is open. Otherwise the service's pushes bring the news (questions,
+    /// changed rules), and the poll is the safety net and the red shield's source, at the pace of the idle refresh. The speed in the menu bar
+    /// changes every ten seconds and is read twice as often.
+    var pollInterval: TimeInterval {
+        guard store.mirror.pushActive, monitor.feed.watchers == 0, alerts.queue.pending.isEmpty else { return 2 }
+        return store.settings.controlCenter.showsRate ? MonitorFeed.rateInterval : monitor.feed.idleFullRefresh
     }
 
     private func wireService() {
@@ -240,7 +262,6 @@ public struct AppPorts {
         }
         monitor.feed.onWatch = { [service] in service.pollSoon() }
         service.pollInterval = { [weak self] in self?.pollInterval ?? 2 }
-        let listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: notifier)
         service.onPoll = { [alerts, monitor, store, listFailures] in
             await alerts.refresh()
             if monitor.feed.scheduledRefreshIsDue() { await monitor.refresh(background: true) }

@@ -27,9 +27,14 @@ public struct OpenConnectionScenes: Scene {
             }
     }
 
+    private func released(@ViewBuilder _ content: @escaping () -> some View) -> some View {
+        ReleasedAtRest(rest: graph.rest) { content().appParts(graph) }
+    }
     @SceneBuilder private var windows: some Scene {
         Window("OpenConnection", id: AppWindow.main.id) {
-            MainWindowView(start: start).appParts(graph)
+            // Opens where it was left. A link is taken here and not by the content, which is gone while the window is closed.
+            released { MainWindowView(location: graph.navigator.leftAt ?? MainLocation(start: start)) }
+                .onOpenURL { graph.navigator.handle($0) }
         }
         .defaultSize(width: 1180, height: 720)
         .commands {
@@ -39,12 +44,13 @@ public struct OpenConnectionScenes: Scene {
             ProtectionCommands(controls: graph.controls, settings: graph.store.settingsStore)
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
-        Window("Map", id: AppWindow.monitor.id) { MonitorWindowView().changeStrip().appParts(graph) }.defaultSize(width: 1300, height: 800)
+        Window("Map", id: AppWindow.monitor.id) { released { MonitorWindowView().changeStrip() } }
+            .defaultSize(width: 1300, height: 800)
         // The next four are not in the Window menu. The DNS pages have their place in the main window and in Settings, and the last two open by
         // themselves or by a shortcut.
-        Window("DNS Dashboard", id: AppWindow.dnsDashboard.id) { DNSDashboardView().changeStrip().appParts(graph) }.defaultSize(width: 900, height: 700)
+        Window("DNS Dashboard", id: AppWindow.dnsDashboard.id) { released { DNSDashboardView().changeStrip() } }.defaultSize(width: 900, height: 700)
             .commandsRemoved()
-        Window("DNS Log", id: AppWindow.dnsLog.id) { DNSLogView().changeStrip().appParts(graph) }.defaultSize(width: 1000, height: 520)
+        Window("DNS Log", id: AppWindow.dnsLog.id) { released { DNSLogView().changeStrip() } }.defaultSize(width: 1000, height: 520)
             .commandsRemoved()
         Window("OpenConnection Panel", id: AppWindow.controlCenter.id) { MenuBarContent().appParts(graph) }.windowResizability(.contentSize)
             .commandsRemoved()
@@ -52,8 +58,10 @@ public struct OpenConnectionScenes: Scene {
             .commandsRemoved()
         MenuBarExtra(
             isInserted: Binding(
-                get: { graph.store.settings.general.showMenuBarExtra },
+                // A copy of the app that waits for the one before it to leave shows no second item.
+                get: { graph.store.settings.general.showMenuBarExtra && graph.rest.isInCharge },
                 set: { newValue in
+                    guard graph.rest.isInCharge else { return }
                     // SwiftUI writes this binding while it updates the menu bar. Writing an unchanged value would re-enter the update.
                     if newValue != graph.store.settings.general.showMenuBarExtra { graph.store.settings.general.showMenuBarExtra = newValue }
                 })
@@ -65,6 +73,14 @@ public struct OpenConnectionScenes: Scene {
         .menuBarExtraStyle(.window)
         Settings { SettingsView().changeStrip().appParts(graph) }
     }
+}
+
+/// A window's content, for as long as the app has a window. SwiftUI keeps the content of a closed window for the rest of the run, with every
+/// table, chart and map in it. Here it goes a minute after the last window closed and is built again when one opens.
+struct ReleasedAtRest<Content: View>: View {
+    let rest: BackgroundRest
+    @ViewBuilder let content: () -> Content
+    var body: some View { if rest.isResting { Color.clear } else { content() } }
 }
 
 extension View {
