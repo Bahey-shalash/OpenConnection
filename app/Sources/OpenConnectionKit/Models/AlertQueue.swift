@@ -81,29 +81,36 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// request takes the news about its own connection (its process ended), but never becomes another connection under the person's eyes. When
     /// the attempt it shows closed and the service names another one of the same question, only the count of attempts is news.
     ///
-    /// A question macOS gave up on stays, as long as the rules still ask. When the program tries again, the new question takes its place.
+    /// A question macOS gave up on stays, as long as the rules still ask. When the program tries again, or did so already, the new question takes
+    /// its place.
     func merge(_ fetched: [AlertRequest]) -> [AlertRequest] {
         gone.formIntersection(fetched.map(\.id))
         let latest = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let known = Set(pending.map(\.id))
         let open = openOnes(among: pending.filter { latest[$0.id] == nil })
-        var added = fetched.filter { !known.contains($0.id) && !gone.contains($0.id) }
-        pending =
-            pending.compactMap { old in
-                guard let new = latest[old.id] else {
-                    guard open.contains(old.id) else { return nil }
-                    guard let again = added.firstIndex(where: { $0.repeats(old) }) else { return old.isLate ? old : old.turnedLate() }
-                    if lastCurrent == old.id { lastCurrent = added[again].id }
-                    return added.remove(at: again)
-                }
+        let added = fetched.filter { !known.contains($0.id) && !gone.contains($0.id) }
+        let waiting = pending.compactMap { old in
+            latest[old.id].map { new in
                 if new.flowID == old.flowID { return new }
                 var kept = old
                 kept.attempts = new.attempts
                 return kept
-            } + added
+            }
+        }
+        let live = waiting + added
+        var next: [AlertRequest] = []
+        for old in pending {
+            if latest[old.id] == nil, !open.contains(old.id) { continue }
+            let place = live.first { $0.id == old.id } ?? live.first { $0.repeats(old) } ?? (old.isLate ? old : old.turnedLate())
+            guard !next.contains(where: { $0.id == place.id }) else { continue }
+            if lastCurrent == old.id { lastCurrent = place.id }
+            next.append(place)
+        }
+        let fresh = added.filter { new in !next.contains { $0.id == new.id } }
+        pending = next + fresh
         remove(lateOnesOverTheLimit())
         offerWhatHolds()
-        return added
+        return fresh
     }
     /// The late questions to drop, never the one in front: the oldest of the program that has the most, so that no program can push out the
     /// questions about another.

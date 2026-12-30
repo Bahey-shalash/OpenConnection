@@ -45,7 +45,8 @@ extension AlertCoordinatorTests {
         await r.alerts.refresh()
         let late = try #require(r.alerts.queue.current)
         #expect(late.isLate)
-        #expect(r.alerts.queue.choice.lifetime == .duration(3600), "there is no connection left to answer once")
+        #expect(r.alerts.queue.choice.lifetime == .duration(7200), "there is no connection left to answer once")
+        #expect(AlertRuleBuilder.lifetimes(for: late).contains(r.alerts.queue.choice.lifetime), "the menu was empty with a time it does not have")
         #expect(!AlertRuleBuilder.lifetimes(for: late).contains { $0 == .once || $0 == .untilQuit })
         await r.alerts.submit(.allow)
         #expect(await r.source.answers.isEmpty, "nobody waits for it at the service")
@@ -79,6 +80,7 @@ extension AlertCoordinatorTests {
         r.alerts.queue.choice.lifetime = .forever
         let again = question("a.example.com")
         await r.source.setRequests([again])
+        #expect(r.alerts.queue.merge([again]).isEmpty, "a retry is no news, so it posts no notification")
         await r.alerts.refresh()
         #expect(r.alerts.queue.pending.map(\.displayHost) == ["a.example.com", "b.example.com"])
         #expect(r.alerts.queue.current?.id == again.id)
@@ -86,6 +88,24 @@ extension AlertCoordinatorTests {
         #expect(r.alerts.queue.choice.lifetime == .forever)
         await r.alerts.submit(.deny)
         #expect(await r.source.answers.map(\.0) == [again.id], "somebody waits again")
+    }
+
+    @Test("a question macOS gave up on goes when the same one is already waiting, and that one takes its place")
+    func sameQuestionIsNotAskedTwice() async throws {
+        let first = question("a.example.com")
+        let r = try await rig([first, question("b.example.com")])
+        r.alerts.queue.choice.lifetime = .forever
+        let same = question("a.example.com")
+        let b = r.alerts.queue.pending[1]
+        await r.source.setRequests([first, b, same])
+        await r.alerts.refresh()
+        await r.source.setRequests([b, same])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.id) == [same.id, b.id])
+        #expect(r.alerts.queue.choice.lifetime == .forever)
+        await r.source.setRequests([])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.displayHost) == ["a.example.com", "b.example.com"])
     }
 
     @Test("an answer that comes a moment too late is asked for again instead of being lost")

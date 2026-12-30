@@ -80,6 +80,21 @@ struct PolicyCoordinatorBurstTests {
         #expect(prompts.first { $0.flow.id == "port" }?.attempts == nil)
     }
 
+    /// Seen in the test VM: curl went on to the second address of a site and the person was asked about the same site again.
+    @Test("a site is one question, whether macOS reports its verified name or not")
+    func aVerifiedNameReportedOnlyOnceIsOneQuestion() async throws {
+        let c = try coordinator()
+        var reported = flow("first", names: ["x.example"])
+        reported.assertedHostname = "X.example."
+        #expect(isPending(try await c.evaluate(reported, principal: me)))
+        #expect(isPending(try await c.evaluate(flow("second", address: "192.0.2.8", names: ["x.example"]), principal: me)))
+        #expect(await c.pendingCount == 1)
+        var other = flow("third", names: ["x.example"])
+        other.assertedHostname = "y.example"
+        #expect(isPending(try await c.evaluate(other, principal: me)))
+        #expect(await c.pendingCount == 2, "a name that is not the verified one can decide something else")
+    }
+
     @Test("an answer that stored a rule decides its own address, the new policy the others")
     func aStoredRule() async throws {
         let c = try coordinator()

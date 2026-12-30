@@ -30,6 +30,12 @@ struct FlowLedger {
             if flow.direction == .incoming { flow.remotePort = nil } else { flow.localPort = nil }
             if flow.connectName != nil || flow.verifiedHostnames?.isEmpty == false { flow.remoteAddress = "" }
             if flow.remotePort == 443, flow.transport == .udp { flow.transport = .tcp }
+            // macOS reports the name for one attempt and not for the next. Once it is verified it says nothing more.
+            if let name = flow.assertedHostname.flatMap({ HostnameNormalizer.aceName($0, trailingDot: .stripOne) }),
+                flow.verifiedHostnames?.contains(name) == true
+            {
+                flow.assertedHostname = nil
+            }
             // Guesses that change with every lookup. What they decide is in the evidence.
             flow.suspectedHostnames = nil
             attempt = try FlowLedger.fingerprint(of: flow)

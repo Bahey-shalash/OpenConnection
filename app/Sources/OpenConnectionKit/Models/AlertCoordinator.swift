@@ -25,7 +25,7 @@ import PolicyWire
     static let settle: TimeInterval = 0.5
     /// True just after another question came to the front: it took the place of the one before, with its buttons under the pointer, so a click
     /// (or the second half of a double-click) meant for that one must not answer this one. Also when macOS gave the connection up, and Once
-    /// became an hour. The view dims the buttons and calls `settle()`.
+    /// became two hours. The view dims the buttons and calls `settle()`.
     public private(set) var isSettling = false
 
     public init(clock: any WallClock = SystemClock()) {

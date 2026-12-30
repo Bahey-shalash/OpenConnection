@@ -45,7 +45,7 @@ extension AlertCoordinatorTests {
         return Rig(alerts: alerts, source: source, store: store, clock: clock)
     }
 
-    @Test("a click meant for Once makes no rule for an hour when macOS gave up just before it")
+    @Test("a click meant for Once makes no lasting rule when macOS gave up just before it")
     func clickMeantForOnceMakesNoRule() async throws {
         let r = try await rig([question()])
         r.alerts.queue.choice.lifetime = .once
@@ -55,7 +55,7 @@ extension AlertCoordinatorTests {
         #expect(r.alerts.isSettling, "the buttons mean something else now")
         await r.alerts.click(.allow, on: late)
         #expect(r.store.rules.isEmpty)
-        #expect(r.alerts.queue.choice.lifetime == .duration(3600))
+        #expect(r.alerts.queue.choice.lifetime == .duration(7200))
         r.clock.advance(by: 0.5)
         await r.alerts.click(.allow, on: late)
         #expect(r.store.rules.count == 1)
