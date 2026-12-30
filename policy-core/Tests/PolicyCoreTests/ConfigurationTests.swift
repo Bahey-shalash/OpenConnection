@@ -61,6 +61,35 @@ struct ConfigurationTests {
         #expect(!NetworkMatch().isWellFormed && !NetworkMatch(networkFingerprint: "gw:1", wifiSSID: "").isWellFormed)
     }
 
+    /// F-12: only the server was compared, and nothing ever supplied it.
+    @Test("a VPN is matched by its name or its server in any case, or as any VPN, and says nothing about the network")
+    func aVPNIsMatchedByNameServerOrAsAny() {
+        func picked(_ entry: NetworkMatch, _ vpns: [VPNConnection]?, router: String? = nil) -> Bool {
+            let configuration = Configuration(policy: Policy(rules: []), profiles: [Profile(id: "p", name: "P", networks: [entry])])
+            return configuration.automaticProfile(for: NetworkContext(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: router, vpns: vpns)) != nil
+        }
+        let connected = [VPNConnection(name: "Other"), VPNConnection(name: "Büro Zürich", server: "vpn.example.com")]
+        #expect(picked(NetworkMatch(vpnRemoteHostname: "BÜRO zürich"), connected))
+        #expect(picked(NetworkMatch(vpnRemoteHostname: "VPN.example.com"), connected))
+        #expect(!picked(NetworkMatch(vpnRemoteHostname: "example.com"), connected))
+        #expect(!picked(NetworkMatch(vpnRemoteHostname: "vpn.example.com"), nil) && !picked(NetworkMatch(vpnRemoteHostname: "vpn.example.com"), []))
+        let any = NetworkMatch(vpnRemoteHostname: NetworkMatch.anyVPN)
+        #expect(picked(any, [VPNConnection()]) && !picked(any, []) && !picked(any, nil))
+        #expect(!picked(NetworkMatch(vpnRemoteHostname: "Office"), [VPNConnection()]))
+        let home = NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")
+        #expect(!picked(home, connected, router: "10:00:00:00:00:02"), "a VPN does not make another network the known one")
+        #expect([VPNConnection(name: "A", server: "b"), VPNConnection(server: "b"), VPNConnection()].map(\.label) == ["A", "b", "*"])
+    }
+
+    @Test("a certain VPN goes before any VPN")
+    func aCertainVPNGoesBeforeAnyVPN() {
+        let any = Profile(id: "a", name: "Any", networks: [NetworkMatch(vpnRemoteHostname: NetworkMatch.anyVPN)])
+        let office = Profile(id: "b", name: "Office", networks: [NetworkMatch(vpnRemoteHostname: "Office")])
+        let configuration = Configuration(policy: Policy(rules: []), profiles: [any, office])
+        #expect(configuration.automaticProfile(for: NetworkContext(vpns: [VPNConnection(name: "Office")]))?.id == "b")
+        #expect(configuration.automaticProfile(for: NetworkContext(vpns: [VPNConnection(name: "Other")]))?.id == "a")
+    }
+
     @Test("scoping to a profile keeps the unscoped rules and that profile's own")
     func scopingToAProfileKeepsTheUnscopedRulesAndThatProfilesOwn() {
         var work = Rule(id: "work", action: .allow)

@@ -348,7 +348,6 @@ struct ProfileInspector: View {
     @FocusState private var typingName: Bool
     @State private var name = ""
     @State private var newSSID = ""
-    @State private var newVPN = ""
     @State private var confirmDelete = false
     private var profile: Profile? { repository.profiles.first { $0.id == profileID } }
     private var nameProblem: String? { screen.profileNameProblem(name, of: profileID) }
@@ -392,9 +391,8 @@ struct ProfileInspector: View {
                         TextField("Wi-Fi name", text: $newSSID).onSubmit(addWiFi)
                         Button("Add Wi-Fi", action: addWiFi).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
                     }
-                    HStack {
-                        TextField("VPN server", text: $newVPN).onSubmit(addVPN)
-                        Button("Add VPN", action: addVPN).disabled(newVPN.trimmingCharacters(in: .whitespaces).isEmpty)
+                    ProfileVPNFields { vpn in
+                        run(tr("Add Network")) { try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: vpn), to: profileID) }
                     }
                     Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
                         .foregroundStyle(.secondary)
@@ -423,14 +421,6 @@ struct ProfileInspector: View {
         run(tr("Add Network")) {
             try profiles.addNetwork(NetworkMatch(wifiSSID: typed), to: profileID)
             newSSID = ""
-        }
-    }
-    private func addVPN() {
-        let typed = newVPN.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty else { return }
-        run(tr("Add Network")) {
-            try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: typed), to: profileID)
-            newVPN = ""
         }
     }
     private func rename() {

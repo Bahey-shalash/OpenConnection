@@ -82,6 +82,27 @@ extension DaemonRuntimeIntegrationTests {
         try await h.runtime.stop()
     }
 
+    @Test("a profile linked to a VPN is on while the VPN is connected, and a VPN does not make a café the network at home")
+    func aProfileFollowsAVPN() async throws {
+        let settings = #"{"schema":1,"settings":{"profiles":{"automaticSwitching":true,"unknownNetwork":"deactivate"}}}"#
+        let office = Profile(id: "office", name: "Office", mode: .silentDeny, networks: [NetworkMatch(vpnRemoteHostname: "office")])
+        let h = try await host(profiles: [office, home], settingsJSON: settings)
+        func active() async -> String? {
+            await h.runtime.discovery?.idle()
+            return await h.runtime.configuration.activeProfileState().profileID
+        }
+        h.routers["192.168.1.1"] = "10:00:00:00:00:02"
+        h.source.emit(wifi("192.168.1.1"))
+        #expect(await active() == nil)
+        h.services.emit(vpns: [VPNConnection(name: "Another", server: "vpn.example")])
+        #expect(await active() == nil)
+        h.services.emit(vpns: [VPNConnection(name: "Office", server: "vpn.example")])
+        #expect(await active() == "office")
+        h.services.emit()
+        #expect(await active() == nil)
+        try await h.runtime.stop()
+    }
+
     @Test("discovery only records while automatic switching is off and the host can disable it")
     func discoveryOnlyRecordsWhileAutomaticSwitchingIsOffAndTheHostCanDisableIt() async throws {
         let h = try await host(profiles: [work], wifi: ["en0": "Office"])

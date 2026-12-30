@@ -172,10 +172,21 @@ enum SettingsText {
     /// A network a profile applies in: its Wi-Fi name, VPN, interface and router, as far as they are set ("Wi-Fi Home, Interface en0").
     static func networkMatchLine(_ match: NetworkMatch) -> String {
         [
-            match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map { tr("VPN %@", $0) },
+            match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map(vpnEntry),
             match.interfaceName.map { tr("Interface %@", $0) },
             match.networkFingerprint.map { networkMark($0, isEnough: match.routerHardwareAddress != nil || match.wifiSSID != nil) }
         ].compactMap { $0 }.joined(separator: ", ")
+    }
+    private static func vpnEntry(_ vpn: String) -> String { vpn == NetworkMatch.anyVPN ? tr("Any VPN") : tr("VPN %@", vpn) }
+    /// The connected VPNs that can be told from others, each once.
+    static func vpnNames(_ vpns: [VPNConnection]) -> [String] {
+        vpns.map(\.label).reduce(into: []) { names, label in if label != NetworkMatch.anyVPN, !names.contains(label) { names.append(label) } }
+    }
+    /// The connected VPNs as the Profiles pane names them; nil without one.
+    static func vpnLine(_ vpns: [VPNConnection]?) -> String? {
+        guard let vpns, !vpns.isEmpty else { return nil }
+        let names = vpnNames(vpns)
+        return names.isEmpty ? tr("Connected, without a name") : names.joined(separator: ", ")
     }
     /// The service marks a network by its router's address (`NetworkSnapshot.context`). Another mark, from an imported backup, means nothing to
     /// a person, so its start is enough to tell two apart. The router's address alone no longer turns anything on (`NetworkMatch`), so it says that

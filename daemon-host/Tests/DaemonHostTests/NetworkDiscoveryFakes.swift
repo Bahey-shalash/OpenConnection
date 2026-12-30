@@ -36,11 +36,12 @@ struct DiscoveryBench {
     let source = FakePathSource()
     let target = RecordingNetworkTarget()
     let routers = FakeRouters()
+    let services = FakeNetworkServices()
     let clock = ManualClock()
     let discovery: NetworkDiscovery
 
     init() {
-        discovery = NetworkDiscovery(source: source, wifi: NoWiFiNames(), routers: routers, target: target, clock: clock)
+        discovery = NetworkDiscovery(source: source, wifi: NoWiFiNames(), routers: routers, services: services, target: target, clock: clock)
     }
     /// Lets every further look at the router happen.
     func finishLooking() async {

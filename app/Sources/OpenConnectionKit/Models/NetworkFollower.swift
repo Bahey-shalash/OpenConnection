@@ -99,7 +99,7 @@ extension NetworkSnapshot {
         guard network.wifiSSID != nil || (network.networkFingerprint != nil && network.routerHardwareAddress != nil) else { return NetworkMatch() }
         return NetworkMatch(
             networkFingerprint: network.networkFingerprint, routerHardwareAddress: network.networkFingerprint == nil ? nil : network.routerHardwareAddress,
-            wifiSSID: network.wifiSSID, vpnRemoteHostname: network.vpnRemoteHostname)
+            wifiSSID: network.wifiSSID, vpnRemoteHostname: vpns?.first?.label ?? network.vpnRemoteHostname)
     }
     /// The network this Mac is in, for as long as it stays there: all that is known about it, also what would not tell it from others later. A
     /// VPN that comes or goes does not end the stay.

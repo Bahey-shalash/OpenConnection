@@ -119,6 +119,7 @@ struct NetworkStatusSection: View {
             if let n = mirror.status.networkStatus, let snap = n.snapshot {
                 LabeledContent("Network", value: SettingsText.networkLine(snap))
                 if let g = snap.gateway { LabeledContent("Gateway", value: g) }
+                if let vpn = SettingsText.vpnLine(snap.vpns) { LabeledContent("VPN", value: vpn) }
                 if let id = n.matchedProfileID { LabeledContent("Its profile", value: repository.profiles.first { $0.id == id }?.name ?? id) }
                 if let o = n.outcome { LabeledContent("Last decision", value: SettingsText.networkOutcome(o, profileID: n.matchedProfileID)) }
                 if let at = n.switchedAt { LabeledContent("Switched", value: at.formatted(date: .abbreviated, time: .shortened)) }

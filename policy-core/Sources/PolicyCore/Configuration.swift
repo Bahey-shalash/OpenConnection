@@ -15,6 +15,18 @@ public struct Profile: Codable, Equatable, Sendable {
     }
 }
 
+/// A connected VPN: its name in System Settings and the server it goes to, as far as macOS tells them.
+public struct VPNConnection: Codable, Equatable, Sendable {
+    public var name: String?
+    public var server: String?
+    public init(name: String? = nil, server: String? = nil) {
+        self.name = name
+        self.server = server
+    }
+    /// What an entry for this VPN holds (`NetworkMatch.vpnRemoteHostname`): the name, or else the server. One without either is known only as a VPN.
+    public var label: String { name ?? server ?? NetworkMatch.anyVPN }
+}
+
 /// An OS adapter supplies fingerprints; these are not authenticated by the policy core.
 public struct NetworkContext: Codable, Sendable {
     public var interfaceName: String?
@@ -24,15 +36,18 @@ public struct NetworkContext: Codable, Sendable {
     public var routerHardwareAddress: String?
     public var wifiSSID: String?
     public var vpnRemoteHostname: String?
+    /// The VPNs that are connected on top of the network. They say nothing about the network itself.
+    public var vpns: [VPNConnection]?
     public init(
         interfaceName: String? = nil, networkFingerprint: String? = nil, routerHardwareAddress: String? = nil, wifiSSID: String? = nil,
-        vpnRemoteHostname: String? = nil
+        vpnRemoteHostname: String? = nil, vpns: [VPNConnection]? = nil
     ) {
         self.interfaceName = interfaceName
         self.networkFingerprint = networkFingerprint
         self.routerHardwareAddress = routerHardwareAddress
         self.wifiSSID = wifiSSID
         self.vpnRemoteHostname = vpnRemoteHostname
+        self.vpns = vpns
     }
 }
 
@@ -48,7 +63,11 @@ public struct NetworkMatch: Codable, Equatable, Sendable {
     public var networkFingerprint: String?
     public var routerHardwareAddress: String?
     public var wifiSSID: String?
+    /// The name or the server of a connected VPN, or `anyVPN`. The key keeps the name it had when only the server was meant.
     public var vpnRemoteHostname: String?
+    /// Stands for whatever VPN is connected. A plain text, because an older version reads it as a server that is never found, where a field of
+    /// its own would leave that version with an entry without any condition.
+    public static let anyVPN = "*"
     public init(
         interfaceName: String? = nil, networkFingerprint: String? = nil, routerHardwareAddress: String? = nil, wifiSSID: String? = nil,
         vpnRemoteHostname: String? = nil
@@ -60,7 +79,8 @@ public struct NetworkMatch: Codable, Equatable, Sendable {
         self.vpnRemoteHostname = vpnRemoteHostname
     }
     private var conditions: [String] { [interfaceName, networkFingerprint, routerHardwareAddress, wifiSSID, vpnRemoteHostname].compactMap { $0 } }
-    var specificity: Int { conditions.count }
+    /// Any VPN is less of a condition than a certain one.
+    var specificity: Int { conditions.count * 2 - (vpnRemoteHostname == Self.anyVPN ? 1 : 0) }
     /// Whether it says something, and nothing empty. A router's hardware address goes with its address only: an older version, which does not
     /// know the hardware address, would find an entry without any condition and refuse the whole configuration.
     var isWellFormed: Bool { !conditions.isEmpty && !conditions.contains("") && (routerHardwareAddress == nil || networkFingerprint != nil) }
@@ -78,7 +98,12 @@ public struct NetworkMatch: Codable, Equatable, Sendable {
             && (networkFingerprint == nil || networkFingerprint == context.networkFingerprint)
             && (routerHardwareAddress == nil || routerHardwareAddress == context.routerHardwareAddress)
             && (wifiSSID == nil || wifiSSID == context.wifiSSID)
-            && (vpnRemoteHostname == nil || vpnRemoteHostname?.lowercased() == context.vpnRemoteHostname?.lowercased())
+            && (vpnRemoteHostname.map { Self.isConnected($0, in: context) } ?? true)
+    }
+    private static func isConnected(_ vpn: String, in context: NetworkContext) -> Bool {
+        let known = (context.vpns ?? []).flatMap { [$0.name, $0.server] } + [context.vpnRemoteHostname]
+        if vpn == anyVPN { return !(context.vpns ?? []).isEmpty || context.vpnRemoteHostname != nil }
+        return known.contains { $0?.caseInsensitiveCompare(vpn) == .orderedSame }
     }
 }
 

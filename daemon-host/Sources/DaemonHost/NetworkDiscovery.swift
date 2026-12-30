@@ -38,7 +38,7 @@ public protocol WiFiNetworkNaming: Sendable {
 }
 
 /// `NWPathMonitor`. The gateway and interface come from the monitor's current path: the first available interface that the
-/// path says it uses, and the first IP gateway. VPN remote hostnames are not visible through this API (limitation).
+/// path says it uses, and the first IP gateway. VPNs are not named here (`SystemNetworkServices`).
 public final class SystemNetworkPathSource: NetworkPathSource {
     private let monitor = Mutex<NWPathMonitor?>(nil)
     private let queue = DispatchQueue(label: "local.openconnection.network-path")
@@ -112,10 +112,14 @@ extension ConfigurationService: NetworkChangeHandling {}
 /// macOS learns which device the router is a moment after joining, and can still hold the last network's until then. So the discovery reports
 /// a network at once and looks a few times more in the first seconds (`HostPolicy.routerLooks`). After that it looks only when macOS reports
 /// something. Each look that finds something else is a change like any other.
+///
+/// A VPN that connects, goes or is renamed is a change too. It never makes the network itself known: an entry that names a router or a Wi-Fi
+/// network still needs exactly that one.
 public actor NetworkDiscovery {
     /// What the one ordered stream carries: the source's reports, and the discovery's own reminders to itself.
     private enum Event: Sendable {
         case path(ObservedPath)
+        case services(NetworkServices)
         case retry
         /// `last`: no further look follows by itself.
         case routerLook(last: Bool)
@@ -123,10 +127,15 @@ public actor NetworkDiscovery {
     private let source: any NetworkPathSource
     private let wifi: any WiFiNetworkNaming
     private let routers: any RouterIdentifying
+    private let serviceSource: any NetworkServiceSource
     private let target: any NetworkChangeHandling
     private let clock: any WallClock
     private var running = false
+    /// The default route as the source reported it last, and what macOS says about its services.
     private var path: ObservedPath?
+    private var services = NetworkServices()
+    /// The network this Mac is in (`visibleNetwork`), whose router is looked for.
+    private var network: ObservedPath?
     private var router: String?
     private var routerLooks: Task<Void, Never>?
     private var isLooking = false
@@ -147,11 +156,13 @@ public actor NetworkDiscovery {
     public private(set) var reported = 0
 
     public init(
-        source: any NetworkPathSource, wifi: any WiFiNetworkNaming, routers: any RouterIdentifying, target: any NetworkChangeHandling, clock: any WallClock
+        source: any NetworkPathSource, wifi: any WiFiNetworkNaming, routers: any RouterIdentifying, services: any NetworkServiceSource,
+        target: any NetworkChangeHandling, clock: any WallClock
     ) {
         self.source = source
         self.wifi = wifi
         self.routers = routers
+        serviceSource = services
         self.target = target
         self.clock = clock
     }
@@ -168,6 +179,11 @@ public actor NetworkDiscovery {
                 await self.consume(event)
             }
         }
+        // The services come first, so that the first network is reported with its VPNs.
+        serviceSource.start { [accepted] services in
+            accepted.increment()
+            continuation.yield(.services(services))
+        }
         source.start { [accepted] path in
             accepted.increment()
             continuation.yield(.path(path))
@@ -176,6 +192,7 @@ public actor NetworkDiscovery {
     public func stop() async {
         running = false
         source.cancel()
+        serviceSource.cancel()
         inbox?.finish()
         inbox = nil
         await consumer?.value
@@ -183,6 +200,7 @@ public actor NetworkDiscovery {
         cancelRetry()
         stopLooking()
         path = nil
+        network = nil
         router = nil
         applied = nil
         let backlog = accepted.value
@@ -193,7 +211,13 @@ public actor NetworkDiscovery {
     private func consume(_ event: Event) async {
         if running {
             switch event {
-            case .path(let seen): enter(seen)
+            case .path(let seen):
+                path = seen
+                enter(visibleNetwork)
+            case .services(let current):
+                services = current
+                // macOS changes its services also when it has checked the network's router.
+                if visibleNetwork == network { look() } else { enter(visibleNetwork) }
             case .routerLook(let last):
                 look()
                 if last { stopLooking() }
@@ -205,12 +229,17 @@ public actor NetworkDiscovery {
         resumeIdleWaiters()
     }
 
+    /// A VPN that takes the default route hides the network it runs over, which is still the one this Mac joined.
+    private var visibleNetwork: ObservedPath? {
+        guard let path, path.satisfied, NetworkServices.isTunnel(path.interfaceName) else { return path }
+        return services.uplink ?? path
+    }
     /// Takes over what the source reported and starts looking for the router. In a network that is left, its router is forgotten.
-    private func enter(_ seen: ObservedPath) {
-        if seen != path { router = nil }
-        path = seen
+    private func enter(_ seen: ObservedPath?) {
+        if seen != network { router = nil }
+        network = seen
         stopLooking()
-        guard seen.satisfied, seen.gateway != nil else { return }
+        guard let seen, seen.satisfied, seen.gateway != nil else { return }
         look()
         isLooking = true
         routerLooks = Task { [clock, accepted, inbox] in
@@ -228,8 +257,8 @@ public actor NetworkDiscovery {
     }
     /// An entry the kernel dropped because nothing was sent for a while says nothing new about a network this Mac did not leave.
     private func look() {
-        guard let path, path.satisfied, let gateway = path.gateway else { return }
-        if let found = routers.hardwareAddress(ofRouter: gateway, onInterface: path.interfaceName) { router = found }
+        guard let network, network.satisfied, let gateway = network.gateway else { return }
+        if let found = routers.hardwareAddress(ofRouter: gateway, onInterface: network.interfaceName) { router = found }
     }
 
     /// Hands the network over, unless it is the one that is in force: the monitor repeats itself on many unrelated changes.
@@ -248,12 +277,13 @@ public actor NetworkDiscovery {
         }
     }
     private func snapshot() -> NetworkSnapshot? {
-        guard let path else { return nil }
+        guard let network else { return nil }
         return NetworkSnapshot(
-            satisfied: path.satisfied, interfaceName: path.interfaceName,
-            interfaceKind: path.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: path.gateway,
+            satisfied: network.satisfied, interfaceName: network.interfaceName,
+            interfaceKind: network.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: network.gateway,
             routerHardwareAddress: router, isSettling: isLooking && router == nil ? true : nil,
-            ssid: path.satisfied && path.interfaceKind == .wifi ? wifi.ssid(forInterface: path.interfaceName) : nil, observedAt: clock.now())
+            ssid: network.satisfied && network.interfaceKind == .wifi ? wifi.ssid(forInterface: network.interfaceName) : nil,
+            vpnRemoteHostname: services.vpns.first.flatMap { $0.server ?? $0.name }, vpns: services.vpns.isEmpty ? nil : services.vpns, observedAt: clock.now())
     }
 
     private func tryLater(_ snapshot: NetworkSnapshot) {

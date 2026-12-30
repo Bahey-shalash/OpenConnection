@@ -2,6 +2,7 @@ import Clocks
 import Foundation
 import FileSystemPort
 import HTTPTransport
+import PolicyCore
 import PolicyService
 import PolicyWire
 import PolicyWireTestSupport
@@ -66,7 +67,7 @@ extension HostEnvironment {
     static func testing(clock: TestClock = TestClock(), network: StubNetwork = StubNetwork(), admins: Set<UInt32> = [geteuid()]) -> HostEnvironment {
         HostEnvironment(
             clock: clock.manual, fileSystem: LiveFileSystem(), transport: network.transport, codeSigning: SecurityCodeSigning.shared,
-            groupMembership: FixedGroupMembership.admins(admins), routers: FakeRouters())
+            groupMembership: FixedGroupMembership.admins(admins), routers: FakeRouters(), networkServices: FakeNetworkServices())
     }
 
     /// `testing` with the seams every host test replaces: no network monitor, no Wi-Fi names, an in-memory generation counter and a
@@ -222,6 +223,33 @@ final class FakeRouters: RouterIdentifying {
     }
     /// Returns once it was asked `count` times, or after five seconds.
     func waitFor(_ count: Int) async { _ = await signal.wait { [unowned self] in looks >= count } }
+}
+
+/// The network services as a test sets them.
+final class FakeNetworkServices: NetworkServiceSource {
+    private struct State {
+        var current: NetworkServices
+        var handler: (@Sendable (NetworkServices) -> Void)?
+    }
+    private let state: Mutex<State>
+    init(_ current: NetworkServices = NetworkServices()) { state = Mutex(State(current: current)) }
+    func start(_ handler: @escaping @Sendable (NetworkServices) -> Void) {
+        let current = state.withLock { state in
+            state.handler = handler
+            return state.current
+        }
+        handler(current)
+    }
+    func cancel() { state.withLock { $0.handler = nil } }
+    func emit(vpns: [VPNConnection] = [], uplink: ObservedPath? = nil) {
+        let services = NetworkServices(vpns: vpns, uplink: uplink)
+        let handler = state.withLock { state in
+            state.current = services
+            return state.handler
+        }
+        handler?(services)
+    }
+    var isFollowed: Bool { state.withLock { $0.handler != nil } }
 }
 
 final class Recorder: NSObject, AgentChangeReceiver, @unchecked Sendable {

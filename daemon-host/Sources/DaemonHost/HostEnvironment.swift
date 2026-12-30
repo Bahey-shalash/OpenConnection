@@ -66,10 +66,11 @@ public struct HostEnvironment: Sendable {
     public var groupMembership: any GroupMembership
     /// The online-list fetcher. Default: `HTTPSFetcher` over `transport`.
     public var fetcher: (any SubscriptionFetching)?
-    /// Network discovery seams. Default: `NWPathMonitor`, CoreWLAN and the kernel's neighbour table.
+    /// Network discovery seams. Default: `NWPathMonitor`, CoreWLAN, the kernel's neighbour table and the dynamic store.
     public var networkSource: (any NetworkPathSource)?
     public var wifiNames: (any WiFiNetworkNaming)?
     public var routers: (any RouterIdentifying)?
+    public var networkServices: (any NetworkServiceSource)?
     /// Decides whether a prompt's process has ended. Default: the audit-token check.
     public var liveness: (any ProcessLivenessChecking)?
     /// Anti-rollback counter for the statistics. Default: from the daemon settings (outside the directory when configured).
@@ -94,6 +95,7 @@ public struct HostEnvironment: Sendable {
         clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
         groupMembership: any GroupMembership, fetcher: (any SubscriptionFetching)? = nil,
         networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, routers: (any RouterIdentifying)? = nil,
+        networkServices: (any NetworkServiceSource)? = nil,
         liveness: (any ProcessLivenessChecking)? = nil,
         generationCounter: (any GenerationCounterStore)? = nil, originClassifier: (any ClientOriginClassifying)? = nil,
         persistConfigurationKey: (@Sendable (String) async throws -> Void)? = nil,
@@ -115,6 +117,7 @@ public struct HostEnvironment: Sendable {
         self.networkSource = networkSource
         self.wifiNames = wifiNames
         self.routers = routers
+        self.networkServices = networkServices
         self.liveness = liveness
         self.generationCounter = generationCounter
         self.originClassifier = originClassifier

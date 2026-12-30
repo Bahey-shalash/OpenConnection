@@ -50,11 +50,15 @@ public struct NetworkSnapshot: Codable, Equatable, Sendable {
     /// a question about the network can wait.
     public var isSettling: Bool?
     public var ssid: String?
+    /// The first of `vpns`, for a version that knows only this one: its server, or else its name.
     public var vpnRemoteHostname: String?
+    /// The connected VPNs macOS lists; left out without one.
+    public var vpns: [VPNConnection]?
     public var observedAt: Date
     public init(
         satisfied: Bool, interfaceName: String? = nil, interfaceKind: NetworkInterfaceKind? = nil, gateway: String? = nil,
-        routerHardwareAddress: String? = nil, isSettling: Bool? = nil, ssid: String? = nil, vpnRemoteHostname: String? = nil, observedAt: Date
+        routerHardwareAddress: String? = nil, isSettling: Bool? = nil, ssid: String? = nil, vpnRemoteHostname: String? = nil, vpns: [VPNConnection]? = nil,
+        observedAt: Date
     ) {
         self.satisfied = satisfied
         self.interfaceName = interfaceName
@@ -64,6 +68,7 @@ public struct NetworkSnapshot: Codable, Equatable, Sendable {
         self.isSettling = isSettling
         self.ssid = ssid
         self.vpnRemoteHostname = vpnRemoteHostname
+        self.vpns = vpns
         self.observedAt = observedAt
     }
     /// The matching input for `Configuration.automaticProfile(for:)`. The fingerprint is `gw:<gateway address>`: readable, and enough to tell
@@ -71,7 +76,7 @@ public struct NetworkSnapshot: Codable, Equatable, Sendable {
     public var context: NetworkContext {
         NetworkContext(
             interfaceName: interfaceName, networkFingerprint: gateway.map { "gw:" + $0 }, routerHardwareAddress: routerHardwareAddress, wifiSSID: ssid,
-            vpnRemoteHostname: vpnRemoteHostname)
+            vpnRemoteHostname: vpnRemoteHostname, vpns: vpns)
     }
 }
 

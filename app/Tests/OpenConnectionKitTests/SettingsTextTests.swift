@@ -97,6 +97,16 @@ struct SettingsTextTests {
         #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1", wifiSSID: "Home")) == "Wi-Fi Home, Router 10.211.55.1")
         #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1")) == "Router 10.211.55.1, to be confirmed")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")
+        #expect(SettingsText.networkMatchLine(NetworkMatch(vpnRemoteHostname: NetworkMatch.anyVPN)) == "Any VPN")
+    }
+
+    @Test("connected VPNs are named once, by name or else by server, and one without either is said to be there", .shippedCatalogue())
+    func connectedVPNsAreNamed() {
+        let vpns = [VPNConnection(name: "Office", server: "a.example"), VPNConnection(server: "b.example"), VPNConnection(), VPNConnection(name: "Office")]
+        #expect(SettingsText.vpnNames(vpns) == ["Office", "b.example"])
+        #expect(SettingsText.vpnLine(vpns) == "Office, b.example")
+        #expect(SettingsText.vpnLine([VPNConnection()]) == "Connected, without a name")
+        #expect(SettingsText.vpnLine([]) == nil && SettingsText.vpnLine(nil) == nil)
     }
 
     @Test("filter mismatches and statistics states have words")

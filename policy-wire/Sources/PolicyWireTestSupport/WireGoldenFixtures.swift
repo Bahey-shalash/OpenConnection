@@ -93,7 +93,8 @@ public enum WireGoldenFixtures {
         NetworkStatus(
             snapshot: NetworkSnapshot(
                 satisfied: true, interfaceName: "en0", interfaceKind: .wifi, gateway: "192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01",
-                isSettling: true, ssid: "Office", vpnRemoteHostname: "vpn.example", observedAt: date),
+                isSettling: true, ssid: "Office", vpnRemoteHostname: "vpn.example", vpns: [VPNConnection(name: "Office VPN", server: "vpn.example")],
+                observedAt: date),
             matchedProfileID: "work", outcome: .switched, switchedAt: later)
     }
     public static var totals: TrafficTotals { TrafficTotals(bytesIn: 10, bytesOut: 20, connections: 3, allowed: 2, denied: 1) }

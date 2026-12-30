@@ -468,6 +468,17 @@
         }
       }
     },
+    "Choose VPN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN auswählen"
+          }
+        }
+      }
+    },
     "Add Wi-Fi": {
       "extractionState": "manual",
       "localizations": {
@@ -9184,13 +9195,24 @@
         }
       }
     },
-    "VPN server": {
+    "VPN name or server": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "VPN-Server"
+            "value": "Name oder Server des VPN"
+          }
+        }
+      }
+    },
+    "A VPN is recognized if macOS lists it in System Settings. Other VPN apps count only as “Any VPN”, or not at all.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein VPN wird erkannt, wenn macOS es in den Systemeinstellungen aufführt. Andere VPN-Apps zählen nur als „Beliebiges VPN“ oder gar nicht."
           }
         }
       }
@@ -18925,6 +18947,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "VPN %@"
+          }
+        }
+      }
+    },
+    "Any VPN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beliebiges VPN"
+          }
+        }
+      }
+    },
+    "Connected, without a name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbunden, ohne Namen"
+          }
+        }
+      }
+    },
+    "VPN": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "VPN"
           }
         }
       }

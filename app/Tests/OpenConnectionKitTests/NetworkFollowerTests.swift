@@ -206,6 +206,31 @@ import Testing
         #expect(network.question != nil, "another network")
     }
 
+    @Test("a VPN is remembered only together with the network it was on, and does not end a stay")
+    func aVPNIsRememberedOnlyTogetherWithItsNetwork() throws {
+        let home = try model.profiles.create(name: "Home")
+        var here = snapshot(nil, gateway: "192.168.1.1")
+        here.vpns = [VPNConnection(name: "Office", server: "vpn.example")]
+        report(here)
+        #expect(!network.remembersAnswer, "a VPN does not tell one network from another")
+        here.routerHardwareAddress = "10:00:00:00:00:01"
+        report(here)
+        network.decideLater()
+        here.vpns = nil
+        report(here)
+        #expect(network.question == nil, "the VPN went, the network is the same")
+        report(snapshot(nil, satisfied: false), .offline)
+        here.vpns = [VPNConnection(name: "Office", server: "vpn.example")]
+        report(here)
+        try network.turnOn(profileID: home.id)
+        let expected = NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01", vpnRemoteHostname: "Office")
+        #expect(model.store.profiles.first?.networks == [expected])
+        #expect(network.question == nil)
+        here.vpns = nil
+        report(here)
+        #expect(network.question != nil, "what was chosen under the VPN does not hold without it")
+    }
+
     @Test("an old entry by the address alone is asked about once, whatever the setting for unknown networks, and is completed by the answer")
     func anOldEntryIsAskedAboutAndCompleted() throws {
         let old = NetworkMatch(networkFingerprint: "gw:192.168.1.1")
