@@ -7,7 +7,7 @@ import PolicyCore
 public struct OpenConnectionScenes: Scene {
     private let graph: AppGraph
     private let start: MainDestination
-    @State private var itemMenu = MenuBarItemMenu()
+    @State private var menuBar = MenuBarKeeper()
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
@@ -25,11 +25,11 @@ public struct OpenConnectionScenes: Scene {
             .restorationBehavior(.disabled)
             // The scene, not a window or the menu bar label, hands the window actions to the navigator when the app starts.
             .onChange(of: ObjectIdentifier(graph), initial: true) {
-                [open = openWindow, dismiss = dismissWindow, settings = openSettings, navigator = graph.navigator, graph, itemMenu] _, _ in
+                [open = openWindow, dismiss = dismissWindow, settings = openSettings, navigator = graph.navigator, graph, menuBar] _, _ in
                 navigator.settingsOpener = { settings() }
                 navigator.activator = { NSApp.activate(ignoringOtherApps: true) }
                 navigator.attachWindows(open: { open(id: $0) }, dismiss: { dismiss(id: $0) })
-                itemMenu.start(closePanel: { navigator.closePanel() }, menu: { MenuBarItemMenuContent().appParts(graph) })
+                menuBar.show(graph)
             }
     }
 
@@ -63,22 +63,21 @@ public struct OpenConnectionScenes: Scene {
         Window("Connection Alert", id: AppWindow.alert.id) { AlertWindowView().sizesItsWindow().appParts(graph) }.windowResizability(.contentMinSize)
             .defaultPosition(.top)
             .commandsRemoved()
-        MenuBarExtra(
-            isInserted: Binding(
-                // A copy of the app that waits for the one before it to leave shows no second item.
-                get: { graph.store.settings.general.showMenuBarExtra && graph.rest.isInCharge },
-                set: { newValue in
-                    guard graph.rest.isInCharge else { return }
-                    // SwiftUI writes this binding while it updates the menu bar. Writing an unchanged value would re-enter the update.
-                    if newValue != graph.store.settings.general.showMenuBarExtra { graph.store.settings.general.showMenuBarExtra = newValue }
-                })
-        ) {
-            MenuBarContent().sizesItsWindow().appParts(graph)
-        } label: {
-            MenuBarLabel().appParts(graph)
-        }
-        .menuBarExtraStyle(.window)
         Settings { SettingsView().changeStrip().appParts(graph) }
+    }
+}
+
+/// Keeps the menu bar item for the run of the app.
+@MainActor private final class MenuBarKeeper {
+    private var item: MenuBarItem?
+    func show(_ graph: AppGraph) {
+        guard item == nil else { return }
+        item = MenuBarItem(
+            model: graph.menuBar, navigator: graph.navigator,
+            parts: MenuBarItem.Parts(
+                panel: { FirstClickView(rootView: MenuBarContent(isUnderItem: true).sizesItsWindow().menuBarGround().appParts(graph)) },
+                callout: { close in FirstClickView(rootView: OffCallout(close: close).sizesItsWindow().menuBarGround().appParts(graph)) },
+                menu: { NSHostingMenu(rootView: MenuBarItemMenuContent().appParts(graph)) }))
     }
 }
 
@@ -120,6 +119,7 @@ extension View {
             .environment(graph.hotKeys)
             .environment(graph.navigator)
             .environment(graph.controls)
+            .environment(graph.menuBar)
             .environment(graph.history)
             .environment(graph.dnsTest)
             .environment(graph.dnsSettings)

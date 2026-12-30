@@ -12,6 +12,14 @@ public enum MenuBarStyle: String, Codable, CaseIterable, Identifiable, Sendable 
     case rates, symbol
     public var id: String { rawValue }
 }
+/// What the menu bar item shows, as one choice.
+enum MenuBarContents: Hashable, CaseIterable { case octopus, total, bothWays }
+extension AppSettings.ControlCenter {
+    var contents: MenuBarContents {
+        get { menuBarStyle == .rates ? .bothWays : numericRates ? .total : .octopus }
+        set { (menuBarStyle, numericRates) = (newValue == .bothWays ? .rates : .symbol, newValue == .total) }
+    }
+}
 public enum TimeoutAction: String, Codable, CaseIterable, Identifiable, Sendable {
     case allow, deny, cancel
     public var id: String { rawValue }
@@ -244,6 +252,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var silentModeSymbol = true
         public var rateUnit: RateUnit = .bytes
         public var menuBarStyle: MenuBarStyle = .symbol
+        /// A click on the menu bar item turns protection off and on. Otherwise it opens the panel.
+        public var clickSwitchesProtection = true
         /// The menu bar item shows the speed.
         var showsRate: Bool { menuBarStyle == .rates || numericRates }
         public init() {}
@@ -255,9 +265,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
             silentModeSymbol = try c.decodeIfPresent(Bool.self, forKey: .silentModeSymbol) ?? true
             rateUnit = try c.decodeKnown(RateUnit.self, forKey: .rateUnit) ?? .bytes
             menuBarStyle = try c.decodeKnown(MenuBarStyle.self, forKey: .menuBarStyle) ?? .symbol
+            clickSwitchesProtection = try c.decodeIfPresent(Bool.self, forKey: .clickSwitchesProtection) ?? true
         }
         enum Keys: String, CodingKey {
-            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, rateUnit, menuBarStyle
+            case numericRates, flashOnBlocked, inactivityWarning, silentModeSymbol, rateUnit, menuBarStyle, clickSwitchesProtection
         }
     }
     public struct Alert: Codable, Equatable, Sendable {

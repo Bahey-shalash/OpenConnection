@@ -3297,17 +3297,6 @@
         }
       }
     },
-    "Flash when a connection is blocked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blinken, wenn eine Verbindung blockiert wird"
-          }
-        }
-      }
-    },
     "For 1 day": {
       "extractionState": "manual",
       "localizations": {
@@ -10515,17 +10504,6 @@
         }
       }
     },
-    "Not Filtering": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Filtert nicht"
-          }
-        }
-      }
-    },
     "Erase the connection history?": {
       "extractionState": "manual",
       "localizations": {
@@ -16334,17 +16312,6 @@
         }
       }
     },
-    "OpenConnection, network filter off": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "OpenConnection, Netzwerkfilter aus"
-          }
-        }
-      }
-    },
     "Outcome": {
       "extractionState": "manual",
       "localizations": {
@@ -19377,17 +19344,6 @@
         }
       }
     },
-    "at start": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "beim Start"
-          }
-        }
-      }
-    },
     "broadcast addresses": {
       "extractionState": "manual",
       "localizations": {
@@ -19813,17 +19769,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "nichts"
-          }
-        }
-      }
-    },
-    "restored": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "wiederhergestellt"
           }
         }
       }
@@ -21027,50 +20972,6 @@
         }
       }
     },
-    "Show as": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anzeigen als"
-          }
-        }
-      }
-    },
-    "Shield": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Schild"
-          }
-        }
-      }
-    },
-    "Traffic speed": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datenrate"
-          }
-        }
-      }
-    },
-    "Show the traffic speed beside it": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Datenrate daneben anzeigen"
-          }
-        }
-      }
-    },
     "Show the Whole Range": {
       "extractionState": "manual",
       "localizations": {
@@ -21078,28 +20979,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gesamten Zeitraum zeigen"
-          }
-        }
-      }
-    },
-    "Flash when something is blocked": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blinken, wenn etwas blockiert wird"
-          }
-        }
-      }
-    },
-    "Warn when protection is off": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Warnen, wenn der Schutz ausgeschaltet ist"
           }
         }
       }
@@ -27896,6 +27775,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockieren"
+          }
+        }
+      }
+    },
+    "Click to turn protection off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicken schaltet den Schutz aus"
+          }
+        }
+      }
+    },
+    "Click to turn protection on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicken schaltet den Schutz ein"
+          }
+        }
+      }
+    },
+    "Click to unblock everything": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicken hebt die Blockierung auf"
+          }
+        }
+      }
+    },
+    "Click to answer the question": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicken öffnet die Frage"
+          }
+        }
+      }
+    },
+    "Right-click for more": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechtsklick für mehr"
+          }
+        }
+      }
+    },
+    "A click on it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Klick darauf"
+          }
+        }
+      }
+    },
+    "Turns protection off and on": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schaltet den Schutz aus und ein"
+          }
+        }
+      }
+    },
+    "Opens the panel": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffnet das Fenster"
+          }
+        }
+      }
+    },
+    "A click with two fingers or the right button opens the panel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Klick mit zwei Fingern oder der rechten Taste öffnet das Fenster."
+          }
+        }
+      }
+    },
+    "A click with two fingers or the right button opens a menu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Klick mit zwei Fingern oder der rechten Taste öffnet ein Menü."
+          }
+        }
+      }
+    },
+    "Octopus": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krake"
+          }
+        }
+      }
+    },
+    "Octopus and traffic speed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krake und Geschwindigkeit"
+          }
+        }
+      }
+    },
+    "Octopus with upload and download": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Krake mit Upload und Download"
+          }
+        }
+      }
+    },
+    "Squint when something is blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Augen zukneifen, wenn etwas blockiert wird"
+          }
+        }
+      }
+    },
+    "Turn red when protection is off": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rot werden, wenn der Schutz aus ist"
+          }
+        }
+      }
+    },
+    "Nothing is checked now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt wird nichts geprüft."
+          }
+        }
+      }
+    },
+    "15 Min": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "15 Min."
+          }
+        }
+      }
+    },
+    "1 Hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Stunde"
           }
         }
       }

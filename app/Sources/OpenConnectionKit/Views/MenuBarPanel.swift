@@ -23,8 +23,10 @@ public struct MenuBarContent: View {
     @State private var pointer = PointerWatch()
     /// The panel shows the first of each; the window has them all.
     private let shown = PanelLines(screenHeight: NSScreen.main?.frame.height ?? 1000)
-    private static let shieldWidth: CGFloat = 34, shieldGap: CGFloat = 12
-    public init() {}
+    private static let markWidth: CGFloat = 34, markGap: CGFloat = 12
+    /// Under the menu bar item, which closes it, and not in a window of its own.
+    let isUnderItem: Bool
+    public init(isUnderItem: Bool = false) { self.isUnderItem = isUnderItem }
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
     public var body: some View {
@@ -59,12 +61,12 @@ public struct MenuBarContent: View {
             focused = true
             selected = nil
             held = nil
-            navigator.panelCloser = { dismiss() }
+            if !isUnderItem { navigator.panelCloser = { dismiss() } }
             monitor.feed.watch()
             Task { await monitor.refresh() }
         }
         .onDisappear {
-            navigator.panelCloser = nil
+            if !isUnderItem { navigator.panelCloser = nil }
             monitor.feed.unwatch()
         }
     }
@@ -109,12 +111,12 @@ public struct MenuBarContent: View {
 
     // MARK: protection
 
-    /// The shield and the switch keep to the top, so the switch stays under the pointer that flipped it while the text below changes.
+    /// The octopus and the switch keep to the top, so the switch stays under the pointer that flipped it while the text below changes.
     private var status: some View {
         @Bindable var controls = controls
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: Self.shieldGap) {
-                ProtectionSymbol(size: Theme.FontSize.pt26).frame(width: Self.shieldWidth, height: 34)
+            HStack(alignment: .top, spacing: Self.markGap) {
+                OctopusMark().frame(width: Self.markWidth, height: Self.markWidth)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
                         // The keyboard starts here, so VoiceOver reads the panel from its top. The arrow keys go to the panel around it.
@@ -126,11 +128,10 @@ public struct MenuBarContent: View {
                 NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).help("Turn all checking on or off").disabled(!controls.canSwitch)
                     .frame(height: 34)
             }
-            Group {
-                if controls.protection.isBroken { repairs.padding(.top, Theme.Spacing.pt8).transition(.card) }
-                PauseChoice()
+            if controls.protection.isBroken {
+                repairs.padding(.top, Theme.Spacing.pt8).padding(.leading, Self.markWidth + Self.markGap).transition(.card)
             }
-            .padding(.leading, Self.shieldWidth + Self.shieldGap)
+            PauseChoice()
         }
     }
 
@@ -355,6 +356,17 @@ private struct PanelRow: ViewModifier {
                     .padding(.horizontal, -Theme.Spacing.pt6).padding(.vertical, -Theme.Spacing.pt3)
             }
             .motion(.quick, value: isHovered).motion(.quick, value: isSelected).onHover { isHovered = $0 }
+    }
+}
+
+/// The octopus as it looks in the menu bar, in the colour of the state.
+struct OctopusMark: View {
+    @Environment(QuickControls.self) private var controls
+    @Environment(MenuBarModel.self) private var menuBar
+    var body: some View {
+        let pose = menuBar.look.status.face
+        ZStack { OctopusShape(pose: pose).id(pose).transition(.opacity) }
+            .foregroundStyle(controls.everythingBlocked ? Theme.deny : controls.protection.tint).motion(.quick, value: pose).accessibilityHidden(true)
     }
 }
 

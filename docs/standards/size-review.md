@@ -246,7 +246,7 @@ planned: anything that holds several responsibilities. The largest of these are 
 | `daemon-host/Tests/DaemonHostTests/DaemonRuntimeIntegrationTests+Statistics.swift` | `DaemonRuntimeIntegrationTests.restoredOlderStatisticsAreSurfacedInTheHostStatusAndTheHostKeepsRunning` | 41 | one concept | One restore scenario read through the host status. |
 | `app/Sources/OpenConnectionKit/Views/MonitorInspectors.swift` | `MonitorRowInspector.body` | 62 | one concept | One inspector: its header and the sections of one row, in order; what they show comes from `MonitorRowFacts`. |
 | `app/Sources/OpenConnectionKit/Views/MonitorLogPane.swift` | `MonitorLogPane.body` | 44 | one concept | One log table with its section header, row actions and overlays. |
-| `app/Sources/OpenConnectionKit/Models/AppGraph.swift` | `AppGraph.init` | 50 | one concept | The composition root: one line per part, in the order they depend on each other. |
+| `app/Sources/OpenConnectionKit/Models/AppGraph.swift` | `AppGraph.init` | 61 | one concept | The composition root: one line per part, in the order they depend on each other. |
 | `cli/Tests/OpenConnectionCLITests/CLIFakes.swift` | `(file)` | 402 | one concept | The one scripted service behind the command tests and the environment around it: per call, what it answers and what it was sent. |
 | `policy-wire/Tests/AgentClientTests/AgentClientIntegrationTests.swift` | `(file)` | 419 | one concept | What the client accepts and refuses from a service, over real XPC: one short test per rule. |
 | `cli/Sources/OpenConnectionCLI/LogCommands.swift` | `LogCommands` | 303 | split planned | Leaves with `logTraffic`: ranking, totals and list-and-stream are three commands (SRP-CLI-03). |

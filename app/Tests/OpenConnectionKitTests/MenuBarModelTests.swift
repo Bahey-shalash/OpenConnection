@@ -1,0 +1,153 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import PortsTestSupport
+import SharedTestSupport
+import SwiftUI
+import Testing
+
+@testable import OpenConnectionKit
+
+/// What a click on the octopus does: the shortest way when it is plain what is meant, the panel when it is not.
+@MainActor struct MenuBarModelTests {
+    private let connected = FilterVerificationStatus(
+        enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: true, dnsProxyConnected: true)
+    private func protected(clock: ManualClock = ManualClock()) async throws -> AppGraph {
+        let backend = FakeBackend()
+        await backend.setVerification(connected)
+        let graph = AppGraph.testing(clock: clock)
+        await graph.store.attach(backend)
+        try #require(graph.controls.protection == .protected)
+        return graph
+    }
+    private func click(_ graph: AppGraph) -> MenuBarModel.Answer {
+        let answer = graph.menuBar.answer(to: .primary)
+        graph.menuBar.carryOut(answer)
+        return answer
+    }
+
+    @Test("a click turns protection off, the next one on again")
+    func aClickTurnsProtectionOffAndOn() async throws {
+        let graph = try await protected()
+        #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .awake))
+        #expect(graph.menuBar.look.tip.contains("Click to turn protection off"))
+        #expect(click(graph) == .turnOff)
+        #expect(graph.controls.protection == .off && graph.menuBar.isOff)
+        #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .crossed, isUnlocked: true))
+        #expect(graph.menuBar.look.tip.contains("Click to turn protection on"))
+        graph.controls.pause(.hour)
+        #expect(click(graph) == .turnOn)
+        #expect(graph.controls.protection == .protected && graph.controls.resumesAt == nil)
+    }
+
+    @Test("a click ends Block Everything and leaves protection on")
+    func aClickUnblocks() async throws {
+        let graph = try await protected()
+        graph.controls.blockAllTraffic = true
+        #expect(graph.menuBar.look.status.face.eyes == .flat)
+        #expect(click(graph) == .unblock)
+        #expect(!graph.controls.blockAllTraffic && graph.controls.protection == .protected)
+    }
+
+    @Test("a waiting question is answered first, and protection stays on")
+    func aWaitingQuestionComesFirst() async throws {
+        let graph = try await protected()
+        graph.alerts.enqueue(sampleRequest())
+        #expect(graph.menuBar.look.status.face.eyes == .asking)
+        #expect(click(graph) == .answerQuestion)
+        #expect(graph.controls.filterEnabled)
+        graph.controls.filterEnabled = false
+        #expect(graph.menuBar.answer(to: .primary) == .turnOn, "with protection off that is what a click is for")
+    }
+
+    @Test("a click that could switch nothing opens the panel")
+    func aClickThatCouldSwitchNothingOpensThePanel() async throws {
+        let graph = try await protected()
+        graph.store.mirror.suspendRemote()
+        #expect(click(graph) == .openPanel)
+        #expect(graph.controls.filterEnabled)
+        #expect(!graph.menuBar.look.tip.contains("Click to"))
+    }
+
+    @Test("two fingers, the keyboard and a screen reader open the panel")
+    func theOtherWaysOpenThePanel() async throws {
+        let graph = try await protected()
+        #expect(graph.menuBar.answer(to: .secondary) == .openPanel)
+        #expect(graph.menuBar.answer(to: .pressed) == .openPanel)
+    }
+
+    @Test("without the easy click the panel is on a click and the menu on the other")
+    func withoutTheEasyClick() async throws {
+        let graph = try await protected()
+        graph.store.settings.controlCenter.clickSwitchesProtection = false
+        #expect(graph.menuBar.answer(to: .primary) == .openPanel)
+        #expect(graph.menuBar.answer(to: .pressed) == .openPanel)
+        #expect(graph.menuBar.answer(to: .secondary) == .openMenu)
+        #expect(graph.menuBar.look.tip == graph.home.headline)
+    }
+
+    @Test("the look after a denial ends by itself on a quiet Mac")
+    func theLookAfterADenialEnds() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        traffic.rows = [
+            try FakeTraffic.row(
+                "1", process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: Int64(clock.now().timeIntervalSince1970))
+        ]
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        graph.menuBar.followDenials()
+        await clock.waitForSleepers()
+        clock.advance(by: MenuBarStatus.flashSeconds)
+        await until("the face is calm") { graph.menuBar.look.status.face.eyes == .awake }
+    }
+
+    @Test("the speed stands beside the octopus only when wanted, and is part of its name")
+    func theSpeedIsAChoice() {
+        let graph = AppGraph.testing()
+        #expect(graph.menuBar.look.figures.isEmpty)
+        for (contents, count) in [(MenuBarContents.total, 1), (.bothWays, 2), (.octopus, 0)] {
+            graph.store.settings.controlCenter.contents = contents
+            #expect(graph.store.settings.controlCenter.contents == contents)
+            #expect(graph.menuBar.look.figures.count == count)
+            #expect(graph.menuBar.look.name.contains("/s") == (count > 0))
+        }
+    }
+
+    @Test("dragging the octopus out of the menu bar is the same as the setting")
+    func draggingItOutIsTheSetting() {
+        let graph = AppGraph.testing()
+        #expect(graph.menuBar.isShown)
+        graph.menuBar.wasRemoved()
+        #expect(!graph.store.settings.general.showMenuBarExtra && !graph.menuBar.isShown)
+    }
+
+    @Test("the window under the item keeps to its left edge and to the screen")
+    func theWindowKeepsToTheItemAndTheScreen() {
+        let screen = CGRect(x: 0, y: 0, width: 1_000, height: 800)
+        let size = CGSize(width: 340, height: 500)
+        #expect(
+            MenuBarWindow.frame(for: size, under: CGRect(x: 400, y: 800, width: 30, height: 24), on: screen) == CGRect(x: 400, y: 296, width: 340, height: 500))
+        #expect(MenuBarWindow.frame(for: size, under: CGRect(x: 900, y: 800, width: 30, height: 24), on: screen).maxX == 992)
+    }
+
+    @Test("the shortcut opens the panel under the item, and a window without the item")
+    func theShortcutOpensThePanelUnderTheItem() {
+        let navigator = AppGraph.testing().navigator
+        var windows: [String] = []
+        var isThere = true
+        var toggled = 0
+        navigator.windowOpener = { windows.append($0) }
+        navigator.panelOpener = {
+            toggled += isThere ? 1 : 0
+            return isThere
+        }
+        navigator.open(.controlCenter)
+        #expect(windows.isEmpty && toggled == 1)
+        isThere = false
+        navigator.open(.controlCenter)
+        #expect(windows == ["controlcenter"] && toggled == 1)
+    }
+}

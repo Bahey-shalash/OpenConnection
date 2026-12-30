@@ -18,15 +18,17 @@ struct PauseChoice: View {
     private var offers: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text("Keep it off").font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)  // each button says it
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 6) { buttons }
-                VStack(alignment: .leading, spacing: 6) { buttons }
+            HStack(spacing: 6) {
+                ForEach(ProtectionPause.allCases, id: \.self) { pause in
+                    Button {
+                        controls.pause(pause)
+                    } label: {
+                        Text(verbatim: pause.shortTitle).lineLimit(1).frame(maxWidth: .infinity)
+                    }
+                    .accessibilityLabel(Text(verbatim: tr("Keep it off") + " " + pause.title))
+                }
             }
-        }
-    }
-    private var buttons: some View {
-        ForEach(ProtectionPause.allCases, id: \.self) { pause in
-            Button(pause.title) { controls.pause(pause) }.fixedSize().accessibilityLabel(Text(verbatim: tr("Keep it off") + " " + pause.title))
+            .frame(maxWidth: 330)
         }
     }
 }

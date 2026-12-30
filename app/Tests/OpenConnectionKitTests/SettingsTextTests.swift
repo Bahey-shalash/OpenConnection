@@ -52,8 +52,7 @@ struct SettingsTextTests {
         #expect(SettingsText.activeProfileLine(name: "Home", source: nil) == "Home")
         #expect(SettingsText.activeProfileLine(name: "Home", source: .manual) == "Home (chosen by you)")
         #expect(SettingsText.activeProfileLine(name: "Work", source: .automatic) == "Work (switched automatically)")
-        #expect(SettingsText.activeProfileSource(.startup) == "at start")
-        #expect(SettingsText.activeProfileSource(.restored) == "restored")
+        for quiet in [ActiveProfileSource.startup, .restored] { #expect(SettingsText.activeProfileLine(name: "Home", source: quiet) == "Home") }
     }
 
     @Test("every network outcome has words")

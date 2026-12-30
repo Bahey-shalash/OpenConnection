@@ -41,7 +41,12 @@ answers them in this order:
 suggested waits under Rules > Suggested, shown only when there is one, and Home counts it. It never notifies, because it changes nothing until
 the person uses it. The row shows the program's full path, since the name and the maker are only claimed.
 
-The menu bar panel is Home in small. Settings has seven tabs. The welcome has three steps: what it does, Balanced or Strict, turn it on
+**The menu bar** is where the app lives. Its octopus says by its face what protection does: awake, crossed eyes and an open lock when it is
+off, a dot when a question waits. A click takes the shortest way: off, on again, or to what waits. Turning protection off says so right under
+the octopus and offers the way back, because a click can be a slip. A click with two fingers opens the panel, which is Home in small. Someone
+who does not want the easy click turns it off in Settings.
+
+Settings has seven tabs. The welcome has three steps: what it does, Balanced or Strict, turn it on
 apps.
 
 ## Words
@@ -65,7 +70,8 @@ One word for one thing, the same on every page, in the menus and in notification
   `denyFill`, `askFill` for shapes with white on them, which do not. What lies on the map has fixed colours, because the map is always dark.
 - Every pair of colours meets WCAG AA (4.5:1 for text, 3:1 for symbols) in both appearances. `ThemeTests+Contrast.swift` checks it, with no
   exceptions.
-- The menu bar item is a template image, so macOS draws it in the menu bar's own colour.
+- The menu bar item is one solid shape in the menu bar's own colour, drawn by macOS. It is red only while protection is off by hand or does not
+  work, and the face says the same without the colour.
 - Three page widths: 1040 pt for cards side by side (Home, Blocking), 760 pt for one column, 560 pt for one question or message.
 - Every sheet is one `SheetPage`: a title, one sentence that says what it is for, the fields as rows of a card, the problem if there is one,
   and the buttons at the bottom right. Return does what the sheet is for, Escape leaves it.
@@ -74,7 +80,7 @@ One word for one thing, the same on every page, in the menus and in notification
 - Names on the map stand on a free side of their pin and never cover another name or pin. The most important places keep theirs.
 - The app icon is `app/Resources/AppIcon.icon`: a padlock that is an octopus, one lock over many connections. It is red on navy with a white
   shackle, in solid colours without gradients, glass or shine. macOS makes the light, dark and tinted versions from its layers. The welcome and the
-  About window show the icon itself, so there is no second drawing. The menu bar item stays a plain symbol: red there means trouble.
+  About window show the icon itself, so there is no second drawing of it. The menu bar item is the same octopus as a single flat shape (`Octopus.swift`).
 
 ## Hands on
 

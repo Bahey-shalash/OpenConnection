@@ -55,7 +55,7 @@ import Testing
     func tokensKeepTheValuesTheViewsUsed() {
         #expect(Theme.cardCorner == 10)
         #expect([Theme.Spacing.pt2, Theme.Spacing.pt9, Theme.Spacing.pt20, Theme.Spacing.pt36] == [2, 9, 20, 36])
-        #expect([Theme.Radius.pt1, Theme.Radius.pt7, Theme.Radius.pt14, Theme.Radius.pt17] == [1, 7, 14, 17])
+        #expect([Theme.Radius.pt3, Theme.Radius.pt7, Theme.Radius.pt14, Theme.Radius.pt17] == [3, 7, 14, 17])
         #expect([Theme.FontSize.pt12_5, Theme.FontSize.pt13_5, Theme.FontSize.pt34] == [12.5, 13.5, 34])
     }
 

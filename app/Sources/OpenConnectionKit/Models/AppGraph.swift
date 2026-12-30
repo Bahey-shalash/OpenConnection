@@ -100,6 +100,7 @@ public struct AppPorts {
     public let destinationsScreen: DestinationsScreenModel
     public let appsScreen: AppsScreenModel
     public let home: HomeModel
+    public let menuBar: MenuBarModel
     private let spokenNews: SpokenNews
     public let rest: BackgroundRest
     let listFailures: ListFailureNotices
@@ -157,6 +158,9 @@ public struct AppPorts {
         rest = BackgroundRest(
             process: ports.process, notes: RenewalNoteFile(url: ports.renewalNoteURL, fileSystem: ports.fileSystem), clock: clock,
             predecessor: RenewalArgument.predecessor(in: ports.arguments), switches: ports.switches)
+        menuBar = MenuBarModel(
+            controls: controls, alerts: alerts, monitor: monitor, home: home, repository: store.repository, settings: store.settingsStore,
+            isInCharge: { [rest] in rest.isInCharge })
         listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: ports.notifier)
         wireConfiguration()
         wireAlerts()

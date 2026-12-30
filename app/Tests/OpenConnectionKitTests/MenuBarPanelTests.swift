@@ -52,15 +52,4 @@ import Testing
         await graph.monitor.refresh()
         #expect(graph.home.lastUnexpectedDenial(now: now) == Date(timeIntervalSince1970: TimeInterval(seconds - 5)))
     }
-
-    @Test("the item keeps its width while the figures and the symbol change, so that the items beside it stay where they are")
-    func theItemKeepsItsWidth() {
-        let short = MenuBarRates.image(symbol: "shield", total: "7 B/s")
-        #expect(short.size == MenuBarRates.image(symbol: "xmark.shield.fill", total: "123.4 MB/s").size)
-        let calm = MenuBarRates.image(sent: 7, received: 70, bits: false)
-        let warning = MenuBarRates.image(sent: 7, received: 70, bits: false, warning: "xmark.shield.fill")
-        #expect(calm.size == warning.size)
-        #expect(calm !== warning, "the warning is drawn")
-        #expect(short.size.width > 60 && short.isTemplate)
-    }
 }

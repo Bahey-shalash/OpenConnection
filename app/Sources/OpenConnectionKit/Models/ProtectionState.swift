@@ -49,7 +49,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
 
     var title: String {
         switch self {
-        case .off: tr("Not Filtering")
+        case .off: tr("Protection is off")
         case .starting: tr("Starting Up…")
         case .noService: tr("Service Not Running")
         case .filterMissing: tr("Filter Not Connected")

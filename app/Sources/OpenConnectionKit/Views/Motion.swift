@@ -1,4 +1,5 @@
 import AppKit
+import Clocks
 import SwiftUI
 
 /// The one place that says how things move. Five ways, each for one purpose, so that the same kind of change looks the same on every
@@ -44,6 +45,35 @@ enum Motion {
             context.duration = 0.25
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
             window.animator().setFrame(frame, display: true)
+        }
+    }
+    /// Shows a window that says something in passing.
+    @MainActor static func fadeIn(_ window: NSWindow) {
+        window.alphaValue = 0
+        window.orderFrontRegardless()
+        fade(window, to: 1) {}
+    }
+    /// Takes a window away, and says when it is gone.
+    @MainActor static func fadeOut(_ window: NSWindow, then: @escaping @MainActor () -> Void) {
+        fade(window, to: 0) {
+            window.orderOut(nil)
+            then()
+        }
+    }
+    @MainActor private static func fade(_ window: NSWindow, to alpha: CGFloat, then: @escaping @MainActor () -> Void) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            window.animator().alphaValue = alpha
+        } completionHandler: {
+            MainActor.assumeIsolated(then)
+        }
+    }
+    /// Shows a few pictures one after the other, as in a blink.
+    @MainActor static func frames<Frame>(_ frames: [Frame], show: (Frame) -> Void) async {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return }
+        for frame in frames {
+            show(frame)
+            guard (try? await SystemClock().sleep(for: 0.08)) != nil else { return }
         }
     }
     /// Makes a change that is not seen moving, whatever happens around it: the first measurement of a page, for example.

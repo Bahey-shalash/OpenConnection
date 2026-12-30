@@ -436,12 +436,17 @@ struct GeoMapView: View {
         return MKMapRect(x: r.minX, y: r.minY, width: r.width * Double(size.width) / open, height: r.height)
     }
 
-    /// Half of a pill under this Mac's pin, with a little air.
-    private static let pillRoom: Double = 100
-    /// The rect, a little wider when `point` is so close to the inspector that the pills hanging from it would end under it.
+    /// Half of a pill under this Mac's pin, the zoom buttons at the edge, and a little air.
+    private static let pillRoom: Double = 146
+    /// The rect, a little wider when `point` is so close to the edge or the inspector that the pills hanging from it would end under that or
+    /// under the zoom buttons.
     static func withRoom(_ rect: MKMapRect, beside point: MKMapPoint, in size: CGSize, trailingInset: CGFloat) -> MKMapRect {
         let open = Double(size.width - trailingInset)
-        guard trailingInset > 0, open > 2 * pillRoom, rect.width > 0 else { return rect }
+        guard open > 2 * pillRoom, rect.width > 0, rect.height > 0 else { return rect }
+        // In the shape of the view, as MapKit is going to show it.
+        let shape = Double(size.width / size.height)
+        let seen = MKMapSize(width: max(rect.width, rect.height * shape), height: max(rect.height, rect.width / shape))
+        let rect = rect.insetBy(dx: (rect.width - seen.width) / 2, dy: (rect.height - seen.height) / 2)
         let x = (point.x - rect.minX) / rect.width * Double(size.width)
         let wider = x / (open - pillRoom)
         guard wider > 1, x < Double(size.width) else { return rect }

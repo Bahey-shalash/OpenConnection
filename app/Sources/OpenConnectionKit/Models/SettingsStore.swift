@@ -82,6 +82,7 @@ extension AppSettings {
         controlCenter.flashOnBlocked = other.controlCenter.flashOnBlocked
         controlCenter.rateUnit = other.controlCenter.rateUnit
         controlCenter.menuBarStyle = other.controlCenter.menuBarStyle
+        controlCenter.clickSwitchesProtection = other.controlCenter.clickSwitchesProtection
         monitor.hierarchy = other.monitor.hierarchy
         monitor.range = other.monitor.range
         monitor.sort = other.monitor.sort

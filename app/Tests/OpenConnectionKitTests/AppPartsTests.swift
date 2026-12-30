@@ -37,7 +37,8 @@ struct AppPartsTests {
             "verdicts": "TemporaryVerdicts", "updates": "UpdateModel", "backup": "BackupController", "policyFile": "PolicyFileModel",
             "dns": "DNSDashboardModel",
             "destinations": "DestinationLog",
-            "lists": "ListDownloader", "hotKeys": "HotKeyCoordinator", "navigator": "Navigator", "controls": "QuickControls", "history": "ChangeHistory",
+            "lists": "ListDownloader", "hotKeys": "HotKeyCoordinator", "navigator": "Navigator", "controls": "QuickControls", "menuBar": "MenuBarModel",
+            "history": "ChangeHistory",
             "dnsTest": "DNSTestRunner", "dnsSettings": "DNSSettingsFollower",
             "programAccess": "ProgramAccessModel"
         ]

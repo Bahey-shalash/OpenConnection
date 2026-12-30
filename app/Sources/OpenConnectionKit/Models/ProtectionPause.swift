@@ -4,11 +4,19 @@ import Foundation
 public enum ProtectionPause: CaseIterable, Sendable {
     case quarterHour, hour, morning
 
-    /// Reads on from "Keep it off" and "Turn Off Protection".
+    /// Reads on from "Turn Off Protection", and from "Keep it off" for VoiceOver.
     var title: String {
         switch self {
         case .quarterHour: tr("For 15 Minutes")
         case .hour: tr("For 1 Hour")
+        case .morning: tr("Until Morning")
+        }
+    }
+    /// Under "Keep it off", where the three stand side by side.
+    var shortTitle: String {
+        switch self {
+        case .quarterHour: tr("15 Min")
+        case .hour: tr("1 Hour")
         case .morning: tr("Until Morning")
         }
     }

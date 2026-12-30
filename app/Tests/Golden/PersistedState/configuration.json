@@ -111,6 +111,7 @@
       "timeoutSeconds" : 45
     },
     "controlCenter" : {
+      "clickSwitchesProtection" : true,
       "flashOnBlocked" : true,
       "inactivityWarning" : true,
       "menuBarStyle" : "symbol",

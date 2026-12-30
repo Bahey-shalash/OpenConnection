@@ -18,11 +18,11 @@ import Testing
         host.displayIfNeeded()
     }
 
-    @Test("the menu bar item and the Control Center draw")
-    func menuBarItemAndTheControlCenterDraw() {
+    @Test("what opens under the menu bar item draws")
+    func whatOpensUnderTheMenuBarItemDraws() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
-        draw(MenuBarLabel().appParts(graph))
         draw(MenuBarContent().appParts(graph))
+        draw(OffCallout(close: {}).appParts(graph))
     }
 
     @Test("the alert and DNS windows draw")

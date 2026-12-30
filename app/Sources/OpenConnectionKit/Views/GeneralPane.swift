@@ -83,18 +83,25 @@ private struct MenuBarSection: View {
         CardSection("Menu Bar") {
             CheckBlock("Show OpenConnection in the menu bar", isOn: $store.settings.general.showMenuBarExtra)
             VStack(alignment: .leading, spacing: 8) {
-                ValueRow("Show as") {
-                    Picker("Show as", selection: $store.settings.controlCenter.menuBarStyle.moving(.standard)) {
-                        Text("Shield").tag(MenuBarStyle.symbol)
-                        Text("Traffic speed").tag(MenuBarStyle.rates)
+                ValueRow("A click on it") {
+                    Picker("A click on it", selection: $store.settings.controlCenter.clickSwitchesProtection.moving(.standard)) {
+                        Text("Turns protection off and on").tag(true)
+                        Text("Opens the panel").tag(false)
                     }.labelsHidden().fixedSize()
                 }
-                if store.settings.controlCenter.menuBarStyle == .symbol {
-                    Toggle("Show the traffic speed beside it", isOn: $store.settings.controlCenter.numericRates)
+                Note(
+                    store.settings.controlCenter.clickSwitchesProtection
+                        ? "A click with two fingers or the right button opens the panel." : "A click with two fingers or the right button opens a menu.")
+                ValueRow("Show") {
+                    Picker("Show", selection: $store.settings.controlCenter.contents) {
+                        Text("Octopus").tag(MenuBarContents.octopus)
+                        Text("Octopus and traffic speed").tag(MenuBarContents.total)
+                        Text("Octopus with upload and download").tag(MenuBarContents.bothWays)
+                    }.labelsHidden().fixedSize()
                 }
-                Toggle("Flash when something is blocked", isOn: $store.settings.controlCenter.flashOnBlocked)
+                Toggle("Squint when something is blocked", isOn: $store.settings.controlCenter.flashOnBlocked)
                     .help("Blocklists do not count: they block all day.")
-                Toggle("Warn when protection is off", isOn: $store.settings.controlCenter.inactivityWarning)
+                Toggle("Turn red when protection is off", isOn: $store.settings.controlCenter.inactivityWarning)
                 Toggle("Show when new apps are allowed or blocked without asking", isOn: $store.settings.controlCenter.silentModeSymbol)
             }
             .toggleStyle(.checkbox).disabled(!shown)

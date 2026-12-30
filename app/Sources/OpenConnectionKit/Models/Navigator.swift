@@ -11,6 +11,8 @@ import Observation
     @ObservationIgnored var leftAt: MainLocation?
     /// Closes the menu bar panel. Set while the panel shows.
     @ObservationIgnored var panelCloser: (() -> Void)?
+    /// Opens the panel under the menu bar item, or closes it. False without the item: then the panel opens as a window.
+    @ObservationIgnored var panelOpener: () -> Bool = { false }
     /// Brings the app in front of the others.
     @ObservationIgnored var activator: () -> Void = {}
     /// Told that a window is about to open.
@@ -47,6 +49,7 @@ import Observation
 
     /// Opens a window, or remembers it until the scenes are there to open it.
     public func open(_ window: AppWindow) {
+        if window == .controlCenter, panelOpener() { return }
         guard let windowOpener else {
             if !waitingWindows.contains(window) { waitingWindows.append(window) }
             return
@@ -65,12 +68,6 @@ import Observation
             activator()
             open()
         }
-    }
-
-    /// Closes the menu bar panel, if it is open, for something else that opens from the item.
-    func closePanel() {
-        panelCloser?()
-        panelCloser = nil
     }
 
     public func dismissLinkMessage() { linkMessage = nil }

@@ -116,7 +116,7 @@ import Testing
         zoom.stop()
     }
 
-    @Test("the pills under this Mac stay beside the inspector")
+    @Test("the pills under this Mac stay beside the inspector and the zoom buttons")
     func pillsUnderThisMacStayBesideTheInspector() {
         let size = CGSize(width: 1_000, height: 600)
         let rect = MKMapRect(x: 0, y: 0, width: 1_000, height: 600)
@@ -125,7 +125,10 @@ import Testing
         #expect(x(640, in: near) <= 1_000 - 346 - 99 && near.minX == 0 && near.midY == rect.midY)
         let far = GeoMapView.withRoom(rect, beside: MKMapPoint(x: 300, y: 300), in: size, trailingInset: 346)
         #expect(far.width == rect.width, "with room nothing changes")
-        #expect(GeoMapView.withRoom(rect, beside: MKMapPoint(x: 990, y: 300), in: size, trailingInset: 0).width == rect.width, "no inspector")
+        let edge = GeoMapView.withRoom(rect, beside: MKMapPoint(x: 990, y: 300), in: size, trailingInset: 0)
+        #expect(x(990, in: edge) <= 1_000 - 145, "at the edge of the window too, beside the zoom buttons")
+        let low = GeoMapView.withRoom(MKMapRect(x: 400, y: 0, width: 200, height: 600), beside: MKMapPoint(x: 590, y: 300), in: size, trailingInset: 0)
+        #expect(low.width == 1_000 && low.minX == 0, "MapKit shows more than a narrow rect, so there is room")
     }
 
     @Test("a blocked and a mixed place differ from an allowed one and from each other without colour")

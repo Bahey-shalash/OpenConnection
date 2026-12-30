@@ -30,10 +30,10 @@ extension AppSettingsTests {
 }
 
 extension AppSettingsTests {
-    @Test("settings saved before the shield get the shield")
-    func settingsSavedBeforeTheShieldGetTheShield() throws {
+    @Test("settings saved before the octopus get it, with the easy click")
+    func settingsSavedBeforeTheOctopusGetIt() throws {
         let decoded = try JSONDecoder().decode(AppSettings.ControlCenter.self, from: Data(#"{"numericRates":false}"#.utf8))
-        #expect(decoded.menuBarStyle == .symbol)
+        #expect(decoded.contents == .octopus && decoded.clickSwitchesProtection)
     }
 
     @Test("settings of the removed widgets are read past")

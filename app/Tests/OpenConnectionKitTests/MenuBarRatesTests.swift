@@ -2,8 +2,9 @@ import Foundation
 import Testing
 @testable import OpenConnectionKit
 
-/// The menu bar item as in the reference: per-second rates from the newest bucket, and level cells on a log scale.
+/// The picture of the menu bar item: the octopus and per-second rates from the newest bucket.
 @MainActor struct MenuBarRatesTests {
+    private let awake = Octopus.Pose(eyes: .awake)
     @Test("rates are the bytes per second of the newest bucket")
     func ratesAreBytesPerSecondOfTheNewestBucket() {
         let t = Date(timeIntervalSince1970: 0)
@@ -15,23 +16,21 @@ import Testing
         #expect(MenuBarRates.current([], now: t).sent == 0)
     }
 
-    @Test("levels rise logarithmically and stay in range")
-    func levelsRiseLogarithmicallyAndStayInRange() {
-        #expect(MenuBarRates.level(0) == 0)
-        #expect(MenuBarRates.level(99) == 0)
-        #expect(MenuBarRates.level(100) == 1)
-        #expect(MenuBarRates.level(10_000_000) == 6)
-        #expect(MenuBarRates.level(UInt64.max) == 6)
-        #expect(MenuBarRates.level(10_000) < MenuBarRates.level(1_000_000))
-    }
-
     @Test("the picture is drawn again only when it shows something else")
     func pictureIsDrawnAgainOnlyWhenItChanges() {
-        let quiet = MenuBarRates.image(sent: 0, received: 0, bits: false)
-        #expect(MenuBarRates.image(sent: 0, received: 0, bits: false) === quiet)
+        let quiet = MenuBarPicture.image(awake, figures: ["↑ 0 B/s", "↓ 0 B/s"])
+        #expect(MenuBarPicture.image(awake, figures: ["↑ 0 B/s", "↓ 0 B/s"]) === quiet)
         #expect(quiet.isTemplate)
-        let busy = MenuBarRates.image(sent: 0, received: 50_000, bits: false)
-        #expect(busy !== quiet)
-        #expect(MenuBarRates.image(sent: 0, received: 50_000, bits: true) !== busy, "another unit")
+        #expect(MenuBarPicture.image(awake, figures: ["↑ 0 B/s", "↓ 5 KB/s"]) !== quiet)
+        #expect(MenuBarPicture.image(Octopus.Pose(eyes: .asking), figures: ["↑ 0 B/s", "↓ 0 B/s"]) !== quiet, "another face")
+        #expect(!MenuBarPicture.image(awake, isWarning: true).isTemplate, "a warning keeps its red")
+    }
+
+    @Test("the item keeps its width while the figures and the face change, so that the items beside it stay where they are")
+    func theItemKeepsItsWidth() {
+        let off = Octopus.Pose(eyes: .crossed, isUnlocked: true)
+        #expect(MenuBarPicture.image(awake, figures: ["7 B/s"]).size == MenuBarPicture.image(off, figures: ["123.4 MB/s"]).size)
+        #expect(MenuBarPicture.image(awake, figures: ["↑ 7 B/s", "↓ 7 B/s"]).size == MenuBarPicture.image(off, figures: ["↑ 123.4 MB/s", "↓ 1 B/s"]).size)
+        #expect(MenuBarPicture.image(awake).size.width == Octopus.size)
     }
 }

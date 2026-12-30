@@ -84,6 +84,7 @@ import Testing
         var planted = try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: turned))
         planted.controlCenter.rateUnit = .bits
         planted.controlCenter.menuBarStyle = .rates
+        planted.controlCenter.clickSwitchesProtection = false
         planted.monitor.hierarchy = .host
         planted.monitor.range = .week
         planted.monitor.sort = .name
@@ -98,7 +99,8 @@ import Testing
         #expect(
             taken == [
                 "general.showMenuBarExtra", "general.welcomeShown", "controlCenter.numericRates", "controlCenter.flashOnBlocked", "controlCenter.rateUnit",
-                "controlCenter.menuBarStyle", "monitor.hierarchy", "monitor.range", "monitor.sort", "monitor.floatOnTop", "monitor.refreshSeconds",
+                "controlCenter.menuBarStyle", "controlCenter.clickSwitchesProtection", "monitor.hierarchy", "monitor.range", "monitor.sort",
+                "monitor.floatOnTop", "monitor.refreshSeconds",
                 "monitor.showLog", "monitor.myLocation", "alert.alwaysShowPortDetails", "notifications.soundName"
             ])
     }

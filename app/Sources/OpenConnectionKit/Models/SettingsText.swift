@@ -49,14 +49,14 @@ enum SettingsText {
         case .loopback, .other, .unknown: nil
         }
     }
-    /// "Home (chosen by you)": the active profile and, once the service says, how it became active.
+    /// "Home (chosen by you)": the active profile and how it became active, where that tells the person something.
     static func activeProfileLine(name: String, source: ActiveProfileSource?) -> String {
-        name + (source.map { " (\(activeProfileSource($0)))" } ?? "")
+        name + (source.flatMap(activeProfileSource).map { " (\($0))" } ?? "")
     }
-    static func activeProfileSource(_ source: ActiveProfileSource) -> String {
+    static func activeProfileSource(_ source: ActiveProfileSource) -> String? {
         switch source {
-        case .startup: tr("at start")
-        case .restored: tr("restored")
+        // It was active before too. Nobody chose it now.
+        case .startup, .restored: nil
         case .manual: tr("chosen by you")
         case .automatic: tr("switched automatically")
         case .focus: tr("by your Focus")

@@ -39,7 +39,6 @@ extension Theme {
     /// - A panel: 10 (`card`), 12, and 14 (the big panels, the alert badge and the glass panel).
     /// - A small tag: 5 (badges, the "Forever" tag), 4 and 3 (the smallest marks).
     enum Radius {
-        static let pt1: CGFloat = 1
         static let pt3: CGFloat = 3
         static let pt5: CGFloat = 5
         static let pt6: CGFloat = 6
