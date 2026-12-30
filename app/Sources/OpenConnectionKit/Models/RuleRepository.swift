@@ -14,7 +14,9 @@ import PolicyWire
 /// The rules, groups, profiles and their metadata the app works on, and every edit of them. It saves to the local file; while a
 /// link says the service holds the configuration, edits go out as operations instead. It knows nothing of the service's protocol.
 @MainActor @Observable public final class RuleRepository: RuleAuthoring {
-    public internal(set) var policy: Policy
+    public internal(set) var policy: Policy { didSet { onPolicyChange() } }
+    /// Called after every change of the rules, whoever made it.
+    @ObservationIgnored var onPolicyChange: () -> Void = {}
     public internal(set) var profiles: [Profile]
     public internal(set) var ruleMetadata: [String: RuleMetadata]
     public internal(set) var groupMetadata: [String: GroupMetadata]
@@ -248,6 +250,13 @@ import PolicyWire
             expiredTemporary = Array((expiredTemporary + rules).suffix(200))
         }
         return expired.count
+    }
+    /// When the next temporary rule ends; nil while none counts down. One that ended already is not among them.
+    var nextExpiry: Date? {
+        policy.rules.compactMap { rule in
+            guard let lifetime = rule.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now) else { return nil }
+            return lifetime.deadline
+        }.min()
     }
     func approveNot(_ ids: [String]) {
         for id in ids {

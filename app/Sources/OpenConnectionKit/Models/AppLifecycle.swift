@@ -19,10 +19,13 @@ import PolicyCore
     private let controls: QuickControls
     private let dnsSettings: DNSSettingsFollower
     private var housekeeping: Task<Void, Never>?
+    /// The uptime at which ended rules were last removed, or could not be.
+    private var lastRemoval = -TimeInterval.infinity
     private var counting: Task<Void, Never>?
-    /// The seconds between two rounds of housekeeping, and until the first look for an update.
-    private static let interval: TimeInterval = 30, firstUpdateCheck: TimeInterval = 5
-    private static let updateCheckInterval: TimeInterval = 900
+    /// The seconds until the first look for an update and between two of them, and between two removals of ended rules.
+    private static let firstUpdateCheck: TimeInterval = 5, updateCheckInterval: TimeInterval = 900, retry: TimeInterval = 30
+    /// How late a look for an update may be, so that macOS can let it share a wakeup.
+    private static let tolerance: TimeInterval = 60
     private var started = false
 
     init(
@@ -117,25 +120,30 @@ import PolicyCore
 
     /// True once the housekeeping runs.
     public var backgroundTasksRunning: Bool { housekeeping != nil }
-    /// Expired temporary rules, the end of a pause and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
+    /// Expired temporary rules and the update check. Nothing else wakes a quiet app by the clock. Idempotent.
     private func startHousekeeping() {
         guard housekeeping == nil else { return }
+        let rest = WakeableSleep(clock: clock)
+        // Another rule may end sooner than the one this waits for.
+        store.repository.onPolicyChange = { rest.wake() }
         housekeeping = Task { [weak self, clock] in
-            try? await clock.sleep(for: Self.firstUpdateCheck)
-            await self?.updates.checkIfDue()
-            var sinceCheck: TimeInterval = 0
+            var nextCheck = clock.uptime() + Self.firstUpdateCheck
             while !Task.isCancelled {
-                try? await clock.sleep(for: Self.interval)
-                guard let self else { return }
-                _ = try? self.store.removeExpiredRules()
-                self.controls.resumeIfDue()
-                sinceCheck += Self.interval
-                if sinceCheck >= Self.updateCheckInterval {
-                    sinceCheck = 0
-                    await self.updates.checkIfDue()
-                }
+                guard let expiry = self?.removeExpiredRules() else { return }
+                await rest.sleep(untilUptime: min(nextCheck, expiry.uptime), or: expiry.date, tolerance: expiry.date == nil ? Self.tolerance : 1)
+                guard clock.uptime() >= nextCheck else { continue }
+                nextCheck = clock.uptime() + Self.updateCheckInterval
+                await self?.updates.checkIfDue()
             }
         }
+    }
+    /// Removes the rules whose time is over and says when to look again: right after the next rule ends, and after a pause while the last
+    /// removal may still fail or come back. The service does not wait for this: a rule stops counting the moment it ends.
+    private func removeExpiredRules() -> (date: Date?, uptime: TimeInterval) {
+        if clock.uptime() >= lastRemoval + Self.retry, (try? store.removeExpiredRules()) != 0 { lastRemoval = clock.uptime() }
+        let again = lastRemoval + Self.retry
+        // A rule still counts at its last moment.
+        return (store.repository.nextExpiry?.addingTimeInterval(1), again > clock.uptime() ? again : .infinity)
     }
     /// Counts the alert in front down, once a second and only while one counts.
     private func countDown() {

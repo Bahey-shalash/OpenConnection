@@ -159,7 +159,10 @@ import PolicyWire
     func pollSoon() { pause?.cancel() }
     /// False when the connection was ended meanwhile.
     private func waitForNextPoll() async -> Bool {
-        let pause = Task { [clock, seconds = pollInterval()] in try await clock.sleep(for: seconds) }
+        // The slow poll of a quiet app may share a wakeup with something else.
+        let pause = Task { [clock, seconds = pollInterval()] in
+            try await clock.sleep(untilUptime: clock.uptime() + seconds, tolerance: seconds > 5 ? seconds / 10 : 0)
+        }
         self.pause = pause
         await withTaskCancellationHandler {
             _ = await pause.result

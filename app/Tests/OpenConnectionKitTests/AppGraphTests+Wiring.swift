@@ -199,7 +199,7 @@ extension AppGraphTests {
         #expect(model.store.metadata(for: "plain").lastUsedAt == used)
     }
 
-    /// Alerts every second, the update check at 5 s (and every 900 s), expired rules removed every 30 s after that.
+    /// Alerts every second, the update check at 5 s and every 900 s.
     @Test("the background work keeps its schedule")
     func backgroundWorkKeepsItsSchedule() async throws {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
@@ -211,9 +211,6 @@ extension AppGraphTests {
         model.store.settings.alert.timeoutEnabled = true
         model.store.settings.alert.timeoutSeconds = 20
         model.alerts.enqueue(sampleRequest())
-        var timed = domainRule(.deny, "timed.example.com", id: "timed")
-        timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(1))
-        try model.store.add(timed)
         let traffic = FakeTraffic()
         let seen = Int64(clock.now().timeIntervalSince1970)
         traffic.rows = [try FakeTraffic.row("c1", process: "/usr/bin/curl", host: "example.com", domain: "example.com", lastSeen: seen)]
@@ -234,12 +231,40 @@ extension AppGraphTests {
         model.alerts.dismissCurrent()
         clock.advance(by: 1)
         await until("nothing is counted down any more") { clock.sleeperCount == 2 }
-        for _ in 7...34 { await runTick(sleepers: 2) }
-        #expect(!files.exists(log) && model.store.rule("timed") != nil, "nothing is written before the first round")
-        await runTick(sleepers: 2)
-        #expect(!files.exists(log), "the places are the service's: a round writes no places file")
-        #expect(model.store.rule("timed") == nil, "expired rules go in a round")
+        #expect(!files.exists(log), "the places are the service's: the housekeeping writes no places file")
         #expect(updater.checks.count == 1)
+    }
+
+    /// Pins R-30: the app looked for ended rules every 30 s, and showed one that long after its end.
+    @Test("a quiet app wakes four times an hour, and a rule goes a second after its end, also when the end came during sleep", .timeLimit(.minutes(1)))
+    func aQuietAppRests() async throws {
+        let clock = ManualClock()
+        let model = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        model.lifecycle.start()
+        await clock.waitForSleepers(2)
+        clock.advance(by: 5)
+        clock.advance(by: QuickControls.startTime)
+        await until("only the housekeeping waits") { clock.sleeperCount == 1 && model.controls.protection != .starting }
+        #expect(await clock.passQuietly(3_600) == 4)
+
+        func add(_ id: String, endsIn seconds: TimeInterval) throws {
+            var rule = domainRule(.deny, "\(id).example.com", id: id)
+            rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(seconds))
+            try model.store.add(rule)
+        }
+        // The later rule is there first: the sooner one ends the wait for it.
+        try add("later", endsIn: 90)
+        try add("sooner", endsIn: 10)
+        await clock.waitForNextWake(in: 11)
+        clock.advance(by: 11)
+        await until("the sooner rule is gone") { model.store.rule("sooner") == nil }
+        #expect(model.store.rule("later") != nil)
+        // The Mac sleeps past the end of the other: only the wall clock went on.
+        await clock.waitForNextWake(in: 30)
+        clock.advance(by: 30)
+        await clock.waitForNextWake(in: 50)
+        clock.setWallClock(to: clock.now().addingTimeInterval(3_600))
+        await until("the later rule is gone") { model.store.rule("later") == nil }
     }
 
     @Test("a quiet app counts nothing: one waiting task, and a question brings the seconds back")
