@@ -165,12 +165,4 @@ extension AppSettings {
         result.security.programAccessUntil = current.security.programAccessUntil
         return result
     }
-    /// The local settings as a service without any receives them. The local file is the user's, so any of their programs can write it: it
-    /// opens nothing to programs or to other users and does not start with the filter off.
-    var asFirstServiceSettings: AppSettings {
-        var result = keepingProgramAccess(of: AppSettings())
-        result.security.allowGlobalRuleEditing = false
-        result.general.filterEnabled = true
-        return result
-    }
 }

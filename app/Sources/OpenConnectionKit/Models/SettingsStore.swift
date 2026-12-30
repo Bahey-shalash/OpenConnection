@@ -12,6 +12,9 @@ import SwiftUI
             if settings.hotKeys != oldValue.hotKeys { onHotKeysChange?() }
         }
     }
+    /// What the file held when the app started. Any program of the user can have written that, so only what differs from it is known to be the
+    /// person's choice.
+    @ObservationIgnored private let atLaunch: AppSettings
     /// Set by settings (Security > Allow rule editing). Rule edits throw while this is true.
     public var editingLocked: Bool
     @ObservationIgnored var onChange: (() -> Void)?
@@ -26,8 +29,12 @@ import SwiftUI
 
     public init(_ settings: AppSettings) {
         self.settings = settings
+        atLaunch = settings
         editingLocked = !settings.security.allowRuleEditing
     }
+
+    /// The settings for a service that holds none yet.
+    var firstServiceSettings: AppSettings { settings.asFirstServiceSettings(atLaunch: atLaunch) }
 
     /// The binding of one fold, by a name of its page.
     func fold(_ name: String) -> Binding<Bool> {
@@ -49,6 +56,65 @@ import SwiftUI
         if !on, let current { removedBackupServers[profile ?? ""] = current }
         let next = on ? current ?? removedBackupServers[profile ?? ""] ?? DNSResolverChoice.secondaryDefault : nil
         if let profile { settings.dns.profileResolvers[profile]?.secondary = next } else { settings.dns.secondary = next }
+    }
+}
+
+extension AppSettings {
+    /// These settings as a service without any receives them. The local file is the user's, so any of their programs can write it: what it held
+    /// at launch only decides how the app looks. Everything else starts as on a new Mac, except for what was changed since the launch. What programs
+    /// may do, editing by other users and a filter that is off are never taken over.
+    func asFirstServiceSettings(atLaunch: AppSettings) -> AppSettings {
+        var result = (try? AppSettings().applyingChanges(from: atLaunch, to: self)) ?? AppSettings()
+        result.dns.profileResolvers = dns.profileResolvers.filter { atLaunch.dns.profileResolvers[$0.key] != $0.value }
+        result.takeAppearance(from: self)
+        result = result.keepingProgramAccess(of: AppSettings())
+        result.security.allowGlobalRuleEditing = false
+        result.general.filterEnabled = true
+        return result
+    }
+    /// What the file may decide: display, sounds and shortcuts. Nothing here changes what is let through, recorded, asked or reported.
+    private mutating func takeAppearance(from other: AppSettings) {
+        hotKeys = other.hotKeys
+        general.showMenuBarExtra = other.general.showMenuBarExtra
+        general.welcomeShown = other.general.welcomeShown
+        controlCenter.numericRates = other.controlCenter.numericRates
+        controlCenter.flashOnBlocked = other.controlCenter.flashOnBlocked
+        controlCenter.rateUnit = other.controlCenter.rateUnit
+        controlCenter.menuBarStyle = other.controlCenter.menuBarStyle
+        monitor.hierarchy = other.monitor.hierarchy
+        monitor.range = other.monitor.range
+        monitor.sort = other.monitor.sort
+        monitor.floatOnTop = other.monitor.floatOnTop
+        monitor.refreshSeconds = other.monitor.refreshSeconds
+        monitor.showLog = other.monitor.showLog
+        monitor.myLocation = other.monitor.myLocation
+        alert.alwaysShowPortDetails = other.alert.alwaysShowPortDetails
+        notifications.soundName = other.notifications.soundName
+    }
+    /// These settings with every field that differs between `old` and `new` taken from `new`, and of a list only the entries `old` did not have.
+    /// It goes by the saved form, so a setting added later is covered without a line here.
+    private func applyingChanges(from old: AppSettings, to new: AppSettings) throws -> AppSettings {
+        func same(_ a: Any?, _ b: Any?) -> Bool { a as? NSObject == b as? NSObject }
+        func added(_ value: Any?, to before: Any?) -> Any? {
+            guard let list = value as? [Any], let known = before as? [Any] else { return value }
+            return list.filter { entry in !known.contains { same($0, entry) } }
+        }
+        let (before, after) = (try old.savedSections(), try new.savedSections())
+        var result = try savedSections()
+        for (section, value) in after where !same(value, before[section]) {
+            guard let fields = value as? [String: Any], let known = before[section] as? [String: Any], var target = result[section] as? [String: Any] else {
+                result[section] = value
+                continue
+            }
+            for name in Set(fields.keys).union(known.keys) where !same(fields[name], known[name]) {
+                target[name] = added(fields[name], to: known[name])
+            }
+            result[section] = target
+        }
+        return try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: result))
+    }
+    private func savedSections() throws -> [String: Any] {
+        try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
     }
 }
 
