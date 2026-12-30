@@ -6,6 +6,11 @@ enum BlocklistFacts {
     /// "1 entry" or "12,345 entries".
     static func entriesText(_ count: Int) -> String { tr(count: count, one: "1 entry", other: "%@ entries") }
 
+    /// How much a list blocks, for its row: "29 sites". A list the service left out after crashes blocks nothing for now, and its entries are not
+    /// here to be counted, so its row says when it comes back.
+    static func sizeText(sites: Int, isPaused: Bool) -> String { isPaused ? pausedText : tr("%lld sites", count: sites) }
+    static var pausedText: String { tr("Off until you update it or restart the Mac") }
+
     /// Where the list comes from: the shipped file, the web, an imported file or the person's own list.
     static func originText(builtIn: BuiltInBlocklist?, kind: GroupKind) -> String {
         if let builtIn { return tr("Built-in list") + " · blocklists/" + builtIn.id + ".txt" }
@@ -21,17 +26,14 @@ enum BlocklistFacts {
     /// was last checked, how often its entries were used and when last. `notLoaded` is how many entries only the service has. `metadata` is what
     /// is written down about rules: most entries of a long list have nothing, and those are not gone through.
     static func rows(
-        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, metadata: [String: RuleMetadata]
+        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, isPaused: Bool = false,
+        metadata: [String: RuleMetadata]
     ) -> [(String, String)] {
         var out: [(String, String)] = []
         if let url = meta?.subscriptionURL { out.append((tr("URL"), url)) }
         if let builtIn { out.append((tr("File"), "blocklists/" + builtIn.id + ".txt")) }
-        out.append(
-            (
-                tr("Total"),
-                notLoaded.map { tr("%lld entries (not loaded)", count: entries.count + $0) }
-                    ?? entriesText(entries.count)
-            ))
+        let total = notLoaded.map { tr("%lld entries (not loaded)", count: entries.count + $0) } ?? entriesText(entries.count)
+        out.append((tr("Total"), isPaused ? pausedText : total))
         out.append((tr("Disabled"), entriesText(entries.switchedOffIDs.count)))
         let known = entries.rules(withIDs: Set(metadata.keys)).compactMap { metadata[$0.id] }
         out.append((tr("New"), entriesText(known.count { !$0.approved })))

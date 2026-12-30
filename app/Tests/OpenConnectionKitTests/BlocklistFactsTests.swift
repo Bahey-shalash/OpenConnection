@@ -42,6 +42,14 @@ struct BlocklistFactsTests {
         #expect(facts["Total"] == "10 entries (not loaded)")
     }
 
+    @Test("a list the service left out says when it comes back, not that it is empty")
+    func aListLeftOutSaysWhenItComesBack() {
+        #expect(BlocklistFacts.sizeText(sites: 29, isPaused: false) == "29 sites")
+        #expect(BlocklistFacts.sizeText(sites: 0, isPaused: true) == "Off until you update it or restart the Mac")
+        let facts = BlocklistFacts.rows(entries: RuleList([]), meta: nil, builtIn: nil, notLoaded: nil, isPaused: true, metadata: [:])
+        #expect(facts.first?.1 == BlocklistFacts.pausedText)
+    }
+
     @Test("the use counts add up and the last use is the latest")
     func useCountsAddUpAndTheLastUseIsTheLatest() {
         let list = entries(3)

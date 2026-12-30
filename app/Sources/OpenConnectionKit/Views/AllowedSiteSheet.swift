@@ -54,7 +54,7 @@ struct AllowedSiteSheet: View {
     private var lists: some View {
         ScrollView {
             CardSection("Lists That Leave It Alone") {
-                ForEach(repository.shownBlocklists, id: \.id) { list in RowSwitch(repository.groupName(list.id), isOn: included(list.id)) }
+                ForEach(repository.shownBlocklists, id: \.id) { list in RowSwitch(repository.shortName(ofBlocklist: list.id), isOn: included(list.id)) }
             }
         }
         .frame(height: min(220, CGFloat(repository.blocklists.count) * 36 + 30))

@@ -5,6 +5,7 @@ struct RulesEmptyView: View {
     @Environment(RulesScreenModel.self) private var screen
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
     let actions: RuleActions
     let newRule: () -> Void
     let importing: () -> Void
@@ -14,6 +15,8 @@ struct RulesEmptyView: View {
     var body: some View {
         if repository.rules.isEmpty && !item.isBlocklist {
             noRules
+        } else if case .blocklist(let id) = item, mirror.pausedLists.contains(id) {
+            paused
         } else if !screen.search.isEmpty {
             ContentUnavailableView {
                 Label("No Results for “\(screen.search)”", systemImage: "magnifyingglass")
@@ -58,6 +61,14 @@ struct RulesEmptyView: View {
             Text("Choose All above to see every change.")
         } actions: {
             Button("Show All Changes") { screen.changeKind = .all }
+        }
+    }
+    /// A list the service left out after crashes: its entries are saved, only not loaded.
+    private var paused: some View {
+        ContentUnavailableView {
+            Label("This blocklist is off for now", systemImage: item.symbol)
+        } description: {
+            Text("The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list.")
         }
     }
     private var noRules: some View {

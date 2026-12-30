@@ -18077,6 +18077,28 @@
         }
       }
     },
+    "The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst wurde mehrmals beendet und hat diese Liste deshalb ausgelassen. Sie ist wieder da, wenn Sie den Mac neu starten oder die Liste aktualisieren."
+          }
+        }
+      }
+    },
+    "This blocklist is off for now": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Blockliste ist vorerst ausgeschaltet"
+          }
+        }
+      }
+    },
     "These blocklists are off until you update them or restart the Mac: %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -21936,6 +21958,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Version vor dem letzten Update bleibt erhalten."
+          }
+        }
+      }
+    },
+    "Off until you update it or restart the Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet, bis Sie die Liste aktualisieren oder den Mac neu starten"
           }
         }
       }

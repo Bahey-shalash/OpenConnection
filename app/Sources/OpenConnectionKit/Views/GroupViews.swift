@@ -207,6 +207,7 @@ struct BlocklistInspector: View {
     var body: some View {
         let entries = repository.rules(inGroup: groupID)
         let count = entries.count + (mirror.partialBlocklists[groupID] ?? 0)
+        let isPaused = mirror.pausedLists.contains(groupID)
         Form {
             Section {
                 GroupInspectorTitle(
@@ -229,11 +230,13 @@ struct BlocklistInspector: View {
                         })
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(enabled ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
+                        Text(enabled && !isPaused ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
                         Text(
-                            enabled
-                                ? "\(count.formatted()) entries are blocked in every profile, except those below that switch it off."
-                                : "No entry of this list is checked."
+                            isPaused
+                                ? "The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list."
+                                : enabled
+                                    ? "\(count.formatted()) entries are blocked in every profile, except those below that switch it off."
+                                    : "No entry of this list is checked."
                         ).font(.caption).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).disabled(settingsStore.editingLocked)
@@ -264,7 +267,7 @@ struct BlocklistInspector: View {
             }
         }
         .formStyle(.grouped)
-        .confirmationDialog("Remove \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
+        .confirmationDialog("Remove \(repository.shortName(ofBlocklist: groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Remove Blocklist", role: .destructive) { remove() }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -293,7 +296,8 @@ struct BlocklistInspector: View {
 
     private func facts(_ entries: RuleList) -> [(String, String)] {
         BlocklistFacts.rows(
-            entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID], metadata: repository.ruleMetadata)
+            entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID],
+            isPaused: mirror.pausedLists.contains(groupID), metadata: repository.ruleMetadata)
     }
 
     private func update() async {

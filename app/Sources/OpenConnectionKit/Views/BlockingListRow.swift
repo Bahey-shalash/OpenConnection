@@ -159,7 +159,8 @@ struct BlockingListRow: View {
     }
     private var shortName: String { repository.shortName(ofBlocklist: g.id) }
     private var detail: String {
-        var parts = [tr("%lld sites", count: repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0))]
+        let sites = repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0)
+        var parts = [BlocklistFacts.sizeText(sites: sites, isPaused: mirror.pausedLists.contains(g.id))]
         if let updated = sub?.lastSuccess { parts.append(tr("updated %@", updated.formatted(.relative(presentation: .named)))) }
         let off = (g.disabledInProfiles ?? []).compactMap { id in repository.profiles.first { $0.id == id }?.name }
         if !off.isEmpty { parts.append(tr("off in %@", off.joined(separator: ", "))) }
