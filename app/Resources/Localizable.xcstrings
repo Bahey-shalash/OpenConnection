@@ -1012,13 +1012,24 @@
         }
       }
     },
-    "Any, or 0 to 255": {
+    "Any, or 1 to 255": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Beliebig, oder 0 bis 255"
+            "value": "Beliebig, oder 1 bis 255"
+          }
+        }
+      }
+    },
+    "Another protocol": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderes Protokoll"
           }
         }
       }
@@ -7130,13 +7141,13 @@
         }
       }
     },
-    "Rules for other protocols are not possible yet. Choose TCP, UDP or ICMP.": {
+    "Enter the number of the other protocol, or choose TCP, UDP or ICMP.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln für andere Protokolle sind noch nicht möglich. Wählen Sie TCP, UDP oder ICMP."
+            "value": "Geben Sie die Nummer des anderen Protokolls ein, oder wählen Sie TCP, UDP oder ICMP."
           }
         }
       }
@@ -16535,13 +16546,13 @@
         }
       }
     },
-    "Protocol number must be 0-255.": {
+    "Protocol number must be 1-255.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Protokollnummer muss 0–255 sein."
+            "value": "Die Protokollnummer muss 1–255 sein."
           }
         }
       }

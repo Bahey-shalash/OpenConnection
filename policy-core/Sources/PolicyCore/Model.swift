@@ -73,6 +73,7 @@ public struct Flow: Codable, Equatable, Sendable {
     public var timestamp: Date
     /// The port on this Mac. Only an incoming connection has one that means something.
     public var localPort: UInt16? = nil
+    /// The IP protocol number of a connection that is neither TCP nor UDP, as macOS reports it; nil when the transport says it all.
     public var protocolNumber: UInt32? = nil
     /// The name the application connected with (spec row 12). When set it is the only name evaluated.
     /// The adapter must set it only from a source it trusts; this engine does not verify it.

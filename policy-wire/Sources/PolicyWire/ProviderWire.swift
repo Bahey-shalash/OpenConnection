@@ -20,6 +20,8 @@ public struct ProviderFlowEnvelope: Codable, Sendable {
     public var sourceProcessAuditToken: Data?
     public var direction: Direction
     public var transport: Transport
+    /// The IP protocol number of a flow that is neither TCP nor UDP, so that ICMPv6, GRE and the like are told apart. nil from an older filter.
+    public var protocolNumber: UInt8?
     public var remoteAddress: String
     public var remotePort: UInt16?
     /// The port on this Mac that an incoming connection arrived at. nil for an outgoing one.
@@ -29,14 +31,16 @@ public struct ProviderFlowEnvelope: Codable, Sendable {
     /// Set when the flow runs already; such a flow is decided at once and never asked about. nil for a new flow.
     public var running: RunningFlow?
     public init(
-        id: UUID, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, remoteAddress: String,
-        remotePort: UInt16? = nil, localPort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date, running: RunningFlow? = nil
+        id: UUID, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, protocolNumber: UInt8? = nil,
+        remoteAddress: String, remotePort: UInt16? = nil, localPort: UInt16? = nil, assertedHostname: String? = nil, observedAt: Date,
+        running: RunningFlow? = nil
     ) {
         self.id = id
         self.sourceAppAuditToken = sourceAppAuditToken
         self.sourceProcessAuditToken = sourceProcessAuditToken
         self.direction = direction
         self.transport = transport
+        self.protocolNumber = protocolNumber
         self.remoteAddress = remoteAddress
         self.remotePort = remotePort
         self.localPort = localPort

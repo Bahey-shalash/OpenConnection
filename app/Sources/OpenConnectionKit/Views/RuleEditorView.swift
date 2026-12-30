@@ -152,8 +152,10 @@ struct RuleEditorView: View {
                             Text("TCP").tag(Transport?.some(.tcp))
                             Text("UDP").tag(Transport?.some(.udp))
                             Text("ICMP").tag(Transport?.some(.icmp))
+                            // An imported rule names its protocol by number. Without its row the menu would be blank.
+                            if draft.transport == .other { Text("Another protocol").tag(Transport?.some(.other)) }
                         }
-                        TextField("Protocol number", text: form.customProtocolNumber, prompt: Text("Any, or 0 to 255"))
+                        TextField("Protocol number", text: form.customProtocolNumber, prompt: Text("Any, or 1 to 255"))
                         problems("Protocol")
                     }
                 }

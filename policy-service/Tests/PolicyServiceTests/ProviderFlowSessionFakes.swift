@@ -21,7 +21,9 @@ struct FeedRig {
     let session: ProviderFlowSession
     let user: UInt32
 
-    static func make(scratch: ScratchFolder, mode: OperationMode = .silentAllow, hub withHub: Bool = true, damaged: Bool = false) throws -> FeedRig {
+    static func make(scratch: ScratchFolder, rules: [Rule] = [], mode: OperationMode = .silentAllow, hub withHub: Bool = true, damaged: Bool = false)
+        throws -> FeedRig
+    {
         let directory = try scratch.privateDirectory()
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000))
         let traffic = directory.appendingPathComponent("traffic")
@@ -30,7 +32,7 @@ struct FeedRig {
             try Data("not a store".utf8).write(to: traffic.appendingPathComponent("traffic.snapshot"))
         }
         let hub = withHub ? try TrafficStatsHub(directory: traffic, key: SymmetricKey(data: Data(repeating: 3, count: 32)), durable: false, clock: clock) : nil
-        let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: mode), clock: clock, observer: hub)
+        let coordinator = try PolicyCoordinator(policy: Policy(rules: rules, mode: mode), clock: clock, observer: hub)
         let verifier = FilterVerifier()
         verifier.setEnabled(true)
         let session = ProviderFlowSession(admission: coordinator, flowResolver: .ownProcess, traffic: hub, verifier: verifier)

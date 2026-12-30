@@ -76,6 +76,19 @@ struct RuleDraftTests {
         #expect(back.requiresLocalIdentityBaseline == true)
     }
 
+    @Test("an imported rule for a protocol number can be opened and saved")
+    func importedProtocolNumberCanBeSaved() throws {
+        var rule = Rule(id: "gre", action: .deny)
+        rule.transport = .other
+        rule.protocolNumber = 47
+        var draft = RuleDraft(rule: rule, now: now)
+        #expect(!draft.hasErrors)
+        #expect(try draft.makeRule().protocolNumber == 47)
+        #expect(throws: Never.self) { try PolicyEngine(policy: Policy(rules: [try draft.makeRule()])) }
+        draft.customProtocolNumber = "0"
+        #expect(draft.hasErrors, "the rule engine refuses 0")
+    }
+
     @Test("a list of ports parses and an empty one is empty")
     func listOfPortsParsesAndAnEmptyOneIsEmpty() throws {
         #expect(try RuleDraft.parsePorts("80, 443 8000-8100").count == 3)

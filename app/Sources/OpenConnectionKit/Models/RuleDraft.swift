@@ -245,16 +245,12 @@ public struct RuleDraft: Equatable, Sendable {
         if destinationKind != .any && !needsDestinationText && !destinationText.isEmpty {
             issues.append(.init(field: "Remote", message: tr("This choice needs no text, so the text is ignored."), severity: .warning))
         }
-        if transport == .other {
+        if transport == .other && customProtocolNumber.isEmpty {
             issues.append(
-                .init(
-                    field: "Protocol", message: tr("Rules for other protocols are not possible yet. Choose TCP, UDP or ICMP."),
-                    severity: .error))
+                .init(field: "Protocol", message: tr("Enter the number of the other protocol, or choose TCP, UDP or ICMP."), severity: .error))
         }
-        if !customProtocolNumber.isEmpty {
-            if UInt32(customProtocolNumber).map({ $0 <= 255 }) != true {
-                issues.append(.init(field: "Protocol", message: tr("Protocol number must be 0-255."), severity: .error))
-            }
+        if !customProtocolNumber.isEmpty, UInt32(customProtocolNumber).map({ (1...255).contains($0) }) != true {
+            issues.append(.init(field: "Protocol", message: tr("Protocol number must be 1-255."), severity: .error))
         }
         if Lifetime(lifetimeKind, deadline: deadline).hasExpired(at: now) {
             issues.append(.init(field: "Lifetime", message: tr("The expiry is in the past, so the rule would never apply."), severity: .warning))

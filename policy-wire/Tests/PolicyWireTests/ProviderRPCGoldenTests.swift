@@ -39,6 +39,12 @@ struct ProviderRPCGoldenTests {
         let icmp = ProviderFlowEnvelope(
             id: F.flowUUID, sourceAppAuditToken: F.auditToken, direction: .incoming, transport: .icmp, remoteAddress: "192.0.2.1", observedAt: F.date)
         #expect(try !expectWire(icmp, "ProviderFlowEnvelopeICMP").contains("remotePort"))
+        // The protocol number is new since 30 December 2026: absent from an older filter, and an older service passes over it.
+        #expect(icmp.protocolNumber == nil)
+        var raw = icmp
+        raw.transport = .other
+        raw.protocolNumber = 47
+        #expect(try expectWire(raw, "ProviderFlowEnvelopeRawProtocol").contains(#""protocolNumber":47"#))
     }
 
     /// Pins invariants.md X33: an unknown direction or transport makes the envelope undecodable ("Malformed provider request").

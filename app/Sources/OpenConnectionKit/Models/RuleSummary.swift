@@ -45,7 +45,8 @@ public enum RuleSummary {
     }
     /// The connections a rule is about, without its ports: "all outgoing connections", "TCP connections to example.com".
     private static func connections(_ rule: Rule) -> String {
-        let kind = rule.transport.map { tr("%@ connections", $0.rawValue.uppercased()) } ?? tr("connections")
+        let named = rule.transport == .other ? nil : rule.transport  // its number follows at the end
+        let kind = named.map { tr("%@ connections", $0.rawValue.uppercased()) } ?? tr("connections")
         guard let destination = rule.destination, destination.kind != .any else {
             switch rule.direction {
             case .some(.incoming): return tr("all incoming %@", kind)

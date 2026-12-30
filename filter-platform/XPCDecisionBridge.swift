@@ -576,7 +576,10 @@ final class XPCDecisionBridge: DecisionBridge {
         let hasPorts = transport == .tcp || transport == .udp
         return ProviderFlowEnvelope(
             id: flow.id, sourceAppAuditToken: app, sourceProcessAuditToken: process,
-            direction: direction, transport: transport, remoteAddress: address.text, remotePort: hasPorts ? remote.port : nil,
+            direction: direction, transport: transport,
+            // 0 is a socket that named no protocol, which says nothing a rule could be about.
+            protocolNumber: hasPorts || flow.socketProtocol == 0 ? nil : UInt8(exactly: flow.socketProtocol), remoteAddress: address.text,
+            remotePort: hasPorts ? remote.port : nil,
             localPort: hasPorts && direction == .incoming ? flow.local?.port : nil,
             assertedHostname: flow.assertedHostname, observedAt: flow.observedAt, running: running)
     }

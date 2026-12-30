@@ -22,6 +22,16 @@ extension XPCDecisionBridgeTests {
         #expect(try #require(XPCDecisionBridge.envelope(other)).transport == .other)
     }
 
+    @Test("a flow that is neither TCP nor UDP says which protocol it uses", arguments: [(Int32(47), UInt8?(47)), (0, nil), (255, 255), (256, nil)])
+    func aFlowSaysWhichProtocolItUses(number: Int32, sent: UInt8?) throws {
+        let raw = CapturedFlow(
+            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .other, socketFamily: AF_INET,
+            socketType: SOCK_RAW, socketProtocol: number, remote: CapturedEndpoint(host: "192.0.2.7", port: 0), observedAt: testObservedAt)
+        #expect(try #require(XPCDecisionBridge.envelope(raw)).protocolNumber == sent)
+        #expect(try #require(XPCDecisionBridge.envelope(icmpFlow(token, protocol: IPPROTO_ICMPV6))).protocolNumber == 58)
+        #expect(try #require(XPCDecisionBridge.envelope(flow(token))).protocolNumber == nil, "the transport says it all")
+    }
+
     @Test("malformed OS facts never become provider claims")
     func malformedOSFactsNeverBecomeProviderClaims() async throws {
         #expect(XPCDecisionBridge.envelope(flow(token, direction: .unknown)) == nil)

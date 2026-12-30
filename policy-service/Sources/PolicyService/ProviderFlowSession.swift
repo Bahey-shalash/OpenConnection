@@ -75,8 +75,9 @@ actor ProviderFlowSession {
             resolved = try flowResolver.resolve(
                 AuditFlowInput(
                     id: id, sourceAppAuditToken: envelope.sourceAppAuditToken, sourceProcessAuditToken: envelope.sourceProcessAuditToken,
-                    direction: envelope.direction, transport: envelope.transport, remoteAddress: envelope.remoteAddress,
-                    remotePort: envelope.remotePort, localPort: envelope.localPort, assertedHostname: envelope.assertedHostname, timestamp: times.trusted))
+                    direction: envelope.direction, transport: envelope.transport, protocolNumber: envelope.protocolNumber,
+                    remoteAddress: envelope.remoteAddress, remotePort: envelope.remotePort, localPort: envelope.localPort,
+                    assertedHostname: envelope.assertedHostname, timestamp: times.trusted))
         } catch {
             if firstAdmission { admissionTimes.removeValue(forKey: id) }
             throw error
