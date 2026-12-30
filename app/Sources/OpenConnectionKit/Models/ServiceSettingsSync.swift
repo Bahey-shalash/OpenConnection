@@ -19,7 +19,19 @@ struct SettingsEnvelope: Codable {
     var settings: AppSettings
     var groups: [String: GroupMetadata]
     var rules: [String: CompactRule]
+    /// The latest temporary rules that ran out, offered under Suggestions. They are kept here so that the next start of the app has them from a place
+    /// no other program can write: one more click makes such a rule permanent.
+    var expiredRules: [Rule]?
 
+    /// The latest of these rules, oldest first, up to 32 KiB, so that a few long ones never keep the settings from being saved.
+    static func latest(_ rules: [Rule]) -> [Rule]? {
+        var room = 32 * 1024
+        let kept = rules.reversed().prefix {
+            room -= (try? JSONEncoder().encode($0))?.count ?? .max / 2
+            return room >= 0
+        }
+        return kept.isEmpty ? nil : kept.reversed()
+    }
     /// Throws for another schema too: writing such settings back would drop what this build does not know.
     static func decode(_ data: Data) throws -> SettingsEnvelope {
         let d = JSONDecoder()
@@ -45,6 +57,7 @@ extension SettingsEnvelope {
         settings = try c.decode(AppSettings.self, forKey: .settings)
         groups = try c.decodeIfPresent([String: GroupMetadata].self, forKey: .groups) ?? [:]
         rules = try c.decodeIfPresent([String: CompactRule].self, forKey: .rules) ?? [:]
+        expiredRules = try? c.decodeIfPresent([Rule].self, forKey: .expiredRules)
     }
 }
 
@@ -105,6 +118,7 @@ extension SettingsEnvelope {
         envelopeUnreadable = false
         mirror?.applying {
             settings.settings = envelope.settings
+            repository.expiredTemporary = envelope.expiredRules ?? []
             for (id, meta) in envelope.groups where repository.groups.contains(where: { $0.id == id }) { repository.groupMetadata[id] = meta }
             for (id, meta) in envelope.rules where repository.rule(id) != nil {
                 var m = repository.ruleMetadata[id] ?? RuleMetadata(createdAt: meta.created)
@@ -172,6 +186,7 @@ extension SettingsEnvelope {
         for (id, m) in repository.ruleMetadata where !blockRules.contains(id) {
             compact[id] = .init(created: m.createdAt, modified: m.modifiedAt, approved: m.approved)
         }
-        return SettingsEnvelope(settings: settings.settings, groups: repository.groupMetadata, rules: compact)
+        return SettingsEnvelope(
+            settings: settings.settings, groups: repository.groupMetadata, rules: compact, expiredRules: SettingsEnvelope.latest(repository.expiredTemporary))
     }
 }

@@ -110,7 +110,11 @@ import PolicyWire
             let isReturning = serviceAway
             state = .remote(backend)
             applyConfiguration(snap)
-            if !isReturning { repository.onReplaced() }
+            if !isReturning {
+                // Those of the local file. Any program of the user can write that, and the suggestions say that the person allowed these before.
+                repository.expiredTemporary = []
+                repository.onReplaced()
+            }
             settingsSync.apply(settings)
             syncMessage = nil
             await refreshStatus()

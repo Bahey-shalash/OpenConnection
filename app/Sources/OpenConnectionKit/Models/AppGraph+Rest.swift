@@ -48,7 +48,6 @@ extension AppGraph {
         note.connectionsSeenUntil = monitor.feed.connectionsReadAt
         note.reportedLists = listFailures.reported
         note.networkDecidedLater = network.decidedLater
-        note.expiredRules = store.repository.expiredTemporary
         note.pages = pages
     }
 
@@ -57,11 +56,12 @@ extension AppGraph {
     public func takeOver(switches: DevelopmentSwitches = .current) async {
         guard case .work(let note) = await rest.takeOver() else { return }
         if let note {
-            // Seconds, as the service counts them.
-            connectionsSeenUntil = note.connectionsSeenUntil.map { Date(timeIntervalSince1970: $0.timeIntervalSince1970.rounded(.down)) }
+            // Seconds, as the service counts them. Nothing can have been seen after now: a later time would keep notifications away.
+            connectionsSeenUntil = note.connectionsSeenUntil.map {
+                Date(timeIntervalSince1970: min($0, clock.now()).timeIntervalSince1970.rounded(.down))
+            }
             listFailures.reported = note.reportedLists
             network.decidedLater = note.networkDecidedLater
-            store.repository.expiredTemporary = note.expiredRules
             pages = note.pages
         }
         launch(switches: switches, atLogin: true)

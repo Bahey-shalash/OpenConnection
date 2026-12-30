@@ -228,7 +228,10 @@ import PolicyWire
         expiredTemporary.removeAll { $0.id == ruleID }
         return added
     }
-    public func dismissExpired(_ ruleID: String) { expiredTemporary.removeAll { $0.id == ruleID } }
+    public func dismissExpired(_ ruleID: String) {
+        expiredTemporary.removeAll { $0.id == ruleID }
+        persist()
+    }
     public func recordUse(ruleID: String, at date: Date? = nil) {
         guard policy.rules.contains(where: { $0.id == ruleID }) else { return }
         var m = metadata(for: ruleID)

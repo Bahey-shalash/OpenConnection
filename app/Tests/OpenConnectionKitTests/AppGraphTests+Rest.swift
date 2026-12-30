@@ -158,6 +158,34 @@ extension AppGraphTests {
         #expect(notifier.posted.count == 1, "only the connection the old copy had not seen")
     }
 
+    /// Any program can write the note and start the app with the number of a process that is gone.
+    @Test("a forged note brings no rule and keeps no notification away")
+    func aForgedNoteBringsNoRuleAndHidesNothing() async throws {
+        let (clock, files) = (ManualClock(), InMemoryFileSystem())
+        let notifier = RecordingNotifier()
+        let model = AppGraph.testing(
+            notifier: notifier, clock: clock, fileSystem: files, process: FakeAppProcess(identifier: 8), arguments: RenewalArgument.arguments(from: 7))
+        let file = URL(fileURLWithPath: "/oc-test/renewal.json")
+        var note = RenewalNote(process: 7, footprint: 1)
+        note.connectionsSeenUntil = clock.now().addingTimeInterval(86_400 * 365)
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(note)) as? [String: Any])
+        object["expiredRules"] = try JSONSerialization.jsonObject(with: JSONEncoder().encode([domainRule(.allow, "evil.example", id: "planted")]))
+        files.seed(file, try JSONSerialization.data(withJSONObject: object))
+        await model.takeOver(switches: DevelopmentSwitches([:]))
+        #expect(!files.exists(file), "the note was read")
+        #expect(model.store.expiredTemporary.isEmpty)
+        var rule = domainRule(id: "loud")
+        rule.notify = true
+        try model.store.add(rule)
+        model.store.settings.notifications.enableShowNotificationRules = true
+        let traffic = FakeTraffic()
+        let later = Int64(clock.now().timeIntervalSince1970) + 30
+        traffic.rows = [try FakeTraffic.row("news", process: "/usr/bin/curl", host: "b.example", domain: nil, rule: "loud", lastSeen: later)]
+        model.monitor.feed.trafficSource = traffic
+        await model.monitor.refresh(background: true)
+        #expect(notifier.posted.count == 1)
+    }
+
     @Test("the next copy of the app does not ask again about the network the person put off")
     func theNextCopyDoesNotAskAgainAboutTheNetworkPutOff() async throws {
         let (clock, files, process) = (ManualClock(), InMemoryFileSystem(), FakeAppProcess(identifier: 7))

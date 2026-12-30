@@ -30,6 +30,7 @@ struct RenewalPolicy: Equatable, Sendable {
 }
 
 /// What the old process leaves for the new one, beside what is saved anyway: what it already said, and the pages as the person left them.
+/// Any program of the user can write such a note and start the app with it, so it holds nothing that lets a connection through.
 struct RenewalNote: Codable, Equatable, Sendable {
     /// The process that wrote it. The new one takes only the note of the process it replaces.
     var process: Int32
@@ -40,8 +41,6 @@ struct RenewalNote: Codable, Equatable, Sendable {
     var reportedLists: Set<String> = []
     /// The network this Mac is in, when the person put off the question about it.
     var networkDecidedLater: NetworkMatch?
-    /// Temporary rules that ran out, offered under Suggestions.
-    var expiredRules: [Rule] = []
     var pages = PageMemory()
 }
 
