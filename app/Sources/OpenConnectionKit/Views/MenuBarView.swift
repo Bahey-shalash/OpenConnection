@@ -69,21 +69,38 @@ extension MenuBarStatus {
         guard rate >= 100 else { return 0 }
         return min(cells, max(1, Int((log10(Double(rate)) - 2) / 5 * Double(cells) + 0.5)))
     }
+    /// What the item shows.
+    private struct Shown: Equatable {
+        let sent, received: String
+        let sentLevel, receivedLevel: Int
+        let scale: CGFloat
+    }
+    private static var last: (shown: Shown, image: NSImage)?
+    /// The item is asked for every few seconds, all day, and on a quiet Mac it mostly shows the same: then the last picture is used again.
     static func image(sent: UInt64, received: UInt64, bits: Bool) -> NSImage {
+        let shown = Shown(
+            sent: "↑ " + ByteFormat.string(sent, bits: bits) + "/s", received: "↓ " + ByteFormat.string(received, bits: bits) + "/s",
+            sentLevel: level(sent), receivedLevel: level(received), scale: NSScreen.main?.backingScaleFactor ?? 2)
+        if let last, last.shown == shown { return last.image }
+        let image = draw(shown)
+        last = (shown, image)
+        return image
+    }
+    private static func draw(_ shown: Shown) -> NSImage {
         let view = HStack(spacing: 4) {
             VStack(alignment: .trailing, spacing: -1) {
-                Text(verbatim: "↑ " + ByteFormat.string(sent, bits: bits) + "/s")
-                Text(verbatim: "↓ " + ByteFormat.string(received, bits: bits) + "/s")
+                Text(verbatim: shown.sent)
+                Text(verbatim: shown.received)
             }
             .font(.system(size: Theme.FontSize.pt10, weight: .bold).monospacedDigit()).frame(width: 74, alignment: .trailing)
             VStack(spacing: 2) {
-                cells(level(sent))
-                cells(level(received))
+                cells(shown.sentLevel)
+                cells(shown.receivedLevel)
             }
         }
         .foregroundStyle(.black).frame(height: 22)
         let renderer = ImageRenderer(content: view)
-        renderer.scale = NSScreen.main?.backingScaleFactor ?? 2
+        renderer.scale = shown.scale
         let image = renderer.nsImage ?? NSImage()
         image.isTemplate = true
         return image

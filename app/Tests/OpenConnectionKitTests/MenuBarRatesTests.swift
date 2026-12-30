@@ -24,4 +24,14 @@ import Testing
         #expect(MenuBarRates.level(UInt64.max) == 6)
         #expect(MenuBarRates.level(10_000) < MenuBarRates.level(1_000_000))
     }
+
+    @Test("the picture is drawn again only when it shows something else")
+    func pictureIsDrawnAgainOnlyWhenItChanges() {
+        let quiet = MenuBarRates.image(sent: 0, received: 0, bits: false)
+        #expect(MenuBarRates.image(sent: 0, received: 0, bits: false) === quiet)
+        #expect(quiet.isTemplate)
+        let busy = MenuBarRates.image(sent: 0, received: 50_000, bits: false)
+        #expect(busy !== quiet)
+        #expect(MenuBarRates.image(sent: 0, received: 50_000, bits: true) !== busy, "another unit")
+    }
 }
