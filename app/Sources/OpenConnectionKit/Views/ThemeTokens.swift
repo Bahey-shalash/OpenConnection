@@ -131,8 +131,4 @@ extension Theme {
         /// A pin's light disc.
         static let disc = Color(white: 0.86)
     }
-
-    /// The two blues of the app's own icon tile in the welcome tour, top and bottom.
-    static let appIconTop = Color(red: 0.20, green: 0.53, blue: 0.94)
-    static let appIconBottom = Color(red: 0.16, green: 0.36, blue: 0.86)
 }

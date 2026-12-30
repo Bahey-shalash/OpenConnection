@@ -48,8 +48,6 @@ extension Theme {
         ThemePair(name: "Symbol on a group tile", foreground: .white, surface: .window, fill: Kind.group.tint, minimum: ThemePair.symbol),
         ThemePair(name: "Symbol on a blocklist tile", foreground: .white, surface: .window, fill: Kind.blocklist.tint, minimum: ThemePair.symbol),
         ThemePair(name: "Symbol on a profile tile", foreground: .white, surface: .window, fill: Kind.profile.tint, minimum: ThemePair.symbol),
-        ThemePair(name: "Symbol on the app tile (top)", foreground: .white, surface: .window, fill: appIconTop, minimum: ThemePair.symbol),
-        ThemePair(name: "Symbol on the app tile (bottom)", foreground: .white, surface: .window, fill: appIconBottom, minimum: ThemePair.symbol),
         ThemePair(name: "Text on the alert's Allow button", foreground: .white, surface: .window, fill: allowFill, minimum: ThemePair.text),
         ThemePair(name: "Text on the alert's Block button", foreground: .white, surface: .window, fill: denyFill, minimum: ThemePair.text),
         ThemePair(name: "Map pill text", foreground: .white, surface: .window, fill: Map.pill, minimum: ThemePair.text),

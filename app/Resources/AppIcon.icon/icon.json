@@ -1,43 +1,204 @@
 {
-  "fill" : {
-    "linear-gradient" : [
-      "srgb:0.20000,0.53000,0.94000,1.00000",
-      "srgb:0.16000,0.36000,0.86000,1.00000"
-    ]
-  },
-  "groups" : [
+  "groups": [
     {
-      "layers" : [
+      "name": "Face",
+      "layers": [
         {
-          "fill-specializations" : [
+          "fill-specializations": [
             {
-              "appearance" : "dark",
-              "value" : {
-                "solid" : "srgb:1.00000,1.00000,1.00000,1.00000"
+              "value": {
+                "solid": "srgb:0.05882,0.08235,0.18824,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.05882,0.08235,0.18824,1.00000"
               }
             }
           ],
-          "image-name" : "connection.svg",
-          "name" : "connection"
+          "glass": false,
+          "image-name": "pupils.svg",
+          "name": "Pupils"
         },
         {
-          "image-name" : "shield.svg",
-          "name" : "shield"
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "eyes.svg",
+          "name": "Eyes"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.05882,0.08235,0.18824,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.05882,0.08235,0.18824,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "keyhole.svg",
+          "name": "Keyhole"
         }
       ],
-      "shadow" : {
-        "kind" : "neutral",
-        "opacity" : 0.5
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
       },
-      "translucency" : {
-        "enabled" : false,
-        "value" : 0.5
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Body",
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.89020,0.14118,0.16863,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.89020,0.14118,0.16863,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "body.svg",
+          "name": "Body"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Arms",
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.70980,0.08627,0.11373,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.70980,0.08627,0.11373,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "inner-arms.svg",
+          "name": "Inner arms"
+        },
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:0.70980,0.08627,0.11373,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:0.70980,0.08627,0.11373,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "outer-arms.svg",
+          "name": "Outer arms"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
+      }
+    },
+    {
+      "name": "Shackle",
+      "layers": [
+        {
+          "fill-specializations": [
+            {
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "srgb:1.00000,1.00000,1.00000,1.00000"
+              }
+            }
+          ],
+          "glass": false,
+          "image-name": "shackle.svg",
+          "name": "Shackle"
+        }
+      ],
+      "shadow": {
+        "kind": "none",
+        "opacity": 0
+      },
+      "specular": false,
+      "translucency": {
+        "enabled": false,
+        "value": 0
       }
     }
   ],
-  "supported-platforms" : {
-    "squares" : [
+  "supported-platforms": {
+    "squares": [
       "macOS"
     ]
-  }
+  },
+  "fill-specializations": [
+    {
+      "value": {
+        "solid": "srgb:0.10588,0.18824,0.33725,1.00000"
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "solid": "srgb:0.05098,0.10196,0.20000,1.00000"
+      }
+    }
+  ]
 }

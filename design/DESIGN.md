@@ -72,8 +72,9 @@ One word for one thing, the same on every page, in the menus and in notification
 - A row or a place shows its details in a panel on the right. On the map the panel opens by itself only while at least 420 pt of map stay
   free, or when something is chosen.
 - Names on the map stand on a free side of their pin and never cover another name or pin. The most important places keep theirs.
-- The app icon is `app/Resources/AppIcon.icon`: a shield with a connection running through it, drawn for this app. macOS makes the light, dark
-  and tinted versions from its layers. The welcome draws the same shapes.
+- The app icon is `app/Resources/AppIcon.icon`: a padlock that is an octopus, one lock over many connections. It is red on navy with a white
+  shackle, in solid colours without gradients, glass or shine. macOS makes the light, dark and tinted versions from its layers. The welcome and the
+  About window show the icon itself, so there is no second drawing. The menu bar item stays a plain symbol: red there means trouble.
 
 ## Hands on
 

@@ -1,55 +1,21 @@
 import SwiftUI
 import PolicyCore
 
-/// Our own app tile: a shield on a blue gradient. Used by the tour and the About window.
+/// The app's own icon, as macOS draws it from `app/Resources/AppIcon.icon`. Used by the tour and the About window.
 struct AppTile: View {
+    /// macOS leaves room for the shadow around the tile: the tile itself is 824 of the picture's 1024 points wide.
+    private static let pictureToTile: CGFloat = 1024 / 824
     var size: CGFloat = 120
-    var badge: String?
     var body: some View {
-        ZStack(alignment: .bottomTrailing) {
-            ZStack {
-                ShieldShape().fill(.white)
-                ConnectionShape().fill(Theme.appIconBottom)
-            }
-            .frame(width: size, height: size)
-            .background(
-                LinearGradient(
-                    colors: [Theme.appIconTop, Theme.appIconBottom], startPoint: .top, endPoint: .bottom),
-                in: RoundedRectangle(cornerRadius: size * 0.225)
-            )
-            .shadow(color: .black.opacity(0.25), radius: size * 0.05, y: size * 0.03)
-            if let badge {
-                Image(systemName: badge).font(.system(size: size * 0.36)).symbolRenderingMode(.palette).foregroundStyle(.white, Theme.allowFill)
-                    .background(Circle().fill(.background).padding(size * 0.03)).offset(x: size * 0.1, y: size * 0.1)
-            }
-        }.accessibilityHidden(true)
+        let picture = size * Self.pictureToTile
+        Image(nsImage: Self.icon(NSApplication.shared.applicationIconImage, side: picture)).resizable().interpolation(.high)
+            .frame(width: picture, height: picture).frame(width: size, height: size).accessibilityHidden(true)
     }
-}
-
-/// The shield of the app's icon, in the icon's own proportions (`app/Resources/AppIcon.icon`, drawn on 1024 points).
-private struct ShieldShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var p = Path()
-        p.move(to: CGPoint(x: 512, y: 196))
-        p.addCurve(to: CGPoint(x: 776, y: 292), control1: CGPoint(x: 598, y: 262), control2: CGPoint(x: 686, y: 288))
-        p.addLine(to: CGPoint(x: 776, y: 520))
-        p.addCurve(to: CGPoint(x: 512, y: 846), control1: CGPoint(x: 776, y: 676), control2: CGPoint(x: 672, y: 786))
-        p.addCurve(to: CGPoint(x: 248, y: 520), control1: CGPoint(x: 352, y: 786), control2: CGPoint(x: 248, y: 676))
-        p.addLine(to: CGPoint(x: 248, y: 292))
-        p.addCurve(to: CGPoint(x: 512, y: 196), control1: CGPoint(x: 338, y: 288), control2: CGPoint(x: 426, y: 262))
-        p.closeSubpath()
-        return p.applying(CGAffineTransform(scaleX: rect.width / 1024, y: rect.height / 1024))
-    }
-}
-/// The connection across it: one of the map's arcs, with a place at each end.
-private struct ConnectionShape: Shape {
-    func path(in rect: CGRect) -> Path {
-        var arc = Path()
-        arc.move(to: CGPoint(x: 392, y: 636))
-        arc.addCurve(to: CGPoint(x: 632, y: 400), control1: CGPoint(x: 392, y: 500), control2: CGPoint(x: 500, y: 400))
-        var p = arc.strokedPath(StrokeStyle(lineWidth: 48, lineCap: .round))
-        for end in [CGPoint(x: 392, y: 636), CGPoint(x: 632, y: 400)] { p.addEllipse(in: CGRect(x: end.x - 58, y: end.y - 58, width: 116, height: 116)) }
-        return p.applying(CGAffineTransform(scaleX: rect.width / 1024, y: rect.height / 1024))
+    /// The icon at the size it is shown. Without it SwiftUI enlarges the small picture macOS hands out first, and the icon is blurred.
+    static func icon(_ image: NSImage?, side: CGFloat) -> NSImage {
+        guard let sized = image?.copy() as? NSImage else { return NSImage() }
+        sized.size = NSSize(width: side, height: side)
+        return sized
     }
 }
 
