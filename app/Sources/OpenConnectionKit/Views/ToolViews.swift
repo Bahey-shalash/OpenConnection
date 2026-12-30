@@ -36,10 +36,12 @@ struct ToolNote: View {
 /// screen appears, when the app becomes active and on Refresh Status, because nothing is remembered across launches (spec section 10).
 struct ActivationView: View {
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(SettingsStore.self) private var settingsStore
     @State private var confirming: ActivationComponent?
     @State private var confirmingUninstall = false
-    private var requiredActive: Int { ActivationComponent.allCases.filter(\.required).filter { activation.state($0).isActive }.count }
+    private var requiredActive: Int { ActivationComponent.allCases.filter(\.required).filter { shown($0).isActive }.count }
+    private func shown(_ c: ActivationComponent) -> ActivationState { activation.shownState(c, protection: controls.protection) }
     private var requiredTotal: Int { ActivationComponent.allCases.filter(\.required).count }
 
     var body: some View {
@@ -47,7 +49,7 @@ struct ActivationView: View {
             VStack(alignment: .leading, spacing: 14) {
                 CategoryHeader(
                     title: "What Is Installed", subtitle: tr("%lld of %lld needed parts are running", requiredActive, requiredTotal),
-                    symbol: "shield.lefthalf.filled", tint: activation.canRunFilter ? Theme.allowFill : Theme.askFill)
+                    symbol: "shield.lefthalf.filled", tint: requiredActive == requiredTotal ? Theme.allowFill : Theme.askFill)
                 Text("These are all the parts OpenConnection adds to macOS. Nothing is added until you ask for it, and you can remove everything here.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !activation.canRunFilter {
@@ -121,7 +123,7 @@ struct ActivationView: View {
     }
 
     private func componentRow(_ c: ActivationComponent) -> some View {
-        let state = activation.state(c)
+        let state = shown(c)
         // An optional part that macOS never lets this app add is a fact, not something to act on.
         let calm = !c.required && state.isUnavailable
         return ToolCard {
@@ -146,6 +148,8 @@ struct ActivationView: View {
                 // No button that could only refuse: a part this copy can never add, and one that only goes with Uninstall.
                 if state == .awaitingUserApproval {
                     Button("Open System Settings") { activation.openApprovalSettings() }
+                } else if state == .notAnswering {
+                    Button("Restart") { Task { await activation.restart(c) } }.buttonStyle(.borderedProminent)
                 } else if state.isActive ? c.canTurnOff : (c.required || !state.isUnavailable) {
                     Button {
                         confirming = c
@@ -169,7 +173,7 @@ struct ActivationView: View {
     private func symbol(_ s: ActivationState) -> String {
         switch s {
         case .active: "checkmark.circle.fill"
-        case .failed, .unavailable: "exclamationmark.triangle"
+        case .failed, .unavailable, .notAnswering: "exclamationmark.triangle"
         case .awaitingUserApproval, .requested: "hourglass"
         case .notInstalled: "circle"
         case .turnedOff: "pause.circle"
@@ -178,7 +182,7 @@ struct ActivationView: View {
     private func textColor(_ s: ActivationState) -> Color {
         switch s {
         case .active: Theme.allow
-        case .failed: Theme.deny
+        case .failed, .notAnswering: Theme.deny
         case .unavailable: Theme.ask
         case .awaitingUserApproval, .requested, .notInstalled, .turnedOff: .secondary
         }
@@ -187,7 +191,7 @@ struct ActivationView: View {
     private func color(_ s: ActivationState) -> Color {
         switch s {
         case .active: Theme.allowFill
-        case .failed: Theme.denyFill
+        case .failed, .notAnswering: Theme.denyFill
         case .unavailable: Theme.askFill
         case .awaitingUserApproval, .requested: .blue
         case .notInstalled, .turnedOff: .gray

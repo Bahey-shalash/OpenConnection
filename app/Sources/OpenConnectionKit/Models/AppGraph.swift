@@ -168,6 +168,7 @@ public struct AppPorts {
             guard store.settings.notifications.profileSwitching else { return }
             notifier.post(kind: .profileSwitch, title: tr("Profile changed"), body: note)
         }
+        activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [simulation] in simulation.refresh() }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
@@ -236,6 +237,17 @@ public struct AppPorts {
         guard store.mirror.pushActive, monitor.feed.watchers == 0, alerts.queue.pending.isEmpty else { return 2 }
         return store.settings.controlCenter.showsRate ? MonitorFeed.rateInterval : monitor.feed.idleFullRefresh
     }
+
+    /// A part that was just started needs a few seconds until it answers. Gives up after `answerTime`.
+    private func waitForAnswer(of component: ActivationComponent) async {
+        let end = clock.uptime() + Self.answerTime
+        while clock.uptime() < end {
+            service.pollSoon()
+            guard (try? await clock.sleep(for: 1)) != nil else { return }
+            if controls.protection.silentPart != component { return }
+        }
+    }
+    private static let answerTime: TimeInterval = 20
 
     private func wireService() {
         dnsTest.source = { [dns] in dns.source }

@@ -150,7 +150,10 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// The DNS proxy was turned on, or found to be on. It takes a moment until it runs and says with which settings.
     @ObservationIgnored var onDNSProxyActive: (() -> Void)?
+    /// Returns once a part that was just turned on or started again answers, or after a while without it.
+    @ObservationIgnored var waitForAnswer: ((ActivationComponent) async -> Void)?
     public private(set) var busy: Set<ActivationComponent> = []
+    private var settling: Set<ActivationComponent> = []
     public private(set) var log: [String] = []
     /// Whether macOS opens the app at login. The menu bar item and the alerts then come back after a restart.
     public private(set) var loginStart = LoginStart.unavailable
@@ -219,7 +222,34 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         log.append(tr("Requested activation of %@", c.title))
         let s = await realActivator().activate(c)
         states[c] = s
+        if s.isActive { letSettle(c) }
         log.append(tr("%@: %@", c.title, s.title))
+    }
+    /// Starts a part again that is on but does not answer.
+    public func restart(_ c: ActivationComponent) async {
+        guard !busy.contains(c) else { return }
+        busy.insert(c)
+        defer { busy.remove(c) }
+        log.append(tr("Requested a restart of %@", c.title))
+        states[c] = .requested
+        let s = await realActivator().restart(c)
+        if s.isActive { await waitForAnswer?(c) }
+        states[c] = s
+        log.append(tr("%@: %@", c.title, s.title))
+    }
+    /// A part that was just turned on is not called silent before it had the time to answer.
+    private func letSettle(_ c: ActivationComponent) {
+        guard let waitForAnswer else { return }
+        settling.insert(c)
+        Task {
+            await waitForAnswer(c)
+            settling.remove(c)
+        }
+    }
+    /// The state to show for a part. macOS can list a part as on that is not there, so what the service and the filter say counts more.
+    func shownState(_ c: ActivationComponent, protection: ProtectionState) -> ActivationState {
+        let own = state(c)
+        return own.isActive && !busy.contains(c) && !settling.contains(c) && protection.silentPart == c ? .notAnswering : own
     }
     /// Turns on every required part that is not running, one after the other: macOS shows one permission request at a time.
     public func activateRequired() async {

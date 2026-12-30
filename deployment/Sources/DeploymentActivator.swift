@@ -151,6 +151,21 @@ import ServiceManagement
         return state(of: component)
     }
 
+    func restart(_ component: ActivationComponent) async -> ActivationState {
+        switch component {
+        case .policyDaemon:
+            do { try await controller.restartPolicyDaemon() } catch { return .failed(errorText(error)) }
+            return state(of: component)
+        case .filterExtension:
+            await controller.restartFilter()
+            return state(of: component)
+        case .dnsProxy:
+            await controller.stopDNSProxyForRestart()
+            return await activate(component)
+        case .endpointSecurity: return state(of: component)
+        }
+    }
+
     func deactivate(_ component: ActivationComponent) async -> ActivationState {
         switch component {
         case .dnsProxy:

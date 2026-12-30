@@ -1,4 +1,5 @@
 import Foundation
+import OpenConnectionKit
 import PolicyWire
 import Testing
 
@@ -108,6 +109,48 @@ extension DeploymentControllerTests {
         daemon.reportedStep = .completed
         await controller.refreshInstalledState()
         #expect(controller.daemonStep == .completed)
+    }
+
+    @Test("a daemon that has gone is taken out of macOS's list and put in again, and the login item stays as it was")
+    func restartingTheDaemonRegistersItAfresh() async throws {
+        daemon.reportedStep = .completed
+        try await controller.restartPolicyDaemon()
+        #expect(log.entries == ["daemon.unregister", "daemon.register", "daemon.step"])
+        #expect(controller.daemonStep == .completed)
+        #expect(loginItem.step == nil)
+    }
+
+    @Test("a restart asks again while macOS still refuses, and says why when it never takes the daemon")
+    func restartAsksAgainWhileMacOSRefuses() async throws {
+        daemon.registerFailure = FakeFailure(message: "not yet")
+        daemon.registerFailures = 2
+        daemon.reportedStep = .completed
+        let restart = Task { try await controller.restartPolicyDaemon() }
+        for _ in 0..<2 {
+            await clock.waitForSleepers()
+            clock.advance(by: 1)
+        }
+        try await restart.value
+        #expect(log.count(of: "daemon.register") == 3)
+
+        daemon.registerFailures = .max
+        let refused = Task { try await controller.restartPolicyDaemon() }
+        for _ in 0..<4 {
+            await clock.waitForSleepers()
+            clock.advance(by: 1)
+        }
+        await #expect(throws: FakeFailure(message: "not yet")) { try await refused.value }
+        #expect(controller.daemonStep == .failed(errorText(FakeFailure(message: "not yet"))))
+    }
+
+    @Test("a filter that does not answer is switched off and on, which has macOS start it again")
+    func restartingTheFilterSwitchesItOffAndOn() async {
+        filter.isConfigured = true
+        filter.isEnabled = true
+        await controller.restartFilter()
+        #expect(log.entries == ["filter.load", "filter.saveDisabled", "filter.load", "filter.save"])
+        #expect(controller.filterConfigurationStep == .completed)
+        #expect(filter.isEnabled)
     }
 
     @Test(

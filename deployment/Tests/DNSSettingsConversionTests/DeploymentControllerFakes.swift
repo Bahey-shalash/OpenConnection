@@ -123,6 +123,11 @@ struct FakeFailure: LocalizedError, Equatable {
         isConfigured = true
         isEnabled = true
     }
+
+    func saveDisabled() async throws {
+        try recordSave("saveDisabled")
+        isEnabled = false
+    }
 }
 
 @MainActor final class FakeDNSProxyConfigurationStore: FakeConfigurationStore, DNSProxyConfigurationStore {
@@ -151,6 +156,8 @@ struct FakeFailure: LocalizedError, Equatable {
     /// What the system reports after `register()`, when that changes it.
     var registering: DeploymentStep?
     var registerFailure: FakeFailure?
+    /// How many registrations fail before one works.
+    var registerFailures = Int.max
     var unregisterFailure: FakeFailure?
 
     init(log: DeploymentCallLog) { self.log = log }
@@ -163,7 +170,10 @@ struct FakeFailure: LocalizedError, Equatable {
     func register() throws {
         log.record("daemon.register")
         if let registering { reportedStep = registering }
-        if let registerFailure { throw registerFailure }
+        if let registerFailure, registerFailures > 0 {
+            registerFailures -= 1
+            throw registerFailure
+        }
     }
 
     func unregister() async throws {

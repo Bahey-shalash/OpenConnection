@@ -82,6 +82,8 @@ struct FilterConfiguration: Equatable, Sendable {
 @MainActor protocol FilterConfigurationStore: ProviderConfigurationStore {
     /// Sets `configuration` on the loaded manager, switches it on and saves it.
     func saveEnabled(_ configuration: FilterConfiguration) async throws
+    /// Switches the loaded manager off and saves it, leaving the rest of the configuration as it is.
+    func saveDisabled() async throws
 }
 
 /// What the DNS proxy's saved configuration says.

@@ -5585,6 +5585,17 @@
         }
       }
     },
+    "Not answering": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwortet nicht"
+          }
+        }
+      }
+    },
     "Not installed": {
       "extractionState": "manual",
       "localizations": {
@@ -6854,6 +6865,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Filter zurücksetzen"
+          }
+        }
+      }
+    },
+    "Restart": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu starten"
           }
         }
       }
@@ -16726,6 +16748,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen. Ihre Regeln, Einstellungen und der Verlauf bleiben auf diesem Mac."
+          }
+        }
+      }
+    },
+    "Requested a restart of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neustart angefordert: %@"
           }
         }
       }

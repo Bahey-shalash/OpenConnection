@@ -61,4 +61,69 @@ import Testing
         #expect(stub.requests.map(\.0) == ActivationComponent.allCases.filter(\.required))
         #expect(stub.requests.map(\.1) == [true, true, true])
     }
+
+    /// Every part is on as far as macOS says.
+    private final class Listed: SystemExtensionActivating {
+        var restarts: [ActivationComponent] = []
+        var afterRestart = ActivationState.active
+        func state(of c: ActivationComponent) -> ActivationState { .active }
+        func activate(_ c: ActivationComponent) async -> ActivationState { .active }
+        func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
+        func restart(_ c: ActivationComponent) async -> ActivationState {
+            restarts.append(c)
+            return afterRestart
+        }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll() async -> String { "" }
+    }
+
+    @Test(
+        "the part that does not answer is not shown as active, whatever macOS lists",
+        arguments: [
+            (.noService, .policyDaemon), (.filterMissing, .filterExtension), (.namesUnchecked, .dnsProxy), (.starting, nil), (.off, nil), (.protected, nil)
+        ] as [(ProtectionState, ActivationComponent?)])
+    func partThatDoesNotAnswerIsNotShownAsActive(protection: ProtectionState, silent: ActivationComponent?) {
+        let m = ActivationModel(activator: Listed())
+        for c in ActivationComponent.allCases { #expect(m.shownState(c, protection: protection) == (c == silent ? .notAnswering : .active)) }
+    }
+
+    @Test("a part that is not installed is shown as such, not as one that does not answer")
+    func partThatIsNotInstalledIsShownAsSuch() {
+        let m = ActivationModel(activator: NotYetRequestedActivator())
+        #expect(m.shownState(.policyDaemon, protection: .noService) == .notInstalled)
+    }
+
+    @Test("a part that was just turned on is not called silent before it had time to answer, and holds nothing up")
+    func partJustTurnedOnGetsTimeToAnswer() async {
+        let m = ActivationModel(activator: Listed())
+        let (answers, answer) = AsyncStream.makeStream(of: Void.self)
+        m.waitForAnswer = { _ in for await _ in answers { return } }
+        await m.activate(.dnsProxy)
+        #expect(m.busy.isEmpty)
+        #expect(m.shownState(.dnsProxy, protection: .namesUnchecked) == .active)
+        answer.yield()
+        for _ in 0..<1000 where m.shownState(.dnsProxy, protection: .namesUnchecked) == .active { await Task.yield() }
+        #expect(m.shownState(.dnsProxy, protection: .namesUnchecked) == .notAnswering)
+    }
+
+    @Test("a restart keeps the part busy until it answers")
+    func restartKeepsThePartBusyUntilItAnswers() async {
+        let listed = Listed()
+        let m = ActivationModel(activator: listed)
+        var seen: [ActivationState] = []
+        m.waitForAnswer = { c in
+            #expect(m.busy == [c])
+            seen.append(m.shownState(c, protection: .noService))
+        }
+        await m.restart(.policyDaemon)
+        #expect(listed.restarts == [.policyDaemon])
+        #expect(seen == [.requested])
+        #expect(m.busy.isEmpty)
+        #expect(m.state(.policyDaemon) == .active)
+
+        listed.afterRestart = .failed("refused")
+        await m.restart(.policyDaemon)
+        #expect(seen.count == 1, "nothing to wait for")
+        #expect(m.state(.policyDaemon) == .failed("refused"))
+    }
 }

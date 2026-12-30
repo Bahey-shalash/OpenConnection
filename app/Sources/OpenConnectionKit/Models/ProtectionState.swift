@@ -34,6 +34,16 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     /// Connections pass although the filter is switched on. The app must say so wherever it would say "Protected".
     public var isBroken: Bool { self == .noService || self == .filterMissing }
 
+    /// The part that should run and does not answer: the one to start again.
+    var silentPart: ActivationComponent? {
+        switch self {
+        case .noService: .policyDaemon
+        case .filterMissing: .filterExtension
+        case .namesUnchecked: .dnsProxy
+        case .off, .starting, .protected: nil
+        }
+    }
+
     /// The filter asks the service about every connection, so a rule or a block holds.
     public var isFiltering: Bool { self == .namesUnchecked || self == .protected }
 

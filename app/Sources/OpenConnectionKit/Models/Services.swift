@@ -32,7 +32,8 @@ public enum ActivationComponent: String, CaseIterable, Identifiable, Sendable {
 }
 public enum ActivationState: Equatable, Sendable {
     /// `turnedOff`: the part is on this Mac, but nothing goes through it.
-    case notInstalled, turnedOff, requested, awaitingUserApproval, active, failed(String), unavailable(String)
+    /// `notAnswering`: macOS lists it as on, but the app or the service cannot reach it.
+    case notInstalled, turnedOff, requested, awaitingUserApproval, active, notAnswering, failed(String), unavailable(String)
     public var title: String {
         switch self {
         case .notInstalled: tr("Not installed")
@@ -40,6 +41,7 @@ public enum ActivationState: Equatable, Sendable {
         case .requested: tr("Request sent")
         case .awaitingUserApproval: tr("Waiting for approval in System Settings")
         case .active: tr("Active")
+        case .notAnswering: tr("Not answering")
         case .failed(let m): tr("Failed: %@", m)
         case .unavailable(let m): tr("Unavailable: %@", m)
         }
@@ -59,6 +61,8 @@ public enum LoginStart: Equatable, Sendable {
     func state(of component: ActivationComponent) -> ActivationState
     func activate(_ component: ActivationComponent) async -> ActivationState
     func deactivate(_ component: ActivationComponent) async -> ActivationState
+    /// Starts a part again that macOS lists as on but that does not answer.
+    func restart(_ component: ActivationComponent) async -> ActivationState
     /// The active profile changed (menu bar, settings, automatic switching or a service push). The DNS proxy applies the
     /// profile's exceptions and resolver. A no-op until the proxy is configured.
     func activeProfileDidChange(_ id: String?)
@@ -82,6 +86,7 @@ public enum LoginStart: Equatable, Sendable {
     var onStateChange: (@MainActor () -> Void)? { get set }
 }
 extension SystemExtensionActivating {
+    public func restart(_ component: ActivationComponent) async -> ActivationState { await activate(component) }
     public func refreshState() async {}
     public func applyDNSSettings() async -> Bool { true }
     public var dnsSettingsAreApplied: Bool { true }

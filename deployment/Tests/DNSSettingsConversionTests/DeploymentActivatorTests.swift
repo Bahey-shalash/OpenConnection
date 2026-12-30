@@ -1,6 +1,7 @@
 import DNSProxyCore
 import Foundation
 import OpenConnectionKit
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -28,12 +29,14 @@ struct DeploymentActivatorTests {
     private let dnsProxy: FakeDNSProxyConfigurationStore
     private let controller: DeploymentController
     private let activator: DeploymentActivator
+    private let clock = ManualClock()
+    private let extensions: FakeSystemExtensionService
 
     init() {
-        let clock = ManualClock()
         dnsProxy = FakeDNSProxyConfigurationStore(name: "dnsProxy", log: log)
+        extensions = FakeSystemExtensionService(log: log)
         controller = DeploymentController(
-            clock: clock, systemExtensions: FakeSystemExtensionService(log: log), filterConfiguration: FakeFilterConfigurationStore(name: "filter", log: log),
+            clock: clock, systemExtensions: extensions, filterConfiguration: FakeFilterConfigurationStore(name: "filter", log: log),
             dnsProxyConfiguration: dnsProxy, daemon: FakeDaemonRegistration(log: log), loginItem: FakeLoginItem(), signingMetadata: FakeSigningMetadata())
         activator = DeploymentActivator(
             controller: controller, dnsSettings: { [settings] in settings.dns }, activeProfile: { [settings] in settings.profile },
@@ -53,6 +56,21 @@ struct DeploymentActivatorTests {
         await controller.refreshInstalledState()
         #expect(controller.dnsProxyConfigurationStep == .completed)
         #expect(controller.dnsProxySettings == nil)
+    }
+
+    @Test("a restart of the DNS proxy switches it off and on, and its stored settings are never taken away")
+    func restartingTheProxyKeepsItsSettings() async throws {
+        extensions.installed[ServiceNames.filterBundleIdentifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]
+        try await proxyFromAnEarlierLaunch()
+        let stored = settings.stored
+        settings.whileStoring = { [settings] in #expect(settings.stored != nil) }
+        let restart = Task { await activator.restart(.dnsProxy) }
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        #expect(await restart.value == .active)
+        #expect(dnsProxy.disabledSaves == 1)
+        #expect(dnsProxy.isEnabled)
+        #expect(settings.stored == stored)
     }
 
     @Test("switching encryption on is stored for a proxy that was on before this launch, without touching its configuration")

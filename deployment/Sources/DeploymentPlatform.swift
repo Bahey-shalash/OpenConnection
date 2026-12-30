@@ -125,6 +125,11 @@ extension DeploymentController {
         try await completing { manager.saveToPreferences(completionHandler: $0) }
     }
 
+    func saveDisabled() async throws {
+        manager.isEnabled = false
+        try await completing { manager.saveToPreferences(completionHandler: $0) }
+    }
+
     /// What the manager's `providerConfiguration` holds for `configuration`.
     static func providerConfiguration(for configuration: FilterConfiguration) -> NEFilterProviderConfiguration {
         let provider = NEFilterProviderConfiguration()

@@ -33,6 +33,7 @@ import PolicyWire
     /// Deactivation requests in flight (uninstall); their delegate callbacks must not run the activation follow-ups.
     private var deactivations: [SystemExtensionRequest] = []
     /// The same requests by identity: uninstall waits on this until every one has completed or failed.
+    private let clock: any WallClock
     private let pendingDeactivations: PendingRequests<UUID>
     /// What each extension's removal answered when it failed, by identifier. Uninstall looks again before it believes one: see `stillInstalled(_:)`.
     private var failedRemovals: [String: String] = [:]
@@ -48,12 +49,13 @@ import PolicyWire
     private let extensionIdentifier = ServiceNames.filterBundleIdentifier
     private let endpointSecurityIdentifier = ServiceNames.endpointSecurityBundleIdentifier
 
-    /// `clock` is the process's, from the app's composition root: uninstall's bounded wait for the extensions runs on it.
+    /// `clock` is the process's, from the app's composition root: uninstall's bounded wait for the extensions and the pauses of a restart run on it.
     init(
         clock: any WallClock, systemExtensions: any SystemExtensionService, filterConfiguration: any FilterConfigurationStore,
         dnsProxyConfiguration: any DNSProxyConfigurationStore, daemon: any DaemonRegistration,
         loginItem: any LoginItemRegistration, signingMetadata: any SigningMetadata
     ) {
+        self.clock = clock
         pendingDeactivations = PendingRequests(clock: clock)
         self.systemExtensions = systemExtensions
         self.filterConfiguration = filterConfiguration
@@ -112,7 +114,28 @@ import PolicyWire
     /// there after a restart. A repair of an installed daemon leaves that as the person chose it.
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
-        let isNew = daemon.step == nil
+        try register(isNew: daemon.step == nil)
+    }
+    /// Starts a daemon that has gone although macOS still lists it as enabled: registering it again does nothing then, so it is taken out of
+    /// the list first. macOS can need a moment between the two. It is no first installation, so the login item stays as the person chose it.
+    func restartPolicyDaemon() async throws {
+        try requireSigningMetadata()
+        daemonStep = .requested
+        try? await daemon.unregister()
+        for attempt in 1...Self.registrationAttempts {
+            var refusal: (any Error)?
+            do { try register(isNew: false) } catch { refusal = error }
+            if refusal == nil, daemonStep == .completed || daemonStep == .awaitingApproval { return }
+            if attempt < Self.registrationAttempts {
+                try? await clock.sleep(for: 1)
+            } else if let refusal {
+                daemonStep = .failed(errorText(refusal))
+                throw refusal
+            }
+        }
+    }
+    private static let registrationAttempts = 5
+    private func register(isNew: Bool) throws {
         var refusal: (any Error)?
         do { try daemon.register() } catch { refusal = error }
         // While the user's approval is pending, register() returns or throws "Operation not permitted" (seen on macOS 27.3 at the first
@@ -256,6 +279,16 @@ import PolicyWire
     func configureFilter() {
         filterConfigurationStep = .requested
         Task { [weak self] in await self?.saveFilterConfiguration() }
+    }
+    /// Has macOS start the filter again: it does so when the configuration is switched off and on. Nothing was filtered before either.
+    func restartFilter() async {
+        filterConfigurationStep = .requested
+        if (try? await filterConfiguration.load()) != nil { try? await filterConfiguration.saveDisabled() }
+        await saveFilterConfiguration()
+    }
+    /// The same for the DNS proxy, up to the point where it is configured again. Its stored settings stay.
+    func stopDNSProxyForRestart() async {
+        if (try? await dnsProxyConfiguration.load()) != nil { try? await dnsProxyConfiguration.saveDisabled() }
     }
     private func saveFilterConfiguration() async {
         do { try await filterConfiguration.load() } catch {
