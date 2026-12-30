@@ -67,6 +67,14 @@ enum TrafficQueryMapping {
     /// Whether `seconds` is a window of a statistics query: at least one second and at most `TrafficWindow.maximumSeconds`.
     static func isValid(window seconds: Int64) -> Bool { (1...TrafficWindow.maximumSeconds).contains(seconds) }
 
+    /// Whether a series runs forward between two times a clock can show, in at most 100,000 steps. The ends are checked first: the length
+    /// of a range between any two numbers does not fit in one.
+    static func isValid(series query: TrafficSeriesQuery) -> Bool {
+        let times = -TrafficWindow.maximumSeconds...TrafficWindow.maximumSeconds
+        guard times.contains(query.from), times.contains(query.to), isValid(window: query.step), query.from <= query.to else { return false }
+        return (query.to - query.from) / query.step <= 100_000
+    }
+
     /// The store's filter for a destination query, after its bounds are checked. A window selects the pairs last seen within it.
     static func filter(_ query: TrafficDestinationsQuery, now: Int64) throws -> DestinationFilter {
         var filter = DestinationFilter()

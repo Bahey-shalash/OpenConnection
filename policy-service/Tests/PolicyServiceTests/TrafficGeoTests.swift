@@ -32,4 +32,24 @@ struct TrafficGeoTests {
             #expect((engine.evaluate(flow).ruleID == "lan") == LocalAddress.isLocal(address), "\(address)")
         }
     }
+
+    /// The bytes are what the filter counted. Past the largest number the sum stays there; it used to stop the service.
+    @Test("a place whose bytes pass the largest number keeps it")
+    func placeSumsSaturate() {
+        let place = TrafficLocation(kind: .located, countryCode: "CH")
+        let pair = TrafficDestinationRow(
+            process: "/usr/bin/curl", host: "a.example", firstSeen: 1, lastSeen: 2, connections: .max, allowed: .max, denied: .max, bytesIn: .max,
+            bytesOut: .max,
+            location: place)
+        var builder = GeoSummaryBuilder(groupBy: .country, databaseAvailable: true)
+        builder.add([pair, pair])
+        var other = pair
+        (other.location, other.bytesIn) = (TrafficLocation(kind: .located, countryCode: "JP"), 1)
+        builder.add([other])
+        let summary = builder.summary(windowSeconds: 60, limit: 10, truncated: false, geo: nil)
+        #expect(summary.groups.map(\.key) == ["CH", "JP"])
+        #expect(summary.groups.first?.bytesIn == .max)
+        #expect(summary.groups.first?.connections == .max)
+        #expect(summary.totalConnections == .max)
+    }
 }

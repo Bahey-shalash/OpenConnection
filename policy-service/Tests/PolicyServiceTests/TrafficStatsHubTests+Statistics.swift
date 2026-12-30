@@ -260,4 +260,17 @@ extension TrafficStatsHubTests {
             _ = try await wrongKey.top(userID: 501, TrafficTopQuery(dimension: .process))
         }
     }
+
+    /// The range is the client's, and its length used to be worked out before anything checked it, which stopped the service.
+    @Test(
+        "a series over a range no clock reaches is refused",
+        arguments: [
+            (Int64.min, Int64.max, Int64.max), (.min, 0, .max), (0, .max, .max), (.max - 1, .max, 1), (0, 60, .max), (.min, .min, 1)
+        ])
+    func seriesOutsideTimeIsRefused(from: Int64, to: Int64, step: Int64) async throws {
+        let directory = try scratch.privateDirectory()
+        let hub = try TrafficStatsHub(
+            directory: directory.appendingPathComponent("traffic"), key: SymmetricKey(data: Data(repeating: 6, count: 32)), durable: false)
+        await #expect(throws: ServiceError.self) { _ = try await hub.series(userID: 501, TrafficSeriesQuery(from: from, to: to, step: step)) }
+    }
 }

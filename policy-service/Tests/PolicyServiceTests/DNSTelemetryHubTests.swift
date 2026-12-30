@@ -82,6 +82,17 @@ struct DNSTelemetryHubTests {
         #expect(h.lastSequenceAfterClear == 12)
     }
 
+    /// The number is the client's, and one more than the largest used to stop the service.
+    @Test("a log query after the largest number there is finds nothing and missed nothing")
+    func queryAfterTheLargestSequence() throws {
+        let h = DNSTelemetryHub()
+        var after = DNSLogFilter()
+        after.afterSequence = .max
+        let result = try h.query(after, limit: 10, viewer: me, includeOthers: false)
+        #expect(result.entries.isEmpty)
+        #expect(result.missed == 0)
+    }
+
     @Test("each filter of a log query narrows the entries")
     func filters() async throws {
         let h = hub(clock: MutableClock(t0.addingTimeInterval(100)))

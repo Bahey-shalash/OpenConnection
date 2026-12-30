@@ -210,8 +210,7 @@ public actor TrafficStatsHub: DecisionObserver {
     }
 
     public func series(userID: UInt32, systemAccounts: Bool = false, _ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
-        guard let kind = TrafficQueryMapping.counterKind(query.dimension), query.step > 0, query.from <= query.to, query.name.utf8.count <= 4096,
-            (query.to - query.from) / query.step <= 100_000
+        guard let kind = TrafficQueryMapping.counterKind(query.dimension), query.name.utf8.count <= 4096, TrafficQueryMapping.isValid(series: query)
         else { throw ServiceError.invalidConfiguration("Invalid time-series query") }
         let (store, live) = try await settled()
         return TrafficQueryMapping.series(

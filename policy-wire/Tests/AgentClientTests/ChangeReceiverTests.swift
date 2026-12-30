@@ -2,6 +2,7 @@ import Testing
 import Foundation
 @testable import AgentClient
 import PolicyWire
+import SharedTestSupport
 
 /// The client never depends on the push, and `ChangeReceiver` ignores a push that is larger than the service ever sends.
 struct ChangeReceiverTests {
@@ -37,6 +38,25 @@ struct ChangeReceiverTests {
         #expect(counter.values == [])
         receiver.dnsDidUpdate(payload: padded(json, to: 2 * 1024 * 1024))
         #expect(counter.values == [6])
+    }
+
+    @Test("damaged pushes are ignored or delivered, and never crash the client")
+    func damagedPushes() {
+        let receiver = ChangeReceiver(log: ServiceLog())
+        let counter = LockedList<UInt64>()
+        receiver.setHandler { counter.add($0.sequence) }
+        receiver.setDNSHandler { counter.add($0.lastLogSequence) }
+        let note = Data(#"{"kinds":["configuration","dns"],"sequence":5}"#.utf8)
+        let push = Data(
+            (#"{"sequence":1,"entries":[{"sequence":7,"time":"2027-01-15T08:00:00Z","name":"example.com","queryType":"A","outcome":"answered","#
+                + #""resolverRole":"primary","channel":"udp","route":"base","usedSecondary":false,"latencyMilliseconds":12.5}],"#
+                + #""previousLogSequence":4,"lastLogSequence":6}"#).utf8)
+        for (round, var input) in DamagedInput.inputs(2_000).enumerated() {
+            let sample = round % 2 == 0 ? note : push
+            let payload = round % 3 == 0 ? input.make(from: [sample], garbage: false) : input.message(from: sample)
+            if round % 2 == 0 { receiver.serviceDidChange(payload: payload) } else { receiver.dnsDidUpdate(payload: payload) }
+        }
+        #expect(counter.values.count > 200)
     }
 
     /// A dropped change leaves the app showing old rules, so the log has to say that it happened.

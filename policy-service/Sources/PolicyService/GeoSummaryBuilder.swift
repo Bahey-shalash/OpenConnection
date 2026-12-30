@@ -55,22 +55,30 @@ struct GeoSummaryBuilder {
             ?? TrafficGeoGroup(
                 key: key, location: Self.groupLocation(location, by: groupBy), connections: 0, activeConnections: 0, allowed: 0, denied: 0, bytesIn: 0,
                 bytesOut: 0, lastSeen: 0)
-        group.connections += connections
-        group.activeConnections += active
-        group.allowed += allowed
-        group.denied += denied
-        group.bytesIn += bytesIn
-        group.bytesOut += bytesOut
+        group.connections = Self.sum(group.connections, connections)
+        group.activeConnections = Self.sum(group.activeConnections, active)
+        group.allowed = Self.sum(group.allowed, allowed)
+        group.denied = Self.sum(group.denied, denied)
+        group.bytesIn = Self.sum(group.bytesIn, bytesIn)
+        group.bytesOut = Self.sum(group.bytesOut, bytesOut)
         group.lastSeen = max(group.lastSeen, lastSeen)
         groups[key] = group
     }
 
+    /// The sum of two counts, or the largest number when it does not fit: the counters behind them saturate as well.
+    private static func sum<Count: FixedWidthInteger>(_ a: Count, _ b: Count) -> Count {
+        let (sum, overflow) = a.addingReportingOverflow(b)
+        return overflow ? .max : sum
+    }
+
     /// The groups by bytes, then connections, then key, at most `limit` of them.
     func summary(windowSeconds: Int64, limit: Int, truncated: Bool, geo: (any GeoLocationProviding)?) -> TrafficGeoSummary {
-        let ordered = groups.values.sorted { ($0.bytesIn + $0.bytesOut, $0.connections, $1.key) > ($1.bytesIn + $1.bytesOut, $1.connections, $0.key) }
+        let ordered = groups.values.sorted {
+            (Self.sum($0.bytesIn, $0.bytesOut), $0.connections, $1.key) > (Self.sum($1.bytesIn, $1.bytesOut), $1.connections, $0.key)
+        }
         return TrafficGeoSummary(
             windowSeconds: windowSeconds, groupBy: groupBy, groups: Array(ordered.prefix(limit)),
-            totalConnections: groups.values.reduce(0) { $0 + $1.connections },
+            totalConnections: groups.values.reduce(0) { Self.sum($0, $1.connections) },
             truncated: truncated, databaseAvailable: geo != nil, attribution: geo?.attribution, attributionURL: geo?.attributionURL)
     }
 

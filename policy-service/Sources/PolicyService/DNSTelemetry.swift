@@ -263,7 +263,7 @@ public final class DNSTelemetryHub: Sendable {
                 if matches.count == limit { break }
             }
             if !wantsOldestFirst { matches.reverse() }
-            let missed: UInt64 = cursor + 1 < oldest ? oldest - cursor - 1 : 0
+            let missed: UInt64 = oldest > cursor ? oldest - cursor - 1 : 0
             return DNSLogResult(
                 entries: matches, lastSequence: state.lastLogSequence, missed: filter.afterSequence == nil ? 0 : missed,
                 loggingActive: state.loggingActive(now, keepAlive: loggingKeepAlive), capacity: capacity)

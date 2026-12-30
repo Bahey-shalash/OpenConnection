@@ -222,4 +222,25 @@ struct ProcessLifecycleIntegrationTests {
         #expect(!accepted)
         #expect(tracker.statistics.exits == 0)
     }
+
+    @Test("damaged batches are refused or counted, and never crash the tracker")
+    func damagedBatches() throws {
+        let mine = try AuditProcessIdentity.currentProcessAuditToken()
+        let sample = try WireCoding.encoder.encode(
+            ProcessLifecycleBatch(
+                events: [
+                    ProcessLifecycleEvent(
+                        kind: .exec, auditToken: mine, path: "/usr/bin/curl", signingID: "com.apple.curl", cdHash: Data(repeating: 1, count: 20),
+                        isPlatformBinary: true, codeSigningFlags: 1, sequence: 1),
+                    ProcessLifecycleEvent(kind: .exit, auditToken: mine, exitStatus: 256, sequence: 2)
+                ], droppedEvents: 3))
+        let tracker = ProcessLifecycleTracker()
+        var read = 0
+        for var input in DamagedInput.inputs(2_000) {
+            guard let batch = try? WireCoding.decoder.decode(ProcessLifecycleBatch.self, from: input.message(from: sample)) else { continue }
+            read += 1
+            tracker.ingest(batch)
+        }
+        #expect(read > 200)
+    }
 }
