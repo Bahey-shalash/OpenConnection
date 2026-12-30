@@ -47,6 +47,8 @@ struct BlockingListsCard: View {
                 if !outcome.failed { page.show(["list:" + id]) }
             }
         }
+        // "2 sites added" is no longer true once that was undone. Something to redo appears with an undo only.
+        .onChange(of: history.redoName) { _, redo in if redo != nil { imported = nil } }
         // A list made in the sheet shows up here, so the page says which one it is.
         .onChange(of: listGroups.map(\.id)) { old, new in
             let added = new.filter { !old.contains($0) }

@@ -54,10 +54,14 @@ extension Carried {
     static func kinds(on pasteboard: NSPasteboard) -> Set<Kind> {
         let own = kinds { pasteboard.types?.contains(NSPasteboard.PasteboardType($0.identifier)) == true }
         if !own.isEmpty { return own }
-        let links = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).compactMap { Carried($0)?.kind }
-        if !links.isEmpty { return Set(links) }
-        if let text = pasteboard.string(forType: .string) { return Carried(text).map { [$0.kind] } ?? [] }
+        if let items = items(on: pasteboard) { return Set(items.map(\.kind)) }
         return Set(Kind.allCases)
+    }
+    /// What another app put there. Links and files come first: a file also offers its name as text. nil when there is neither a link nor text.
+    static func items(on pasteboard: NSPasteboard) -> [Carried]? {
+        let links = (pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []).compactMap { Carried($0) }
+        if !links.isEmpty { return links }
+        return pasteboard.string(forType: .string).map { text in Carried(text).map { [$0] } ?? [] }
     }
 }
 
@@ -97,9 +101,14 @@ private extension DropInfo {
         let marked = Carried.kinds { hasItemsConforming(to: [$0]) }
         return marked.isEmpty ? Carried.kinds(on: NSPasteboard(name: .drag)) : marked
     }
-    /// Reads what was dropped and hands on what is of these kinds. Every item is asked for before this returns: macOS takes back what another
-    /// app put on the pointer once the drop has ended, and a file from the Finder then arrived as nothing.
+    /// Reads what was dropped and hands on what is of these kinds. What another app put on the pointer is read here and now, from where its kind
+    /// was read while it hovered: macOS takes it back once the drop has ended, and asked for later, a file from the Finder arrived as nothing.
     @MainActor func read(_ kinds: Set<Carried.Kind>, _ take: @escaping ([Carried]) -> Void) -> Bool {
+        if Carried.kinds(marked: { hasItemsConforming(to: [$0]) }).isEmpty, let items = Carried.items(on: NSPasteboard(name: .drag)) {
+            let wanted = items.filter { kinds.contains($0.kind) }
+            if !wanted.isEmpty { take(wanted) }
+            return !wanted.isEmpty
+        }
         let providers = itemProviders(for: Self.types)
         guard !providers.isEmpty else { return false }
         let arrivals = Arrivals(expected: providers.count) { items in

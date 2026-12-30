@@ -42,4 +42,25 @@ import UniformTypeIdentifiers
             #expect(Carried.kinds(on: board) == kinds)
         }
     }
+
+    @Test("a list from the Finder arrives as that file, not as the sites in it or its name")
+    func aFileArrivesAsTheFile() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("list-\(UUID().uuidString).txt")
+        try Data("one.example\ntwo.example\n".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let board = pasteboard { board in
+            let item = NSPasteboardItem()
+            item.setString("one.example\ntwo.example", forType: .string)
+            item.setString(file.absoluteString, forType: .fileURL)
+            board.writeObjects([item])
+        }
+        defer { board.releaseGlobally() }
+        #expect(Carried.items(on: board)?.map(\.file?.lastPathComponent) == [file.lastPathComponent])
+        let text = pasteboard { $0.setString("one.example\ntwo.example", forType: .string) }
+        defer { text.releaseGlobally() }
+        #expect(Carried.items(on: text) == [.sites(["one.example", "two.example"])])
+        let nothing = pasteboard { _ in }
+        defer { nothing.releaseGlobally() }
+        #expect(Carried.items(on: nothing) == nil)
+    }
 }
