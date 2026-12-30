@@ -63,7 +63,7 @@ extension AlertCoordinatorTests {
         c.context.settings = { store.settings.alert }
         await c.refresh()
         #expect(c.identity.identityViaService(req))
-        await c.resolveIdentity(.denyAnyConnection)
+        await c.resolveIdentity(.denyAnyConnection, by: .person)
         #expect(source.actions == [.denyAnyConnection])
         #expect(c.queue.pending.isEmpty)
         #expect(c.status.contains("Every connection of this app is now blocked"))
@@ -87,7 +87,9 @@ extension AlertCoordinatorTests {
         c.context.authoring = store.repository
         c.context.settings = { store.settings.alert }
         await c.refresh()
-        await c.resolveIdentity(.acceptModification)
+        await c.resolveIdentity(.acceptModification, by: .withoutInput())
+        #expect(source.actions.isEmpty, "a program cannot vouch for the changed app")
+        await c.resolveIdentity(.acceptModification, by: .person)
         #expect(c.queue.pending.count == 1)
         #expect(c.queue.current?.identityChange == nil, "the same prompt returns with its usual buttons")
         #expect(c.status.contains("still needs your answer"))

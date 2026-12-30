@@ -13,6 +13,7 @@ import Testing
         private var answer = true
         private(set) var shown = 0
         func refuse() { answer = false }
+        func accept() { answer = true }
         func authorize(reason: String) async -> Bool {
             shown += 1
             return answer
@@ -81,6 +82,27 @@ import Testing
         #expect(!(await access.setTerminal(true, reason: "why")))
         #expect(await sheet.shown == 0)
         #expect(store.settings == AppSettings())
+    }
+
+    @Test("letting programs press Allow needs a confirmation, has no end, and no file brings it along")
+    func lettingProgramsPressAllow() async {
+        let (store, access) = await connected()
+        await sheet.refuse()
+        #expect(!(await access.setAnswers(true, reason: "why")))
+        #expect(!access.answersAreOn)
+        await sheet.accept()
+        #expect(await access.setAnswers(true, reason: "why"))
+        #expect(await sheet.shown == 2)
+        #expect(access.answersAreOn && access.until == nil)
+        _ = await access.setTerminal(true, reason: "why")
+        _ = await access.setTerminal(false, reason: "why")
+        #expect(access.answersAreOn, "it is not part of the access that ends")
+        let on = store.settings
+        #expect(!on.keepingProgramAccess(of: AppSettings()).security.allowProgramAnswers, "a restored backup")
+        clock.advance(by: 61)
+        let shown = await sheet.shown
+        #expect(await access.setAnswers(false, reason: "why"))
+        #expect(await sheet.shown == shown, "less needs no confirmation")
     }
 
     /// An earlier version left only the switch on.

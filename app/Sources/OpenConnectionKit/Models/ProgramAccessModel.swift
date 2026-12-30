@@ -68,6 +68,8 @@ public struct TouchIDOrAdminAuthorizer: AdminAuthorizing {
     /// Whether the command line tool, or scripts, have access now. It is off again once the time is over.
     public var terminalIsOn: Bool { security.allowTerminalAccess && until != nil }
     public var scriptingIsOn: Bool { security.allowGUIScripting && until != nil }
+    /// Whether other programs may press Allow in a question.
+    public var answersAreOn: Bool { security.allowProgramAnswers }
     public func isPermitted(_ access: ProgramAccess) -> Bool { until != nil && security.programAccess.contains(access) }
 
     /// `reason` is the text of the system's sheet. Returns false when the person did not confirm, and nothing changed.
@@ -76,6 +78,10 @@ public struct TouchIDOrAdminAuthorizer: AdminAuthorizing {
     }
     @discardableResult public func setScripting(_ on: Bool, for period: Period = .hour, reason: String) async -> Bool {
         await change(reason) { Self.switchAccess(on, \.allowGUIScripting, for: period, in: &$0, at: $1) }
+    }
+    /// On until it is switched off: remote control has no end of its own.
+    @discardableResult public func setAnswers(_ on: Bool, reason: String) async -> Bool {
+        await change(reason) { security, _ in security.allowProgramAnswers = on }
     }
     @discardableResult public func permit(_ access: ProgramAccess, _ on: Bool, reason: String) async -> Bool {
         guard until != nil else { return false }
@@ -150,6 +156,7 @@ extension AppSettings.Security {
         result.allowGUIScripting = allowGUIScripting
         result.programAccess = Set(programAccess)
         result.programAccessUntil = programAccessUntil
+        result.allowProgramAnswers = allowProgramAnswers
         return result
     }
 }
@@ -163,6 +170,7 @@ extension AppSettings {
         result.security.allowGUIScripting = current.security.allowGUIScripting
         result.security.programAccess = current.security.programAccess
         result.security.programAccessUntil = current.security.programAccessUntil
+        result.security.allowProgramAnswers = current.security.allowProgramAnswers
         return result
     }
 }

@@ -130,13 +130,13 @@ extension AlertCoordinatorTests {
     func keyboardAnswerIsIgnoredUntilOneSecondAfterTheAlertAppears() async {
         let r = await rig([sampleRequest()])
         r.alerts.queue.choice.lifetime = .once
-        await r.alerts.keyboardConfirm(.allow)
+        await r.alerts.keyboardConfirm(.allow, by: .person)
         r.clock.advance(by: 0.9)
-        await r.alerts.keyboardConfirm(.allow)
+        await r.alerts.keyboardConfirm(.allow, by: .person)
         var count = await r.source.answers.count
         #expect(count == 0, "at 0.9 s nothing happens")
         r.clock.advance(by: 0.1)
-        await r.alerts.keyboardConfirm(.allow)
+        await r.alerts.keyboardConfirm(.allow, by: .person)
         count = await r.source.answers.count
         #expect(count == 1, "at 1.0 s the key answers")
     }

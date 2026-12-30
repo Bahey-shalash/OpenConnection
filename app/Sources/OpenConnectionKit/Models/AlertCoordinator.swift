@@ -25,6 +25,8 @@ import PolicyWire
     private(set) var answersFailed = 0
     public private(set) var autoDecisions: [(request: AlertRequest, action: Action)] = []
     public var onAnswered: ((AlertRequest, Action, Rule?) -> Void)?
+    /// The time of the click or key that let something through last: it cannot answer twice.
+    @ObservationIgnored private var usedInput: TimeInterval?
     /// How long Block and Allow take no click after another question came to the front, or after the answer came to count for longer.
     static let settle: TimeInterval = 0.5
     /// True just after another question came to the front: it took the place of the one before, with its buttons under the pointer, so a click
@@ -122,15 +124,32 @@ import PolicyWire
     }
 
     /// Keyboard confirmation is ignored for the first second so a key pressed for something else cannot answer an alert.
-    public func keyboardConfirm(_ action: Action) async {
+    public func keyboardConfirm(_ action: Action, by press: AnswerPress) async {
         guard let shownAt = queue.shownAt, context.clock.now().timeIntervalSince(shownAt) >= 1 else { return }
+        guard action == .deny || counts(press) else { return }
         await submit(action)
     }
     /// A click on Block or Allow of `request`. It does nothing just after the question came to the front, or when another one is in front by now (the card
     /// of the one before is still fading out).
-    public func click(_ action: Action, on request: AlertRequest) async {
-        guard takesClicks, request.id == queue.current?.id else { return }
+    public func click(_ action: Action, on request: AlertRequest, by press: AnswerPress) async {
+        guard takesClicks, request.id == queue.current?.id, action == .deny || counts(press) else { return }
         await submit(action)
+    }
+    /// Why `press` may not let anything through, or nil when it may. A click or key that may is used up.
+    func refusal(of press: AnswerPress) -> String? {
+        guard press.mayLetThrough(programsMay: context.programsMayAnswer(), used: usedInput) else {
+            return tr("A program pressed that button, so it did not count. Press it yourself, or let programs do it in Settings > Security.")
+        }
+        usedInput = press.input?.time ?? usedInput
+        return nil
+    }
+    /// Refuses a press that is not a person's: the question stays as it is, with the reason under it.
+    private func counts(_ press: AnswerPress) -> Bool {
+        guard let refusal = refusal(of: press) else { return true }
+        // VoiceOver says a line that shows up or changes. The same one again has to be said for it.
+        if problem == refusal { context.announce(refusal) }
+        problem = refusal
+        return false
     }
     public func submit(_ action: Action) async { await submit(AlertAnswer(action: action)) }
     private func submit(_ answer: AlertAnswer) async {
@@ -224,8 +243,9 @@ import PolicyWire
 
     // MARK: identity problems
 
-    public func resolveIdentity(_ action: IdentityChangeAction) async {
+    public func resolveIdentity(_ action: IdentityChangeAction, by press: AnswerPress) async {
         guard let request = queue.current, let source = context.source, !busy, request.identityChange != nil else { return }
+        guard action == .denyAnyConnection || counts(press) else { return }
         busy = true
         defer { busy = false }
         let outcome = await identity.resolve(request, action: action, source: source)
@@ -247,8 +267,8 @@ import PolicyWire
         queue.choice.lifetime = .forever
         await submit(AlertAnswer(action: .deny, priority: 2, everyHelper: true))
     }
-    public func disableIdentityCheck() {
-        guard let request = queue.current else { return }
+    public func disableIdentityCheck(by press: AnswerPress) {
+        guard let request = queue.current, counts(press) else { return }
         status = identity.disableCheck(for: request)
     }
 }

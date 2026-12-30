@@ -123,7 +123,7 @@ struct ModelCommandsTests {
         let source = service()
         source.settingsData = Data(
             (#"{"allowCommandLineAccess":true,"settings":{"security":{"allowTerminalAccess":true,"allowGUIScripting":true,"#
-                + #""programAccess":["changeSettings"],"programAccessUntil":4000000000,"filterVerification":true}}}"#).utf8)
+                + #""programAccess":["changeSettings"],"programAccessUntil":4000000000,"allowProgramAnswers":true,"filterVerification":true}}}"#).utf8)
         let files = MemoryFiles()
         _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
         for live in [
@@ -136,6 +136,7 @@ struct ModelCommandsTests {
             let after = ServiceSettings(json: target.settingsData)
             #expect(after.filterVerification, "the rest is restored")
             #expect(!after.opensProgramAccess(beyond: before))
+            #expect(!after.allowProgramAnswers)
             #expect(after.programAccess == before.programAccess)
             #expect(after.programAccessUntil == before.programAccessUntil)
             #expect(after.allowTerminalAccess == before.allowTerminalAccess)

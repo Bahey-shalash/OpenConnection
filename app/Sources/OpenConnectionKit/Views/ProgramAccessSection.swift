@@ -13,8 +13,8 @@ struct ProgramAccessSection: View {
             CardSection("Other Programs") {
                 Note(
                     """
-                    Other programs can see the status, your rules and your settings, and they can suggest a rule. Anything more is up to you, and it ends \
-                    by itself. None of them can ever answer a question for you.
+                    Other programs can see the status, your rules and your settings, and they can suggest a rule. Anything more is up to you. Access given \
+                    here ends by itself.
                     """)
                 CheckBlock("Commands in Terminal", detail: "Lets the openconnection command do more, whichever program starts it.", isOn: terminal).disabled(
                     locked)
@@ -38,6 +38,7 @@ struct ProgramAccessSection: View {
                         }
                     }.transition(.card)
                 }
+                answersSwitch
                 if access.confirming {
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -49,12 +50,26 @@ struct ProgramAccessSection: View {
             .motion(.standard, value: access.until != nil).motion(.standard, value: access.confirming)
         }
     }
+    /// Apart from the access above, which ends by itself.
+    private var answersSwitch: some View {
+        CheckBlock(
+            "Let other programs press Allow",
+            detail: """
+                For remote control and automation. With this off, only your own click or key, or an accessibility feature of macOS, lets a \
+                connection through. This stays on until you turn it off.
+                """,
+            isOn: answers
+        ).disabled(locked)
+    }
     private var locked: Bool { !access.isAvailable || access.confirming }
     private var terminal: Binding<Bool> {
         Binding(get: { access.terminalIsOn }, set: { on in Task { await access.setTerminal(on, reason: tr("give other programs access to your firewall")) } })
     }
     private var scripting: Binding<Bool> {
         Binding(get: { access.scriptingIsOn }, set: { on in Task { await access.setScripting(on, reason: tr("give other programs access to your firewall")) } })
+    }
+    private var answers: Binding<Bool> {
+        Binding(get: { access.answersAreOn }, set: { on in Task { await access.setAnswers(on, reason: tr("let other programs press Allow for you")) } })
     }
     private func permission(_ item: ProgramAccess) -> Binding<Bool> {
         Binding(get: { access.isPermitted(item) }, set: { on in Task { await access.permit(item, on, reason: item.reason) } })

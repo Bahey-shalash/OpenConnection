@@ -16,6 +16,8 @@ import PolicyCore
 ///   Script Editor).
 /// - `programAccess` and `programAccessUntil` (clone only, `settings.security`): what those clients may do (`ProgramAccess`), and when that
 ///   ends, in seconds since 1970. Without a list or an end nothing is permitted, so a switch that an earlier version left on opens nothing.
+/// - `allowProgramAnswers` (clone only, `settings.security`): the app takes an Allow that another program pressed. The app acts on it; the service
+///   only sees to it that no program switches this on.
 /// - `hideConnectionsFromOtherUsers` (vendor `respectMyPrivacy`, "Hide my connections from other users"): the monitor
 ///   never shows these connections to other users. Here it is one machine-wide switch.
 /// - `filterVerification` (vendor `networkFilterVerificationEnabled`): the service cross-checks what the filter provider
@@ -48,6 +50,8 @@ public struct ServiceSettings: Equatable, Sendable {
     /// See `programAccess` above. Nothing by default.
     public var programAccess: Set<ProgramAccess> = []
     public var programAccessUntil: Int64?
+    /// See `allowProgramAnswers` above. Off by default.
+    public var allowProgramAnswers = false
     public var allowGlobalRuleEditing = false
     public var allowProfileSwitching = true
     public var hideConnectionsFromOtherUsers = true
@@ -101,6 +105,7 @@ public struct ServiceSettings: Equatable, Sendable {
         allowGUIScripting = flag(security, "allowGUIScripting", "allowGUIScripting", false)
         programAccess = Set((security?["programAccess"] as? [Any] ?? []).compactMap { ($0 as? String).flatMap(ProgramAccess.init(rawValue:)) })
         programAccessUntil = security?["programAccessUntil"] as? Int64
+        allowProgramAnswers = security?["allowProgramAnswers"] as? Bool ?? false
         allowGlobalRuleEditing = flag(security, "allowGlobalRuleEditing", "allowGlobalEditing", false)
         allowProfileSwitching = flag(security, "allowProfileSwitching", "allowProfileSwitching", true)
         hideConnectionsFromOtherUsers = flag(security, "hideConnectionsFromOtherUsers", "respectMyPrivacy", true)

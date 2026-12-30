@@ -65,16 +65,16 @@ extension AlertCoordinatorTests {
     func keyboardAnswersAreIgnoredDuringTheFirstSecond() async {
         let clock = ManualClock()
         let (c, source, _, _, _) = await coordinatorWithNotifier([sampleRequest()], clock: clock)
-        await c.keyboardConfirm(.allow)
+        await c.keyboardConfirm(.allow, by: .person)
         var n = await source.answers.count
         #expect(n == 0, "too early")
         clock.advance(by: 0.9)
-        await c.keyboardConfirm(.allow)
+        await c.keyboardConfirm(.allow, by: .person)
         n = await source.answers.count
         #expect(n == 0)
         clock.advance(by: 0.2)
         c.queue.choice.lifetime = .once
-        await c.keyboardConfirm(.deny)
+        await c.keyboardConfirm(.deny, by: .person)
         n = await source.answers.count
         #expect(n == 1)
     }
@@ -89,7 +89,7 @@ extension AlertCoordinatorTests {
         #expect(c.identity.identityPanelVisible(c.queue.current!))
         #expect(issue.headline == "This app no longer carries the signature you made a rule for.")
         #expect(c.countdown.remainingSeconds != nil, "a timer runs even though automatic confirmation is off")
-        c.disableIdentityCheck()
+        c.disableIdentityCheck(by: .person)
         #expect(!c.identity.identityPanelVisible(c.queue.current!))
         c.queue.choice.lifetime = .forever
         await c.submit(.allow)

@@ -80,17 +80,17 @@ import Testing
     func answerKeyIsIgnoredForTheFirstSecondAndALifetimeKeyIsNot() async {
         let clock = ManualClock()
         let (alerts, source) = await make(clock: clock)
-        await AlertShortcut.all[2].perform(on: alerts, hasActiveProfile: false)
+        await AlertShortcut.all[2].perform(on: alerts, hasActiveProfile: false, by: .person)
         #expect(alerts.queue.choice.lifetime == .forever, "a lifetime key works at once")
-        await AlertShortcut.all[3].perform(on: alerts, hasActiveProfile: false)
+        await AlertShortcut.all[3].perform(on: alerts, hasActiveProfile: false, by: .person)
         #expect(alerts.queue.choice.lifetime == .once)
-        await AlertShortcut.all[0].perform(on: alerts, hasActiveProfile: false)
+        await AlertShortcut.all[0].perform(on: alerts, hasActiveProfile: false, by: .person)
         clock.advance(by: 0.9)
-        await AlertShortcut.all[0].perform(on: alerts, hasActiveProfile: false)
+        await AlertShortcut.all[0].perform(on: alerts, hasActiveProfile: false, by: .person)
         var answers = await source.answers.count
         #expect(answers == 0, "Allow by key does nothing before a second")
         clock.advance(by: 0.1)
-        await AlertShortcut.all[1].perform(on: alerts, hasActiveProfile: false)
+        await AlertShortcut.all[1].perform(on: alerts, hasActiveProfile: false, by: .person)
         answers = await source.answers.count
         #expect(answers == 1, "Deny by key answers at one second")
         let answered = await source.answers.first?.1
@@ -101,11 +101,11 @@ import Testing
     func profileKeyTogglesTheLimitOnlyWithAnActiveProfile() async {
         let (alerts, _) = await make(clock: ManualClock())
         let profileKey = AlertShortcut.all[8]
-        await profileKey.perform(on: alerts, hasActiveProfile: false)
+        await profileKey.perform(on: alerts, hasActiveProfile: false, by: .person)
         #expect(!alerts.queue.choice.onlyInActiveProfile)
-        await profileKey.perform(on: alerts, hasActiveProfile: true)
+        await profileKey.perform(on: alerts, hasActiveProfile: true, by: .person)
         #expect(alerts.queue.choice.onlyInActiveProfile)
-        await profileKey.perform(on: alerts, hasActiveProfile: true)
+        await profileKey.perform(on: alerts, hasActiveProfile: true, by: .person)
         #expect(!alerts.queue.choice.onlyInActiveProfile)
     }
 }

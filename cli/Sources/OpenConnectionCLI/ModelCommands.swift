@@ -261,7 +261,7 @@ enum ModelCommands {
     /// permissions stay; a switch stays on when the file has it on too, or, for the terminal, when asked for.
     private static func keepProgramAccess(of current: JSONValue, in restored: inout JSONValue, terminalStaysOn: Bool) {
         let security = "settings.security."
-        for key in ["programAccess", "programAccessUntil"] { restored.set(security + key, to: current.lookup(security + key)) }
+        for key in ["programAccess", "programAccessUntil", "allowProgramAnswers"] { restored.set(security + key, to: current.lookup(security + key)) }
         let now = ServiceSettings(json: current.encoded())
         let file = ServiceSettings(json: restored.encoded())
         func setSwitch(_ name: String, flat: String, _ on: Bool) {

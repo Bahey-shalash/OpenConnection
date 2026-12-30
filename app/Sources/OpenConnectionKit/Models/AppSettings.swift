@@ -382,6 +382,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         /// What programs other than the app may do while a switch above is on, and until when, in seconds since 1970 (`ProgramAccessModel`).
         public var programAccess: [ProgramAccess] = []
         public var programAccessUntil: Int64?
+        /// Other programs may press Allow in a question (`AnswerPress`). Unlike the access above it does not end by itself.
+        public var allowProgramAnswers = false
         public var allowGlobalRuleEditing = false
         public var allowProfileSwitching = true
         public var allowRuleEditing = true
@@ -396,6 +398,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             let permitted = try c.decodeIfPresent([String].self, forKey: .programAccess) ?? []
             programAccess = ProgramAccess.allCases.filter { permitted.contains($0.rawValue) }
             programAccessUntil = try c.decodeIfPresent(Int64.self, forKey: .programAccessUntil)
+            allowProgramAnswers = try c.decodeIfPresent(Bool.self, forKey: .allowProgramAnswers) ?? false
             allowGlobalRuleEditing = try c.decodeIfPresent(Bool.self, forKey: .allowGlobalRuleEditing) ?? false
             allowProfileSwitching = try c.decodeIfPresent(Bool.self, forKey: .allowProfileSwitching) ?? true
             allowRuleEditing = try c.decodeIfPresent(Bool.self, forKey: .allowRuleEditing) ?? true
@@ -404,8 +407,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
             filterVerification = try c.decodeIfPresent(Bool.self, forKey: .filterVerification) ?? false
         }
         enum Keys: String, CodingKey {
-            case allowTerminalAccess, allowGUIScripting, programAccess, programAccessUntil, allowGlobalRuleEditing, allowProfileSwitching,
-                allowRuleEditing, allowSettingsEditing, hideConnectionsFromOtherUsers, filterVerification
+            case allowTerminalAccess, allowGUIScripting, programAccess, programAccessUntil, allowProgramAnswers, allowGlobalRuleEditing,
+                allowProfileSwitching, allowRuleEditing, allowSettingsEditing, hideConnectionsFromOtherUsers, filterVerification
         }
     }
     public struct Notifications: Codable, Equatable, Sendable {

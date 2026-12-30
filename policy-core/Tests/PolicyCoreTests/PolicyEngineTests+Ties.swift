@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Two rules that are equal but for how they recognise the program: by its path, or by who signed it (invariants F37). A silent mode never asks because
+/// Two rules that are equal but for how they recognise the program: by its path, or by who signed it (invariants F39). A silent mode never asks because
 /// of them, and a verified developer is more specific than a path.
 extension PolicyEngineTests {
     private static let silentModes = [OperationMode.silentAllow, .silentDeny]

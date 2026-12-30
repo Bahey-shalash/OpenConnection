@@ -53,11 +53,11 @@ extension AlertCoordinatorTests {
         await r.alerts.refresh()
         let late = try #require(r.alerts.queue.current)
         #expect(r.alerts.isSettling, "the buttons mean something else now")
-        await r.alerts.click(.allow, on: late)
+        await r.alerts.click(.allow, on: late, by: .person)
         #expect(r.store.rules.isEmpty)
         #expect(r.alerts.queue.choice.lifetime == .duration(7200))
         r.clock.advance(by: 0.5)
-        await r.alerts.click(.allow, on: late)
+        await r.alerts.click(.allow, on: late, by: .person)
         #expect(r.store.rules.count == 1)
     }
 
@@ -67,10 +67,10 @@ extension AlertCoordinatorTests {
         r.alerts.queue.choice.lifetime = .once
         r.alerts.context.source = GoneSource()
         let request = try #require(r.alerts.queue.current)
-        await r.alerts.click(.allow, on: request)
+        await r.alerts.click(.allow, on: request, by: .person)
         #expect(r.alerts.queue.current?.isLate == true)
         #expect(r.alerts.problem != nil)
-        await r.alerts.click(.allow, on: request)
+        await r.alerts.click(.allow, on: request, by: .person)
         #expect(r.store.rules.isEmpty)
     }
 

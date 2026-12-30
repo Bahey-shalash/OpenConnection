@@ -208,6 +208,7 @@
       "allowGUIScripting" : false,
       "allowGlobalRuleEditing" : false,
       "allowProfileSwitching" : false,
+      "allowProgramAnswers" : false,
       "allowRuleEditing" : true,
       "allowSettingsEditing" : true,
       "allowTerminalAccess" : false,

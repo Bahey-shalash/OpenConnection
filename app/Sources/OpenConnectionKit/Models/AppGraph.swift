@@ -207,6 +207,7 @@ public struct AppPorts {
         alerts.context.appIsActive = { NSApplication.shared.isActive }
         alerts.context.newNetworkPending = { [network] in network.question != nil }
         alerts.context.settings = { [store] in store.settings.alert }
+        alerts.context.programsMayAnswer = { [store] in store.settings.security.allowProgramAnswers }
         alerts.context.activeProfileID = { [store] in store.activeProfileID }
         alerts.context.sessionUserID = { [service] in service.userID ?? getuid() }
         alerts.context.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }

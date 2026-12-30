@@ -55,6 +55,22 @@ extension ConfigurationServiceTests {
         #expect(try await tries(#","alert":{"timeoutEnabled":true,"timeoutAction":"deny"}"#, with: all, on: f) == nil)
     }
 
+    @Test("no permission lets a program allow programs to press Allow")
+    func noProgramLetsProgramsPressAllow() async throws {
+        let f = try await fixture()
+        func save(_ on: Bool, as actor: ConfigurationActor) async throws {
+            let json = object(#""changeRules","changeSettings","reduceProtection""#).replacingOccurrences(
+                of: #""allowTerminalAccess":true"#, with: #""allowTerminalAccess":true,"allowProgramAnswers":\#(on)"#)
+            let revision = await f.service.settings().revision
+            _ = try await f.service.updateSettings(SettingsChange(expectedRevision: revision, data: Data(json.utf8)), as: actor)
+        }
+        try await save(false, as: administrator())
+        #expect(await error { try await save(true, as: administrator(.terminal)) } == .unauthorized)
+        try await save(true, as: administrator())
+        #expect(await error { try await save(true, as: administrator(.terminal)) } == nil, "it stays as the owner left it")
+        #expect(await error { try await save(false, as: administrator(.terminal)) } == nil, "a program may switch it off")
+    }
+
     @Test("no permission lets a program put a rule under Suggestions")
     func noProgramSuggestsARuleThroughTheSettings() async throws {
         let f = try await fixture()

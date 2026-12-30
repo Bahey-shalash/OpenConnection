@@ -36,11 +36,12 @@ extension ServiceSettings {
         return programAccess
     }
 
-    /// Whether these settings give programs anything that `current` does not: a switch, a permission or more time. Only the app may save
+    /// Whether these settings give programs anything that `current` does not: a switch, a permission, more time or the Allow button. Only the app may save
     /// such a change, whatever a program was permitted, so none can extend its own reach.
     public func opensProgramAccess(beyond current: ServiceSettings) -> Bool {
         (allowTerminalAccess && !current.allowTerminalAccess) || (allowGUIScripting && !current.allowGUIScripting)
             || !programAccess.isSubset(of: current.programAccess) || (programAccessUntil ?? 0) > (current.programAccessUntil ?? 0)
+            || (allowProgramAnswers && !current.allowProgramAnswers)
     }
 
     /// Whether these settings have the app answer questions with Allow by itself where `current` does not, or in another way than now. It

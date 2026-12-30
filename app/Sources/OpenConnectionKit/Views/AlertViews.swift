@@ -146,7 +146,8 @@ struct AlertCardView: View {
     }
     private func answerButton(_ action: Action, title: LocalizedStringKey, symbol: String, tint: Color) -> some View {
         Button {
-            Task { await alerts.click(action, on: request) }
+            let press = AnswerPress.current()
+            Task { await alerts.click(action, on: request, by: press) }
         } label: {
             Label(title, systemImage: symbol).font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(
                 .vertical, Theme.Spacing.pt9
@@ -184,14 +185,22 @@ struct AlertCardView: View {
         let strict = settingsStore.settings.alert.confirmWithReturnAndEscape
         return HStack(spacing: 0) {
             ForEach(Array(AlertShortcut.all.enumerated()), id: \.offset) { _, shortcut in
-                Button("") { Task { await shortcut.perform(on: alerts, hasActiveProfile: repository.activeProfileID != nil) } }
-                    .keyboardShortcut(shortcut.chord(confirmWithReturnAndEscape: strict).keyboardShortcut)
-                    .disabled(!shortcut.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: noteFieldFocused))
+                Button("") {
+                    let press = AnswerPress.current()
+                    Task { await shortcut.perform(on: alerts, hasActiveProfile: repository.activeProfileID != nil, by: press) }
+                }
+                .keyboardShortcut(shortcut.chord(confirmWithReturnAndEscape: strict).keyboardShortcut)
+                .disabled(!shortcut.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: noteFieldFocused))
             }
         }.background(AlertHeldKeyGuard()).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
 
     // MARK: signature issue
+
+    private func resolve(_ action: IdentityChangeAction) {
+        let press = AnswerPress.current()
+        Task { await alerts.resolveIdentity(action, by: press) }
+    }
 
     @ViewBuilder private func identityPanel(_ issue: SignatureIssue) -> some View {
         if let change = request.identityChange { servicePanel(change, issue: issue) } else { localPanel(issue) }
@@ -254,10 +263,10 @@ struct AlertCardView: View {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
                     .modifier(EscapeCancels(isOff: noteFieldFocused)).disabled(alerts.busy)
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature.")).disabled(alerts.busy)
-                Button("It Is Fine") { Task { await alerts.resolveIdentity(.acceptModification) } }.disabled(!change.subjects.allSatisfy(\.acceptable))
+                Button("It Is Fine") { resolve(.acceptModification) }.disabled(!change.subjects.allSatisfy(\.acceptable))
                     .help(Text("Remember the signature the app has now.")).keepsKeyboard(whileSending: alerts.busy)
                 Spacer(minLength: 0)
-                Button("Block This App", role: .destructive) { Task { await alerts.resolveIdentity(.denyAnyConnection) } }.buttonStyle(.borderedProminent)
+                Button("Block This App", role: .destructive) { resolve(.denyAnyConnection) }.buttonStyle(.borderedProminent)
                     .tint(Theme.deny)
                     .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
                     .keepsKeyboard(whileSending: alerts.busy)
@@ -332,10 +341,11 @@ private struct AlertConfirmations: ViewModifier {
             }
             .confirmationDialog("Turn off identity checks for \(request.processName)?", isPresented: $confirmDisableIdentity, titleVisibility: .visible) {
                 Button("Turn Off Identity Checks", role: .destructive) {
+                    let press = AnswerPress.current()
                     if alerts.identity.identityViaService(request) {
-                        Task { await alerts.resolveIdentity(.disableIdentityCheck) }
+                        Task { await alerts.resolveIdentity(.disableIdentityCheck, by: press) }
                     } else {
-                        alerts.disableIdentityCheck()
+                        alerts.disableIdentityCheck(by: press)
                     }
                 }
                 Button("Cancel", role: .cancel) {}
@@ -600,6 +610,7 @@ private struct NextQuestions: View {
 
 /// "Allowed Safari · apple.com · Change": what the last answer did, and the way to change it.
 private struct AlertReceiptLine: View {
+    @Environment(AlertCoordinator.self) private var alerts
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
     @Environment(SettingsStore.self) private var settingsStore
@@ -619,7 +630,7 @@ private struct AlertReceiptLine: View {
                     Menu("Change") {
                         if receipt.canReverse(in: repository) {
                             Button(action == .allow ? tr("Block from Now On") : tr("Allow from Now On")) {
-                                change { try receipt.reverse(in: repository, history: history) }
+                                change(letsThrough: action == .deny) { try receipt.reverse(in: repository, history: history) }
                             }
                         }
                         Button("Forget This Answer") { change { try receipt.forget(in: repository, history: history) } }
@@ -631,10 +642,11 @@ private struct AlertReceiptLine: View {
         }
         .font(.callout).motion(.word, value: action).accessibilityElement(children: .contain)
     }
-    private func change(_ make: () throws -> Void) {
+    private func change(letsThrough: Bool = false, _ make: () throws -> Void) {
+        problem = letsThrough ? alerts.refusal(of: .current()) : nil
+        guard problem == nil else { return }
         do {
             try make()
-            problem = nil
         } catch { problem = errorText(error) }
     }
 }

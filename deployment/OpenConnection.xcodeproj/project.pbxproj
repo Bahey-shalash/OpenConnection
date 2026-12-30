@@ -669,6 +669,7 @@
 		EF009F842BEB5CCB1F4C87CC /* MenuBarView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB3BCB372C1C7B0EBE21A8DD /* MenuBarView.swift */; };
 		EF20C55F3C66F4D047F2E71E /* GeoAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C5EC1727889D0DEA1C7C713 /* GeoAddress.swift */; };
 		EF3FC7EA3547FC5ACB4A311E /* ServiceReplyMapping.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A0A25D8A40CE4530BCF92FA /* ServiceReplyMapping.swift */; };
+		EF6E8401CDCAA6F2D2D27501 /* AnswerPress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5BF99103FFC2BD206B228055 /* AnswerPress.swift */; };
 		EF90007E09F06F530ECECEB7 /* Simulation.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6FF3551180491BB27AFC4D3 /* Simulation.swift */; };
 		F000DCC6C96BC4CF8B7DA441 /* CodeSignature.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90C4A8B7875B1E194F252AD3 /* CodeSignature.swift */; };
 		F101349E68D8DFD10CE0A59D /* ClientService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625F8D63928D83838DDF3122 /* ClientService.swift */; };
@@ -1728,6 +1729,7 @@
 		5A9447BDA816F7F701832DE9 /* ThemeTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTokens.swift; sourceTree = "<group>"; };
 		5ABEB14D14E888030C9934E0 /* LocalNetwork.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNetwork.swift; sourceTree = "<group>"; };
 		5B5ED223E0AF0450ED3F691F /* SplitConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplitConfiguration.swift; sourceTree = "<group>"; };
+		5BF99103FFC2BD206B228055 /* AnswerPress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnswerPress.swift; sourceTree = "<group>"; };
 		5C2AD0858AE10D7996CD666A /* LocalAuthentication.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = LocalAuthentication.framework; path = System/Library/Frameworks/LocalAuthentication.framework; sourceTree = SDKROOT; };
 		5C5EC1727889D0DEA1C7C713 /* GeoAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoAddress.swift; sourceTree = "<group>"; };
 		5C8A2C64545DE6AB9BB40758 /* DataProtectionRetry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataProtectionRetry.swift; sourceTree = "<group>"; };
@@ -2642,6 +2644,7 @@
 				D739654F14D2D8511792CFCB /* AlertRuleBuilder.swift */,
 				1F332C1615CA2F8A539E5CE7 /* AlertWindowPresenter.swift */,
 				33F77F133BADC491553EB3C6 /* AllowedSites.swift */,
+				5BF99103FFC2BD206B228055 /* AnswerPress.swift */,
 				D6F260D17ABBFF1C1728BB29 /* AppAccess.swift */,
 				FAE1EDC7C438026F5A1BE2C3 /* AppGraph.swift */,
 				7A47A1C5631FA777BC2C66A3 /* AppGraph+Rest.swift */,
@@ -4617,6 +4620,7 @@
 				9DD7D73CCDA88DAB0CC941D2 /* AllowedSiteSheet.swift in Sources */,
 				D3351BF0D8056714DFCDBD28 /* AllowedSites.swift in Sources */,
 				14B4593F7C67F2CA2A3C49EA /* AllowedSitesCard.swift in Sources */,
+				EF6E8401CDCAA6F2D2D27501 /* AnswerPress.swift in Sources */,
 				0731FBA18E30BE18C4871676 /* AppAccess.swift in Sources */,
 				65A20F21FC7368671F0B80C6 /* AppGraph+Rest.swift in Sources */,
 				FD79ED3F6658C3E0911ACC5F /* AppGraph.swift in Sources */,

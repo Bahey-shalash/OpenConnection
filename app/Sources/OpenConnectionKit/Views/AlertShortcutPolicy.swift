@@ -79,9 +79,9 @@ struct AlertShortcut: Equatable {
 
 extension AlertShortcut {
     /// Does what the key says on the alert in front: answers, sets the lifetime or toggles the profile limit.
-    @MainActor func perform(on alerts: AlertCoordinator, hasActiveProfile: Bool) async {
+    @MainActor func perform(on alerts: AlertCoordinator, hasActiveProfile: Bool, by press: AnswerPress) async {
         switch intent {
-        case .answer(let action): await alerts.keyboardConfirm(action)
+        case .answer(let action): await alerts.keyboardConfirm(action, by: press)
         case .lifetime(let option): alerts.queue.pick(option)
         case .toggleProfile: if hasActiveProfile { alerts.queue.choice.onlyInActiveProfile.toggle() }
         }

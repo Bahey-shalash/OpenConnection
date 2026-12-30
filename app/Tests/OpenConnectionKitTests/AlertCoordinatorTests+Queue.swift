@@ -120,7 +120,7 @@ extension AlertCoordinatorTests {
         c.cancelCurrent()
         #expect(c.status == "Cancelled the attempt by curl.")
         c.enqueue(sampleRequest())
-        c.disableIdentityCheck()
+        c.disableIdentityCheck(by: .person)
         #expect(c.status == "The signature of curl is not checked for this answer. The rule knows it only by its location.")
     }
 
@@ -130,7 +130,7 @@ extension AlertCoordinatorTests {
         let c = AlertCoordinator(clock: ManualClock())
         c.context.authoring = store.repository
         c.enqueue(sampleRequest())
-        c.disableIdentityCheck()
+        c.disableIdentityCheck(by: .person)
         c.queue.choice.lifetime = .forever
         await c.submit(.allow)
         #expect(store.rules.first?.process?.path == "/usr/bin/curl")

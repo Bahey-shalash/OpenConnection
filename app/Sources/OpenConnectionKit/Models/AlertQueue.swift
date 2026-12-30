@@ -38,6 +38,10 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public var newNetworkPending: () -> Bool = { false }
     /// Which of these connections would lead to a question under the rules in force now, by `Flow.id`.
     public var stillAsked: ([Flow]) -> Set<String> = { _ in [] }
+    /// Whether other programs may let traffic through by pressing buttons (Settings > Security).
+    var programsMayAnswer: () -> Bool = { false }
+    /// Has VoiceOver say what is on screen already and so is not news to it.
+    var announce: @MainActor (String) -> Void = SpokenNews.say
     public init(clock: any WallClock) { self.clock = clock }
 }
 
