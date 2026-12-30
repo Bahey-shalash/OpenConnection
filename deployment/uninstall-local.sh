@@ -22,3 +22,5 @@ launchctl bootout "system/$LABEL" 2>/dev/null || true
 security delete-generic-password -s "$SERVICE" -a "$ACCOUNT" /Library/Keychains/System.keychain >/dev/null 2>&1 || true
 rm -rf "$DIR"
 echo "Removed the OpenConnection daemon data and key."
+PLACES="$(eval echo "~${SUDO_USER:-root}")/Library/Application Support/OpenConnection"
+[[ ! -d "$PLACES" ]] || echo "The app's own files, with the list of places your apps connected to, are still in: $PLACES"

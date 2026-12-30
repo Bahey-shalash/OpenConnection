@@ -74,7 +74,7 @@ extension AlertCoordinatorTests {
             signatureIssue: issue)
         let (c, source, store, _, _) = await coordinatorWithNotifier([r])
         #expect(c.identity.identityPanelVisible(c.queue.current!))
-        #expect(issue.headline == "macOS does not trust the signature of this app.")
+        #expect(issue.headline == "This app no longer carries the signature you made a rule for.")
         #expect(c.countdown.remainingSeconds != nil, "a timer runs even though automatic confirmation is off")
         c.disableIdentityCheck()
         #expect(!c.identity.identityPanelVisible(c.queue.current!))

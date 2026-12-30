@@ -8464,17 +8464,6 @@
         }
       }
     },
-    "macOS does not trust the signature of this app.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS vertraut der Signatur dieser App nicht."
-          }
-        }
-      }
-    },
     "macOS Downloads": {
       "extractionState": "manual",
       "localizations": {
@@ -8735,6 +8724,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese App hat sich geändert, seit Sie eine Regel dafür erstellt haben."
+          }
+        }
+      }
+    },
+    "This app no longer carries the signature you made a rule for.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App trägt nicht mehr die Signatur, für die Sie eine Regel erstellt haben."
           }
         }
       }
@@ -10470,6 +10470,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindungsverlauf löschen?"
+          }
+        }
+      }
+    },
+    "The history could not be erased, so nothing was removed. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verlauf konnte nicht gelöscht werden, daher wurde nichts entfernt. %@"
+          }
+        }
+      }
+    },
+    "Erased the history": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf gelöscht"
           }
         }
       }
@@ -16741,13 +16763,13 @@
         }
       }
     },
-    "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions. Your rules, settings and history stay on this Mac.": {
+    "Removes the network filter and DNS proxy settings first, then the system extensions, then the background service, so connections are never left blocked. macOS asks you to approve removing the extensions. Your rules and settings stay on this Mac, and so does the history unless you erase it too.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen. Ihre Regeln, Einstellungen und der Verlauf bleiben auf diesem Mac."
+            "value": "Entfernt zuerst die Einstellungen für Netzwerkfilter und DNS-Proxy, dann die Systemerweiterungen und zuletzt den Hintergrunddienst, damit Verbindungen nie blockiert zurückbleiben. macOS fordert Sie auf, das Entfernen der Erweiterungen zu bestätigen. Ihre Regeln und Einstellungen bleiben auf diesem Mac, ebenso der Verlauf, wenn Sie ihn nicht mitlöschen."
           }
         }
       }
@@ -18634,6 +18656,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Deinstallieren"
+          }
+        }
+      }
+    },
+    "Uninstall and Erase History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deinstallieren und Verlauf löschen"
           }
         }
       }

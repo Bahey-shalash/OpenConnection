@@ -267,14 +267,28 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public private(set) var uninstalling = false
     /// What the last uninstall did, for the page: the log below it is easy to miss.
     public private(set) var uninstallResult: String?
+    /// What erases the history when an uninstall is to take it along. Set by the graph.
+    var historyEraser: HistoryEraser?
     /// Removes every component, including ones this app session did not install (state is not remembered across launches).
-    public func uninstallAll() async {
+    /// `erasingHistory`: the history goes first, because only the running service can erase its own. When it cannot, nothing is removed.
+    public func uninstallAll(erasingHistory: Bool = false) async {
         guard !uninstalling else { return }
         uninstalling = true
         uninstallResult = nil
         defer { uninstalling = false }
+        if erasingHistory, let historyEraser {
+            guard await historyEraser.erase() != nil else {
+                let message = tr("The history could not be erased, so nothing was removed. %@", historyEraser.mirror.syncMessage ?? "")
+                log.append(message)
+                uninstallResult = message
+                return
+            }
+            log.append(tr("Erased the history"))
+        }
         log.append(tr("Requested uninstall of OpenConnection"))
         let result = await realActivator().uninstallAll()
+        // Connections went on while macOS asked about the removal, and the app kept listing their places.
+        if erasingHistory { historyEraser?.forgetHere() }
         log.append(result)
         uninstallResult = result
         readStates()

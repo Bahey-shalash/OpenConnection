@@ -93,13 +93,10 @@ struct MonitorPane: View {
     }
     private func eraseHistory() {
         Task {
-            guard let result = await mirror.eraseHistory() else {
+            guard let result = await HistoryEraser(mirror: mirror, destinations: destinations, dns: dns).erase() else {
                 eraseMessage = mirror.syncMessage
                 return
             }
-            destinations.clearAndSave()
-            // The service empties its DNS log as well, so an open log window must not keep those rows.
-            dns.clear()
             eraseMessage = tr("%lld connections were erased.", result.connections)
         }
     }

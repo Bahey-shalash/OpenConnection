@@ -133,7 +133,7 @@ public struct SignatureIssue: Equatable, Sendable {
     public var headline: String {
         switch kind {
         case .modified: tr("This app has changed since you made a rule for it.")
-        case .suspicious: tr("macOS does not trust the signature of this app.")
+        case .suspicious: tr("This app no longer carries the signature you made a rule for.")
         case .wildcardNotApplied: tr("A rule for any app was not applied to this one.")
         }
     }

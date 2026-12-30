@@ -168,6 +168,7 @@ public struct AppPorts {
             guard store.settings.notifications.profileSwitching else { return }
             notifier.post(kind: .profileSwitch, title: tr("Profile changed"), body: note)
         }
+        activation.historyEraser = HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns)
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [simulation] in simulation.refresh() }
