@@ -35,8 +35,8 @@ The app tells what is not in force (Rules, and the page of the service), and so 
 that is refused with an error counts for the wait and for the service's own settings file, but takes no rule back: while the Keychain is not ready,
 that would lose a change for nothing.
 
-**An old change is not the cause.** The same file keeps which versions of the rules and settings the last lasting start has read. A file that is
-still the same stays, so two times Force Quit do not cost a person a rule that worked. If both are the same, the long blocklists are left out right
+**An old change is not the cause.** The same file keeps which versions of the rules and settings the last lasting start ran well with: those it has
+read, and those that were at least 75 s old when it ended or crashed. A file that is still the same stays, so two times Force Quit do not cost a person a rule that worked. If both are the same, the long blocklists are left out right
 after two crashes.
 
 ## A clean end

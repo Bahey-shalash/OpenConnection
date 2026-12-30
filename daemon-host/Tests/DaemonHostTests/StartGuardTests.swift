@@ -164,6 +164,35 @@ struct StartGuardTests {
         #expect(!start(boot: "next boot").isProven(rules))
     }
 
+    /// A rule that has worked for weeks must not go because the service then crashes twice.
+    @Test(
+        "a change made while the service runs stays when it ran well with it, and only then",
+        .timeLimit(.minutes(1)), arguments: [(80.0, true), (30, false)], [true, false])
+    func aChangeTheServiceRanWithStays(change: (age: TimeInterval, stays: Bool), wasEnded: Bool) async throws {
+        let rules = URL(fileURLWithPath: "/data/configuration.enc")
+        files.seed(rules, Data("one".utf8))
+        let running = start()
+        running.willRead(rules)
+        let lasted = Mutex(false)
+        running.runs { lasted.withLock { $0 = true } }
+        await clock.waitForSleepers(1)
+        clock.advance(by: StartGuard.lastingTime)
+        while !lasted.withLock({ $0 }) { await Task.yield() }
+
+        let changed = Date(timeIntervalSince1970: 1_800_100_000)
+        files.now = { changed }
+        try files.replace(rules, with: Data("two".utf8), mode: 0o600, durable: false)
+        files.now = { changed + change.age }
+        if wasEnded {
+            running.takeBack()
+            // The Mac was off for a day: that says nothing about the change.
+            files.now = { changed + 86_400 }
+        }
+        for _ in 0..<2 { start().willRead(rules) }
+        let third = start()
+        #expect(third.plan.changesGoBack && third.isProven(rules) == change.stays)
+    }
+
     @Test("a damaged count is no count")
     func aDamagedCountIsNoCount() {
         crash(3)

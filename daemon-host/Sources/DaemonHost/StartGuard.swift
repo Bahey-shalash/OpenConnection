@@ -21,7 +21,9 @@ struct StartPlan: Equatable, Sendable {
 /// in a small file beside the service's settings: a start is written down as failed when it begins, and forgotten when the service has run for a
 /// while (`lastingTime`). Whatever ends the service on purpose (a signal, an update) takes its start back.
 ///
-/// The file also says which versions of the rules and settings such a lasting start has read. Those did not crash the service, so they stay.
+/// The file also says which versions of the rules and settings such a start has run with for as long. Those did not crash the service, so they stay.
+/// Nothing watches for a change while the service runs: how old the files are is looked at when the service ends or, after a crash, at once by the
+/// next start.
 ///
 /// The count is of one program in one boot. After a restart of the Mac, a power cut or an update everything is tried afresh.
 ///
@@ -38,6 +40,8 @@ public final class StartGuard: Sendable {
     /// Seconds a start has to last.
     static let lastingTime: TimeInterval = 60
     static let longestWait: TimeInterval = 300
+    /// How old a change is that a lasting start has run with for `lastingTime`, with room for the moment until the next start.
+    static let provenAge: TimeInterval = 75
     /// Seconds before a refused start ends when the count could not be written, as before the first setup. launchd alone would try every 2 s.
     static let uncountedWait: TimeInterval = 10
 
@@ -50,8 +54,10 @@ public final class StartGuard: Sendable {
         var rulesWentBack: Bool?
         var settingsWentBack: Bool?
         var serviceFileWentBack: Bool?
-        /// When the files that the last lasting start has read were last written, by name.
+        /// When the files that the last lasting start ran well with were last written, by name.
         var proven: [String: Date]?
+        /// The last start was ended on purpose, so nobody knows how long ago that was.
+        var wasEnded: Bool?
 
         struct Program: Codable, Equatable {
             var size: Int64
@@ -65,6 +71,9 @@ public final class StartGuard: Sendable {
         var isWritten = false
         /// The files this start reads, as in `Record.proven`.
         var reads: [String: Date] = [:]
+        var files: [URL] = []
+        /// What a start that has lasted left in the file.
+        var lasting: Record?
         /// What this start and the ones before it took back.
         var repairs = StorageRepairs.none
     }
@@ -95,12 +104,14 @@ public final class StartGuard: Sendable {
     public func begin() {
         let attributes = try? fileSystem.attributes(programFile)
         let program = Record.Program(size: attributes?.size ?? 0, modified: attributes?.modified ?? .distantPast)
-        let found = (try? fileSystem.read(file)).flatMap { try? JSONDecoder().decode(Record.self, from: $0) }
-        let before = found.flatMap { $0.boot == boot && $0.program == program ? $0 : nil } ?? Record(boot: boot, program: program, proven: found?.proven)
+        let found = read()
+        let before =
+            found.flatMap { $0.boot == boot && $0.program == program ? $0 : nil } ?? Record(boot: boot, program: program, proven: found?.proven, wasEnded: true)
         let plan = Self.plan(after: before)
         var now = before
         now.starts += 1
         now.crashes += 1
+        now.wasEnded = nil
         // Written before the step is taken: one that itself ends the service is not tried again.
         if plan.changesGoBack { (now.rulesWentBack, now.settingsWentBack) = (false, false) }
         if plan.serviceFileGoesBack { now.serviceFileWentBack = false }
@@ -140,10 +151,27 @@ public final class StartGuard: Sendable {
         guard let modified = try? fileSystem.attributes(file).modified else { return true }
         return state.withLock { $0.records?.before.proven?[file.lastPathComponent] == modified }
     }
-    /// Remembers which version of the file this start reads, in case it lasts.
+    /// Remembers which version of the file this start reads, in case it lasts. When a lasting start has just crashed, it also sees whether that one
+    /// had run with this version long enough.
     func willRead(_ file: URL) {
-        let modified = try? fileSystem.attributes(file).modified
-        state.withLock { $0.reads[file.lastPathComponent] = modified }
+        let modified = modified(file)
+        state.withLock { state in
+            state.reads[file.lastPathComponent] = modified
+            state.files.append(file)
+            guard state.isWritten, var records = state.records, records.before.starts == 0, records.before.wasEnded != true, records.before.proven != nil,
+                let age = age(of: file), age >= Self.provenAge
+            else { return }
+            records.before.proven?[file.lastPathComponent] = modified
+            records.now.proven?[file.lastPathComponent] = modified
+            state.records = records
+            write(&state)
+        }
+    }
+    private func modified(_ file: URL) -> Date? { try? fileSystem.attributes(file).modified }
+    /// How long before the count was last written the file was. Both dates are the disk's, and the count was written a moment ago.
+    private func age(of file: URL) -> TimeInterval? {
+        guard let written = modified(self.file), let changed = modified(file) else { return nil }
+        return written.timeIntervalSince(changed)
     }
 
     func tookBack(rules: Bool = false, settings: Bool = false) {
@@ -182,15 +210,27 @@ public final class StartGuard: Sendable {
                 reads.isEmpty ? nil : Record(boot: records.now.boot, program: records.now.program, proven: reads)
             }
             guard lasts else { return }
+            if !reads.isEmpty { state.withLock { $0.lasting = read() } }
             lasted()
         }
     }
 
-    /// The service ends because it was told to, so this start did not fail.
+    /// The service ends because it was told to, so this start did not fail. One that has lasted notes what it ran well with until now.
     public func takeBack() {
+        state.withLock { state in
+            guard var record = state.lasting, fileSystem.exists(file) else { return }
+            state.lasting = nil
+            record.wasEnded = true
+            guard save(record) else { return }
+            for file in state.files {
+                if let age = age(of: file), age >= Self.provenAge { record.proven?[file.lastPathComponent] = modified(file) }
+            }
+            save(record)
+        }
         finish { records in
             guard records.before.starts > 0 || records.before.proven != nil else { return nil }
             var record = records.before
+            record.wasEnded = true
             record.rulesWentBack = records.now.rulesWentBack
             record.settingsWentBack = records.now.settingsWentBack
             record.serviceFileWentBack = records.now.serviceFileWentBack
@@ -223,6 +263,8 @@ public final class StartGuard: Sendable {
     }
 
     // MARK: the file
+
+    private func read() -> Record? { (try? fileSystem.read(file)).flatMap { try? JSONDecoder().decode(Record.self, from: $0) } }
 
     private func write(_ state: inout State) {
         if let now = state.records?.now { state.isWritten = save(now) }
