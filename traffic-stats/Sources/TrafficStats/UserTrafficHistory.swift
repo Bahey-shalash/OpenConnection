@@ -220,10 +220,13 @@ struct UserTrafficHistory: Sendable {
 
     static func fits(_ s: String?) -> Bool { (s?.utf8.count ?? 0) <= ByteReader.maxString }
 
-    static func isValid(_ e: TrafficEvent) -> Bool {
-        e.at >= 0 && e.at <= maxTime && !e.connectionID.isEmpty && fits(e.connectionID) && fits(e.codeIdentity) && fits(e.host) && fits(e.domain)
-            && fits(e.remoteAddress) && fits(e.ruleID) && fits(e.via) && (e.detail?.isValid ?? true)
+    /// Whether the decoder reads every text and the detail of `e` back.
+    static func fits(_ e: TrafficEvent) -> Bool {
+        fits(e.connectionID) && fits(e.codeIdentity) && fits(e.host) && fits(e.domain) && fits(e.remoteAddress) && fits(e.ruleID) && fits(e.via)
+            && (e.detail?.isValid ?? true)
     }
+
+    static func isValid(_ e: TrafficEvent) -> Bool { e.at >= 0 && e.at <= maxTime && !e.connectionID.isEmpty && fits(e) }
 
     mutating func applyEvent(_ e: TrafficEvent) -> RejectReason? {
         if e.connectionID.isEmpty { return applyNameless(e) }
@@ -261,7 +264,9 @@ struct UserTrafficHistory: Sendable {
         }
         if let r = e.ruleID, !r.isEmpty, ruleStats[r] == nil, ruleStats.count >= configuration.maxRules { return .capacity }
         let host = e.host.flatMap { $0.isEmpty ? nil : $0 }
-        let domain = e.domain.flatMap { $0.isEmpty ? nil : $0.lowercased() } ?? host.map { configuration.domainGrouping.domain(of: $0) }
+        // Some letters take more bytes in lower case, so a name that just fits can give a domain the snapshot could not be read with.
+        let domain = (e.domain.flatMap { $0.isEmpty ? nil : $0.lowercased() } ?? host.map { configuration.domainGrouping.domain(of: $0) })
+            .flatMap { Self.fits($0) ? $0 : nil }
         let ruleID = e.ruleID.flatMap { $0.isEmpty ? nil : $0 }
         let ident = e.codeIdentity.isEmpty ? "(unknown)" : e.codeIdentity
         let pk = intern(.process, ident)

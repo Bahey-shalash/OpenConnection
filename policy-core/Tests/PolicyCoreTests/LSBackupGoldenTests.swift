@@ -34,6 +34,15 @@ struct LSBackupGoldenTests {
         #expect(result.report.findings.contains { $0.key == LSBackupKeys.cloneRuleID && $0.kind == .note })
     }
 
+    @Test("a rule ID over the limit is replaced by a content-derived one")
+    func aRuleIDOverTheLimitIsReplaced() throws {
+        let long = String(repeating: "x", count: PolicyValidator.maximumIDBytes + 1)
+        let backup = String(decoding: try GoldenFile.read(Self.topic, "spec.lsbackup"), as: UTF8.self).replacingOccurrences(of: "user-chosen-id", with: long)
+        let result = try LSBackup.import(Data(backup.utf8), options: LSBackupImportOptions(now: GoldenConfiguration.exportDate))
+        #expect(result.configuration.policy.rules.allSatisfy { $0.id.hasPrefix("lsbackup-") })
+        #expect(result.report.findings.contains { $0.message.hasPrefix("an overlong x-openconnection-id") })
+    }
+
     /// Pins invariants.md D29 and M10: the standard export of the golden configuration is the golden byte for byte, and decoding then
     /// encoding the committed file reproduces it.
     @Test("the standard export matches the golden both ways")

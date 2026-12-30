@@ -17,6 +17,8 @@ final class ActiveProfileTracker {
     private(set) var revision: UInt64 = 0
     /// True after a save failed, until one succeeds (`ActiveProfileState.persisted`).
     private(set) var dirty = false
+    /// The clean-up of ended rules that is not in the configuration file yet: its boot, and the revision of the file without it.
+    private var unsavedCleanup: (bootID: String, revision: UInt64)?
 
     init(store: EncryptedSettingsStore?, activeProfileID: String?) {
         self.store = store
@@ -50,9 +52,17 @@ final class ActiveProfileTracker {
         state.changedAt = time
         _ = await persist()
     }
-    /// The boot the last completed clean-up of ended rules ran in.
-    var bootID: String? { state.bootID }
-    nonisolated(nonsending) func record(bootID: String) async {
+    /// Whether ended rules were already cleaned up in this boot. A clean-up that could not be saved counts too: the rules of the last boot are
+    /// gone from memory, and what looks like one of them now was made since.
+    func hasCleanedUp(in bootID: String) -> Bool { state.bootID == bootID || unsavedCleanup?.bootID == bootID }
+    /// Ended rules leave memory in `bootID`; the configuration file at `revision` still holds them.
+    func beginCleanup(in bootID: String, revision: UInt64) { unsavedCleanup = (bootID, revision) }
+    /// Writes down that `bootID` is cleaned up, unless the configuration file, at `revision`, still holds rules that ended: then the next start
+    /// has to delete them again. Every save writes the whole configuration, so any later one deleted them from the file.
+    nonisolated(nonsending) func recordCleanup(in bootID: String, revision: UInt64) async {
+        guard unsavedCleanup?.revision != revision else { return }
+        unsavedCleanup = nil
+        guard state.bootID != bootID else { return }
         state.bootID = bootID
         _ = await persist()
     }

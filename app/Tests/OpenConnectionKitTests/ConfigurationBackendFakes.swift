@@ -163,6 +163,7 @@ actor FakeBackend: ConfigurationBackend {
     private(set) var erases: [Bool] = []
     var eraseRefusal: String?
     func refuseErase(_ wire: String?) { eraseRefusal = wire }
+    func setStatistics(_ state: TrafficStoreState) { traffic.state = state }
     var unreadableSubscriptionStore: String?
     private(set) var rollbackAccepts = 0
     var rollbackRefusal: String?
@@ -178,6 +179,7 @@ actor FakeBackend: ConfigurationBackend {
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult {
         erases.append(includeRuleUsage)
         if let eraseRefusal { throw AgentClientError.service(ServiceReplyError(wire: eraseRefusal)) }
+        traffic.state = .ok
         return EraseHistoryResult(connections: 4, destinations: 3, ruleUsage: includeRuleUsage ? 2 : 0, generation: UInt64(erases.count))
     }
     /// How often the service was told to take its data with it, and what it answers when it refuses.

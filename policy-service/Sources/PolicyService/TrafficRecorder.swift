@@ -101,7 +101,7 @@ actor TrafficRecorder {
         self.clock = clock
     }
 
-    /// The store to write from now on: the reopened one after an accepted rollback.
+    /// The store to write from now on: the one opened after an accepted rollback or in place of a damaged one.
     func attach(_ store: PersistentTrafficHistory?) { self.store = store }
 
     nonisolated func enqueue(_ job: Job) {
@@ -154,10 +154,15 @@ actor TrafficRecorder {
     /// everything queued so far, together with what the recorder remembers of flows. The recording switch stays as it was.
     func erase(in store: PersistentTrafficHistory, includingRuleUsage: Bool) async throws -> ErasedHistory {
         await settle()
+        forgetFlows()
+        return try await store.eraseHistory(includingRuleUsage: includingRuleUsage)
+    }
+
+    /// Clears the memory-only view and what the recorder remembers of flows, for an erase.
+    func forgetFlows() {
         pendingHides.removeAll()
         lastData.removeAll()
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
-        return try await store.eraseHistory(includingRuleUsage: includingRuleUsage)
     }
 
     /// Hides connections in the live store; the caller hides them in the persistent one. Returns how many it held.

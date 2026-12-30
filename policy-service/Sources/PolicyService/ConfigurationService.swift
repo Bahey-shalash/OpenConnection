@@ -224,12 +224,12 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func removeEndedRules(bootID: String, liveness: any ProcessLivenessChecking) async -> [String] {
         await acquire()
         defer { release() }
-        let sameBoot = profiles.bootID == bootID
+        let sameBoot = profiles.hasCleanedUp(in: bootID)
         let ended = ConfigurationEdits.endedRuleIDs(in: configuration.policy, at: coordinator.currentTime, bootID: bootID, sameBoot: sameBoot) {
             liveness.isAlive(instanceID: $0) == false
         }
         guard !ended.isEmpty else {
-            if !sameBoot { await profiles.record(bootID: bootID) }
+            await profiles.recordCleanup(in: bootID, revision: revision)
             return []
         }
         var candidate = configuration
@@ -243,10 +243,9 @@ public actor ConfigurationService: ActiveProfileProviding {
             return []
         }
         configuration = candidate
-        do {
-            revision = try await save(projected)
-            if !sameBoot { await profiles.record(bootID: bootID) }
-        } catch { Log.error(.config, "Ended rules are removed but the configuration could not be saved", detail: "\(error)") }
+        profiles.beginCleanup(in: bootID, revision: revision)
+        do { revision = try await save(projected) } catch { Log.error(.config, "Ended rules are removed but could not be saved", detail: "\(error)") }
+        await profiles.recordCleanup(in: bootID, revision: revision)
         let removed = ended.sorted()
         traffic?.forgetRules(Array(removed.prefix(200)))
         changes?.publish(.configuration)

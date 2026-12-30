@@ -85,20 +85,4 @@ struct TrafficStatsHubTests {
         #expect(snapshot.connections.first?.latest?.closed == true)
         #expect(snapshot.totalTraffic == TrafficCounter(sent: 3, received: 4))
     }
-
-    @Test("an erase of an unusable store says so")
-    func anEraseOfAnUnusableStoreSaysSo() async throws {
-        let directory = try scratch.privateDirectory()
-        defer { try? FileManager.default.removeItem(at: directory) }
-        let traffic = directory.appendingPathComponent("traffic")
-        try FileManager.default.createDirectory(at: traffic, withIntermediateDirectories: true)
-        try Data("not a store".utf8).write(to: traffic.appendingPathComponent("traffic.snapshot"))
-        let hub = try TrafficStatsHub(directory: traffic, key: SymmetricKey(data: Data(repeating: 5, count: 32)), durable: false)
-        await #expect(throws: ServiceError.statisticsUnavailable(rollback: false), "an unusable store was erased") {
-            _ = try await hub.eraseHistory(EraseHistoryRequest())
-        }
-        await #expect(throws: ServiceError.statisticsUnavailable(rollback: false), "an unusable store answered") {
-            _ = try await hub.destinations(viewer: 501, includeOtherUsers: false, TrafficDestinationsQuery())
-        }
-    }
 }

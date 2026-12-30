@@ -109,13 +109,13 @@ struct LSBackupImporter {
         for (index, source) in document.rules.enumerated() {
             let path = "rules[\(index)]"
             guard var rule = map(source, path: path, groupIDs: groupIDs, profileIDs: profileIDs) else { continue }
-            if let id = source.cloneID, !id.isEmpty, seen[id] == nil {
+            if let id = source.cloneID, !id.isEmpty, id.utf8.count <= PolicyValidator.maximumIDBytes, seen[id] == nil {
                 rule.id = id
             } else {
                 if let id = source.cloneID, !id.isEmpty {
                     findings.add(
                         .note, path: path, key: LSBackupKeys.cloneRuleID, scope: "dupid",
-                        "a repeated \(LSBackupKeys.cloneRuleID) was replaced by a content-derived ID")
+                        "\(seen[id] == nil ? "an overlong" : "a repeated") \(LSBackupKeys.cloneRuleID) was replaced by a content-derived ID")
                 }
                 rule.id = try Self.derivedID(rule)
             }

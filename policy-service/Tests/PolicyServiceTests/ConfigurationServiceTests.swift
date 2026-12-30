@@ -155,6 +155,25 @@ struct ConfigurationServiceTests {
         #expect(settings == 1, "re-encryption leaves a missing settings file missing, so this is its first save")
     }
 
+    /// The statistics journal could not hold it, and a configuration saved before the limit must go on working.
+    @Test("a new rule ID over the limit is refused on every way in, and a stored one can still be edited")
+    func aNewRuleIDOverTheLimitIsRefused() async throws {
+        let long = String(repeating: "x", count: PolicyValidator.maximumIDBytes + 1)
+        let stored = Rule(id: "old" + long, action: .deny)
+        let f = try await fixture(Configuration(policy: Policy(rules: [stored], groups: [RuleGroup(id: "g")])))
+        let new = Rule(id: long, action: .deny)
+        for operation in [ConfigurationOperation.upsertRule(new), .replaceConfiguration(Configuration(policy: Policy(rules: [new])))] {
+            await #expect(throws: PolicyError.self) {
+                try await f.service.apply(ConfigurationChange(expectedRevision: 1, operations: [operation]), as: administrator())
+            }
+        }
+        await #expect(throws: PolicyError.self) { try await f.service.replaceGroupRules(groupID: "g", rules: [new]) }
+        #expect(throws: PolicyError.self) { try ConfigurationEdits.adding(new, to: Configuration(policy: Policy(rules: []))) }
+        let result = try await f.service.apply(
+            ConfigurationChange(expectedRevision: 1, operations: [.setRuleEnabled(id: stored.id, enabled: false)]), as: administrator())
+        #expect(result.revision == 2)
+    }
+
     /// Pins invariants.md X20: origin first, then administrator, then the settings revision.
     @Test("settings checks run in order")
     func settingsChecksRunInOrder() async throws {

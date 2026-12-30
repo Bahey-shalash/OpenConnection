@@ -79,6 +79,18 @@ public enum PolicyValidator {
             index: RuleIndex(policy.rules) { CompiledPolicy.names(of: $0, indexes.aceValues) })
     }
 
+    /// Bytes of a rule ID. The product's own have at most 64; the statistics store cannot read one of more than 4,096 back.
+    public static let maximumIDBytes = 256
+
+    /// Refuses a rule of `rules` with a longer ID, except one that `stored` has already. For a change and an importer: `validate` leaves this
+    /// out, because it also judges the stored configuration at every start, and an ID saved before this limit must not lock its owner out.
+    public static func validateNewIDs(of rules: [Rule], besides stored: [Rule]) throws {
+        let long = rules.filter { $0.id.utf8.count > maximumIDBytes }
+        guard !long.isEmpty else { return }
+        let known = Set(stored.map(\.id))
+        guard long.allSatisfy({ known.contains($0.id) }) else { throw PolicyError.invalid("A rule ID has more than \(maximumIDBytes) bytes") }
+    }
+
     /// Whether `destination` is one a rule may have: the check `validate` makes of a rule's destination, for an editor that asks before a
     /// rule exists. A list is one endpoint, so it is checked as a whole.
     public static func isValid(_ destination: Destination) -> Bool {

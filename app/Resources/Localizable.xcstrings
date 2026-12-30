@@ -8486,13 +8486,13 @@
         }
       }
     },
-    "The statistics store could not be opened (wrong key or damaged files). Rules and decisions are not affected.": {
+    "The statistics cannot be read, so new traffic is not recorded. Rules and decisions are not affected. If the files are damaged, an administrator can start afresh: choose “Erase History…” in the History settings.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Statistikspeicher konnte nicht geöffnet werden (falscher Schlüssel oder beschädigte Dateien). Regeln und Entscheidungen sind nicht betroffen."
+            "value": "Die Statistik kann nicht gelesen werden, daher wird neuer Datenverkehr nicht aufgezeichnet. Regeln und Entscheidungen sind nicht betroffen. Wenn die Dateien beschädigt sind, kann ein Administrator neu beginnen: Wählen Sie in den Einstellungen unter „Verlauf“ die Taste „Verlauf löschen …“."
           }
         }
       }

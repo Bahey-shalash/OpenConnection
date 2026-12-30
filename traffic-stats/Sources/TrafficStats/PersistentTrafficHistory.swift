@@ -106,13 +106,7 @@ public actor PersistentTrafficHistory {
         let snap = directory.appendingPathComponent("traffic.snapshot")
         let log = directory.appendingPathComponent("traffic.log")
         var info = RecoveryInfo()
-        let counter: GenerationCounterStore?
-        switch generationProtection {
-        case .directoryFile:
-            counter = FileGenerationCounter(url: directory.appendingPathComponent("traffic.generation"), key: key, durable: durable, fileSystem: fileSystem)
-        case .custom(let c): counter = c
-        case .none: counter = nil
-        }
+        let counter = generationProtection.counter(in: directory, key: key, durable: durable, fileSystem: fileSystem)
         var recorded: UInt64?
         var h: TrafficHistory
         var sseq: UInt64 = 0
@@ -407,7 +401,11 @@ public actor PersistentTrafficHistory {
 
     private func compactIfNeeded() throws { if logBytes >= compactionThreshold || journalHoldsReplacedRecords { try compact() } }
 
-    private func append(_ ops: [HistoryOperation]) throws {
+    /// Leaves out what recovery could not read: one such operation, and the next start would take the whole journal for damaged. Applying
+    /// it refuses it as invalid.
+    private func append(_ operations: [HistoryOperation]) throws {
+        let ops = operations.filter(\.isReadable)
+        guard !ops.isEmpty else { return }
         guard !journalFailed else { throw TrafficStatsError.io("journal unusable until the store is reopened") }
         if snapshotMayHoldNextNumber {
             try writeRecord([])
@@ -471,7 +469,7 @@ public actor PersistentTrafficHistory {
         return (try TrafficHistory.decodeSnapshot([UInt8](plain), configuration: configuration), seq)
     }
 
-    private static func writeSnapshot(_ h: TrafficHistory, seq: UInt64, to url: URL, key: SymmetricKey, durable: Bool, fileSystem: any FileSystem) throws {
+    static func writeSnapshot(_ h: TrafficHistory, seq: UInt64, to url: URL, key: SymmetricKey, durable: Bool, fileSystem: any FileSystem) throws {
         var head = Data(snapMagic)
         for i in 0..<8 { head.append(UInt8((seq >> UInt64(8 * i)) & 0xff)) }
         // Header and sealed body go to the file one after the other; joining them first would copy the whole snapshot once more.
@@ -482,7 +480,7 @@ public actor PersistentTrafficHistory {
         }
     }
 
-    private static func writeLog(header url: URL, durable: Bool, fileSystem: any FileSystem) throws {
+    static func writeLog(header url: URL, durable: Bool, fileSystem: any FileSystem) throws {
         try atomicWrite(to: url, durable: durable, fileSystem: fileSystem) { sink in try sink.write(Data(logMagic)) }
     }
 

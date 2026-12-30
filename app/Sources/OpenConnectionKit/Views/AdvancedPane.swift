@@ -195,7 +195,9 @@ private struct StatisticsSection: View {
                     }
                     if t.state == .unavailable {
                         Banner(
-                            text: "The statistics store could not be opened (wrong key or damaged files). Rules and decisions are not affected.",
+                            text:
+                                "The statistics cannot be read, so new traffic is not recorded. Rules and decisions are not affected. If the files are "
+                                + "damaged, an administrator can start afresh: choose “Erase History…” in the History settings.",
                             kind: .problem)
                     }
                     if t.droppedJobs > 0 { Note(tr("%lld statistics events could not be recorded.", count: t.droppedJobs)) }

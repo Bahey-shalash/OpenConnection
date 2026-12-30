@@ -70,6 +70,16 @@ struct JournalTag: Equatable, Sendable {
 }
 
 extension HistoryOperation {
+    /// Whether `decode` accepts what `encode` writes of it. The encoder knows no limit, the decoder does.
+    var isReadable: Bool {
+        switch self {
+        case .advance: true
+        case .ruleMatch(let rule, _, _): UserTrafficHistory.fits(rule)
+        case .report(let id, _, _): UserTrafficHistory.fits(id)
+        case .event(let event): UserTrafficHistory.fits(event)
+        }
+    }
+
     func encode(into w: inout ByteWriter) {
         let tag = JournalTag.of(self)
         w.u8(tag.byte)

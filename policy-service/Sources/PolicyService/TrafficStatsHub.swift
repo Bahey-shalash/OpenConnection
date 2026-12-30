@@ -28,8 +28,9 @@ public actor TrafficStatsHub: DecisionObserver {
         case ok
         /// The store is older than the generation recorded outside it: an earlier copy was restored or files were removed.
         case rollbackDetected(recorded: UInt64, found: UInt64)
-        /// The store could not be opened (wrong key, corruption, I/O). The message names the category only.
-        case unavailable(String)
+        /// The store could not be opened. `damaged`: its files are, or the key is wrong (which looks the same), so no later try can read
+        /// them. Otherwise the reason may pass (a locked keychain, a full disk) or the files are a newer build's.
+        case unavailable(damaged: Bool)
     }
 
     private let key: SymmetricKey
@@ -89,12 +90,12 @@ public actor TrafficStatsHub: DecisionObserver {
         } catch TrafficStatsError.rollbackDetected(let recorded, let found) {
             Log.error(.statistics, "Statistics store is older than the recorded generation (rollback)")
             return (nil, .rollbackDetected(recorded: recorded, found: found))
-        } catch TrafficStatsError.wrongKeyOrCorrupt {
+        } catch let error as TrafficStatsError where error.isDamage {
             Log.error(.statistics, "Statistics store has the wrong key or is damaged")
-            return (nil, .unavailable("wrong key or damaged statistics"))
+            return (nil, .unavailable(damaged: true))
         } catch {
-            Log.error(.statistics, "Statistics store could not be opened")
-            return (nil, .unavailable("statistics store could not be opened"))
+            Log.error(.statistics, "Statistics store could not be opened", detail: "\(error)")
+            return (nil, .unavailable(damaged: false))
         }
     }
 
@@ -102,11 +103,38 @@ public actor TrafficStatsHub: DecisionObserver {
     /// recorded generation to the restored store's.
     public func acceptRollback() async throws {
         guard case .rollbackDetected = integrity else { return }
-        (store, integrity) = Self.open(
-            directory: directory, key: key, configuration: configuration, durable: durable, protection: protection, allowRollback: true, clock: clock,
-            fileSystem: fileSystem)
+        reopen(allowRollback: true)
         await recorder.attach(store)
         guard store != nil else { throw ServiceError.storageFailure }
+    }
+    private func reopen(allowRollback: Bool = false) {
+        (store, integrity) = Self.open(
+            directory: directory, key: key, configuration: configuration, durable: durable, protection: protection, allowRollback: allowRollback, clock: clock,
+            fileSystem: fileSystem)
+    }
+
+    /// The way out of `.unavailable` for an erase: tries the store again, since what kept it closed may be over, and when its files are damaged
+    /// puts an empty one in their place (`PersistentTrafficHistory.startAfresh`). A store that cannot be read for another reason is left alone.
+    /// Returns whether it started afresh.
+    private func recoverStore() async throws -> Bool {
+        // What was queued before the erase does not belong in the new store.
+        await recorder.drain()
+        guard case .unavailable = integrity else { return false }
+        reopen()
+        var startedAfresh = false
+        if case .unavailable(damaged: true) = integrity {
+            do {
+                try PersistentTrafficHistory.startAfresh(
+                    directory: directory, key: key, configuration: configuration, durable: durable, generationProtection: protection, fileSystem: fileSystem)
+            } catch {
+                Log.error(.statistics, "The damaged statistics store could not be replaced", detail: "\(error)")
+                throw ServiceError.storageFailure
+            }
+            reopen()
+            startedAfresh = store != nil
+        }
+        if store != nil { await recorder.attach(store) }
+        return startedAfresh
     }
 
     /// The geolocation source for connection rows and `geoSummary`. nil = none.
@@ -337,10 +365,17 @@ public actor TrafficStatsHub: DecisionObserver {
     }
 
     /// Erases the recorded history of every user, in the store and in the memory-only view, and commits that to disk before it returns
-    /// (history-store-design.md, section 9, answer 2). Rule usage stays unless the request asks for it too. Recording goes on as before.
+    /// (history-store-design.md, section 9, answer 2). Rule usage stays unless the request asks for it too. Recording goes on as before, and
+    /// a damaged store starts afresh.
     public func eraseHistory(_ request: EraseHistoryRequest) async throws -> EraseHistoryResult {
+        let startedAfresh = try await recoverStore()
         let store = try requireStore()
         try builds.erase()
+        if startedAfresh {
+            await recorder.forgetFlows()
+            Log.notice(.statistics, "The damaged statistics store was replaced by an empty one")
+            return EraseHistoryResult(connections: 0, destinations: 0, ruleUsage: 0, generation: await store.generation)
+        }
         let erased = try await recorder.erase(in: store, includingRuleUsage: request.includeRuleUsage == true)
         Log.notice(.statistics, "Recorded history erased", detail: "\(erased.connections) connections, \(erased.destinations) destinations")
         return EraseHistoryResult(

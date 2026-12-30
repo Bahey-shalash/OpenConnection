@@ -69,6 +69,31 @@ extension ConfigurationServiceTests {
         #expect(try await savedIDs(fixture).count == 8)
     }
 
+    @Test("a first clean-up that cannot be saved spares the rules made after it, also once the disk has room again")
+    func aFirstCleanupThatCannotBeSavedSparesTheRulesMadeAfterIt() async throws {
+        let fixture = try await fixture(temporary)
+        #expect(chmod(fixture.directory.path, 0o500) == 0)
+        defer { chmod(fixture.directory.path, 0o700) }
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness).count == 5)
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        #expect(chmod(fixture.directory.path, 0o700) == 0)
+
+        let revision = await fixture.service.revisions().revision
+        let made = [
+            rule("new-logout", Lifetime(.untilLogout, token: "audit-session:100001")), rule("new-running", Lifetime(.untilProcessExit, token: "alive"))
+        ]
+        _ = try await fixture.service.apply(
+            ConfigurationChange(expectedRevision: revision, operations: made.map { .upsertRule($0) }), as: administrator())
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        #expect(try await savedIDs(fixture) == ["forever", "future", "this-boot", "new-logout", "new-running"])
+
+        // The change saved the whole configuration, so the boot is on record now and a restarted service spares them too.
+        let state = EncryptedSettingsStore(
+            url: fixture.directory.appendingPathComponent("state.enc"), keys: keys, keyIdentifier: "k1", format: EncryptedSettingsStore.stateFormat)
+        let saved = try #require(try await state.load())
+        #expect(try WireCoding.decoder.decode(ServiceState.self, from: saved.data).bootID == "boot:B")
+    }
+
     @Test("the boot token names this boot and stays the same")
     func theBootTokenNamesThisBoot() {
         #expect(UUID(uuidString: String(BootIdentity.current().dropFirst("boot:".count))) != nil)

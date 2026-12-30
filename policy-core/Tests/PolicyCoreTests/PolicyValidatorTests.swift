@@ -114,6 +114,20 @@ struct PolicyValidatorTests {
         #expect((engine != nil) == valid, "the engine")
     }
 
+    /// A stored configuration must open whatever its IDs are, so only a change and an import are held to the limit.
+    @Test("a rule ID over the limit is refused when it is new and kept when it is stored")
+    func aRuleIDOverTheLimitIsRefusedOnlyWhenItIsNew() throws {
+        let longest = Rule(id: String(repeating: "x", count: PolicyValidator.maximumIDBytes), action: .deny)
+        let tooLong = Rule(id: longest.id + "x", action: .deny)
+        try PolicyValidator.validateNewIDs(of: [longest], besides: [])
+        #expect(throws: PolicyError.self) { try PolicyValidator.validateNewIDs(of: [longest, tooLong], besides: [longest]) }
+        try PolicyValidator.validateNewIDs(of: [tooLong], besides: [tooLong])
+        _ = try PolicyValidator.validate(Policy(rules: [tooLong]))
+        #expect(throws: PolicyError.self, "an importer") {
+            try RuleImporter.merge([tooLong], into: Policy(rules: [], groups: [RuleGroup(id: "g")]), groupID: "g", strategy: .preferImported)
+        }
+    }
+
     @Test("a list of values is one endpoint")
     func aListOfValuesIsOneEndpoint() {
         var hosts = Destination(.host)

@@ -20,6 +20,7 @@ enum ConfigurationEdits {
             try mutate(&candidate, &active, operation)
         }
         if let id = active, !candidate.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
+        try PolicyValidator.validateNewIDs(of: candidate.policy.rules, besides: configuration.policy.rules)
         return (candidate, active, persist)
     }
 
@@ -42,6 +43,7 @@ enum ConfigurationEdits {
             if previous[rule.id]?.enabled == false { rule.enabled = false }
             candidate.policy.rules.append(rule)
         }
+        try PolicyValidator.validateNewIDs(of: rules, besides: configuration.policy.rules)
         return candidate
     }
 
@@ -114,6 +116,7 @@ enum ConfigurationEdits {
         guard !configuration.policy.rules.contains(where: { $0.id == rule.id }) else {
             throw ServiceError.invalidConfiguration("A rule with this ID already exists")
         }
+        try PolicyValidator.validateNewIDs(of: [rule], besides: [])
         var candidate = configuration
         candidate.policy.rules.append(rule)
         return candidate

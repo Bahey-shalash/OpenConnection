@@ -70,4 +70,14 @@ public enum GenerationProtection: Sendable {
     case custom(GenerationCounterStore)
     /// No rollback detection (the behavior before this feature existed).
     case none
+
+    /// The counter of the store in `directory`; nil without protection.
+    func counter(in directory: URL, key: SymmetricKey, durable: Bool, fileSystem: any FileSystem) -> (any GenerationCounterStore)? {
+        switch self {
+        case .directoryFile:
+            FileGenerationCounter(url: directory.appendingPathComponent("traffic.generation"), key: key, durable: durable, fileSystem: fileSystem)
+        case .custom(let counter): counter
+        case .none: nil
+        }
+    }
 }

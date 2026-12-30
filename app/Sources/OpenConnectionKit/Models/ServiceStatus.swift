@@ -146,6 +146,8 @@ extension ConfigurationMirror {
         do {
             let result = try await backend.eraseHistory(includeRuleUsage: includeRuleUsage)
             syncMessage = nil
+            // The erase started a damaged store afresh, so its notice goes now and not with a later poll.
+            if status.trafficStatus?.state == .unavailable { await refreshStatus() }
             return result
         } catch {
             syncMessage = errorText(error)

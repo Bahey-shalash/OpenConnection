@@ -12,6 +12,7 @@ public enum RuleImporter {
             incoming[index].groupID = groupID
             try VendorValueLimits.validateImported(incoming[index])
         }
+        try PolicyValidator.validateNewIDs(of: incoming, besides: policy.rules)
         // Validate duplicate IDs and malformed input before merging, even when skipped as equivalent.
         _ = try PolicyValidator.validate(Policy(rules: incoming, groups: policy.groups ?? []))
         if strategy == .replaceGroup { result.rules.removeAll { $0.groupID == groupID } }

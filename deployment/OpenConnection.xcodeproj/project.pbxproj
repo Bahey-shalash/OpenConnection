@@ -143,6 +143,7 @@
 		2FAFB8AE45A4E2A8DC1CDFB5 /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1AB231BEE2031C36C7E07BA /* main.swift */; };
 		2FB5BA681C273825BC311E5D /* DaemonSettings+KeyedStores.swift in Sources */ = {isa = PBXBuildFile; fileRef = D45EDC159A8EA31FA36A97CD /* DaemonSettings+KeyedStores.swift */; };
 		2FE8570E600FD66C7CCA1067 /* RulePriority.swift in Sources */ = {isa = PBXBuildFile; fileRef = 424D1FD90CEF7087A5EAEF17 /* RulePriority.swift */; };
+		308B5016F594E59D41BDBE14 /* StartingAfresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 36C300648F18378A4A859344 /* StartingAfresh.swift */; };
 		317E7E0613CAA8105A693FE4 /* TrafficStats.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8981D29F147108DAE25E8FC6 /* TrafficStats.framework */; };
 		319B7C55F25AF858B30224DE /* GeoLookup.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A2AB5D864716344E69A038C /* GeoLookup.framework */; };
 		31B2686C2796BA51D37B3D71 /* AlertHeldKeyGuard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4104F9DD181B2240AFABF325 /* AlertHeldKeyGuard.swift */; };
@@ -159,6 +160,7 @@
 		3653241FB94A6B13B7C8139B /* PolicyCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DAFFA80F16F681AD4D69BF5 /* PolicyCore.framework */; };
 		36F80FE71A8C00B9A6FCE854 /* ProgramIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD2E7E6704D2C9CB56F0C8AF /* ProgramIdentity.swift */; };
 		3709843711D72CF9C052B875 /* ScheduledLoop.swift in Sources */ = {isa = PBXBuildFile; fileRef = E83B7F60272A7A25A33A36C0 /* ScheduledLoop.swift */; };
+		370C0AD29BECB5411535C39B /* GeoSeedFile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 578BA2BA5C1167268424607C /* GeoSeedFile.swift */; };
 		37248CF7C8BD0DB968E49C75 /* LegacyImport.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC370C7DE72E1FAA5A347CCC /* LegacyImport.swift */; };
 		3725F10DB1B92338D43D50B5 /* LegacyConnectionHistoryArchive.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33762061F327F7EDB4C5EC2C /* LegacyConnectionHistoryArchive.swift */; };
 		373F3ED6F1D9F97E7BB1A0D2 /* DestinationsScreenModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = AE6F994C0C186740965BAB66 /* DestinationsScreenModel.swift */; };
@@ -1603,6 +1605,7 @@
 		35234277D28FD903A8748198 /* ProfileState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProfileState.swift; sourceTree = "<group>"; };
 		35FA78315EA5333A82D75861 /* HostEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostEnvironment.swift; sourceTree = "<group>"; };
 		3683056B702B0146ED4574BC /* PolicyExplaining.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyExplaining.swift; sourceTree = "<group>"; };
+		36C300648F18378A4A859344 /* StartingAfresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StartingAfresh.swift; sourceTree = "<group>"; };
 		36FF04BC123EEE0CB4C7DF5E /* public_suffix_list.dat */ = {isa = PBXFileReference; path = public_suffix_list.dat; sourceTree = "<group>"; };
 		37690B3E038A4C341D456B81 /* DestinationTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DestinationTable.swift; sourceTree = "<group>"; };
 		37CC7258A3220FE7F170C90B /* Unarchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Unarchive.swift; sourceTree = "<group>"; };
@@ -1686,6 +1689,7 @@
 		565A4192829258448386F12D /* BundleAdmission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleAdmission.swift; sourceTree = "<group>"; };
 		5672698C21A121A714693DE9 /* TierBuckets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TierBuckets.swift; sourceTree = "<group>"; };
 		56C212A29FC5C86E3166953A /* WelcomeTourView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeTourView.swift; sourceTree = "<group>"; };
+		578BA2BA5C1167268424607C /* GeoSeedFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoSeedFile.swift; sourceTree = "<group>"; };
 		5A0A25D8A40CE4530BCF92FA /* ServiceReplyMapping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceReplyMapping.swift; sourceTree = "<group>"; };
 		5A22C5EDBCCC2360E2F5A731 /* GeoLabelLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoLabelLayout.swift; sourceTree = "<group>"; };
 		5A9447BDA816F7F701832DE9 /* ThemeTokens.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeTokens.swift; sourceTree = "<group>"; };
@@ -2717,6 +2721,7 @@
 				D4369D90D7F6DC88A2084177 /* GeoLocation.swift */,
 				17CBDA5D58B781E32016ECA1 /* GeoPlaceTable.swift */,
 				D169C581FE4ADD3AFDDD7AD4 /* GeoRangeEncoder.swift */,
+				578BA2BA5C1167268424607C /* GeoSeedFile.swift */,
 				FCB20DDBACA7DAF3CB667994 /* GzipStream.swift */,
 				A9E3932CE1F1FDC6C77519B5 /* OCGeoWriter.swift */,
 			);
@@ -3399,6 +3404,7 @@
 				F089558DFE98B41C14127E6B /* ReviewedSendables.swift */,
 				76731DE2FE72C1121B1467A6 /* Snapshot.swift */,
 				2C216985F89A619BE1B45C17 /* SnapshotSections.swift */,
+				36C300648F18378A4A859344 /* StartingAfresh.swift */,
 				5672698C21A121A714693DE9 /* TierBuckets.swift */,
 				011AA07D6E4260303C32A00B /* TrafficHistory.swift */,
 				246926691C4426D7137E7295 /* UserTrafficHistory.swift */,
@@ -4448,6 +4454,7 @@
 				9DDAE66E7605BCE70CE28041 /* GeoLocation.swift in Sources */,
 				0CE8EC40FBD504318C560F6A /* GeoPlaceTable.swift in Sources */,
 				77C57DF4E378EB1EA9FB5228 /* GeoRangeEncoder.swift in Sources */,
+				370C0AD29BECB5411535C39B /* GeoSeedFile.swift in Sources */,
 				98BAFF1E041E255C484A8892 /* GzipStream.swift in Sources */,
 				466751D2C048AEB76E198784 /* OCGeoWriter.swift in Sources */,
 			);
@@ -4810,6 +4817,7 @@
 				D6F88823AC4069E292714D03 /* ReviewedSendables.swift in Sources */,
 				D6BE161349E6B46A5A3DD10C /* Snapshot.swift in Sources */,
 				6FAADC1692E502E65FFD114A /* SnapshotSections.swift in Sources */,
+				308B5016F594E59D41BDBE14 /* StartingAfresh.swift in Sources */,
 				A3550A766138867EFDB27775 /* TierBuckets.swift in Sources */,
 				B9A940EF29C38F2756D83B32 /* TrafficHistory.swift in Sources */,
 				CA0828693D8C411F9B3C1451 /* TrafficStatsBundleShim.swift in Sources */,

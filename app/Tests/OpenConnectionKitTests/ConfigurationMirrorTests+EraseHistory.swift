@@ -25,4 +25,17 @@ extension ConfigurationMirrorTests {
         let none = await local.mirror.eraseHistory()
         #expect(none == nil, "without a service there is nothing to erase")
     }
+
+    @Test("the notice of a store that cannot be read goes with the erase that started it afresh")
+    func theNoticeOfAStoreThatCannotBeReadGoesWithTheErase() async {
+        let backend = FakeBackend()
+        await backend.setPush(false)
+        await backend.setStatistics(.unavailable)
+        let store = makeStore()
+        await store.attach(backend)
+        await store.mirror.refreshStatus()
+        #expect(store.mirror.status.trafficStatus?.state == .unavailable)
+        await store.mirror.eraseHistory()
+        #expect(store.mirror.status.trafficStatus?.state == .ok)
+    }
 }

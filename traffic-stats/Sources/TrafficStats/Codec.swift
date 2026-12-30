@@ -10,6 +10,15 @@ public enum TrafficStatsError: Error, Equatable, Sendable {
     case io(String)
     /// The store is older than the recorded generation: an earlier copy was restored or data was removed.
     case rollbackDetected(recorded: UInt64, found: UInt64)
+
+    /// Whether the bytes of the files are bad, so that no later try can read them. A read that failed, a store of a newer build and one
+    /// with other tiers are not damage: there the files are right, and waiting or an update helps.
+    public var isDamage: Bool {
+        switch self {
+        case .corrupt, .wrongKeyOrCorrupt: true
+        case .invalidConfiguration, .unsupportedVersion, .configurationMismatch, .io, .rollbackDetected: false
+        }
+    }
 }
 
 /// Compact append-only byte encoder (LEB128 varints, length-prefixed UTF-8).
