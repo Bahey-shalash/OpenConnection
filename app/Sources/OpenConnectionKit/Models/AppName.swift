@@ -46,13 +46,14 @@ public enum AppName {
     /// What the background programs of macOS that go online most are for.
     static let plainNames = [
         "accountsd": "Internet Accounts", "akd": "Apple Account", "airportd": "Wi-Fi", "amsaccountsd": "App Store Account",
-        "analyticsd": "Apple Analytics", "appstoreagent": "App Store Updates", "apsd": "Push Notifications", "bird": "iCloud Drive",
-        "calaccessd": "Calendar", "cloudd": "iCloud", "com.apple.geod": "Maps and Places", "com.apple.WebKit.Networking": "Web Pages",
-        "configd": "Network Settings", "findmydeviced": "Find My", "geod": "Maps and Places", "identityservicesd": "iMessage and FaceTime",
-        "imagent": "Messages", "locationd": "Location Services", "mDNSResponder": "Name Lookup", "mobileassetd": "macOS Downloads",
-        "networkserviceproxy": "Private Relay", "nsurlsessiond": "Background Downloads", "parsecd": "Siri Suggestions",
-        "promotedcontentd": "Apple Ads", "rapportd": "Nearby Devices", "remindd": "Reminders", "searchpartyd": "Find My Network",
-        "sharingd": "AirDrop and Sharing", "softwareupdated": "Software Update", "syspolicyd": "App Safety Check", "timed": "Date and Time",
+        "analyticsd": "Apple Analytics", "appstoreagent": "App Store Updates", "apsd": "Push Notifications", "assistantd": "Siri", "bird": "iCloud Drive",
+        "calaccessd": "Calendar", "cloudd": "iCloud", "cloudphotod": "iCloud Photos",
+        "com.apple.Safari.SafeBrowsing.Service": "Dangerous Website Check", "com.apple.geod": "Maps and Places", "com.apple.WebKit.Networking": "Web Pages",
+        "configd": "Network Settings", "findmydeviced": "Find My", "geod": "Maps and Places", "homed": "Home and Accessories",
+        "identityservicesd": "iMessage and FaceTime", "imagent": "Messages", "locationd": "Location Services", "mDNSResponder": "Name Lookup",
+        "mobileassetd": "macOS Downloads", "networkserviceproxy": "Private Relay", "nsurlsessiond": "Background Downloads", "parsec-fbf": "Siri Suggestions",
+        "parsecd": "Siri Suggestions", "promotedcontentd": "Apple Ads", "rapportd": "Nearby Devices", "remindd": "Reminders", "searchpartyd": "Find My Network",
+        "sharingd": "AirDrop and Sharing", "softwareupdated": "Software Update", "syspolicyd": "App Safety Check", "timed": "Date and Time", "tipsd": "Tips",
         "triald": "Apple Experiments", "trustd": "Certificate Check", "weatherd": "Weather"
     ]
 }

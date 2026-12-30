@@ -1510,6 +1510,17 @@
         }
       }
     },
+    "iCloud Photos": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iCloud-Fotos"
+          }
+        }
+      }
+    },
     "IP address to reach it by (optional, for servers given by name)": {
       "extractionState": "manual",
       "localizations": {
@@ -2258,6 +2269,17 @@
         }
       }
     },
+    "Dangerous Website Check": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfung auf gefährliche Websites"
+          }
+        }
+      }
+    },
     "DNS": {
       "extractionState": "manual",
       "localizations": {
@@ -2397,6 +2419,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Datum und Uhrzeit"
+          }
+        }
+      }
+    },
+    "Tips": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipps"
           }
         }
       }
@@ -3476,6 +3509,17 @@
         }
       }
     },
+    "Home and Accessories": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Haus und Geräte"
+          }
+        }
+      }
+    },
     "HTTPS": {
       "extractionState": "manual",
       "localizations": {
@@ -4330,6 +4374,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Letztes Jahr"
+          }
+        }
+      }
+    },
+    "Siri": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siri"
           }
         }
       }

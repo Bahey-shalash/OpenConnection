@@ -23,6 +23,9 @@ struct AppNameTests {
         #expect(AppName.ofProcess(geod) == "Maps and Places")
         #expect(AppName.fileBehindPlainName(geod) == "com.apple.geod")
         #expect(AppName.of("/usr/sbin/mDNSResponder") == "Name Lookup")
+        #expect(AppName.of("/usr/libexec/tipsd") == "Tips")
+        let safeBrowsing = "/System/Library/PrivateFrameworks/SafariSafeBrowsing.framework/Versions/A/com.apple.Safari.SafeBrowsing.Service"
+        #expect(AppName.of(safeBrowsing) == "Dangerous Website Check")
         #expect(AppName.of("/usr/libexec/unknownd") == "unknownd")
         #expect(AppName.fileBehindPlainName("/usr/libexec/unknownd") == nil)
     }
