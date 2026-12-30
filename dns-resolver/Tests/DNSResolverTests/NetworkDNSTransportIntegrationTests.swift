@@ -13,7 +13,7 @@ struct NetworkDNSTransportIntegrationTests {
     private let dohName = "resolver.test"
 
     /// Pins invariants.md N29 and N31: a DoT resolver whose key does not match its pin never completes the handshake, so no DNS
-    /// byte is sent; with the right pin the handshake completes. (A DoQ case needs a QUIC server, which no fixture provides.)
+    /// byte is sent; with the right pin the handshake completes. The DoQ case is in `+Reuse`.
     @Test("a DoT pin mismatch never completes the handshake")
     func dotPinMismatchNeverCompletesTheHandshake() async throws {
         let server = try LocalDoHServer(

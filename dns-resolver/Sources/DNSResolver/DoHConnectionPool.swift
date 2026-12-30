@@ -33,7 +33,7 @@ extension ResolverEndpoint {
     /// Everything that decides how a connection is made and authenticated; connections are shared only between equal keys.
     var connectionKey: String {
         [
-            kind.rawValue, host, String(port), url?.absoluteString ?? "", bootstrapAddress ?? "",
+            kind.rawValue, host, String(port), serverName ?? "", url?.absoluteString ?? "", bootstrapAddress ?? "",
             spkiSHA256.map { $0.map { String(format: "%02x", $0) }.joined() } ?? ""
         ].joined(separator: "|")
     }

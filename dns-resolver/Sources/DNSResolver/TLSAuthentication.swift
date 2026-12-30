@@ -97,16 +97,28 @@ struct TLSVerificationContext: Sendable {
 /// Why a verify block refused the handshake. Network.framework reports a refused handshake only as a TLS failure, so the
 /// connection that installed the block keeps the reason here and reports it in place of `transport` (BUG-RES-01).
 final class TLSRefusal: Sendable {
-    private let reason = Mutex<ResolverError?>(nil)
+    private struct State {
+        var reason: ResolverError?
+        var report: (@Sendable (ResolverError) -> Void)?
+    }
+    private let state = Mutex(State())
+    /// Calls `report`, on the queue of the verify block, when it refuses. For a connection that does not show a refusal in its own state.
+    func whenRefused(_ report: @escaping @Sendable (ResolverError) -> Void) { state.withLock { $0.report = report } }
     /// The verify block for one handshake: records why it refused, and completes with the verdict.
     func verify(_ context: TLSVerificationContext, serverName: String, spkiSHA256: Data?) -> sec_protocol_verify_t {
         { [self] _, trust, complete in
             let refused = context.refusal(sec_trust_copy_ref(trust).takeRetainedValue(), serverName: serverName, spkiSHA256: spkiSHA256)
-            if let refused { reason.withLock { $0 = $0 ?? refused } }
+            if let refused {
+                let report = state.withLock { state in
+                    state.reason = state.reason ?? refused
+                    return state.report
+                }
+                report?(refused)
+            }
             complete(refused == nil)
         }
     }
     /// The refusal if the verify block refused the handshake, else `error`.
-    func error(or error: Error) -> Error { reason.withLock { $0 } ?? error }
-    var recorded: ResolverError? { reason.withLock { $0 } }
+    func error(or error: Error) -> Error { recorded ?? error }
+    var recorded: ResolverError? { state.withLock { $0.reason } }
 }

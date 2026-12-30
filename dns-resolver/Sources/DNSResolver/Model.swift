@@ -98,7 +98,7 @@ public enum DNSValidation {
 }
 
 /// DNS stream framing, excluding application parsing. A single query/response is used per connection.
-public struct DNSFrameDecoder {
+public struct DNSFrameDecoder: Sendable {
     private var storage = Data()
     public init() {}
     public mutating func append(_ data: Data, complete: Bool, requireFIN: Bool = false) throws -> Data? {

@@ -49,6 +49,7 @@ deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecur
 deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecurityStatus | Not wired: the Endpoint Security path, waiting for the entitlement; tests pin it.
 deployment/Sources/DeploymentController.swift:DeploymentController.endpointSecurityStep | Not wired: the Endpoint Security path, waiting for the entitlement; tests pin it.
 dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift:DoHConnectionPool.closeAll | test hook that waits for queued work or resets state; production never needs it
+dns-resolver/Sources/DNSResolver/DNSConnectionPool.swift:DNSConnectionPool.connectionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 dns-resolver/Sources/DNSResolver/DoHConnectionPool.swift:DoHConnectionPool.connectionCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 dns-resolver/Sources/DNSResolver/HPACK.swift:HPACKDecoder.dynamicEntryCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 dns-resolver/Sources/DNSResolver/HPACK.swift:HPACKDecoder.dynamicTableSize | test observation accessor over private state; a test-side extension could not reach it without widening access

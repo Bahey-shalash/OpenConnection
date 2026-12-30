@@ -50,3 +50,22 @@ extension DoHPooledRequest: @unchecked Sendable {}
 /// (`start(queue:)`), and the pool, the requests and the idle timer call into the connection only from that queue, so its
 /// fields never see two threads. `pool`, `state` and `link` are `let`.
 extension DoHPooledConnection: @unchecked Sendable {}
+
+/// The DoT and DoQ connection pool. Safe: `servers` and `nextTag` are touched only on `queue`; `exchange` and `renew` hand their work to
+/// `queue`, and `connectionCount` waits for it with `sync`, which is never called from the queue itself. The other properties are `let`.
+extension DNSConnectionPool: @unchecked Sendable {}
+
+/// One server of that pool with its questions and connection. Safe: it is read and written only on the pool's `queue`, where its timers
+/// and the events of its connection arrive too.
+extension DNSPooledServer: @unchecked Sendable {}
+
+/// One question waiting in that pool. Safe: its fields are touched only on the pool's `queue`; `exchange` and `query` are `let`.
+extension DNSPooledQuestion: @unchecked Sendable {}
+
+/// One DoT connection. Safe: `handler`, `asked`, `isReceiving` and `decoder` are touched only on the pool's `queue`, on which the pool calls `start`, `ask`
+/// and `close` and which also runs every callback of the connection. The other properties are `let`.
+extension NWTLSLink: @unchecked Sendable {}
+
+/// One DoQ connection. Safe: `queue`, `handler` and `streams` are touched only on the pool's `queue`, on which the pool calls `start`, `ask`
+/// and `close` and which also runs every callback of the group and its streams. The verify block runs elsewhere and only posts to that queue.
+extension NWQUICLink: @unchecked Sendable {}

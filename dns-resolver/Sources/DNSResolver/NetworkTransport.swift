@@ -1,29 +1,32 @@
 import Clocks
 import Foundation
 import Network
-import Security
 
 /// Real Network.framework transport. TLS/QUIC retain default trust evaluation and authenticated names.
 public struct NetworkDNSTransport: DNSExchangeTransport {
-    private let verification: TLSVerificationContext
-    /// DoH goes through one long-lived transport so its connections are reused across queries.
+    /// DoT and DoQ go through one pool, so their connections are reused across queries.
+    private let pool: DNSConnectionPool
+    /// DoH goes through one long-lived transport for the same reason.
     private let https: HTTPSDNSTransport
     /// The time of the exchange deadline and the UDP retransmit; tests pass a `ManualClock`.
     private let clock: any WallClock
     init(verification: TLSVerificationContext, https: HTTPSDNSTransport, clock: any WallClock) {
-        self.verification = verification
+        pool = DNSConnectionPool(factory: NWDNSLinkFactory(verification: verification), clock: clock)
         self.https = https
         self.clock = clock
     }
     public init() {
         self.init(verification: TLSVerificationContext(), https: HTTPSDNSTransport(), clock: SystemClock())
     }
-    /// A transport whose timers (and its DoH connections' timers) run on `clock`. DoH then uses its own pool, not the shared one.
+    /// A transport whose timers (and its connections' timers) run on `clock`. DoH then uses its own pool, not the shared one.
     public init(clock: any WallClock) {
         self.init(verification: TLSVerificationContext(), https: HTTPSDNSTransport(clock: clock), clock: clock)
     }
-    /// The network changed. Only DoH keeps connections between queries; the other kinds make one for each.
-    public func networkChanged() { https.networkChanged() }
+    /// The network changed: DoH, DoT and DoQ move to new connections. UDP and TCP make one for each query.
+    public func networkChanged() {
+        https.networkChanged()
+        pool.renew()
+    }
     public func exchange(_ query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval = 5) async throws -> Data {
         try await exchangeWithEvidence(query, endpoint: endpoint, timeout: timeout).response
     }
@@ -40,8 +43,11 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
             wire[0] = 0
             wire[1] = 0
         }
-        let operation = try NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, verification: verification, clock: clock)
-        let response = try await operation.run()
+        let response =
+            switch endpoint.kind {
+            case .tls, .quic: try await pool.exchange(wire, endpoint: endpoint, timeout: timeout)
+            default: try await NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, clock: clock).run()
+            }
         let parsed = try DNSValidation.response(response, for: wire, permitTruncated: endpoint.kind == .udp)
         if parsed.isTruncated {
             let tcp = try ResolverEndpoint(kind: .tcp, host: endpoint.host, port: endpoint.port)
@@ -58,7 +64,7 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
         return DNSExchangeEvidence(response: result, attempts: [DNSWireExchange(endpoint: endpoint, query: wire, response: response)])
     }
 }
-/// One UDP, TCP, DoT or DoQ query on its own connection. Its mutable state is confined to its `queue`.
+/// One UDP or TCP query on its own connection. Its mutable state is confined to its `queue`.
 final class NetworkExchange {
     let queue = DispatchQueue(label: "local.openconnection.dns.exchange")
     let connection: NWConnection
@@ -70,54 +76,21 @@ final class NetworkExchange {
     var decoder = DNSFrameDecoder()
     let clock: any WallClock
     var retransmitTimer: ClockTimer?
-    /// Why the verify block refused the handshake, reported in place of the TLS failure it causes.
-    let refusal: TLSRefusal
-    init(query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval, verification: TLSVerificationContext, clock: any WallClock) throws {
-        let refusal = TLSRefusal()
-        self.refusal = refusal
+    init(query: Data, endpoint: ResolverEndpoint, timeout: TimeInterval, clock: any WallClock) {
         self.query = query
         self.kind = endpoint.kind
         self.timeout = timeout
         self.clock = clock
         exchange = DeadlineExchange(queue: queue, clock: clock)
-        let parameters: NWParameters
-        switch endpoint.kind {
-        case .udp: parameters = .udp
-        case .tcp: parameters = .tcp
-        case .tls:
-            let tls = NWProtocolTLS.Options()
-            (endpoint.serverName ?? endpoint.host).withCString { sec_protocol_options_set_tls_server_name(tls.securityProtocolOptions, $0) }
-            sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
-            if endpoint.spkiSHA256 != nil || verification.usesTestAnchors {
-                Self.configureVerification(tls.securityProtocolOptions, endpoint: endpoint, context: verification, refusal: refusal)
-            }
-            parameters = NWParameters(tls: tls)
-        case .quic:
-            let options = NWProtocolQUIC.Options(alpn: ["doq"])
-            options.direction = .bidirectional
-            options.isDatagram = false
-            (endpoint.serverName ?? endpoint.host).withCString { sec_protocol_options_set_tls_server_name(options.securityProtocolOptions, $0) }
-            if endpoint.spkiSHA256 != nil || verification.usesTestAnchors {
-                Self.configureVerification(options.securityProtocolOptions, endpoint: endpoint, context: verification, refusal: refusal)
-            }
-            parameters = NWParameters(quic: options)
-        case .https: throw ResolverError.invalidEndpoint
-        }
+        let parameters: NWParameters = endpoint.kind == .udp ? .udp : .tcp
         parameters.includePeerToPeer = false
         connection = NWConnection(host: NWEndpoint.Host(endpoint.host), port: NWEndpoint.Port(rawValue: endpoint.port)!, using: parameters)
-    }
-    static func configureVerification(
-        _ options: sec_protocol_options_t, endpoint: ResolverEndpoint, context: TLSVerificationContext, refusal: TLSRefusal
-    ) {
-        sec_protocol_options_set_verify_block(
-            options, refusal.verify(context, serverName: endpoint.serverName ?? endpoint.host, spkiSHA256: endpoint.spkiSHA256),
-            DispatchQueue(label: "local.openconnection.dns.trust"))
     }
     func run() async throws -> Data {
         try await exchange.run(
             timeout: timeout,
             start: { self.connect() },
-            expire: { self.finish(.failure(self.refusal.error(or: ResolverError.timeout))) },
+            expire: { self.finish(.failure(ResolverError.timeout)) },
             cancel: { self.finish(.failure(CancellationError())) })
     }
     private func connect() {
@@ -125,9 +98,7 @@ final class NetworkExchange {
             guard let self else { return }
             switch state {
             case .ready: self.send()
-            case .failed(let error): self.finish(.failure(self.refusal.error(or: ResolverError.transport(String(describing: error)))))
-            // A refused handshake can leave the connection waiting to try again; it would be refused again.
-            case .waiting: if let refused = self.refusal.recorded { self.finish(.failure(refused)) }
+            case .failed(let error): self.finish(.failure(ResolverError.transport(String(describing: error))))
             case .cancelled: self.finish(.failure(ResolverError.cancelled))
             default: break
             }
@@ -139,7 +110,7 @@ final class NetworkExchange {
         do {
             let payload = kind == .udp ? query : try DNSFrameDecoder.encode(query)
             connection.send(
-                content: payload, contentContext: kind == .quic ? .finalMessage : .defaultMessage, isComplete: true,
+                content: payload,
                 completion: .contentProcessed { [weak self] error in
                     guard let self else { return }
                     if let error {
@@ -195,7 +166,7 @@ final class NetworkExchange {
                     return
                 }
                 do {
-                    if let message = try self.decoder.append(data ?? Data(), complete: complete, requireFIN: self.kind == .quic) {
+                    if let message = try self.decoder.append(data ?? Data(), complete: complete) {
                         self.finish(.success(message))
                     } else if complete {
                         self.finish(.failure(ResolverError.invalidFrame))
