@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 
 /// What importing a file into a list that already has entries would do, in numbers, so that the person can choose before it happens.
 struct ListImportPlan: Equatable, Sendable {
@@ -30,24 +31,66 @@ extension RuleRepository {
         let result = try importBlocklist(data, name: name)
         return (result.group.id, result.imported, result.rejectedLines.count)
     }
-    private func entries(in data: Data, for groupID: String) throws -> (incoming: RuleList, present: Set<String>) {
+    private func entries(in data: Data, for groupID: String) throws -> RuleList {
         let parsed = try BlocklistParser.parse(data, isPublicSuffix: RegistrableDomain.isPublicSuffix)
         guard !parsed.domains.isEmpty else { throw StoreError.invalid(tr("This file has no name to block, so nothing was changed.")) }
-        return (BlocklistParser.rules(from: parsed, groupID: groupID), Set(rules(inGroup: groupID).map(\.id)))
+        return BlocklistParser.rules(from: parsed, groupID: groupID)
     }
     func listImportPlan(_ data: Data, into groupID: String) throws -> ListImportPlan {
-        let (incoming, present) = try entries(in: data, for: groupID)
-        let named = Set(incoming.map(\.id))
+        let (incoming, present) = (try entries(in: data, for: groupID), rules(inGroup: groupID))
         return ListImportPlan(
-            now: present.count, inFile: named.count, new: named.subtracting(present).count, missing: present.subtracting(named).count)
+            now: present.count, inFile: incoming.count, new: incoming.ids(missingIn: present).count, missing: present.ids(missingIn: incoming).count)
     }
     /// Adds the file's entries to a list and keeps the ones it has. Returns how many were new.
     @discardableResult func addEntries(_ data: Data, to groupID: String) throws -> Int {
         try guardEditing()
-        let (incoming, present) = try entries(in: data, for: groupID)
-        var seen = present
-        let new = incoming.filter { seen.insert($0.id).inserted }
-        _ = try add(Array(new), approved: !settings.advanced.markNewBlocklistEntriesUnapproved)
+        guard let group = groups.first(where: { $0.id == groupID }) else { throw StoreError.notFound }
+        let incoming = try entries(in: data, for: groupID)
+        var entries = rules(inGroup: groupID)
+        let new = Set(incoming.ids(missingIn: entries))
+        guard !new.isEmpty else { return 0 }
+        entries.append(contentsOf: incoming.filter { new.contains($0.id) })
+        try setEntries(entries, of: group)
+        persist()
         return new.count
+    }
+
+    /// From this many changed entries on, a list is sent as a whole and not entry by entry.
+    static let sentWhole = 2_000
+
+    /// Makes `entries` the entries of a blocklist, which may be new: all of them in one change, or nothing.
+    func setEntries(_ entries: RuleList, of group: RuleGroup) throws {
+        var candidate = policy
+        let old = candidate.rules.rules(inGroup: group.id)
+        let isNew = !groups.contains { $0.id == group.id }
+        if isNew { candidate.groups = (candidate.groups ?? []) + [group] }
+        candidate.rules.removeRules(inGroup: group.id)
+        candidate.rules.append(entries)
+        let (gone, new) = (old.ids(missingIn: entries), Set(entries.ids(missingIn: old)))
+        var operations: [ConfigurationOperation] = isNew ? [.upsertGroup(group)] : []
+        let isWhole = link?.isPartial(blocklist: group.id) != true
+        if isWhole, gone.count + new.count > Self.sentWhole, let names = names(giving: entries, in: group, over: old) {
+            // Quotes, a comma and an escaped slash for each, and room for the rest of the change.
+            let size = names.reduce(100_000) { $0 + $1.utf8.count + 4 }
+            guard size < ConfigurationWire.maximumRequestBytes || !isRemote else {
+                throw StoreError.invalid(tr("The lists are too long to change in one step. Split them into several files."))
+            }
+            operations = [.replaceNameList(group: group, names: names)]
+        } else {
+            operations += gone.map { .deleteRule(id: $0) } + entries.filter { new.contains($0.id) }.map { .upsertRule($0) }
+        }
+        try commit(candidate)
+        emit(operations)
+        for id in gone { ruleMetadata.removeValue(forKey: id) }
+        let approved = !settings.advanced.markNewBlocklistEntriesUnapproved
+        // Nothing is written down about every entry of a long list, only that somebody has to look at it.
+        if !approved || new.count <= Self.sentWhole { for id in new { ruleMetadata[id] = RuleMetadata(createdAt: now, approved: approved) } }
+    }
+    /// The names that make the service arrive at exactly these entries. Nil when some of them say more than a name.
+    private func names(giving entries: RuleList, in group: RuleGroup, over old: RuleList) -> [String]? {
+        let names = entries.compactMap { $0.destination?.value }
+        var made = BlocklistParser.rules(for: names, groupID: group.id)
+        made.switchOff(old.switchedOffIDs)
+        return made == entries ? names : nil
     }
 }

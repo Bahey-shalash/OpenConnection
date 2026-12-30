@@ -9,11 +9,7 @@ extension RuleRepository {
         enabled: Bool = true
     ) throws -> RuleGroup {
         try guardEditing()
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the group.")) }
-        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
-            throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
-        }
+        let trimmed = try freeGroupName(name)
         let group = RuleGroup(id: UUID().uuidString, enabled: enabled, isBlocklist: isBlocklist)
         var candidate = policy
         candidate.groups = (candidate.groups ?? []) + [group]
@@ -22,6 +18,15 @@ extension RuleRepository {
         emit([.upsertGroup(group)])
         persist()
         return group
+    }
+    /// The name without the space around it, when no group has it.
+    private func freeGroupName(_ name: String) throws -> String {
+        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the group.")) }
+        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+            throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
+        }
+        return trimmed
     }
     public func setGroupEnabled(_ enabled: Bool, groupID: String) throws {
         try guardEditing()
@@ -57,13 +62,16 @@ extension RuleRepository {
         var candidate = policy
         candidate.groups?.removeAll { $0.id == id }
         let members = candidate.rules.rules(inGroup: id).map(\.id)
+        var kept: [Rule] = []
         if deleteRules {
             candidate.rules.removeRules(inGroup: id)
         } else {
             candidate.rules = RuleList(
                 candidate.rules.map { rule in
+                    guard rule.groupID == id else { return rule }
                     var rule = rule
-                    if rule.groupID == id { (rule.groupID, rule.enabled) = (nil, false) }
+                    (rule.groupID, rule.enabled) = (nil, false)
+                    kept.append(rule)
                     return rule
                 })
         }
@@ -71,7 +79,7 @@ extension RuleRepository {
         groupMetadata.removeValue(forKey: id)
         if deleteRules { for m in members { ruleMetadata.removeValue(forKey: m) } } else { approveNot(members) }
         // Kept rules are rewritten first, because the service refuses to delete a group that rules still reference.
-        emit((deleteRules ? [] : members.compactMap { m in rule(m).map { .upsertRule($0) } }) + [.deleteGroup(id: id, deleteRules: deleteRules)])
+        emit(kept.map { .upsertRule($0) } + [.deleteGroup(id: id, deleteRules: deleteRules)])
         persist()
     }
 
@@ -86,25 +94,15 @@ extension RuleRepository {
         if let existing, link?.isPartial(blocklist: existing) == true {
             throw StoreError.invalid(tr("The service sent only part of this blocklist, so it cannot be refreshed from here."))
         }
-        let group: RuleGroup
-        if let existing, let g = groups.first(where: { $0.id == existing && $0.isBlocklist }) {
-            group = g
-        } else {
-            group = try addGroup(name: name, kind: subscriptionURL == nil ? .imported : .subscribed, isBlocklist: true, subscriptionURL: subscriptionURL)
-        }
-        let incoming = BlocklistParser.rules(from: parsed, groupID: group.id)
-        let present = Set(policy.rules.rules(inGroup: group.id).map(\.id))
-        var candidate = policy
-        // Replace the list's contents so a refresh removes entries the publisher dropped.
-        candidate.rules.removeRules(inGroup: group.id)
-        candidate.rules.append(incoming)
-        try commit(candidate)
-        let incomingIDs = Set(incoming.map(\.id))
-        // Only the difference is sent; the group itself was already sent by addGroup.
-        emit(present.subtracting(incomingIDs).sorted().map { .deleteRule(id: $0) } + incoming.filter { !present.contains($0.id) }.map { .upsertRule($0) })
-        let unapproved = settings.advanced.markNewBlocklistEntriesUnapproved
-        for r in incoming where !present.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !unapproved) }
-        for id in present.subtracting(incoming.map(\.id)) { ruleMetadata.removeValue(forKey: id) }
+        let known = groups.first { $0.id == existing && $0.isBlocklist }
+        let kind = subscriptionURL == nil ? GroupKind.imported : .subscribed
+        let group = known ?? RuleGroup(id: UUID().uuidString, enabled: true, isBlocklist: true)
+        let title = try known == nil ? freeGroupName(name) : name
+        // The list as the publisher has it now, so that a refresh removes entries they dropped. One that was switched off stays off.
+        var incoming = BlocklistParser.rules(from: parsed, groupID: group.id)
+        incoming.switchOff(policy.rules.rules(inGroup: group.id).switchedOffIDs)
+        try setEntries(incoming, of: group)
+        if known == nil { groupMetadata[group.id] = GroupMetadata(name: title, kind: kind, subscriptionURL: subscriptionURL) }
         updateGroupMetadata(group.id) {
             $0.lastChecked = now
             $0.lastChanged = now

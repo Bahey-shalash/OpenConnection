@@ -81,6 +81,7 @@ public enum Format {
             case .timedOut: return "the service did not answer in time"
             case .malformedReply: return "the service sent a reply this program cannot read"
             case .oversizedReply: return "the service reply was too large (try a narrower query)"
+            case .oversizedRequest: return "the change is too large to send in one step (split the lists)"
             case .unauthorizedReply: return "the service reply did not belong to this user"
             case .invalidConfiguration: return "invalid connection settings or request"
             case .invalidAction: return "invalid action"

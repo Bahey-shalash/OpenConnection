@@ -29,6 +29,7 @@ private func serviceErrorText(_ failure: AgentClientError) -> String {
     case .disconnected, .interrupted: tr("The background service is not answering.")
     case .timedOut: tr("The background service took too long to answer.")
     case .invalidConfiguration: tr("The connection details of the background service are not valid.")
+    case .oversizedRequest: tr("The lists are too long to change in one step. Split them into several files.")
     case .unauthorizedReply: tr("The program that answered is not OpenConnection's background service, so its answer was ignored.")
     case .malformedReply, .oversizedReply, .invalidAction:
         tr("The app and the background service do not understand each other. This can happen during an update. Quit and reopen OpenConnection.")

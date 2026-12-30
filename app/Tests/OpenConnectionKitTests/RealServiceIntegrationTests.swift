@@ -102,6 +102,36 @@ private struct FixedKeys: ConfigurationKeyProvider {
         #expect(allowed.details.contains("The list “Ads” leaves out ads.example.com because you allowed it."))
     }
 
+    @Test("a long list is imported, saved, restored and read back against the real service")
+    func aLongListGoesThereAndBack() async throws {
+        let h = try await makeHarness()
+        defer { teardown(h) }
+        let store = makeStore(SystemClock())
+        await store.attach(h.client)
+        try store.add(domainRule(id: "own"))
+        let names = (0..<25_000).map { "tracker-\($0).advertising.example" }
+        let list = try store.importBlocklist(Data(names.joined(separator: "\n").utf8), name: "Long").group.id
+        await store.flushRemote()
+        #expect(store.syncMessage == nil)
+        let expected = store.repository.policy.rules
+        #expect(await h.configuration.currentPolicy().rules == expected)
+
+        let backup = try store.exportBackup()
+        try store.repository.deleteGroup(list, deleteRules: true)
+        try store.repository.importBackup(backup)
+        await store.flushRemote()
+        #expect(store.syncMessage == nil)
+        #expect(await h.configuration.currentPolicy().rules == expected, "a backup with a long list is one request")
+
+        let other = makeStore(SystemClock())
+        other.mirror.showsLists = { false }
+        await other.attach(h.client)
+        #expect(other.partialBlocklists == [list: 25_000] && other.rules.map(\.id) == ["own"])
+        other.mirror.showsLists = { true }
+        await other.mirror.loadLists()
+        #expect(other.repository.policy.rules == expected, "every entry, in the order of the service")
+    }
+
     @Test("the store, the alert and the monitor work against the real service")
     func storeAlertAndMonitorWorkAgainstTheRealService() async throws {
         let h = try await makeHarness()

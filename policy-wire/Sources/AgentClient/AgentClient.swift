@@ -6,7 +6,7 @@ import ProcessIdentityBoundary
 
 public enum AgentClientError: Error, Equatable, Sendable {
     case invalidConfiguration, disconnected, interrupted, timedOut, malformedReply
-    case oversizedReply, invalidAction, remote(String), unauthorizedReply
+    case oversizedReply, oversizedRequest, invalidAction, remote(String), unauthorizedReply
     /// A stable error code returned by the service's configuration, reply and monitor calls.
     case service(ServiceReplyError)
 }
@@ -193,7 +193,7 @@ public final class AgentClient: @unchecked Sendable {
     public func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
         guard !change.operations.isEmpty, change.operations.count <= ConfigurationWire.maximumOperations else { throw AgentClientError.invalidConfiguration }
         let payload = try change.payload()
-        guard payload.count <= ConfigurationWire.maximumRequestBytes else { throw AgentClientError.invalidConfiguration }
+        guard payload.count <= ConfigurationWire.maximumRequestBytes else { throw AgentClientError.oversizedRequest }
         return try await call { proxy, reply in proxy.updateConfiguration(payload: payload, withReply: reply) }
     }
     public func settings() async throws -> SettingsSnapshot {

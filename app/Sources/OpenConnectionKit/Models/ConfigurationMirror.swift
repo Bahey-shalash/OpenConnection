@@ -35,7 +35,8 @@ import PolicyWire
     public var onPromptsChanged: (() -> Void)?
 
     @ObservationIgnored var knownRevision: UInt64 = 0
-    @ObservationIgnored var pendingOps: [ConfigurationOperation] = []
+    /// The edits that wait to be sent, each with its operations. An edit is sent in one piece, so that it happens as a whole or not at all.
+    @ObservationIgnored var pendingOps: [[ConfigurationOperation]] = []
     @ObservationIgnored let flushing = AsyncTurnstile()
     /// The screen was set to the service's state while newer edits were still queued, so it lacks them until it is read again.
     @ObservationIgnored private var screenLacksQueuedEdits = false
@@ -78,7 +79,9 @@ import PolicyWire
     func entriesNotLoaded(in groupID: String) -> Int? { partialBlocklists[groupID] }
     func send(_ operations: [ConfigurationOperation]) {
         guard isRemote, !applyingRemote, !operations.isEmpty else { return }
-        pendingOps.append(contentsOf: operations)
+        // Too many for one change: the rules as they are now say the same in one operation.
+        let fits = operations.count <= ConfigurationWire.maximumOperations || holdsPartialBlocklists
+        pendingOps.append(fits ? operations : [.replaceConfiguration(repository.configuration)])
         Task { await flushOperations() }
     }
     /// A change is on its way to the service, or waits for its turn.
@@ -265,7 +268,7 @@ import PolicyWire
 
     // MARK: operations
 
-    /// Sends queued operations in order, at most 5,000 per change. A conflict or rejection drops what is queued, reloads the
+    /// Sends queued edits in order, several short ones in one change and never a part of one. A conflict or rejection drops what is queued, reloads the
     /// service's state and reports it, so the screen never keeps changes the service does not have.
     public func flushRemote() async {
         await flushOperations()
@@ -277,8 +280,8 @@ import PolicyWire
         flushing.enter()
         defer { flushing.leave() }
         while !pendingOps.isEmpty {
-            let batch = Array(pendingOps.prefix(5_000))
-            pendingOps.removeFirst(batch.count)
+            var batch = pendingOps.removeFirst()
+            while let next = pendingOps.first, batch.count + next.count <= 5_000 { batch += pendingOps.removeFirst() }
             do {
                 let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: batch))
                 knownRevision = result.revision
