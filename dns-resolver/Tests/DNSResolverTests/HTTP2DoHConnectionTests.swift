@@ -148,6 +148,7 @@ struct HTTP2DoHConnectionTests {
         let reset = try #require(frames(cancel.output).first)
         #expect(reset.type == HTTP2Frame.resetStream)
         #expect(reset.stream == 1)
+        #expect(frames(cancel.output).last?.type == HTTP2Frame.ping, "asks whether the connection still works")
         // The late answer for stream 1 inserts "x-seen: 1" into the HPACK dynamic table (index 62); the answer for stream 3
         // refers to it. If the abandoned block were skipped, decoding stream 3 would fail.
         let late = response(

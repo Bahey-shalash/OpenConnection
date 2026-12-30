@@ -96,6 +96,8 @@ struct HTTP2DoHConnection {
     private var nextStream: UInt32 = 1
     private var sendWindow = 65_535, peerStreamWindow = 65_535, peerMaxConcurrent = Int.max
     private(set) var goneAway = false
+    /// Whether a PING of ours is unanswered; one at a time is enough.
+    private var awaitsPong = false
 
     init(target: DoHRequestTarget) { self.target = target }
     fileprivate static func failure(_ text: String) -> ResolverError { .transport("HTTP/2 " + text) }
@@ -131,6 +133,12 @@ struct HTTP2DoHConnection {
         } else if let id = streams.first(where: { $0.value.tag == tag })?.key {
             streams[id] = nil
             progress.send(HTTP2Frame(type: HTTP2Frame.resetStream, flags: 0, stream: id, payload: [0, 0, 0, 8]))  // CANCEL
+            // The server owes nothing for a stream that was reset. The PING gives it something to answer, so that a connection that works can
+            // be told from a dead one (RFC 9113 section 6.7).
+            if !awaitsPong {
+                awaitsPong = true
+                progress.send(HTTP2Frame(type: HTTP2Frame.ping, flags: 0, stream: 0, payload: Array(repeating: 0, count: 8)))
+            }
         }
         try? flush(into: &progress)
         return progress
@@ -240,10 +248,12 @@ struct HTTP2DoHConnection {
         progress.send(HTTP2Frame(type: HTTP2Frame.settings, flags: HTTP2Frame.ack, stream: 0, payload: []))
     }
 
-    private func ping(_ frame: HTTP2Frame, into progress: inout Progress) throws {
+    private mutating func ping(_ frame: HTTP2Frame, into progress: inout Progress) throws {
         guard frame.stream == 0, frame.payload.count == 8 else { throw Self.failure("malformed PING") }
         if frame.flags & HTTP2Frame.ack == 0 {
             progress.send(HTTP2Frame(type: HTTP2Frame.ping, flags: HTTP2Frame.ack, stream: 0, payload: frame.payload))
+        } else {
+            awaitsPong = false
         }
     }
 

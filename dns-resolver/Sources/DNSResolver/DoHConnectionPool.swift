@@ -61,8 +61,8 @@ final class DoHConnectionPool {
         return try await request.exchange.run(
             timeout: timeout,
             start: { self.begin(request, endpoint: endpoint, bootstrapAddress: bootstrapAddress, target: target) },
-            expire: { [weak self] in self?.abort(request, ResolverError.timeout) },
-            cancel: { self.abort(request, CancellationError()) })
+            expire: { [weak self] in self?.abort(request, ResolverError.timeout, timedOut: true) },
+            cancel: { self.abort(request, CancellationError(), timedOut: false) })
     }
 
     /// Connections that are open now, whether idle or busy. Lets a test see an idle close.
@@ -105,7 +105,7 @@ final class DoHConnectionPool {
     }
 
     /// Ends a request early (deadline or cancellation) and releases whatever it occupied.
-    fileprivate func abort(_ request: DoHPooledRequest, _ error: Error) {
+    private func abort(_ request: DoHPooledRequest, _ error: Error, timedOut: Bool) {
         guard request.exchange.outcome == nil else { return }
         let connection = request.connection
         request.finish(.failure(error))
@@ -114,15 +114,22 @@ final class DoHConnectionPool {
             connection.abandon(request)
         } else {
             state.waiters.removeAll { $0 === request }
-            // Nobody waits any more for a connection that is still being made: stop making it.
-            if state.waiters.isEmpty { for connection in state.connections where connection.isConnecting { connection.close() } }
+            if state.waiters.isEmpty {
+                // A cancelled query was answered by another server first. The handshake goes on, so that the next query finds this one ready.
+                for connection in state.connections where connection.isConnecting {
+                    if timedOut { connection.close() } else { connection.limitHandshake() }
+                }
+            }
         }
         pump(state)
     }
 
     /// Hands waiting requests to connections that can take them and opens connections where none can.
     fileprivate func pump(_ state: DoHEndpointState) {
-        if !state.waiters.isEmpty { for connection in state.connections where connection.isStale { connection.close() } }
+        if !state.waiters.isEmpty {
+            for connection in state.connections where connection.isStale { connection.close() }
+            for connection in state.connections where connection.isSilent { connection.handOver() }
+        }
         while let request = state.waiters.first, let connection = state.connections.first(where: \.canAccept) {
             state.waiters.removeFirst()
             connection.submit(request)
@@ -204,6 +211,8 @@ final class DoHPooledConnection {
     var idleTimer: ClockTimer?
     /// Wall time. The idle timer stands still while the Mac sleeps, and the server does not wait.
     fileprivate var idleSince: Date?
+    /// Uptime of the first HTTP/2 query after anything last came back; nil when none was sent since.
+    private var silentSince: TimeInterval?
 
     init(pool: DoHConnectionPool, state: DoHEndpointState, link: any DoHLink) {
         self.pool = pool
@@ -224,6 +233,9 @@ final class DoHPooledConnection {
     }
     /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept.
     fileprivate var isStale: Bool { isIdle && idleSince.map { pool.clock.now().timeIntervalSince($0) > pool.idleTimeout } ?? false }
+    /// Nothing came back for `silenceLimit` after a query, not even a word about the connection itself: it is taken for dead. An HTTP/1.1
+    /// connection needs no such check, because it is closed with the query that is given up on it.
+    fileprivate var isSilent: Bool { silentSince.map { pool.clock.uptime() - $0 >= DNSConnectionPool.silenceLimit } ?? false }
     private var isIdle: Bool { (phase == .http1 && h1 == nil) || (phase == .http2 && h2Requests.isEmpty) }
 
     // MARK: Events from the link
@@ -234,6 +246,7 @@ final class DoHPooledConnection {
         case .ready(let applicationProtocol):
             guard phase == .connecting else { break }
             state.growthBlocked = false
+            cancelIdle()
             // No ALPN result means the server ignored the extension, which leaves HTTP/1.1 (RFC 7301 section 3.1).
             if applicationProtocol == "h2" {
                 phase = .http2
@@ -244,6 +257,7 @@ final class DoHPooledConnection {
                 phase = .http1
             }
         case .data(let data, let endOfStream):
+            silentSince = nil
             switch phase {
             case .http2: receiveHTTP2(data, endOfStream: endOfStream)
             case .http1: receiveHTTP1(data, endOfStream: endOfStream)
@@ -272,6 +286,7 @@ final class DoHPooledConnection {
         switch phase {
         case .http2:
             h2Requests[request.tag] = request
+            silentSince = silentSince ?? pool.clock.uptime()
             do { apply(try h2!.submit(tag: request.tag, query: request.query)) } catch {
                 h2Requests[request.tag] = nil
                 request.finish(.failure(error))
@@ -399,6 +414,15 @@ final class DoHPooledConnection {
     }
     private func refreshIdle() {
         if isIdle { if idleTimer == nil { pool.scheduleIdle(self) } } else { cancelIdle() }
+    }
+    /// Gives a handshake nobody waits for a limited time. It uses the idle timer, which a connection being made does not need.
+    fileprivate func limitHandshake() {
+        guard idleTimer == nil else { return }
+        idleTimer = ClockTimer(after: DNSConnectionPool.handshakeLimit, clock: pool.clock, queue: pool.queue) { [weak self] in
+            guard let self, self.isConnecting else { return }
+            self.close()
+            self.pool.pump(self.state)
+        }
     }
     func idleExpired() {
         idleTimer = nil

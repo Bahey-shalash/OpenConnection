@@ -22,6 +22,10 @@ final class ScriptedNetwork: DoHLinkFactory, @unchecked Sendable {
     /// HTTP/1.1: answer with `Connection: close` and hang up.
     var closeAfterAnswer = false
     var failToConnect = false
+    /// HTTP/2: whether the server says it is alive when asked.
+    var answersPing = true
+    /// The handshake stays unfinished until `finishHandshake`.
+    var holdHandshake = false
     var refuseLinks = false
     private let lock = NSLock()
     private var all: [ScriptedLink] = [], seenRequests: [Seen] = [], resets: [UInt32] = [], openNow = 0, openMax = 0
@@ -112,6 +116,10 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
             return
         }
         http2 = network.applicationProtocol == "h2"
+        if !network.holdHandshake { finishHandshake() }
+    }
+    func finishHandshake() {
+        guard let (queue, handler) = lock.withLock({ queue.flatMap { queue in handler.map { (queue, $0) } } }) else { return }
         queue.async { handler(.ready(applicationProtocol: self.network.applicationProtocol)) }
         if http2 { deliver(HTTP2Frame(type: HTTP2Frame.settings, flags: 0, stream: 0, payload: []).encoded(), after: 0) }
     }
@@ -183,6 +191,8 @@ final class ScriptedLink: DoHLink, @unchecked Sendable {
                         query: request.body)
                 }
             case HTTP2Frame.resetStream: network.recordReset(frame.stream)
+            case HTTP2Frame.ping where network.answersPing:
+                deliver(HTTP2Frame(type: HTTP2Frame.ping, flags: HTTP2Frame.ack, stream: 0, payload: frame.payload).encoded(), after: 0)
             default: break
             }
         }
