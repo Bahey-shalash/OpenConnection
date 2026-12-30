@@ -122,9 +122,13 @@ actor ProviderFlowSession {
             resolved.flow.verifiedHostnames = previous.flow.verifiedHostnames
             resolved.flow.suspectedHostnames = previous.flow.suspectedHostnames
         } else if let dns {
-            resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
-                forAddress: resolved.flow.remoteAddress, processInstanceID: resolved.flow.process.instanceID, userID: resolved.flow.userID,
-                assertedName: resolved.flow.assertedHostname)
+            // Lookups are recorded under the process that made them. When the responsible app stands in front (a tool run in a terminal), that
+            // is the helper: its own lookups count as well, or the site's next address would arrive without a name.
+            for process in [resolved.flow.process, resolved.flow.helper].compactMap(\.self) where resolved.flow.verifiedHostnames == nil {
+                resolved.flow.verifiedHostnames = await dns.verifiedHostnames(
+                    forAddress: resolved.flow.remoteAddress, processInstanceID: process.instanceID, userID: resolved.flow.userID,
+                    assertedName: resolved.flow.assertedHostname)
+            }
             if resolved.flow.verifiedHostnames == nil, resolved.flow.assertedHostname == nil, resolved.flow.transport == .udp,
                 resolved.flow.direction == .outgoing
             {
@@ -136,9 +140,11 @@ actor ProviderFlowSession {
         resolved.flow.bootID = bootID
         // Application change protection. The guard returns the same answer for a repeated admission of this flow.
         guard let guardian = admission.identityGuard else { return nil }
-        let helperToken = envelope.sourceProcessAuditToken.flatMap { $0 == envelope.sourceAppAuditToken ? nil : $0 }
+        // Each path goes with the token of the process it was read from. The envelope's tokens name the socket owner even when the responsible
+        // app was put in front of it, and then a tool's signature would be stored and checked as the app's.
         let found = await guardian.assess(
-            flowID: id, processToken: envelope.sourceAppAuditToken, processPath: resolved.flow.process.path, helperToken: helperToken,
+            flowID: id, processToken: InstanceToken.data(resolved.primaryEvidence.subject.instanceID) ?? envelope.sourceAppAuditToken,
+            processPath: resolved.flow.process.path, helperToken: resolved.helperEvidence.flatMap { InstanceToken.data($0.subject.instanceID) },
             helperPath: resolved.flow.helper?.path)
         resolved.flow.process.storedRequirement = found.process
         if resolved.flow.helper != nil { resolved.flow.helper?.storedRequirement = found.helper }

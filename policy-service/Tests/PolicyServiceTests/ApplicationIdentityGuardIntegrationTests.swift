@@ -3,6 +3,7 @@ import CryptoKit
 import Foundation
 import PolicyCore
 import PolicyWire
+import PortsTestSupport
 import ProcessIdentityBoundary
 import ProcessIdentityTestSupport
 import Security
@@ -286,5 +287,38 @@ struct ApplicationIdentityGuardIntegrationTests {
         let payload = try WireCoding.encoder.encode(PromptReply(token: prompt.token, action: .allow, rule: rule))
         let result = try await h.agentDecode(PromptReplyResult.self, agent) { $0.respondWithRule(payload: payload, withReply: $1) }
         #expect(result.codeRequirementsStored == nil)
+    }
+
+    /// Found in the test VM: after a rule for `curl` in a terminal, any other tool in that terminal raised "the signature of the terminal
+    /// changed". The tool's signature had been stored, and was checked, under the terminal's path.
+    @Test("tools run by one program do not pass for changes of that program")
+    func toolsRunByOneProgramDoNotPassForChangesOfThatProgram() async throws {
+        let programs = ScriptedPrograms()
+        let paths = ["terminal", "first-tool", "second-tool"].map { programs.build($0, variant: "v1") }
+        let (terminal, first, second) = (try programs.launch(paths[0]), try programs.launch(paths[1]), try programs.launch(paths[2]))
+        let clock = ManualClock()
+        let guardian = ApplicationIdentityGuard(store: try await CodeRequirementStore(), codeSigning: programs.signing, clock: clock)
+        let identity = ProcessIdentityResolver(inspector: programs.signing, clock: clock)
+        let session = ProviderFlowSession(
+            admission: try PolicyCoordinator(policy: Policy(rules: []), clock: clock, identityGuard: guardian),
+            flowResolver: TrustedFlowResolver(
+                identity: identity, responsible: ResponsibleAttribution { $0 == terminal ? nil : try? identity.resolve(auditToken: terminal) }))
+        func connect(_ token: Data) async throws -> String {
+            let id = UUID()
+            _ = try await session.evaluate(
+                ProviderFlowEnvelope(
+                    id: id, sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.9", remotePort: 443,
+                    observedAt: clock.now()))
+            return id.uuidString
+        }
+        let stored = try await guardian.remember(flowID: try await connect(first))
+        #expect(Set(stored.map { "\($0.path) \($0.identifier ?? "")" }) == ["\(paths[0]) terminal-v1.bin", "\(paths[1]) first-tool-v1.bin"])
+        let other = await guardian.assessment(forFlow: try await connect(second))
+        #expect(other == ApplicationIdentityGuard.Assessment(process: .satisfied))
+        // A rebuilt tool is still noticed, as the tool.
+        programs.build("first-tool", variant: "v2")
+        let changed = await guardian.assessment(forFlow: try await connect(try programs.launch(paths[1])))
+        #expect(changed?.change?.subjects.map(\.path) == [paths[1]])
+        #expect(changed?.change?.subjects.map(\.role) == [.helper])
     }
 }

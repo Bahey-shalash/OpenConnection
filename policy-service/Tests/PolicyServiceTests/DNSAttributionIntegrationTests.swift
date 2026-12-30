@@ -202,4 +202,33 @@ struct DNSAttributionIntegrationTests {
         #expect(try await action(.deny, .silentAllow, .tcp) == .allow, "a program that opens an address itself may mean another site there")
         #expect(try await action(.allow, .silentDeny, .udp) == .deny, "it gives no access")
     }
+
+    /// Found in the test VM: after `curl`, run by another program, was refused the first address of a site, its next try at the site's other
+    /// address arrived without a name. The lookup was recorded for curl, and the connection was looked up for the program that ran it.
+    @Test("a tool run by another program keeps the names it looked up itself")
+    func aToolRunByAnotherProgramKeepsTheNamesItLookedUp() async throws {
+        let clock = ManualClock()
+        let signing = FakeCodeSigning()
+        let terminal = try scriptedToken(pid: 5_000)
+        let tool = try scriptedToken(pid: 5_001)
+        signing.register(.developer(identifier: "org.example.terminal", team: "TEAM123456"), auditToken: terminal)
+        signing.register(.apple(identifier: "com.apple.curl"), auditToken: tool)
+        let identity = ProcessIdentityResolver(inspector: signing, clock: clock)
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: identity, clock: clock)
+        _ = try await dns.record(envelope(tool, host: "site.example"))
+        let rules = [Rule(id: "site", action: .deny, destination: Destination(.host, "site.example"))]
+        let session = ProviderFlowSession(
+            admission: try PolicyCoordinator(policy: Policy(rules: rules, mode: .silentAllow), clock: clock),
+            flowResolver: TrustedFlowResolver(
+                identity: identity, responsible: ResponsibleAttribution { $0 == tool ? try? identity.resolve(auditToken: terminal) : nil }), dns: dns)
+        func action(_ token: Data) async throws -> Action? {
+            try await session.evaluate(
+                ProviderFlowEnvelope(
+                    id: UUID(), sourceAppAuditToken: token, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.9", remotePort: 443,
+                    observedAt: clock.now())
+            ).decision?.action
+        }
+        #expect(try await action(tool) == .deny)
+        #expect(try await action(terminal) == .allow, "the terminal itself looked nothing up")
+    }
 }
