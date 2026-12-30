@@ -77,6 +77,42 @@ struct SavedFailModeTests {
         #expect(next.verdict(for: .silentService) == .deny)
     }
 
+    /// F-02, owner addition: a damaged file with no answer yet allows, and flags that the owner must be asked once at launch.
+    @Test("a damaged saved state with no answer yet allows and sets the pending prompt flag")
+    func aDamagedStateWithNoAnswerAllowsAndIsPending() {
+        fileSystem.seed(file, Data("{".utf8))
+        let state = FailModeState(saved: saved)
+        #expect(state.current == .allowAlways, "allow until the owner answers")
+        #expect(state.verdict(for: .noBridge) == .allow)
+        #expect(state.savedStatePending, "the launch question is pending")
+        #expect(state.takeReport().savedStatePending == true, "the app is told")
+    }
+
+    /// Answering clears the pending flag and is kept, so the question is not asked again. The answer takes effect at the next start while the
+    /// damaged copy stays; the service's own reply governs the mode once it has answered.
+    @Test("an answer clears the pending flag and is kept for the next start")
+    func anAnswerClearsThePendingFlag() {
+        fileSystem.seed(file, Data("{".utf8))
+        let first = FailModeState(saved: saved)
+        first.learn(.allow, damagedDefault: .block)
+        #expect(!first.savedStatePending)
+        #expect(first.takeReport().savedStatePending == nil)
+        let next = FailModeState(saved: saved)
+        #expect(!next.savedStatePending, "not asked again")
+        #expect(next.verdict(for: .noBridge) == .deny, "the block answer applies to the damaged copy at the next start")
+    }
+
+    /// Once the service has answered, the owner's answer never turns a reported closed state into an allow.
+    @Test("an answer after the service reported closed keeps it closed")
+    func anAnswerDoesNotOverrideAServiceClosedState() {
+        fileSystem.seed(file, Data("{".utf8))
+        let state = FailModeState(saved: saved)
+        state.learn(.allow, protection: .closed)
+        state.learn(.allow, damagedDefault: .allow)
+        #expect(state.current.protection == .closed)
+        #expect(state.verdict(for: .noBridge) == .deny)
+    }
+
     /// The owner's choice is saved beside the state, so it still applies to a damaged copy after a restart.
     @Test("the damaged-state default is kept for the next start")
     func theDamagedDefaultIsKept() {

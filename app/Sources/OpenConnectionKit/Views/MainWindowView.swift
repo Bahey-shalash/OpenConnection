@@ -11,6 +11,8 @@ public struct MainWindowView: View {
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
+    @Environment(ConfigurationMirror.self) private var mirror
+    @State private var askDamagedState = false
     @State private var location: MainLocation
     @State private var sheet: Sheet?
     enum Sheet: Identifiable, Hashable {
@@ -46,6 +48,18 @@ public struct MainWindowView: View {
         }
         .frame(minWidth: WindowLayout.main, minHeight: 640)
         .sheet(isPresented: $location.showTour) { WelcomeTourView() }
+        .alert("The saved filter state is damaged", isPresented: $askDamagedState) {
+            Button("Allow until the service answers") { settingsStore.settings.general.filterDamagedStateDefault = .allow }
+            Button("Block until the service answers") { settingsStore.settings.general.filterDamagedStateDefault = .block }
+        } message: {
+            Text(
+                "Until the background service answers, should connections pass or be blocked? A saved Block Everything or Silent Deny stays on "
+                    + "either way. Allowing is the default if you do not answer.")
+        }
+        .onChange(of: DamagedStatePrompt.isPending(settings: settingsStore.settings, filter: mirror.status.filterVerification), initial: true) {
+            _, pending in
+            if pending { askDamagedState = true }
+        }
         .onChange(of: navigator.pending) { _, _ in navigator.deliverPending(to: &location) }
         .onChange(of: location, initial: true) { _, now in
             navigator.leftAt = now

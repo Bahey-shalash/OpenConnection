@@ -66,6 +66,7 @@ public final class FilterVerifier: Sendable {
             totals.overloaded = add(totals.overloaded, report.overloaded)
             totals.denied = add(totals.denied, report.denied)
             totals.lastReportAt = at
+            totals.savedStatePending = report.savedStatePending
             state.availability = totals
             return changed ? state.changes : nil
         }

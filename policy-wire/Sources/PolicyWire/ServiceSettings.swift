@@ -75,8 +75,8 @@ public struct ServiceSettings: Equatable, Sendable {
     public var blockAllTraffic = false
     /// See `filterFailMode` above. `allow` by default.
     public var filterFailMode = FilterFailMode.allow
-    /// See `FilterDamagedDefault`. `allow` by default (owner decision, F-02).
-    public var filterDamagedStateDefault = FilterDamagedDefault.allow
+    /// See `FilterDamagedDefault`. nil until the owner answers the launch question (F-02); the filter allows until then.
+    public var filterDamagedStateDefault: FilterDamagedDefault?
     /// The app's question settings (`settings.alert`) while they have it answer Allow when nobody does, nil otherwise. The app acts on them;
     /// the service only sees to it that no program switches this on (`answersMoreQuestions`).
     public var automaticAllow: Data?
@@ -116,7 +116,7 @@ public struct ServiceSettings: Equatable, Sendable {
         filterEnabled = flag(general, "filterEnabled", "filterEnabled", true)
         blockAllTraffic = flag(general, "blockAllTraffic", "blockAllTraffic", false)
         filterFailMode = (general?["filterFailMode"] as? String).map(FilterFailMode.init(rawValue:)) ?? .allow
-        filterDamagedStateDefault = (general?["filterDamagedStateDefault"] as? String).map(FilterDamagedDefault.init(rawValue:)) ?? .allow
+        filterDamagedStateDefault = (general?["filterDamagedStateDefault"] as? String).map(FilterDamagedDefault.init(rawValue:)).flatMap { $0.isKnown ? $0 : nil }
         dnsProxy = (inner?["dnsProxy"] as? String).flatMap { $0.isEmpty ? nil : Data($0.utf8) }
         if let alert = inner?["alert"] as? [String: Any], alert["timeoutEnabled"] as? Bool == true, alert["timeoutAction"] as? String == "allow" {
             automaticAllow = try? JSONSerialization.data(withJSONObject: alert, options: .sortedKeys)
@@ -147,6 +147,7 @@ public enum FilterDamagedDefault: WireVocabulary {
     case block
     case unknown(String)
     public static let known: [FilterDamagedDefault] = [.allow, .block]
+    public var isKnown: Bool { FilterDamagedDefault.known.contains(self) }
     public var rawValue: String {
         switch self {
         case .allow: "allow"

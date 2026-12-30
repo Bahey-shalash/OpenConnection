@@ -49,7 +49,10 @@ struct SecurityPane: View {
                         Text(verbatim: SettingsText.failModeDetail(store.settings.general.filterFailMode)).font(.callout).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         ValueRow("If the filter's saved state is damaged") {
-                            Picker("If the filter's saved state is damaged", selection: $store.settings.general.filterDamagedStateDefault) {
+                            // Unanswered means allow, the default; the launch question sets the answer.
+                            Picker("If the filter's saved state is damaged", selection: Binding(
+                                get: { store.settings.general.filterDamagedStateDefault ?? .allow },
+                                set: { store.settings.general.filterDamagedStateDefault = $0 })) {
                                 Text("Allow until the service answers").tag(FilterDamagedDefault.allow)
                                 Text("Block until the service answers").tag(FilterDamagedDefault.block)
                             }.labelsHidden().fixedSize()

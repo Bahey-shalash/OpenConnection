@@ -93,8 +93,10 @@ final class FailModeState: Sendable {
         var overloads: UInt64 = 0
         /// How often each other situation came up, for the log.
         var seen: [NoDecision: UInt64] = [:]
-        /// What a damaged saved state starts with, as last saved.
-        var damagedDefault = FilterDamagedDefault.allow
+        /// The owner's answer for a damaged saved state, nil until answered (the filter then allows, and asks the app to ask).
+        var damagedDefault: FilterDamagedDefault?
+        /// The damaged state started this run, and the owner has not answered yet.
+        var savedStatePending = false
     }
     private let state = Mutex(State())
     private let saved: SavedFailMode?
@@ -111,11 +113,14 @@ final class FailModeState: Sendable {
             state.withLock { $0.mode = FailMode(record.setting, protection: record.protection) }
             Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(record.setting.rawValue), protection \(record.protection.rawValue)")
         case .damaged:
-            // The owner's default (F-02): allow until the service answers, or block until it does. Blocking is closed, and a valid saved
-            // closed state denies whatever the default is, so this only ever applies when no valid state exists.
-            let start = damagedDefault == .block ? FailMode(.denyAll, protection: .closed) : FailMode.allowAlways
-            state.withLock { $0.mode = start }
-            Log.error(.filter, "the saved filter state is damaged, so until the service answers the filter uses: \(damagedDefault.rawValue)")
+            // The owner's answer (F-02): allow until the service answers, or block until it does. Until the owner answers the launch question,
+            // the default is allow, so the Mac is not cut off while the owner is working. A valid saved closed state denies whatever this is.
+            let start = Self.damagedStart(damagedDefault)
+            state.withLock {
+                $0.mode = start
+                $0.savedStatePending = damagedDefault == nil
+            }
+            Log.error(.filter, "the saved filter state is damaged; until the owner answers, the filter uses: \(damagedDefault?.rawValue ?? "allow (unanswered)")")
         }
     }
 
@@ -123,8 +128,16 @@ final class FailModeState: Sendable {
     /// The counts not yet acknowledged by the service.
     var counts: FilterAvailabilityReport { state.withLock { $0.unreported } }
 
-    /// The setting and protection the service answered. A nil protection (an answer that carries none) keeps the one in force. A change is
-    /// logged and kept for the next start.
+    /// The owner's answer to the launch question while the saved state is damaged: `allow` or `block` until the service answers.
+    static func damagedStart(_ answer: FilterDamagedDefault?) -> FailMode {
+        answer == .block ? FailMode(.denyAll, protection: .closed) : FailMode.allowAlways
+    }
+
+    /// Whether the damaged state is still waiting for the owner's answer (the app then asks once, at launch).
+    var savedStatePending: Bool { state.withLock { $0.savedStatePending } }
+
+    /// The setting and protection the service answered. A nil protection (an answer that carries none) keeps the one in force. A nil
+    /// damaged-state answer leaves the saved one (none, until the owner answers). A change is logged and kept for the next start.
     func learn(_ setting: FilterFailMode, protection: FilterProtection? = nil, damagedDefault: FilterDamagedDefault? = nil) {
         let changed = state.withLock { state -> FailMode? in
             let next = FailMode(setting, protection: protection ?? state.mode.protection)
@@ -135,6 +148,7 @@ final class FailModeState: Sendable {
         let damagedChanged = state.withLock { state -> Bool in
             guard let damagedDefault, state.damagedDefault != damagedDefault else { return false }
             state.damagedDefault = damagedDefault
+            state.savedStatePending = false
             return true
         }
         if damagedChanged, let damagedDefault { saved?.saveDamagedDefault(damagedDefault) }
@@ -170,11 +184,14 @@ final class FailModeState: Sendable {
         return (verdict, "flow \(verdict == .allow ? "allowed" : "denied") without a policy decision: \(situation.rawValue) (\(soFar))")
     }
 
-    /// Takes the counts for a report; `restore` puts them back when the report did not arrive.
+    /// Takes the counts for a report, with whether the owner's answer is still pending; `restore` puts the counts back when the report did
+    /// not arrive.
     func takeReport() -> FilterAvailabilityReport {
         state.withLock { state in
             defer { state.unreported = FilterAvailabilityReport() }
-            return state.unreported
+            var report = state.unreported
+            report.savedStatePending = state.savedStatePending ? true : nil
+            return report
         }
     }
     func restore(_ report: FilterAvailabilityReport) {

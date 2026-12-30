@@ -85,10 +85,11 @@ extension AppSettings {
     }
 
     /// The name of the damaged-state default as the Security settings show it.
-    static func damagedDefaultLabel(_ value: FilterDamagedDefault) -> String {
+    static func damagedDefaultLabel(_ value: FilterDamagedDefault?) -> String {
         switch value {
-        case .allow, .unknown: "Allow until the service answers"
-        case .block: "Block until the service answers"
+        case nil: "Not answered yet"
+        case .allow?, .unknown?: "Allow until the service answers"
+        case .block?: "Block until the service answers"
         }
     }
 

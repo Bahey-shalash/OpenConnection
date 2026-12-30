@@ -153,7 +153,6 @@
       "allowApplePrograms" : true,
       "blockAllTraffic" : false,
       "builtInBlocklistsInstalled" : false,
-      "filterDamagedStateDefault" : "allow",
       "filterEnabled" : false,
       "filterFailMode" : "allow",
       "showMenuBarExtra" : true,

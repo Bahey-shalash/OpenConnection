@@ -109,6 +109,9 @@ public struct ProviderReport: Codable, Sendable {
 /// report.
 public struct FilterAvailabilityReport: Codable, Equatable, Sendable {
     @RequestVersion public var version = WireVersion.provider
+    /// True while the filter's saved state is damaged and the owner has not answered the launch question, so the app asks it (F-02). nil
+    /// when it is not pending (or the filter predates this field).
+    public var savedStatePending: Bool?
     /// Flows that ended without a policy decision, whatever the fail mode did with them.
     public var withoutDecision: UInt64
     /// Of those, the flows that met a full table (256 flows already waiting, or 10,000 tracked): overload, counted on its own.

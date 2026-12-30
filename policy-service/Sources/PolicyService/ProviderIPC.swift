@@ -184,7 +184,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
     private let verifier: FilterVerifier?
     private let failMode: (@Sendable () async -> FilterFailMode)?
     private let protection: (@Sendable () async -> FilterProtection)?
-    private let damagedStateDefault: (@Sendable () async -> FilterDamagedDefault)?
+    private let damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)?
     private let dnsServices: ProviderDNSHandler.Services
     private let connections: PinnedConnections<ProviderFlowSession>
     /// - Parameter verifier: pass `ConfigurationService.filterVerifier` so the filter-verification setting takes effect.
@@ -203,7 +203,7 @@ public final class AuthenticatedProviderListener: NSObject, NSXPCListenerDelegat
         proxySettings: (@Sendable () async -> Data?)? = nil, dnsBlockingEnabled: (@Sendable () async -> Bool)? = nil,
         failMode: (@Sendable () async -> FilterFailMode)? = nil,
         protection: (@Sendable () async -> FilterProtection)? = nil,
-        damagedStateDefault: (@Sendable () async -> FilterDamagedDefault)? = nil,
+        damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)? = nil,
         queryIdentity: any DNSQueryIdentityResolving = TrustedDNSQueryIdentityResolver(resolver: .live, clock: SystemClock())
     ) {
         self.reference = XPCListenerReference(listener: listener)

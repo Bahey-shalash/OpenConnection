@@ -55,11 +55,11 @@ struct SavedFailMode: Sendable {
     /// saved state is replaced with.
     var damagedDefaultURL: URL { url.deletingLastPathComponent().appendingPathComponent("filter-damaged-state-default") }
 
-    /// `allow` when nothing is saved, or the saved word is unreadable or unknown: the owner's default (F-02).
-    func loadDamagedDefault() -> FilterDamagedDefault {
+    /// The owner's answer to the launch question, or nil while there is none: nothing saved, or the saved word is unreadable or unknown.
+    func loadDamagedDefault() -> FilterDamagedDefault? {
         guard let data = try? fileSystem.readIfPresent(damagedDefaultURL), data.count <= 16,
             let word = String(data: data, encoding: .utf8), FilterDamagedDefault.known.contains(FilterDamagedDefault(rawValue: word))
-        else { return .allow }
+        else { return nil }
         return FilterDamagedDefault(rawValue: word)
     }
 

@@ -231,6 +231,8 @@ public struct FilterAvailabilityTotals: Codable, Equatable, Sendable {
     public var overloaded: UInt64
     public var denied: UInt64
     public var lastReportAt: Date?
+    /// True while the filter's saved state is damaged and the owner has not answered the launch question (F-02).
+    public var savedStatePending: Bool?
     public init(failMode: FilterFailMode, withoutDecision: UInt64 = 0, overloaded: UInt64 = 0, denied: UInt64 = 0, lastReportAt: Date? = nil) {
         self.failMode = failMode
         self.withoutDecision = withoutDecision

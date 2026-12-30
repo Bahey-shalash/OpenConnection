@@ -21,7 +21,7 @@ actor ProviderFlowSession {
     let verifier: FilterVerifier?
     let failMode: (@Sendable () async -> FilterFailMode)?
     let protection: (@Sendable () async -> FilterProtection)?
-    let damagedStateDefault: (@Sendable () async -> FilterDamagedDefault)?
+    let damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)?
     let gate: ListenerOperationGate
     /// This connection generation: the lease every admitted flow is bound to.
     let owner = UUID()
@@ -44,7 +44,7 @@ actor ProviderFlowSession {
         admission: any FlowAdmission, flowResolver: TrustedFlowResolver, dns: DNSAttributionService? = nil,
         traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil,
         failMode: (@Sendable () async -> FilterFailMode)? = nil, protection: (@Sendable () async -> FilterProtection)? = nil,
-        damagedStateDefault: (@Sendable () async -> FilterDamagedDefault)? = nil, gate: ListenerOperationGate = ListenerOperationGate()
+        damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)? = nil, gate: ListenerOperationGate = ListenerOperationGate()
     ) {
         self.damagedStateDefault = damagedStateDefault
         self.admission = admission
