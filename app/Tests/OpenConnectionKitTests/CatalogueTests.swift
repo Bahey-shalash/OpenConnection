@@ -46,26 +46,42 @@ struct CatalogueTests {
         #expect(found.sorted() == [])
     }
 
-    /// The literal texts in the sources that `pattern` captures and the catalogue has no entry for.
-    private func missingKeys(_ pattern: String) throws -> [String] {
-        let strings = try catalog()
+    /// The literal texts in the sources that `pattern` captures.
+    private func sourceTexts(_ pattern: String) throws -> [String] {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent(
             "Sources/OpenConnectionKit")
-        var missing: [String] = []
+        var texts: [String] = []
         let re = try NSRegularExpression(pattern: pattern)
         for case let url as URL in FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil)! where url.pathExtension == "swift" {
             let text = try String(contentsOf: url, encoding: .utf8)
-            for m in re.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                let key = String(text[Range(m.range(at: 1), in: text)!])
-                if !key.contains("\\(") && strings[key] == nil { missing.append(key) }
-            }
+            texts += re.matches(in: text, range: NSRange(text.startIndex..., in: text)).map { String(text[Range($0.range(at: 1), in: text)!]) }
         }
-        return missing
+        return texts.filter { !$0.contains("\\(") }
+    }
+    /// Those of them the catalogue has no entry for.
+    private func missingKeys(_ pattern: String) throws -> [String] {
+        let strings = try catalog()
+        return try sourceTexts(pattern).filter { strings[$0] == nil }
     }
 
     @Test("every tr key in the sources is in the catalogue")
     func everyTrKeyInTheSourcesIsInTheCatalogue() throws {
-        #expect(try missingKeys("\\btr\\(\"((?:[^\"\\\\]|\\\\.)*)\"\\)") == [], "strings passed to tr() that the catalog lacks")
+        #expect(try missingKeys("\\btr\\(\"((?:[^\"\\\\]|\\\\.)*)\"[,)]") == [], "strings passed to tr() that the catalog lacks")
+    }
+
+    /// "1 connections to 1 sites" was shown for a single connection.
+    @Test("every text with a count has a form for one, in both languages")
+    func everyTextWithACountHasAFormForOneInBothLanguages() throws {
+        let strings = try catalog()
+        let counted = try sourceTexts("\\btr\\(\\s*\"((?:[^\"\\\\]|\\\\.)*)\",\\s*count:")
+        #expect(counted.count > 20)
+        for key in counted {
+            let languages = strings[key]?["localizations"] as? [String: Any]
+            for language in ["en", "de"] {
+                let plural = ((languages?[language] as? [String: Any])?["variations"] as? [String: Any])?["plural"] as? [String: Any]
+                #expect(plural?["one"] != nil, "\(key) has no form for one in \(language)")
+            }
+        }
     }
 
     /// SwiftUI looks these texts up by itself, without `tr`, so a missing entry shows as English text in a German app. The title of the

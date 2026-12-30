@@ -16,7 +16,7 @@ struct MonitorLogPane: View {
         VStack(spacing: 0) {
             PaneHeader(
                 symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
-                subtitle: String(format: tr("%d connections to %d sites"), entries.count, MonitorLog.domainCount(entries)))
+                subtitle: tr("%lld connections to %@", count: entries.count, tr("%lld sites", count: MonitorLog.domainCount(entries))))
             Divider()
             ScrollViewReader { proxy in
                 List(selection: $picked) {

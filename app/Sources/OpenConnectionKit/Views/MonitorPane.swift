@@ -97,7 +97,7 @@ struct MonitorPane: View {
                 eraseMessage = mirror.syncMessage
                 return
             }
-            eraseMessage = tr("%lld connections were erased.", result.connections)
+            eraseMessage = tr("%lld connections were erased.", count: Int(result.connections))
         }
     }
     private var destinationsSection: some View {

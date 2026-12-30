@@ -324,7 +324,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public func export(_ records: [DestinationRecord], to url: URL) -> DestinationActionOutcome {
         do {
             try log.export(records, to: url)
-            let done = String(format: tr("Saved %d rows to %@."), records.count, url.lastPathComponent)
+            let done = tr("Saved %lld rows to %@.", count: records.count, url.lastPathComponent)
             history.say(done)
             return .done(done)
         } catch { return .failed(errorText(error)) }

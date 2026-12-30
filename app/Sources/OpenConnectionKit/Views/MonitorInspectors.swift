@@ -97,7 +97,7 @@ private struct MonitorSummaryInspector: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 PaneHeader(
-                    symbol: "list.bullet", title: tr("Summary"), subtitle: String(format: tr("%d apps, %d sites"), facts.processes, facts.domains),
+                    symbol: "list.bullet", title: tr("Summary"), subtitle: tr("%lld apps, %@", count: facts.processes, tr("%lld sites", count: facts.domains)),
                     padded: false)
                 HStack(spacing: 8) {
                     TrafficCapsule(direction: .sent, bytes: t.sent)

@@ -224,7 +224,7 @@ struct DestinationsScreenModelTests {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let folder = try scratch.directory()
         let file = folder.appendingPathComponent("copy.csv")
-        #expect(graph.destinationsScreen.export([record()], to: file) == .done(String(format: tr("Saved %d rows to %@."), 1, "copy.csv")))
+        #expect(graph.destinationsScreen.export([record()], to: file) == .done(tr("Saved %lld rows to %@.", count: 1, "copy.csv")))
         let failure = graph.destinationsScreen.export([record()], to: folder.appendingPathComponent("nope/copy.csv"))
         guard case .failed = failure else {
             Issue.record("a missing folder fails")

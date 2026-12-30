@@ -12,17 +12,6 @@
         }
       }
     },
-    "%d connections to %d sites": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Verbindungen zu %d Websites"
-          }
-        }
-      }
-    },
     "%d blocked": {
       "extractionState": "manual",
       "localizations": {
@@ -41,39 +30,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d Orte ausgewählt"
-          }
-        }
-      }
-    },
-    "%d apps, %d sites": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Apps, %d Websites"
-          }
-        }
-      }
-    },
-    "%d rows": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Zeilen"
-          }
-        }
-      }
-    },
-    "%d rows, last written %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Zeilen, zuletzt geschrieben %@"
           }
         }
       }
@@ -7364,17 +7320,6 @@
         }
       }
     },
-    "Saved %d rows to %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Zeilen in %@ gesichert."
-          }
-        }
-      }
-    },
     "Saves a rule for this app and this site": {
       "extractionState": "manual",
       "localizations": {
@@ -10514,17 +10459,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verlauf löschen …"
-          }
-        }
-      }
-    },
-    "%lld connections were erased.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld Verbindungen wurden gelöscht."
           }
         }
       }
@@ -26780,6 +26714,170 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht übernommen"
+          }
+        }
+      }
+    },
+    "%lld apps, %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld App, %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Apps, %@"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld app, %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld apps, %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld connections to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Verbindung zu %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Verbindungen zu %@"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld connection to %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld connections to %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Saved %lld rows to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Zeile in %@ gesichert."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Zeilen in %@ gesichert."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Saved %lld row to %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Saved %lld rows to %@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld connections were erased.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Verbindung wurde gelöscht."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Verbindungen wurden gelöscht."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld connection was erased."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld connections were erased."
+                }
+              }
+            }
           }
         }
       }
