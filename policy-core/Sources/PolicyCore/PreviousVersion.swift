@@ -1,16 +1,16 @@
 import CryptoKit
 import Foundation
 
-/// The version before the current one, kept beside each encrypted file, and the step back to it when the file is damaged. Without it one
-/// bad block keeps the service from starting, and with the service goes every rule.
+/// What stands in for an encrypted file that is damaged. Without it one bad block keeps the service from starting, and with the service goes
+/// every rule.
 ///
-/// `<file>.previous` is a second name for the file a save replaces, so keeping it costs no write. A damaged file is never changed: it stays
-/// as `<file>.damaged` until another one is found. After a step back that one can be good, and it is the last resort when both others are bad.
-///
-/// Two names of one file are lost together when its place on the disk goes bad, so whatever leaves the current file with only a second name, or
-/// none, writes a second copy (`double(_:)`).
+/// Three files lie beside each file, and they are tried in this order:
+/// - `<file>.copy`: the same version a second time, in its own place on the disk. With it nothing is lost.
+/// - `<file>.previous`: the version before the last change, a second name for the file a save replaced, so keeping it costs no write.
+/// - `<file>.damaged`: what was taken out of force last. It is never changed. After a step back it can be good, and then it is the last resort.
 public enum PreviousVersion {
     public static func previous(_ url: URL) -> URL { url.appendingPathExtension("previous") }
+    static func copy(_ url: URL) -> URL { url.appendingPathExtension("copy") }
     static func damaged(_ url: URL) -> URL { url.appendingPathExtension("damaged") }
 
     /// Whether `error` says that the bytes of a file are bad. A missing or wrong key, a file of a newer version and a file that cannot be
@@ -28,43 +28,45 @@ public enum PreviousVersion {
         for old in [previous(url), damaged(url)] { try? FileManager.default.removeItem(at: old) }
     }
 
-    /// Writes the current file a second time, as the previous version, when there is none or it is only another name for the current one. Without
-    /// space for it the service goes on with one.
+    /// Writes the current file a second time, unless the copy is up to date. Without space for it the service goes on with one, and an old copy
+    /// goes: it would take the last change back without a word.
     public static func double(_ url: URL) {
-        let file = FileManager.default
-        func number(_ url: URL) -> Int? { (try? file.attributesOfItem(atPath: url.path))?[.systemFileNumber] as? Int }
-        guard let current = number(url), number(previous(url)) ?? current == current, let data = try? Data(contentsOf: url) else { return }
-        try? PrivateFile.write(data, to: previous(url))
+        guard !FileManager.default.contentsEqual(atPath: url.path, andPath: copy(url).path) else { return }
+        do { try PrivateFile.write(Data(contentsOf: url), to: copy(url), isDurable: false) } catch { unlink(copy(url).path) }
     }
+    /// After another version came into force. A file that has no copy, such as the service's own settings, gets none.
+    private static func changed(_ url: URL) { if FileManager.default.fileExists(atPath: copy(url).path) { double(url) } }
 
-    /// `read` of the current file, or of the previous version when the current one is damaged or gone, or of the one set aside when both are
-    /// damaged. An earlier version takes the file's place only after it was read, so it is proven good and the key right; otherwise nothing changes
-    /// on disk and the error is thrown. nil when there is neither file: a previous version alone says that there was one, so a store must not start
-    /// afresh over it.
+    /// `read` of the current file or, when that is damaged or gone, of the first of the others that can be read. It takes the file's place only
+    /// after it was read, so it is proven good and the key right; otherwise nothing changes on disk and the error is thrown. `restored` says that
+    /// it is an earlier version, so that a change can be missing. nil when there is none of them: an earlier version alone says that there was a
+    /// file, so a store must not start afresh over it.
     /// - Parameter isDamage: which errors of `read` mean that the current file is no use, when more do than `isDamage(_:)` knows.
     public static func read<Value>(
         _ url: URL, isDamage: (any Error) -> Bool = PreviousVersion.isDamage, _ read: (URL) throws -> Value?
     ) throws -> (value: Value, restored: Bool)? {
-        do {
-            if let value = try read(url) { return (value, false) }
-            guard try PrivateFile.exists(previous(url)), let value = try read(previous(url)) else { return nil }
-            try name(previous(url), as: url)
-            double(url)
-            return (value, true)
-        } catch {
+        var failure: (any Error)?
+        do { if let value = try read(url) { return (value, false) } } catch {
             guard isDamage(error) else { throw error }
-            if let value = (try? read(previous(url))) ?? nil {
-                if (try? PrivateFile.exists(url)) == true { try name(url, as: damaged(url)) }
-                try name(previous(url), as: url)
-                double(url)
-                return (value, true)
-            }
-            guard let value = (try? read(damaged(url))) ?? nil else { throw error }
-            try name(damaged(url), as: url)
-            unlink(previous(url).path)
-            double(url)
-            return (value, true)
+            failure = error
         }
+        for other in [copy(url), previous(url), damaged(url)] {
+            do {
+                guard try PrivateFile.exists(other), let value = try read(other) else { continue }
+                if failure != nil, other != damaged(url), try PrivateFile.exists(url) { try name(url, as: damaged(url)) }
+                try name(other, as: url)
+                // Never two names of one file: a bad place on the disk would take both.
+                if other == copy(url) {
+                    unlink(other.path)
+                    double(url)
+                } else {
+                    changed(url)
+                }
+                return (value, other != copy(url))
+            } catch { failure = failure ?? error }
+        }
+        if let failure { throw failure }
+        return nil
     }
 
     /// Puts the version before the last change in force although the current file can be read: for a service that keeps crashing with it. The
@@ -76,7 +78,7 @@ public enum PreviousVersion {
         else { return false }
         try name(url, as: damaged(url))
         try name(previous(url), as: url)
-        double(url)
+        changed(url)
         return true
     }
 

@@ -34,6 +34,7 @@ struct EncryptedConfigurationStoreCarefulStartTests {
             "sealedData": try #require(box.combined).base64EncodedString()
         ]
         try JSONSerialization.data(withJSONObject: envelope).write(to: url, options: .atomic)
+        PreviousVersion.double(url)
     }
 
     /// It was read, found invalid and refused at every start for ever, with a good version lying beside it.

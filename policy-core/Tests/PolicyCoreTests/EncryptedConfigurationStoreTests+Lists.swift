@@ -144,7 +144,7 @@ struct EncryptedConfigurationStoreListTests {
     // MARK: damage
 
     /// Truncated at every length a cut-short write could leave, and with one bit changed.
-    @Test("a damaged configuration file gives way to the version before the last change")
+    @Test("a damaged configuration file gives way to its copy without a loss, and with that damaged too to the version before the last change")
     func aDamagedConfigurationGivesWay() async throws {
         let url = try scratch.directory().appendingPathComponent("configuration.enc")
         let store = EncryptedConfigurationStore(url: url, keys: Keys())
@@ -156,13 +156,20 @@ struct EncryptedConfigurationStoreListTests {
         flipped[good.count / 2] ^= 1
         for bad in [Data(), Data(good.prefix(1)), Data(good.prefix(good.count / 2)), Data(good.dropLast()), flipped] {
             try bad.write(to: url, options: .atomic)
-            try previous.write(to: PreviousVersion.previous(url), options: .atomic)
             await #expect(throws: (any Error).self, "a strict load reports it") { _ = try await store.load() }
+            let whole = try #require(try await store.loadOrRestore())
+            #expect(whole.repairs == StoredConfiguration.Repairs() && whole.revision == 2)
+            #expect(try Data(contentsOf: url) == good && Data(contentsOf: PreviousVersion.copy(url)) == good)
+
+            for file in [url, PreviousVersion.copy(url)] { try bad.write(to: file, options: .atomic) }
+            try previous.write(to: PreviousVersion.previous(url), options: .atomic)
             let stored = try #require(try await store.loadOrRestore())
             #expect(stored.repairs == StoredConfiguration.Repairs(previousVersion: true))
             #expect(stored.revision == 1 && stored.configuration.policy.rules.count == 1_000)
             #expect(try Data(contentsOf: PreviousVersion.damaged(url)) == bad)
+            for file in [url, PreviousVersion.copy(url)] { try good.write(to: file, options: .atomic) }
         }
+        try previous.write(to: url, options: .atomic)
         #expect(try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: 1) == 2, "the next save goes on from it")
     }
 
@@ -236,6 +243,7 @@ struct EncryptedConfigurationStoreListTests {
         #expect(!FileManager.default.fileExists(atPath: PreviousVersion.damaged(url).path))
         try await store.save(configuration(domains: 1), keyIdentifier: "two", expectedRevision: 2)
         #expect(!FileManager.default.fileExists(atPath: PreviousVersion.previous(url).path))
+        #expect(try Data(contentsOf: PreviousVersion.copy(url)) == Data(contentsOf: url))
     }
 
     @Test("the previous version comes back with its own list, and a list neither version names is deleted")
@@ -246,7 +254,7 @@ struct EncryptedConfigurationStoreListTests {
         try await store.save(configuration(domains: 1_001), keyIdentifier: "one", expectedRevision: 1)
         try await store.save(configuration(domains: 1_002), keyIdentifier: "one", expectedRevision: 2)
         #expect(try files(url).count == 2)
-        try Data("bad".utf8).write(to: url)
+        for file in [url, PreviousVersion.copy(url)] { try Data("bad".utf8).write(to: file) }
         let stored = try #require(try await store.loadOrRestore())
         #expect(stored.repairs == StoredConfiguration.Repairs(previousVersion: true))
         #expect(stored.configuration.policy.rules.count == 1_001)

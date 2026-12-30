@@ -10,8 +10,10 @@ import Testing
 /// A start after saved files were damaged: what comes back by itself, and what is reported.
 extension HostIntegrationTests {
     /// One damaged file used to stop every start, and with the service went every rule.
-    @Test("the daemon starts after its saved files were damaged, with the versions before them, and reports it")
-    func theDaemonStartsAfterItsFilesWereDamaged() async throws {
+    @Test(
+        "the daemon starts after its saved files were damaged, without a loss from the copies, or with the versions before them, and reports that",
+        arguments: [true, false])
+    func theDaemonStartsAfterItsFilesWereDamaged(copiesAreGood: Bool) async throws {
         let f = try await fixture(rules: [Rule(id: "first", action: .deny)])
         #expect(await f.runtime.configuration.revisions().repairs == nil)
         _ = try await f.runtime.configuration.apply(
@@ -22,10 +24,16 @@ extension HostIntegrationTests {
         _ = try await store.save(Data(#"{"schema":1,"settings":{}}"#.utf8), expectedRevision: 1)
         for file in [URL(fileURLWithPath: f.settings.configurationPath), settingsURL] {
             try Data(contentsOf: file).prefix(100).write(to: file)
+            if !copiesAreGood { try Data("bad".utf8).write(to: file.appendingPathExtension("copy")) }
         }
         let environment = HostEnvironment.quiet(clock: f.clock, network: f.network, admins: [geteuid()])
         let restarted = try await DaemonRuntime.prepare(settings: f.settings, keys: f.keys, environment: environment)
         let revisions = await restarted.configuration.revisions()
+        guard !copiesAreGood else {
+            #expect(revisions == ConfigurationRevisions(revision: 2, settingsRevision: 2, repairs: nil))
+            #expect(await restarted.configuration.currentPolicy().rules.map(\.id) == ["first", "second"])
+            return
+        }
         #expect(
             revisions
                 == ConfigurationRevisions(

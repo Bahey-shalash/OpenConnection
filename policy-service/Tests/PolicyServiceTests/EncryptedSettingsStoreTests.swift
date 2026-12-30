@@ -84,10 +84,15 @@ struct EncryptedSettingsStoreTests {
         _ = try await store.save(Data(#"{"a":2}"#.utf8), expectedRevision: 1)
         try Data("half".utf8).write(to: url)
         await #expect(throws: (any Error).self) { try await store.load() }
+        let whole = try #require(try await store.loadOrRestore())
+        #expect(!whole.restored && whole.revision == 2 && whole.data == Data(#"{"a":2}"#.utf8), "its copy loses nothing")
+        let copy = url.appendingPathExtension("copy")
+        for file in [url, copy] { try Data("half".utf8).write(to: file) }
         let found = try #require(try await store.loadOrRestore())
         #expect(found.restored && found.revision == 1 && found.data == Data(#"{"a":1}"#.utf8))
         #expect(try await store.save(Data(#"{"a":3}"#.utf8), expectedRevision: 1) == 2)
         _ = try await store.rekey(to: "k2", expectedRevision: 2)
         #expect(!FileManager.default.fileExists(atPath: url.appendingPathExtension("previous").path))
+        #expect(try Data(contentsOf: copy) == Data(contentsOf: url))
     }
 }

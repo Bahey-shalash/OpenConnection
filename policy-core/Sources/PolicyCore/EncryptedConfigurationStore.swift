@@ -197,6 +197,7 @@ public actor EncryptedConfigurationStore {
             PreviousVersion.drop(url)
         }
         try PrivateFile.write(output, to: url)
+        PreviousVersion.double(url)
         paused = (stillPaused, keyIdentifier)
         removeLists(except: Set(named.map(\.file)))
         return revision

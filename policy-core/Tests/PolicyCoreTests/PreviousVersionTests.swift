@@ -101,40 +101,48 @@ extension PreviousVersionTests {
         }
     }
 
-    /// Found in the test VM: after a step back both names were one file, so one bad place on the disk took both and the service never started.
-    @Test("after a step back, a repair and a first save there are two files and not two names of one")
-    func thereAreAlwaysTwoFiles() throws {
-        let backed = try file(["one", "two"])
-        #expect(try PreviousVersion.goBack(backed, read, unless: { _, _ in false }))
-        let repaired = try file(["one", "bad"])
-        #expect(try PreviousVersion.read(repaired, read)?.restored == true)
-        let single = try file(["one"])
-        PreviousVersion.double(single)
-        for url in [backed, repaired, single] {
-            // A bad place on the disk: the bytes change in the file, under every name it has.
-            let disk = try FileHandle(forWritingTo: url)
-            try disk.write(contentsOf: Data("bad".utf8))
-            try disk.close()
-            #expect(try PreviousVersion.read(url, read)?.value == "one")
-        }
-    }
-
-    @Test("a second copy leaves an earlier version alone")
-    func aSecondCopyLeavesTheEarlierVersion() throws {
+    /// Found in the test VM: the version before the last change had protection off, so damage to one file switched it off.
+    @Test("a damaged or missing file gives way to its copy, and no change is lost", arguments: [true, false])
+    func theCopyLosesNothing(isDamaged: Bool) throws {
         let url = try file(["one", "two"])
         PreviousVersion.double(url)
-        #expect(try read(PreviousVersion.previous(url)) == "one")
+        for _ in 0..<2 {
+            if isDamaged { try spoil(url) } else { try FileManager.default.removeItem(at: url) }
+            let found = try #require(try PreviousVersion.read(url) { try PrivateFile.exists($0) ? read($0) : nil })
+            #expect(found.value == "two" && !found.restored)
+            #expect(try read(url) == "two" && read(PreviousVersion.previous(url)) == "one", "and the copy is there for the next time")
+        }
+        #expect(FileManager.default.fileExists(atPath: PreviousVersion.damaged(url).path) == isDamaged)
     }
 
-    @Test("with both versions damaged, the one set aside after a step back is better than none, until a new key")
+    @Test("after a step back the copy is of the version in force, also when one bad place takes the file and the version before it")
+    func theCopyFollowsAStepBack() throws {
+        let url = try file(["one", "two"])
+        PreviousVersion.double(url)
+        #expect(try PreviousVersion.goBack(url, read, unless: { _, _ in false }))
+        try spoil(url)
+        #expect(throws: ConfigurationStoreError.malformedEnvelope) { try read(PreviousVersion.previous(url)) }
+        #expect(try PreviousVersion.read(url, read)?.value == "one")
+    }
+
+    @Test("without any other, the one set aside after a step back is better than none, until a new key")
     func theOneSetAsideIsTheLastResort() throws {
         let url = try file(["one", "two"])
         #expect(try PreviousVersion.goBack(url, read, unless: { _, _ in false }))
-        for name in [url, PreviousVersion.previous(url)] { try Data("bad".utf8).write(to: name, options: .atomic) }
-        #expect(try PreviousVersion.read(url, read)?.value == "two")
-        #expect(try read(url) == "two" && read(PreviousVersion.previous(url)) == "two")
+        #expect(!FileManager.default.fileExists(atPath: PreviousVersion.copy(url).path), "a file without a copy gets none")
+        try spoil(url)
+        let found = try #require(try PreviousVersion.read(url, read))
+        #expect(found.value == "two" && found.restored)
+        #expect(try read(url) == "two")
         PreviousVersion.drop(url)
         #expect(try FileManager.default.contentsOfDirectory(atPath: url.deletingLastPathComponent().path) == ["file"])
+    }
+
+    /// A bad place on the disk: the bytes change in the file, under every name it has.
+    private func spoil(_ url: URL) throws {
+        let disk = try FileHandle(forWritingTo: url)
+        try disk.write(contentsOf: Data("bad".utf8))
+        try disk.close()
     }
 
     /// A file saved once for each of `versions`.

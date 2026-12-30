@@ -94,6 +94,7 @@ public actor EncryptedSettingsStore {
         let output = try encoder.encode(envelope)
         if current != nil { try PreviousVersion.keep(url) }
         try PrivateFile.write(output, to: url)
+        PreviousVersion.double(url)
         return revision
     }
 
@@ -133,6 +134,7 @@ public actor EncryptedSettingsStore {
         encoder.outputFormatting = [.sortedKeys]
         try PrivateFile.write(encoder.encode(envelope), to: url)
         PreviousVersion.drop(url)
+        PreviousVersion.double(url)
         keyIdentifier = newIdentifier
         return revision
     }

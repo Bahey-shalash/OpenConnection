@@ -60,7 +60,7 @@ struct FirstRunSetupTests {
         let file = folder.appendingPathComponent("settings.json")
         let keychain = EmptyKeychain()
         #expect(try await setup(keychain).runIfNeeded(settingsFile: file, auditToken: token))
-        #expect(try names(folder) == ["configuration.enc", "settings.json"])
+        #expect(try names(folder) == ["configuration.enc", "configuration.enc.copy", "settings.json"])
         #expect(try LiveFileSystem().attributes(folder).mode == 0o700)
         #expect(try LiveFileSystem().attributes(file).mode == 0o600)
         #expect(keychain.key?.count == 32)
@@ -152,7 +152,7 @@ struct FirstRunSetupTests {
         // Stopped between the key and the configuration.
         for name in try names(folder) { try FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
         #expect(try await setup(keychain).runIfNeeded(settingsFile: file, auditToken: token))
-        #expect(try names(folder) == ["configuration.enc", "settings.json"])
+        #expect(try names(folder) == ["configuration.enc", "configuration.enc.copy", "settings.json"])
         #expect(keychain.added == 1)
     }
 
