@@ -199,7 +199,10 @@ public enum MonitorCentre: Sendable { case map, log, none }
 
     // MARK: actions
     /// `background` is the regular poll: it runs light while no view watches, and then leaves the map alone. Explicit refreshes are full.
-    public func refresh(background: Bool = false) async {
+    /// It runs to its end although the page that asked for it was left: the next page shows the same connections, and a load that was broken off
+    /// left it empty until the next poll, with "This was cancelled." below the map.
+    public func refresh(background: Bool = false) async { await Task { await load(background: background) }.value }
+    private func load(background: Bool) async {
         guard !feed.refreshing else { return }
         await feed.refresh(background: background)
         if geo.visible || mapOnHome, !feed.isLight(background: background) {

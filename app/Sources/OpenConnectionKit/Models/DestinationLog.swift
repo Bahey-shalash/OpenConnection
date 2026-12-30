@@ -80,7 +80,7 @@ extension DestinationRecord {
     private let clock: any WallClock
     private let leftoverFile: URL?
     private let fileSystem: any FileSystem
-    private var reading = false
+    @ObservationIgnored private var reading: Task<Void, Never>?
 
     public init(clock: any WallClock = SystemClock(), leftoverFile: URL? = nil, fileSystem: any FileSystem = LiveFileSystem()) {
         self.clock = clock
@@ -97,10 +97,16 @@ extension DestinationRecord {
     // MARK: reading
 
     /// Reads the service's list, newest first, up to `maximumRecords`. Nothing is written anywhere. Keeps the rows it had when the read fails.
+    /// Asked for while another read runs, it reads after that one, whose answer may be older than what the caller wants to see.
     public func refresh() async {
-        guard !reading, let service = source?() else { return }
-        reading = true
-        defer { reading = false }
+        while let running = reading { await running.value }
+        guard let service = source?() else { return }
+        let read = Task { await read(from: service) }
+        reading = read
+        await read.value
+    }
+    private func read(from service: any TrafficSource) async {
+        defer { reading = nil }
         do {
             var rows: [TrafficDestinationRow] = []
             while rows.count < Self.maximumRecords {
@@ -125,6 +131,7 @@ extension DestinationRecord {
 
     /// `refresh`, unless the last read was less than `refreshInterval` ago.
     public func refreshIfDue() async {
+        if reading != nil { return }
         if let lastRefreshed, clock.now().timeIntervalSince(lastRefreshed) < Self.refreshInterval { return }
         await refresh()
     }

@@ -130,11 +130,17 @@ extension DNSLogOutcome {
     /// A window that shows DNS data calls this when it appears and `release` when it goes. The subscription lives while any is open.
     public func acquire() async {
         users += 1
-        if users == 1 { await start() }
+        // In a task of its own: leaving the page cancels the page's, and the next page would find no subscription.
+        if !subscribed { await Task { await startWhileUsed() }.value }
     }
     public func release() async {
         users = max(0, users - 1)
-        if users == 0 { await stop() }
+        if users == 0 && !gate { await stop() }
+    }
+    private func startWhileUsed() async {
+        await start()
+        // The last page went while it started.
+        if users == 0 && !gate { await stop() }
     }
     func start() async {
         guard let source, !subscribed, !gate else { return }

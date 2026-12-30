@@ -82,6 +82,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         ])
     }
     func subscribe(_ s: DNSSubscription) async throws -> DNSSubscriptionReply {
+        try Task.checkCancellation()  // as the connection to the service does
         let (last, f): (UInt64, (any Error)?) = lock.withLock {
             subscribeCount += 1
             subscriptions.append(s)

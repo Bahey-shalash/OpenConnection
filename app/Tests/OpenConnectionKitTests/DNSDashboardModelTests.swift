@@ -35,6 +35,30 @@ import Testing
         #expect(m.routes.map(\.count) == [2, 8])
     }
 
+    @Test("a page that is left while it loads leaves the next one with its data")
+    func aPageThatIsLeftLeavesItsData() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1)])
+        let page = Task { await m.acquire() }
+        page.cancel()
+        await page.value
+        #expect(m.subscribed && m.entries.count == 1)
+        await m.acquire()
+        await m.release()
+        #expect(m.subscribed, "the second page still shows it")
+        await m.release()
+        #expect(!m.subscribed && fake.subscribeCount == 1 && fake.unsubscribeCount == 1)
+    }
+
+    @Test("a page that is closed before its data arrived leaves no subscription behind")
+    func aClosedPageLeavesNoSubscription() async throws {
+        let (m, fake) = try make()
+        let opening = Task { await m.acquire() }
+        await until("the page asked for its data") { fake.hasHandler }
+        await m.release()
+        await opening.value
+        #expect(!m.subscribed && fake.subscribeCount == fake.unsubscribeCount)
+    }
+
     @Test("other users are asked for only when the monitor scope is all")
     func otherUsersAreAskedForOnlyWhenTheMonitorScopeIsAll() async throws {
         let (m, fake) = try make()

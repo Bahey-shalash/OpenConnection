@@ -22,11 +22,14 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     /// The service's list of places. `destinations` answers it the way the service does: newest first, one page at a time.
     var destinationRows: [TrafficDestinationRow] = []
     var destinationQueries: [TrafficDestinationsQuery] = []
+    /// Holds an answer back that has its rows already.
+    var beforeDestinationsAnswer: (@Sendable () async -> Void)?
     func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
         let (rows, f): ([TrafficDestinationRow], (any Error)?) = lock.withLock {
             destinationQueries.append(query)
             return (destinationRows.sorted { $0.lastSeen > $1.lastSeen }, failure)
         }
+        await beforeDestinationsAnswer?()
         if let f { throw f }
         return Array(rows.dropFirst(query.offset).prefix(query.limit))
     }
@@ -44,6 +47,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     var geo: TrafficGeoSummary?
     var lastGeoQuery: TrafficGeoSummaryQuery?
     func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
+        try Task.checkCancellation()  // as the connection to the service does
         let (g, f): (TrafficGeoSummary?, (any Error)?) = lock.withLock {
             lastGeoQuery = query
             return (geo, failure)
@@ -53,6 +57,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         return g
     }
     func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
+        try Task.checkCancellation()
         let f: (any Error)? = lock.withLock {
             lastQuery = query
             connectionCalls += 1

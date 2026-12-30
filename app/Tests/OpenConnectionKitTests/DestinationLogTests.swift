@@ -52,6 +52,26 @@ import Testing
         #expect(traffic.destinationQueries.first?.sort == .lastSeenDescending)
     }
 
+    @Test("a read asked for while another runs brings what is new since that one")
+    func aSecondReadBringsWhatIsNew() async throws {
+        let traffic = service([])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        let (held, open) = AsyncStream.makeStream(of: Void.self)
+        traffic.beforeDestinationsAnswer = { for await _ in held {} }
+        let first = Task { await log.refresh() }
+        await until("the first read has its rows") { traffic.destinationQueries.count == 1 }
+        traffic.destinationRows = [row("example.com")]
+        let second = Task { await log.refresh() }
+        await Task.yield()
+        await log.refreshIfDue()  // the regular one does not line up behind it
+        open.finish()
+        await first.value
+        await second.value
+        #expect(log.records.map(\.destination) == ["example.com"])
+        #expect(traffic.destinationQueries.count == 2)
+    }
+
     @Test("history recorded while the app was closed is there when it opens")
     func historyRecordedWhileClosedIsThereWhenItOpens() async throws {
         // The service recorded these last week, with no app running. The app starts now and has seen none of the connections.

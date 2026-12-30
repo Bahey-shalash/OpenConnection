@@ -22,6 +22,21 @@ extension MonitorScreenModelTests {
         return m
     }
 
+    @Test("a load goes on when the page that asked for it is left, and says nothing of being cancelled")
+    func leavingThePageDoesNotBreakTheLoad() async throws {
+        let t = FakeTraffic()
+        t.geo = try GeoMapFakes.standard()
+        let m = make(t)
+        m.geo.source = t
+        m.mapOnHome = true
+        let page = Task { await m.refresh() }
+        page.cancel()
+        await page.value
+        #expect(m.feed.hasData)
+        #expect(m.geo.markers.count == 4)
+        #expect(!m.geo.status.contains(errorText(CancellationError())))
+    }
+
     @Test("the rows, chart and totals come from the traffic calls")
     func rowsChartAndTotalsComeFromTheTrafficCalls() async throws {
         let t = FakeTraffic()
