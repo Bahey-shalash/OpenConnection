@@ -71,7 +71,7 @@ public struct AddressListEntry: Sendable, Equatable, Hashable {
 public struct AddressListParseResult: Sendable, Equatable {
     public var entries: [AddressListEntry]
     public var rejectedLineNumbers: [Int]
-    /// Entries refused on purpose because they cover the whole address space (`/0` or the full range).
+    /// Entries refused on purpose because they cover the whole address space or too much of it (`BlocklistAddressLimit`).
     public var wholeSpaceEntryCount: Int
     public var duplicateCount: Int
     public var commentCount: Int
@@ -97,22 +97,25 @@ public enum AddressListParser {
             guard parts.count == 2, let address = IPAddressText.parse(parts[0]), !parts[1].isEmpty, parts[1].allSatisfy({ $0.isASCII && $0.isNumber }),
                 let prefix = Int(parts[1]), prefix <= address.bytes.count * 8
             else { return .invalid }
-            if prefix == 0 { return .wholeSpace }
             var network = address.bytes
             for bit in prefix..<(network.count * 8) { network[bit / 8] &= ~(UInt8(1) << UInt8(7 - bit % 8)) }
-            return .entry(AddressListEntry(kind: .cidr, text: "\(IPAddressText.format(network))/\(prefix)", isIPv6: address.isV6))
+            return limited(AddressListEntry(kind: .cidr, text: "\(IPAddressText.format(network))/\(prefix)", isIPv6: address.isV6))
         }
         if line.contains("-") {
             let parts = line.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }
             guard parts.count == 2, let low = IPAddressText.parse(parts[0]), let high = IPAddressText.parse(parts[1]),
                 low.bytes.count == high.bytes.count, IPAddressText.lessOrEqual(low.bytes, high.bytes)
             else { return .invalid }
-            if low.bytes.allSatisfy({ $0 == 0 }) && high.bytes.allSatisfy({ $0 == 0xFF }) { return .wholeSpace }
             if low == high { return .entry(AddressListEntry(kind: .address, text: low.text, isIPv6: low.isV6)) }
-            return .entry(AddressListEntry(kind: .range, text: "\(low.text)-\(high.text)", isIPv6: low.isV6))
+            return limited(AddressListEntry(kind: .range, text: "\(low.text)-\(high.text)", isIPv6: low.isV6))
         }
         guard let address = IPAddressText.parse(line) else { return .invalid }
         return .entry(AddressListEntry(kind: .address, text: address.text, isIPv6: address.isV6))
+    }
+
+    /// The entry, unless it covers too much. A range PolicyCore cannot read (from an IPv4-mapped address to an IPv6 one) is a malformed line.
+    private static func limited(_ entry: AddressListEntry) -> Line {
+        do { return try BlocklistAddressLimit.isExceeded(by: entry.text) ? .wholeSpace : .entry(entry) } catch { return .invalid }
     }
 
     public static func parse(_ data: Data) throws -> AddressListParseResult {

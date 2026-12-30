@@ -46,6 +46,17 @@ struct GeoPlaceTableTests {
         #expect(throws: GeoError.invalidInput("line 9: bad coordinates")) { try table.reference(for: row(line: 9, coordinates: nil)) }
     }
 
+    /// Past the format's 4 GB the offset of a string trapped. The limit is lowered here, because no test can fill the real one.
+    @Test("a name that no longer fits the string table is refused, and a known one is still found")
+    func fullStringTableIsRefused() throws {
+        var table = GeoPlaceTable(maximumStringTableBytes: 10)
+        _ = try table.reference(for: row(region: "", city: "Bern"))
+        _ = try table.reference(for: row(region: "", city: "Jena"))
+        #expect(throws: GeoError.tooLarge) { try table.reference(for: row(region: "", city: "Z")) }
+        #expect(throws: GeoError.tooLarge) { try table.reference(for: row(region: "Z", city: "")) }
+        #expect(try table.reference(for: row(region: "", city: "Bern")) == 1)
+    }
+
     @Test("a long name is cut on a character boundary")
     func aLongNameIsCutOnACharacterBoundary() throws {
         var table = GeoPlaceTable()

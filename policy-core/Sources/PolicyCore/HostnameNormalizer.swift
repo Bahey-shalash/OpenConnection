@@ -42,7 +42,8 @@ public enum HostnameNormalizer {
             text.removeLast()
             rootDot = trailingDot == .significant
         }
-        guard !text.isEmpty else { return nil }
+        // The ACE form never has fewer bytes than the name has scalars (see `encodeLabel`), so a name this long is refused before any encoding.
+        guard !text.isEmpty, text.unicodeScalars.count <= maximumNameBytes else { return nil }
         var labels: [String] = []
         for part in text.split(separator: ".", omittingEmptySubsequences: false) {
             guard let label = encodeLabel(String(part)) else { return nil }
@@ -86,8 +87,10 @@ public enum HostnameNormalizer {
     }
 
     private static func encodeLabel(_ label: String) -> String? {
-        guard !label.isEmpty else { return nil }
         let scalars = Array(label.unicodeScalars)
+        // Punycode takes time in the square of the length, and a name in a downloaded file can be megabytes long. Every scalar takes at least
+        // one byte of the encoded label (an ASCII one itself, any other at least one digit), so a longer label cannot become a valid one.
+        guard !scalars.isEmpty, scalars.count <= maximumLabelBytes else { return nil }
         let encoded: String
         if scalars.allSatisfy({ $0.isASCII }) {
             encoded = label

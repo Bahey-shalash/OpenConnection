@@ -14,6 +14,45 @@ extension UpdateControllerTests {
         #expect(Fixture.marker(staged.bundle) == "new")
     }
 
+    /// An update cut off by a quit or a crash left its folder, with the whole download in it, for good.
+    @Test("the folder of an interrupted update is removed by the next one, and nothing else is")
+    func leftoverStagingFolderIsRemoved() async throws {
+        let files = FileManager.default
+        let staging = root.appendingPathComponent("staging")
+        let outside = root.appendingPathComponent("outside")
+        let leftover = staging.appendingPathComponent(UUID().uuidString)
+        let otherNames = [UUID().uuidString.lowercased(), "notes", UUID().uuidString + ".old"]
+        for folder in [leftover.appendingPathComponent("unpacked/Old.app"), outside] + otherNames.map(staging.appendingPathComponent) {
+            try files.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data("x".utf8).write(to: folder.appendingPathComponent("file"))
+        }
+        let link = UUID().uuidString
+        try files.createSymbolicLink(at: staging.appendingPathComponent(link), withDestinationURL: outside)
+        let plainFile = UUID().uuidString
+        try Data("x".utf8).write(to: staging.appendingPathComponent(plainFile))
+
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller()
+        let first = try await c.stage(item)
+        #expect(Set(stagingItems()) == Set(otherNames + [link, plainFile, first.stagingDirectory.lastPathComponent]))
+        #expect(files.fileExists(atPath: outside.appendingPathComponent("file").path), "a link is not followed")
+
+        let second = try await c.stage(item)
+        #expect(Fixture.marker(first.bundle) == "new", "a staged update that waits for its installation stays")
+        #expect(Fixture.marker(second.bundle) == "new")
+    }
+
+    /// An old folder must not keep a Mac from its updates.
+    @Test("a staging folder that cannot be listed does not stop the update")
+    func unlistableStagingFolderDoesNotStopTheUpdate() async throws {
+        let item = Fixture.item()
+        serveDownload(item)
+        let c = try controller(unarchiver: FakeUnarchiver(source: nil), fileSystem: FlakyFileSystem(failOn: [.list]))
+        // The same failure hides the unpacked app: that refusal comes after the download, so the update got past the cleaning.
+        #expect(await thrown { try await c.stage(item) } as? UpdateError == UpdateError.noAppBundle)
+    }
+
     @Test("a downgrade is refused before anything is downloaded")
     func stageDowngradeRefused() async throws {
         let item = Fixture.item(version: "0.9", build: 9)

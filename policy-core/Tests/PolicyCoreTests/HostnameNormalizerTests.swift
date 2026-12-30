@@ -38,6 +38,23 @@ struct HostnameNormalizerTests {
         #expect(HostnameNormalizer.aceName(name) == nil)
     }
 
+    /// Punycode takes time in the square of a label's length: without the limit on scalars each of these names takes over a minute.
+    @Test("a name far over the limits is refused before it is encoded", arguments: [1, 300])
+    func nameFarOverTheLimitsIsRefusedBeforeItIsEncoded(labels: Int) {
+        let distinct = String(String.UnicodeScalarView((0x4E00..<0x4E00 + 20_000).compactMap(Unicode.Scalar.init)))
+        let name = Array(repeating: distinct, count: labels).joined(separator: ".")
+        let start = ContinuousClock.now
+        #expect(HostnameNormalizer.aceName(name) == nil)
+        #expect(ContinuousClock.now - start < .seconds(5))
+    }
+
+    /// The length is judged after the mapping: the characters it removes do not count.
+    @Test("ignored characters do not count towards the limits of a name")
+    func ignoredCharactersDoNotCountTowardsTheLimits() {
+        let label = String(repeating: "a", count: 63)
+        #expect(HostnameNormalizer.aceName(label + String(repeating: "\u{00AD}", count: 300) + ".example") == label + ".example")
+    }
+
     @Test(
         "an ASCII name is kept in its canonical form",
         arguments: [

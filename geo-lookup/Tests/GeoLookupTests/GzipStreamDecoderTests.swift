@@ -27,6 +27,21 @@ struct GzipStreamDecoderTests {
         for chunk in [1, 5, 11, 4096, gz.count] { #expect(try decode(gz, chunk: chunk) == Data(text.utf8), "chunk \(chunk)") }
     }
 
+    /// Only the download had a limit, and a small archive can unpack to a thousand times its size.
+    @Test("an archive that unpacks to more than the limit is refused, and one of exactly the limit is not")
+    func outputLimit() throws {
+        let gz = try Fixture.gzip(String(repeating: "a", count: 3_000_000))
+        func decoded(limit: UInt64) throws -> Int {
+            let decoder = GzipStreamDecoder(maximumOutputBytes: limit)
+            var count = 0
+            try gz.withUnsafeBytes { try decoder.process($0) { count += $0.count } }
+            try decoder.finish()
+            return count
+        }
+        #expect(try decoded(limit: 3_000_000) == 3_000_000)
+        #expect(throws: GeoError.invalidArchive("unpacks to more than 2999999 bytes")) { try decoded(limit: 2_999_999) }
+    }
+
     @Test("an empty archive decodes to nothing")
     func emptyContent() throws {
         #expect(try decode(Fixture.gzip(""), chunk: 3) == Data())

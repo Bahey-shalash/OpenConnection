@@ -152,7 +152,7 @@ public actor SubscriptionUpdater {
     /// `policy` with the last good version of a list back in its group, without the network; nil when there is none on disk. For a group whose
     /// rules were lost with their file, which would otherwise block nothing until the list's next update.
     public func restoringLastGood(id: String, in policy: Policy) throws -> Policy? {
-        guard let config = try store.load().first(where: { $0.config.id == id })?.config, let kept = try store.loadLastGood(id: id), !kept.isEmpty
+        guard let config = try store.load().first(where: { $0.config.id == id })?.config, let kept = try lastGood(config), !kept.isEmpty
         else { return nil }
         return try apply(kept, config: config, to: policy)
     }
@@ -182,7 +182,7 @@ public actor SubscriptionUpdater {
         var next = policy
         // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
         // (failure, restart) before its version was committed (BUG-SUB-05).
-        if let kept = try store.loadLastGood(id: record.config.id), Self.lacksLastGood(kept, in: policy, config: record.config) {
+        if let kept = try lastGood(record.config), Self.lacksLastGood(kept, in: policy, config: record.config) {
             next = try apply(kept, config: record.config, to: policy)
         }
         let state = record.state.recordingNotModified(at: now, nextDue: record.config.nextScheduledUpdate(after: now))
@@ -210,6 +210,12 @@ public actor SubscriptionUpdater {
     }
 
     // MARK: internals
+
+    /// The last good version of a list. A copy saved before too wide addresses were refused must not bring them back.
+    private func lastGood(_ config: SubscriptionConfig) throws -> [Rule]? {
+        guard let kept = try store.loadLastGood(id: config.id) else { return nil }
+        return config.kind == .blocklist ? try Self.withoutTooWideAddresses(kept).rules : kept
+    }
 
     /// True when the group in `policy` is not the last-good version: a last-good rule is missing, or (replaceGroup) the group holds rules
     /// that the last-good version no longer has. Compared by rule id; a rule the user changed or disabled does not count as different.
@@ -277,7 +283,7 @@ public actor SubscriptionUpdater {
             if config.kind == .blocklist, rules.contains(where: { $0.action != .deny }) {
                 throw FetchError.unexpectedContent("blocklist .lsrules must be deny-only")
             }
-            let list = config.kind == .blocklist ? blocklistEntries(rules) : ParsedList(rules: rules, rejectedLineCount: 0)
+            let list = config.kind == .blocklist ? try blocklistEntries(rules) : ParsedList(rules: rules, rejectedLineCount: 0)
             guard !list.rules.isEmpty else { throw FetchError.unexpectedContent("no rules") }
             return list
         }
@@ -285,11 +291,13 @@ public actor SubscriptionUpdater {
 
     /// A `.lsrules` blocklist as blocklist entries. The importer marks every deny "outgoing", which a blocklist group refuses, so the mark is
     /// dropped: an entry there means an outgoing deny already. Its domains are held to the same rule as a list of names, since `co.uk` or
-    /// `com` blocks as much here. A rule group is someone's rules and not a list of names: it is left as written.
-    private func blocklistEntries(_ rules: [Rule]) -> ParsedList {
+    /// `com` blocks as much here, and its addresses to the limit of an address list. A rule group is someone's rules and not a list of names:
+    /// it is left as written.
+    private func blocklistEntries(_ rules: [Rule]) throws -> ParsedList {
+        let limited = try Self.withoutTooWideAddresses(rules)
         var list = ParsedList(rules: [], rejectedLineCount: 0)
         var skipped = 0
-        for var rule in rules {
+        for var rule in limited.rules {
             if rule.direction == .outgoing { rule.direction = nil }
             guard let destination = rule.destination, destination.kind == .domain else {
                 list.rules.append(rule)
@@ -308,9 +316,27 @@ public actor SubscriptionUpdater {
             }
             list.rules.append(rule)
         }
-        list.rejectedLineCount = skipped
+        list.rejectedLineCount = skipped + limited.refused
         if skipped > 0 { list.counts["publicSuffixes"] = skipped }
+        if limited.refused > 0 { list.counts["wholeSpaceRefused"] = limited.refused }
         return list
+    }
+
+    /// The rules of a blocklist without the addresses and ranges over `BlocklistAddressLimit`, and how many of those there were.
+    private static func withoutTooWideAddresses(_ rules: [Rule]) throws -> (rules: [Rule], refused: Int) {
+        var refused = 0
+        let kept = try rules.compactMap { rule -> Rule? in
+            guard let destination = rule.destination, destination.kind == .ip || destination.kind == .cidr else { return rule }
+            let listed = destination.allValues
+            let narrow = try listed.filter { try !BlocklistAddressLimit.isExceeded(by: $0) }
+            if narrow.count == listed.count { return rule }
+            refused += listed.count - narrow.count
+            guard !narrow.isEmpty else { return nil }
+            var rule = rule
+            rule.destination?.values = narrow
+            return rule
+        }
+        return (kept, refused)
     }
 
     /// Applies through clone's import strategies. Existing disabled state is carried over by rule id

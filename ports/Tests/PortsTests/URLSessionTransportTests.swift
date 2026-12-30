@@ -25,6 +25,23 @@ struct URLSessionTransportTests {
         let transport = URLSessionTransport(userAgent: "PortsTests/1") { $0.protocolClasses = [StubProtocol.self] }
         try await HTTPTransportContract.verify(transport, base: base, outside: outside, scratch: try scratch.directory())
     }
+
+    /// A request cancelled as it starts can end before its caller waits for the result. That result was dropped, and the caller waited for ever.
+    @Test("a result that arrives before the caller waits for it is returned, not lost")
+    func resultThatArrivesFirstIsReturned() async {
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.invalidateAndCancel() }
+        let task = session.dataTask(with: base)
+        task.cancel()
+        let collector = Collector(limits: TransportLimits(maximumBodyBytes: 1), sink: MemorySink())
+        collector.urlSession(session, task: task, didCompleteWithError: URLError(.cancelled))
+        let result = await withCheckedContinuation { continuation in
+            collector.start(task, continuation)
+            // Ends the wait with another error if the first result was lost, so that this test fails instead of hanging.
+            collector.urlSession(session, task: task, didCompleteWithError: URLError(.timedOut))
+        }
+        #expect(throws: HTTPTransportError.cancelled) { try result.get() }
+    }
 }
 
 /// Answers by path, so the live adapter's redirect and size handling run without a network.

@@ -14,8 +14,16 @@ public final class GzipStreamDecoder {
     private var produced: UInt64 = 0
     private let output: UnsafeMutablePointer<UInt8>
     private static let outputSize = 1 << 20
+    private let maximumOutputBytes: UInt64
+    /// About three times today's dataset. Deflate shrinks up to a thousandfold, so a limit on the download alone would let a small archive
+    /// unpack to hundreds of gigabytes.
+    public static let defaultMaximumOutputBytes: UInt64 = 2_000_000_000
 
-    public init() { output = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.outputSize) }
+    /// - Parameter maximumOutputBytes: a stream that unpacks to more is refused.
+    public init(maximumOutputBytes: UInt64 = GzipStreamDecoder.defaultMaximumOutputBytes) {
+        self.maximumOutputBytes = maximumOutputBytes
+        output = UnsafeMutablePointer<UInt8>.allocate(capacity: Self.outputSize)
+    }
     deinit {
         if started { compression_stream_destroy(&stream) }
         output.deallocate()
@@ -55,6 +63,9 @@ public final class GzipStreamDecoder {
                         if written > 0 {
                             crc = Self.crc32(update: crc, UnsafeBufferPointer(start: output, count: written))
                             produced += UInt64(written)
+                            guard produced <= maximumOutputBytes else {
+                                throw GeoError.invalidArchive("unpacks to more than \(maximumOutputBytes) bytes")
+                            }
                             try emit(UnsafeRawBufferPointer(start: output, count: written))
                         }
                         if status == COMPRESSION_STATUS_END {

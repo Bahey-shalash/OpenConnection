@@ -92,6 +92,8 @@ in rule-status.md.
     the half-size rule catches it, so a smaller cut, a list under 100 entries and a first download are not caught.
   - A list switched off or removed in the moment between the last look at it and the write of its new rules still gets them; the look comes right
     before the write. A removed list can come back as a group only when its group was missing already when the download began.
+  - One entry of a blocklist may cover an IPv4 /8 at most, but a hostile list can still name all 256 of them. A list decides what is blocked, so
+    it has to come from someone trusted; switching it off is one click.
 - Site rules, seen in the VM on 29 December 2026:
   - An allow rule for a site needs our DNS proxy: with DNS protection off, or for a program that looks names up over its own encrypted DNS, Block mode
     refuses the site. The same holds after a restart for a program that keeps an address in its own memory.

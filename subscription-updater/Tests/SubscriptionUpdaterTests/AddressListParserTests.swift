@@ -63,6 +63,17 @@ struct AddressListParserTests {
         #expect(r.wholeSpaceEntryCount == 4)
     }
 
+    /// `::ffff:0:0/96` is the whole IPv4 space to PolicyCore, and two halves are as good as the whole.
+    @Test("an entry that takes too much of an address space is refused, however it is written")
+    func refusesTooWideEntries() throws {
+        let refused = ["::ffff:0:0/96", "::ffff:0.0.0.0-::ffff:255.255.255.255", "0.0.0.0/1", "128.0.0.0/1", "0.0.0.1-255.255.255.255", "2000::/3"]
+        let kept = ["10.0.0.0/8", "fc00::/7", "fe80::/10", "2400::/12"]
+        let r = try AddressListParser.parse(data((refused + kept).joined(separator: "\n")))
+        #expect(r.entries.map(\.text) == kept)
+        #expect(r.wholeSpaceEntryCount == refused.count)
+        #expect(r.rejectedLineNumbers == Array(1...refused.count))
+    }
+
     @Test("a single-element range becomes an address")
     func singleElementRangeBecomesAddress() throws {
         let r = try AddressListParser.parse(data("9.9.9.9-9.9.9.9\n"))

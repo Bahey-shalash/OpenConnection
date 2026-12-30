@@ -101,11 +101,14 @@ final class FileSink: BodySink, @unchecked Sendable {
 
 /// Receives one task's callbacks. Every callback arrives on the session's serial delegate queue; `lock` covers `cancel`,
 /// which comes from the caller's task.
-private final class Collector<Sink: BodySink>: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+/// Internal and not private, so a test can play a completion that comes first.
+final class Collector<Sink: BodySink>: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let limits: TransportLimits
     private let sink: Sink
     private let lock = NSLock()
     private var continuation: CheckedContinuation<Result<Outcome, HTTPTransportError>, Never>?
+    /// The result of a task that ended before `start` stored its continuation, which a cancellation can bring about.
+    private var early: Result<Outcome, HTTPTransportError>?
     private var response: HTTPURLResponse?
     private var failure: HTTPTransportError?
     private var redirects = 0
@@ -118,7 +121,11 @@ private final class Collector<Sink: BodySink>: NSObject, URLSessionDataDelegate,
     }
 
     func start(_ task: URLSessionTask, _ continuation: CheckedContinuation<Result<Outcome, HTTPTransportError>, Never>) {
-        lock.withLock { self.continuation = continuation }
+        let ended = lock.withLock {
+            if early == nil { self.continuation = continuation }
+            return early
+        }
+        if let ended { return continuation.resume(returning: ended) }
         task.resume()
     }
 
@@ -194,6 +201,7 @@ private final class Collector<Sink: BodySink>: NSObject, URLSessionDataDelegate,
         }
         let next = lock.withLock {
             defer { continuation = nil }
+            if continuation == nil { early = result }
             return continuation
         }
         next?.resume(returning: result)

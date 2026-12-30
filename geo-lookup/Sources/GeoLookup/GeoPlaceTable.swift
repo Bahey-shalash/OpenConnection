@@ -25,12 +25,17 @@ struct GeoPlaceTable {
     private static let maximumCountries = 0xFFFE
     private static let maximumRegions = 0xFFFE
     private static let maximumPlaces = 0x00FF_FFFF
+    /// A string's offset is a u32, and the highest one stands for "no string".
+    private let maximumStringTableBytes: Int
+
+    /// - Parameter maximumStringTableBytes: lower than the format allows only in a test.
+    init(maximumStringTableBytes: Int = Int(GeoFormat.noString)) { self.maximumStringTableBytes = maximumStringTableBytes }
 
     /// The place reference of a row: 0 is never returned, so a range's reference is the place index + 1.
     mutating func reference(for row: DBIPRow) throws -> UInt32 {
         let country = try countryID(for: row)
         let region = try regionID(row.region, country: country)
-        let city = row.city.isEmpty ? GeoFormat.noString : intern(String(decoding: row.city, as: UTF8.self))
+        let city = row.city.isEmpty ? GeoFormat.noString : try intern(String(decoding: row.city, as: UTF8.self))
         guard let coordinates = row.coordinates else { throw GeoError.invalidInput("line \(row.line): bad coordinates") }
         // The source writes 0,0 for "no coordinates" (unknown ranges); a real (0,0) is open sea.
         let none = coordinates.latitude == 0 && coordinates.longitude == 0
@@ -64,7 +69,7 @@ struct GeoPlaceTable {
 
     private mutating func regionID(_ name: ArraySlice<UInt8>, country: UInt16) throws -> UInt16 {
         if name.isEmpty { return GeoFormat.noRegion }
-        let nameOffset = intern(String(decoding: name, as: UTF8.self))
+        let nameOffset = try intern(String(decoding: name, as: UTF8.self))
         let key = UInt64(country) << 32 | UInt64(nameOffset)
         if let known = regionIndex[key] { return known }
         guard regions.count < Self.maximumRegions else { throw GeoError.tooLarge }
@@ -74,7 +79,7 @@ struct GeoPlaceTable {
         return id
     }
 
-    private mutating func intern(_ text: String) -> UInt32 {
+    private mutating func intern(_ text: String) throws -> UInt32 {
         if let known = stringIndex[text] { return known }
         var bytes = Array(text.utf8)
         if bytes.count > Self.maximumStringBytes {
@@ -82,6 +87,7 @@ struct GeoPlaceTable {
             while let last = bytes.last, last & 0xC0 == 0x80 { bytes.removeLast() }  // never cut a UTF-8 sequence
             if let last = bytes.last, last >= 0xC0 { bytes.removeLast() }
         }
+        guard strings.count + 1 + bytes.count <= maximumStringTableBytes else { throw GeoError.tooLarge }
         let offset = UInt32(strings.count)
         strings.append(UInt8(bytes.count))
         strings.append(contentsOf: bytes)

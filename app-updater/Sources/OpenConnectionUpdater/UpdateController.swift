@@ -2,6 +2,8 @@ import Clocks
 import FileSystemPort
 import Foundation
 import HTTPTransport
+import Synchronization
+import os
 
 public enum CheckResult: Equatable, Sendable {
     case notDue
@@ -70,6 +72,8 @@ public final class UpdateController {
     private let installer: AtomicInstaller
     private let fileSystem: any FileSystem
     private let clock: any WallClock
+    /// The names of the staging folders this controller still works with.
+    private let stagingInUse = Mutex<Set<String>>([])
 
     /// The defaults for `transport`, `fileSystem` and `clock` are the live adapters; the app's composition root is the one caller
     /// that relies on them. Without an `unarchiver` the controller unpacks with ditto, using its own file system and clock.
@@ -144,10 +148,16 @@ public final class UpdateController {
         try admission.requireUpgrade(build: item.build)
         try URLPolicy.requireAllowed(item.downloadURL, hosts: configuration.allowedHosts)
         let dir = configuration.stagingRoot.appendingPathComponent(UUID().uuidString)
+        stagingInUse.withLock { _ = $0.insert(dir.lastPathComponent) }
         do {
+            // Refuses a root that is a link, so what is removed below lies in the updater's own folder.
             try fileSystem.createDirectory(configuration.stagingRoot, mode: 0o755)
+            removeStagingLeftovers()
             try fileSystem.createDirectory(dir, mode: 0o700)
-        } catch { throw UpdateError.installFailed("cannot create the staging folder: \(error)") }
+        } catch {
+            stagingInUse.withLock { _ = $0.remove(dir.lastPathComponent) }
+            throw UpdateError.installFailed("cannot create the staging folder: \(error)")
+        }
         do {
             let archive = dir.appendingPathComponent("download.bin")
             try await client.download(item.downloadURL, to: archive, expectedSize: item.size, expectedSHA256: item.sha256)
@@ -158,10 +168,34 @@ public final class UpdateController {
             try admission.admit(app, as: .update(item), matching: admission.runningIdentity())
             return StagedUpdate(item: item, bundle: app, stagingDirectory: dir)
         } catch {
-            try? fileSystem.remove(dir)
+            discardStaging(dir)
             throw error
         }
     }
+
+    /// Removes the staging folders of updates that never finished, because the app quit or crashed during one. Only a real folder whose name
+    /// is exactly what `stage` gives one is ours. An old folder that stays must not hold up an update, so a failure is only logged.
+    private func removeStagingLeftovers() {
+        do {
+            let inUse = stagingInUse.withLock { $0 }
+            for folder in try fileSystem.list(configuration.stagingRoot) {
+                let name = folder.lastPathComponent
+                guard UUID(uuidString: name)?.uuidString == name, !inUse.contains(name), try fileSystem.attributes(folder).kind == .directory else { continue }
+                removeStaging(folder)
+            }
+        } catch { Self.log.error("Old staging folders could not be looked up: \(error, privacy: .public)") }
+    }
+
+    private func discardStaging(_ folder: URL) {
+        removeStaging(folder)
+        stagingInUse.withLock { _ = $0.remove(folder.lastPathComponent) }
+    }
+
+    private func removeStaging(_ folder: URL) {
+        do { try fileSystem.remove(folder) } catch { Self.log.error("A staging folder could not be removed: \(error, privacy: .public)") }
+    }
+
+    private static let log = Logger(subsystem: "local.openconnection", category: "update")
 
     // MARK: Install
 
@@ -169,7 +203,7 @@ public final class UpdateController {
     /// both times against the identity the running app had before the swap.
     public func install(_ staged: StagedUpdate, over target: URL? = nil) throws -> InstallReceipt {
         let dest = target ?? configuration.runningApp
-        defer { try? fileSystem.remove(staged.stagingDirectory) }
+        defer { discardStaging(staged.stagingDirectory) }
         let running = try admission.runningIdentity()
         return try installer.install(new: staged.bundle, over: dest) { [admission] in
             try admission.admit($0, as: .update(staged.item), matching: running)

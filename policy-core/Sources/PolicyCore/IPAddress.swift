@@ -55,3 +55,25 @@ struct IPAddress: Equatable {
     /// 255.255.255.255 and 127.255.255.255 (spec row 25).
     var isBuiltInBroadcast: Bool { bytes == [255, 255, 255, 255] || bytes == [127, 255, 255, 255] }
 }
+
+/// How much of an address space one entry of a blocklist may cover. A list comes from someone else, so one hostile or mistyped line must not
+/// be able to cut the Mac off. Rules a person writes, a rule group or a backup may hold any range.
+///
+/// The limit is an IPv4 /8 and an IPv6 /7. Those are the widest blocks real lists need: country lists hold /8 (the most a registry hands
+/// out at once), bogon lists 10.0.0.0/8 and fc00::/7. Anything wider is refused, among it 0.0.0.0/1 and 2000::/3 (every public IPv6
+/// address). The reserved 224.0.0.0/3 of some bogon lists goes too: no site is reached there, so it is not worth an exception.
+public enum BlocklistAddressLimit {
+    private static let ipv4Prefix = 8
+    private static let ipv6Prefix = 7
+
+    /// Whether an address, `low-high` range or CIDR block covers more than one block of the limit's size. It is measured as the addresses it
+    /// blocks, so `::ffff:0:0/96` counts as the whole IPv4 space it is. Throws for text that is none of the three.
+    public static func isExceeded(by specification: String) throws -> Bool {
+        try IPAddressSet([specification]).intervals.contains { interval in
+            // Both limits lie inside the first byte, so the first byte of `high - low` decides.
+            let borrow = interval.high.dropFirst().lexicographicallyPrecedes(interval.low.dropFirst()) ? 1 : 0
+            let difference = Int(interval.high[0]) - Int(interval.low[0]) - borrow
+            return difference >> (8 - (interval.low.count == 4 ? ipv4Prefix : ipv6Prefix)) != 0
+        }
+    }
+}

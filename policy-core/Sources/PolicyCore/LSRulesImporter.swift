@@ -95,7 +95,7 @@ public enum LSRulesImporter {
                 findings.append(LSRulesFinding(kind: .duplicate, path: path, message: "identical to \(first); the repeat was dropped"))
                 continue
             }
-            do { _ = try PolicyValidator.validate(Policy(rules: [rule], groups: [group])) } catch {
+            do { try check(rule, in: group) } catch {
                 issues.append(LSRulesIssue(path: path, message: "PolicyCore rejects this rule: \(error)"))
                 continue
             }
@@ -110,6 +110,14 @@ public enum LSRulesImporter {
             findings: findings, sourceRuleCount: sourceCount, importedRuleCount: rules.count, skippedRuleCount: skipped + duplicates)
         if options.failOnLoss, report.hasLoss { throw LSRulesError.lossy(report.lossFindings) }
         return LSRulesImportResult(group: group, rules: rules, document: document, report: report)
+    }
+
+    private static func check(_ rule: Rule, in group: RuleGroup) throws {
+        _ = try PolicyValidator.validate(Policy(rules: [rule], groups: [group]))
+        guard group.isBlocklist, let destination = rule.destination, destination.kind == .ip else { return }
+        guard try !destination.allValues.contains(where: BlocklistAddressLimit.isExceeded) else {
+            throw PolicyError.invalid("the entry covers too much of the address space for a blocklist")
+        }
     }
 
     /// Non-throwing check for command-line and UI use: lists every problem rather than the first.
@@ -470,7 +478,11 @@ struct LSRulesParser {
             for (index, spec) in text.split(separator: ",", omittingEmptySubsequences: false).enumerated() {
                 do { intervals.append(try LSRulesSyntax.parseSpecification(String(spec))) } catch { issue(keyPath, "entry \(index + 1): \(error)") }
             }
-            guard !intervals.isEmpty, let set = try? IPAddressSet(intervals.map(LSRulesSyntax.intervalString)) else { return .any }
+            // An interval such as `::/80` ends at an IPv4-mapped address and cannot be stored as a range. Without a word it would become "any".
+            guard !intervals.isEmpty, let set = try? IPAddressSet(intervals.map(LSRulesSyntax.intervalString)) else {
+                issue(keyPath, "\"\(text)\" cannot be stored as ranges of one address family")
+                return .any
+            }
             let canonical = set.intervals.map(LSRulesSyntax.intervalString)
             if text.contains("/") {
                 findings.append(
