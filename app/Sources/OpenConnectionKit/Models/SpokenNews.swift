@@ -114,7 +114,7 @@ extension NetworkFollower {
         front.key == "network" ? SpokenNews.Item(key: front.key, text: sentence) : front
     }
     var sentence: String {
-        SpokenNews.sentences([tr("A New Network"), SettingsText.networkTitle(question), SettingsText.networkQuestion(remembers: remembersAnswer)])
+        SpokenNews.sentences([tr("A New Network"), SettingsText.networkTitle(question), questionText])
     }
 }
 
