@@ -28,14 +28,14 @@ extension FilterDataProviderTests {
         }
         var situation: String {
             switch self {
-            case .noBridgeConnected: "no bridge connected (the service is not reachable)"
+            case .noBridgeConnected: "no bridge connected for longer than flows wait (the service is not reachable)"
             case .providerNotStarted: "provider not started"
             case .providerStopped: "provider stopped"
             case .notASocketFlow: "flow is not a socket flow"
             case .the257thFlow: "256 flows are already held (the 257th)"
             case .flowWithoutEnvelope: "flow without a valid envelope: the bridge completes allow"
             case .bridgeCompletesUnavailable: "the bridge completes a held flow with its unavailable verdict"
-            case .runningBridgeLosesItsService: "the running bridge loses its service while a flow is held"
+            case .runningBridgeLosesItsService: "the running bridge loses its service for good while a flow is held"
             case .providerStopsWhileHeld: "the provider stops while a flow is held"
             case .serviceDeniesAtOnce: "the service denies the flow at once"
             }
@@ -57,9 +57,7 @@ extension FilterDataProviderTests {
     func outcome(of row: NoDecisionCase) async throws -> Outcome {
         switch row {
         case .noBridgeConnected:
-            return try await withProvider([FakeDecisionBridge(startError: XPCBridgeError.notReady)]) { provider in
-                outcome(provider, socketFlow())
-            }
+            return try await outcomeOfALongAbsence()
         case .providerNotStarted:
             return try await withProvider([FakeDecisionBridge()], started: false) { provider in outcome(provider, socketFlow()) }
         case .providerStopped:
@@ -90,10 +88,7 @@ extension FilterDataProviderTests {
                 return outcome(provider, flow) { bridge.completion(for: flow.identifier)?(XPCDecisionBridge.serviceUnavailableVerdict) }
             }
         case .runningBridgeLosesItsService:
-            let bridge = FakeDecisionBridge()
-            return try await withProvider([bridge]) { provider in
-                outcome(provider, socketFlow()) { bridge.fail(XPCBridgeError.transportFailure) }
-            }
+            return try await outcomeOfALoss()
         case .providerStopsWhileHeld:
             return try await withProvider([FakeDecisionBridge()]) { provider in
                 let returned = provider.handleNewFlow(socketFlow())
@@ -208,44 +203,21 @@ extension FilterDataProviderTests {
         await second.stopAndWait()
     }
 
-    /// Pins invariants.md F09: while the service is unreachable flows pass at once, and the provider tries again after 2 seconds.
-    @Test("an unreachable service is retried after two seconds and flows pass meanwhile")
-    func anUnreachableServiceIsRetriedAfterTwoSecondsAndFlowsPassMeanwhile() async throws {
-        let unreachable = FakeDecisionBridge(startError: XPCBridgeError.notReady)
-        let reachable = FakeDecisionBridge()
-        let clock = ManualClock()
-        let provider = RecordingFilterProvider(bridges: [unreachable, reachable], clock: clock)
-        try await provider.startAndWaitForBridge()
-        #expect(kind(provider.handleNewFlow(socketFlow())) == "allow")
-        #expect(provider.makeCount == 2)
-        await clock.waitForSleepers(1)
-        clock.advance(by: 1)
-        #expect(clock.sleeperCount == 1, "the retry is still waiting after one second")
-        #expect(provider.makeCount == 2, "no new attempt before the 2 second delay")
-        #expect(kind(provider.handleNewFlow(socketFlow())) == "allow")
-        clock.advance(by: 1)
-        await provider.waitUntil("second attempt") { provider.makeCount >= 3 }
-        provider.settle()
-        #expect(reachable.startCount == 1)
-        #expect(kind(provider.handleNewFlow(socketFlow())) == "pause", "once connected, flows are held for a decision")
-        await provider.stopAndWait()
-    }
-
-    /// Pins invariants.md F09, K21 and X39: a bridge that failed before its handler was set is dropped and replaced after 2 seconds.
+    /// Pins invariants.md F09, K21 and X39: a bridge that failed before its handler was set is dropped and replaced.
     @Test("a bridge that failed before its handler was set is replaced")
     func aBridgeThatFailedBeforeItsHandlerWasSetIsReplaced() async throws {
-        let failed = FakeDecisionBridge(failAtOnce: XPCBridgeError.transportFailure)
-        let replacement = FakeDecisionBridge()
+        let failed = FakeDecisionBridge(failAtOnce: true)
+        let replacement = FakeDecisionBridge(answer: .immediately(.deny))
         let clock = ManualClock()
         let provider = RecordingFilterProvider(bridges: [failed, replacement], clock: clock)
         try await provider.startAndWaitForBridge()
-        provider.settle()
-        #expect(kind(provider.handleNewFlow(socketFlow())) == "allow", "the dead bridge is dropped, so flows pass instead of being held")
-        await clock.waitForSleepers(1)
-        clock.advance(by: 2)
-        await provider.waitUntil("reconnect") { replacement.startCount == 1 }
-        provider.settle()
-        #expect(kind(provider.handleNewFlow(socketFlow())) == "pause")
+        let flow = socketFlow()
+        #expect(kind(provider.handleNewFlow(flow)) == "pause")
+        await clock.waitForSleepers(3)
+        clock.advance(by: 0.25)
+        await provider.waitUntil("the replacement decides") { !provider.resumed.isEmpty }
+        #expect(failed.decided.isEmpty && replacement.decided.map(\.id) == [flow.identifier])
+        #expect(provider.resumed.map { kind($0.verdict) } == ["drop"])
         await provider.stopAndWait()
     }
 
@@ -281,20 +253,6 @@ extension FilterDataProviderTests {
         #expect(returned == "allow")
         #expect(provider.resumed.count == 0)
         #expect(provider.pendingCount == 0, "nothing is left held")
-        await provider.stopAndWait()
-    }
-
-    /// Pins invariants.md K33 (BUG-PLAT-05) and F09: a service lost while `handleNewFlow` is still deciding lets the flow through
-    /// from `handleNewFlow`; the provider's fail-open sweep does not resume a flow that was never paused.
-    @Test("a service lost before handleNewFlow returns allows the flow without a resume")
-    func aServiceLostBeforeHandleNewFlowReturnsAllowsTheFlowWithoutAResume() async throws {
-        let provider = RecordingFilterProvider(bridges: [FakeDecisionBridge(answer: .loseService(XPCBridgeError.transportFailure))])
-        try await provider.startAndWaitForBridge()
-        let returned = kind(provider.handleNewFlow(socketFlow()))
-        provider.settle()
-        #expect(returned == "allow")
-        #expect(provider.resumed.count == 0)
-        #expect(provider.pendingCount == 0)
         await provider.stopAndWait()
     }
 }

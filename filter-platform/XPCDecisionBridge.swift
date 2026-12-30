@@ -17,16 +17,17 @@ final class XPCDecisionBridge: DecisionBridge {
         let completion: @Sendable (FlowAnswer) -> Void
         let timeout: ClockTimer
         var poll: ClockTimer?
-        /// The service accepted the flow and reported it pending (an alert is open). Only then may a timeout deny it.
-        var serviceAnswered = false
+        /// The service accepted the flow and reported it pending (an alert is open), this one or the one before it went away. Only then may
+        /// a timeout deny it.
+        var questionWasOpen: Bool
     }
     /// The default mode's verdict when the policy service cannot decide (unreachable, failed, malformed reply, silent until the
     /// deadline): allow. The bridge itself asks its `FailModeState` per situation; this value is what fakes complete with to stand in
     /// for the bridge in the default mode.
-    static let serviceUnavailableVerdict = FailMode.allowAlways.verdict(for: .transportError)
-    private var failureHandler: (@Sendable (Error) -> Void)?
+    static let serviceUnavailableVerdict = FailMode.allowAlways.verdict(for: .silentService)
+    private var failureHandler: (@Sendable (Set<UUID>) -> Void)?
     /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
-    private var unreportedFailure: Error?
+    private var unreportedFailure: Set<UUID>?
     private var endHandler: (@Sendable ([UUID]) -> Void)?
     private struct Active {
         let verdict: BridgeVerdict
@@ -166,11 +167,12 @@ final class XPCDecisionBridge: DecisionBridge {
         askForFlowsToEnd()
     }
 
-    /// Runs synchronously on the bridge queue, so the cases decided at once (not running, table full, no envelope) complete
-    /// before `decide` returns and the provider returns their verdict from `handleNewFlow` itself (BUG-PLAT-05). Never call it
-    /// from a completion or failure handler, which run on that queue.
-    func decide(_ flow: CapturedFlow, completion: @escaping @Sendable (FlowAnswer) -> Void) {
+    /// Runs synchronously on the bridge queue, so the cases decided at once (table full, no envelope) complete before `decide` returns
+    /// and the provider returns their verdict from `handleNewFlow` itself (BUG-PLAT-05). Never call it from a completion or failure
+    /// handler, which run on that queue.
+    func decide(_ flow: CapturedFlow, after wait: EarlierWait, completion: @escaping @Sendable (FlowAnswer) -> Void) {
         queue.sync { [self] in
+            guard self.phase == .running else { return }
             self.askForAvailability()
             if let situation = self.refusal(flow) {
                 completion(.undecided(self.failMode.verdict(for: situation)))
@@ -184,10 +186,9 @@ final class XPCDecisionBridge: DecisionBridge {
                 completion(.undecided(self.failMode.verdict(for: .encodeFailed)))
                 return
             }
-            let timeout = ClockTimer(after: flow.transport == .tcp ? self.tcpDuration : self.udpDuration, clock: self.clock, queue: self.queue) {
-                [weak self] in self?.timedOut(flow.id)
-            }
-            self.pending[flow.id] = Pending(completion: completion, timeout: timeout)
+            let duration = flow.transport == .tcp ? self.tcpDuration : self.udpDuration
+            let timeout = ClockTimer(after: max(0, duration - wait.duration), clock: self.clock, queue: self.queue) { [weak self] in self?.timedOut(flow.id) }
+            self.pending[flow.id] = Pending(completion: completion, timeout: timeout, questionWasOpen: wait.questionWasOpen)
             self.proxy()?.evaluate(payload: payload) { [weak self] data, error in
                 self?.queue.async { [weak self] in self?.receive(data, error: error, id: flow.id) }
             }
@@ -234,13 +235,8 @@ final class XPCDecisionBridge: DecisionBridge {
         readmitNext()
     }
 
-    /// Why this bridge cannot take the flow to the service, or nil when it can. Runs on the bridge queue.
+    /// Why this running bridge cannot take the flow to the service, or nil when it can. Runs on the bridge queue.
     private func refusal(_ flow: CapturedFlow) -> NoDecision? {
-        switch phase {
-        case .running: break
-        case .stopped: return .bridgeFailed
-        case .idle, .starting: return .noBridge
-        }
         guard pending[flow.id] == nil, active[flow.id] == nil else { return .duplicateFlow }
         guard pending.count < maximumPending else { return .pendingFull }
         guard pending.count + active.count < maximumTrackedFlows else { return .trackedFull }
@@ -338,7 +334,7 @@ final class XPCDecisionBridge: DecisionBridge {
         }
     }
     /// How many flows wait for a person's answer: the service reported their question as open.
-    var openQuestionCount: Int { queue.sync { pending.values.count { $0.serviceAnswered } } }
+    var openQuestionCount: Int { queue.sync { pending.values.count { $0.questionWasOpen } } }
     /// Number of flows ended so far without a decision because no envelope could be built for them.
     var unbuildableEnvelopeCount: Int { queue.sync { unbuildableEnvelopes } }
 
@@ -387,7 +383,7 @@ final class XPCDecisionBridge: DecisionBridge {
         switch reply {
         case .decided(let verdict): finish(id, FlowAnswer(verdict: verdict), keepForReports: true)
         case .pending:
-            pending[id]?.serviceAnswered = true
+            pending[id]?.questionWasOpen = true
             askForDecision(id)
         }
     }
@@ -411,7 +407,7 @@ final class XPCDecisionBridge: DecisionBridge {
     /// never answered is a silent service and gets the fail mode's verdict.
     private func timedOut(_ id: UUID) {
         guard let record = pending[id] else { return }
-        guard record.serviceAnswered else {
+        guard record.questionWasOpen else {
             finish(id, .undecided(failMode.verdict(for: .silentService)))
             return
         }
@@ -426,11 +422,11 @@ final class XPCDecisionBridge: DecisionBridge {
         sendReport(
             ProviderReport(flowID: id, disposition: .deny, observation: TrafficObservation(sequence: 1, observedAt: now, sent: 0, received: 0, closed: true)))
     }
-    func setFailureHandler(_ handler: @escaping @Sendable (Error) -> Void) {
+    func setFailureHandler(_ handler: @escaping @Sendable (Set<UUID>) -> Void) {
         queue.async {
-            if let error = self.unreportedFailure {
+            if let openQuestions = self.unreportedFailure {
                 self.unreportedFailure = nil
-                handler(error)
+                handler(openQuestions)
             } else if self.phase != .stopped {
                 self.failureHandler = handler
             }
@@ -500,17 +496,18 @@ final class XPCDecisionBridge: DecisionBridge {
         guard phase == .running else { return }
         proxy()?.retire(flowID: id.uuidString) { _ in }
     }
+    /// Ends this bridge. It answers no flow that still waits: the provider holds them and asks the next bridge.
     private func fail(_ error: Error) {
         guard phase != .stopped else { return }
-        let records = pending
-        pending.removeAll()
+        let openQuestions = Set(pending.filter { $0.value.questionWasOpen }.keys)
         for record in active.values { record.retirement?.cancel() }
         active.removeAll()
         readmissions.removeAll()
-        for record in records.values {
+        for record in pending.values {
             record.timeout.cancel()
             record.poll?.cancel()
         }
+        pending.removeAll()
         handshakeTimer?.cancel()
         handshakeTimer = nil
         phase = .stopped
@@ -525,16 +522,14 @@ final class XPCDecisionBridge: DecisionBridge {
         }
         endHandler = nil
         initial?(error)
-        let situation: NoDecision = (error as? XPCBridgeError) == .transportFailure ? .transportError : .bridgeFailed
-        for record in records.values { record.completion(.undecided(failMode.verdict(for: situation))) }
         // A running bridge that loses its service tells the provider, which drops it and reconnects later.
         // One that fails before the provider set its handler reports when the handler is set, or it is never reconnected.
         if initial == nil {
             if let handler = failureHandler {
                 failureHandler = nil
-                handler(error)
+                handler(openQuestions)
             } else {
-                unreportedFailure = error
+                unreportedFailure = openQuestions
             }
         }
         // Connection invalidation closes the daemon's per-connection flow owner, including

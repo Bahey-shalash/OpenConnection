@@ -7,7 +7,11 @@ struct FlowDecisionTable<Flow> {
     /// One held flow.
     private struct Entry {
         let flow: Flow
+        /// The uptime at which it arrived: a flow that outlives a bridge gets only the time that is left.
+        let heldAt: TimeInterval
         let timeout: ClockTimer
+        /// An alert was open for it when the service went away.
+        var questionWasOpen = false
         /// `handleNewFlow` has returned `.pause()` for the flow. Before that a verdict is kept here for `handleNewFlow` to
         /// return itself, because a flow resumed before it was paused could stay paused with nothing to resume it (BUG-PLAT-05).
         var paused = false
@@ -41,7 +45,9 @@ struct FlowDecisionTable<Flow> {
         return nil
     }
     /// Holds a flow that `refusal(for:)` accepted, with the timer that ends its wait.
-    mutating func hold(_ id: UUID, flow: Flow, timeout: ClockTimer) { entries[id] = Entry(flow: flow, timeout: timeout) }
+    mutating func hold(_ id: UUID, flow: Flow, at now: TimeInterval, timeout: ClockTimer) {
+        entries[id] = Entry(flow: flow, heldAt: now, timeout: timeout)
+    }
 
     /// What `handleNewFlow` returns once the bridge has the flow; marks it paused when no verdict came first.
     mutating func returnFromNewFlow(_ id: UUID) -> Return {
@@ -83,8 +89,18 @@ struct FlowDecisionTable<Flow> {
         return entry.flow
     }
 
-    /// The held flows without an answer yet, in the table's order: those a failed bridge leaves to the fail mode (F09).
-    var unanswered: [UUID] { entries.compactMap { $0.value.early == nil ? $0.key : nil } }
+    /// The held flows without an answer yet, which wait for the next bridge once theirs is gone (F09). The oldest come first: they had
+    /// their place among the questions of their program, of which the service takes a limited number.
+    var unanswered: [(id: UUID, flow: Flow)] {
+        entries.filter { $0.value.early == nil }.sorted { $0.value.heldAt < $1.value.heldAt }.map { ($0.key, $0.value.flow) }
+    }
+    /// Remembers the flows an alert was open for when the bridge failed.
+    mutating func noteOpenQuestions(_ ids: Set<UUID>) { for id in ids { entries[id]?.questionWasOpen = true } }
+    func questionWasOpen(_ id: UUID) -> Bool { entries[id]?.questionWasOpen == true }
+    /// What the next bridge has to know about a flow that waited before it was there.
+    func earlierWait(of id: UUID, at now: TimeInterval) -> EarlierWait {
+        entries[id].map { EarlierWait(duration: now - $0.heldAt, questionWasOpen: $0.questionWasOpen) } ?? .none
+    }
 
     /// Lets go of every flow without resuming any (F10) and cancels their timers. Returns their identifiers.
     mutating func removeAll() -> [UUID] {

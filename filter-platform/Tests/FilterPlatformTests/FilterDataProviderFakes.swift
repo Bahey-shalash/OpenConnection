@@ -5,6 +5,7 @@ import Network
 import ObjectiveC
 import NetworkExtension
 import PolicyWire
+import PortsTestSupport
 import SharedTestSupport
 import Testing
 @testable import FilterPlatform
@@ -80,7 +81,7 @@ final class StubFilterReport: NEFilterReport, @unchecked Sendable {
 /// A bridge the test drives by hand. `decide` either stays silent, answers at once, or leaves the completion for the test to call.
 final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
     /// `loseService`: the bridge reports a lost service from inside `decide` and never completes the flow itself.
-    enum Answer { case silent, immediately(BridgeVerdict), loseService(Error) }
+    enum Answer { case silent, immediately(BridgeVerdict), loseService }
     struct Report: Equatable {
         let flowID: UUID
         let disposition: BridgeVerdict
@@ -92,29 +93,36 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
     private var _startError: Error?
     private var _answer: Answer
     private var _decided: [CapturedFlow] = []
+    private var _waits: [UUID: EarlierWait] = [:]
     private var _completions: [UUID: (BridgeVerdict) -> Void] = [:]
     private var _cancelled: [UUID] = []
     private var _readmitted: [Readmitted] = []
     private var _reports: [Report] = []
     private var _stopCount = 0
     private var _startCount = 0
-    private var _failureHandler: ((Error) -> Void)?
+    private var _failureHandler: ((Set<UUID>) -> Void)?
     private var _endHandler: (([UUID]) -> Void)?
-    private var _failAtOnce: Error?
-    init(answer: Answer = .silent, startError: Error? = nil, failAtOnce: Error? = nil) {
+    private var _failAtOnce: Bool
+    init(answer: Answer = .silent, startError: Error? = nil, failAtOnce: Bool = false) {
         _answer = answer
         _startError = startError
         _failAtOnce = failAtOnce
     }
     var decided: [CapturedFlow] { lock.withLock { _decided } }
+    /// What the provider said the flow had used of its time.
+    func wait(of id: UUID) -> EarlierWait? { lock.withLock { _waits[id] } }
     var cancelled: [UUID] { lock.withLock { _cancelled } }
     var reports: [Report] { lock.withLock { _reports } }
     var stopCount: Int { lock.withLock { _stopCount } }
     var startCount: Int { lock.withLock { _startCount } }
     func completion(for id: UUID) -> ((BridgeVerdict) -> Void)? { lock.withLock { _completions[id] } }
-    func fail(_ error: Error) {
-        let handler = lock.withLock { _failureHandler }
-        handler?(error)
+    /// Loses the service, with an open question about these flows. Like the real bridge it reports that once and answers nothing.
+    func fail(leaving openQuestions: Set<UUID> = []) {
+        let handler = lock.withLock {
+            defer { _failureHandler = nil }
+            return _failureHandler
+        }
+        handler?(openQuestions)
     }
     /// The service ends running flows.
     func end(_ ids: [UUID]) { lock.withLock { _endHandler }?(ids) }
@@ -127,16 +135,17 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
         }
         completion(error)
     }
-    func decide(_ flow: CapturedFlow, completion: @escaping (FlowAnswer) -> Void) {
+    func decide(_ flow: CapturedFlow, after wait: EarlierWait, completion: @escaping (FlowAnswer) -> Void) {
         let answer = lock.withLock { () -> Answer in
             _decided.append(flow)
+            _waits[flow.id] = wait
             _completions[flow.id] = { completion(FlowAnswer(verdict: $0)) }
             return _answer
         }
         switch answer {
         case .silent: break
         case .immediately(let verdict): completion(FlowAnswer(verdict: verdict))
-        case .loseService(let error): fail(error)
+        case .loseService: fail()
         }
     }
     /// A flow the provider asked about again, with what it said about it; the test answers it.
@@ -154,19 +163,19 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
         lock.withLock { _reports.append(Report(flowID: flowID, disposition: disposition, sent: sent, received: received, closed: closed)) }
     }
     func stop() { lock.withLock { _stopCount += 1 } }
-    func setFailureHandler(_ handler: @escaping (Error) -> Void) {
-        let error = lock.withLock { () -> Error? in
+    func setFailureHandler(_ handler: @escaping (Set<UUID>) -> Void) {
+        let isLost = lock.withLock { () -> Bool in
             _failureHandler = handler
-            defer { _failAtOnce = nil }
+            defer { _failAtOnce = false }
             return _failAtOnce
         }
-        if let error { handler(error) }
+        if isLost { fail() }
     }
 }
 
 /// The filter provider with its three outside edges replaced: the bridge factory, the settings call and `resumeFlow`.
 @available(macOS 15.4, *)
-final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
+class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
     struct Resumed {
         let flowID: UUID
         let verdict: NEFilterVerdict
@@ -193,9 +202,10 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
     var updated: [Resumed] { lock.withLock { _updated } }
     var makeCount: Int { lock.withLock { _makeCount } }
 
+    func noteAttempt() { lock.withLock { _makeCount += 1 } }
     override func makeBridge() throws -> DecisionBridge {
+        noteAttempt()
         return try lock.withLock {
-            _makeCount += 1
             if let configurationError { throw configurationError }
             while index < bridges.count - 1 && bridges[index].startCount > 0 { index += 1 }
             return bridges[index]
@@ -253,6 +263,15 @@ final class RecordingFilterProvider: FilterDataProvider, @unchecked Sendable {
             mirror = current.superclassMirror
         }
         preconditionFailure("FilterDataProvider no longer has a `pending` table")
+    }
+    /// Lets the time flows wait for a bridge run out, over an unreachable service and with a `ManualClock`: from here on a flow gets the fail
+    /// mode's verdict at once. `makeBridge` is called once more on the way.
+    func outlastTheHold(_ clock: ManualClock) async {
+        let attempts = makeCount
+        await clock.waitForSleepers()
+        clock.advance(by: BridgeConnection.holdDuration)
+        await waitUntil("the attempt that is due") { self.makeCount > attempts }
+        settle()
     }
     /// Waits until everything already queued on the provider's serial queue, and what that work queues in turn, has run.
     func settle() {

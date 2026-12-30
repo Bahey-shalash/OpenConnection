@@ -17,6 +17,10 @@ class FilterDataProvider: NEFilterDataProvider {
     var clock: any WallClock = SystemClock()
     private var connection = BridgeConnection()
     private var pending = FlowDecisionTable<NEFilterSocketFlow>()
+    /// The next attempt to reach the service, and the end of the time flows wait for it. Both only while there is no bridge, the second
+    /// only while a flow waits.
+    private var retry: ClockTimer?
+    private var holdEnd: ClockTimer?
     /// What each flow is called everywhere below: macOS uses an identifier again now and then.
     private var names = FlowNames()
     /// The flows that were let through and are still open, so that a later decision can end them. The OS reports every close.
@@ -46,15 +50,15 @@ class FilterDataProvider: NEFilterDataProvider {
             userInfo: [NSLocalizedDescriptionKey: "Authenticated local policy bridge is not configured."])
     }
 
-    /// Starts filtering even when the policy service is not reachable yet: until a bridge connects, every flow gets the fail mode's
-    /// verdict for `noBridge` (allow until a mode is learned or was saved) and the provider keeps trying to connect. Only a missing configuration
-    /// fails the start.
+    /// Starts filtering even when the policy service is not reachable yet: flows wait for the first bridge for a few seconds
+    /// (`BridgeConnection.holdDuration`), after that every flow gets the fail mode's verdict for `noBridge` (allow until a mode is learned
+    /// or was saved), and the provider keeps trying to connect. Only a missing configuration fails the start.
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         do { _ = try makeBridge() } catch {
             completionHandler(error)
             return
         }
-        state.async { self.connection.start() }
+        state.async { self.connection.start(at: self.clock.uptime()) }
         // The OS routes new socket flows here; no payload inspection is requested.
         let settings = NEFilterSettings(rules: [], defaultAction: .filterData)
         let completionHandler = NECompletion(handler: completionHandler)
@@ -69,7 +73,7 @@ class FilterDataProvider: NEFilterDataProvider {
                 return
             }
             completionHandler(nil)
-            self.state.async { self.connectBridge() }
+            self.state.async { self.scheduleReconnect() }
         }
     }
 
@@ -91,33 +95,63 @@ class FilterDataProvider: NEFilterDataProvider {
                 return
             }
             self.state.async {
-                guard error == nil, self.connection.accept(candidate) else {
+                guard error == nil, self.connection.accept(candidate, at: self.clock.uptime()) else {
                     candidate.stop()
                     if error != nil { self.scheduleReconnect() }
                     return
                 }
+                candidate.setFailureHandler { [weak provider = self, weak failed = candidate] openQuestions in
+                    guard let provider, let failed else { return }
+                    provider.state.async { provider.bridgeFailed(failed, openQuestions: openQuestions) }
+                }
+                self.askAboutWaitingFlows(candidate)
                 for id in self.running.keys {
                     self.running[id]?.vainQuestions = 0
                     self.readmit(id)
                 }
-                candidate.setFailureHandler { [weak provider = self, weak failed = candidate] _ in
-                    guard let provider, let failed else { return }
-                    provider.state.async { provider.bridgeFailed(failed) }
-                }
             }
         }
     }
-    /// Runs on state. Drops a bridge that lost its service and schedules its replacement.
-    private func bridgeFailed(_ failed: any DecisionBridge) {
-        guard connection.drop(failed) else { return }
-        // Flows this provider is still holding are resumed by the bridge's own completions; anything left gets the fail mode's
-        // verdict here.
-        for id in pending.unanswered { finish(id, .undecided(failMode.verdict(for: .bridgeFailed)), cancelRequest: false) }
+    /// Runs on state. Drops a bridge that lost its service, keeps its flows for the next one and schedules that.
+    private func bridgeFailed(_ failed: any DecisionBridge, openQuestions: Set<UUID>) {
+        guard connection.drop(failed, at: clock.uptime()) else { return }
+        pending.noteOpenQuestions(openQuestions)
+        Log.notice(.filter, "the service went away with \(pending.count) connection(s) waiting for an answer")
+        holdForNextBridge()
         scheduleReconnect()
+    }
+    /// Runs on state. Lets the held flows wait for the next bridge until the time of this outage is over. macOS keeps them paused; nothing is
+    /// scheduled when there are none.
+    private func holdForNextBridge() {
+        guard holdEnd == nil, pending.count > 0 else { return }
+        holdEnd = ClockTimer(after: max(0, connection.holdLeft(at: clock.uptime())), clock: clock, queue: state) { [weak self] in
+            guard let self else { return }
+            self.holdEnd = nil
+            for waiting in self.pending.unanswered {
+                self.finish(waiting.id, .undecided(self.failMode.verdict(for: .bridgeFailed)), cancelRequest: false)
+            }
+        }
+    }
+    /// Runs on state. The service is there (again): it decides the flows that waited for it, each in the time it has left.
+    private func askAboutWaitingFlows(_ bridge: any DecisionBridge) {
+        holdEnd?.cancel()
+        holdEnd = nil
+        let waiting = pending.unanswered
+        guard !waiting.isEmpty else { return }
+        Log.notice(.filter, "the service is there; \(waiting.count) connection(s) waited for it")
+        for (id, flow) in waiting {
+            ask(bridge, about: CapturedFlow(flow, id: id, observedAt: clock.now()), after: pending.earlierWait(of: id, at: clock.uptime()))
+        }
+    }
+    private func ask(_ bridge: any DecisionBridge, about flow: CapturedFlow, after wait: EarlierWait) {
+        bridge.decide(flow, after: wait) { [weak self] answer in
+            guard let self else { return }
+            self.state.async { self.finish(flow.id, answer, cancelRequest: false) }
+        }
     }
     private func scheduleReconnect() {
         guard let delay = connection.scheduleRetry() else { return }
-        _ = ClockTimer(after: delay, clock: clock, queue: state) { [weak self] in
+        retry = ClockTimer(after: delay, clock: clock, queue: state) { [weak self] in
             guard let self else { return }
             self.connection.retryFired()
             self.connectBridge()
@@ -129,6 +163,9 @@ class FilterDataProvider: NEFilterDataProvider {
         state.async {
             let bridge = self.connection.stop()
             self.running.removeAll()
+            self.retry?.cancel()
+            self.holdEnd?.cancel()
+            self.holdEnd = nil
             // Do not resume flows after provider teardown starts. The framework owns their lifetime.
             for id in self.pending.removeAll() { bridge?.cancel(flowID: id) }
             bridge?.stop()
@@ -137,15 +174,16 @@ class FilterDataProvider: NEFilterDataProvider {
     }
 
     private enum Admission {
-        case held(DecisionBridge)
+        /// Without a bridge the flow waits for the next one.
+        case held(DecisionBridge?)
         case refused(NoDecision)
     }
 
     override func handleNewFlow(_ flow: NEFilterFlow) -> NEFilterNewFlowVerdict {
-        // A flow this provider cannot hand to a working policy service gets the fail mode's verdict at once and is never paused.
+        // A flow this provider can neither hand to the policy service nor hold until it is back gets the fail mode's verdict at once.
         guard let socket = flow as? NEFilterSocketFlow else { return Self.unreportedVerdict(failMode.verdict(for: .notASocketFlow)) }
         let captured = CapturedFlow(socket, id: state.sync { name(socket) }, observedAt: clock.now())
-        let bridge: DecisionBridge
+        let bridge: DecisionBridge?
         switch state.sync(execute: { admit(socket, captured) }) {
         case .refused(let situation):
             let verdict = failMode.verdict(for: situation)
@@ -155,11 +193,8 @@ class FilterDataProvider: NEFilterDataProvider {
         case .held(let held): bridge = held
         }
         // All IPC is asynchronous. Never block the NetworkExtension callback waiting for a user. The bridge answers the cases it
-        // decides at once (not running, table full, no envelope) before `decide` returns, so they are returned below.
-        bridge.decide(captured) { [weak self] answer in
-            guard let self else { return }
-            self.state.async { self.finish(captured.id, answer, cancelRequest: false) }
-        }
+        // decides at once (table full, no envelope) before `decide` returns, so they are returned below.
+        if let bridge { ask(bridge, about: captured, after: .none) }
         return state.sync { () -> NEFilterNewFlowVerdict in
             switch pending.returnFromNewFlow(captured.id) {
             case .pause: return .pause()
@@ -169,7 +204,7 @@ class FilterDataProvider: NEFilterDataProvider {
                 if answer.verdict == .allow {
                     letThrough(captured.id, socket, isDecided: answer.isDecided)
                 } else {
-                    bridge.report(flowID: captured.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: clock.now())
+                    connection.bridge?.report(flowID: captured.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: clock.now())
                 }
                 return Self.newFlowVerdict(answer.verdict)
             }
@@ -181,17 +216,24 @@ class FilterDataProvider: NEFilterDataProvider {
         if let earlier, running.removeValue(forKey: earlier) != nil { connection.bridge?.cancel(flowID: earlier) }
         return name
     }
-    /// Runs on state. Holds a new flow for the connected bridge with its backstop timer, or says why it cannot be held.
+    /// Runs on state. Holds a new flow for the connected bridge, or for the next one, with its backstop timer, or says why it cannot be held.
     private func admit(_ socket: NEFilterSocketFlow, _ captured: CapturedFlow) -> Admission {
         guard connection.isRunning else { return .refused(.providerStopped) }
-        guard let bridge = connection.bridge else { return .refused(.noBridge) }
-        if let situation = pending.refusal(for: captured.id) { return .refused(situation) }
+        let (bridge, now) = (connection.bridge, clock.uptime())
+        guard bridge != nil || connection.holdLeft(at: now) > 0 else { return .refused(.noBridge) }
+        if let situation = pending.refusal(for: captured.id) {
+            // A table that fills up while the service is away says nothing about the load.
+            return .refused(bridge == nil && situation == .pendingFull ? .noBridge : situation)
+        }
         let expiry = ClockTimer(after: FlowDecisionTable<NEFilterSocketFlow>.backstop(for: captured.transport), clock: clock, queue: state) {
             [weak self] in
             guard let self, self.connection.isRunning, self.pending.holds(captured.id) else { return }
-            self.finish(captured.id, .undecided(self.failMode.verdict(for: .silentService)), cancelRequest: true)
+            // A connected bridge denies an alert nobody answers before this fires; without one, that is left to do here.
+            let answer = self.pending.questionWasOpen(captured.id) ? .deny : FlowAnswer.undecided(self.failMode.verdict(for: .silentService))
+            self.finish(captured.id, answer, cancelRequest: true)
         }
-        pending.hold(captured.id, flow: socket, timeout: expiry)
+        pending.hold(captured.id, flow: socket, at: now, timeout: expiry)
+        if bridge == nil { holdForNextBridge() }
         return .held(bridge)
     }
 

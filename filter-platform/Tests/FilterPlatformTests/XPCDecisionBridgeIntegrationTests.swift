@@ -73,7 +73,7 @@ struct XPCDecisionBridgeIntegrationTests {
         await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0.verdict) } }
     }
     /// The service's own coordinator is the event to wait for: yield until the in-process listener has admitted the flow.
-    private func waitForPrompt(_ fixture: Fixture) async throws -> Prompt {
+    func waitForPrompt(_ fixture: Fixture) async throws -> Prompt {
         var found: Prompt?
         await until("the service opens a prompt") {
             found = await fixture.coordinator.outstandingPrompts(for: fixture.principal).first
@@ -81,7 +81,7 @@ struct XPCDecisionBridgeIntegrationTests {
         }
         return try #require(found)
     }
-    private func waitUntilPromptsGone(_ fixture: Fixture) async throws {
+    func waitUntilPromptsGone(_ fixture: Fixture) async throws {
         await until("the cancelled prompt is retired") { await fixture.coordinator.outstandingPrompts(for: fixture.principal).isEmpty }
     }
     private func icmpFlow(_ token: Data, protocol number: Int32 = IPPROTO_ICMP) -> CapturedFlow {
@@ -202,20 +202,6 @@ struct XPCDecisionBridgeIntegrationTests {
         await #expect(throws: (any Error).self, "Server accepted wrong provider code identity") { try await start(client) }
     }
 
-    @Test("a stop fails open for the pending flows and closes the daemon's flow owner")
-    func stopFailsOpenForPendingAndClosesDaemonFlowOwner() async throws {
-        // Fail-open (27 October 2026): a flow the service can no longer decide is allowed, not denied.
-        let f = try fixture()
-        defer { f.listener.invalidate() }
-        try await start(f.bridge)
-        let pendingDecision = Task { await self.decide(f.bridge, self.claimedFlow(f.token)) }
-        _ = try await waitForPrompt(f)
-        f.bridge.stop()
-        let result = await pendingDecision.value
-        #expect(result == .allow)
-        try await waitUntilPromptsGone(f)
-    }
-
     @Test("the provider transport forwards the supplied counters and closes the history")
     func actualProviderTransportForwardsSuppliedCountersAndClosesHistory() async throws {
         // Synthetic observations exercise transport; no claim of an activated NE report is made.
@@ -299,33 +285,6 @@ struct XPCDecisionBridgeIntegrationTests {
             return found != nil
         }
         return try #require(found)
-    }
-
-    @Test("a stopped bridge fails open without an RPC")
-    func stoppedBridgeFailsOpenWithoutRPC() async throws {
-        let f = try fixture()
-        defer { f.listener.invalidate() }
-        try await start(f.bridge)
-        f.bridge.stop()
-        let result = await decide(f.bridge, claimedFlow(f.token))
-        #expect(result == .allow, "a stopped bridge must never block the machine's connections")
-    }
-
-    /// Regression for the live outage: the daemon went away while the filter ran, and every connection was denied.
-    @Test("a service that disappears allows the pending flows, reports the failure and keeps allowing")
-    func serviceDisappearingAllowsPendingReportsFailureAndKeepsAllowing() async throws {
-        let f = try fixture()
-        try await start(f.bridge)
-        let failed = Occurrence()
-        f.bridge.setFailureHandler { _ in failed.fulfill() }
-        let pendingDecision = Task { await self.decide(f.bridge, self.claimedFlow(f.token)) }
-        _ = try await waitForPrompt(f)
-        f.listener.invalidate()  // the service disappears
-        let result = await pendingDecision.value
-        #expect(result == .allow)
-        await failed.wait(timeout: .seconds(2), "the provider is told the service is gone")
-        let later = await decide(f.bridge, claimedFlow(f.token))
-        #expect(later == .allow)
     }
 
     /// The one timeout that blocks: the service said "pending" (an alert is open) and nobody answered in time.

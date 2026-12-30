@@ -47,10 +47,11 @@ extension FilterDataProviderTests {
     @Test("open flows are asked about when a bridge connects")
     func openFlowsAreAskedAboutWhenABridgeConnects() async throws {
         let clock = ManualClock()
-        let first = FakeDecisionBridge(answer: .immediately(.allow), startError: XPCBridgeError.notReady)
+        let unreachable = [FakeDecisionBridge(startError: XPCBridgeError.notReady), FakeDecisionBridge(startError: XPCBridgeError.notReady)]
         let second = FakeDecisionBridge(answer: .immediately(.allow))
-        let provider = RecordingFilterProvider(bridges: [first, second], clock: clock)
+        let provider = RecordingFilterProvider(bridges: unreachable + [second], clock: clock)
         try await provider.startAndWaitForBridge()
+        await provider.outlastTheHold(clock)
         let (early, closed) = (socketFlow(), socketFlow())
         for flow in [early, closed] { #expect(kind(provider.handleNewFlow(flow)) == "allow") }
         provider.handle(StubFilterReport(flow: closed, action: .allow, event: .flowClosed))
@@ -65,7 +66,7 @@ extension FilterDataProviderTests {
         provider.settle()
         #expect(provider.updated.map(\.flowID) == [early.identifier])
         #expect(second.reports.map(\.flowID) == [early.identifier], "the denial reaches the history as a closed flow")
-        second.fail(XPCBridgeError.transportFailure)
+        second.fail()
         provider.settle()
         await clock.waitForSleepers(1)
         clock.advance(by: 2)

@@ -44,7 +44,7 @@ struct SavedFailModeTests {
         let state = FailModeState(saved: saved)
         #expect(state.current == .allowAlways, "the default start allows")
         #expect(state.verdict(for: .noBridge) == .allow)
-        #expect(state.verdict(for: .transportError) == .allow)
+        #expect(state.verdict(for: .bridgeFailed) == .allow)
         // A valid answer from the service replaces the damaged copy.
         state.learn(.allow, protection: .closed)
         #expect(FailModeState(saved: saved).current.protection == .closed, "the next answer replaces the damaged copy")
@@ -58,7 +58,7 @@ struct SavedFailModeTests {
         let state = FailModeState(saved: saved)
         #expect(state.current == FailMode(.denyAll, protection: .closed), "the block start")
         #expect(state.verdict(for: .noBridge) == .deny)
-        #expect(state.verdict(for: .transportError) == .deny)
+        #expect(state.verdict(for: .bridgeFailed) == .deny)
     }
 
     /// A word the file does not hold, or an unreadable one, is the default: allow.
@@ -77,7 +77,7 @@ struct SavedFailModeTests {
         let next = FailModeState(saved: saved)
         #expect(next.current == FailMode(.allow, protection: .closed), "the saved closed state is kept")
         #expect(next.verdict(for: .noBridge) == .deny)
-        #expect(next.verdict(for: .transportError) == .deny)
+        #expect(next.verdict(for: .bridgeFailed) == .deny)
         #expect(next.verdict(for: .silentService) == .deny)
     }
 
@@ -169,9 +169,11 @@ struct SavedFailModeTests {
     func aProviderStartsWithTheSavedMode() async throws {
         guard #available(macOS 15.4, *) else { return }
         FailModeState(saved: saved).learn(.denyAll)
+        let clock = ManualClock()
         let provider = RecordingFilterProvider(
-            bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], failMode: FailModeState(saved: saved))
+            bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], clock: clock, failMode: FailModeState(saved: saved))
         try await provider.startAndWaitForBridge()
+        await provider.outlastTheHold(clock)
         #expect(FilterDataProviderTests().outcome(provider, FilterDataProviderTests().socketFlow()).returned == "drop")
         await provider.stopAndWait()
     }
@@ -181,9 +183,11 @@ struct SavedFailModeTests {
     func aProviderWithAClosedStateDropsTheFlow() async throws {
         guard #available(macOS 15.4, *) else { return }
         FailModeState(saved: saved).learn(.allow, protection: .closed)
+        let clock = ManualClock()
         let provider = RecordingFilterProvider(
-            bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], failMode: FailModeState(saved: saved))
+            bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], clock: clock, failMode: FailModeState(saved: saved))
         try await provider.startAndWaitForBridge()
+        await provider.outlastTheHold(clock)
         #expect(FilterDataProviderTests().outcome(provider, FilterDataProviderTests().socketFlow()).returned == "drop")
         await provider.stopAndWait()
     }
@@ -192,9 +196,11 @@ struct SavedFailModeTests {
     @Test("a provider with nothing saved allows a flow while no service is there")
     func aProviderWithNothingSavedAllows() async throws {
         guard #available(macOS 15.4, *) else { return }
+        let clock = ManualClock()
         let provider = RecordingFilterProvider(
-            bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], failMode: FailModeState(saved: saved))
+            bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], clock: clock, failMode: FailModeState(saved: saved))
         try await provider.startAndWaitForBridge()
+        await provider.outlastTheHold(clock)
         #expect(FilterDataProviderTests().outcome(provider, FilterDataProviderTests().socketFlow()).returned == "allow")
         await provider.stopAndWait()
     }

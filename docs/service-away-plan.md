@@ -9,7 +9,7 @@ Scope rule from the owner: no large new system on this branch. Each option below
 |---|---|---|
 | Restart after a crash | `deployment/generate.py:312` (`KeepAlive` `{SuccessfulExit: false}`), `:316` (`ExitTimeOut` 60), `LaunchdJobTests` | launchd starts the root service again after any unsuccessful exit. `ThrottleInterval` is not set, so launchd's default applies. |
 | Saved protection | this branch: `filter-platform/SavedFailMode.swift` | The filter keeps `open`, `ask` or `closed` on disk. A saved `closed` denies with the service away. |
-| Filter's view of the service | `XPCDecisionBridge.swift` (`askForAvailability`, `phase`, `invalidation`) | The bridge already notices a lost service (`bridgeFailed`, `transportError`) and reconnects with a delay. It asks the service for the availability answer when it connects and then at most every few seconds while flows arrive. |
+| Filter's view of the service | `XPCDecisionBridge.swift` (`askForAvailability`, `phase`, `invalidation`) | The bridge notices a lost service; the provider connects again at once and holds connections for up to 3 s meanwhile (invariants.md F09). It asks the service for the availability answer when it connects and then at most every few seconds while flows arrive. |
 | Service state on disk | `daemon-host`, settings file under `/Library/Application Support/OpenConnection/` | Settings and rules are saved and read back when the service starts. |
 
 ## 1. Does launchd restart the service on a crash, and how fast?

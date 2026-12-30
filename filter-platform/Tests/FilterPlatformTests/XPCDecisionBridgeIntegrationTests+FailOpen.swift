@@ -220,9 +220,6 @@ extension XPCDecisionBridgeIntegrationTests {
         let service = ScriptedProviderService()
         let bridge = try bridge(service.endpoint)
         defer { bridge.stop() }
-        let early = VerdictBox<BridgeVerdict>()
-        bridge.decide(flow()) { early.value = $0.verdict }
-        #expect(early.value == .allow, "a bridge that is not running answers within decide")
         try await start(bridge)
         let malformed = VerdictBox<BridgeVerdict>()
         bridge.decide(flow(family: AF_INET6)) { malformed.value = $0.verdict }
@@ -265,9 +262,6 @@ extension XPCDecisionBridgeIntegrationTests {
         let extra = await decide(bridge, flow())
         #expect(extra == .allow)
         #expect(held.count == 0, "the first 256 are still waiting for the service")
-        bridge.stop()
-        await until("every held request is allowed") { held.count == 256 }
-        #expect(held.verdicts == Array(repeating: .allow, count: 256), "stopping the bridge allows every held request")
     }
 
     /// Pins invariants.md F13: the deadline of an open alert is the TCP duration for TCP and the UDP duration for the rest.
@@ -305,8 +299,6 @@ extension XPCDecisionBridgeIntegrationTests {
         let refusing = ScriptedProviderService(ready: false)
         let refused = try bridge(refusing.endpoint)
         await #expect(throws: XPCBridgeError.handshakeRejected, "a refused handshake must fail the start") { try await start(refused) }
-        let verdictAfterRefusal = await decide(refused, flow())
-        #expect(verdictAfterRefusal == .allow, "a stopped bridge allows")
         let silent = ScriptedProviderService(ready: nil)
         let clock = ManualClock()
         let silentBridge = try bridge(silent.endpoint, handshake: 0.3, clock: clock)
@@ -377,7 +369,6 @@ private final class HeldVerdictList: @unchecked Sendable {
     private var all: [BridgeVerdict] = []
     func add(_ verdict: BridgeVerdict) { lock.withLock { all.append(verdict) } }
     var count: Int { lock.withLock { all.count } }
-    var verdicts: [BridgeVerdict] { lock.withLock { all } }
 }
 
 private final class LogLines: @unchecked Sendable {

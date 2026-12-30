@@ -31,9 +31,10 @@ struct FilterDataProviderTests {
 
     /// Starts a provider over `bridges` (in `mode`, when one is given), runs `body`, and always stops the provider again.
     func withProvider(
-        _ bridges: [FakeDecisionBridge], mode: FilterFailMode? = nil, started: Bool = true, _ body: (RecordingFilterProvider) async throws -> Outcome
+        _ bridges: [FakeDecisionBridge], mode: FilterFailMode? = nil, started: Bool = true, clock: any WallClock = SystemClock(),
+        _ body: (RecordingFilterProvider) async throws -> Outcome
     ) async throws -> Outcome {
-        let provider = RecordingFilterProvider(bridges: bridges)
+        let provider = RecordingFilterProvider(bridges: bridges, clock: clock)
         if let mode { provider.failMode.learn(mode) }
         if started { try await provider.startAndWaitForBridge() }
         let outcome: Outcome
@@ -52,46 +53,72 @@ struct FilterDataProviderTests {
         return Outcome(returned: kind(returned), resumed: provider.resumed.first.map { kind($0.verdict) })
     }
 
+    /// What a flow gets when the service has been away for longer than flows wait for it.
+    func outcomeOfALongAbsence(in mode: FilterFailMode? = nil) async throws -> Outcome {
+        let clock = ManualClock()
+        return try await withProvider([FakeDecisionBridge(startError: XPCBridgeError.notReady)], mode: mode, clock: clock) { provider in
+            await provider.outlastTheHold(clock)
+            return outcome(provider, socketFlow())
+        }
+    }
+    /// What a held flow gets when its bridge loses the service, right after the hand-over or inside of it, and the service stays away.
+    func outcomeOfALoss(in mode: FilterFailMode? = nil, _ answer: FakeDecisionBridge.Answer = .silent) async throws -> Outcome {
+        let clock = ManualClock()
+        let bridges = [FakeDecisionBridge(answer: answer), FakeDecisionBridge(startError: XPCBridgeError.notReady)]
+        return try await withProvider(bridges, mode: mode, clock: clock) { provider in
+            clock.advance(by: ReconnectBackoff.provenDuration)
+            let returned = provider.handleNewFlow(socketFlow())
+            bridges[0].fail()
+            await provider.waitUntil("an attempt to reconnect") { bridges[1].startCount > 0 }
+            await clock.waitForSleepers(3)  // the flow's own limit, the end of the wait and the next attempt
+            #expect(provider.resumed.isEmpty, "it waits for the service to come back")
+            clock.advance(by: BridgeConnection.holdDuration)
+            await provider.waitUntil("the flow is let go of") { !provider.resumed.isEmpty }
+            return Outcome(returned: kind(returned), resumed: provider.resumed.first.map { kind($0.verdict) })
+        }
+    }
+
     /// Moves the clock to just before `delay` and then to it, and checks that one connection attempt comes exactly at the end.
     private func expectAttempt(after delay: TimeInterval, _ provider: RecordingFilterProvider, _ clock: ManualClock) async {
         let attempts = provider.makeCount
         await clock.waitForSleepers(1)
-        clock.advance(by: delay - 0.5)
+        clock.advance(by: delay / 2)
         provider.settle()
-        #expect(clock.sleeperCount == 1, "the retry still waits \(delay - 0.5) s in")
         #expect(provider.makeCount == attempts, "no attempt before \(delay) s")
-        clock.advance(by: 0.5)
+        clock.advance(by: delay / 2)
         await provider.waitUntil("an attempt after \(delay) s") { provider.makeCount == attempts + 1 }
         provider.settle()
     }
 
-    /// The pause between attempts to reach an unreachable service doubles from 2 s and stays at 30 s.
-    @Test("the reconnect delay doubles from two seconds up to five")
-    func theReconnectDelayDoublesFromTwoSecondsUpToFive() async throws {
+    /// The first attempt comes at once; the pause between the next ones grows and stays at 5 s.
+    @Test("the pauses between attempts to connect grow up to five seconds")
+    func thePausesBetweenAttemptsGrowUpToFiveSeconds() async throws {
         let clock = ManualClock()
         let provider = RecordingFilterProvider(bridges: [FakeDecisionBridge(startError: XPCBridgeError.notReady)], clock: clock)
         try await provider.startAndWaitForBridge()
-        for delay in [2.0, 4, 5, 5] { await expectAttempt(after: delay, provider, clock) }
+        for delay in [0.25, 0.5, 1, 2, 5, 5] { await expectAttempt(after: delay, provider, clock) }
         await provider.stopAndWait()
     }
 
-    /// A bridge that connects resets the delay: when it later loses its service, the next attempt comes after 2 s again.
-    @Test("a connected bridge resets the reconnect delay")
-    func aConnectedBridgeResetsTheReconnectDelay() async throws {
+    /// A bridge that lasted is replaced at once; one that broke soon after it connected waits for the next pause.
+    @Test("a connection that lasted is replaced at once, a short one after the next pause")
+    func aConnectionThatLastedIsReplacedAtOnce() async throws {
         let clock = ManualClock()
-        let connected = FakeDecisionBridge()
-        let replacement = FakeDecisionBridge()
         let unreachable = [FakeDecisionBridge(startError: XPCBridgeError.notReady), FakeDecisionBridge(startError: XPCBridgeError.notReady)]
-        let provider = RecordingFilterProvider(bridges: unreachable + [connected, replacement], clock: clock)
+        let (first, second, third) = (FakeDecisionBridge(), FakeDecisionBridge(), FakeDecisionBridge())
+        let provider = RecordingFilterProvider(bridges: unreachable + [first, second, third], clock: clock)
         try await provider.startAndWaitForBridge()
-        await expectAttempt(after: 2, provider, clock)
-        await expectAttempt(after: 4, provider, clock)
-        #expect(connected.startCount == 1)
-        #expect(kind(provider.handleNewFlow(StubSocketFlow(token: token))) == "pause", "the connected bridge holds flows")
-        connected.fail(XPCBridgeError.transportFailure)
+        await expectAttempt(after: 0.25, provider, clock)
+        await expectAttempt(after: 0.5, provider, clock)
+        #expect(first.startCount == 1)
+        clock.advance(by: 9)
+        first.fail()
         provider.settle()
-        await expectAttempt(after: 2, provider, clock)
-        #expect(replacement.startCount == 1)
+        await expectAttempt(after: 1, provider, clock)
+        #expect(second.startCount == 1)
+        clock.advance(by: 10)
+        second.fail()
+        await provider.waitUntil("an attempt at once") { third.startCount == 1 }
         await provider.stopAndWait()
     }
 

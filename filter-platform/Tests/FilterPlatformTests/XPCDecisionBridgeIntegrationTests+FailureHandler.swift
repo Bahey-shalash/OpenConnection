@@ -43,17 +43,10 @@ extension XPCDecisionBridgeIntegrationTests {
     func serviceLossBeforeTheHandlerIsSetStillReachesTheHandler() async throws {
         let (bridge, listener) = try await runningBridge()
         listener.invalidate()
-        // The decision completes only once the bridge has seen the lost connection, so the failure precedes the handler.
-        let flow = CapturedFlow(
-            id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp,
-            socketFamily: AF_INET, socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP,
-            remote: CapturedEndpoint(host: "192.0.2.7", port: 443), observedAt: testObservedAt)
-        let verdict = await withCheckedContinuation { continuation in bridge.decide(flow) { continuation.resume(returning: $0.verdict) } }
-        #expect(verdict == XPCDecisionBridge.serviceUnavailableVerdict)
+        // A request on the lost connection. The bridge may see the loss before the handler below is set or after it.
+        bridge.decide(claimedFlow(token)) { _ in }
         let reported = Occurrence()
-        bridge.setFailureHandler { error in
-            if case XPCBridgeError.transportFailure? = error as? XPCBridgeError { reported.fulfill() }
-        }
+        bridge.setFailureHandler { _ in reported.fulfill() }
         await reported.wait(timeout: .seconds(2), "service loss reaches a handler set after it")
     }
 

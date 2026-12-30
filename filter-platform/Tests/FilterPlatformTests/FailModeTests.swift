@@ -26,7 +26,7 @@ struct FailModeTests {
     /// invariants.md X37 and F01 to F13 (the mode half): the verdict of every situation in `allow`, `denyOnOverload` and `denyAll`.
     static let rows: [Row] = [
         Row(.notASocketFlow, .allow, .allow, .allow), Row(.providerStopped, .allow, .allow, .allow), Row(.noBridge, .allow, .allow, .deny),
-        Row(.bridgeFailed, .allow, .allow, .deny), Row(.transportError, .allow, .allow, .deny), Row(.duplicateFlow, .allow, .allow, .deny),
+        Row(.bridgeFailed, .allow, .allow, .deny), Row(.duplicateFlow, .allow, .allow, .deny),
         Row(.pendingFull, .allow, .deny, .deny), Row(.trackedFull, .allow, .deny, .deny), Row(.noEnvelope, .allow, .allow, .deny),
         Row(.encodeFailed, .allow, .allow, .deny), Row(.admissionRejected, .allow, .allow, .deny), Row(.malformedReply, .allow, .allow, .deny),
         Row(.silentService, .allow, .allow, .deny)

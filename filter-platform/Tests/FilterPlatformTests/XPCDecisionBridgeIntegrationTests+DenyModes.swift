@@ -114,40 +114,18 @@ extension XPCDecisionBridgeIntegrationTests {
         #expect(verdict == .deny)
     }
 
-    /// Pins invariants.md F04 in the deny modes: the 257th request is denied without an RPC in both, and stopping the bridge denies
-    /// the held requests only in denyAll.
-    @Test(
-        "the 257th pending request is denied in both deny modes, and a stop denies the held ones only in denyAll",
-        arguments: [(FilterFailMode.denyOnOverload, BridgeVerdict.allow), (.denyAll, .deny)])
-    func the257thPendingRequestIsDeniedInBothDenyModes(mode: FilterFailMode, held: BridgeVerdict) async throws {
+    /// Pins invariants.md F04 in the deny modes: the 257th request is denied without an RPC in both.
+    @Test("the 257th pending request is denied in both deny modes", arguments: [FilterFailMode.denyOnOverload, .denyAll])
+    func the257thPendingRequestIsDeniedInBothDenyModes(mode: FilterFailMode) async throws {
         let service = ScriptedProviderService()
         let modeState = state(mode)
         let bridge = try modeBridge(service.endpoint, modeState, udp: 5, tcp: 5)
+        defer { bridge.stop() }
         try await start(bridge)
-        let list = Verdicts()
-        for _ in 0..<256 { bridge.decide(modeFlow()) { list.add($0.verdict) } }
+        for _ in 0..<256 { bridge.decide(modeFlow()) { _ in } }
         let extra = await decide(bridge, modeFlow())
         #expect(extra == .deny, "the 257th in \(mode.rawValue)")
         #expect(modeState.counts.overloaded == 1)
-        bridge.stop()
-        await until("every held request is answered") { list.count == 256 }
-        #expect(list.all == Array(repeating: held, count: 256), "stopping the bridge in \(mode.rawValue)")
-    }
-
-    /// Pins invariants.md K33 and X32 in denyAll: a bridge that is not running, or whose handshake was refused, denies within `decide`.
-    @Test("a bridge that is not running denies in denyAll")
-    func bridgeThatIsNotRunningDeniesInDenyAll() async throws {
-        let service = ScriptedProviderService()
-        let notStarted = try modeBridge(service.endpoint, state(.denyAll))
-        let early = Verdicts()
-        notStarted.decide(modeFlow()) { early.add($0.verdict) }
-        #expect(early.all == [.deny], "answered within decide")
-        notStarted.stop()
-        let refusing = ScriptedProviderService(ready: false)
-        let refused = try modeBridge(refusing.endpoint, state(.denyAll))
-        await #expect(throws: XPCBridgeError.handshakeRejected, "a refused handshake must fail the start") { try await start(refused) }
-        let verdict = await decide(refused, modeFlow())
-        #expect(verdict == .deny)
     }
 
     /// The bridge learns the mode when it starts, asks again from `decide` once the interval has passed, sends its counts with each
@@ -227,13 +205,6 @@ extension XPCDecisionBridgeIntegrationTests {
     }
 }
 
-private final class Verdicts: @unchecked Sendable {
-    private let lock = NSLock()
-    private var verdicts: [BridgeVerdict] = []
-    func add(_ verdict: BridgeVerdict) { lock.withLock { verdicts.append(verdict) } }
-    var count: Int { lock.withLock { verdicts.count } }
-    var all: [BridgeVerdict] { lock.withLock { verdicts } }
-}
 private final class LogLines: @unchecked Sendable {
     private let lock = NSLock()
     private var lines: [String] = []

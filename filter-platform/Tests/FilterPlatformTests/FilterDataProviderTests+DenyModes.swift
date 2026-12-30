@@ -28,23 +28,23 @@ extension FilterDataProviderTests {
         }
         var situation: String {
             switch self {
-            case .noBridgeConnected: "no bridge connected"
+            case .noBridgeConnected: "no bridge connected for longer than flows wait"
             case .providerNotStarted: "provider not started"
             case .providerStopped: "provider stopped"
             case .notASocketFlow: "flow is not a socket flow"
             case .the257thFlow: "256 flows are already held (the 257th)"
-            case .serviceLostWhileHeld: "the running bridge loses its service while a flow is held"
+            case .serviceLostWhileHeld: "the running bridge loses its service for good while a flow is held"
             case .providerStopsWhileHeld: "the provider stops while a flow is held"
-            case .serviceLostBeforeReturn: "the service is lost before handleNewFlow returns"
+            case .serviceLostBeforeReturn: "the service is lost for good before handleNewFlow returns"
             }
         }
         func expected(in mode: FilterFailMode) -> Outcome {
             let denyAll = mode == .denyAll
             switch self {
-            case .noBridgeConnected, .serviceLostBeforeReturn: return Outcome(returned: denyAll ? "drop" : "allow", resumed: nil)
+            case .noBridgeConnected: return Outcome(returned: denyAll ? "drop" : "allow", resumed: nil)
             case .providerNotStarted, .providerStopped, .notASocketFlow: return Outcome(returned: "allow", resumed: nil)
             case .the257thFlow: return Outcome(returned: "drop", resumed: nil)
-            case .serviceLostWhileHeld: return Outcome(returned: "pause", resumed: denyAll ? "drop" : "allow")
+            case .serviceLostWhileHeld, .serviceLostBeforeReturn: return Outcome(returned: "pause", resumed: denyAll ? "drop" : "allow")
             case .providerStopsWhileHeld: return Outcome(returned: "pause", resumed: nil)
             }
         }
@@ -54,7 +54,7 @@ extension FilterDataProviderTests {
     func outcome(of row: DenyModeCase, in mode: FilterFailMode) async throws -> Outcome {
         switch row {
         case .noBridgeConnected:
-            return try await withProvider([FakeDecisionBridge(startError: XPCBridgeError.notReady)], mode: mode) { outcome($0, socketFlow()) }
+            return try await outcomeOfALongAbsence(in: mode)
         case .providerNotStarted:
             return try await withProvider([FakeDecisionBridge()], mode: mode, started: false) { outcome($0, socketFlow()) }
         case .providerStopped:
@@ -72,8 +72,7 @@ extension FilterDataProviderTests {
                 return result
             }
         case .serviceLostWhileHeld:
-            let bridge = FakeDecisionBridge()
-            return try await withProvider([bridge], mode: mode) { outcome($0, socketFlow()) { bridge.fail(XPCBridgeError.transportFailure) } }
+            return try await outcomeOfALoss(in: mode)
         case .providerStopsWhileHeld:
             return try await withProvider([FakeDecisionBridge()], mode: mode) { provider in
                 let returned = provider.handleNewFlow(socketFlow())
@@ -82,8 +81,7 @@ extension FilterDataProviderTests {
                 return Outcome(returned: kind(returned), resumed: provider.resumed.first.map { kind($0.verdict) })
             }
         case .serviceLostBeforeReturn:
-            let bridge = FakeDecisionBridge(answer: .loseService(XPCBridgeError.transportFailure))
-            return try await withProvider([bridge], mode: mode) { outcome($0, socketFlow()) }
+            return try await outcomeOfALoss(in: mode, .loseService)
         }
     }
 

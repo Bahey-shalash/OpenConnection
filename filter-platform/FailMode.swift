@@ -20,12 +20,10 @@ enum NoDecision: String, CaseIterable, Sendable {
     case notASocketFlow
     /// F01, F10: the provider is not started or is being stopped; the framework owns the flow.
     case providerStopped
-    /// F01: no bridge is running: the service is not reachable yet, or a failed bridge is not replaced yet.
+    /// F01: no bridge is running, and the time flows wait for one in this outage is over, or 256 of them wait already.
     case noBridge
-    /// F09: the running bridge lost its service; the provider lets go of the flows it still holds.
+    /// F09: the flow waited for the service to come back until that time was over.
     case bridgeFailed
-    /// F07: the connection to the service broke (invalidated, interrupted, a proxy error) while the flow waited.
-    case transportError
     /// The same flow identifier is already waiting.
     case duplicateFlow
     /// F03, F04: 256 flows are already waiting for a decision (the provider's table or the bridge's).

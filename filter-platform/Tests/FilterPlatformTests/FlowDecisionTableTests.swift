@@ -11,7 +11,7 @@ struct FlowDecisionTableTests {
     private func timer() -> ClockTimer { ClockTimer(after: 60, clock: clock, queue: .main) {} }
     private func table(holding ids: [UUID]) -> FlowDecisionTable<String> {
         var table = FlowDecisionTable<String>()
-        for id in ids { table.hold(id, flow: id.uuidString, timeout: timer()) }
+        for id in ids { table.hold(id, flow: id.uuidString, at: 0, timeout: timer()) }
         return table
     }
 
@@ -22,7 +22,7 @@ struct FlowDecisionTableTests {
         var table = table(holding: Array(ids.dropLast()))
         #expect(table.refusal(for: ids[255]) == nil)
         #expect(table.refusal(for: ids[0]) == .duplicateFlow)
-        table.hold(ids[255], flow: "last", timeout: timer())
+        table.hold(ids[255], flow: "last", at: 0, timeout: timer())
         #expect(table.count == 256)
         #expect(table.refusal(for: UUID()) == .pendingFull)
     }
@@ -61,8 +61,8 @@ struct FlowDecisionTableTests {
         #expect(table.returnFromNewFlow(id) == .released)
     }
 
-    /// F09, F10: a failed bridge leaves the flows without an answer to the fail mode, and a stop lets go of every flow.
-    @Test("unanswered flows are left to the fail mode and a stop lets go of every flow")
+    /// F09, F10: a failed bridge leaves the flows without an answer to the next one, and a stop lets go of every flow.
+    @Test("unanswered flows are left to the next bridge and a stop lets go of every flow")
     func unansweredFlowsAndRemoveAll() {
         let answered = UUID()
         let paused = UUID()
@@ -70,10 +70,24 @@ struct FlowDecisionTableTests {
         var table = table(holding: [answered, paused, waiting])
         _ = table.answer(answered, with: .allow)
         #expect(table.returnFromNewFlow(paused) == .pause)
-        #expect(Set(table.unanswered) == [paused, waiting])
+        #expect(Set(table.unanswered.map(\.id)) == [paused, waiting])
         #expect(Set(table.removeAll()) == [answered, paused, waiting])
         #expect(table.count == 0)
         #expect(Mirror(reflecting: table).children.count == 0, "the table reflects as its held flows")
+    }
+
+    /// The next bridge is asked about the oldest flow first and hears what each one used of its time.
+    @Test("the flows that wait for the next bridge come oldest first, with the time they waited and their open question")
+    func theFlowsThatWaitForTheNextBridgeComeOldestFirst() {
+        let ids = (0..<5).map { _ in UUID() }
+        var table = FlowDecisionTable<String>()
+        for (age, id) in ids.enumerated().reversed() { table.hold(id, flow: "", at: 10 - TimeInterval(age), timeout: timer()) }
+        table.noteOpenQuestions([ids[4], UUID()])
+        #expect(table.unanswered.map(\.id) == ids.reversed())
+        #expect(table.earlierWait(of: ids[4], at: 11) == EarlierWait(duration: 5, questionWasOpen: true))
+        #expect(table.earlierWait(of: ids[0], at: 11) == EarlierWait(duration: 1, questionWasOpen: false))
+        #expect(table.questionWasOpen(ids[4]) && !table.questionWasOpen(ids[0]))
+        #expect(table.count == 5, "an unknown flow is not added")
     }
 
     /// F08: the backstop is 30 s for TCP and 8 s for every other transport.
