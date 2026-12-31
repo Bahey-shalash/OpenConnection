@@ -68,9 +68,10 @@ struct RandomHistorySeed: RandomNumberGenerator {
                     return "\(note) user \(user) kind \(kind): buckets \(buckets) totals \(totals)"
                 }
             }
-            let gone = p.name(of: key.process).isEmpty || p.name(of: key.host).isEmpty
-            if gone || rule.isEmpty {
-                return "\(note) user \(user) key \(k) \(p.name(of: k)): bucket \(c) total \(String(describing: p.totals[k]))"
+            for (k, c) in sums where UserTrafficHistory.isNamed(k) {
+                let total = p.totals[k] ?? Counters()
+                guard total.bytesIn < c.bytesIn || total.connections < c.connections else { continue }
+                return "\(note) user \(user) key \(k) \(p.name(of: k)): bucket \(c) total \(total)"
             }
             for (k, _) in p.totals where UserTrafficHistory.isNamed(k) && p.name(of: k).isEmpty { return "\(note) total of a free slot" }
             for (key, entry) in p.destinations.entries {
