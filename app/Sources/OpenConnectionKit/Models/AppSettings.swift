@@ -24,7 +24,7 @@ public enum TimeoutAction: String, Codable, CaseIterable, Identifiable, Sendable
     case allow, deny, cancel
     public var id: String { rawValue }
 }
-/// The clone package's vendor-order lifetime menu is used as it is. Our own wording and the saved form live here.
+/// The lifetime menu of `PolicyCore` is used as it is, in Little Snitch's order. Our own wording and the saved form live here.
 extension LifetimeOption: @retroactive Identifiable {
     public var id: Int { menuTag }
     /// Our own menu wording (the catalog translates it).
@@ -52,7 +52,7 @@ extension LifetimeOption: @retroactive Identifiable {
         if case .duration(let s) = self { return s }
         return nil
     }
-    /// Settings saved before the clone package's menu existed named the options by words.
+    /// Settings saved before that menu existed named the options by words.
     static func legacy(_ name: String) -> LifetimeOption? {
         [
             "once": .once, "oneMinute": .duration(60), "tenMinutes": .duration(600), "twoHours": .duration(7200), "oneDay": .duration(86_400),
@@ -220,7 +220,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         /// What the filter does with a connection no decision reaches (the service is down, silent or overloaded), owner decision 1.
         /// Read by the service as `settings.general.filterFailMode` and fetched from there by the filter. A missing key is `allow`.
         public var filterFailMode = FilterFailMode.allow
-        /// The owner's answer to the launch question about a damaged saved filter state (F-02): `allow` or `block` until the service answers.
+        /// The owner's answer to the launch question about a damaged saved filter state: `allow` or `block` until the service answers.
         /// nil until answered; the filter allows until then. Read by the service as `settings.general.filterDamagedStateDefault`. A valid
         /// saved Block Everything or Silent Deny always denies.
         public var filterDamagedStateDefault: FilterDamagedDefault?
@@ -284,7 +284,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var portDetail: PortDetail = .anyPortAndProtocol
         public var alwaysShowPortDetails = false
         public var restrictToActiveProfile = false
-        /// Rules match a program by its path only (vendor default `preferPathBasedRules`).
+        /// Rules match a program by its path only (`preferPathBasedRules` in Little Snitch).
         public var preferPathBasedRules = false
         public init() {}
         public init(from d: Decoder) throws {
@@ -310,7 +310,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
             try c.encode(timeoutEnabled, forKey: .timeoutEnabled)
             try c.encode(timeoutSeconds, forKey: .timeoutSeconds)
             try c.encode(timeoutAction, forKey: .timeoutAction)
-            try c.encode(defaultLifetime.menuTag, forKey: .defaultLifetimeTag)  // the vendor's own menu tag
+            try c.encode(defaultLifetime.menuTag, forKey: .defaultLifetimeTag)  // the menu tag Little Snitch uses
             try c.encode(defaultScope, forKey: .defaultScope)
             try c.encode(portDetail, forKey: .portDetail)
             try c.encode(alwaysShowPortDetails, forKey: .alwaysShowPortDetails)

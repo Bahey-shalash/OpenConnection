@@ -1,19 +1,11 @@
 import Foundation
 import ProcessIdentityBoundary
 
-// DNS dashboard and log backend. Original design on top of vendor evidence (private research notes section 2):
-// the vendor's network extension sends metrics and log-entry blobs to its daemon (`sendDNSEncryptionMetricsData:`,
-// `sendDNSEncryptionLogEntriesData:`), which forwards them to every connected client and stores nothing. Here:
+// DNS dashboard and log backend. The proxy sends metrics and log entries to the service, which keeps them in memory only:
 //
 //   proxy provider --sendDNSMetrics / sendDNSLogEntries (provider role)--> DNSTelemetryHub (memory only)
 //   agent clients  <--dnsDidUpdate push (after subscribeToDNS)-----------  DNSTelemetryHub
 //   agent clients  --dnsMetrics / dnsLog(filter, limit)------------------> DNSTelemetryHub
-//
-// Field names of the metrics follow the keys recovered from the vendor's main app where they map onto what this proxy knows
-// (`summaryMetrics`, `primaryResolverMetrics`, `secondaryResolverMetrics`, `exceptionResolverMetrics`; per resolver `creationDate`,
-// `dnsProtocol`, `completionCount`, `successCount`, `secondaryUsageCount`, `lastCompletionDate`, `lastError`, `consecutiveOutcomeCount`,
-// `averageResponseTime`, `runningCount`, `abortionCount`, `transportMetrics`). Vendor keys without an equivalent here (connection reuse,
-// last used interface) are left out rather than invented. Everything else is our own.
 
 // MARK: Vocabularies
 
@@ -158,7 +150,7 @@ public struct DNSSummaryMetrics: Codable, Equatable, Sendable {
     /// Queries per resolver protocol (udp, tcp, tls, https, quic) that were actually answered.
     public var queriesByProtocol: [String: Int]
     public var lastCompletionDate: Date?
-    /// Queries the proxy answered itself because a deny rule blocks the name (outcome `blocked`). Added 28 October 2026; nil from an older proxy.
+    /// Queries the proxy answered itself because a deny rule blocks the name (outcome `blocked`). nil from an older proxy.
     public var blockedCount: Int?
     public init(
         creationDate: Date, windowSeconds: Int = 120, queryCount: Int = 0, answeredCount: Int = 0, failureCount: Int = 0, formatErrorCount: Int = 0,
@@ -190,7 +182,7 @@ public struct DNSSummaryMetrics: Codable, Equatable, Sendable {
     }
 }
 
-/// What the proxy sends every couple of seconds. Same four keys as the vendor's metrics container.
+/// What the proxy sends every couple of seconds.
 public struct DNSMetricsReport: Codable, Equatable, Sendable {
     @RequestVersion public var version = WireVersion.provider
     public var summaryMetrics: DNSSummaryMetrics
@@ -216,21 +208,21 @@ public struct DNSMetricsReport: Codable, Equatable, Sendable {
     }
 }
 
-/// Message kinds. The first three are the vendor's `LSDNSLogEntry` kinds that map onto this proxy; the others are ours.
+/// Message kinds.
 public enum DNSLogOutcome: String, Codable, CaseIterable, Sendable {
-    /// Vendor `requestCompletion`: an answer was delivered (any response code, NXDOMAIN included).
+    /// An answer was delivered (any response code, NXDOMAIN included).
     case answered
     /// A UDP answer too large for the client was replaced by a truncation stub (the client retries over TCP).
     case truncated
-    /// Vendor `timeout`: the resolver did not answer in time.
+    /// The resolver did not answer in time.
     case timeout
     /// Resolver failure or an answer that did not match the question (SERVFAIL).
     case serverFailure
-    /// Vendor `couldNotCreateLookup` family: no resolver available (for example the system resolver while the OS reports none).
+    /// No resolver available (for example the system resolver while the OS reports none).
     case noResolver
     case formatError, notImplemented, refused, dropped, cancelled
-    /// Clone only (added 28 October 2026): the proxy answered the name itself (0.0.0.0, ::, or no data) because a deny rule blocks it; nothing
-    /// was sent to a resolver. `DNSLogRecord.ruleID` and `groupID` say which rule. Older readers show it as `dropped`.
+    /// The proxy answered the name itself (0.0.0.0, ::, or no data) because a deny rule blocks it; nothing was sent to a resolver.
+    /// `DNSLogRecord.ruleID` and `groupID` say which rule. Older readers show it as `dropped`.
     case blocked
     public var isError: Bool {
         switch self {
@@ -307,8 +299,8 @@ public struct DNSLogBatch: Codable, Equatable, Sendable {
     public init(entries: [DNSLogRecord]) { self.entries = entries }
 }
 
-/// Answer to both provider calls. `loggingActive` is the on-demand switch (vendor `isDNSEncryptionLoggingActive`): the proxy
-/// only produces log records while someone is watching or has asked recently.
+/// Answer to both provider calls. `loggingActive` is the on-demand switch: the proxy only produces log records while someone is watching or has
+/// asked recently.
 public struct DNSTelemetryAck: Codable, Equatable, Sendable {
     public var loggingActive: Bool
     public var accepted: Int

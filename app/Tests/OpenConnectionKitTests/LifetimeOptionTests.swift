@@ -4,8 +4,8 @@ import Testing
 
 /// The lifetime menus of the alert and of the settings.
 struct LifetimeOptionTests {
-    @Test("the alert and settings lists follow the vendor order")
-    func alertAndSettingsListsFollowTheVendorOrder() {
+    @Test("the alert and settings lists follow the order Little Snitch uses")
+    func alertAndSettingsListsFollowTheMenuOrder() {
         let alert = LifetimeOption.alertOptions
         #expect(alert.first == .forever)
         #expect(alert.last == .once)

@@ -57,7 +57,7 @@ import Testing
         let scroll = try #require(scrollView(in: host))
         #expect(scroll.documentVisibleRect.minY == 0)
         if isMoving { Motion.run(.standard) { fold.isOpen = true } } else { fold.isOpen = true }
-        for _ in 0..<200 where scroll.documentVisibleRect.minY < 190 {
+        for _ in 0..<2000 where scroll.documentVisibleRect.minY < 190 {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(5))
         }

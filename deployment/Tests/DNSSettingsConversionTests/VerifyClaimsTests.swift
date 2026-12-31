@@ -1,7 +1,7 @@
 import Foundation
 import Testing
 
-/// BUG-DEP-01: what `verify.py` records about itself must be true. It runs the built daemon (`--default-settings`, then
+/// What `verify.py` records about itself must be true. It runs the built daemon (`--default-settings`, then
 /// `--validate-settings`), so it may not
 /// claim that no executable was launched.
 struct VerifyClaimsTests {
@@ -15,7 +15,7 @@ struct VerifyClaimsTests {
         return try #require(JSONSerialization.jsonObject(with: Data(printed.utf8)) as? [String])
     }
 
-    /// Pins BUG-DEP-01: the verifier runs the built daemon, so the recorded limitations name that run and none says nothing was launched.
+    /// The verifier runs the built daemon, so the recorded limitations name that run and none says nothing was launched.
     @Test("the recorded limitations name the daemon run and do not claim nothing was launched")
     func limitationsDoNotClaimNoExecutableWasLaunched() throws {
         let source = try verifier()
@@ -26,7 +26,7 @@ struct VerifyClaimsTests {
         #expect(recorded.contains { $0.contains("No other executable was launched") }, "\(recorded)")
     }
 
-    /// Pins BUG-DEP-01: the docstring and the README state the one allowed execution too.
+    /// The docstring and the README state the one allowed execution too.
     @Test("the docstring and the README state the one allowed execution")
     func docstringAndReadmeStateTheOneExecution() throws {
         let source = try verifier()

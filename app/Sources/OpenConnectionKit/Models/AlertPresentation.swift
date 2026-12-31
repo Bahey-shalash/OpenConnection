@@ -142,7 +142,7 @@ enum DecisionLimitationText {
             "The app’s signature could not be checked, so a rule that needs it cannot allow this."
         ),
         (
-            "Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established",
+            "Comparator-equal or unclassified executable-pattern candidates disagree; their order is not defined",
             "Two of your rules fit this app equally well and say different things."
         ),
         (
@@ -150,23 +150,23 @@ enum DecisionLimitationText {
             "More than one one-time rule fits, so none of them was used up."
         ),
         (
-            "Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained",
+            "Executable identifying-property classes are unavailable in this schema; every possible rank was kept",
             "Some details needed to tell which app rule fits best are missing."
         ),
         (
-            "Matching candidates share a verdict; the first in rule-list order is credited, as the vendor did in the runtime comparison (T1c)",
+            "Matching candidates share a verdict; the first in rule-list order is credited",
             "Several rules fit and agree. The first one in the list counts."
         ),
         (
-            "A stored code requirement is unsatisfied; Silent Deny denies without an alert (spec row 21, T4)",
+            "A stored code requirement is unsatisfied; Silent Deny denies without an alert",
             "The app’s signature does not match what a rule expects, so the connection is blocked without a question."
         ),
         (
-            "A stored code requirement is unsatisfied; the flow goes to the identity alert (spec row 21, T4)",
+            "A stored code requirement is unsatisfied; the flow goes to the identity alert",
             "The app’s signature does not match what a rule expects, so OpenConnection asks you."
         ),
         (
-            "Vendor Silent Allow also consults stored code requirements; enable Options.alertOnUnsatisfiedStoredRequirement to model it (spec row 21, Medium)",
+            "Silent Allow does not check stored code requirements; Options.alertOnUnsatisfiedStoredRequirement turns the check on",
             "A rule expects a certain app signature. It was not checked before this connection was allowed."
         )
     ]

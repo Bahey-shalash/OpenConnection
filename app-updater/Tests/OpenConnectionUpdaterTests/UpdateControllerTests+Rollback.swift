@@ -3,7 +3,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// Going back to the kept version (BUG-UPD-02): it is installed only after the same identity and signature admission as an update.
+/// Going back to the kept version: it is installed only after the same identity and signature admission as an update.
 extension UpdateControllerTests {
     private var backupDir: URL { root.appendingPathComponent("backup") }
     private func backups() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: backupDir.path)) ?? []).filter { !$0.hasPrefix(".") } }

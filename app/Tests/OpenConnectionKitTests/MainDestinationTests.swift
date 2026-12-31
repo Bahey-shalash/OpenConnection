@@ -2,7 +2,7 @@ import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
-/// The one vocabulary of the main window (SRP-CFG-08): which destination a launch section name stands for.
+/// The one vocabulary of the main window: which destination a launch section name stands for.
 struct MainDestinationTests {
     @Test(
         "every launch section name maps to its destination",

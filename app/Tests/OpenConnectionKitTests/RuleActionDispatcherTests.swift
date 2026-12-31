@@ -20,7 +20,7 @@ import Testing
         #expect(notifier.posted.count == 1)
     }
 
-    /// BUG-MDL-07: once the remembered IDs reach the cap the oldest half is forgotten, so later connections still notify.
+    /// Once the remembered IDs reach the cap the oldest half is forgotten, so later connections still notify.
     @Test("notifications continue after the remembered IDs fill up")
     func notificationsContinueAfterTheRememberedIDsFillUp() throws {
         let (dispatcher, notifier) = try rig()

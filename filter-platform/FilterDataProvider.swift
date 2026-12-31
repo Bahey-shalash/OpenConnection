@@ -6,7 +6,7 @@ import PolicyWire
 /// Compile-checked system-extension provider scaffold. This base implementation deliberately
 /// cannot start until an authenticated DecisionBridge implementation is supplied by a subclass.
 ///
-/// The NetworkExtension adapter (SRP-PLAT-01): it turns OS flows into `CapturedFlow`s and verdicts into `NEFilterNewFlowVerdict`s.
+/// The NetworkExtension adapter: it turns OS flows into `CapturedFlow`s and verdicts into `NEFilterNewFlowVerdict`s.
 /// `BridgeConnection` decides when to connect, `FlowDecisionTable` which held flow to resume with what, and `FailModeState` the
 /// verdict of every flow without a decision. All three live on one serial queue, `state`.
 @available(macOS 15.4, *)

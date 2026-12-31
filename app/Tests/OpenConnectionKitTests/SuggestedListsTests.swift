@@ -15,7 +15,7 @@ import Testing
         #expect(Set(lists.map(\.url)).count == lists.count && Set(lists.map(\.id)).count == lists.count && Set(lists.map(\.name)).count == lists.count)
         for list in lists {
             #expect(throws: Never.self, "\(list.id)") { try BlocklistParser.validateSubscriptionURL(list.url) }
-            #expect(!list.url.contains("githubusercontent.com/hagezi"), "\(list.id): the account answers 404 since 2026")
+            #expect(!list.url.contains("githubusercontent.com/hagezi"), "\(list.id): the account answers 404")
         }
         for purpose in SuggestedSubscription.Purpose.allCases { #expect(!BuiltInBlocklists.suggestions(for: purpose).isEmpty, "\(purpose)") }
     }

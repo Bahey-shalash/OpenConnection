@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The agent calls on the prompts the caller may answer (SRP-SVC-04): list, answer with or without a rule, cancel the ones whose process
+/// The agent calls on the prompts the caller may answer: list, answer with or without a rule, cancel the ones whose process
 /// ended, and resolve an application change, with the code requirements behind it. The coordinator checks that each prompt is
 /// one of them (`PromptAudience`).
 struct AgentPromptCalls: Sendable {

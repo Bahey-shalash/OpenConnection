@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// Groups connection rows, or destination pairs, by country or place for the world map (SRP-SVC-09). Pure: the hub reads them
+/// Groups connection rows, or destination pairs, by country or place for the world map. Pure: the hub reads them
 /// and hands them here; this decides each one's group and sums it.
 struct GeoSummaryBuilder {
     /// The map reads at most this many rows (or pairs); a summary over more is marked truncated.

@@ -6,7 +6,7 @@ import Testing
 
 @testable import ProcessIdentityBoundary
 
-/// The one inspector the resolver and the checker share (SRP-IDN-01): the checks it runs and the facts it reads.
+/// The one inspector the resolver and the checker share: the checks it runs and the facts it reads.
 struct CodeIdentityInspectorTests {
     private let token = AuditTokenFixtures.synthetic(pid: 4242)
     private let fake = FakeCodeSigning()

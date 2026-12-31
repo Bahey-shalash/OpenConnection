@@ -1,0 +1,31 @@
+# SubscriptionUpdater
+
+SwiftPM library (depends on `../policy-core`, product `PolicyCore`) that fetches and applies rule-group subscriptions and blocklists. The `.lsrules` format is Little Snitch's.
+
+## What it does
+- `HTTPSFetcher`: HTTPS only (reuses `BlocklistParser.validateSubscriptionURL`: no credentials, no fragment); ephemeral session (no cache, cookies or credentials); `If-None-Match` / `If-Modified-Since`; request and total timeouts; body cap enforced on declared length and while streaming; redirect cap; every redirect target is re-validated, so http:// or credentialed targets abort the request (nothing is sent to them). A 304 without validators sent is an error.
+- `ContentSniffer`: rejects HTML/XML/binary/empty bodies whatever the declared type. Order: `[Adblock`/`[uBlock` header (checked before JSON, because it starts like an array), JSON-looking bodies are `.lsrules`, then IP/CIDR list (more than half of the head lines are valid address entries), everything else a list of names. Only whole lines of the 4 KiB head are judged.
+- `AddressListParser`: one address, `low-high` range or `address/prefix` CIDR per line, IPv4 and IPv6, `#`/`;` comments. Addresses are parsed with the C library (`inet_pton`), CIDRs are normalized to the network address, a one-element range becomes an address, duplicates are dropped. Whole-address-space entries (`/0`, `0.0.0.0-255.255.255.255`, `::/0`) are refused on purpose and counted. Mapping into PolicyCore (checked against `PolicyEngine`): single address -> `.ip` with `value`; CIDR -> `.cidr` with `value`; range -> `.ip` with `values: ["a-b"]` (the shape the `.lsrules` importer uses). One deny rule per entry in a blocklist group (`isBlocklist`), so per-entry stats and disabling work as for domains. Rule IDs are content hashes of group and entry.
+- Lists of names and of addresses require a `.blocklist` subscription (rule groups refuse them) and fail the update, keeping the last good version, when no entry survives. `SubscriptionState.parseCounts` records format-specific counts (cosmetic rules ignored, unsupported rules, exceptions; IPv4/IPv6 entries, whole-space entries refused) and `rejectedLineCount` adds unsupported plus invalid lines.
+- Parsing: domain, hosts and Adblock-style lists, also mixed in one file, through PolicyCore's `BlocklistParser` (rejected-line count recorded; zero valid domains fails). `.lsrules` through an injected `LSRulesParser` closure `(Data, groupID) throws -> [Rule]`; a blocklist-kind subscription requires deny-only rules; a rule-group subscription refuses plain domain lists.
+- Schedule/status: per-subscription `updateInterval` (minimum 1 h, or `manualInterval` = 0, the default: fetched when added, retried until that works, then only on request), `nextDue` (nil when nothing is scheduled), exponential backoff `base*2^(n-1)` capped (default 300 s .. 24 h), `SubscriptionStatus` (phase, last success/error/attempt, rule count, next due, failure count), `dueIDs`, `nextWake`, `updateDue`, `force` (ignores schedule and validators).
+- Commit protocol: `prepare(id:policy:force:)` fetches, parses and merges into the caller's policy and returns the result with a `pending` update; the caller stores the policy and then calls `commit(_:)`, which saves the last-good rules and then the new validators, counts and schedule. Until then the old version stays recorded, so a failed apply or a restart in between fetches the list again. A failure is recorded by `prepare` itself, since it changes no rules.
+- Failure/parse error: policy returned untouched, validators and rule count of the last good version are kept, last-good rules stay on disk. On 304, if the caller's policy lost the group's rules, the last good set is re-applied.
+- Applying: through `RuleImporter.merge` with the configured strategy. Disabled state is carried over by rule id (otherwise replaceGroup/preferImported would reset it), group enabled flag is never touched, the group is created if missing, and optionally new allow rules are imported disabled.
+- Bad answers (nobody may be watching): the last good version stays for a web page, an empty or unparsable body, a body shorter than its announced length, a redirect off HTTPS, and a version with fewer than half the entries of a last good one of 100 or more (`SubscriptionState.isMuchSmaller`); `force` accepts the smaller one. A download cut off without an announced length cannot be told from a complete one.
+- Public suffixes: a name such as `co.uk` is skipped in lists of names and `.lsrules` blocklists, counted in `parseCounts["publicSuffixes"]`, with up to five names in `publicSuffixExamples`. A `.lsrules` blocklist's "outgoing" mark is dropped, because a blocklist group refuses it.
+- A version the caller could not store is recorded with `recordUnstored` (error and retry time; validators and counts unchanged).
+- Persistence: `SubscriptionStore` writes `subscriptions.json` and `last-good/<sha256(id)>.json` atomically in the caller's directory (0600/0700), versioned envelope.
+
+## Choices
+
+The minimum interval, backoff, size, redirect and timeout limits, content sniffing, the carry-over of disabled state, last-good retention and the JSON store layout are our own choices. TLS 1.2 is the minimum; certificates are checked against system trust, without pinning.
+
+## Tests
+The tests use a stub `URLProtocol` (no sockets), temp directories and an injected clock: fresh fetch and persistence, 304 handling, schedules, oversize and redirect limits, parse failures keeping the last good version, backoff, the commit protocol, and the Adblock and address-list formats.
+
+## Limits
+- Real TLS/redirect behaviour on live servers untested (stub protocol only); a stub cannot prove cert validation.
+- Policy persistence and scheduling loop (timers, wake/sleep, notifications) belong to the service; this library only exposes `nextWake`.
+- Adblock features beyond the domain subset (`$third-party` domain blocks, wildcards, path rules; these need a different rule model); jitter; managed-group edit permissions; approval workflow for unapproved entries; honoring `Retry-After`.
+- Built in Swift 6 language mode. The one `@unchecked Sendable` is a retroactive conformance of PolicyCore's `RuleImportStrategy` in `ReviewedSendables.swift`; it goes when PolicyCore declares the enum `Sendable`.

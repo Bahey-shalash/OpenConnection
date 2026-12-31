@@ -27,7 +27,7 @@ let package = Package(
                 "DNSProxyCore", .product(name: "PolicyWire", package: "policy-wire"), .product(name: "PolicyCore", package: "policy-core"),
                 .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "DNSResolver", package: "dns-resolver"),
                 .product(name: "Clocks", package: "ports"), .product(name: "FileSystemPort", package: "ports")
-            ], path: ".", exclude: ["DNSProxyCore", "Tests", "Verification", "README.md", "WORKLOG.md"],
+            ], path: ".", exclude: ["DNSProxyCore", "Tests", "README.md"],
             sources: [
                 "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "SavedFailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift",
                 "FlowNames.swift", "RecentAnswers.swift",
@@ -49,7 +49,7 @@ let package = Package(
                 .product(name: "DNSResolver", package: "dns-resolver"), .product(name: "Clocks", package: "ports"),
                 .product(name: "PortsTestSupport", package: "ports"), .product(name: "SharedTestSupport", package: "ports")
             ],
-            // The doubles and task helpers predate Swift 6 mode (TST-PLAT-03); the suites are Swift Testing and work in either mode.
+            // The doubles and task helpers predate Swift 6 mode; the suites are Swift Testing and work in either mode.
             swiftSettings: [.swiftLanguageMode(.v5)])
     ], swiftLanguageModes: [.v6]
 )

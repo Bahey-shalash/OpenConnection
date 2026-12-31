@@ -7,7 +7,7 @@ import Testing
 
 /// What happens to an edit made while the app has lost the service and reconnects.
 extension ConfigurationMirrorTests {
-    /// Pins invariants.md X48 and K17 (BUG-MDL-04): an edit made while the service is away is refused, and the service's rules stay shown.
+    /// Pins invariants.md X48 and K17: an edit made while the service is away is refused, and the service's rules stay shown.
     @Test("an edit made while the service is away is refused")
     func editMadeWhileTheServiceIsAwayIsRefused() async throws {
         let backend = FakeBackend(rules: [domainRule(.deny, "remote.example.com", id: "remote")])

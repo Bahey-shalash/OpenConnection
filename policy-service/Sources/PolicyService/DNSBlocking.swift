@@ -5,9 +5,9 @@ import ProcessIdentityBoundary
 import PolicyWire
 import Synchronization
 
-// DNS blocking (Pi-hole style, clone only): the DNS proxy asks the service before it forwards a query upstream, and answers a blocked name
-// itself. The decision is `PolicyCoordinator.dnsBlockDecision` (a `DNSBlockMatcher` rebuilt with every policy change); this file is the
-// provider-role wire format and the trusted identity lookup. Wire: `ProviderRPC.dnsBlockDecisions`, JSON via `ConfigurationWire`.
+// DNS blocking (Pi-hole style): the DNS proxy asks the service before it forwards a query upstream, and answers a blocked name itself. The decision is
+// `PolicyCoordinator.dnsBlockDecision` (a `DNSBlockMatcher` rebuilt with every policy change); this file is the provider-role wire format and the
+// trusted identity lookup. Wire: `ProviderRPC.dnsBlockDecisions`, JSON via `ConfigurationWire`.
 
 /// What the service knows about the application behind a DNS query, from its audit token.
 public struct DNSQueryIdentity: Sendable {

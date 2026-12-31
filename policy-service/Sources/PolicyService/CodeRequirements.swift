@@ -3,14 +3,10 @@ import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire
 
-// Application change protection: stored code requirements (27 October 2026). Original design on the evidence of
-// private research notes row 21 (the vendor looks a stored `LSCodeRequirement` up by identifying
-// property and checks each process of a flow against it) and private research notes section 4.4 (the four
-// actions of the code-signature issue sub-panel). The vendor's file format and outcome table are not known.
+// Application change protection: stored code requirements.
 
-/// Key under which a requirement is stored: the executable path, with the volatile part of a translocated path removed
-/// so the requirement still applies after macOS moves the application. Our own choice; the clone's matcher keeps a
-/// richer (and internal) key for rule lookup.
+/// Key under which a requirement is stored: the executable path, with the volatile part of a translocated path removed so the requirement still
+/// applies after macOS moves the application. Rule lookup uses its own, richer key.
 public enum ExecutableKey {
     private static let translocation = try! NSRegularExpression(pattern: #"^(?:/private)?/var/folders/(?:[^/]+/)+?AppTranslocation/[0-9A-Fa-f-]{36}/d/(.*)$"#)
     public static func key(forPath path: String) -> String {

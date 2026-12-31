@@ -5,7 +5,7 @@ import PolicyWire
 import DNSResolver
 
 /// Rolling two-minute statistics plus an on-demand buffer of log records. Thread-safe; every call is cheap. It only stores: the
-/// snapshot is built by `DNSMetricsAggregator` from a copy, outside the lock (SRP-PLAT-06).
+/// snapshot is built by `DNSMetricsAggregator` from a copy, outside the lock.
 final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
     static let windowSeconds = 120
     private static let window = TimeInterval(windowSeconds)

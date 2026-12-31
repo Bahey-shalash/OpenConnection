@@ -23,7 +23,7 @@ enum AlertWindowPlacement {
 }
 
 /// Opens the alert window when an alert starts waiting and closes it when none is left (U15). It lives with the model, not
-/// in a view, so it works with the menu bar item hidden and the main window closed (BUG-ACT-01, BUG-MDL-11). The host hands
+/// in a view, so it works with the menu bar item hidden and the main window closed. The host hands
 /// it the window actions at launch.
 @MainActor public final class AlertWindowPresenter {
     public static let windowID = AppWindow.alert.id

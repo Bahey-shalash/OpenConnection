@@ -10,7 +10,7 @@ import Testing
 struct SubscriptionManagerTests {
     private let scratch = ScratchFolder("daemon-subs-manager")
 
-    /// BUG-DMN-01: when the rules cannot be deleted the list stays registered, so a retry is possible and nothing is half removed.
+    /// When the rules cannot be deleted the list stays registered, so a retry is possible and nothing is half removed.
     @Test("a list whose rules cannot be deleted stays registered until a retry succeeds")
     func listWhoseRulesCannotBeDeletedStaysRegisteredUntilARetrySucceeds() async throws {
         let h = try await SubscriptionHost.make(in: scratch)

@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The app's saved settings object and the part of it the service enforces (SRP-SVC-03). It loads the object at start, validates
+/// The app's saved settings object and the part of it the service enforces. It loads the object at start, validates
 /// and saves a change, and answers what is in force. Owned by `ConfigurationService`, which calls it with its lock held and pushes
 /// what changed to the coordinator; it is never shared, so its async calls run on the service's actor.
 final class EnforcedSettingsStore {
@@ -20,8 +20,7 @@ final class EnforcedSettingsStore {
 
     var snapshot: SettingsSnapshot { SettingsSnapshot(revision: revision, data: data) }
 
-    /// Reads the saved object. One invalid additional local range costs only itself (BUG-SVC-01); an object that is not JSON
-    /// stops the start.
+    /// Reads the saved object. One invalid additional local range costs only itself; an object that is not JSON stops the start.
     nonisolated(nonsending) func load() async throws {
         guard let store, let stored = try await store.loadOrRestore() else { return }
         restored = stored.restored

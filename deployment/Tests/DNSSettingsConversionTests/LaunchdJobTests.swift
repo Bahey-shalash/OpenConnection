@@ -52,7 +52,7 @@ struct LaunchdJobTests {
         #expect(
             try DeploymentFiles.plist("Config/EndpointSecurityInfo.plist")["OpenConnectionLifecycleServiceName"] as? String
                 == "local.openconnection.policy.lifecycle")
-        // The app and the command line tool take the agent's name from the one Swift declaration (CC-ARCH-03).
+        // The app and the command line tool take the agent's name from the one Swift declaration.
         let names = try DeploymentFiles.repository("policy-wire/Sources/PolicyWire/ServiceNames.swift")
         #expect(names.contains(#"agentMachService = "local.openconnection.policy.agent""#))
         #expect(names.contains(#"providerMachService = "local.openconnection.policy.provider""#))

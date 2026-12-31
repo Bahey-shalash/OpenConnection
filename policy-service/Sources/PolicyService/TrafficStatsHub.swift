@@ -6,7 +6,7 @@ import PolicyCore
 import TrafficStats
 import PolicyWire
 
-/// Connects the service to the monitor's one history store (`TrafficStats`, history-store-design.md). Original design.
+/// Connects the service to the monitor's one history store (`TrafficStats`, history-store-design.md).
 ///
 /// - One `PersistentTrafficHistory` holds every user's partition. The service passes the kernel-attested UID on every
 ///   event and a scope for every query on behalf of a user (`UserScope.visible`): the user alone, an administrator with the
@@ -190,7 +190,7 @@ public actor TrafficStatsHub: DecisionObserver {
                 sequence: sequence))
     }
     nonisolated func recordReport(_ report: FlowReport) { recorder.enqueue(.report(report, at: nowSeconds)) }
-    /// Closes the rows of flows a provider connection admitted and that never reported closed: the connection ended (BUG-MON-03).
+    /// Closes the rows of flows a provider connection admitted and that never reported closed: the connection ended.
     nonisolated func closeFlows(_ flowIDs: [String], userID: UInt32) { recorder.enqueue(.close(userID: userID, flowIDs: flowIDs, at: nowSeconds)) }
     /// Drops usage statistics of deleted rules (time series and totals keep the history).
     public nonisolated func forgetRules(_ ids: [String]) {
@@ -377,8 +377,8 @@ public actor TrafficStatsHub: DecisionObserver {
     }
 
     /// Erases the recorded history of every user, in the store and in the memory-only view, and commits that to disk before it returns
-    /// (history-store-design.md, section 9, answer 2). Rule usage stays unless the request asks for it too. Recording goes on as before, and
-    /// a damaged store starts afresh.
+    /// (history-store-design.md, section 9, answer 2). Rule usage stays unless the request asks for it too. Recording goes on as before, and a damaged
+    /// store starts afresh.
     public func eraseHistory(_ request: EraseHistoryRequest) async throws -> EraseHistoryResult {
         let startedAfresh = try await recoverStore()
         let store = try requireStore()

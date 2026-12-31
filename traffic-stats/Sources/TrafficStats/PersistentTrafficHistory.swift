@@ -5,7 +5,7 @@ import Foundation
 
 /// Encrypted, crash-safe persistence for `TrafficHistory`.
 ///
-/// Layout (our design, not the vendor `ODREPLOG` format): `traffic.snapshot` is a full AES-256-GCM sealed state;
+/// Layout: `traffic.snapshot` is a full AES-256-GCM sealed state;
 /// `traffic.log` is an append-only journal of sealed operation batches. Every record binds its sequence number as
 /// authenticated data, so records cannot be reordered, replayed or spliced across files without detection.
 /// Recovery = load snapshot, replay journal records newer than the snapshot, stop at the first torn or

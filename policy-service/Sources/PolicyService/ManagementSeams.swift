@@ -3,8 +3,7 @@ import PolicyCore
 import PolicyWire
 import Synchronization
 
-// Seams for subscription management and filter verification. Original design. Their wire types are in PolicyWire
-// (`ManagementWire.swift`).
+// Seams for subscription management and filter verification. Their wire types are in PolicyWire (`ManagementWire.swift`).
 
 /// Implemented by the host (the daemon wraps `SubscriptionUpdater` and its scheduler). Errors are
 /// `ServiceReplyError` or `PolicyError` (invalid input).

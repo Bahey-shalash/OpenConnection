@@ -1,8 +1,8 @@
 import SwiftUI
 import PolicyCore
 
-/// Shared look for every window. The layout follows the reference screenshots (private research notes); the colors,
-/// symbols and shapes are our own (SF Symbols only). Window files use these pieces instead of styling the same things twice.
+/// Shared look for every window. The colors, symbols and shapes are our own (SF Symbols only).
+/// Window files use these pieces instead of styling the same things twice.
 enum Theme {
     static let cardCorner = Radius.pt10
     static let panelBackground = Color.secondary.opacity(0.10)

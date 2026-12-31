@@ -1,7 +1,7 @@
 import Clocks
 import Foundation
 
-/// The "one query, one deadline, exactly one completion" lifecycle that every upstream exchange needs (SRP-RES-03). It owns the
+/// The "one query, one deadline, exactly one completion" lifecycle that every upstream exchange needs. It owns the
 /// caller's continuation, the outcome, the deadline timer and the cancel hook, so the Network.framework exchange, the URLSession
 /// exchange and the DoH pool's request cannot drift apart on a cancel race. Each of them adds only what it must undo when the
 /// exchange ends. An exchange is confined to one serial `queue`: `finish` and the three closures run there, and `run` is the

@@ -187,7 +187,7 @@ public struct LoadedRules: Equatable, Sendable {
     // MARK: export
 
     func globalDefaults() -> [String: JSONValue] {
-        // The vendor's `globalDefaults` is a settings object. Ours is carried under one key, which our own import reads back.
+        // `globalDefaults` in Little Snitch's backup format is a settings object. Ours is carried under one key, which our own import reads back.
         guard let data = try? JSONEncoder().encode(store.settings), let value = try? JSONValue(parsing: data) else { return [:] }
         return ["openconnection-settings": value]
     }
@@ -430,7 +430,7 @@ extension RuleRepository {
         guard let object = result.globalDefaults["openconnection-settings"] else { return nil }
         return try? JSONDecoder().decode(AppSettings.self, from: object.jsonData)
     }
-    /// Replaces rules, groups and profiles with a backup's. Our own settings object travels in `globalDefaults`; vendor keys are not read.
+    /// Replaces rules, groups and profiles with a backup's. Our own settings object travels in `globalDefaults`; Little Snitch's keys are not read.
     /// The file's settings are taken except the protected switches (the filter, the kill switch, Apple programs, `security`), which
     /// stay as they are unless `applyProtectedSettings` says the user agreed on the review page.
     public func restoreBackup(_ result: LSBackupImportResult, applyProtectedSettings: Bool = false) throws {

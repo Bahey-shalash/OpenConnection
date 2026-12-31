@@ -23,7 +23,7 @@ extension ProfileControllerTests {
         #expect(store.activeProfileID == "p1")
     }
 
-    /// Pins invariants.md F30 (BUG-MDL-15): adding or changing a profile is a rule edit, so it is refused while the lock is on,
+    /// Pins invariants.md F30: adding or changing a profile is a rule edit, so it is refused while the lock is on,
     /// whatever the profile switching switch says.
     @Test("adding or changing a profile is refused while rule editing is locked")
     func addingOrChangingAProfileIsRefusedWhileRuleEditingIsLocked() throws {

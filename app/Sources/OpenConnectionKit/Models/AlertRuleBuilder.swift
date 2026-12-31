@@ -60,7 +60,7 @@ public enum AlertRuleBuilder {
         return nil
     }
 
-    /// Scope choices as the vendor builds them (five kinds): any connection, local network, only this port and protocol,
+    /// Scope choices as Little Snitch offers them (five kinds): any connection, local network, only this port and protocol,
     /// only this destination, only this destination and port and protocol. "Wildcarding" means picking a domain or a
     /// subnet instead of one hostname or address, never a `*` pattern.
     public static func tokens(for request: AlertRequest) -> [AlertToken] {
@@ -91,7 +91,7 @@ public enum AlertRuleBuilder {
         out.append(AlertToken(scope: .anyServer, detail: .anyPortAndProtocol, title: tr("Any connection"), advanced: false))
         return out
     }
-    /// The default row, in the vendor's order: destination with port and protocol if the setting asks for specific ones, else
+    /// The default row, in Little Snitch's order: destination with port and protocol if the setting asks for specific ones, else
     /// the destination, else any connection. The destination is the full hostname when the default scope is Host, otherwise
     /// the registrable domain, with the other as the fallback.
     public static func defaultToken(for request: AlertRequest, choice: AlertChoice) -> AlertToken {
@@ -121,7 +121,7 @@ public enum AlertRuleBuilder {
 
     // MARK: lifetimes
 
-    /// The clone package's menu in vendor order (Forever | Until Quit, Until Logout, Until Restart | durations | Once),
+    /// The `PolicyCore` menu in Little Snitch's order (Forever | Until Quit, Until Logout, Until Restart | durations | Once),
     /// limited to what the connecting process can support. A service prompt supports all: the service fills the tokens.
     public static func lifetimeGroups(for request: AlertRequest) -> [[LifetimeOption]] {
         LifetimeOption.alertGroups.map { group in
@@ -201,7 +201,7 @@ public enum AlertRuleBuilder {
 
     /// Returns nil for Once: the verdict applies to this connection alone and nothing is stored.
     ///
-    /// Defaults follow the recovered alert-to-rule findings: direction from the attempt; the scope sets endpoint, ports
+    /// Defaults, as Little Snitch builds a rule from its alert: direction from the attempt; the scope sets endpoint, ports
     /// and protocol together (a port is stored only for TCP and UDP, the protocol whenever the rules can name it); the
     /// profile is the active one or none; `ownerUserID` is the connecting process's user when it is the signed-in user, so
     /// a standard user's rule is not a global one; `pathOnly` follows the "prefer path-based rules" setting; the helper is named

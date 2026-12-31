@@ -5,8 +5,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// The installer: CC-UPD-04 (the admission check before the swap), DIP-UPD-03 (listings through the file-system port) and BUG-UPD-06
-/// (a failed restore keeps the only copy).
+/// The installer: the admission check before the swap, listings through the file-system port, and a failed restore keeping the only copy.
 struct AtomicInstallerTests {
     private let scratch = ScratchFolder("updater-installer")
     private let root: URL
@@ -34,7 +33,7 @@ struct AtomicInstallerTests {
     private func entries() -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: backupDir.path)) ?? []).sorted() }
     private func refuse(_: URL) throws { throw UpdateError.codeSignatureInvalid("refused") }
 
-    // MARK: the install path asks before the swap (CC-UPD-04)
+    // MARK: the install path asks before the swap
 
     @Test("an install refused before the swap never puts the bundle at the app's path")
     func installRefusedBeforeTheSwapNeverPutsTheBundleAtTheAppsPath() throws {
@@ -58,7 +57,7 @@ struct AtomicInstallerTests {
         #expect(seen.last?.standardizedFileURL == target.standardizedFileURL)
     }
 
-    // MARK: listings (DIP-UPD-03)
+    // MARK: listings
 
     /// Pruning is best effort: when the backup folder cannot be listed the install still succeeds and the old copies stay.
     @Test("an install succeeds and keeps old backups when the listing fails")
@@ -100,9 +99,9 @@ struct AtomicInstallerTests {
         #expect(throws: UpdateError.noPreviousVersion) { try installer.restorePrevious(over: target, admit: { _ in }) }
     }
 
-    // MARK: a restore that fails keeps the only copy (BUG-UPD-06)
+    // MARK: a restore that fails keeps the only copy
 
-    /// Pins BUG-UPD-06: the restore is refused and the move back fails (the second move). The previous version is not deleted: it stays in
+    /// The restore is refused and the move back fails (the second move). The previous version is not deleted: it stays in
     /// the `.restore-*` folder, intact, and the error names both failures and the place.
     @Test("a failed move back keeps the previous version")
     func failedMoveBackKeepsThePreviousVersion() throws {

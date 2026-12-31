@@ -1,7 +1,6 @@
 // swift-tools-version: 6.0
 import PackageDescription
-// Original IP-to-location package. Reads a compact database built from the freely licensed DB-IP "IP to City Lite" CSV (CC BY 4.0).
-// No third-party code, no vendor data.
+// IP-to-location package. Reads a compact database built from the freely licensed DB-IP "IP to City Lite" CSV (CC BY 4.0). No third-party code.
 let package = Package(
     name: "GeoLookup", platforms: [.macOS(.v15)],
     products: [.library(name: "GeoLookup", targets: ["GeoLookup"]), .executable(name: "geo-build", targets: ["geo-build"])],

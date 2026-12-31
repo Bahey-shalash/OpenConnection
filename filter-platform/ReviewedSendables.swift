@@ -1,7 +1,7 @@
 import Foundation
 import NetworkExtension
 
-// The only `@unchecked Sendable` conformances of this module (CC-PLAT-01, FR-24). Everything else is checked by the compiler: state
+// The only `@unchecked Sendable` conformances of this module (FR-24). Everything else is checked by the compiler: state
 // shared between threads sits behind a `Mutex`, in an actor, or on one serial queue that a type below names. Foundation and
 // NetworkExtension mark their classes as not Sendable, so the XPC objects and the NetworkExtension flows are held through the holders
 // here, and the three classes that are confined to their own queue or lock say why that is safe. A new entry needs the same: a reason

@@ -10,7 +10,7 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The bridge in the deny modes of the fail-mode setting (DIP-PLAT-03, owner decision 1): the counterparts of the tables of
+/// The bridge in the deny modes of the fail-mode setting: the counterparts of the tables of
 /// `XPCDecisionBridgeIntegrationTests+FailOpen`, which stay the default mode's tests, and the way the bridge learns the mode.
 extension XPCDecisionBridgeIntegrationTests {
     private func state(_ mode: FilterFailMode) -> FailModeState {

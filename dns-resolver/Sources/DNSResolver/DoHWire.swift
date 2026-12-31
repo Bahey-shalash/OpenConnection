@@ -4,7 +4,7 @@ import Foundation
 // The sans-I/O sessions that carry it (HTTP2Wire.swift, HTTP1Wire.swift) only turn bytes into bytes; the connection driver in
 // HTTPSBootstrap.swift owns sockets, deadlines and trust. They exist so the DoH bootstrap path can connect to a numeric address
 // through Network.framework while the TLS handshake and the HTTP authority use the URL's host name, which URLSession cannot do.
-// Original code.
+//
 
 struct DoHRequestTarget: Equatable, Sendable {
     /// Host name as written in the URL, plus `:port` when it is not 443. Used for `:authority` and `Host`.

@@ -6,7 +6,7 @@ import Testing
 extension DNSSettingsTests {
     private func decode(_ json: String) throws -> DNSSettings { try JSONDecoder().decode(DNSSettings.self, from: Data(json.utf8)) }
 
-    /// BUG-MDL-01 follow-up: a `dns` section written before `secondary` existed takes the default Cloudflare resolver.
+    /// A `dns` section written before `secondary` existed takes the default Cloudflare resolver.
     @Test("a section without a secondary takes the default resolver")
     func sectionWithoutSecondaryTakesTheDefaultResolver() throws {
         let section = try decode(#"{"enabled":true}"#)

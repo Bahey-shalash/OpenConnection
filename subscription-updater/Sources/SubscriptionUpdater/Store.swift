@@ -9,7 +9,7 @@ import PolicyCore
 /// Single-writer by design; not a cross-process transaction. The lock makes a read-modify-write one step for the callers in
 /// this process; every stored property is immutable and `Sendable`, so no `@unchecked` is needed.
 /// A records file that cannot be decoded, or is of another version, is renamed beside itself and the store starts empty, so one bad
-/// file cannot block every list for good (CC-SUB-04). A file that cannot be read at all is an I/O failure and still throws.
+/// file cannot block every list for good. A file that cannot be read at all is an I/O failure and still throws.
 public final class SubscriptionStore: Sendable {
     struct Envelope: Codable {
         var version: Int

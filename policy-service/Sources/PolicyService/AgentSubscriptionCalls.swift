@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The agent calls on rule-list subscriptions (SRP-SVC-04). Subscriptions are global rule groups, so every change needs a writer or
+/// The agent calls on rule-list subscriptions. Subscriptions are global rule groups, so every change needs a writer or
 /// "Allow Global Rule Editing", and the origin gate, asked after the host's manager is found.
 struct AgentSubscriptionCalls: Sendable {
     let authority: AgentAuthority

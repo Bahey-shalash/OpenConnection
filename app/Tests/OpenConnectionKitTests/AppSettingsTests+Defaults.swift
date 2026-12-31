@@ -4,8 +4,8 @@ import Testing
 @testable import OpenConnectionKit
 
 extension AppSettingsTests {
-    @Test("the default lifetime round-trips as the vendor menu tag", arguments: LifetimeOption.settingsOptions)
-    func defaultLifetimeRoundTripsAsTheVendorMenuTag(option: LifetimeOption) throws {
+    @Test("the default lifetime round-trips as the menu tag", arguments: LifetimeOption.settingsOptions)
+    func defaultLifetimeRoundTripsAsTheMenuTag(option: LifetimeOption) throws {
         var s = AppSettings.Alert()
         s.defaultLifetime = option
         let data = try JSONEncoder().encode(s)

@@ -10,7 +10,7 @@ import Testing
 @testable import DNSProxyCore
 @testable import FilterPlatform
 
-/// A stop that arrives while `startProxy` is still fetching its stored settings (BUG-PLAT-04): the fetch ends, the start completes
+/// A stop that arrives while `startProxy` is still fetching its stored settings: the fetch ends, the start completes
 /// with `stopped` before the stop completes, and nothing is built afterwards. Time is a `ManualClock`.
 extension DNSProxyProviderTests {
     private func provider(_ source: ScriptedSettingsSource, clock: ManualClock) -> XPCDNSProxyProvider {
@@ -57,7 +57,7 @@ extension DNSProxyProviderTests {
         return Mirror(reflecting: engine).displayStyle == .optional && Mirror(reflecting: engine).children.count == 1
     }
 
-    /// Pins BUG-PLAT-04: a stop during the pause between fetch attempts ends the retry loop; the start reports `stopped` first.
+    /// A stop during the pause between fetch attempts ends the retry loop; the start reports `stopped` first.
     @Test("a stop during the retry wait ends the start before the stop completes")
     func aStopDuringTheRetryWaitEndsTheStartBeforeTheStopCompletes() async {
         let source = ScriptedSettingsSource(answer: nil)
@@ -71,7 +71,7 @@ extension DNSProxyProviderTests {
         #expect(!hasEngine(provider), "no proxy runs after the stop")
     }
 
-    /// Pins BUG-PLAT-04: settings that arrive after the stop are not used to build a proxy.
+    /// Settings that arrive after the stop are not used to build a proxy.
     @Test("settings arriving after the stop start nothing")
     func settingsArrivingAfterTheStopStartNothing() async {
         var settings = DNSProxySettings(source: .system)

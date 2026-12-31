@@ -6,7 +6,7 @@ import ProcessIdentityBoundary
 import PolicyWire
 import Synchronization
 
-// LuLu-style switches the coordinator applies around the rule engine (28 October 2026). Original design:
+// Switches the coordinator applies around the rule engine:
 // - "Allow Apple programs" (`settings.general.allowApplePrograms`, default on) lets a flow no rule matched through when the program is Apple's.
 // - "Block everything" (`settings.general.blockAllTraffic`, default off) denies every flow except loopback and the product's own processes.
 // - The alert carries the socket owner's parent processes (`Prompt.ancestry`).

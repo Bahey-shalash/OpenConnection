@@ -39,7 +39,7 @@ public enum ContentSniffer {
 
 public enum LSRulesParsers {
     /// Parses with PolicyCore's documented .lsrules importer. Remote files are third-party content that may
-    /// gain keys in newer vendor releases, so unknown keys are ignored and reported instead of failing the update.
+    /// gain keys in newer Little Snitch releases, so unknown keys are ignored and reported instead of failing the update.
     public static let policyCore: LSRulesParser = { data, groupID in
         try LSRulesImporter.import(data, options: LSRulesImportOptions(groupID: groupID, unknownKeys: .reportAndIgnore)).rules
     }

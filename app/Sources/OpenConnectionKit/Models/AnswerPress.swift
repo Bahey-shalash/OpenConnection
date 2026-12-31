@@ -5,7 +5,7 @@ import Darwin
 
 /// The press of a button that would let traffic through, and whether it counts. A program with the Accessibility permission can move the pointer,
 /// type and press buttons, so it could answer the question about itself. Blocking is always heard. Letting through takes a person's own click or
-/// key, or the assistive technology they use to press buttons (S-03 of the December 2026 audit, invariants F40).
+/// key, or the assistive technology they use to press buttons (invariants F40).
 public struct AnswerPress: Equatable, Sendable {
     /// Who made a click or a key.
     enum Sender: Equatable, Sendable {

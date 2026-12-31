@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// What the alert's code-signature issue sub-panel and the requirement list change in the identity guard (SRP-SVC-03): trust a
+/// What the alert's code-signature issue sub-panel and the requirement list change in the identity guard: trust a
 /// modified program or stop checking it for a waiting prompt, then let the coordinator evaluate that flow again; and remove a
 /// stored requirement. `ConfigurationService` authorizes each call first.
 struct ApplicationChangeProtection: Sendable {

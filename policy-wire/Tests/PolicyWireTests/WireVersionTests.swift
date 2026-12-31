@@ -4,7 +4,7 @@ import PolicyWire
 import PolicyWireTestSupport
 import Testing
 
-/// The version every request family carries (CC-SVC-06, CC-ARCH-03).
+/// The version every request family carries.
 struct WireVersionTests {
     private typealias F = WireGoldenFixtures
 
@@ -80,7 +80,7 @@ struct WireVersionTests {
         #expect(WireVersion.initial == 1)
     }
 
-    /// Pins CC-SVC-06: every request family carries its version, and a request without the field decodes as the initial version.
+    /// Every request family carries its version, and a request without the field decodes as the initial version.
     @Test("a request carries its family version, and decodes without the field as the initial version", arguments: requests)
     func requestCarriesItsFamilyVersionAndDecodesWithoutIt(request: Request) throws {
         let decoded = try request.decode()

@@ -126,7 +126,7 @@ struct InstalledAppsSheet: View {
     }
 }
 
-/// Adds the allow rules of the ticked apps in one save: all of them or none (BUG-CFG-05). After a failure no app has a rule yet,
+/// Adds the allow rules of the ticked apps in one save: all of them or none. After a failure no app has a rule yet,
 /// so every app stays in the sheet.
 enum InstalledAppsAllowing {
     /// A signed app (by a developer or by Apple itself) starts ticked; an unsigned or ad hoc one does not.

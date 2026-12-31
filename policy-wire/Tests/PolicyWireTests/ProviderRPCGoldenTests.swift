@@ -5,8 +5,7 @@ import PolicyWireTestSupport
 import SharedTestSupport
 import PolicyWire
 
-/// Golden payloads of the provider role (`ProviderRPC`). Every call uses `WireCoding` (ISO 8601 dates); before wave 3 `evaluate`, `poll`,
-/// `report` and `observeDNS` used a plain `JSONEncoder` with dates as seconds since 1 January 2001 (CC-SVC-06).
+/// Golden payloads of the provider role (`ProviderRPC`). Every call uses `WireCoding` (ISO 8601 dates).
 struct ProviderRPCGoldenTests {
     private typealias F = WireGoldenFixtures
     private let topic = "ProviderRPC"
@@ -118,7 +117,7 @@ struct ProviderRPCGoldenTests {
         #expect(unknown == [.answered, .dropped])
     }
 
-    /// Pins invariants.md X37 (owner decision 1): `filterAvailability` carries the filter's counts one way and the fail mode the other.
+    /// Pins invariants.md X37: `filterAvailability` carries the filter's counts one way and the fail mode the other.
     /// A report without the newer counts' keys, and a mode this build does not know, still decode.
     @Test("the filter availability report and reply match their goldens, and newer values still decode")
     func filterAvailability() throws {

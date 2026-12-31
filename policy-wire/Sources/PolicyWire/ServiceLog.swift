@@ -1,8 +1,8 @@
 import Foundation
 import os
 
-// Unified logging for the service, the daemon host and the system extensions (27 October 2026). Original design. It sits in
-// the wire package because the categories and levels are part of the agent contract and the extensions log without the service.
+// Unified logging for the service, the daemon host and the system extensions. It sits in the wire package because the categories and levels are part
+// of the agent contract and the extensions log without the service.
 //
 // One subsystem, a fixed set of categories, a verbosity per category that an administrator can change at run time
 // (`AgentRPC.logCategories` / `setLogCategory`). Rules for what may be logged:

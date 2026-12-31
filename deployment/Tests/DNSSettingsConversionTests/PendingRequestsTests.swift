@@ -4,10 +4,10 @@ import Testing
 
 @testable import DNSSettingsConversion
 
-/// The wait uninstall uses (`PendingRequests` in `Sources/DeploymentSupport.swift`, BUG-DEP-04). Time comes from `ManualClock`.
+/// The wait uninstall uses (`PendingRequests` in `Sources/DeploymentSupport.swift`). Time comes from `ManualClock`.
 @MainActor
 struct PendingRequestsTests {
-    /// Pins BUG-DEP-04: nothing pending means no wait.
+    /// Nothing pending means no wait.
     @Test("with nothing pending the wait returns at once and starts no timer")
     func nothingPendingReturnsAtOnce() async {
         let clock = ManualClock()
@@ -17,7 +17,7 @@ struct PendingRequestsTests {
         #expect(clock.sleeperCount == 0, "no timer is started when there is nothing to wait for")
     }
 
-    /// Pins BUG-DEP-04: the wait ends when the last request ends (completed or failed alike), not before and not after a fixed time.
+    /// The wait ends when the last request ends (completed or failed alike), not before and not after a fixed time.
     @Test("the wait ends when the last request has ended")
     func waitsUntilEveryRequestHasEnded() async {
         let clock = ManualClock()
@@ -36,7 +36,7 @@ struct PendingRequestsTests {
         #expect(pending.isEmpty)
     }
 
-    /// Pins BUG-DEP-04: if the user never answers, the wait gives up with `false` (the daemon stays registered) and the request stays recorded.
+    /// If the user never answers, the wait gives up with `false` (the daemon stays registered) and the request stays recorded.
     @Test("a wait that reaches its limit gives up and keeps the request")
     func waitGivesUpAfterTheLimitAndKeepsTheRequest() async {
         let clock = ManualClock()

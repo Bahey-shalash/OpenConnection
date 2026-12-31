@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// What chooses the active profile (`ProfileInputs`) and the last network, and their encrypted state file (SRP-SVC-03). It restores them at
+/// What chooses the active profile (`ProfileInputs`) and the last network, and their encrypted state file. It restores them at
 /// start, records each change with its time, and decides what a network change means under the switching settings. Owned by
 /// `ConfigurationService`, which calls it with its lock held and applies a switch to the coordinator; never shared.
 final class ActiveProfileTracker {
@@ -102,9 +102,9 @@ final class ActiveProfileTracker {
     /// The revision of the file after `StoreRekeyer` rewrote it.
     func adopt(revision: UInt64) { self.revision = revision }
 
-    /// What `snapshot` means. Offline and switching off record the network only. Otherwise the profile
-    /// `Configuration.automaticProfile(for:)` picks (our clone-specific selection: priority, then most specific match, then ID), or
-    /// for an unmatched network what the person answered for it, or else the unknown-network setting, says what happens.
+    /// What `snapshot` means. Offline and switching off record the network only. Otherwise the profile `Configuration.automaticProfile(for:)` picks
+    /// (priority, then most specific match, then ID), or for an unmatched network what the person answered for it, or else the unknown-network
+    /// setting, says what happens.
     func plan(for snapshot: NetworkSnapshot, configuration: Configuration, settings: ServiceSettings) -> NetworkPlan {
         var plan = NetworkPlan(status: NetworkStatus(snapshot: snapshot, matchedProfileID: nil, outcome: nil, switchedAt: state.network?.switchedAt))
         if !snapshot.satisfied {

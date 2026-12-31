@@ -3,7 +3,7 @@ import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
-/// What the navigator does with a request for the main window (ISP-ACT-02), and BUG-ACT-04, BUG-CFG-06: a request stays on the model
+/// What the navigator does with a request for the main window: a request stays on the model
 /// until the main window consumes it, so a window created by the request itself still receives it.
 extension NavigatorTests {
     private func navigator() -> (AppGraph, () -> [String]) {

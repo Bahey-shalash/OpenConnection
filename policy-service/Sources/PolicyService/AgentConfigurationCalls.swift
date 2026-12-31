@@ -3,7 +3,7 @@ import PolicyCore
 import PolicyWire
 
 /// The agent calls that read and change the configuration, the settings, the active profile and the network state, and re-encrypt
-/// the stores (SRP-SVC-04). The configuration service authorizes each change itself, under its lock.
+/// the stores. The configuration service authorizes each change itself, under its lock.
 struct AgentConfigurationCalls: Sendable {
     let authority: AgentAuthority
     var service: ConfigurationService { get throws { try available(authority.configuration) } }
@@ -65,7 +65,7 @@ struct AgentConfigurationCalls: Sendable {
     }
 }
 
-/// The agent calls that inspect and change the service's log levels and read its record of program access (SRP-SVC-04): a writer and the
+/// The agent calls that inspect and change the service's log levels and read its record of program access: a writer and the
 /// origin gate.
 struct AgentAdministrationCalls: Sendable {
     let authority: AgentAuthority

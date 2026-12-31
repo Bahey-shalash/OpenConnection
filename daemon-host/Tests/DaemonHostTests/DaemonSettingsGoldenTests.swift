@@ -84,8 +84,8 @@ struct DaemonSettingsGoldenTests {
         #expect(try encode(currentSettings()) == golden)
     }
 
-    /// Pins invariants.md D16: a file without the geolocation keys (written before 27 October 2026) still loads. Locations are on
-    /// and updates are off, so the daemon never contacts the download host of its own accord.
+    /// Pins invariants.md D16: a file without the geolocation keys (written by an earlier version) still loads. Locations are on and updates are off,
+    /// so the daemon never contacts the download host of its own accord.
     @Test("an old file without geolocation keys keeps locations on and updates off")
     func oldFileWithoutGeolocationKeysKeepsLocationsOnAndUpdatesOff() throws {
         let golden = try GoldenFile.read(topic, "settings-without-geo-keys.json")

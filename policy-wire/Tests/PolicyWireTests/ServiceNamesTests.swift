@@ -2,7 +2,7 @@ import Foundation
 import PolicyWire
 import Testing
 
-/// The Swift declaration and `deployment/identities.json` name the same services and bundles (CC-ARCH-03).
+/// The Swift declaration and `deployment/identities.json` name the same services and bundles.
 struct ServiceNamesTests {
     @Test("the service names match the identities file")
     func serviceNamesMatchTheIdentitiesFile() throws {

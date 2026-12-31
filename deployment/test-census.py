@@ -29,8 +29,8 @@ What is counted, per package:
             Calls outside any test function (helpers) count once. This is the number to compare across a conversion:
             folding five XCTest methods into one parameterised test lowers `asserts` but keeps `checks`
 
-No file imports XCTest any more, so the `xctest` column is 0 everywhere and stays only to read the saved table from before the
-conversion (docs/standards/test-census-before-wave-7.txt). The census exits 1 when any file imports XCTest, listing the files.
+No file imports XCTest any more, so the `xctest` column is 0 everywhere and stays only to read a table saved before the
+conversion. The census exits 1 when any file imports XCTest, listing the files.
 
 Usage:
     python3 deployment/test-census.py                         the table for every package
@@ -363,7 +363,7 @@ def table(rows):
     return lines
 
 
-# Saved tables from before the folder renames (docs/standards/glossary.md) name packages by their old folder.
+# Tables saved before some package folders were renamed use the old names.
 RENAMED_PACKAGES = {
     "clone": "policy-core", "wire": "policy-wire", "service": "policy-service", "daemon": "daemon-host",
     "platform": "filter-platform", "platform-es": "endpoint-security", "resolver": "dns-resolver", "identity": "process-identity",

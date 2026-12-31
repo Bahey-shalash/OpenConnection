@@ -8,7 +8,7 @@ import SharedTestSupport
 struct LifecycleWireGoldenTests {
     private typealias F = WireGoldenFixtures
 
-    /// Pins invariants.md X43 and CC-SVC-06: the lifecycle batch travels in `WireCoding`.
+    /// Pins invariants.md X43: the lifecycle batch travels in `WireCoding`.
     @Test("the lifecycle batch matches its golden")
     func batchGolden() throws {
         let batch = ProcessLifecycleBatch(

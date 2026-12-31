@@ -35,7 +35,7 @@ public struct GeoState: Codable, Equatable, Sendable {
     public init() {}
 }
 
-/// What the updater needs of a store (DIP-GEO-01): the install record, a place to build the next database and the commit that makes it
+/// What the updater needs of a store: the install record, a place to build the next database and the commit that makes it
 /// the current one. The updater owns this protocol; `GeoDatabaseStore` is the real adapter and a test supplies one that fails.
 public protocol GeoStoring: Sendable {
     func state() -> GeoState
@@ -63,7 +63,7 @@ public final class GeoDatabaseStore: GeoStoring {
     private let log: @Sendable (String) -> Void
 
     private struct Memory {
-        /// A state that could not be written: the record of an install whose new database is already in place (BUG-GEO-02), or the
+        /// A state that could not be written: the record of an install whose new database is already in place, or the
         /// fresh state that replaces a damaged file. `state()` reports it until a write succeeds. Not persisted; after a restart
         /// `openCurrent` vouches for the database by its own hash.
         var unsaved: GeoState?
@@ -120,7 +120,7 @@ public final class GeoDatabaseStore: GeoStoring {
         }
     }
 
-    /// CC-GEO-03: a state file that cannot be used is renamed, never written over. When the last attempt was is then unknown, so the
+    /// A state file that cannot be used is renamed, never written over. When the last attempt was is then unknown, so the
     /// new state counts one as failed just now, and the retry delay applies as after any failure.
     private func replaceUnusableState(_ problem: String, _ memory: inout Memory) -> GeoState {
         let now = clock.now()

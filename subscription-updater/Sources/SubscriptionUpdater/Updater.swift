@@ -107,8 +107,8 @@ public actor SubscriptionUpdater {
     }
 
     /// Fetches one list and applies it to `policy`, without recording a new version as accepted: a download that changed the list (or a
-    /// 304 that only moves the schedule) comes back with a `pending` update that the caller commits once it has stored `result.policy`
-    /// (SRP-SUB-03). A failure is recorded at once, since it changes no rules. `force` ignores the schedule, sends no validators
+    /// 304 that only moves the schedule) comes back with a `pending` update that the caller commits once it has stored `result.policy`.
+    /// A failure is recorded at once, since it changes no rules. `force` ignores the schedule, sends no validators
     /// ("update without cache") and accepts a version however much smaller than the last one.
     /// `asked` is a person's "Update Now": it ignores the schedule too, and is otherwise an ordinary update.
     public func prepare(id: String, policy: Policy, force: Bool = false, asked: Bool = false) async throws -> UpdateResult {
@@ -160,7 +160,7 @@ public actor SubscriptionUpdater {
 
     /// Records a prepared update as the live version: the last-good rules first, then the validators, success time, rule count and next
     /// due time. Call it after the policy the result carried was stored. Until then the old version stays recorded, so a failed apply or
-    /// a restart in between fetches the list again instead of answering 304 for rules that never went live (BUG-SUB-05). A list that was
+    /// a restart in between fetches the list again instead of answering 304 for rules that never went live. A list that was
     /// removed in the meantime is left removed, and one whose schedule was changed in the meantime follows the new schedule.
     public func commit(_ pending: PendingUpdate) throws {
         guard let config = try store.load().first(where: { $0.config.id == pending.id })?.config else { return }
@@ -182,7 +182,7 @@ public actor SubscriptionUpdater {
     private func notModified(_ record: SubscriptionRecord, at now: Date, policy: Policy) throws -> UpdateResult {
         var next = policy
         // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
-        // (failure, restart) before its version was committed (BUG-SUB-05).
+        // (failure, restart) before its version was committed.
         if let kept = try lastGood(record.config), Self.lacksLastGood(kept, in: policy, config: record.config) {
             next = try apply(kept, config: record.config, to: policy)
         }
@@ -340,7 +340,7 @@ public actor SubscriptionUpdater {
         return (RuleList(kept), refused)
     }
 
-    /// Applies through clone's import strategies. Existing disabled state is carried over by rule id
+    /// Applies through PolicyCore's import strategies. Existing disabled state is carried over by rule id
     /// (needed for replaceGroup and preferImported, which would otherwise reset it), and new allow rules
     /// can be imported disabled. The group is created if missing and its enabled flag is never changed.
     private func apply(_ imported: RuleList, config: SubscriptionConfig, to policy: Policy) throws -> Policy {

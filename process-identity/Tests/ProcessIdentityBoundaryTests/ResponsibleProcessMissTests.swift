@@ -4,7 +4,7 @@ import Testing
 
 @testable import ProcessIdentityBoundary
 
-/// CC-IDN-02: every reason for naming no responsible process is told apart and, when it is a failure, logged. What `identity` answers
+/// Every reason for naming no responsible process is told apart and, when it is a failure, logged. What `identity` answers
 /// is what it answered before.
 struct ResponsibleProcessMissTests {
     private typealias Fakes = ResponsibleProcessFakes

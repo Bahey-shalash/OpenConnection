@@ -4,48 +4,43 @@ import PolicyCore
 
 /// The part of the app's opaque settings object that the service enforces. Everything else stays opaque.
 ///
-/// Meaning of each setting, from the public documentation (private research notes, "Security &
-/// Privacy" and "Advanced") and `private research notes` (Settings > Security, `LSUserDefaults`):
+/// - `allowGlobalRuleEditing`: rules that apply to everyone ("Anyone"/"System" owner) can only be edited with administrator authority unless this is
+///   on. An administrator is a configuration writer, a user the host listed in `configurationWriterUserIDs` or, without that list, a member of the
+///   macOS `admin` group (`ServiceAuthorization`).
+/// - `allowTerminalAccess` ("Allow access via Terminal"): the command line client, and any client that runs under a terminal emulator, holds the
+///   permissions below only when this is on.
+/// - `allowGUIScripting`: the same for a client that runs under a scripting host (AppleScript, Automator, Script Editor).
+/// - `programAccess` and `programAccessUntil` (`settings.security`): what those clients may do (`ProgramAccess`), and when that ends, in seconds
+///   since 1970. Without a list or an end nothing is permitted, so a switch that an earlier version left on opens nothing.
+/// - `allowProgramAnswers` (`settings.security`): the app takes an Allow that another program pressed. The app acts on it; the service only sees to
+///   it that no program switches this on.
+/// - `hideConnectionsFromOtherUsers` ("Hide my connections from other users"): the monitor never shows these connections to other users. Here it is
+///   one machine-wide switch.
+/// - `filterVerification`: the service cross-checks what the filter provider reports against its own decisions and flags differences.
+/// - `dnsBlocking` (`settings.dns.dnsBlocking`, default on): the DNS proxy answers names that a deny rule for a domain or host blocks (blocklists
+///   included) itself, so they never resolve. Off: such names resolve and only the filter blocks the connection.
+/// - `allowApplePrograms` ("Allow Apple programs", `settings.general.allowApplePrograms`, default on): a flow that no rule matched, and that the
+///   operation mode would alert for or deny, is allowed when the process (and the helper) is Apple's, judged from the running code's signature
+///   (`anchor apple` or a platform binary), never from a path. Tools that run somebody else's script (`ScriptingTools`: Perl, curl, shells) are left
+///   out. Deny rules and blocklists still win. Recorded as "Apple program allowed by setting".
+/// - `filterEnabled` (the switch "Network Filter", `settings.general.filterEnabled`, default on). Off: every flow is allowed, no rule is looked at
+///   and no name is blocked, except that `blockAllTraffic` still blocks. A backup can also switch off the policy itself.
+/// - `filterResumesAt` (`settings.general.filterResumesAt`, ISO 8601): when a filter that was switched off for a while is switched on again. The
+///   service does that itself (`ConfigurationService.endPauseIfDue`), so it does not depend on the app being open.
+/// - `blockAllTraffic` (a kill switch, `settings.general.blockAllTraffic`, default off): every flow is denied without a prompt, rules
+///   notwithstanding, except loopback, the product's own processes and the DNS proxy's upstream traffic (`BlockAllExemptions`). Takes effect when the
+///   setting is saved; nothing is stored as a rule.
+/// - `filterFailMode` (`settings.general.filterFailMode`, default `allow`): what the filter does with a flow that ends without a policy decision
+///   (`FilterFailMode`). The filter fetches it (`ProviderRPC.filterAvailability`) and keeps the last value it learned, because the cases it governs
+///   include a service that can no longer answer.
+/// - `additionalLocalRanges`: extra addresses, ranges or CIDR blocks that count as the local network, on top of RFC 1918 and the other built-in
+///   ranges.
+/// - `recordHistory` (`settings.monitor.recordHistory`, default on, history-store-design.md section 3): the connection history is recorded. Off:
+///   nothing that names a program or a server is written to disk; the nameless totals and the rule usage go on, and the monitor shows live
+///   connections from memory only.
 ///
-/// - `allowGlobalRuleEditing` (vendor `allowGlobalEditing`): rules that apply to everyone ("Anyone"/"System" owner) can
-///   only be edited with administrator authority unless this is on. Here: an administrator is a configuration writer, a user the
-///   host listed in `configurationWriterUserIDs` or, without that list, a member of the macOS `admin` group (`ServiceAuthorization`).
-/// - `allowTerminalAccess` (vendor `allowCommandLineAccess`, "Allow access via Terminal"): the command line client, and any client that runs
-///   under a terminal emulator, holds the permissions below only when this is on.
-/// - `allowGUIScripting` (vendor `allowGUIScripting`): the same for a client that runs under a scripting host (AppleScript, Automator,
-///   Script Editor).
-/// - `programAccess` and `programAccessUntil` (clone only, `settings.security`): what those clients may do (`ProgramAccess`), and when that
-///   ends, in seconds since 1970. Without a list or an end nothing is permitted, so a switch that an earlier version left on opens nothing.
-/// - `allowProgramAnswers` (clone only, `settings.security`): the app takes an Allow that another program pressed. The app acts on it; the service
-///   only sees to it that no program switches this on.
-/// - `hideConnectionsFromOtherUsers` (vendor `respectMyPrivacy`, "Hide my connections from other users"): the monitor
-///   never shows these connections to other users. Here it is one machine-wide switch.
-/// - `filterVerification` (vendor `networkFilterVerificationEnabled`): the service cross-checks what the filter provider
-///   reports against its own decisions and flags differences.
-/// - `dnsBlocking` (clone only, `settings.dns.dnsBlocking`, default on): the DNS proxy answers names that a deny rule for a domain or
-///   host blocks (blocklists included) itself, so they never resolve. Off: such names resolve and only the filter blocks the connection.
-/// - `allowApplePrograms` (LuLu's "Allow Apple programs", `settings.general.allowApplePrograms`, default on): a flow that no rule matched, and
-///   that the operation mode would alert for or deny, is allowed when the process (and the helper) is Apple's, judged from the running code's
-///   signature (`anchor apple` or a platform binary), never from a path. Tools that run somebody else's script (`ScriptingTools`:
-///   Perl, curl, shells) are left out. Deny rules and blocklists still win. Recorded as "Apple program allowed by setting".
-/// - `filterEnabled` (the switch "Network Filter", `settings.general.filterEnabled`, default on). Off: every flow is allowed, no rule is
-///   looked at and no name is blocked, except that `blockAllTraffic` still blocks. A backup can also switch off the policy itself.
-/// - `filterResumesAt` (clone only, `settings.general.filterResumesAt`, ISO 8601): when a filter that was switched off for a while is switched on
-///   again. The service does that itself (`ConfigurationService.endPauseIfDue`), so it does not depend on the app being open.
-/// - `blockAllTraffic` (LuLu's block mode / a kill switch, `settings.general.blockAllTraffic`, default off): every flow is denied without a prompt,
-///   rules notwithstanding, except loopback, the product's own processes and the DNS proxy's upstream traffic (`BlockAllExemptions`).
-///   Takes effect when the setting is saved; nothing is stored as a rule.
-/// - `filterFailMode` (clone only, `settings.general.filterFailMode`, default `allow`, owner decision 1): what the filter does with a
-///   flow that ends without a policy decision (`FilterFailMode`). The filter fetches it (`ProviderRPC.filterAvailability`) and keeps the
-///   last value it learned, because the cases it governs include a service that can no longer answer.
-/// - `additionalLocalRanges` (vendor `additionalLocalnetAddresses`): extra addresses, ranges or CIDR blocks that count
-///   as the local network, on top of RFC 1918 and the other built-in ranges.
-/// - `recordHistory` (clone only, `settings.monitor.recordHistory`, default on, history-store-design.md section 3): the connection
-///   history is recorded. Off: nothing that names a program or a server is written to disk; the nameless totals and the rule usage
-///   go on, and the monitor shows live connections from memory only.
-///
-/// The app writes `{"schema":1,"settings":{"security":{...},"monitor":{...},"profiles":{...}},...}`
-/// (`SettingsEnvelope`). Vendor-style flat keys at the top level are read as a fallback. A missing key takes the app's default.
+/// The app writes `{"schema":1,"settings":{"security":{...},"monitor":{...},"profiles":{...}},...}` (`SettingsEnvelope`). Flat keys at the top level,
+/// under the names Little Snitch gives these settings, are read as a fallback. A missing key takes the app's default.
 public struct ServiceSettings: Equatable, Sendable {
     public var allowTerminalAccess = false
     public var allowGUIScripting = false
@@ -83,7 +78,7 @@ public struct ServiceSettings: Equatable, Sendable {
     public var blockAllTraffic = false
     /// See `filterFailMode` above. `allow` by default.
     public var filterFailMode = FilterFailMode.allow
-    /// See `FilterDamagedDefault`. nil until the owner answers the launch question (F-02); the filter allows until then.
+    /// See `FilterDamagedDefault`. nil until the owner answers the launch question; the filter allows until then.
     public var filterDamagedStateDefault: FilterDamagedDefault?
     /// The app's question settings (`settings.alert`) while they have it answer Allow when nobody does, nil otherwise. The app acts on them;
     /// the service only sees to it that no program switches this on (`answersMoreQuestions`).
@@ -147,7 +142,7 @@ public struct ServiceSettings: Equatable, Sendable {
     }
 }
 
-/// What the filter does with a flow without a decision while no valid saved state exists (the copy it keeps is damaged or unreadable), F-02.
+/// What the filter does with a flow without a decision while no valid saved state exists (the copy it keeps is damaged or unreadable).
 /// `allow` (the default): allow until the service answers. `block`: block until the service answers. A valid saved closed state (Block
 /// Everything or Silent Deny) denies either way.
 public enum FilterDamagedDefault: WireVocabulary {
@@ -165,12 +160,11 @@ public enum FilterDamagedDefault: WireVocabulary {
     }
 }
 
-/// What the filter does with a flow that ends without a policy decision: no service, a service that failed or stayed silent, a reply
-/// it cannot use, a flow it cannot describe, or a full table (owner decision 1, 29 October 2026). The filter's `FailMode` maps each
-/// situation to allow or deny from this value; a value this build does not know, and a filter that never learned one, mean `allow`.
+/// What the filter does with a flow that ends without a policy decision: no service, a service that failed or stayed silent, a reply it cannot
+/// use, a flow it cannot describe, or a full table. The filter's `FailMode` maps each situation to allow or deny from this value; a value this
+/// build does not know, and a filter that never learned one, mean `allow`.
 public enum FilterFailMode: WireVocabulary {
-    /// Every such flow is allowed: the behaviour before the setting, chosen after a live outage on 27 October 2026, when failing
-    /// closed blocked every connection on the machine while the service was down.
+    /// Every such flow is allowed, the default: failing closed blocks every connection on the machine while the service is down.
     case allow
     /// Only overload is denied: a flow that meets a full table (256 flows already waiting for a decision, or 10,000 tracked), so a
     /// process cannot open its way past the filter. Everything else is allowed.

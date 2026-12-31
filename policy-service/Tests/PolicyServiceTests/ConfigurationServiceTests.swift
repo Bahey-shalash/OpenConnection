@@ -312,7 +312,7 @@ struct ConfigurationServiceTests {
         #expect(stillAdminOnly == .unauthorized, "global editing does not extend to settings")
     }
 
-    /// Pins invariants.md X24 (owner decision 2): the service's own calls carry the explicit `.internal` authority, which passes every
+    /// Pins invariants.md X24: the service's own calls carry the explicit `.internal` authority, which passes every
     /// check of the table, the origin gate included, whatever the settings say.
     @Test("the internal authority passes every check")
     func theInternalAuthorityPassesEveryCheck() async throws {
@@ -383,7 +383,7 @@ struct ConfigurationServiceTests {
         #expect(scripting == .unauthorized)
     }
 
-    /// Pins invariants.md D18 and K35 (BUG-SVC-01): one invalid range in the saved settings must not reset the other enforced settings.
+    /// Pins invariants.md D18 and K35: one invalid range in the saved settings must not reset the other enforced settings.
     @Test("an invalid saved range keeps the other settings")
     func anInvalidSavedRangeKeepsTheOtherSettings() async throws {
         let saved =
@@ -399,7 +399,7 @@ struct ConfigurationServiceTests {
         #expect(enforced.additionalLocalRanges == ["192.0.2.0/24"], "only the bad range is dropped")
     }
 
-    /// BUG-SVC-08: once the rule is saved, the reply says it is stored, even when the coordinator stops before it can apply it.
+    /// Once the rule is saved, the reply says it is stored, even when the coordinator stops before it can apply it.
     @Test("a rule saved while the coordinator stops is reported as stored")
     func aRuleSavedWhileTheCoordinatorStopsIsReportedAsStored() async throws {
         let stopper = StopOnUserResponse()

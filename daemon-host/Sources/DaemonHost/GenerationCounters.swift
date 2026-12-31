@@ -5,7 +5,7 @@ import Security
 import LocalAuthentication
 import TrafficStats
 
-// Anti-rollback counters for the statistics store, kept outside its data directory. Original design.
+// Anti-rollback counters for the statistics store, kept outside its data directory.
 //
 // `TrafficStats` records the highest generation it committed in a `GenerationCounterStore` and refuses an older store.
 // A counter inside the data directory is restored together with it by a whole-directory restore, so the daemon supplies

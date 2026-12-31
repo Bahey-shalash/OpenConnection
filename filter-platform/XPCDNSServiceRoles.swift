@@ -4,7 +4,7 @@ import PolicyWire
 import ProcessIdentityBoundary
 import DNSProxyCore
 
-// The requests the DNS proxy makes over its service channel (XPCDNSObservationSink.swift), one role each (SRP-PLAT-02). Each owns its
+// The requests the DNS proxy makes over its service channel (XPCDNSObservationSink.swift), one role each. Each owns its
 // payload encoding, its size cap and its reply decoding; the channel owns the connection, the handshake and the deadline.
 
 // MARK: Attribution

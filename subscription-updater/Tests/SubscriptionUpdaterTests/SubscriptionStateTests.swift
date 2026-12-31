@@ -3,7 +3,7 @@ import Testing
 
 @testable import SubscriptionUpdater
 
-/// SRP-SUB-01: what a download, a 304 and a failure do to a subscription's bookkeeping, without a fetcher, a store or a clock.
+/// What a download, a 304 and a failure do to a subscription's bookkeeping, without a fetcher, a store or a clock.
 struct SubscriptionStateTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
     private let due = Date(timeIntervalSince1970: 1_800_003_600)

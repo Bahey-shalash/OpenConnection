@@ -7,7 +7,7 @@ protocol DNSStoredSettingsSource: AnyObject, Sendable {
     func invalidate()
 }
 
-/// The settings fetch of a start without options (SRP-PLAT-04). At boot the service may still be starting, so it asks again after a
+/// The settings fetch of a start without options. At boot the service may still be starting, so it asks again after a
 /// pause, up to `attempts` times, and gives up early when the start is cancelled or `stopped` says the provider is stopping.
 struct DNSStoredSettingsFetch: Sendable {
     static let attempts = 15

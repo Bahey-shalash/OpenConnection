@@ -20,13 +20,13 @@ struct FlowReport: Sendable {
     var undecided: Flow? = nil
 }
 
-/// Feeds the statistics store in arrival order (SRP-SVC-09): the coordinator's final decisions, the filter's accepted reports, the
-/// flows a provider connection leaves open, lookups the DNS proxy refused, deleted rules and the recording switch.
+/// Feeds the statistics store in arrival order: the coordinator's final decisions, the filter's accepted reports, the flows a provider connection
+/// leaves open, lookups the DNS proxy refused, deleted rules and the recording switch.
 ///
 /// - A decision opens the connection with its detail; only when the store refuses the open is the rule match recorded on its own,
 ///   so a decision is counted once in the rule usage.
 /// - A report becomes one journal record: its bytes, its close and its report state. A report with no new bytes keeps a quiet flow's
-///   row alive with a zero-byte data event, at most once an hour (BUG-MON-03).
+///   row alive with a zero-byte data event, at most once an hour.
 /// - A blocked lookup is a denied row without an address, so what a list stops before it is a connection is in the history too (`BlockedLookups`).
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
 ///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes.
@@ -138,8 +138,8 @@ actor TrafficRecorder {
         }
     }
 
-    /// `drain()` plus the hides of "hide from monitor" rules, which the files get when it is time or, at a stop, at once. A compaction that
-    /// fails is tried again at the next settle (BUG-SVC-06).
+    /// `drain()` plus the hides of "hide from monitor" rules, which the files get when it is time or, at a stop, at once. A compaction that fails is
+    /// tried again at the next settle.
     func settle(writingHides atOnce: Bool = false) async {
         await settleInMemory()
         await writeHides(atOnce: atOnce)
@@ -350,7 +350,7 @@ actor TrafficRecorder {
         }
     }
 
-    /// The flows a closed provider connection admitted and the filter never reported closed (BUG-MON-03).
+    /// The flows a closed provider connection admitted and the filter never reported closed.
     private func close(_ ids: [String], userID: UInt32, at: Int64) {
         guard !ids.isEmpty else { return }
         for id in ids { lastData.removeValue(forKey: FlowKey(userID: userID, flowID: id)) }

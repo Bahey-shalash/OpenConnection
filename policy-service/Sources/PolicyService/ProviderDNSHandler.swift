@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The DNS proxy's calls on a provider connection (SRP-SVC-05): block decisions, telemetry, DNS observations for attribution, the
+/// The DNS proxy's calls on a provider connection: block decisions, telemetry, DNS observations for attribution, the
 /// active profile and the proxy's settings. None of them touches the flow state, so the handler keeps none; it shares the
 /// connection's operation gate with the flow session, so closing the connection drains its calls too.
 struct ProviderDNSHandler: Sendable {

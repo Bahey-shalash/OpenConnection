@@ -3,7 +3,7 @@ import OpenConnectionKit
 import Testing
 
 /// Pins the Info.plist keys the extensions and the app read (invariants.md D61), the Network Extension provider classes and slots (D60),
-/// and the build number (D59, K37, BUG-DEP-02).
+/// and the build number (D59, K37).
 struct InfoPlistKeysTests {
     private static let plistNames = ["AppInfo", "FilterInfo", "EndpointSecurityInfo", "DaemonInfo", "CLIInfo"].map { "Config/\($0).plist" }
 
@@ -87,9 +87,9 @@ struct InfoPlistKeysTests {
         #expect(try DeploymentFiles.plist(file)["LSMinimumSystemVersion"] as? String == "15.4", "\(file)")
     }
 
-    /// Pins invariants.md D59 and K37 (BUG-DEP-02, BUG-UPD-04): the updater reads CFBundleVersion as one integer, and macOS replaces an
+    /// Pins invariants.md D59 and K37: the updater reads CFBundleVersion as one integer, and macOS replaces an
     /// installed system extension only when it increases. Every generated plist carries one integer, with no dot, that is above the first
-    /// integer of the dotted build that was installed before (20261028.1855).
+    /// integer of a dotted build number such as 20261028.1855.
     @Test("a plist's build number is one integer the updater can read and above the dotted build installed before", arguments: InfoPlistKeysTests.plistNames)
     func buildNumberIsOneIntegerTheUpdaterCanRead(file: String) throws {
         let version = try #require(DeploymentFiles.plist(file)["CFBundleVersion"] as? String, "\(file)")

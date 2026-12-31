@@ -3,7 +3,7 @@ import Testing
 
 @testable import ProcessIdentityBoundary
 
-/// Pins invariants.md K27 (BUG-IDN-01): a status the validity table does not name is `unknown` as a kind, never `unsigned`, so a process
+/// Pins invariants.md K27: a status the validity table does not name is `unknown` as a kind, never `unsigned`, so a process
 /// that exits between the guest lookup and the validity check cannot raise a "became unsigned" alarm. A named invalid status stays
 /// `invalid`, and an unsigned program stays `unsigned`.
 struct SignatureKindTests {

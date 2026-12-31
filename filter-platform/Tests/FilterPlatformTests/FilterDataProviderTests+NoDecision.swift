@@ -6,8 +6,8 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The filter provider's behaviour when no policy decision arrives (DIP-PLAT-03, TST-PLAT-01). Every "no decision" case allows
-/// today (the default fail mode): this is the wave 2 decision table, one named case per row, and the tests that pin its neighbours.
+/// The filter provider's behaviour when no policy decision arrives. Every "no decision" case allows
+/// today (the default fail mode): this is the decision table, one named case per row, and the tests that pin its neighbours.
 extension FilterDataProviderTests {
     /// One row of the table: the situation, the invariant it pins, and what the provider does with a flow in it today.
     enum NoDecisionCase: Sendable, CustomTestStringConvertible {
@@ -243,7 +243,7 @@ extension FilterDataProviderTests {
         await provider.stopAndWait()
     }
 
-    /// Pins invariants.md K33 (BUG-PLAT-05): a flow decided at once is allowed by `handleNewFlow` itself and never resumed later.
+    /// Pins invariants.md K33: a flow decided at once is allowed by `handleNewFlow` itself and never resumed later.
     @Test("a flow decided at once is allowed by handleNewFlow and never resumed later")
     func aFlowDecidedAtOnceIsNotResumedAfterHandleNewFlowReturnsPause() async throws {
         let provider = RecordingFilterProvider(bridges: [FakeDecisionBridge(answer: .immediately(.allow))])

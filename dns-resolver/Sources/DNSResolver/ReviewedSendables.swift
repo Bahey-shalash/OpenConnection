@@ -1,6 +1,6 @@
 import Foundation
 
-// The only `@unchecked Sendable` conformances of this module (CC-RES-08, FR-24). Everything else is checked by the compiler: shared
+// The only `@unchecked Sendable` conformances of this module (FR-24). Everything else is checked by the compiler: shared
 // state sits behind a `Mutex`, and the value types are plain `Sendable`. What is left is the exchange and DoH connection classes,
 // which hold mutable state that is never locked because exactly one serial `DispatchQueue` touches it. The compiler cannot see a
 // queue, so each class says which queue it is and why every access is on it. A new entry needs the same: a reason a reviewer can

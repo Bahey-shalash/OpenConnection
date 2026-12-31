@@ -4,7 +4,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// BUG-UPD-04: `CFBundleVersion` is one integer the updater can compare; anything else is refused with a clear reason.
+/// `CFBundleVersion` is one integer the updater can compare; anything else is refused with a clear reason.
 struct BundleInfoTests {
     private let scratch = ScratchFolder("updater-bundle")
 
@@ -22,14 +22,14 @@ struct BundleInfoTests {
         #expect(try BundleInfo.read(from: try bundle(buildValue: "42")) == BundleInfo(identifier: "org.example.app", version: "1.0", build: 42))
     }
 
-    /// Pins invariants.md K39 (BUG-UPD-04): the build number deployment/generate.py writes (one integer, at most 2147483647, today about 29.9
+    /// Pins invariants.md K39: the build number deployment/generate.py writes (one integer, at most 2147483647, today about 29.9
     /// million) is read as it is. The generator's own test pins the other side: it refuses everything this reader cannot compare.
     @Test("the build numbers the generator writes are read", arguments: ["1", "29886835", "2147483647"])
     func buildNumbersTheGeneratorWritesAreRead(text: String) throws {
         #expect(try BundleInfo.read(from: try bundle(buildValue: text)).build == Int(text), "\(text)")
     }
 
-    /// Pins invariants.md K39 (BUG-UPD-04, the "never produced" half): a dotted `CFBundleVersion` is not one number the updater can compare, so it
+    /// Pins invariants.md K39 (the "never produced" half): a dotted `CFBundleVersion` is not one number the updater can compare, so it
     /// is refused with a reason that names the value, and never read as some other number. The generator no longer writes one.
     @Test("a dotted build is refused with the value named", arguments: ["1.2.3", "20261028.1855"])
     func dottedBuildIsRefusedWithTheValueNamed(text: String) throws {
@@ -43,7 +43,7 @@ struct BundleInfoTests {
         #expect(reason.contains("not one integer"), "\(reason)")
     }
 
-    /// Pins invariants.md K39 (BUG-UPD-04): a `CFBundleVersion` too large for Int is refused the same way instead of wrapping around.
+    /// Pins invariants.md K39: a `CFBundleVersion` too large for Int is refused the same way instead of wrapping around.
     @Test("an oversized build is refused with the value named")
     func oversizedBuildIsRefusedWithTheValueNamed() throws {
         let app = try bundle(buildValue: "99999999999999999999")

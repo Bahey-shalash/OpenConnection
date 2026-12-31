@@ -3,7 +3,7 @@ import Testing
 
 @testable import DNSResolver
 
-// SRP-RES-02: what `HTTP2DoHConnection` does with each frame type, one row per rule, so that the per-frame methods keep the exact
+// What `HTTP2DoHConnection` does with each frame type, one row per rule, so that the per-frame methods keep the exact
 // refusals (and the exact text of each) of the single dispatch they came from.
 
 private func frame(_ type: UInt8, _ payload: [UInt8] = [], flags: UInt8 = 0, stream: UInt32 = 0) -> [UInt8] {

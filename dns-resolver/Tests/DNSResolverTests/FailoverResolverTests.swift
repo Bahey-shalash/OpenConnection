@@ -27,7 +27,7 @@ struct FailoverResolverTests {
         var testDescription: String { name }
     }
 
-    /// Pins invariants.md K22 with failover (BUG-RES-01): when every resolver fails, a failed authentication is reported as such,
+    /// Pins invariants.md K22 with failover: when every resolver fails, a failed authentication is reported as such,
     /// the primary's first; only when neither failed authentication is the result the combined `allResolversFailed`.
     @Test(
         "an authentication failure is not hidden by failover",

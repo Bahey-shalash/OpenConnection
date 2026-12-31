@@ -8,7 +8,7 @@ public enum DNSAttributionError: Error, Equatable { case invalidEnvelope, unknow
 
 /// Which names of an observed CNAME chain become `Flow.verifiedHostnames`.
 public enum DNSNameSelection: Sendable {
-    /// Only the name the client asked for. Original design choice: the engine treats more than one
+    /// Only the name the client asked for. The engine treats more than one
     /// verified name as an unresolved aggregation for host/domain rules, and every CDN-fronted
     /// name would otherwise carry a second, intermediate name.
     case queriedName
@@ -16,10 +16,9 @@ public enum DNSNameSelection: Sendable {
     case fullChain
 }
 
-/// Service-side owner of the clone's DNS attribution cache. Observations arrive only from the
-/// provider-role IPC; lookups happen when a later socket flow is admitted. Attribution is scoped to
-/// process instance, user and network, except that a lookup by any program confirms the name macOS reports for a connection. It is not
-/// DNS validation.
+/// Service-side owner of the DNS attribution cache. Observations arrive only from the provider-role IPC; lookups happen when a later socket flow is
+/// admitted. Attribution is scoped to process instance, user and network, except that a lookup by any program confirms the name macOS reports for a
+/// connection. It is not DNS validation.
 public actor DNSAttributionService {
     /// Used as the cache's resolver address when the proxy only knows a resolver by name.
     public static let unspecifiedResolverAddress = "0.0.0.0"

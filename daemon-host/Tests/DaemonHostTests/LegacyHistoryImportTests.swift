@@ -11,7 +11,7 @@ import TrafficStats
 
 @testable import DaemonHost
 
-/// The one-time import of the retired history archive (history-store-design.md, section 4, plan step 8), with the archive the retired
+/// The one-time import of the retired history archive (history-store-design.md, section 4), with the archive the retired
 /// store wrote (`traffic-stats/Tests/Golden/ConnectionHistory/history-rich.enc`, key 32 bytes of 0x01) in a fault-injecting file system and
 /// the statistics store in a real folder.
 struct LegacyHistoryImportTests {

@@ -3,9 +3,9 @@ import PolicyCore
 import PolicyWire
 import Synchronization
 
-/// The change and DNS push subscriptions of one agent connection (SRP-SVC-04). Each kind holds at most one subscription: a new
-/// one replaces the earlier one under the lock, so concurrent subscribes leave exactly one (BUG-SVC-09). Pushes go to the
-/// connection's `AgentChangeReceiver`, held weakly so a hub never keeps a connection alive.
+/// The change and DNS push subscriptions of one agent connection. Each kind holds at most one subscription: a new one replaces the earlier one under
+/// the lock, so concurrent subscribes leave exactly one. Pushes go to the connection's `AgentChangeReceiver`, held weakly so a hub never keeps a
+/// connection alive.
 final class AgentPushSubscriptions: Sendable {
     private let ids = Mutex<(changes: UUID?, dns: UUID?)>((nil, nil))
     private let connection: WeakXPCConnection
@@ -63,7 +63,7 @@ final class AgentPushSubscriptions: Sendable {
     }
 }
 
-/// The agent calls that subscribe to pushes and read the DNS dashboard and log (SRP-SVC-04). Without a hub they answer
+/// The agent calls that subscribe to pushes and read the DNS dashboard and log. Without a hub they answer
 /// `unavailable` (invariants.md X14).
 struct AgentPushCalls: Sendable {
     let authority: AgentAuthority

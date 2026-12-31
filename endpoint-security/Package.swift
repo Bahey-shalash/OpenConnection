@@ -18,7 +18,7 @@ let package = Package(
                 .product(name: "PolicyWire", package: "policy-wire"), .product(name: "PolicyCore", package: "policy-core"),
                 .product(name: "ProcessIdentityBoundary", package: "process-identity"), .product(name: "Clocks", package: "ports")
             ],
-            path: ".", exclude: ["Tests", "README.md", "WORKLOG.md", "Verification"],
+            path: ".", exclude: ["Tests", "README.md"],
             sources: [
                 "ProcessLifecycleSource.swift", "ESEventConversion.swift", "EndpointSecurityClient.swift", "ProcessLifecycleRelay.swift",
                 "XPCLifecycleSender.swift", "EndpointSecurityRuntime.swift", "ReviewedSendables.swift"

@@ -114,7 +114,7 @@ final class DNSBlockGate: Sendable {
         let result: DNSBlockCheckResult = await withCheckedContinuation { continuation in
             let once = Once(continuation)
             // The answer is delivered before the timer is cancelled, and a cancelled timer reports nothing, so a cancelled
-            // timer can never replace a real answer with `.unavailable` (BUG-PLAT-01).
+            // timer can never replace a real answer with `.unavailable`.
             let deadline = clock.uptime() + timeout
             let timer = Task { [clock] in
                 guard (try? await clock.sleep(untilUptime: deadline)) != nil, !Task.isCancelled else { return }

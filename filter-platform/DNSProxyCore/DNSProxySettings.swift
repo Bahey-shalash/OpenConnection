@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 import DNSResolver
 
-/// Resolver choice and encrypted-DNS settings for the DNS proxy provider. Original design.
+/// Resolver choice and encrypted-DNS settings for the DNS proxy provider.
 ///
 /// The host app stores this as the `NEDNSProxyProviderProtocol.providerConfiguration` property list
 /// and the extension parses it strictly at start. There is deliberately no built-in public resolver:
@@ -21,8 +21,7 @@ public struct DNSProxySettings: Equatable, Sendable {
         case system
     }
     public var source: Source
-    /// The secondary is raced after this delay or on primary failure (default mirrors the 200 ms the
-    /// vendor UI text declares; the vendor implementation was not traced).
+    /// The secondary is raced after this delay or on primary failure (the default is 200 ms).
     public var secondaryDelay: TimeInterval = 0.2
     /// Total budget for one upstream query including fallback, truncation retry and secondary.
     public var queryTimeout: TimeInterval = 5

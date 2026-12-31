@@ -221,7 +221,7 @@ import Testing
         #expect(!rest.isInCharge)
     }
 
-    /// 130 MB for a menu bar item, seen by the owner on 31 December 2026: the change came five minutes later, and only once the Mac was left alone.
+    /// 130 MB for a menu bar item, seen in use: the change came five minutes later, and only once the Mac was left alone.
     @Test("the memory is back within ten seconds, also for someone who goes on working")
     func theMemoryIsBackWithinSeconds() async {
         process.footprint = 130 << 20

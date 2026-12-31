@@ -13,8 +13,8 @@ import Testing
 
 /// What the guard may check and store for each kind of signature.
 struct ApplicationIdentityGuardTests {
-    /// BUG-IDN-01 in the service: an unclassified signature (`SignatureKind.unknown`) is "could not be checked", never a basis for a
-    /// stored requirement, and stored records keep decoding, old ones and ones that carry the new value.
+    /// An unclassified signature (`SignatureKind.unknown`) is "could not be checked" in the service, never a basis for a stored requirement, and
+    /// stored records keep decoding, old ones and ones that carry the new value.
     @Test("an unclassified signature could not be checked")
     func anUnclassifiedSignatureCouldNotBeChecked() throws {
         #expect(!(ApplicationIdentityGuard.isCheckable(.unknown)))

@@ -7,7 +7,7 @@ import Testing
 
 @testable import GeoLookup
 
-/// DIP-GEO-01: the store's writes, swap, copies, listing and removals go through `FileSystem`, and the updater talks to a `GeoStoring`.
+/// The store's writes, swap, copies, listing and removals go through `FileSystem`, and the updater talks to a `GeoStoring`.
 /// The in-memory file system makes each of them fail on its own; `install` never looks inside the files it moves, so plain bytes do.
 struct GeoDatabaseStoreTests {
     let scratch = ScratchFolder("geo-store")
@@ -48,7 +48,7 @@ struct GeoDatabaseStoreTests {
         #expect(store.state().previous == nil)
     }
 
-    /// BUG-GEO-02 through the fake: the swap is the commit, so a state file that cannot be written does not make the install fail.
+    /// Through the fake: the swap is the commit, so a state file that cannot be written does not make the install fail.
     @Test("a failed state write after the swap still installs and keeps the record in memory")
     func aFailedStateWriteAfterTheSwapStillInstallsAndKeepsTheRecordInMemory() throws {
         let store = try store()

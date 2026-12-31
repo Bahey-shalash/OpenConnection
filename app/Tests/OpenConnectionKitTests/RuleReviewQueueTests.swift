@@ -2,7 +2,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// BUG-CFG-04: "Approve and Select Next" moves through the visible list, not through every unapproved rule.
+/// "Approve and Select Next" moves through the visible list, not through every unapproved rule.
 struct RuleReviewQueueTests {
     @Test("the next rule comes from the visible rows in their order")
     func nextRuleComesFromTheVisibleRowsInTheirOrder() {

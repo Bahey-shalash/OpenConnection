@@ -1,7 +1,6 @@
 # OpenConnection design
 
-30 December 2026. This is the design the app is built to. It replaces the review and direction of 28 October 2026, which is in the git
-history together with the Figma frames in `figma/` that belonged to it.
+This is the design the app is built to. The frames in `figma/` are drawn by `make_frames.py`.
 
 ## What the app is for
 

@@ -14,7 +14,7 @@ import SharedTestSupport
         func fetch(url: URL) async throws -> Data { Data() }
     }
 
-    /// BUG-MDL-09: the shipped build has a placeholder for the local list download. The model says so.
+    /// The shipped build has a placeholder for the local list download. The model says so.
     @Test("the placeholder for the local list download is reported")
     func placeholderIsReported() {
         let placeholders = AppGraph.testing(notifier: RecordingNotifier())
@@ -23,7 +23,7 @@ import SharedTestSupport
         #expect(real.lists.canDownloadLocally)
     }
 
-    /// DIP-ARCH-03: the clock the composition root hands to the model is the one every model reads.
+    /// The clock the composition root hands to the model is the one every model reads.
     @Test("one clock reaches every model")
     func oneClockReachesEveryModel() {
         let clock = ManualClock(now: Date(timeIntervalSince1970: 1_800_000_123))
@@ -39,7 +39,7 @@ import SharedTestSupport
         #expect(model.store.now == expected.addingTimeInterval(5))
     }
 
-    /// BUG-MDL-10: the Monitor refreshes at the interval of Settings > Monitor, not on every two-second poll.
+    /// The Monitor refreshes at the interval of Settings > Monitor, not on every two-second poll.
     @Test("the monitor refreshes at the configured interval")
     func monitorRefreshesAtTheConfiguredInterval() async throws {
         let model = AppGraph.testing(notifier: RecordingNotifier())

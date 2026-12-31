@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// Re-encrypts the service's four stores under a new key, all or nothing (SRP-SVC-03): the configuration, the settings, the
+/// Re-encrypts the service's four stores under a new key, all or nothing: the configuration, the settings, the
 /// service state and the code requirements. Each file is replaced atomically and the old key stays usable until its file is written.
 /// If a later step fails, the files already rewritten are rewritten back under the old key, newest first.
 struct StoreRekeyer: Sendable {

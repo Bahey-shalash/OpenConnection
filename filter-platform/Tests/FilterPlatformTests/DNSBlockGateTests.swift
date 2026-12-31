@@ -8,7 +8,7 @@ import Testing
 
 @testable import DNSProxyCore
 
-/// `DNSBlockGate`: the answer of the service always wins over the gate's own timer (BUG-PLAT-01), answers are cached per application
+/// `DNSBlockGate`: the answer of the service always wins over the gate's own timer, answers are cached per application
 /// and name, concurrent lookups share one request, and a slow or dead service fails open (N07). The gate is driven through a query
 /// handler over a `FakeBlockChecker` and a `ManualClock`.
 struct DNSBlockGateTests {
@@ -40,7 +40,7 @@ struct DNSBlockGateTests {
         #expect(lost == 0, "blocked answers reported as unavailable")
     }
 
-    /// Pins invariants.md K20 (BUG-PLAT-01) on every run: the gate's sleep ends with cancellation at once (what a cancelled timer's
+    /// Pins invariants.md K20 on every run: the gate's sleep ends with cancellation at once (what a cancelled timer's
     /// sleep does) before the service answers "blocked". The cancelled timer reports nothing, so the block is answered and checking is
     /// not suspended. Before the fix the timer swallowed the cancellation and reported `.unavailable` first.
     @Test("a timer whose sleep was cancelled never reports unavailable")

@@ -8,7 +8,7 @@ import Testing
 @testable import PolicyService
 
 /// The coordinator's four verdict assembly paths (`evaluate`, `setControls`, `replacePolicy(.reevaluate)`, `resolveIdentityPrompt`)
-/// run over the same inputs, with today's answers pinned (SRP-SVC-02), plus the service's own deny reasons and the order of the overlays.
+/// run over the same inputs, with today's answers pinned, plus the service's own deny reasons and the order of the overlays.
 extension PolicyCoordinatorTests {
     func flow(_ id: String, instance: String, own: Bool = false, address: String = "203.0.113.9") -> Flow {
         var result = Flow(
@@ -124,22 +124,22 @@ extension PolicyCoordinatorTests {
         ]
     }
 
-    /// Pins SRP-SVC-02 and BUG-SVC-02 (and invariants.md F14, F15, F16, F18, F19): today's answer of each path for each input.
+    /// Pins invariants.md F14, F15, F16, F18 and F19: today's answer of each path for each input.
     @Test("the four verdict paths answer the same inputs as pinned")
     func theFourVerdictPathsOverTheSameInputs() async throws {
         let apple = TrafficControls.appleAllowedReason
         let own = TrafficControls.ownTrafficReason
         let blocked = TrafficControls.blockedReason
-        let matched = "Recovered mapped comparator and ordinary/blocklist gateway"
+        let matched = "Highest-ranked matching rule"
         let mode = "No matching rule; operation mode applies"
         let expected: [String: [Path: Outcome]] = [
             "unknown program, no rule": [.evaluate: .pending, .setControls: .pending, .replacePolicy: .pending, .resolveIdentityPrompt: .pending],
-            // BUG-SVC-02 (fixed): `resolveIdentityPrompt` applies the Apple overlay once the modification is accepted.
+            // `resolveIdentityPrompt` applies the Apple overlay once the modification is accepted.
             "Apple program, no rule": [
                 .evaluate: .admitted(.allow, apple), .setControls: .event(.allow, apple), .replacePolicy: .event(.allow, apple),
                 .resolveIdentityPrompt: .event(.allow, apple)
             ],
-            // BUG-SVC-02 (fixed): `replacePolicy` applies the own-traffic overlay. Like the Apple overlay, the own-traffic overlay steps
+            // `replacePolicy` applies the own-traffic overlay. Like the Apple overlay, the own-traffic overlay steps
             // aside for an unsatisfied stored requirement and an identity change, so the identity path asks until the change is accepted.
             "own program, no rule": [
                 .evaluate: .admitted(.allow, own), .setControls: .admitted(.allow, own), .replacePolicy: .event(.allow, own),
@@ -165,7 +165,7 @@ extension PolicyCoordinatorTests {
                 .resolveIdentityPrompt: .admitted(.deny, mode)
             ],
             // Admitted with Apple programs off, Silent Deny decides at once, so `setControls` has nothing left to allow. Silent Deny
-            // with an unsatisfied requirement denies without an alert (row 21), and the Apple overlay steps aside for an identity change.
+            // with an unsatisfied requirement denies without an alert, and the Apple overlay steps aside for an identity change.
             "Apple program, Silent Deny": [
                 .evaluate: .admitted(.allow, apple), .setControls: .admitted(.deny, mode), .replacePolicy: .event(.allow, apple),
                 .resolveIdentityPrompt: .admitted(.deny, mode)
@@ -182,7 +182,7 @@ extension PolicyCoordinatorTests {
         }
     }
 
-    /// Pins BUG-SVC-02 as the correct rule: a re-decision gives the verdict a fresh admission gives.
+    /// A re-decision gives the verdict a fresh admission gives.
     @Test("every path agrees with a fresh admission")
     func everyPathAgreesWithAFreshAdmission() async throws {
         let cases: [(scenario: String, path: Path)] = [("Apple program, no rule", .resolveIdentityPrompt), ("own program, no rule", .replacePolicy)]

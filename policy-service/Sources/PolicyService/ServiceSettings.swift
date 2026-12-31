@@ -14,8 +14,8 @@ extension ServiceSettings {
             throw ServiceError.invalidConfiguration("Invalid additional local network range")
         }
     }
-    /// For settings already saved: removes each range `PolicyEngine` would refuse, and any beyond the limit, and returns what it
-    /// removed, so one bad entry costs only itself and every other setting still applies (BUG-SVC-01).
+    /// For settings already saved: removes each range `PolicyEngine` would refuse, and any beyond the limit, and returns what it removed, so one bad
+    /// entry costs only itself and every other setting still applies.
     public mutating func dropInvalidRanges() -> [String] {
         guard (try? validateRanges()) == nil else { return [] }
         var kept: [String] = []

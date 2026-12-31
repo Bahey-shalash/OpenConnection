@@ -2,7 +2,7 @@ import Clocks
 import Foundation
 import DNSResolver
 
-// The DNS proxy's logic with no NetworkExtension dependency (DIP-PLAT-01): settings, routing, the query pipeline, flows, blocking
+// The DNS proxy's logic with no NetworkExtension dependency: settings, routing, the query pipeline, flows, blocking
 // and telemetry. The extension's providers and the host app link this module; the tests drive it with injected upstreams, sinks and
 // flow I/O, without a network or an activated extension.
 
@@ -23,7 +23,7 @@ public struct DNSProxyGraph: Sendable {
     public let transport: NetworkDNSTransport
 }
 
-/// Builds the proxy for one start from its settings, the service channel and the system resolvers (SRP-PLAT-04). Nothing runs
+/// Builds the proxy for one start from its settings, the service channel and the system resolvers. Nothing runs
 /// until the provider starts the watcher and the reporter.
 public enum DNSProxyComposition {
     /// - `channel` is nil when the service cannot be reached through the signed bundle metadata: no attribution, telemetry,

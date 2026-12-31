@@ -201,7 +201,7 @@ public struct HistoryConfiguration: Sendable, Equatable {
         return configuration
     }
 
-    /// Finest first. Defaults mirror the vendor file names traffic-5-5m-1s, 4-1h-10s, 3-1d-1m, 2-3d-10m.
+    /// Finest first. The default sizes follow the names of Little Snitch's traffic files: traffic-5-5m-1s, 4-1h-10s, 3-1d-1m, 2-3d-10m.
     public var tiers: [TierSpec] = threeDayTiers
     public var maxKeysPerKind = 100_000
     public var maxKeysPerBucket = 50_000

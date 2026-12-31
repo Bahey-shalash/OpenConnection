@@ -3,7 +3,7 @@ import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
-/// BUG-CFG-02: "Import App State" replaced rules and settings while rule editing was switched off.
+/// "Import App State" replaced rules and settings while rule editing was switched off.
 extension RuleRepositoryTests {
     @Test("an import is refused while rule editing is off and changes nothing")
     func importIsRefusedWhileRuleEditingIsOffAndChangesNothing() throws {

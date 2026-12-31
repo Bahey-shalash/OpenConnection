@@ -1,6 +1,6 @@
 import Foundation
 
-/// How a per-user snapshot is laid out (SRP-MON-04). The per-user versions share the first-byte space with
+/// How a per-user snapshot is laid out. The per-user versions share the first-byte space with
 /// `TrafficHistory.multiUserSnapshotVersion` (2), which `TrafficHistory.decodeSnapshot` uses to tell a bare per-user snapshot (only
 /// ever version 1 at top level) from a multi-user container, so 2 is never a per-user version.
 /// - 1: the original layout.

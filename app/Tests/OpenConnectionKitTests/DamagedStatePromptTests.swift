@@ -4,7 +4,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// F-02, owner addition: the launch question about a damaged saved filter state is asked only while the filter reports it pending and the
+/// The launch question about a damaged saved filter state is asked only while the filter reports it pending and the
 /// owner has not answered. An answer stops it.
 struct DamagedStatePromptTests {
     private func status(pending: Bool?) -> FilterVerificationStatus {

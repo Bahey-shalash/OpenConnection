@@ -4,7 +4,7 @@ import ProcessIdentityBoundary
 import PolicyWire
 import Synchronization
 
-// Process lifecycle events from the Endpoint Security system extension (27 October 2026). Original design.
+// Process lifecycle events from the Endpoint Security system extension.
 //
 // The extension subscribes to ES_EVENT_TYPE_NOTIFY_EXEC and NOTIFY_EXIT and sends batches here over its own pinned
 // listener role (`AuthenticatedLifecycleListener`, interface `LifecycleRPC`). The role is separate from the filter

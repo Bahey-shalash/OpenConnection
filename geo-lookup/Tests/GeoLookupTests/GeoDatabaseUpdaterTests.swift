@@ -85,7 +85,7 @@ struct GeoDatabaseUpdaterTests {
         #expect(store.state().installed?.datasetMonth == "2026-11")
     }
 
-    /// BUG-GEO-02: the swap is the commit. A state file that cannot be written afterwards does not turn the update into a failure.
+    /// The swap is the commit. A state file that cannot be written afterwards does not turn the update into a failure.
     @Test("a state write failure after the swap still reports installed")
     func stateWriteFailureAfterTheSwapStillReportsInstalled() async throws {
         let files = StateWriteRefusingFileSystem()

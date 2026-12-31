@@ -14,7 +14,7 @@ extension AnswerPress {
     static func withoutInput(assisted: Bool = false) -> AnswerPress { AnswerPress(input: nil, time: 100, isAssisted: assisted) }
 }
 
-/// Which press lets something through (S-03 of the December 2026 audit: a program with the Accessibility permission could press Allow itself).
+/// Which press lets something through (a program with the Accessibility permission could otherwise press Allow itself).
 struct AnswerPressTests {
     @Test("a person's click counts, a program's does not, and no click at all is a program too")
     func whoseClickCounts() {

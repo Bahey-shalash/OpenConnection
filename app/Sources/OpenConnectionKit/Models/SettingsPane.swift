@@ -30,8 +30,8 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
         .controlCenter: .general, .hotKeys: .general, .update: .general, .notifications: .alert
     ]
 
-    /// The words a link may use for each pane (`openconnection://configuration/open-settings?id=...`), in lower case. The vendor-style
-    /// names map onto our panes.
+    /// The words a link may use for each pane (`openconnection://configuration/open-settings?id=...`), in lower case. The names that
+    /// Little Snitch links use map onto our panes.
     public static let linkNames: [SettingsPane: [String]] = [
         .general: ["general"], .controlCenter: ["controlcenter"], .alert: ["alert"], .monitor: ["monitor"], .profiles: ["profiles", "aps"],
         .security: ["security"], .dns: ["dns", "dnsencryption"], .notifications: ["notifications"], .update: ["update"], .hotKeys: ["hotkeys"],

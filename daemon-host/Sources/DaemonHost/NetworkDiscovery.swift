@@ -7,7 +7,7 @@ import PolicyCore
 import PolicyService
 import PolicyWire
 
-// Network discovery for automatic profile switching. Original design. The OS is behind two small protocols so tests drive
+// Network discovery for automatic profile switching. The OS is behind two small protocols so tests drive
 // the whole path with fakes; nothing here touches a real network.
 
 /// What the OS reported about the current default route, before the Wi-Fi name is added.

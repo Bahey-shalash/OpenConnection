@@ -39,7 +39,7 @@ public actor GeoDatabaseUpdater {
     private let policy: GeoUpdatePolicy
     private let log: @Sendable (String) -> Void
     private var running = false
-    /// The attempt and failure fields of the state when the store could not write them (CC-GEO-02), so the retry delay still holds.
+    /// The attempt and failure fields of the state when the store could not write them, so the retry delay still holds.
     private var unwritten: GeoState?
 
     /// `clock` defaults to the live one so the daemon's root can pass its own.
@@ -183,7 +183,7 @@ public actor GeoDatabaseUpdater {
     }
 
     /// Builds and validates the database. It is CPU and memory heavy (about 12 s and a few hundred MB for the real dataset), so it runs
-    /// off the actor, as a child task: a cancelled check stops it (DIP-GEO-03).
+    /// off the actor, as a child task: a cancelled check stops it.
     private static func build(
         archive: URL, sourceURL: String, month: String, builtAt: Date, to built: URL, installed: GeoInstallRecord?, limits: GeoUpdatePolicy
     ) async throws -> (GeoMetadata, String) {

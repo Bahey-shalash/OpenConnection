@@ -11,7 +11,7 @@ import Testing
 /// identity used). `.developer` and `.otherAnchor` need a certificate-anchored signature and are not covered here. The status tables
 /// themselves are in `DynamicSignatureValidityTests` and `SignatureKindTests`.
 extension CodeSignatureCheckerIntegrationTests {
-    /// Pins invariants.md K27 (BUG-IDN-01) with a real token: a process that has exited is never given a signature kind of `unsigned`.
+    /// Pins invariants.md K27 with a real token: a process that has exited is never given a signature kind of `unsigned`.
     @Test("an exited process is never reported unsigned")
     func exitedProcessIsNeverReportedUnsigned() throws {
         let token = try fixtures.tokenOfAnExitedProcess()
@@ -20,7 +20,7 @@ extension CodeSignatureCheckerIntegrationTests {
         }
     }
 
-    /// Pins invariants.md TST-IDN-02: a modified ad hoc signed program is `invalid` (not unsigned, not ad hoc) and satisfies no requirement.
+    /// A modified ad hoc signed program is `invalid` (not unsigned, not ad hoc) and satisfies no requirement.
     @Test("a modified ad hoc program is invalid and satisfies nothing")
     func modifiedAdHocBinaryIsInvalidAndSatisfiesNothing() throws {
         let directory = try fixtures.directory()
@@ -44,7 +44,7 @@ extension CodeSignatureCheckerIntegrationTests {
         #expect(CodeSignatureChecker().evaluate(requirement: "anchor apple", path: tampered.path).isUnsatisfied)
     }
 
-    /// Pins invariants.md TST-IDN-02: code Security cannot check (a bundle with no executable) is never reported as satisfying a requirement.
+    /// Code Security cannot check (a bundle with no executable) is never reported as satisfying a requirement.
     @Test("a bundle without an executable satisfies nothing")
     func bundleWithoutExecutableSatisfiesNothing() throws {
         let app = try fixtures.directory().appendingPathComponent("Broken.app")
@@ -62,7 +62,7 @@ extension CodeSignatureCheckerIntegrationTests {
         }
     }
 
-    /// Pins invariants.md TST-IDN-02 (today's behaviour for a status the validity table does not name): an ad hoc signed bundle whose sealed
+    /// Pins (today's behaviour for a status the validity table does not name): an ad hoc signed bundle whose sealed
     /// Info.plist was edited fails with errSecCSInfoPlistFailed, which is `unknown` as a validity and `invalid` as a kind (the ad hoc branch
     /// of the classifier runs first). K27's branch (a non-ad-hoc signature with an unnamed status reported as unsigned) needs a code signed
     /// with a certificate and is not reachable here.
@@ -99,7 +99,7 @@ extension CodeSignatureCheckerIntegrationTests {
         #expect(!CodeSignatureChecker().evaluate(requirement: "anchor apple", path: app.path).isSatisfied)
     }
 
-    /// Pins invariants.md TST-IDN-02: a token of a process that has exited fails closed (lookup error, never a fabricated identity).
+    /// A token of a process that has exited fails closed (lookup error, never a fabricated identity).
     @Test("the token of an exited process fails closed")
     func tokenOfAnExitedProcessFailsClosed() throws {
         let token = try fixtures.tokenOfAnExitedProcess()
@@ -114,7 +114,7 @@ extension CodeSignatureCheckerIntegrationTests {
         #expect(!checker.isAppleProgram(auditToken: token))
     }
 
-    /// Pins invariants.md TST-IDN-02: a malformed requirement is reported as malformed (not thrown) before the code or token is read.
+    /// A malformed requirement is reported as malformed (not thrown) before the code or token is read.
     @Test("a malformed requirement is never satisfied")
     func malformedRequirementIsNeverSatisfied() throws {
         let program = try fixtures.buildAdHocExecutable("malformed-requirement", in: try fixtures.directory())

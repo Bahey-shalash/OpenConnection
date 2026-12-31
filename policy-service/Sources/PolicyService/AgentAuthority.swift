@@ -3,7 +3,7 @@ import PolicyCore
 import PolicyWire
 
 /// Who calls on one agent connection, decided once when the connection was accepted, and what that caller may do and see. Every
-/// capability handler of the endpoint receives this value (SRP-SVC-04), so the authority of all calls rests on one thing.
+/// capability handler of the endpoint receives this value, so the authority of all calls rests on one thing.
 struct AgentAuthority: Sendable {
     /// The principal flows and prompts are owned by: the connection's user and audit session.
     let principal: AgentPrincipal

@@ -4,7 +4,7 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The held-flow rules on their own, without NetworkExtension (SRP-PLAT-01, TST-PLAT-01). The provider tests pin the same rules
+/// The held-flow rules on their own, without NetworkExtension. The provider tests pin the same rules
 /// through `handleNewFlow`. Time is a `ManualClock`: no timer here ever fires.
 struct FlowDecisionTableTests {
     private let clock = ManualClock()
@@ -27,7 +27,7 @@ struct FlowDecisionTableTests {
         #expect(table.refusal(for: UUID()) == .pendingFull)
     }
 
-    /// K33 (BUG-PLAT-05): an answer that comes before `handleNewFlow` returns is kept for it to return; nothing is resumed.
+    /// K33: an answer that comes before `handleNewFlow` returns is kept for it to return; nothing is resumed.
     @Test("an answer before the return is returned by handleNewFlow")
     func anAnswerBeforeTheReturnIsReturnedByHandleNewFlow() {
         let id = UUID()

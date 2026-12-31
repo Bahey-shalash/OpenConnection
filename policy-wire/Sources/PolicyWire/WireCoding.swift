@@ -1,12 +1,10 @@
 import Foundation
 
-// The one coder pair of the XPC contract (CC-SVC-06). Original design.
+// The one coder pair of the XPC contract.
 //
-// Every payload between the app, the command line tool, the daemon and the system extensions is JSON built with
-// `WireCoding`: sorted keys, ISO 8601 dates in whole seconds. That holds for all three roles (agent, provider, lifecycle)
-// and for the pushes. The service's state and code-requirement stores are written with the same coders, so their files on
-// disk did not change when the first agent calls and the provider's flow, report and DNS observation moved to it from a
-// plain `JSONEncoder` (seconds since 2001). The processes ship together, so both ends of a call always agree.
+// Every payload between the app, the command line tool, the daemon and the system extensions is JSON built with `WireCoding`: sorted keys, ISO 8601
+// dates in whole seconds. That holds for all three roles (agent, provider, lifecycle) and for the pushes. The service's state and code-requirement
+// stores are written with the same coders. The processes ship together, so both ends of a call always agree.
 
 public enum WireCoding {
     public static var encoder: JSONEncoder {
@@ -52,9 +50,8 @@ extension KeyedDecodingContainer {
     }
 }
 
-/// A closed vocabulary that crosses the wire as a string (CC-SVC-07). The encoded text of each known value is fixed. A value
-/// this build does not know decodes as `unknown` with its text kept, so a newer peer never makes a whole payload undecodable,
-/// and it encodes back unchanged.
+/// A closed vocabulary that crosses the wire as a string. The encoded text of each known value is fixed. A value this build does not know decodes
+/// as `unknown` with its text kept, so a newer peer never makes a whole payload undecodable, and it encodes back unchanged.
 public protocol WireVocabulary: Codable, Hashable, Sendable {
     /// Every value except `unknown`.
     static var known: [Self] { get }

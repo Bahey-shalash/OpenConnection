@@ -2,7 +2,7 @@ import Foundation
 import PolicyWire
 import Testing
 
-/// The refusals a client acts on are typed; their wire text is unchanged, `invalid:<code>` (CC-MDL-05).
+/// The refusals a client acts on are typed; their wire text is `invalid:<code>`.
 struct ServiceFailureTests {
     @Test("the failures keep their codes, and the statistics ones are told apart")
     func failuresKeepTheirCodes() {

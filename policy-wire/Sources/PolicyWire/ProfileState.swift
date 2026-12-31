@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-// Active profile, network observations and the encrypted state they are saved in. Original design.
+// Active profile, network observations and the encrypted state they are saved in.
 
 public enum ActiveProfileSource: String, Codable, Sendable {
     /// Nothing saved yet; the host's starting profile (or none).

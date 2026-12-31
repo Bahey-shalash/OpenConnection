@@ -56,7 +56,7 @@ public struct FileGenerationCounter: GenerationCounterStore {
         for i in 0..<8 { body.append(UInt8((generation >> UInt64(8 * i)) & 0xff)) }
         let out = Data(body + mac(body))
         // The one atomic replace, synced with its directory: after a crash the rename of the counter cannot be lost while the journal
-        // it vouches for is durable (SRP-MON-06).
+        // it vouches for is durable.
         do { try fileSystem.replace(url, with: out, mode: 0o600, durable: durable) } catch { throw TrafficStatsError.io("write counter") }
     }
 }

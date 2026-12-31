@@ -5,7 +5,7 @@ import PortsTestSupport
 import Testing
 @testable import OpenConnectionKit
 
-/// BUG-MDL-01: a configuration file that failed to decode started an empty store, and the first change wrote over it.
+/// A configuration file that failed to decode started an empty store, and the first change wrote over it.
 extension RuleStoreTests {
     private func keptCopies(in folder: URL) throws -> [URL] {
         try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter {

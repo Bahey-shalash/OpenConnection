@@ -5,7 +5,7 @@ import Testing
 
 @testable import DNSResolver
 
-// SRP-RES-03: the deadline and the cancel of a URLSession exchange, on a URL protocol that accepts every request and never answers.
+// The deadline and the cancel of a URLSession exchange, on a URL protocol that accepts every request and never answers.
 
 private final class SilentURLProtocol: URLProtocol, @unchecked Sendable {
     override class func canInit(with request: URLRequest) -> Bool { true }

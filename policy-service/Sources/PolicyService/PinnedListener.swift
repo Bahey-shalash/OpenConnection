@@ -4,7 +4,7 @@ import Synchronization
 
 /// The kernel-checked caller of one connection: its effective user and audit session when the listener accepted it. Every
 /// message is checked against it, so a connection handed to another process or session is refused (invariants.md X06). The
-/// one binding check for the three roles (DIP-SVC-04).
+/// one binding check for the three roles.
 struct ConnectionBinding: Equatable, Sendable {
     let userID: UInt32
     let auditSession: Int32
@@ -21,7 +21,7 @@ struct ConnectionBinding: Equatable, Sendable {
     }
 }
 
-/// What every pinned listener shares (DIP-SVC-04): the lock, the stopping flag, the map of live connections, the role's code pin
+/// What every pinned listener shares: the lock, the stopping flag, the map of live connections, the role's code pin
 /// set before a connection resumes, its exported interface, and the handlers. A role supplies its exported object, the state it
 /// keeps per connection (`Entry`) and what to do when a connection ends.
 final class PinnedConnections<Entry: Sendable>: Sendable {

@@ -4,9 +4,9 @@ import Testing
 
 @testable import SubscriptionUpdater
 
-/// Regression tests of BUG-SUB-01 and BUG-SUB-06.
+/// Regression tests for cancelled fetches and for store failures on a later list.
 extension SubscriptionUpdaterTests {
-    /// BUG-SUB-01: a cancelled fetch is not a list failure.
+    /// A cancelled fetch is not a list failure.
     @Test("a cancelled fetch leaves the state and starts no backoff")
     func cancelledFetchLeavesTheStateAndStartsNoBackoff() async throws {
         let hanging = HangingTransport()
@@ -25,7 +25,7 @@ extension SubscriptionUpdaterTests {
         #expect(after.first?.consecutiveFailures == 0)
     }
 
-    /// BUG-SUB-06: a store failure on a later list keeps the results of the earlier lists.
+    /// A store failure on a later list keeps the results of the earlier lists.
     @Test("updating what is due keeps earlier results when a later list fails")
     func updateDueKeepsEarlierResultsWhenALaterListFails() async throws {
         let fileSystem = fileSystem

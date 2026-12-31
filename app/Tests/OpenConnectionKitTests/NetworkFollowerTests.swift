@@ -175,7 +175,7 @@ import Testing
         #expect(model.store.settings.profiles.rememberedNetworks.entries.isEmpty)
     }
 
-    // MARK: routers with the same address (F-14)
+    // MARK: routers with the same address
 
     @Test("a network without a name is remembered by its router, not by the address many routers share")
     func aNetworkWithoutANameIsRememberedByItsRouter() throws {

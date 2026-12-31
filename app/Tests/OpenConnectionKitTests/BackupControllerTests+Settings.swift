@@ -84,7 +84,7 @@ extension BackupControllerTests {
         #expect(again.activeProfileID == "p1", "a profile the file still has stays active")
     }
 
-    /// Pins invariants.md D31 and K29 (BUG-MDL-13): the review page lists the protected switches a restore would change.
+    /// Pins invariants.md D31 and K29: the review page lists the protected switches a restore would change.
     @Test("the review page lists the settings a restore will change")
     func reviewPageListsTheSettingsARestoreWillChange() throws {
         let wizard = controller(makeStore())
@@ -102,7 +102,7 @@ extension BackupControllerTests {
         #expect(same.settingChanges.isEmpty, "a file with the same switches lists nothing")
     }
 
-    /// Pins invariants.md D31 and K29 (BUG-MDL-13): a restore does not switch the filter off or import `security` without confirmation.
+    /// Pins invariants.md D31 and K29: a restore does not switch the filter off or import `security` without confirmation.
     @Test("a restore does not import the filter switch or the security section without confirmation")
     func restoreDoesNotImportTheFilterSwitchOrSecurityWithoutConfirmation() throws {
         let target = makeStore()
@@ -112,7 +112,7 @@ extension BackupControllerTests {
         #expect(target.settings.security.allowProfileSwitching)
     }
 
-    /// BUG-MDL-13: the other settings of the file are restored either way, the protected ones only with the user's agreement.
+    /// The other settings of the file are restored either way, the protected ones only with the user's agreement.
     @Test("the other settings are restored and the protected ones wait for confirmation", arguments: [false, true])
     func otherSettingsAreRestoredAndTheProtectedOnesWaitForConfirmation(agreed: Bool) async throws {
         let origin = makeStore()

@@ -4,7 +4,7 @@ import PortsTestSupport
 import Testing
 @testable import OpenConnectionKit
 
-/// BUG-ACT-01, BUG-ACT-02, BUG-MDL-11: the background work starts at launch from the model, not from a window or the menu bar
+/// The background work starts at launch from the model, not from a window or the menu bar
 /// label, so it runs with the main window closed and the menu bar item hidden. No test here builds a view.
 extension AppLifecycleTests {
     private func makeModel(_ registrar: FakeHotKeyRegistrar = FakeHotKeyRegistrar(), clock: ManualClock = ManualClock()) -> AppGraph {

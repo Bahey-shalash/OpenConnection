@@ -8,7 +8,7 @@ public enum SubscriptionKind: String, Codable, Sendable {
     case ruleGroup
 }
 
-/// User-visible configuration of one subscription (our design; vendor field names are not claimed).
+/// User-visible configuration of one subscription.
 public struct SubscriptionConfig: Codable, Sendable, Equatable {
     public var id: String
     public var url: String
@@ -95,7 +95,7 @@ public enum UpdateOutcome: Sendable, Equatable {
 }
 
 /// A new version of one list that has been fetched and merged into a policy but not yet recorded as live. The updater hands it out with
-/// the result and records it when the caller commits it, after the caller has stored the policy (SRP-SUB-03).
+/// the result and records it when the caller commits it, after the caller has stored the policy.
 public struct PendingUpdate: Sendable {
     let id: String
     /// The bookkeeping the list gets on commit. Its next due time is worked out again then, from the schedule the list has by that time.

@@ -2,7 +2,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// DIP-UPD-04: the anchored signer requirement is built only from a well-formed Team ID. The real checks are in
+/// The anchored signer requirement is built only from a well-formed Team ID. The real checks are in
 /// `SecurityBundleVerifierIntegrationTests`.
 struct SecurityBundleVerifierTests {
     @Test("the signer requirement is built from a well-formed Team ID")

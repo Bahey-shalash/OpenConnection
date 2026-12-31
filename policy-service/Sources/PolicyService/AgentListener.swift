@@ -19,7 +19,7 @@ public final class AuthenticatedAgentListener: NSObject, NSXPCListenerDelegate, 
     private let accessLog: ProgramAccessLog?
     private let removal: DataRemovalOrder?
     /// - Parameter writers: who may change the configuration and settings, store a rule for everyone with a reply, or see other
-    ///   users' rows (owner decision 2): the users the daemon settings list, or the members of the `admin` group when they list none.
+    ///   users' rows: the users the daemon settings list, or the members of the `admin` group when they list none.
     ///   Everyone else whose connection passed the code pin may read and answer and cancel their own prompts. Decided once per
     ///   connection, when it is accepted.
     /// - Parameter subscriptions: the host's subscription manager; without one the subscription calls answer `unavailable`.

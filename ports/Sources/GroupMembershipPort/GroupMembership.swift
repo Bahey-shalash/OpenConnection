@@ -2,7 +2,7 @@ import Darwin
 import Darwin.membership
 
 /// Whether a user belongs to a local group, as the system's directory service answers it (nested groups included). The service
-/// asks it who may change the configuration when the daemon settings list no writers (owner decision 2: the `admin` group).
+/// asks it who may change the configuration when the daemon settings list no writers (the `admin` group).
 public protocol GroupMembership: Sendable {
     /// nil when the group or the user cannot be resolved. A caller treats nil as "not a member".
     func isMember(userID: UInt32, ofGroup name: String) -> Bool?

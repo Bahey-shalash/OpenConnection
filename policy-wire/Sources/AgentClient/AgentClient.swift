@@ -81,7 +81,7 @@ final class ReplyGate: @unchecked Sendable {
     }
 }
 
-/// Original pinned XPC client. It exposes no wildcard peer requirement and performs no installation.
+/// Pinned XPC client. It exposes no wildcard peer requirement and performs no installation.
 /// Peer identities come from authenticated installation configuration, never a remote response.
 public final class AgentClient: @unchecked Sendable {
     private let lock = NSLock()
@@ -173,7 +173,7 @@ public final class AgentClient: @unchecked Sendable {
         guard data == Data([1]) else { throw AgentClientError.remote("History hide rejected") }
     }
 
-    // MARK: Configuration, rule replies and monitor statistics (service AgentRPC, added 27 October 2026)
+    // MARK: Configuration, rule replies and monitor statistics (service AgentRPC)
 
     /// Answers a prompt, optionally with the rule the user chose. The service validates and stores the rule and fills
     /// lifetime tokens; `once` lifetimes must be sent as no rule. A rejected rule leaves the prompt pending. As in `respond`, the decision
@@ -230,7 +230,7 @@ public final class AgentClient: @unchecked Sendable {
         return try await call { proxy, reply in proxy.hideConnections(payload: payload, withReply: reply) }
     }
 
-    // MARK: Cancel, subscriptions, profile, status, push (service AgentRPC, 28 October 2026)
+    // MARK: Cancel, subscriptions, profile, status, push (service AgentRPC)
 
     /// Cancels a prompt whose process has ended. With `includeOthers`, the user's other ended prompts of the same executable go too.
     public func cancelPrompt(token: UUID, includeOthers: Bool) async throws -> PromptCancelResult {
@@ -321,8 +321,8 @@ public final class AgentClient: @unchecked Sendable {
         let payload = try WireCoding.encoder.encode(query)
         return try await call { proxy, reply in Self.optional(proxy.trafficNewActivity?(payload: payload, withReply: reply), else: reply) }
     }
-    /// Deletes the recorded history of every user and commits that to disk before it returns. A writer's call; the rule usage stays
-    /// unless `includeRuleUsage`.
+    /// Deletes the recorded history of every user and commits that to disk before it returns. A writer's call; the rule usage stays unless
+    /// `includeRuleUsage`.
     public func acceptStatisticsRollback() async throws -> TrafficStoreStatus {
         try await call { proxy, reply in Self.optional(proxy.acceptStatisticsRollback?(withReply: reply), else: reply) }
     }
@@ -342,7 +342,7 @@ public final class AgentClient: @unchecked Sendable {
         if sent == nil { reply(nil, "unavailable") }
     }
 
-    // MARK: Application change protection, re-encryption, logging (service AgentRPC, 28 October 2026)
+    // MARK: Application change protection, re-encryption, logging (service AgentRPC)
 
     public func codeRequirements() async throws -> [CodeRequirementRecord] { try await call { proxy, reply in proxy.codeRequirements(withReply: reply) } }
     /// Answers the code-signature issue panel of a prompt whose `identityChange` is set. Cancel needs no call.

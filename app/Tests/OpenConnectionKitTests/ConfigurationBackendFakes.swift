@@ -162,7 +162,7 @@ actor FakeBackend: ConfigurationBackend {
             "rewritten": ["configuration", "settings"]
         ])
     }
-    // the history erase (added 30 October 2026)
+    // the history erase
     private(set) var erases: [Bool] = []
     var eraseRefusal: String?
     func refuseErase(_ wire: String?) { eraseRefusal = wire }

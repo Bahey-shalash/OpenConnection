@@ -107,7 +107,7 @@ actor FakeSubscriptions: SubscriptionManaging {
 }
 
 /// The service's own calls, for tests that act as a scheduler or set up state: they say `.internal` once here instead of at every
-/// call. The service itself has no default authority (SRP-SVC-07).
+/// call. The service itself has no default authority.
 extension ConfigurationService {
     @discardableResult
     func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await apply(change, as: .internal) }

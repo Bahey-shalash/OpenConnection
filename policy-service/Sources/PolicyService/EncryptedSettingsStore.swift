@@ -5,7 +5,7 @@ import PolicyWire
 
 /// Encrypted, versioned store for the app's opaque settings object. Same design as `EncryptedConfigurationStore`
 /// (AES-256-GCM, authenticated format/version/key ID/revision, atomic replace of a file created 0600, stale revision rejected) but
-/// a separate file with its own revision, so settings edits never contend with rule edits. Our design.
+/// a separate file with its own revision, so settings edits never contend with rule edits.
 public actor EncryptedSettingsStore {
     private struct Envelope: Codable {
         var format: String

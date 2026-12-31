@@ -36,7 +36,7 @@ struct BundleIdentifierTests {
         }
     }
 
-    /// Pins invariants.md D53 and CC-DEP-02: the generator takes the five identifiers from `identities.json` (it holds no literal of its
+    /// Pins invariants.md D53: the generator takes the five identifiers from `identities.json` (it holds no literal of its
     /// own), the file carries the shipped values, and the generated project, which includes the Endpoint Security extension by default,
     /// names each of them on its target.
     @Test("the identifiers come from the identities file and the generated project names them")

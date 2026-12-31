@@ -5,7 +5,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// What `make-appcast` builds, and BUG-UPD-01: `make-appcast keygen` must never replace the release signing key.
+/// What `make-appcast` builds, and that `make-appcast keygen` must never replace the release signing key.
 struct FeedBuilderTests {
     private let key = Curve25519.Signing.PrivateKey()
     private let scratch = ScratchFolder("updater-feed")

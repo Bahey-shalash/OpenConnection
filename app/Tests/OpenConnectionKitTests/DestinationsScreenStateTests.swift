@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import OpenConnectionKit
 
-/// The History screen's filters, order and statuses, moved out of the view (SRP-ACT-06).
+/// The History screen's filters, order and statuses, moved out of the view.
 @Suite(.publicSuffixList)
 struct DestinationsScreenStateTests {
     private func record(

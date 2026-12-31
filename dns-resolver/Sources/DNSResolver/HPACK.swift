@@ -1,7 +1,7 @@
 import Foundation
 
 // HPACK (RFC 7541) header compression: a complete decoder (static and dynamic tables, Huffman strings, size
-// updates) and an encoder limited to what a DoH request needs (literals without indexing). Original code; the static
+// updates) and an encoder limited to what a DoH request needs (literals without indexing). The static
 // table and the Huffman code are the constants published in RFC 7541 appendices A and B. The decoder is exercised
 // with the RFC's own appendix C vectors in the tests.
 

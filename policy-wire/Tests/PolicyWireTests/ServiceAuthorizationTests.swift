@@ -4,7 +4,7 @@ import PolicyCore
 import PolicyWire
 import Testing
 
-/// The authorization table (SRP-SVC-06): it names every call of the three roles, and its rows for the system extensions, the rules and
+/// The authorization table: it names every call of the three roles, and its rows for the system extensions, the rules and
 /// the configuration operations. The service's `RequestAuthorizerTests` pin how it is answered.
 struct ServiceAuthorizationTests {
     /// The Swift base names of a protocol's Objective-C methods (`hideWithFlowID:withReply:` is `hide`).

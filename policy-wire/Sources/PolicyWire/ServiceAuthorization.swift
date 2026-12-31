@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-/// Who may call what (SRP-SVC-06): one table for the three listener roles. The service's `RequestAuthorizer` answers it against
+/// Who may call what: one table for the three listener roles. The service's `RequestAuthorizer` answers it against
 /// the enforced settings, and the command line tool's `restrictions` reports from it, so neither keeps its own copy of the rules.
 ///
 /// Every operation needs a bound connection first: the role's code pin accepted the peer, and each message arrives on a
@@ -24,7 +24,7 @@ public enum AuthorityRequirement: Equatable, Sendable {
     /// A configuration writer, or any caller while the setting is on.
     case writerOr(AuthorityPermission)
     /// A configuration writer: a user in the daemon settings' `configurationWriterUserIDs`, or, when they list none, a member of
-    /// the macOS `admin` group (owner decision 2).
+    /// the macOS `admin` group.
     case writer
 }
 
@@ -164,7 +164,7 @@ extension IdentityChangeAction {
 }
 
 public enum ServiceAuthorization {
-    /// The macOS group whose members are the configuration writers when the daemon settings list none (owner decision 2).
+    /// The macOS group whose members are the configuration writers when the daemon settings list none.
     public static let administratorGroup = "admin"
 
     /// What changing (or storing) `rule` needs from a caller with user ID `userID`: a rule of the caller's own that belongs to no

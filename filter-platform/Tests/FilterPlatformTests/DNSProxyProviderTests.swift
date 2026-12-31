@@ -7,7 +7,7 @@ import Testing
 @testable import DNSProxyCore
 @testable import FilterPlatform
 
-/// What `XPCDNSProxyProvider.startProxy` builds from the settings it is given (SRP-PLAT-04), read from the running engine. The test
+/// What `XPCDNSProxyProvider.startProxy` builds from the settings it is given, read from the running engine. The test
 /// process has no signed bundle metadata, so the service channel cannot be made: only the starts that need no channel can run. Written
 /// against the provider before the composition left it, so the move keeps them. A stop that arrives during a start is in
 /// `DNSProxyProviderTests+StopDuringStart`.

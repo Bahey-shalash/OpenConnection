@@ -115,7 +115,7 @@ struct AgentEndpointIntegrationTests {
         await h.shutdown()
     }
 
-    /// Pins invariants.md X24 (owner decision 2): without a writer list the writers are the members of the `admin` group. A member
+    /// Pins invariants.md X24: without a writer list the writers are the members of the `admin` group. A member
     /// may make a writer-only change and change the settings; a pinned user outside the group is refused both, yet still reads and
     /// answers their own prompt.
     @Test("without a writer list the admin group members are the writers", arguments: [true, false])
@@ -215,7 +215,7 @@ struct AgentEndpointIntegrationTests {
         await h.shutdown()
     }
 
-    /// Pins invariants.md X27 (SRP-SVC-06): `ruleUsage` follows the rule of every other per-user read. A writer sees every user's counts
+    /// Pins invariants.md X27: `ruleUsage` follows the rule of every other per-user read. A writer sees every user's counts
     /// only while "Hide my connections from other users" is off (it is on by default); a user who is not a writer sees their own.
     @Test(
         "rule usage merges other users only for a writer while the hide setting is off",
@@ -235,7 +235,7 @@ struct AgentEndpointIntegrationTests {
         await h.shutdown()
     }
 
-    /// Pins invariants.md X28 and X31 (BUG-SVC-09): a connection holds at most one change subscription.
+    /// Pins invariants.md X28 and X31: a connection holds at most one change subscription.
     @Test("a connection holds one change subscription")
     func aConnectionHoldsOneChangeSubscription() async throws {
         let h = try await ServiceHarness.make()
@@ -248,7 +248,7 @@ struct AgentEndpointIntegrationTests {
         _ = try await h.agentCall(agent) { $0.subscribeToChanges(withReply: $1) }
         #expect(h.changes.subscriberCount == 1, "subscribing again replaces the earlier subscription")
         // Many subscribes without waiting for the replies. Each one replaces the earlier subscription under one lock, so the count is
-        // one whatever order they run in (BUG-SVC-09).
+        // one whatever order they run in.
         let replies = Occurrence(times: 40)
         let proxy = try #require(agent.remoteObjectProxyWithErrorHandler { _ in } as? AgentRPC)
         for _ in 0..<40 { proxy.subscribeToChanges { _, _ in replies.fulfill() } }
@@ -260,7 +260,7 @@ struct AgentEndpointIntegrationTests {
         await h.shutdown()
     }
 
-    /// Pins invariants.md X31 (BUG-SVC-09) for the DNS subscription: concurrent subscribes leave one, and an unsubscribe removes it.
+    /// Pins invariants.md X31 for the DNS subscription: concurrent subscribes leave one, and an unsubscribe removes it.
     @Test("a connection holds one DNS subscription")
     func aConnectionHoldsOneDNSSubscription() async throws {
         let dns = DNSTelemetryHub()

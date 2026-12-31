@@ -3,7 +3,7 @@ import PolicyWire
 import Testing
 
 /// The filter's availability answer decodes tolerantly: a protection or a damaged-state answer that this version does not know is no answer
-/// (nil), and the rest of the answer still counts (F-02).
+/// (nil), and the rest of the answer still counts.
 struct FilterAvailabilityReplyTests {
     private func decode(_ json: String) throws -> FilterAvailabilityReply {
         try WireCoding.decoder.decode(FilterAvailabilityReply.self, from: Data(json.utf8))

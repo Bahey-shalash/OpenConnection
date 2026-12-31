@@ -5,7 +5,7 @@ import Testing
 
 @testable import DNSResolver
 
-// SRP-RES-03: the deadline and the cancel of a Network.framework exchange. A query ends exactly once, with `timeout` when the clock
+// The deadline and the cancel of a Network.framework exchange. A query ends exactly once, with `timeout` when the clock
 // passes its budget and with the task's cancellation when the task is cancelled.
 
 extension NetworkDNSTransportTests {

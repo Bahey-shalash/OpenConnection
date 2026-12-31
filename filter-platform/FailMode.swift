@@ -14,7 +14,7 @@ struct FlowAnswer: Equatable, Sendable {
     static func undecided(_ verdict: BridgeVerdict) -> FlowAnswer { FlowAnswer(verdict: verdict, isDecided: false) }
 }
 
-/// Every way a flow can end in the filter without a policy decision from the service (DIP-PLAT-03). `FailMode` decides each one.
+/// Every way a flow can end in the filter without a policy decision from the service. `FailMode` decides each one.
 enum NoDecision: String, CaseIterable, Sendable {
     /// F02: the flow is not an `NEFilterSocketFlow`, so it has no audit token or endpoints to decide on or to report.
     case notASocketFlow
@@ -41,18 +41,18 @@ enum NoDecision: String, CaseIterable, Sendable {
     /// F08: no answer before the deadline (the bridge's 29 s and 7 s, or the provider's backstop at 30 s and 8 s), and no open alert.
     case silentService
 
-    /// The table is full: a load the filter cannot hold, which an ordinary process can cause by opening connections (DIP-PLAT-03).
+    /// The table is full: a load the filter cannot hold, which an ordinary process can cause by opening connections.
     var isOverload: Bool { self == .pendingFull || self == .trackedFull }
 }
 
-/// The filter's one policy for flows without a decision (owner decision 1, 29 October 2026): each `NoDecision` gets allow or deny
-/// from the `settings.general.filterFailMode` setting, and from the protection the service last reported (F-02).
+/// The filter's one policy for flows without a decision: each `NoDecision` gets allow or deny
+/// from the `settings.general.filterFailMode` setting, and from the protection the service last reported.
 ///
 /// - `closed` (Block Everything or Silent Deny in force): every situation denies, except that a provider that is not started or is
 ///   stopping has been turned off, so the framework owns its flows and nothing is enforced. A closed state is never allowed by a setting.
 /// - `open` and `ask` (Silent Allow, or the interactive mode, which cannot ask while the service is away) follow the setting below.
-/// - `allow` (the default, and the mode until the filter learned one): every situation allows, as since the 27 October 2026 outage,
-///   when failing closed blocked every connection on the machine while the service was down.
+/// - `allow` (the default, and the mode until the filter learned one): every situation allows, because
+///   failing closed blocks every connection on the machine while the service is down.
 /// - `denyOnOverload`: only `pendingFull` and `trackedFull` deny, so opening connections faster than they are decided no longer lets
 ///   later flows of every process through; a dead or broken service still allows.
 /// - `denyAll`: every situation denies except two that always allow. A flow that is not a socket flow carries nothing to decide on
@@ -113,7 +113,7 @@ final class FailModeState: Sendable {
             state.withLock { $0.mode = FailMode(record.setting, protection: record.protection) }
             Log.notice(.filter, "fail mode for flows without a policy decision, as saved: \(record.setting.rawValue), protection \(record.protection.rawValue)")
         case .damaged:
-            // The owner's answer (F-02): allow until the service answers, or block until it does. Until the owner answers the launch question,
+            // The owner's answer: allow until the service answers, or block until it does. Until the owner answers the launch question,
             // the default is allow, so the Mac is not cut off while the owner is working. A valid saved closed state denies whatever this is.
             let start = Self.damagedStart(damagedDefault)
             state.withLock {

@@ -5,7 +5,7 @@ import Testing
 
 @testable import PolicyService
 
-/// The verdict pipeline on its own (SRP-SVC-02): the stage order, which occasion applies the pending limit, the reason each occasion
+/// The verdict pipeline on its own: the stage order, which occasion applies the pending limit, the reason each occasion
 /// puts in front of an engine answer, and how a waiting prompt ends. `PolicyCoordinatorTests` runs the coordinator's four paths
 /// over it.
 struct ConnectionVerdictPipelineTests {

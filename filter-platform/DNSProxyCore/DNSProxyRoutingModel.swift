@@ -4,23 +4,19 @@ import DNSResolver
 
 // DNS exceptions and per-profile resolver settings for the DNS proxy: the settings-facing model and the pure routing
 // policy. No NetworkExtension, PolicyCore or I/O dependency; the host app links this module for DNSProxySettings.swift. The router
-// that applies it is in DNSProxyRouting.swift. Original design.
+// that applies it is in DNSProxyRouting.swift.
 //
-// Vendor evidence (installed UI strings, private research notes and the public docs summarised in
-// private research notes): "Add Exception for Domain..." sends connections to a domain
-// unencrypted to an optional DNS server IP, defaulting to the system DNS when blank; an exception applies to one
-// profile or to all profiles; "Disable in Profile" turns DNS encryption off while that profile is active; the
-// dashboard has an "Exception Resolver" for those unencrypted requests. Matching semantics, precedence between
-// exceptions and profiles, and everything marked "our choice" below are NOT recovered from the vendor.
+// An exception sends the lookups of a domain unencrypted to an optional DNS server IP, by default the system DNS, and applies to one
+// profile or to all profiles. "Disable in Profile" turns DNS encryption off while that profile is active.
 
-/// A DNS name as a list of lower-case ASCII labels (left to right). Our choice: an exception for `example.com` also
+/// A DNS name as a list of lower-case ASCII labels (left to right). An exception for `example.com` also
 /// covers every subdomain, like the product's domain rules; `notexample.com` is not covered (label boundary).
 public struct DNSDomain: Hashable, Sendable, CustomStringConvertible {
     public let labels: [String]
     public var description: String { labels.joined(separator: ".") }
 
     /// Accepts letters, digits, hyphen and underscore labels, one trailing dot, at most 253 characters. Internationalised
-    /// names must be given in their ASCII (punycode) form. Our choice: single-label names such as `lan` are allowed,
+    /// names must be given in their ASCII (punycode) form. Single-label names such as `lan` are allowed,
     /// because private suffixes are the typical reason for an exception.
     public init?(_ text: String) {
         var value = text.trimmingCharacters(in: .whitespaces)
@@ -68,8 +64,7 @@ public struct DNSExceptionRule: Equatable, Sendable {
     }
 }
 
-/// What an active profile does to DNS. Vendor evidence covers only `.encryptionOff` ("Disable in Profile");
-/// `.resolver` (a profile with its own resolver) is our extension.
+/// What an active profile does to DNS. `.encryptionOff` is "Disable in Profile"; `.resolver` gives a profile its own resolver.
 public enum DNSProfileDNS: Equatable, Sendable {
     case encryptionOff
     case resolver(primary: ResolverEndpoint, secondary: ResolverEndpoint?)

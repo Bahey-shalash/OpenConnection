@@ -3,7 +3,7 @@ import Security
 import PolicyCore
 
 // The agent role (the app and the command line tool): its protocol, the principal, prompts and decisions, and the code pin
-// that both ends of every role set on their connection. Original design.
+// that both ends of every role set on their connection.
 
 public enum PeerPinError: Error { case invalidIdentifier, invalidHash, invalidRequirement(OSStatus) }
 
@@ -46,9 +46,8 @@ public struct PeerCodePin: Sendable {
     func prompts(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     func respond(token: String, action: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    // Added 27 October 2026. Failures come back in the
-    // String slot as `ServiceReplyError` wire codes. What each call needs is one table, `AgentOperation.authority`: reads need
-    // the pinned agent connection, writes also a configuration writer or an opening setting (see `ServiceAuthorization`).
+    // Failures come back in the String slot as `ServiceReplyError` wire codes. What each call needs is one table, `AgentOperation.authority`: reads
+    // need the pinned agent connection, writes also a configuration writer or an opening setting (see `ServiceAuthorization`).
 
     /// `PromptReply` -> `PromptReplyResult`. With a rule: validated, stored, then the answer is applied.
     func respondWithRule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
@@ -75,11 +74,9 @@ public struct PeerCodePin: Sendable {
     /// `HideRequest` -> `HideResult`. Hides the caller's own connections in the monitor statistics and the history.
     func hideConnections(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    // Added 28 October 2026.
-
-    /// `PromptCancelRequest` -> `PromptCancelResult`. Cancels one waiting prompt whose process the service has seen end
-    /// (vendor action 3), optionally with the user's other ended prompts of the same executable. A prompt of a running
-    /// process is refused with `invalid:process-running`. Needs no writer rights: it stores nothing.
+    /// `PromptCancelRequest` -> `PromptCancelResult`. Cancels one waiting prompt whose process the service has seen end, optionally with the
+    /// user's other ended prompts of the same executable. A prompt of a running process is refused with `invalid:process-running`. Needs no writer
+    /// rights: it stores nothing.
     func cancelPrompt(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// -> `PromptCancelResult`. Cancels every waiting prompt of the caller whose process has ended.
     func cancelTerminatedPrompts(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
@@ -109,7 +106,7 @@ public struct PeerCodePin: Sendable {
     /// `invalid:statistics-rollback-detected` and recording is paused) or "unavailable".
     func trafficStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    // Added 27 October 2026 (application change protection, re-encryption, logging).
+    // Application change protection, re-encryption, logging.
 
     /// -> `[CodeRequirementRecord]`: the requirements stored for executables. `unavailable` without an identity guard.
     func codeRequirements(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
@@ -125,8 +122,8 @@ public struct PeerCodePin: Sendable {
     /// `LogCategoryChange` -> `[LogCategoryInfo]` (the new state). Administrator only. Unknown names answer `invalid:Unknown log category`.
     func setLogCategory(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    // Added 27 October 2026 (DNS dashboard and log, world map). `@objc optional`, so existing conformers (test fakes) keep compiling; the
-    // service implements all of them. Clients call them as `proxy.dnsMetrics?(...)`.
+    // DNS dashboard and log, world map. `@objc optional`, so existing conformers (test fakes) keep compiling; the service implements all of them.
+    // Clients call them as `proxy.dnsMetrics?(...)`.
 
     /// -> `DNSMetricsSnapshot`: the latest metrics the DNS proxy reported (the dashboard cards).
     @objc optional func dnsMetrics(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
@@ -140,13 +137,13 @@ public struct PeerCodePin: Sendable {
     /// `TrafficGeoSummaryQuery` -> `TrafficGeoSummary`: connections and bytes per country or place over a window, for the world map.
     @objc optional func trafficGeoSummary(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    // Added 28 October 2026, optional for the same reason.
+    // Optional for the same reason.
 
     /// `SubscriptionScheduleChange` -> `SubscriptionInfo`. Change how often the list is fetched (0: only when asked). A write, like
     /// `setSubscriptionActive`.
     @objc optional func setSubscriptionSchedule(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 
-    // Added 30 October 2026 (the one history store), optional for the same reason.
+    // The one history store, optional for the same reason.
 
     /// `TrafficDestinationsQuery` -> `[TrafficDestinationRow]`: which program talked to which server, kept for good. Authorized like
     /// `trafficConnections`.
@@ -213,8 +210,8 @@ public struct Prompt: Codable, Sendable {
     /// True once the service has seen the connecting process end (decided from the flow's audit-token identity). Such a
     /// prompt can be cancelled. nil in prompts from older services.
     public var processEnded: Bool? = nil
-    /// Set when the flow was sent to the alert because a stored code requirement is not satisfied (spec row 21). The alert
-    /// then shows the code-signature issue sub-panel instead of the reply buttons. An allow reply is refused while it is set.
+    /// Set when the flow was sent to the alert because a stored code requirement is not satisfied. The alert then shows the code-signature issue
+    /// sub-panel instead of the reply buttons. An allow reply is refused while it is set.
     public var identityChange: IdentityChange? = nil
     /// The socket owner's parent processes, nearest first (pid and kernel path, at most 8, ending at launchd when reached), gathered by the
     /// service from the kernel when the prompt was raised. nil when unavailable and in prompts from older services.

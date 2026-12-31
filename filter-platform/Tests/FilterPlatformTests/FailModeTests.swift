@@ -4,8 +4,8 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The filter's one policy for flows without a decision (DIP-PLAT-03, owner decision 1): every situation in every mode, and the deny
-/// modes' counterparts of the wave 2 fail-mode tables (`FilterDataProviderTests+NoDecision`, `XPCDecisionBridgeIntegrationTests+FailOpen`),
+/// The filter's one policy for flows without a decision: every situation in every mode, and the deny
+/// modes' counterparts of the fail-mode tables (`FilterDataProviderTests+NoDecision`, `XPCDecisionBridgeIntegrationTests+FailOpen`),
 /// which stay the default mode's tests. The provider and the bridge in the deny modes are tested with those two types.
 struct FailModeTests {
     /// One situation and its verdict in each mode, written out rather than derived.
@@ -92,7 +92,7 @@ struct FailModeTests {
         #expect(state.count(.noEnvelope).line == nil)
     }
 
-    /// F-02: a saved Block Everything or Silent Deny (`closed`) never allows a flow without a decision, in any setting, except the one case the
+    /// A saved Block Everything or Silent Deny (`closed`) never allows a flow without a decision, in any setting, except the one case the
     /// framework owns (a provider that is stopped), so a saved block cannot turn into an allow by default.
     @Test("a closed protection never allows a flow without a decision, whatever the setting")
     func aClosedProtectionNeverAllows() {

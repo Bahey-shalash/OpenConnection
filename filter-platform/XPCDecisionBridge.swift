@@ -26,7 +26,7 @@ final class XPCDecisionBridge: DecisionBridge {
     /// for the bridge in the default mode.
     static let serviceUnavailableVerdict = FailMode.allowAlways.verdict(for: .silentService)
     private var failureHandler: (@Sendable (Set<UUID>) -> Void)?
-    /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
+    /// A failure of the started bridge that came before its handler was set; the handler gets it once set.
     private var unreportedFailure: Set<UUID>?
     private var endHandler: (@Sendable ([UUID]) -> Void)?
     private struct Active {
@@ -198,7 +198,7 @@ final class XPCDecisionBridge: DecisionBridge {
     }
 
     /// Runs synchronously on the bridge queue, so the cases decided at once (table full, no envelope) complete before `decide` returns
-    /// and the provider returns their verdict from `handleNewFlow` itself (BUG-PLAT-05). Never call it from a completion or failure
+    /// and the provider returns their verdict from `handleNewFlow` itself. Never call it from a completion or failure
     /// handler, which run on that queue.
     func decide(_ flow: CapturedFlow, after wait: EarlierWait, completion: @escaping @Sendable (FlowAnswer) -> Void) {
         queue.sync { [self] in
@@ -433,8 +433,8 @@ final class XPCDecisionBridge: DecisionBridge {
         // An older service answers at once, decided or not.
         pending[id]?.poll = ClockTimer(after: pollInterval, clock: clock, queue: queue) { [weak self] in self?.askForDecision(id) }
     }
-    /// An alert the service reported as open and that nobody answered is denied, as in the vendor; a flow the service
-    /// never answered is a silent service and gets the fail mode's verdict.
+    /// An alert the service reported as open and that nobody answered is denied, as Little Snitch does; a flow the service never answered is a silent
+    /// service and gets the fail mode's verdict.
     private func timedOut(_ id: UUID) {
         guard let record = pending[id] else { return }
         guard record.questionWasOpen else {
@@ -602,9 +602,8 @@ final class XPCDecisionBridge: DecisionBridge {
         case .udp:
             guard flow.socketProtocol == IPPROTO_UDP, flow.socketType == SOCK_DGRAM else { return nil }
             transport = .udp
-        // ICMP and other protocols go to the policy like TCP and UDP, so the operation mode and rules decide them. They used to be
-        // refused here, which denied every ping even in Silent Allow. ICMP has no port; a port-restricted rule's ICMP handling is
-        // spec row 26 (unresolved) and is the policy's call.
+        // ICMP and other protocols go to the policy like TCP and UDP, so the operation mode and rules decide them; refusing them here would deny every
+        // ping even in Silent Allow. ICMP has no port; how a port-restricted rule treats ICMP is the policy's call.
         case .icmp:
             guard flow.socketProtocol == IPPROTO_ICMP || flow.socketProtocol == IPPROTO_ICMPV6 else { return nil }
             transport = .icmp
@@ -621,7 +620,7 @@ final class XPCDecisionBridge: DecisionBridge {
             localPort: hasPorts && direction == .incoming ? flow.local?.port : nil,
             assertedHostname: flow.assertedHostname, observedAt: flow.observedAt, running: running)
     }
-    /// The family of a numeric remote host and the text the policy matches (BUG-PLAT-03). A link-local scope (`fe80::1%en0`) is
+    /// The family of a numeric remote host and the text the policy matches. A link-local scope (`fe80::1%en0`) is
     /// dropped; an IPv4-mapped address (`::ffff:a.b.c.d`, an IPv4 peer of a dual-stack socket) keeps the IPv6 family of its socket
     /// but reaches the policy as IPv4, so IPv4 rules match it.
     private static func canonicalAddress(_ value: String) -> (family: Int32, text: String)? {

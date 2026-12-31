@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-// The provider role (the filter and the DNS proxy): its protocol, flows, reports, DNS observations and DNS blocking. Original design.
+// The provider role (the filter and the DNS proxy): its protocol, flows, reports, DNS observations and DNS blocking.
 
 /// A flow that runs already when the filter asks about it, because the service was not reachable or not free when it opened.
 public enum RunningFlow: String, Codable, Sendable {
@@ -83,31 +83,28 @@ public struct ProviderReport: Codable, Sendable {
     func retire(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void)
     /// DNS-proxy provider role: one completed exchange, as `DNSObservationEnvelope` JSON.
     func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void)
-    /// DNS-proxy provider role (added 27 October 2026): -> `ActiveDNSProfileReply` JSON, so the proxy follows a profile switch
-    /// without a restart. The error string is set (and the data nil) when the service cannot answer; the caller then keeps the
-    /// profile it has instead of treating the failure as "no active profile".
+    /// DNS-proxy provider role: -> `ActiveDNSProfileReply` JSON, so the proxy follows a profile switch without a restart. The error string is set
+    /// (and the data nil) when the service cannot answer; the caller then keeps the profile it has instead of treating the failure as "no active
+    /// profile".
     func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// DNS-proxy provider role (added 30 December 2026): -> `ActiveDNSProfileReply` JSON once the state is another than the one named (its
     /// `stateID`). The proxy leaves this call open, so it hears of a change at once and asks nothing meanwhile. Only for a service whose
     /// replies carry a `stateID`. A second call on the same connection ends the first, which is then answered with the state as it is.
     func nextDNSState(stateID: String, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role (added 27 October 2026): `DNSMetricsReport` JSON -> `DNSTelemetryAck`. Kept in memory only.
+    /// DNS-proxy provider role: `DNSMetricsReport` JSON -> `DNSTelemetryAck`. Kept in memory only.
     func sendDNSMetrics(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// DNS-proxy provider role: `DNSLogBatch` JSON -> `DNSTelemetryAck`. The ack says whether anyone is watching the log, so the proxy
     /// can stop producing entries when nobody is.
     func sendDNSLogEntries(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role (added 28 October 2026): -> the proxy's settings dictionary as JSON, as the app stored it with the
-    /// service settings (`settings.dnsProxy`). macOS does not hand the saved `providerConfiguration` to a DNS proxy system
-    /// extension, and the vendor's extension likewise takes its DNS encryption configuration from its own settings. The error
-    /// string is set when none is stored.
+    /// DNS-proxy provider role: -> the proxy's settings dictionary as JSON, as the app stored it with the service settings (`settings.dnsProxy`).
+    /// macOS does not hand the saved `providerConfiguration` to a DNS proxy system extension. The error string is set when none is stored.
     func dnsProxySettings(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// DNS-proxy provider role (added 28 October 2026, clone only): `DNSBlockRequest` JSON -> `DNSBlockReply` JSON, one answer per query.
-    /// The proxy answers a blocked name itself instead of resolving it. The proxy fails open (resolves normally) when this errors or is slow.
+    /// DNS-proxy provider role: `DNSBlockRequest` JSON -> `DNSBlockReply` JSON, one answer per query. The proxy answers a blocked name itself
+    /// instead of resolving it. The proxy fails open (resolves normally) when this errors or is slow.
     func dnsBlockDecisions(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
-    /// Filter provider role (added 29 October 2026, clone only): `FilterAvailabilityReport` JSON -> `FilterAvailabilityReply` JSON. The
-    /// filter reports the flows that ended without a policy decision since its last acknowledged report and learns the fail mode
-    /// (`settings.general.filterFailMode`). It asks once its bridge is running and again at most every few seconds while flows arrive;
-    /// on an error it keeps the mode it has (`allow` until it learned one).
+    /// Filter provider role: `FilterAvailabilityReport` JSON -> `FilterAvailabilityReply` JSON. The filter reports the flows that ended without a
+    /// policy decision since its last acknowledged report and learns the fail mode (`settings.general.filterFailMode`). It asks once its bridge is
+    /// running and again at most every few seconds while flows arrive; on an error it keeps the mode it has (`allow` until it learned one).
     func filterAvailability(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void)
     /// Filter provider role (added 29 December 2026): -> `FlowsToEndReply` JSON, the allowed connections the filter must end now because
     /// Block All was switched on or a new rule or blocklist denies them. The service answers only once there are any, so the filter
@@ -115,12 +112,12 @@ public struct ProviderReport: Codable, Sendable {
     func flowsToEnd(withReply reply: @escaping @Sendable (Data?, String?) -> Void)
 }
 
-/// What the filter tells the service about flows that ended without a policy decision (DIP-PLAT-03), counted since the last report the
+/// What the filter tells the service about flows that ended without a policy decision, counted since the last report the
 /// service acknowledged. A provider that loses the reply sends the same flows again, so the totals are a lower bound plus at most one
 /// report.
 public struct FilterAvailabilityReport: Codable, Equatable, Sendable {
     @RequestVersion public var version = WireVersion.provider
-    /// True while the filter's saved state is damaged and the owner has not answered the launch question, so the app asks it (F-02). nil
+    /// True while the filter's saved state is damaged and the owner has not answered the launch question, so the app asks it. nil
     /// when it is not pending (or the filter predates this field).
     public var savedStatePending: Bool?
     /// Flows that ended without a policy decision, whatever the fail mode did with them.
@@ -136,7 +133,7 @@ public struct FilterAvailabilityReport: Codable, Equatable, Sendable {
     }
 }
 
-/// How the service enforces the policy, so that the filter can keep it while the service is away (F-02). `open` is Silent Allow, `ask` is
+/// How the service enforces the policy, so that the filter can keep it while the service is away. `open` is Silent Allow, `ask` is
 /// the interactive mode, `closed` is Block Everything or Silent Deny. The filter saves the last one it was told.
 public enum FilterProtection: String, Codable, Equatable, Sendable, CaseIterable {
     case open, ask, closed
@@ -191,7 +188,7 @@ public struct ActiveDNSProfileReply: Codable, Equatable, Sendable {
     }
 }
 
-/// One completed DNS exchange reported by the DNS-proxy provider. Original wire design.
+/// One completed DNS exchange reported by the DNS-proxy provider.
 ///
 /// Only the code-pinned provider-role endpoint accepts this. The audit token is an OS fact captured
 /// from the proxied DNS flow; the service resolves it to a process instance and user itself and never
@@ -231,8 +228,7 @@ public struct DNSObservationEnvelope: Codable, Sendable {
     }
 }
 
-// DNS blocking (clone only): the proxy asks before it forwards a query upstream and answers a blocked name itself.
-// Wire: `ProviderRPC.dnsBlockDecisions`.
+// DNS blocking: the proxy asks before it forwards a query upstream and answers a blocked name itself. Wire: `ProviderRPC.dnsBlockDecisions`.
 
 /// One name the proxy is about to resolve, with the audit token of the application that asked.
 public struct DNSBlockQuery: Codable, Equatable, Sendable {

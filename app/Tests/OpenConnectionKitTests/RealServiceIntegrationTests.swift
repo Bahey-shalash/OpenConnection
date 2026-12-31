@@ -19,7 +19,7 @@ private struct FixedKeys: ConfigurationKeyProvider {
 /// Needs host IPC access like the AgentClient transport tests. Synthetic flow, the test process's own audit token, no daemon.
 ///
 /// Real XPC, the live clock and the test process's own code identity: an integration suite. The waits that remain are real-time waits for a
-/// push from the service (TST-ARCH-02: the only tests allowed to wait on real time are the integration suites of live adapters).
+/// push from the service (only the integration suites of live adapters may wait on real time).
 @Suite(.tags(.integration))
 @MainActor struct RealServiceIntegrationTests {
     static let flow1 = UUID().uuidString

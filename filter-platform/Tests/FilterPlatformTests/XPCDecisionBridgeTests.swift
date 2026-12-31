@@ -9,7 +9,7 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The bridge's envelope, reply and limit rules, which need no service: what a flow becomes on the wire (SRP-PLAT-01, X32, X36). The
+/// The bridge's envelope, reply and limit rules, which need no service: what a flow becomes on the wire (X32, X36). The
 /// bridge against a real service listener, and its fail-mode tables, are in `XPCDecisionBridgeIntegrationTests`.
 struct XPCDecisionBridgeTests {
     /// Any 32 bytes make an audit token for an envelope: building one reads nothing from the system.

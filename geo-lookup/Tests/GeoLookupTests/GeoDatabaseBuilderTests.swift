@@ -39,7 +39,7 @@ struct GeoDatabaseBuilderTests {
             "1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n1.0.0.128,1.0.1.255,OC,AU,Q,C,1,2\n",
             "1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n",
             "::,::ff,OC,AU,Q,C,1,2\n1.0.0.0,1.0.0.255,OC,AU,Q,C,1,2\n",  // IPv4 after IPv6
-            // BUG-GEO-01: the second IPv6 range starts inside the first one (the shared last /64 is the only tolerance).
+            // The second IPv6 range starts inside the first one (the shared last /64 is the only tolerance).
             "2001:db8::,2001:db8:0:ff:ffff:ffff:ffff:ffff,EU,DE,Hesse,Frankfurt,1,2\n"
                 + "2001:db8:0:80::,2001:db8:1:ffff:ffff:ffff:ffff:ffff,EU,DE,Hesse,Frankfurt,1,2\n",
             "1.0.0.0,::1,OC,AU,Q,C,1,2\n",

@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-/// Why a rule is not active, in the order `RuleActivity` checks (BUG-CFG-03). Every reason the engine's predicates give has a text here.
+/// Why a rule is not active, in the order `RuleActivity` checks. Every reason the engine's predicates give has a text here.
 @MainActor enum InactiveRuleReasons {
     static func reasons(for rule: Rule, in repository: RuleRepository) -> [String] { repository.inactiveReasons(of: rule).map(text) }
     private static func text(_ reason: RuleActivity.InactiveReason) -> String {

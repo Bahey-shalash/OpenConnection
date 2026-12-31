@@ -24,7 +24,7 @@ struct ReconnectBackoff {
     }
 }
 
-/// The provider's link to the policy service (SRP-PLAT-01): whether the provider runs, the bridge it hands flows to, the pauses between
+/// The provider's link to the policy service: whether the provider runs, the bridge it hands flows to, the pauses between
 /// attempts to reach the service, and how long flows wait for it in one outage. A value confined to the provider's queue; the provider
 /// makes the bridges and the timers. `now` is the clock's uptime everywhere.
 struct BridgeConnection {

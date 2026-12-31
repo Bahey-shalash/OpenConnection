@@ -1,6 +1,6 @@
 import Foundation
 
-// The code-signing port (DIP-IDN-01). The resolvers decide from these plain values; `SecurityCodeSigning` is the one place
+// The code-signing port. The resolvers decide from these plain values; `SecurityCodeSigning` is the one place
 // that calls Security.framework, and `FakeCodeSigning` (ProcessIdentityTestSupport) answers from a script. Statuses are the raw
 // `OSStatus` Security returned, so the decision tables stay in the callers and can be fed every status, including the ones a
 // real process cannot be made to produce.

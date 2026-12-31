@@ -7,7 +7,7 @@ import Testing
 
 @testable import SubscriptionUpdater
 
-/// DIP-SUB-02: the store on the in-memory file system, where a corrupt file and a failing disk can be scripted.
+/// The store on the in-memory file system, where a corrupt file and a failing disk can be scripted.
 struct SubscriptionStoreTests {
     private let directory = URL(fileURLWithPath: "/lists")
     private var recordsFile: URL { directory.appendingPathComponent("subscriptions.json") }
@@ -48,7 +48,7 @@ struct SubscriptionStoreTests {
         #expect(try store.loadLastGood(id: "a") == nil)
     }
 
-    /// Pins CC-SUB-04: one damaged file cannot block every list for good, and its bytes are kept.
+    /// One damaged file cannot block every list for good, and its bytes are kept.
     @Test(
         "a store that cannot be used is set aside with its bytes kept, and the store starts empty",
         arguments: ["{\"version\": 1, \"records\": [tru", "{\"version\": 2, \"records\": []}"])

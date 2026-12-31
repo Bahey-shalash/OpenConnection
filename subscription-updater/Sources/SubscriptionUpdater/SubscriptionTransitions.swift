@@ -1,6 +1,6 @@
 import Foundation
 
-// What a download, a 304 and a failure do to a subscription's bookkeeping, and how that bookkeeping reads as a status (SRP-SUB-01).
+// What a download, a 304 and a failure do to a subscription's bookkeeping, and how that bookkeeping reads as a status.
 // All of it is pure: the updater decides nothing about state itself, so each rule can be tested without a fetcher, a store or a clock.
 
 /// What a download that changed the list reports about itself: its cache validators and what the parse found.

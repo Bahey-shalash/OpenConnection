@@ -5,7 +5,7 @@ import Synchronization
 import DNSResolver
 
 // Applies DNSRoutingTable (DNSProxyRoutingModel.swift) to live queries: per-query route selection, upstream caching and
-// delivery of the active profile. Original design.
+// delivery of the active profile.
 
 enum DNSRoutingError: Error, Equatable { case noSystemResolver }
 

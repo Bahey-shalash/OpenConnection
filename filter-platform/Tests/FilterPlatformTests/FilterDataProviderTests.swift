@@ -9,7 +9,7 @@ import Testing
 @testable import FilterPlatform
 
 /// The filter provider driven over scripted bridges, without NetworkExtension and without a service: the reconnect back-off, the
-/// backstop timers and the forwarding of the OS reports (SRP-PLAT-01), written against the provider before its split. The fail-mode
+/// backstop timers and the forwarding of the OS reports, written against the provider before its split. The fail-mode
 /// tables of the provider are in `FilterDataProviderTests+NoDecision` and `FilterDataProviderTests+DenyModes`.
 ///
 /// The bridges are `FakeDecisionBridge`s and time is a `ManualClock` where a test waits on a timer, so nothing here touches XPC or

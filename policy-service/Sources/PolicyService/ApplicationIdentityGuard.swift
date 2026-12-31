@@ -4,10 +4,9 @@ import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire
 
-/// Application change protection for admitted flows (spec row 21, Medium). For the connecting process and its
-/// helper the guard looks up the requirement stored for the executable and checks the running code against it
-/// with `CodeSignatureChecker`. The result becomes `ProcessIdentity.storedRequirement`, which PolicyCore turns into
-/// an alert when `alertOnUnsatisfiedStoredRequirement` is on (the coordinator switches it on when it has a guard).
+/// Application change protection for admitted flows. For the connecting process and its helper the guard looks up the requirement stored for the
+/// executable and checks the running code against it with `CodeSignatureChecker`. The result becomes `ProcessIdentity.storedRequirement`, which
+/// PolicyCore turns into an alert when `alertOnUnsatisfiedStoredRequirement` is on (the coordinator switches it on when it has a guard).
 ///
 /// What the guard never does: take a requirement text from a caller, or treat a check it could not make as
 /// satisfied. A process that cannot be inspected while a requirement is stored counts as unsatisfied; the worst
@@ -285,8 +284,8 @@ public actor ApplicationIdentityGuard {
         }
         return IdentitySubject(role: role, path: observed.path, stored: stored, current: current, issues: issues, acceptable: acceptable)
     }
-    /// Whether a signature of this kind can be compared with a stored identity. `unknown` means Security answered with a status
-    /// nobody classified, so the code is treated as "could not be checked" (BUG-IDN-01).
+    /// Whether a signature of this kind can be compared with a stored identity. `unknown` means Security answered with a status nobody classified, so
+    /// the code is treated as "could not be checked".
     static func isCheckable(_ kind: SignatureKind) -> Bool { kind != .unknown }
     /// Whether a requirement may be taken from code of this kind: not from unsigned, invalid or unclassified code.
     static func mayStoreRequirement(for kind: SignatureKind) -> Bool { kind != .unsigned && kind != .invalid && kind != .unknown }

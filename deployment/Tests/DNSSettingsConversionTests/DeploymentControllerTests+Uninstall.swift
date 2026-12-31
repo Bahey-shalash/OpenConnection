@@ -16,7 +16,7 @@ import Testing
     }
 }
 
-/// Uninstall: the configurations first, then the extensions, and the daemon last, once every extension has answered (K26, BUG-DEP-04).
+/// Uninstall: the configurations first, then the extensions, and the daemon last, once every extension has answered (K26).
 extension DeploymentControllerTests {
     /// How the system ends one deactivation request.
     enum DeactivationAnswer: Sendable, CustomTestStringConvertible {

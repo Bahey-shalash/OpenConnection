@@ -1,7 +1,7 @@
 import Clocks
 import Foundation
 
-/// Resolves the process behind a trusted audit token (DIP-IDN-01). Consumers depend on this port; the live adapter is
+/// Resolves the process behind a trusted audit token. Consumers depend on this port; the live adapter is
 /// `ProcessIdentityResolver` over `SecurityCodeSigning`, and tests inject a resolver over `FakeCodeSigning` or their own fake.
 public protocol ProcessIdentityResolving: Sendable {
     /// Resolve only OS-provided NE tokens or tokens obtained from authenticated Mach/XPC metadata. Throws `IdentityResolutionError`

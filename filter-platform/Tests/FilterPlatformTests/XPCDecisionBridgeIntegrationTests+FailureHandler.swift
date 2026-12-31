@@ -13,7 +13,7 @@ import Testing
 /// A bridge that fails in the window before the provider's failure handler is set, and the flows the policy decides although Network
 /// reports their peer in an unusual shape.
 extension XPCDecisionBridgeIntegrationTests {
-    // MARK: BUG-PLAT-02
+    // MARK: A failure before the handler is set
 
     /// The provider sets the failure handler one queue hop after the bridge reports it started. A bridge that fails in that window
     /// must still reach the handler, or the provider keeps a dead bridge and lets every flow through until restart.
@@ -50,7 +50,7 @@ extension XPCDecisionBridgeIntegrationTests {
         await reported.wait(timeout: .seconds(2), "service loss reaches a handler set after it")
     }
 
-    // MARK: BUG-PLAT-03
+    // MARK: Failure handling
 
     private func peerFlow(_ token: Data, _ host: NWEndpoint.Host, family: Int32) -> CapturedFlow {
         CapturedFlow(

@@ -5,8 +5,8 @@ import PolicyWireTestSupport
 import SharedTestSupport
 import PolicyWire
 
-/// Golden payloads of the first four agent RPCs (`history`, `hide`, `prompts`, `respond`). Since wave 3 they use `WireCoding` like every
-/// other call (CC-SVC-06): dates are ISO 8601, the same as a `Prompt` inside `IdentityChangeResult` (`ConfigurationWireGoldenTests`).
+/// Golden payloads of the first four agent RPCs (`history`, `hide`, `prompts`, `respond`). They use `WireCoding` like every other call: dates are
+/// ISO 8601, the same as a `Prompt` inside `IdentityChangeResult` (`ConfigurationWireGoldenTests`).
 struct AgentLegacyRPCGoldenTests {
     private typealias F = WireGoldenFixtures
     private let topic = "AgentLegacyRPC"

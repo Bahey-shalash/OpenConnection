@@ -3,9 +3,9 @@ import Testing
 
 @testable import DNSSettingsConversion
 
-/// The daemon step the deployment shows (`DeploymentStep` in `Sources/DeploymentSupport.swift`, BUG-DEP-05).
+/// The daemon step the deployment shows (`DeploymentStep` in `Sources/DeploymentSupport.swift`).
 struct DeploymentStepTests {
-    /// Pins BUG-DEP-05: the step comes from what macOS reports. Approval pending is not completed; not registered gives no step.
+    /// The step comes from what macOS reports. Approval pending is not completed; not registered gives no step.
     @Test(
         "the daemon step follows the registration status",
         arguments: [

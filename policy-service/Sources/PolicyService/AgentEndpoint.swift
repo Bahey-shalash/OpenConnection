@@ -4,7 +4,7 @@ import PolicyWire
 
 /// Per-connection object of the agent role. It exposes no flow injection, and no history or prompts of other users. It checks
 /// each message against the connection, admits it through the shutdown gate, bounds its payload, and hands it to the capability
-/// handler that owns the call (SRP-SVC-04); every handler acts with the connection's one `AgentAuthority`.
+/// handler that owns the call; every handler acts with the connection's one `AgentAuthority`.
 final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     typealias Reply = @Sendable (Data?, String?) -> Void
     let binding: ConnectionBinding

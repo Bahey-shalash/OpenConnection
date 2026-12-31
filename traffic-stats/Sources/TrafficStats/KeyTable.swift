@@ -1,6 +1,6 @@
 import Foundation
 
-/// The names of one counter kind and the slot each one has (SRP-MON-01). Slot 0 is the kind's fixed name ("(other)" for the
+/// The names of one counter kind and the slot each one has. Slot 0 is the kind's fixed name ("(other)" for the
 /// named kinds), so a full table can still credit everything somewhere. Slots freed by `hide` or the name sweep are reused before
 /// the table grows, which keeps it bounded by the configuration.
 struct KeyTable: Sendable, Equatable {

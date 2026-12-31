@@ -151,7 +151,7 @@ final class NetworkExchange {
                     return
                 }
                 // A datagram that is not the answer to this query (wrong ID or question, not a response) is dropped and the
-                // exchange keeps waiting until its deadline, as stub resolvers do (BUG-RES-02).
+                // exchange keeps waiting until its deadline, as stub resolvers do.
                 guard (try? DNSValidation.response(data, for: self.query, permitTruncated: true)) != nil else {
                     self.receive()
                     return

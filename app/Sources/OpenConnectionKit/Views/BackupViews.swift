@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import PolicyCore
 
 extension UTType {
-    /// Every type the system knows for the `.lsbackup` extension. A Mac where the vendor's app is or was installed declares
+    /// Every type the system knows for the `.lsbackup` extension. A Mac where Little Snitch is or was installed declares
     /// its own type for it. With no declaration this is one dynamic type.
     static var configurationBackupTypes: [UTType] { UTType.types(tag: "lsbackup", tagClass: .filenameExtension, conformingTo: nil) }
 }

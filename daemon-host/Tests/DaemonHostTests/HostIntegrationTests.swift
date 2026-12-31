@@ -287,8 +287,8 @@ struct HostIntegrationTests {
         WriterRow(writers: [0], admins: [], allowed: true), WriterRow(writers: [1], admins: [0], allowed: false)
     ]
 
-    /// Owner decision 2 through the host: with no `configurationWriterUserIDs` the members of `admin` are the writers; a list names
-    /// them instead, whatever the group says.
+    /// With no `configurationWriterUserIDs` the members of `admin` are the writers through the host; a list names them instead, whatever the group
+    /// says.
     @Test("configuration over real XPC is written by the admin group or by the writer list", arguments: writerRows)
     private func configurationOverRealXPCIsWrittenByTheAdminGroupOrByTheWriterList(row: WriterRow) async throws {
         let me = geteuid()

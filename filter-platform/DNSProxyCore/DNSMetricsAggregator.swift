@@ -2,7 +2,7 @@ import Foundation
 import PolicyWire
 import DNSResolver
 
-/// Builds the DNS dashboard snapshot (summary and three resolver cards) from the queries in the window (SRP-PLAT-06). Pure: the
+/// Builds the DNS dashboard snapshot (summary and three resolver cards) from the queries in the window. Pure: the
 /// collector copies its state under its lock and the aggregation runs on that copy, so recording a query never waits for it.
 struct DNSMetricsAggregator {
     /// The queries that ended inside the window, oldest first.

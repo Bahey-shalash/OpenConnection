@@ -2,8 +2,7 @@ import Foundation
 import PolicyWire
 import DNSResolver
 
-// DNS dashboard and log producer. Original design; the vendor's equivalent is the network extension sending metrics and log
-// entries to its daemon (private research notes section 2). Nothing here is stored: the collector keeps
+// DNS dashboard and log producer. Nothing here is stored: the collector keeps
 // the last two minutes of query records in memory, and the reporter pushes snapshots and (on demand) log records to the service.
 // Wire types and the service-side ring buffer are in ../../policy-service/Sources/PolicyService/DNSTelemetry.swift.
 

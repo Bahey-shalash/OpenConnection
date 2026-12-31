@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The coordinator's one aggregate of flows (SRP-SVC-01): the immutable record of every admitted flow, the prompts still waiting
+/// The coordinator's one aggregate of flows: the immutable record of every admitted flow, the prompts still waiting
 /// with their deadlines and the flows each one stands for, the waiting prompts whose process the service has seen end, and which provider connection owns which
 /// flow. A value the actor owns, so every change is one step of the actor; it decides nothing and announces nothing.
 struct FlowLedger {

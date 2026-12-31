@@ -1,6 +1,6 @@
 import Foundation
 
-/// May this bundle replace the running app? The one place that decides (SRP-UPD-01). `UpdateController` asks it at stage time, before the
+/// May this bundle replace the running app? The one place that decides. `UpdateController` asks it at stage time, before the
 /// swap of an install and after it, and for a rollback; nothing else in the package states one of these rules.
 ///
 /// The rules, in the order they are checked:

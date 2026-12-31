@@ -1,9 +1,9 @@
 import Foundation
 import Testing
 
-/// A difference between the answers recorded from the two history stores (`Golden/HistoryParity/`, plan step 1) and the one store's
-/// answers, named after history-store-design.md, section 6. A delta changes the recorded replies at named places, and checks both the
-/// recorded value it replaces and the value the one store gives; whatever no delta names must stay as recorded.
+/// A difference between the recorded answers in `Golden/HistoryParity/` and the history store's answers, named after history-store-design.md, section
+/// 6. A delta changes the recorded replies at named places, and checks both the recorded value it replaces and the value the store gives; whatever no
+/// delta names must stay as recorded.
 struct ParityDelta {
     /// A place in a reply: object keys and array indices, from the reply's root.
     typealias Path = [Any]
@@ -80,8 +80,8 @@ struct ParityDelta {
     static func json(_ text: String) -> Any { (try? JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])) ?? NSNull() }
 }
 
-/// The deltas of checkpoint C, the second day, and the one that holds everywhere. Checkpoints A and B have one other, about
-/// how often the files are written: over the first day both stores agree on every answer.
+/// The deltas of checkpoint C, the second day, and the one that holds everywhere. Checkpoints A and B have one other, about how often the files are
+/// written.
 enum HistoryParityDeltas {
     /// The rows of `trafficConnections` say since 30 December 2026 how the connection went; the scenario's all went out over TCP.
     static var rowsSayHowTheyWent: ParityDelta {

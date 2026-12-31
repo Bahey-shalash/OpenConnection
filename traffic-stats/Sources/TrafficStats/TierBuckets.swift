@@ -1,6 +1,6 @@
 import Foundation
 
-/// The time buckets of one tier, keyed by bucket index (time / bucket size), each holding counters per key (SRP-MON-01). It
+/// The time buckets of one tier, keyed by bucket index (time / bucket size), each holding counters per key. It
 /// carries the per-bucket key bound and the roll-up arithmetic, so "totals never double count" can be tested on its own.
 struct TierBuckets: Sendable, Equatable {
     /// How many keys a bucket may name before the rest goes to the kind's "(other)" key.

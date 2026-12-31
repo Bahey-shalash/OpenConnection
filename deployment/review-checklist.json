@@ -28,7 +28,7 @@
         "enforces it."
       ],
       "open": [
-        "24 types over 15 stored properties at 4373dbb (for example LSBackupRule 38, AlertRequest 27, AppGraph 25, Rule 24,",
+        "24 types over 15 stored properties (for example LSBackupRule 38, AlertRequest 27, AppGraph 25, Rule 24,",
         "XPCDecisionBridge 23), none with a recorded exception."
       ]
     },
@@ -473,8 +473,7 @@
     "FR-45": {
       "title": "Comments state the current rule",
       "coverage": "review",
-      "review": "Comments that carry dates, incident history, audit IDs or vendor references; READMEs that contradict the code.",
-      "open": "Audit IDs and past-tense notes remain in comments; filter-platform and cli READMEs are stale."
+      "review": "Comments that carry dates, incident history, audit IDs or references to other products' internals; READMEs that contradict the code."
     },
     "FR-46": {
       "title": "User text through a catalogue with plurals; one policy each for locale, motion, trimming",

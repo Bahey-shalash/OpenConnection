@@ -1,6 +1,6 @@
 import Foundation
 
-/// The first byte of a journaled operation (OCP-MON-02): one table that both `encode` and `decode` read.
+/// The first byte of a journaled operation: one table that both `encode` and `decode` read.
 ///
 /// An event's tag is a base for its form plus the event kind (1 open, 2 data, 3 close). The plain forms are 16 (user 0) and 32
 /// (a user ID follows the tag); an open event with a helper is 48 and 64, and an open event with connection detail is 80 and 96,

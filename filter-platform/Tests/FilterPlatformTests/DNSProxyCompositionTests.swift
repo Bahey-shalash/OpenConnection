@@ -7,7 +7,7 @@ import Testing
 
 @testable import DNSProxyCore
 
-/// The proxy one start builds (SRP-PLAT-04), with a service channel: attribution only with the setting, and telemetry, blocking and
+/// The proxy one start builds, with a service channel: attribution only with the setting, and telemetry, blocking and
 /// the profile poll whenever the channel exists. `DNSProxyProviderTests` pins the start without a channel through the provider.
 struct DNSProxyCompositionTests {
     private final class Channel: DNSServiceChannel {

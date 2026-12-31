@@ -3,7 +3,7 @@ import Network
 import NetworkExtension
 import Darwin
 
-/// Original platform boundary. Hostnames asserted by apps are never promoted to DNS-verified names.
+/// Platform boundary. Hostnames asserted by apps are never promoted to DNS-verified names.
 struct CapturedEndpoint: Codable, Sendable {
     let host: String
     let port: UInt16
@@ -70,7 +70,7 @@ struct CapturedFlow: Codable, Sendable {
     }
 
     /// A dual-stack IPv6 socket holds an IPv4 peer as IPv4-mapped (`::ffff:a.b.c.d`), but Network reports it as IPv4. Restore
-    /// the socket's form so the envelope's family check passes; the envelope hands the policy the IPv4 address (BUG-PLAT-03).
+    /// the socket's form so the envelope's family check passes; the envelope hands the policy the IPv4 address.
     @available(macOS 15.4, *)
     static func endpoint(_ endpoint: Network.NWEndpoint?, socketFamily: Int32) -> CapturedEndpoint? {
         guard let endpoint, case let .hostPort(host, port) = endpoint else { return nil }

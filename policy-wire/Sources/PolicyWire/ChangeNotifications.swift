@@ -1,13 +1,12 @@
 import Foundation
 
-// Change push (28 October 2026). Original design, not a vendor protocol.
+// Change push.
 //
-// A pinned agent client that wants to be told about changes exports an `AgentChangeReceiver` object on its own
-// connection and calls `AgentRPC.subscribeToChanges`. The service then calls `serviceDidChange(payload:)` with a
-// `ChangeNotification` whenever the configuration, settings, active profile, subscriptions, pending prompts, network
-// or filter verification change. Notifications are hints: they are coalesced, they can be lost when a connection drops,
-// and a client keeps polling `configurationRevisions` as the fallback. `sequence` increases with every notification
-// the service sends, so a client can tell it missed one.
+// A pinned agent client that wants to be told about changes exports an `AgentChangeReceiver` object on its own connection and calls
+// `AgentRPC.subscribeToChanges`. The service then calls `serviceDidChange(payload:)` with a `ChangeNotification` whenever the configuration,
+// settings, active profile, subscriptions, pending prompts, network or filter verification change. Notifications are hints: they are coalesced,
+// they can be lost when a connection drops, and a client keeps polling `configurationRevisions` as the fallback. `sequence` increases with every
+// notification the service sends, so a client can tell it missed one.
 
 /// What changed. A client re-reads only the matching state.
 public enum ChangeKind: String, Codable, CaseIterable, Sendable, Comparable {
@@ -46,7 +45,7 @@ public struct ChangeNotification: Codable, Equatable, Sendable {
 @objc public protocol AgentChangeReceiver {
     /// `ChangeNotification` JSON (`WireCoding`).
     func serviceDidChange(payload: Data)
-    /// `DNSPush` JSON (`WireCoding`), sent only to clients that called `AgentRPC.subscribeToDNS` (added 27 October 2026).
-    /// Optional, so existing receivers keep compiling; a receiver that subscribes must implement it.
+    /// `DNSPush` JSON (`WireCoding`), sent only to clients that called `AgentRPC.subscribeToDNS`. Optional, so existing receivers keep compiling;
+    /// a receiver that subscribes must implement it.
     @objc optional func dnsDidUpdate(payload: Data)
 }

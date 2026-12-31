@@ -13,7 +13,7 @@ import Testing
 struct SubscriptionSchedulerTests {
     private let scratch = ScratchFolder("daemon-subs-scheduler")
 
-    /// BUG-DMN-02: an unreadable list store is reported as such, and the scheduled pass logs it.
+    /// An unreadable list store is reported as such, and the scheduled pass logs it.
     @Test("an unreadable list store is reported, not taken for no lists")
     func unreadableListStoreIsReportedNotTakenForNoLists() async throws {
         let h = try await SubscriptionHost.make(in: scratch)

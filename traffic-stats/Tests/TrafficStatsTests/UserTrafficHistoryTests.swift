@@ -5,7 +5,7 @@ import Testing
 
 @testable import TrafficStats
 
-/// The size budget of a seven-tier partition (history-store-design.md, section 2 B, plan step 5): a 30-day typical profile stays
+/// The size budget of a seven-tier partition (history-store-design.md, section 2 B): a 30-day typical profile stays
 /// under 40 MB, and the worst case at the key caps is printed per tier.
 struct UserTrafficHistoryTests {
     private var t0: Int64 { 1_800_000_000 }

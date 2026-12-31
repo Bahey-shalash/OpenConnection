@@ -8,7 +8,7 @@ import PolicyWire
 import Synchronization
 
 /// The service's view of the geolocation database: answers lookups from the currently loaded file and swaps to a new file after an
-/// update. Original design; the database is DB-IP "IP to City Lite" (CC BY 4.0) in the compact format of the `GeoLookup` package.
+/// update. The database is DB-IP "IP to City Lite" (CC BY 4.0) in the compact format of the `GeoLookup` package.
 public final class GeoDatabaseProvider: GeoLocationProviding {
     private let store: GeoDatabaseStore
     private let database: Mutex<GeoDatabase?>
@@ -85,7 +85,7 @@ public struct HTTPGeoDownloader: GeoDownloading {
 
 /// Runs `GeoDatabaseUpdater` in the background: the first check shortly after start, then every `checkInterval`. The updater itself decides
 /// whether anything is due (monthly), so most checks do nothing and touch no network. Both gaps are wall time on the injected clock
-/// (`ScheduledLoop.sleep`), so a check that fell due while the Mac slept runs right after waking. Original design.
+/// (`ScheduledLoop.sleep`), so a check that fell due while the Mac slept runs right after waking.
 public actor GeoUpdateScheduler {
     private let updater: GeoDatabaseUpdater
     private let provider: GeoDatabaseProvider

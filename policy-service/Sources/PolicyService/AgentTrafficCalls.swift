@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The agent calls on the monitor's data (SRP-SVC-04): traffic statistics, the world map, rule usage, the connection history and
+/// The agent calls on the monitor's data: traffic statistics, the world map, rule usage, the connection history and
 /// hiding connections, all from the one statistics store. A caller sees its own rows, an administrator those of
 /// the system accounts too (`AgentAuthority.seesSystemAccounts`), and other users' only through `AgentAuthority.mayShowOthers`.
 struct AgentTrafficCalls: Sendable {
@@ -29,7 +29,7 @@ struct AgentTrafficCalls: Sendable {
     func overview() async throws -> Data { try AgentPayload.encode(try await available(traffic).overview(userID: viewer, systemAccounts: system)) }
     func ruleUsage() async throws -> Data {
         let hub = try available(traffic)
-        // Every user's counts under the same rule as other users' connections (SRP-SVC-06).
+        // Every user's counts under the same rule as other users' connections.
         return try AgentPayload.encode(try await hub.ruleUsage(userID: await authority.mayShowOthers(true) ? nil : viewer, systemAccounts: system))
     }
     func status() async throws -> Data { try AgentPayload.encode(await available(traffic).status()) }

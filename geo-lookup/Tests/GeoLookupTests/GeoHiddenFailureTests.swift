@@ -7,7 +7,7 @@ import Testing
 
 @testable import GeoLookup
 
-/// CC-GEO-02, CC-GEO-03 and DIP-GEO-03: a state file that cannot be used or written must not be lost or switch the retry delay off, and a
+/// A state file that cannot be used or written must not be lost or switch the retry delay off, and a
 /// cancelled check must neither install nor count as a failure.
 struct GeoHiddenFailureTests {
     let scratch = ScratchFolder("geo-hidden")

@@ -4,7 +4,7 @@ import Foundation
 @testable import TrafficStats
 
 /// Today's top, series and row answers for every window up to 3 days, pinned before the tiers past 3 days were added
-/// (history-store-design.md, plan step 1). A seeded 4-day stream of two users is queried mid-stream and at its end; the rendered
+/// (history-store-design.md). A seeded 4-day stream of two users is queried mid-stream and at its end; the rendered
 /// answers are the committed `Golden/TrafficQueryRange/answers.txt`.
 enum TrafficQueryRangeFixture {
     static let topic = "TrafficQueryRange"

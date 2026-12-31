@@ -6,7 +6,7 @@ import PolicyWire
 import ServiceManagement
 import SystemExtensions
 
-// The adapters of the ports in `DeploymentPorts.swift`, the one place the deployment calls the platform (DIP-DEP-02): each wraps one system
+// The adapters of the ports in `DeploymentPorts.swift`, the one place the deployment calls the platform: each wraps one system
 // object and holds no decision. They are the code `DeploymentController.live(clock:)` hands the controller. Nothing here can run without a
 // signed build on a real Mac, so a unit test builds only the pure mapping (`providerConfiguration(for:)`, `providerProtocol(for:)`) and the
 // controller's tests use fakes.

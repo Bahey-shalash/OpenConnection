@@ -213,7 +213,7 @@ extension TrafficStatsHubTests {
         #expect(top.isEmpty, "process series no longer carries the hidden traffic")
     }
 
-    /// BUG-SVC-06: a hide the store cannot write is kept for the next settle, and the connection stays hidden after a restart.
+    /// A hide the store cannot write is kept for the next settle, and the connection stays hidden after a restart.
     @Test("a failed hide is retried at the next settle")
     func aFailedHideIsRetriedAtTheNextSettle() async throws {
         let clock = MutableClock()

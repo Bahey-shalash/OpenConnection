@@ -15,18 +15,29 @@ struct InstalledLayoutTests {
         arguments: [
             #"name = "Embed filter";"#, #"name = "Embed daemon";"#, #"name = "Embed command line tool";"#, #"name = "Embed daemon registration";"#,
             "dstPath = Contents/Library/SystemExtensions;", "dstPath = Contents/Library/LaunchDaemons;", "dstPath = Contents/Helpers;",
-            "local.openconnection.filter.systemextension in Embed filter", "geoip.ocgeo in Embed geolocation seed"
+            "local.openconnection.filter.systemextension in Embed filter"
         ])
     func projectHasTheCopyPhase(entry: String) throws {
         #expect(try project().contains(entry))
     }
 
-    /// Pins invariants.md D62: the daemon, its two suffix lists and the geolocation seed go under `Contents/Library/LaunchServices`.
-    @Test("four copy phases place the daemon, its suffix lists and the geolocation seed under LaunchServices")
-    func fourCopyPhasesTargetLaunchServices() throws {
+    /// Pins invariants.md D62: the daemon, its two suffix lists and the geolocation seed go under `Contents/Library/LaunchServices`. The seed is
+    /// too big for the repository, and `generate.py` leaves its phase out where it has not been built.
+    @Test("copy phases place the daemon, its suffix lists and the geolocation seed under LaunchServices")
+    func copyPhasesTargetLaunchServices() throws {
+        let project = try project()
         #expect(
-            try project().components(separatedBy: "dstPath = Contents/Library/LaunchServices;").count - 1 == 4,
-            "the daemon, its two suffix lists and the geolocation seed")
+            project.components(separatedBy: "dstPath = Contents/Library/LaunchServices;").count - 1
+                == (project.contains(#"name = "Embed geolocation seed";"#) ? 4 : 3))
+    }
+
+    private static let hasGeolocationSeed = FileManager.default.fileExists(
+        atPath: DeploymentFiles.repositoryRoot.appendingPathComponent("geo-lookup/Data/geoip.ocgeo").path)
+
+    /// Pins invariants.md D62: a geolocation seed that has been built is embedded.
+    @Test("a geolocation seed that is there is embedded", .enabled(if: hasGeolocationSeed, "geo-lookup/Data/geoip.ocgeo has not been built"))
+    func geolocationSeedIsEmbedded() throws {
+        #expect(try project().contains("geoip.ocgeo in Embed geolocation seed"))
     }
 
     /// Pins invariants.md D62: the resources the app bundles are the attribution, the blocklists and the suffix list.

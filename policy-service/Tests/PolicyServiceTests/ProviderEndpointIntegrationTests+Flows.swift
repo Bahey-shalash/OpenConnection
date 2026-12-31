@@ -134,7 +134,7 @@ extension ProviderEndpointIntegrationTests {
         await h.shutdown()
     }
 
-    /// Pins invariants.md K36 (BUG-SVC-03): a date-limited rule is judged against the service's clock, not the time the filter sent.
+    /// Pins invariants.md K36: a date-limited rule is judged against the service's clock, not the time the filter sent.
     @Test("a date limited rule follows the service clock")
     func aDateLimitedRuleFollowsTheServiceClock() async throws {
         let clock = MutableClock(Date())
@@ -152,8 +152,8 @@ extension ProviderEndpointIntegrationTests {
         await h.shutdown()
     }
 
-    /// BUG-SVC-03, the other direction: a filter clock that runs ahead does not expire a rule that is live by the service's clock, and
-    /// neither does one that runs behind.
+    /// The other direction: a filter clock that runs ahead does not expire a rule that is live by the service's clock, and neither does one that runs
+    /// behind.
     @Test("a live date limited rule is not expired by the filters clock")
     func aLiveDateLimitedRuleIsNotExpiredByTheFiltersClock() async throws {
         let clock = MutableClock(Date())

@@ -20,7 +20,7 @@ Checks, run in this order (standard library only):
                 files. Any warning fails.
 3. identities   Every `local.openconnection...` name in the git-tracked files (Swift, scripts, plists, JSON, the generated
                 project), except tests, documents and this folder's identities.json itself, must be a value of
-                deployment/identities.json (CC-DEP-02): a bundle identifier, Mach service, launchd name, Keychain
+                deployment/identities.json: a bundle identifier, Mach service, launchd name, Keychain
                 service, extension bundle name, module identifier or one of its listed queue labels. A mistyped or
                 stale copy is listed as file:line:name. The installer scripts' `identity <key>` calls must name keys
                 that exist in the file.

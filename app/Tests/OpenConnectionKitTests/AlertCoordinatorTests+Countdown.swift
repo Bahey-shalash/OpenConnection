@@ -141,7 +141,7 @@ extension AlertCoordinatorTests {
         #expect(count == 1, "at 1.0 s the key answers")
     }
 
-    /// Pins invariants.md K16 (BUG-MDL-03): a failed automatic answer should keep the deadline, so a later tick retries or denies.
+    /// Pins invariants.md K16: a failed automatic answer should keep the deadline, so a later tick retries or denies.
     @Test("a failed automatic answer keeps the countdown, so a later tick retries")
     func failedAutomaticAnswerKeepsTheCountdownSoALaterTickRetries() async {
         let r = await rig([sampleRequest()]) {
@@ -160,7 +160,7 @@ extension AlertCoordinatorTests {
         #expect(r.alerts.queue.pending.isEmpty)
     }
 
-    /// BUG-MDL-03: the deadline stays through several failures, and from the second one the deny is sent without a rule.
+    /// The deadline stays through several failures, and from the second one the deny is sent without a rule.
     @Test("a repeated failure falls back to a deny without a rule")
     func repeatedFailureFallsBackToADenyWithoutARule() async {
         let r = await rig([sampleRequest()]) {

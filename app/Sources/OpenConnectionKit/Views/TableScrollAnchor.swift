@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 
 /// Scrolls the macOS `Table` it is attached to (as a background) to its last row when `token` changes. `ScrollViewReader`
-/// does not drive a `Table`, whose rows are not scroll targets (BUG-ACT-05), so this reaches the table's `NSTableView`.
+/// does not drive a `Table`, whose rows are not scroll targets, so this reaches the table's `NSTableView`.
 struct TableScrollAnchor: NSViewRepresentable {
     /// Changing this value scrolls once. The initial value does not.
     var token: Int

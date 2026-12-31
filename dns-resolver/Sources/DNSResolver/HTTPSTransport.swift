@@ -122,7 +122,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     private var active: [Int: DoHURLExchange] = [:]
     /// Queries answered on this session; zero means its connection is brand new.
     var completed = 0
-    /// Why the last server-trust challenge on this session was refused (nil once one passes); its tasks report it (BUG-RES-01).
+    /// Why the last server-trust challenge on this session was refused (nil once one passes); its tasks report it.
     var refusal: ResolverError?
     private var idleTimer: ClockTimer?
     /// Wall time. The idle timer stands still while the Mac sleeps, and the server does not wait.

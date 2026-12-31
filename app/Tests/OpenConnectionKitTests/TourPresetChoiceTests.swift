@@ -3,7 +3,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// BUG-CFG-01: finishing or skipping the tour used to write Silent Allow whenever the mode page had been passed.
+/// Finishing or skipping the tour used to write Silent Allow whenever the mode page had been passed.
 @MainActor struct TourPresetChoiceTests {
     private let graph = AppGraph.testing()
     private var repository: RuleRepository { graph.store.repository }

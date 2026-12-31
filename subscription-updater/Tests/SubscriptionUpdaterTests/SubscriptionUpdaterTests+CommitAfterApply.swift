@@ -6,7 +6,7 @@ import Testing
 
 @testable import SubscriptionUpdater
 
-/// BUG-SUB-05 and SRP-SUB-03: a new version is recorded as live only when the caller commits it after storing the policy, so a failed
+/// A new version is recorded as live only when the caller commits it after storing the policy, so a failed
 /// apply, or a restart before the commit, leaves the old version recorded and the list is fetched again.
 extension SubscriptionUpdaterTests {
     private func reply(_ body: String, etag: String) -> StubNetwork.Reply {
@@ -27,7 +27,7 @@ extension SubscriptionUpdaterTests {
         return first.policy
     }
 
-    /// Fixes BUG-SUB-05 (invariants.md D35, K34, M23): the apply of the second version fails, so nothing about it is recorded. After a
+    /// The apply of the second version fails, so nothing about it is recorded. After a
     /// restart (a new updater over the same store) the list is fetched with the old validators and the new version arrives again.
     @Test("a failed apply leaves the stored state at the old version across a restart")
     func failedApplyLeavesTheStoredStateAtTheOldVersionAcrossARestart() async throws {

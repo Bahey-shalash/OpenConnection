@@ -21,7 +21,7 @@ struct PinnedListenerIntegrationTests {
         return await replyDelivered(connection, send)
     }
 
-    /// DIP-SVC-04: the provider and lifecycle listeners refuse a peer that fails their pin, as the agent listener does
+    /// The provider and lifecycle listeners refuse a peer that fails their pin, as the agent listener does
     /// (`wrongCodePinRejectsRealMessage` below), and deliver their own calls to a peer that passes it.
     @Test("each role refuses a peer that fails its pin")
     func eachRoleRefusesAPeerThatFailsItsPin() async throws {

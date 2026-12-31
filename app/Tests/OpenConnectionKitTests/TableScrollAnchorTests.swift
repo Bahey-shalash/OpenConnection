@@ -3,7 +3,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// BUG-ACT-05: the anchor finds the table it sits beside and scrolls it to the last row.
+/// The anchor finds the table it sits beside and scrolls it to the last row.
 @MainActor struct TableScrollAnchorTests {
     private final class Rows: NSObject, NSTableViewDataSource {
         let count: Int

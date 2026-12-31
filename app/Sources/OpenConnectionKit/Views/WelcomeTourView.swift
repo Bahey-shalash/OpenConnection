@@ -348,8 +348,8 @@ private struct ComponentLine: View {
 
 // MARK: About
 
-/// About window (spec section 10, `About.nib`): icon, name, version, tagline, acknowledgments. There is no registration line and
-/// no vendor link. The scene that shows it is declared in Scenes.swift.
+/// About window: icon, name, version, tagline, acknowledgments. There is no registration line and
+/// no web link. The scene that shows it is declared in Scenes.swift.
 struct AboutView: View {
     @State private var showAcknowledgments = false
     private var version: String {

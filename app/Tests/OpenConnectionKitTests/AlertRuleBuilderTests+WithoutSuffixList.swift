@@ -12,7 +12,7 @@ extension AlertRuleBuilderTests {
         return choice
     }
 
-    /// Pins invariants.md K38 (BUG-MDL-12) and U18: without the list no domain scope should be offered, and `co.uk` is never guessed.
+    /// Pins invariants.md K38 and U18: without the list no domain scope should be offered, and `co.uk` is never guessed.
     @Test("without the list no domain scope is offered and co.uk is never guessed", .noPublicSuffixList)
     func withoutTheListNoDomainScopeIsOffered() {
         let request = AlertRequest(flowID: "f", processPath: "/bin/x", remoteAddress: "203.0.113.1", remotePort: 443, verifiedHostnames: ["www.bbc.co.uk"])

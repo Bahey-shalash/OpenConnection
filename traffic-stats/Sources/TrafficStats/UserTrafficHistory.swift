@@ -9,7 +9,7 @@ import CryptoKit
 /// Multi-resolution traffic history. A value type: the persistence actor owns the live copy and hands out
 /// immutable copies for queries.
 ///
-/// Storage model (our design; the vendor file names only suggest tier sizes):
+/// Storage model (the tier sizes follow the names of Little Snitch's traffic files):
 /// every sample lives in exactly one tier. New data lands in the finest tier whose retention still covers it.
 /// When a bucket's whole interval is older than its tier's retention it is folded into the next coarser
 /// tier (roll-up), and dropped when it ages out of the last tier, unless that tier keeps its buckets forever.
@@ -33,8 +33,8 @@ struct UserTrafficHistory: Sendable {
         var totals: Counters
         /// Contribution per time slot, kept so `hide` can subtract exactly what this connection added.
         var ledger: [Int64: Counters]
-        /// Per ledger slot and key, the part of the contribution that went to the kind's "(other)" key because the bucket was full
-        /// (BUG-MON-05). Persisted from snapshot version 4 on, so a `hide` after a restart subtracts it from the right key.
+        /// Per ledger slot and key, the part of the contribution that went to the kind's "(other)" key because the bucket was full.
+        /// Persisted from snapshot version 4 on, so a `hide` after a restart subtracts it from the right key.
         var overflowed: [Int64: [UInt32: Counters]] = [:]
         /// Helper that opened the socket for `codeIdentity`; metadata only, not a counter key.
         var via: String? = nil

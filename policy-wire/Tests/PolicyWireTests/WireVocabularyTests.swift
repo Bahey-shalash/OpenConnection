@@ -3,7 +3,7 @@ import PolicyCore
 import PolicyWire
 import Testing
 
-/// The closed vocabularies that used to be bare strings (CC-SVC-07): each keeps its text and survives a value from a newer peer.
+/// The closed vocabularies: each keeps its text and survives a value from a newer peer.
 struct WireVocabularyTests {
     /// One vocabulary type with the wire text of every value it knows.
     struct Vocabulary: Sendable, CustomTestStringConvertible {
@@ -40,7 +40,7 @@ struct WireVocabularyTests {
         Vocabulary(FilterFailMode.self, ["allow", "denyOnOverload", "denyAll"])
     ]
 
-    /// Pins CC-SVC-07: the vocabularies that used to be bare strings keep exactly the text they had.
+    /// The closed vocabularies keep exactly their text.
     @Test("a vocabulary keeps the text of its values and accepts an unknown value", arguments: vocabularies)
     func vocabularyKeepsItsTextAndAcceptsUnknownValues(vocabulary: Vocabulary) throws {
         try vocabulary.check(#_sourceLocation)

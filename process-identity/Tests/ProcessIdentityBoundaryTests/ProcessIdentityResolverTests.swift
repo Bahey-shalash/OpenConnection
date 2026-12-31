@@ -6,7 +6,7 @@ import Testing
 
 @testable import ProcessIdentityBoundary
 
-/// TST-IDN-02: the outcomes that decide a connection's process, reached with a scripted inspector instead of compiled and launched
+/// The outcomes that decide a connection's process, reached with a scripted inspector instead of compiled and launched
 /// binaries. The live adapter runs the resolving contract in `SecurityCodeSigningIntegrationTests`.
 struct ProcessIdentityResolverTests {
     private let token = AuditTokenFixtures.synthetic(pid: 4242)

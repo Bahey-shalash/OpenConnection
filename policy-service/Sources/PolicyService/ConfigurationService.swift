@@ -7,7 +7,7 @@ import PolicyWire
 /// with `PolicyEngine`, saved, and only then given to the `PolicyCoordinator`. Changes are serialized; a caller's
 /// `expectedRevision` must match, otherwise nothing happens (`ServiceError.revisionConflict`).
 ///
-/// The service is the one writer and its lock (SRP-SVC-03). The jobs behind it are collaborators it calls with the lock held:
+/// The service is the one writer and its lock. The jobs behind it are collaborators it calls with the lock held:
 /// `RequestAuthorizer` (who may do what), `ConfigurationEdits` (what a change makes of the configuration), `EnforcedSettingsStore`
 /// (the settings), `ActiveProfileTracker` (the active profile and network), `ApplicationChangeProtection` (the identity guard's
 /// trust data) and `StoreRekeyer` (re-encryption).
@@ -123,7 +123,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     public func summary(for userID: UInt32? = nil) -> (revisions: ConfigurationRevisions, activeProfileID: String?) {
         (revisions(), activeProfileID(for: userID))
     }
-    /// What the filter keeps while the service is away (F-02): `closed` for Block Everything or Silent Deny, `ask` for the interactive mode,
+    /// What the filter keeps while the service is away: `closed` for Block Everything or Silent Deny, `ask` for the interactive mode,
     /// `open` for Silent Allow. As for every verdict, Block Everything wins over a protection that is switched off, and that over any mode.
     /// The filter has one answer for the whole Mac, so a person's own Focus does not count here.
     public func filterProtection() -> FilterProtection {
@@ -376,7 +376,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         configuration = projected.configuration
         revision = newRevision
-        // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it (BUG-SVC-08).
+        // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it.
         var applyError: String?
         do { try await enforce(projected) } catch { applyError = ServiceReplyError.wire(for: error) }
         changes?.publish(.configuration)

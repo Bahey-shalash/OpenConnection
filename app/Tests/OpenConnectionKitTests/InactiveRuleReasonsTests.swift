@@ -3,7 +3,7 @@ import PortsTestSupport
 import Testing
 @testable import OpenConnectionKit
 
-/// BUG-CFG-03: every way `RuleStore.isActive` says no has a reason in the editor's "Inactive" notice.
+/// Every way `RuleStore.isActive` says no has a reason in the editor's "Inactive" notice.
 @MainActor struct InactiveRuleReasonsTests {
     @Test("a group switched off in the active profile is named as the reason")
     func groupSwitchedOffInTheActiveProfileIsNamedAsTheReason() throws {

@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// Where the app is asked to go: links, shortcuts and views come in here, and the windows read the result. A request for the main window
-/// stays here until that window takes it, so it also works when the window is closed and gets created by the request (BUG-ACT-04).
+/// stays here until that window takes it, so it also works when the window is closed and gets created by the request.
 @MainActor @Observable public final class Navigator {
     /// Where the main window should go next. The window takes it with `deliverPending(to:)`.
     public private(set) var pending: MainDestination?

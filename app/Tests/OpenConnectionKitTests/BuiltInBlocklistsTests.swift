@@ -25,7 +25,7 @@ import Testing
         #expect(try store.installMissingBuiltInBlocklists(from: listsFolder) == 0)
         let apple = try #require(store.repository.builtInGroup("apple"))
         let google = try #require(store.repository.builtInGroup("google"))
-        #expect(apple.enabled, "Apple analytics is blocked from the start, as the owner wished on 31 December 2026")
+        #expect(apple.enabled, "Apple analytics is blocked from the start")
         #expect(google.enabled)
         #expect(store.repository.groupMetadata[google.id]?.kind == .builtIn)
         try store.repository.setGroupEnabled(false, groupID: google.id)

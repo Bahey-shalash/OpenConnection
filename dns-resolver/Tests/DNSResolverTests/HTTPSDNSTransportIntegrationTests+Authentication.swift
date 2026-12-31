@@ -5,7 +5,7 @@ import Testing
 @testable import DNSResolver
 
 // What a resolver that fails authentication looks like to the caller (N29, N31, K22): a typed failure that tells it apart from an
-// unreachable resolver (BUG-RES-01).
+// unreachable resolver.
 
 extension HTTPSDNSTransportIntegrationTests {
     private func failure(_ attempt: () async throws -> Data) async -> ResolverError? {

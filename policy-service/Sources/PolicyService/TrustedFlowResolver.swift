@@ -22,7 +22,7 @@ public struct AuditFlowInput: Sendable {
     public let localPort: UInt16?
     public let assertedHostname: String?
     public let timestamp: Date
-    /// The provider session passes the service clock's time of the first admission (BUG-SVC-03).
+    /// The provider session passes the service clock's time of the first admission.
     public init(
         id: String, sourceAppAuditToken: Data, sourceProcessAuditToken: Data? = nil, direction: Direction, transport: Transport, protocolNumber: UInt8? = nil,
         remoteAddress: String, remotePort: UInt16? = nil, localPort: UInt16? = nil, assertedHostname: String? = nil, timestamp: Date
@@ -49,7 +49,7 @@ public struct ResolvedFlow: Sendable {
 }
 
 /// Turns a provider's audit tokens into the flow the coordinator decides on. The identity of each process comes from the injected
-/// resolver (DIP-IDN-01); the daemon builds it on its code-signing adapter and clock, tests on `FakeCodeSigning`.
+/// resolver; the daemon builds it on its code-signing adapter and clock, tests on `FakeCodeSigning`.
 public struct TrustedFlowResolver: Sendable {
     private let identity: any ProcessIdentityResolving
     private let responsible: ResponsibleAttribution

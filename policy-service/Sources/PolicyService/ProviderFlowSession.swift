@@ -3,7 +3,7 @@ import PolicyCore
 import ProcessIdentityBoundary
 import PolicyWire
 
-/// The filter's side of one provider connection (SRP-SVC-05): flow admission, poll, retire, the reports that feed the statistics
+/// The filter's side of one provider connection: flow admission, poll, retire, the reports that feed the statistics
 /// and the connection history, and the filter's availability reports. Every call runs through the connection's operation gate,
 /// which it shares with the DNS handler, so closing the connection drains both before the flows are retired and their rows closed.
 actor ProviderFlowSession {
@@ -28,9 +28,9 @@ actor ProviderFlowSession {
     /// This connection generation: the lease every admitted flow is bound to.
     let owner = UUID()
     private var resolvedFlows: [String: ResolvedFlow] = [:]
-    /// Per admitted flow: the time the filter observed it (a measurement for reports and history) and the service's own time of the
-    /// first admission, which is the flow's `timestamp` for rule lifetimes (BUG-SVC-03). Set before the first suspension point, so a
-    /// repeated or concurrent admission of the same flow presents the same timestamp.
+    /// Per admitted flow: the time the filter observed it (a measurement for reports and history) and the service's own time of the first admission,
+    /// which is the flow's `timestamp` for rule lifetimes. Set before the first suspension point, so a repeated or concurrent admission of the same
+    /// flow presents the same timestamp.
     private var admissionTimes: [String: (observed: Date, trusted: Date)] = [:]
     /// Per reported flow, its last accepted report: the order and the byte deltas of the next one are checked against it.
     private var reported: [String: ReportedFlow] = [:]
@@ -181,9 +181,8 @@ actor ProviderFlowSession {
 
     // MARK: reports
 
-    /// Accepts a report of an admitted flow: the flow, then the filter verification, then the report's order against the last one.
-    /// What it says is recorded through the statistics hub, which cannot fail a report (K31). A repeat of the last report is accepted
-    /// and changes nothing.
+    /// Accepts a report of an admitted flow: the flow, then the filter verification, then the report's order against the last one. What it says is
+    /// recorded through the statistics hub, which cannot fail a report. A repeat of the last report is accepted and changes nothing.
     func report(_ report: ProviderReport) async throws {
         guard gate.begin() else { throw ServiceError.stopped }
         defer { gate.end() }

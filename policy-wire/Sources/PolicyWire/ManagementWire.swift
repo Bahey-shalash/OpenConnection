@@ -1,7 +1,7 @@
 import Foundation
 import PolicyCore
 
-// Wire types for prompt cancellation, subscription management and filter verification. Original design.
+// Wire types for prompt cancellation, subscription management and filter verification.
 
 // MARK: Prompt cancellation
 
@@ -200,8 +200,8 @@ public struct FilterVerificationStatus: Codable, Equatable, Sendable {
     public var mismatchCount: UInt64
     /// The latest mismatches, newest last, at most 20.
     public var recent: [FilterMismatch]
-    /// What the filter reported about flows without a policy decision since the service started (`ProviderRPC.filterAvailability`),
-    /// kept whether checking is on or off. nil until the filter first reported (added 29 October 2026; older services leave it out).
+    /// What the filter reported about flows without a policy decision since the service started (`ProviderRPC.filterAvailability`), kept whether
+    /// checking is on or off. nil until the filter first reported (older services leave it out).
     public var availability: FilterAvailabilityTotals?
     /// Whether the network filter and the DNS proxy are connected to the service now. nil from a service that does not report it.
     public var filterConnected: Bool?
@@ -231,7 +231,7 @@ public struct FilterAvailabilityTotals: Codable, Equatable, Sendable {
     public var overloaded: UInt64
     public var denied: UInt64
     public var lastReportAt: Date?
-    /// True while the filter's saved state is damaged and the owner has not answered the launch question (F-02).
+    /// True while the filter's saved state is damaged and the owner has not answered the launch question.
     public var savedStatePending: Bool?
     public init(failMode: FilterFailMode, withoutDecision: UInt64 = 0, overloaded: UInt64 = 0, denied: UInt64 = 0, lastReportAt: Date? = nil) {
         self.failMode = failMode

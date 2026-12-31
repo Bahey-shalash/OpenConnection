@@ -5,7 +5,7 @@ import Testing
 
 @testable import SubscriptionUpdater
 
-/// DIP-SUB-01: what an answer from a list host means, on the HTTP port with a scripted transport.
+/// What an answer from a list host means, on the HTTP port with a scripted transport.
 struct HTTPSFetcherTests {
     private let url = URL(string: "https://lists.example.com/list.txt")!
     private let net = ScriptedHTTPTransport()

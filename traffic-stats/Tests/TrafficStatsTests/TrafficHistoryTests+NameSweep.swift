@@ -5,7 +5,7 @@ import Testing
 
 @testable import TrafficStats
 
-/// The name sweep (history-store-design.md, section 2 and the decision after plan step 5): the least used old names fold into
+/// The name sweep (history-store-design.md, section 2): the least used old names fold into
 /// "(other)", and when every old name is held by a destination pair the least recently seen pairs go first.
 extension TrafficHistoryTests {
     private var t0: Int64 { 1_800_000_000 }

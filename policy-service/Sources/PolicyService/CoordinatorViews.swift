@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-// The narrow views of `PolicyCoordinator` the provider role sees (ISP-SVC-02): a provider connection reaches the coordinator only
+// The narrow views of `PolicyCoordinator` the provider role sees: a provider connection reaches the coordinator only
 // through these, so a reader can tell which calls the filter and the DNS proxy make, and a test can stand in for either.
 
 /// What a provider connection's flow session may ask: admit the flows it owns, poll and retire them, and the service's time.

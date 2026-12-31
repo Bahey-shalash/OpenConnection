@@ -1,9 +1,8 @@
 import Foundation
 
-/// Every name the processes use to find and pin each other (CC-ARCH-03): Mach services, the launchd job and the bundle
-/// identifiers. The agent connection is authenticated by these names together with the code-signing requirements, so a copy
-/// elsewhere in Swift is a bug. The same values are in `deployment/identities.json`, which the project generator, the
-/// installer scripts and `verify.py` read; check.py compares the two.
+/// Every name the processes use to find and pin each other: Mach services, the launchd job and the bundle identifiers. The agent connection is
+/// authenticated by these names together with the code-signing requirements, so a copy elsewhere in Swift is a bug. The same values are in
+/// `deployment/identities.json`, which the project generator, the installer scripts and `verify.py` read; check.py compares the two.
 public enum ServiceNames {
     /// The prefix every OpenConnection name starts with.
     public static let namespace = "local.openconnection."

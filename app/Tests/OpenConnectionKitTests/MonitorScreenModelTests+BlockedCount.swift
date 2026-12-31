@@ -36,7 +36,7 @@ extension MonitorScreenModelTests {
         #expect(model.feed.daily.blocked == 2)
     }
 
-    /// Pins invariants.md K15 (BUG-MDL-02): a short monitor range should not shrink the 24-hour count.
+    /// Pins invariants.md K15: a short monitor range should not shrink the 24-hour count.
     @Test("the count does not depend on the monitor range")
     func countDoesNotDependOnTheMonitorRange() async throws {
         let model = try await refreshed(range: .hour)
@@ -44,7 +44,7 @@ extension MonitorScreenModelTests {
         #expect(model.feed.daily.blocked == 2, "a denial 5 hours ago is still inside the last 24 hours")
     }
 
-    /// BUG-MDL-02: the count is not cut by the row limit of the list either. 1,500 blocklist denials, a list limited to 1,000.
+    /// The count is not cut by the row limit of the list either. 1,500 blocklist denials, a list limited to 1,000.
     @Test("the count is not cut by the row limit of the list")
     func countIsNotCutByTheRowLimitOfTheList() async throws {
         let ts = Int64(blockedCountNow.timeIntervalSince1970)

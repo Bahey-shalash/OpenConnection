@@ -28,6 +28,5 @@
     "places": 562500,
     "builtWith": "swift run -c release geo-build --input dbip-city-lite-2026-10.csv.gz --month 2026-10 --output Data/geoip.ocgeo",
     "ipv6Note": "IPv6 lookups use the high 64 bits (network prefix); 13,070 source ranges that start or end inside a /64 are approximated at /64 granularity."
-  },
-  "excludedFromSourceArchives": "geoip.ocgeo is about 51 MiB and is excluded from tools/checkpoint.py archives; the archive keeps this file and ATTRIBUTION.txt."
+  }
 }

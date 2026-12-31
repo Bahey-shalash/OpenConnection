@@ -5,7 +5,7 @@ import Testing
 
 @testable import PolicyService
 
-/// A blocklist switched off for one profile (clone addition `RuleGroup.disabledInProfiles`), through the effective policy.
+/// A blocklist switched off for one profile (`RuleGroup.disabledInProfiles`), through the effective policy.
 struct ConfigurationProjectionTests {
     private func configuration() -> Configuration {
         var block = Rule(id: "telemetry-entry", action: .deny, destination: Destination(.domain, "telemetry.example"))

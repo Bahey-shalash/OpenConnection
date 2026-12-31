@@ -7,8 +7,8 @@ import Testing
 
 /// The local-network classification the geo summary relies on.
 struct TrafficGeoTests {
-    /// BUG-SVC-04: the "Local Network" label follows the engine's built-in local-network set, so a "Local Network" rule matches every
-    /// address the map labels local and none it does not.
+    /// The "Local Network" label follows the engine's built-in local-network set, so a "Local Network" rule matches every address the map labels local
+    /// and none it does not.
     @Test("addresses are classified as local or not")
     func localAddressClassification() throws {
         let local = [

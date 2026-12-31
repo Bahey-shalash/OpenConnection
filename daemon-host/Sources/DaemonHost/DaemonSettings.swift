@@ -16,8 +16,8 @@ public struct DaemonSettings: Sendable {
     public let intervals: Intervals
     public let activeProfileID: String?
     /// User IDs allowed to change the configuration, settings and rules for everyone from the agent (the configuration writers).
-    /// nil, the default and what the shipped template leaves out, makes the members of the macOS `admin` group the writers
-    /// (owner decision 2); other pinned users may read and answer their own alerts. An empty list makes nobody a writer.
+    /// nil, the default and what the shipped template leaves out, makes the members of the macOS `admin` group the writers;
+    /// other pinned users may read and answer their own alerts. An empty list makes nobody a writer.
     public let configurationWriterUserIDs: [UInt32]?
 
     public init(

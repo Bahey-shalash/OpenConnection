@@ -1,6 +1,6 @@
 import Foundation
 
-/// The flows the filter holds paused until a decision arrives, and the rules for answering each one exactly once (SRP-PLAT-01): the
+/// The flows the filter holds paused until a decision arrives, and the rules for answering each one exactly once: the
 /// 256-flow cap, the provider's backstop, a verdict that comes before `handleNewFlow` has paused the flow, and late or duplicate
 /// answers. It decides with values; the provider applies them to NetworkExtension and the bridge, on its one queue.
 struct FlowDecisionTable<Flow> {
@@ -13,7 +13,7 @@ struct FlowDecisionTable<Flow> {
         /// An alert was open for it when the service went away.
         var questionWasOpen = false
         /// `handleNewFlow` has returned `.pause()` for the flow. Before that a verdict is kept here for `handleNewFlow` to
-        /// return itself, because a flow resumed before it was paused could stay paused with nothing to resume it (BUG-PLAT-05).
+        /// return itself, because a flow resumed before it was paused could stay paused with nothing to resume it.
         var paused = false
         var early: FlowAnswer?
     }

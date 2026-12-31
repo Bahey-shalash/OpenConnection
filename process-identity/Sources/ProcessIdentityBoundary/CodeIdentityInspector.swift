@@ -3,7 +3,7 @@ import Security
 import Synchronization
 import os
 
-// The one place that decides who a process is (SRP-IDN-01): the sequence of Security checks on a running code object, the facts read
+// The one place that decides who a process is: the sequence of Security checks on a running code object, the facts read
 // from it and every status table. `ProcessIdentityResolver` and `CodeSignatureChecker` call it and add only what is theirs (the
 // resolved identity, the caches); neither runs a check of its own.
 

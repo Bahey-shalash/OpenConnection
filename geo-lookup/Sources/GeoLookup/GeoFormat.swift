@@ -1,6 +1,6 @@
 import Foundation
 
-/// File layout of the compact database ("OCGEOIP1"). Original format, little endian throughout.
+/// File layout of the compact database ("OCGEOIP1").. Little endian throughout.
 ///
 ///     header (208 bytes)
 ///       0   magic "OCGEOIP1"

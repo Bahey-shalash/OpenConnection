@@ -459,7 +459,7 @@ struct GeneralAlertCard: View {
     }
 }
 
-/// Shown after connection and general alerts: a network the app does not know yet (spec section 5).
+/// Shown after connection and general alerts: a network the app does not know yet.
 struct NewNetworkAlertCard: View {
     @Environment(ProfileController.self) private var profiles
     @Environment(NetworkFollower.self) private var network

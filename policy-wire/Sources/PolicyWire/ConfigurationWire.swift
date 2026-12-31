@@ -1,9 +1,8 @@
 import Foundation
 import PolicyCore
 
-// Wire types for the configuration, prompt-reply and monitor RPCs. Original design, not a vendor protocol.
-// All payloads are JSON in `Data`, built with `WireCoding` (ISO 8601 dates, sorted keys), the same date format as the
-// encrypted store; a client must use the same coders for `Rule` and `Configuration`.
+// Wire types for the configuration, prompt-reply and monitor RPCs. All payloads are JSON in `Data`, built with `WireCoding` (ISO 8601 dates, sorted
+// keys), the same date format as the encrypted store; a client must use the same coders for `Rule` and `Configuration`.
 
 public enum ConfigurationWire {
     /// Upper bound for one request payload (a change, a reply or a query).
@@ -54,7 +53,7 @@ public enum ServiceReplyError: Error, Equatable, Sendable {
         case .other(let message): message
         }
     }
-    /// The typed refusal behind an `invalid:` code, when it is one (CC-MDL-05). Clients switch on this instead of searching the text.
+    /// The typed refusal behind an `invalid:` code, when it is one. Clients switch on this instead of searching the text.
     public var failure: ServiceFailure? {
         guard case .invalid(let code) = self else { return nil }
         return ServiceFailure(rawValue: code)
@@ -360,8 +359,8 @@ public struct TrafficConnectionRow: Codable, Equatable, Sendable {
     public var bytesOut: UInt64
     /// Whose connection this is. Set by the service on every row it returns.
     public var userID: UInt32? = nil
-    /// Where the remote address is (added 27 October 2026). Set when the host has a geolocation database; local-network addresses
-    /// carry `.localNetwork` even without one. Absent otherwise.
+    /// Where the remote address is. Set when the host has a geolocation database; local-network addresses carry `.localNetwork` even without one.
+    /// Absent otherwise.
     public var location: TrafficLocation? = nil
     /// Helper executable path when a different process than `process` (the responsible app) opened the socket, for "App via helper" rows.
     /// Absent for direct connections and from older services.

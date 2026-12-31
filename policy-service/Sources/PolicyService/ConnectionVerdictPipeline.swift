@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The one place a flow's verdict is assembled (SRP-SVC-02). A new admission and every re-decision of a waiting flow (the switches
+/// The one place a flow's verdict is assembled. A new admission and every re-decision of a waiting flow (the switches
 /// saved, the policy replaced, an application change resolved) run the same stages in the same order: Block All Traffic, the
 /// filter switched off, own traffic, name lookups, Apple programs, then the engine's answer, with the questions a Focus holds and the
 /// pending-prompt limit at admission only. The end of a prompt (an answer, the deadline, a replaced policy, the service stopping, a cancel) is built here

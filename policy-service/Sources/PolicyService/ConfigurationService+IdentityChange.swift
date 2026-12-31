@@ -7,9 +7,9 @@ extension ConfigurationService {
     /// Every stored code requirement, newest key order. Empty without a guard.
     public func codeRequirements() async -> [CodeRequirementRecord] { await coordinator.identityGuard?.store.all() ?? [] }
 
-    /// The alert's code-signature issue sub-panel (private research notes section 4.4). The prompt must carry an application
-    /// change. Accepting a modification or disabling the check changes machine-wide trust data, so it needs an administrator (or
-    /// "Allow Global Rule Editing"); denying only adds a deny rule and follows the ordinary rule authorization.
+    /// The alert's code-signature issue sub-panel. The prompt must carry an application change. Accepting a modification or disabling the check
+    /// changes machine-wide trust data, so it needs an administrator (or "Allow Global Rule Editing"); denying only adds a deny rule and follows the
+    /// ordinary rule authorization.
     public func resolveIdentityChange(_ reply: IdentityChangeReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws
         -> IdentityChangeResult
     {

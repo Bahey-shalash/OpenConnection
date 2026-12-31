@@ -41,7 +41,7 @@ final class FaultyReplaceFileSystem: FileSystem, @unchecked Sendable {
     func setMode(_ url: URL, mode: UInt16) throws(FileSystemError) { try live.setMode(url, mode: mode) }
 }
 
-/// BUG-MON-01: a failed compaction must not lose what is acknowledged after it. BUG-MON-02: a failed repair of a failed append.
+/// A failed compaction must not lose what is acknowledged after it. Nor must a failed repair of a failed append.
 extension PersistentTrafficHistoryTests {
     private func faultyStore(_ dir: URL, _ fileSystem: FaultyReplaceFileSystem, durable: Bool = false) throws -> PersistentTrafficHistory {
         try PersistentTrafficHistory(
@@ -115,7 +115,7 @@ extension PersistentTrafficHistoryTests {
         #expect(await bytesIn(try reopened(dir)) == 12)
     }
 
-    /// BUG-MON-02. A write that fails and cannot be repaired (the truncate fails too) closes the journal: a later append would land
+    /// A write that fails and cannot be repaired (the truncate fails too) closes the journal: a later append would land
     /// behind the torn record and recovery would drop it although it had been acknowledged.
     @Test("failed repair of a failed append refuses later appends until reopened")
     func failedRepairOfAFailedAppendRefusesLaterAppendsUntilReopened() async throws {

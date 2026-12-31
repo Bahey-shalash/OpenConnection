@@ -5,7 +5,7 @@ import PolicyWire
 
 /// Who is asking, as far as the service can tell from the kernel-checked connection. An agent caller is a writer or a user
 /// (`ConfigurationWriters`); the service's own work (schedulers, start-up, subscription refreshes) is `.internal`, which passes
-/// every check. Every authorized method takes one of these: there is no default that skips the checks (SRP-SVC-07).
+/// every check. Every authorized method takes one of these: there is no default that skips the checks.
 public struct ConfigurationActor: Equatable, Sendable {
     public enum Standing: Equatable, Sendable {
         /// The service itself, never a connection.
@@ -36,7 +36,7 @@ public struct ConfigurationActor: Equatable, Sendable {
     public var isAdministrator: Bool { standing != .user }
 }
 
-/// Who may change the configuration (owner decision 2). The daemon builds it from `DaemonSettings.configurationWriterUserIDs`.
+/// Who may change the configuration. The daemon builds it from `DaemonSettings.configurationWriterUserIDs`.
 public enum ConfigurationWriters: Sendable {
     /// The users the daemon settings list.
     case listed(Set<UInt32>)
@@ -57,7 +57,7 @@ public enum ConfigurationWriters: Sendable {
 }
 
 /// Answers the authorization table (`AgentOperation.authority`, `ConfigurationOperation.requirement`) for one caller against the
-/// enforced settings: the one place the service decides whether a caller may perform an operation (SRP-SVC-06). The agent
+/// enforced settings: the one place the service decides whether a caller may perform an operation. The agent
 /// endpoint and the configuration service both ask it; the prompt owner is checked by the coordinator and the flow owner by the
 /// provider session. A refusal is `ServiceError.unauthorized` (`unauthorized` on the wire).
 public struct RequestAuthorizer: Sendable {

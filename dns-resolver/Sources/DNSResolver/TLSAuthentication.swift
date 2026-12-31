@@ -95,7 +95,7 @@ struct TLSVerificationContext: Sendable {
 }
 
 /// Why a verify block refused the handshake. Network.framework reports a refused handshake only as a TLS failure, so the
-/// connection that installed the block keeps the reason here and reports it in place of `transport` (BUG-RES-01).
+/// connection that installed the block keeps the reason here and reports it in place of `transport`.
 final class TLSRefusal: Sendable {
     private struct State {
         var reason: ResolverError?

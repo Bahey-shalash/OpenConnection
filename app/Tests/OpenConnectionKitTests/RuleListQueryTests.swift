@@ -4,7 +4,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// The stages of the rules list after `RuleQuery`, moved out of the view (BUG-CFG-04: the list the user sees is the list that is tested).
+/// The stages of the rules list after `RuleQuery`, moved out of the view (the list the user sees is the list that is tested).
 struct RuleListQueryTests {
     private let me = RuleListQueryFakes.me
     private func rule(_ id: String, action: Action = .allow, path: String? = nil) -> Rule { RuleListQueryFakes.rule(id, action: action, path: path) }

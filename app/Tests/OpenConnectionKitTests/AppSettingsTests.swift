@@ -27,7 +27,7 @@ struct AppSettingsTests {
 
     @Test("the dns section and a partial file decode with the other keys at their defaults")
     func dnsSectionAndPartialFileDecodeWithTheOtherKeysAtTheirDefaults() throws {
-        // The DNS section forgives every key too, and a missing `secondary` is the default Cloudflare resolver (BUG-MDL-01 follow-up).
+        // The DNS section forgives every key too, and a missing `secondary` is the default Cloudflare resolver.
         #expect(try decode(#"{"dns":{}}"#) == AppSettings())
         let partial = try decode(#"{"alert":{"timeoutSeconds":9},"general":{"filterEnabled":false}}"#)
         #expect(partial.alert.timeoutSeconds == 9)
@@ -65,7 +65,7 @@ struct AppSettingsTests {
         #expect(throws: Never.self) { try decode(#"{"\#(section)":null}"#) }
     }
 
-    /// Pins invariants.md D23 and D20 (BUG-MDL-01): a key missing from a section takes its default instead of rejecting the section.
+    /// Pins invariants.md D23 and D20: a key missing from a section takes its default instead of rejecting the section.
     @Test("an empty stored section takes its defaults", arguments: ["profiles", "security", "notifications", "advanced"])
     func emptyStoredSectionTakesItsDefaults(section: String) throws {
         #expect(try decode(#"{"\#(section)":{}}"#) == AppSettings())
@@ -87,7 +87,7 @@ struct AppSettingsTests {
         #expect(profiles.unknownNetwork == .ask)
     }
 
-    /// Nine switches that nothing read were removed on 29 December 2026. A file or backup from before still loads, and saving drops them.
+    /// Nine switches that nothing reads are gone. A file or backup that still has them loads, and saving drops them.
     @Test("a file with removed settings still loads and loses them on the next save")
     func fileWithRemovedSettingsStillLoadsAndLosesThemOnTheNextSave() throws {
         let removed = ["verifyAssertedNames", "keepDiagnosticLog", "saveGeolocations", "subscriptionFailures", "packetFilterMonitoring"]
@@ -114,7 +114,7 @@ struct AppSettingsTests {
         #expect(throws: (any Error).self, "a number is not an ISO 8601 date") { try iso.decode(AppSettings.self, from: plain) }
     }
 
-    /// F-02: the damaged-state answer is nil until the owner answers the launch question; the stored answer is kept.
+    /// The damaged-state answer is nil until the owner answers the launch question; the stored answer is kept.
     @Test("the damaged-state answer is nil until answered, then kept")
     func damagedStateDefault() throws {
         #expect(AppSettings().general.filterDamagedStateDefault == nil)

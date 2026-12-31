@@ -6,7 +6,7 @@ import Testing
 
 @testable import ProcessIdentityBoundary
 
-/// TST-IDN-02: the checker's outcomes, reached with a scripted inspector. The real signed code, built executables and running
+/// The checker's outcomes, reached with a scripted inspector. The real signed code, built executables and running
 /// children are in `CodeSignatureCheckerIntegrationTests`.
 struct CodeSignatureCheckerTests {
     struct Anchor: Sendable, CustomTestStringConvertible {

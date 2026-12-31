@@ -1,6 +1,6 @@
 import Foundation
 
-// The only `@unchecked Sendable` conformance of this module (CC-ARCH-04, FR-24). Everything else is checked by the compiler: state shared
+// The only `@unchecked Sendable` conformance of this module (FR-24). Everything else is checked by the compiler: state shared
 // between threads sits behind a `Mutex` or in an actor. Foundation marks `NSXPCListener` as not Sendable, so the one value that carries
 // listeners across actors, `ListenerOverride`, holds them through this holder, and it says why that is safe. A new entry needs the same:
 // a reason a reviewer can check. (The service module keeps its own list in `PolicyService/ReviewedSendables.swift`.)

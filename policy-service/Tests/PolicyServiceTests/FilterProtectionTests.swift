@@ -5,7 +5,7 @@ import Testing
 
 @testable import PolicyService
 
-/// F-02: the protection the filter keeps while the service is away follows what the service enforces (Block Everything first).
+/// The protection the filter keeps while the service is away follows what the service enforces (Block Everything first).
 struct FilterProtectionTests {
     @Test("the interactive mode is ask, and Block Everything is closed, enforced through the configuration service")
     func protectionFollowsTheEnforcedSettings() async throws {

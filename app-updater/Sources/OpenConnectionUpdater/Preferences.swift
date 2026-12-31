@@ -3,7 +3,7 @@ import Foundation
 import Synchronization
 
 /// User-facing update settings plus the little state the checker needs between launches.
-/// Mirrors the vendor keys: automatic checks, interval, retry interval, pre-releases, skipped versions. The replay-protection date
+/// The settings an update check needs: automatic checks, interval, retry interval, pre-releases, skipped versions. The replay-protection date
 /// is not one of them: it is the `FeedTrustState`.
 public struct UpdatePreferences: Codable, Equatable, Sendable {
     public var automaticChecks = true
@@ -31,7 +31,7 @@ public protocol PreferencesStore: AnyObject, Sendable {
     /// check) never overwrite each other's change. Best effort like `save`: it does nothing while the stored state is unreadable.
     func update(_ change: (inout UpdatePreferences) -> Void)
     /// For the update check: throws when stored state exists but cannot be read, so replay protection never starts
-    /// from defaults (BUG-UPD-03).
+    /// from defaults.
     func loadOrThrow() throws -> UpdatePreferences
     /// For the update check: throws when the state could not be saved, so a newer feed date is never lost silently.
     func saveOrThrow(_ prefs: UpdatePreferences) throws

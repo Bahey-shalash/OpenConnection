@@ -6,7 +6,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// What the notifications of a rule say when an app makes many connections (F-24 of the December 2026 audit: one notification for each).
+/// What the notifications of a rule say when an app makes many connections (without grouping there was one notification for each).
 @MainActor struct RuleNoticesTests {
     private final class Log {
         var posted: [(body: String, slot: NotificationSlot)] = []

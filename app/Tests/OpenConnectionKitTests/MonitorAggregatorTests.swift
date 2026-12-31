@@ -17,7 +17,7 @@ import Testing
         MonitorAggregator.visible(all, filter: filter, search: "", range: .all, includeLocal: includeLocal, additionalLocalRanges: extra, now: now).map(\.id)
     }
 
-    /// BUG-MDL-05: a row with no direction (every service row) is neither incoming nor outgoing.
+    /// A row with no direction (every service row) is neither incoming nor outgoing.
     @Test("rows without a direction pass neither direction filter")
     func rowsWithoutADirectionPassNeitherDirectionFilter() {
         let rows = [
@@ -29,8 +29,8 @@ import Testing
         #expect(ids(rows, filter: .all) == ["in", "out", "none"])
     }
 
-    /// BUG-MDL-06: with the switch off every range a "Local Network" rule matches is hidden, not four prefixes, and so are loopback
-    /// and the broadcast address. `fc00::/8` and `224.1.0.0` are outside the engine's set (BUG-SVC-04), so they stay.
+    /// With the switch off every range a "Local Network" rule matches is hidden, not four prefixes, and so are loopback
+    /// and the broadcast address. `fc00::/8` and `224.1.0.0` are outside the engine's set, so they stay.
     @Test("with Include local network off every local range is hidden")
     func includeLocalNetworkOffHidesEveryLocalRange() {
         let local = [

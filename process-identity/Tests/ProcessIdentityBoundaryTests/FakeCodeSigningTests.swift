@@ -7,7 +7,7 @@ import Testing
 @testable import ProcessIdentityBoundary
 
 /// The contract suite for the fake, so it cannot drift from Security (the live adapter runs the same contract in
-/// `SecurityCodeSigningIntegrationTests`). The fake then scripts the processes a real run cannot produce (TST-IDN-02).
+/// `SecurityCodeSigningIntegrationTests`). The fake then scripts the processes a real run cannot produce.
 struct FakeCodeSigningTests {
     private let token = AuditTokenFixtures.synthetic(pid: 4242)
 

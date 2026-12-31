@@ -6,10 +6,6 @@ import ProcessIdentityBoundary
 import DNSProxyCore
 import DNSResolver
 
-// Original NEDNSProxyProvider. Vendor evidence only establishes that the installed product declares a
-// provider class named LSDNSProxyProvider for the `com.apple.networkextension.dns-proxy` slot and the
-// `dns-proxy-systemextension` entitlement. Everything below is our own design.
-
 enum DNSProxyError: Error, Equatable { case alreadyStarted, noUsableSystemResolver, invalidBundleConfiguration, serviceUnavailable, stopped }
 
 /// Receives the system's DNS flows, forwards each query through the resolver package and returns the
@@ -17,7 +13,7 @@ enum DNSProxyError: Error, Equatable { case alreadyStarted, noUsableSystemResolv
 /// (macOS 27) a rejected flow was not resolved by the system either, so rejecting is kept to those cases.
 ///
 /// The provider starts and stops the proxy; `DNSProxyComposition` builds it and `DNSStoredSettingsFetch` gets its settings when
-/// macOS starts it without any (SRP-PLAT-04), switching over when they arrive after the start or change while it runs. Every mutable
+/// macOS starts it without any, switching over when they arrive after the start or change while it runs. Every mutable
 /// field is guarded by `lock`.
 @available(macOS 15.4, *)
 @objc(OpenConnectionDNSProxyProvider)
@@ -31,7 +27,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private var networkWatch: AnyObject?
     private var watcher: DNSActiveProfileWatcher?
     private var reporter: DNSTelemetryReporter?
-    /// The settings fetch of a start without options or after a change, and its channel; a stop cancels both (BUG-PLAT-04). One runs at a time.
+    /// The settings fetch of a start without options or after a change, and its channel; a stop cancels both. One runs at a time.
     private var settingsTask: Task<Bool, Never>?
     private var isFetchingSettings = false
     private var settingsChannel: (any DNSStoredSettingsSource)?

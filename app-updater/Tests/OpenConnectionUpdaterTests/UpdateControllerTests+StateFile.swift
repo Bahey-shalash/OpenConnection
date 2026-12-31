@@ -6,8 +6,8 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// What the check does with the state file: BUG-UPD-03 (the newest accepted feed date is never reset by a state file that cannot be read
-/// or written) and SRP-UPD-02 (the check changes only its own fields, whatever the app wrote meanwhile).
+/// What the check does with the state file: the newest accepted feed date is never reset by a state file that cannot be read
+/// or written, and the check changes only its own fields, whatever the app wrote meanwhile.
 extension UpdateControllerTests {
     private var stateDir: URL { root.appendingPathComponent("Updates") }
     private var stateFile: URL { stateDir.appendingPathComponent("updates.json") }

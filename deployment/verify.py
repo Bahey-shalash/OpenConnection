@@ -102,7 +102,7 @@ DEVELOPMENT_MARKER = 'Example Blocklist'
 DEVELOPMENT_MARKER_SOURCE = 'app/Sources/OpenConnectionKit/Models/DemoData.swift'
 
 # Recorded in the JSON. The verifier does run one executable, the built daemon with --default-settings and --validate-settings
-# (daemon_default_settings), and says so here (audit finding BUG-DEP-01).
+# (daemon_default_settings), and says so here.
 LIMITATIONS = [
     'One executable was launched: the built daemon, with --default-settings and then with --validate-settings on a temporary copy of '
     'what it printed (no Keychain access, no listener, nothing registered). No other executable was launched.',
@@ -234,7 +234,7 @@ def check_filter_mach_service_group(app):
 
 
 def check_filter_providers(app):
-    """Exactly two provider slots, each with our own class (the vendor's app uses LSDNSProxyProvider in the DNS slot)."""
+    """Exactly two provider slots, each with our own class."""
     provider_classes = app.filter_info['NetworkExtension']['NEProviderClasses']
     require(provider_classes[FILTER_DATA_PROVIDER_SLOT] == 'OpenConnectionXPCFilterDataProvider',
             'the filter-data provider class is not OpenConnectionXPCFilterDataProvider')
@@ -651,7 +651,6 @@ def verify(app_path, signed_team):
         'dns_proxy': {
             'provider_slot': DNS_PROXY_PROVIDER_SLOT,
             'provider_class': 'OpenConnectionDNSProxyProvider',
-            'vendor_declared_class': 'LSDNSProxyProvider (installed Little Snitch metadata)',
             'entitlement': 'dns-proxy-systemextension (source file, unsigned build does not apply it)',
         },
         'app': str(app.path),

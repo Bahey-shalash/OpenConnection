@@ -209,7 +209,7 @@ struct RequestAuthorizerTests {
         #expect(!(RequestAuthorizer(settings: shown, now: now).mayShowOtherUsers(user)))
     }
 
-    /// Pins invariants.md X24 (owner decision 2): a list names the writers; without one the members of `admin` are the writers, and a
+    /// Pins invariants.md X24: a list names the writers; without one the members of `admin` are the writers, and a
     /// user the directory cannot resolve is not one.
     @Test("the writers are the listed users, or the members of admin when no list is given")
     func whoTheWritersAre() {

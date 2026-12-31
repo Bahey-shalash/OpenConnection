@@ -1,8 +1,7 @@
 import Foundation
 import ProcessIdentityBoundary
 
-// Application change protection: what a prompt shows and the replies to it (27 October 2026). The store itself is
-// `CodeRequirementStore` in PolicyService.
+// Application change protection: what a prompt shows and the replies to it. The store itself is `CodeRequirementStore` in PolicyService.
 
 /// A requirement the service stored for an executable, with the identity it was taken from.
 public struct CodeRequirementRecord: Codable, Equatable, Sendable {
@@ -52,7 +51,7 @@ public enum IdentityIssue: String, Codable, Sendable {
     case couldNotBeChecked
 }
 public enum IdentityRole: String, Codable, Sendable { case process, helper }
-/// "The program has been modified!" or "Suspicious process!" (private research notes section 4.4).
+/// "The program has been modified!" or "Suspicious process!".
 public enum IdentitySeverity: String, Codable, Sendable { case modified, suspicious }
 
 public struct StoredIdentity: Codable, Equatable, Sendable {

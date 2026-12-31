@@ -9,7 +9,7 @@ import DNSProxyCore
 
 // MARK: Attribution transport
 
-/// The DNS proxy's channel to the policy service's provider-role endpoint (SRP-PLAT-02): one lazily connected, code-pinned
+/// The DNS proxy's channel to the policy service's provider-role endpoint: one lazily connected, code-pinned
 /// connection, its `ready` handshake, and one `call` with a deadline that every request kind uses. The connection is code-pinned
 /// exactly like the filter bridge's. Unlike filter decisions, every request here is advisory, so the channel connects lazily, never
 /// blocks DNS beyond its own deadline, connects again at once after a loss and then after growing pauses (`ReconnectBackoff`), and never

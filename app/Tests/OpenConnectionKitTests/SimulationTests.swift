@@ -4,7 +4,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// "Try Your Rules": a made-up connection is held against the rules, and that is all that happens (F-25 of the December 2026 audit: it counted as
+/// "Try Your Rules": a made-up connection is held against the rules, and that is all that happens (it once counted as
 /// a use of real rules and put a made-up question among the real ones).
 @MainActor struct SimulationTests {
     private func askRule() -> Rule {

@@ -8,7 +8,7 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The provider in the deny modes of the fail-mode setting (DIP-PLAT-03, owner decision 1): the rows of the wave 2 table
+/// The provider in the deny modes of the fail-mode setting: the rows of the decision table
 /// (`FilterDataProviderTests+NoDecision`) whose verdict the provider decides itself, with what each deny mode makes of them.
 extension FilterDataProviderTests {
     /// One row: the situation, and what the provider does with a flow in it in `denyOnOverload` and in `denyAll`.

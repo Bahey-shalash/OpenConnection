@@ -15,7 +15,7 @@ import Testing
 extension XPCDecisionBridgeIntegrationTests {
     enum End: Sendable { case serviceGone, stopped }
 
-    /// Regression for the live outage of 27 October 2026, and for the guess that replaced it: a lost bridge neither denies nor allows. It
+    /// A lost bridge neither denies nor allows. It
     /// tells the provider which flows an alert was open for, and the daemon forgets them.
     @Test("a bridge that ends answers no flow and names those with an open question", arguments: [End.serviceGone, .stopped])
     func aBridgeThatEndsAnswersNoFlow(end: End) async throws {

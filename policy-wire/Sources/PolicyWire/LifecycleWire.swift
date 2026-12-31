@@ -1,7 +1,7 @@
 import Foundation
 
-// Process lifecycle events from the Endpoint Security system extension (27 October 2026). Original design. The tracker
-// and the listener are in PolicyService (`ProcessLifecycle.swift`).
+// Process lifecycle events from the Endpoint Security system extension. The tracker and the listener are in PolicyService
+// (`ProcessLifecycle.swift`).
 
 public struct ProcessLifecycleEvent: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case exec, exit }

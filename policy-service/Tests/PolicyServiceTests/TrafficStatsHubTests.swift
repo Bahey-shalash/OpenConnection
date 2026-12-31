@@ -11,7 +11,7 @@ import TrafficStats
 @testable import PolicyService
 
 /// `TrafficStatsHub` over the one history store: the `history` reply for the behaviours the retired history store's own tests pinned
-/// (repeat flows of one process, a report handed over out of order, and the injected clock, DIP-MON-02), and its statistics.
+/// (repeat flows of one process, a report handed over out of order, and the injected clock), and its statistics.
 struct TrafficStatsHubTests {
     let now0 = Date(timeIntervalSince1970: 1_800_000_000)
     let day: TimeInterval = 86_400
@@ -52,8 +52,7 @@ struct TrafficStatsHubTests {
         #expect(snapshot.totalTraffic == TrafficCounter(sent: 2_000, received: 4_000))
     }
 
-    /// A decision stamped earlier but handed over after a later one is still listed (BUG-MON-04 needs no clamp: the store places an
-    /// event by its own time).
+    /// A decision stamped earlier but handed over after a later one is still listed (no clamp is needed: the store places an event by its own time).
     @Test("a flow decided earlier but handed over later is listed")
     func aFlowDecidedEarlierButHandedOverLaterIsListed() async throws {
         let clock = ManualClock(now: origin.addingTimeInterval(3))
@@ -67,7 +66,7 @@ struct TrafficStatsHubTests {
         #expect(snapshot.connections.map(\.descriptor.flowID) == ["flow-aa", "flow-b"], "both listed, by start time")
     }
 
-    /// DIP-MON-02: report times are the hub's injected clock, never `Date()`.
+    /// Report times are the hub's injected clock, never `Date()`.
     @Test("report times are the injected clocks")
     func reportTimesAreTheInjectedClocks() async throws {
         let clock = ManualClock(now: origin)

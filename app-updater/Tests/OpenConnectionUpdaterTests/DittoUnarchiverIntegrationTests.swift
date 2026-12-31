@@ -6,7 +6,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// BUG-UPD-05: the unpacker cannot hang on a full standard-error pipe, cannot run forever, and cannot fill the disk. It runs child
+/// The unpacker cannot hang on a full standard-error pipe, cannot run forever, and cannot fill the disk. It runs child
 /// processes (`/bin/sh`, the real `ditto`) and waits on the system clock: the timeout test is a real wait of half a second.
 @Suite(.tags(.integration))
 struct DittoUnarchiverIntegrationTests {
@@ -53,7 +53,7 @@ struct DittoUnarchiverIntegrationTests {
         #expect(throws: (any Error).self) { try DittoUnarchiver(fileSystem: LiveFileSystem(), clock: SystemClock()).unpack(archive: f, into: root) }
     }
 
-    /// Pins BUG-UPD-05: a program that writes 300,000 bytes to standard error (more than a pipe holds) and fails is reported with its exit
+    /// A program that writes 300,000 bytes to standard error (more than a pipe holds) and fails is reported with its exit
     /// status and the start of its message. The old code read standard error only after the program exited, so this never returned.
     @Test("a large standard error does not block")
     func largeStandardErrorDoesNotBlock() throws {
@@ -66,7 +66,7 @@ struct DittoUnarchiverIntegrationTests {
         #expect(reason.utf8.count < 8192, "the message is capped")
     }
 
-    /// Pins BUG-UPD-05: a program that never ends is stopped at the timeout.
+    /// A program that never ends is stopped at the timeout.
     @Test("the timeout stops the unpacker")
     func timeoutStopsTheUnpacker() throws {
         let started = Date()
@@ -79,7 +79,7 @@ struct DittoUnarchiverIntegrationTests {
         #expect(Date().timeIntervalSince(started) < 10)
     }
 
-    /// Pins BUG-UPD-05: output that grows past the cap while the program runs stops it.
+    /// Output that grows past the cap while the program runs stops it.
     @Test("the unpacked size is capped while running")
     func unpackedSizeIsCappedWhileRunning() throws {
         let error = #expect(throws: UpdateError.self) {
@@ -92,7 +92,7 @@ struct DittoUnarchiverIntegrationTests {
         #expect(reason.contains("unpacks to more than"), "\(reason)")
     }
 
-    /// Pins BUG-UPD-05 with the real ditto: a zip that expands far beyond its size is refused, however fast it unpacks.
+    /// With the real ditto: a zip that expands far beyond its size is refused, however fast it unpacks.
     @Test("a real zip bomb is refused")
     func realDittoZipBombIsRefused() throws {
         let src = root.appendingPathComponent("src")

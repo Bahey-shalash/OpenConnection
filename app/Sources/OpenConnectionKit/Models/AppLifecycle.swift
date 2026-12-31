@@ -4,7 +4,7 @@ import PolicyCore
 
 /// What runs because the app runs, with or without a window: the housekeeping, the countdown of an alert, the installed service's connection, the built-in
 /// lists, the global shortcuts, the alert window and the extension status. Started once at launch by the app delegate, never by a view,
-/// so all of it works with the main window closed and the menu bar item hidden (BUG-ACT-01, BUG-ACT-02).
+/// so all of it works with the main window closed and the menu bar item hidden.
 @MainActor public final class AppLifecycle {
     /// Opens and closes the alert window as alerts come and go, with or without the menu bar item.
     public let alertWindow: AlertWindowPresenter
@@ -93,7 +93,7 @@ import PolicyCore
         hotKeys.apply(store.settings.hotKeys)
     }
 
-    /// A signed build talks to the policy service installed next to it, as the vendor's app does; nothing to type in. Called by
+    /// A signed build talks to the policy service installed next to it; nothing to type in. Called by
     /// `start()`, never from an initializer: SwiftUI re-runs the App's initializers and every throwaway model would start its own
     /// polling connection (seen in the VM as a busy app with an empty window).
     private func connectToInstalledService() {

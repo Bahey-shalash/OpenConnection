@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build and inspect the original product. Never installs, registers a daemon or activates filters."""
+"""Build and inspect the product. Never installs, registers a daemon or activates filters."""
 from pathlib import Path
 import argparse,datetime,json,subprocess,sys
 root=Path(__file__).resolve().parent
@@ -18,6 +18,8 @@ if a.signed and not a.identity.startswith('Developer ID Application:'):p.error('
 now=datetime.datetime.now().astimezone();stamp=now.strftime('%Y%m%dT%H%M%S')
 # One integer that increases every minute (see generate.py): macOS replaces an installed extension only for a higher CFBundleVersion.
 build_number=build_number_from(now)
+# Git ignores the log folder, so a fresh clone does not have it.
+(root/'Verification').mkdir(parents=True,exist_ok=True)
 log=root/'Verification'/('build-'+stamp+'.log');verify=root/'Verification'/('layout-'+stamp+'.json')
 commands=[[sys.executable,str(root/'generate.py'),'--build-number',build_number]+(['--signing','development'] if a.development else ['--signing','developer-id'] if a.signed else [])+(['--no-endpoint-security'] if a.no_endpoint_security else [])]
 for option in ['team','identity','app_profile','filter_profile','endpoint_security_profile']:

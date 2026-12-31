@@ -5,7 +5,7 @@ import Testing
 
 @testable import OpenConnectionKit
 
-/// BUG-MDL-14: a settings envelope from the service that this build could not decode was replaced by the local settings.
+/// A settings envelope from the service that this build could not decode was replaced by the local settings.
 extension ConfigurationMirrorTests {
     private var newerEnvelope: Data { Data(#"{"schema":2,"values":{"security":"from a newer build"}}"#.utf8) }
 

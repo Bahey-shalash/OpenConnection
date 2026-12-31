@@ -3,7 +3,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// SRP-UPD-02: the newest accepted feed date is its own state with one owner (the update controller). A feed older than it is a replay.
+/// The newest accepted feed date is its own state with one owner (the update controller). A feed older than it is a replay.
 struct FeedTrustStateTests {
     private let newer = Date(timeIntervalSince1970: 1_800_000_000)
     private let older = Date(timeIntervalSince1970: 1_700_000_000)

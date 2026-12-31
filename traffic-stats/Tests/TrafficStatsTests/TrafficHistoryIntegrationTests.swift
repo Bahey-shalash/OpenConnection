@@ -5,7 +5,7 @@ import Testing
 
 @testable import TrafficStats
 
-/// The one-million-event run (TST-MON-03): it takes seconds, so it is tagged `.integration` and left out of `--skip IntegrationTests`.
+/// The one-million-event run: it takes seconds, so it is tagged `.integration` and left out of `--skip IntegrationTests`.
 /// It feeds one million seeded events (about 40 hours of traffic from 50 programs and 2,000 hosts) through one `TrafficHistory`,
 /// then checks that nothing is rejected, that the in and out bytes of every event are still in the all-time totals and in the 3-day
 /// window, and that the finest tier stays at its bound. It prints the throughput. The 50,000-event conservation test, which checks

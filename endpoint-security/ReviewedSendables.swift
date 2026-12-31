@@ -1,7 +1,7 @@
 import Foundation
 import EndpointSecurity
 
-// The only `@unchecked Sendable` conformances of this module (CC-PLAT-01, FR-24). Everything else is checked by the compiler: state
+// The only `@unchecked Sendable` conformances of this module (FR-24). Everything else is checked by the compiler: state
 // shared between threads sits behind a `Mutex`. Foundation marks its XPC classes as not Sendable and Endpoint Security hands out its
 // client as a raw pointer, so the sender and the client hold them through these holders, and each says why that is safe. A new entry
 // needs the same: a reason a reviewer can check. (The filter module keeps its own list in `filter-platform/ReviewedSendables.swift`.)

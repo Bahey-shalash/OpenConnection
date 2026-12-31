@@ -5,7 +5,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// SRP-UPD-01, DIP-UPD-04, CC-UPD-04: one decision for "may this bundle replace the running app", asked by stage, install and rollback.
+/// One decision for "may this bundle replace the running app", asked by stage, install and rollback.
 struct BundleAdmissionTests {
     private let scratch = ScratchFolder("updater-admission")
     private let root: URL

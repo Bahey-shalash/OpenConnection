@@ -1,7 +1,7 @@
 import Testing
 @testable import OpenConnectionKit
 
-/// BUG-CFG-05: a failure part way through "Allow Apps Already Installed" leaves only the apps without a rule in the sheet.
+/// A failure part way through "Allow Apps Already Installed" leaves only the apps without a rule in the sheet.
 struct InstalledAppsAllowingTests {
     private struct Refused: Error {}
     private func app(_ n: String, chosen: Bool = true) -> InstalledAppsSheet.Candidate {

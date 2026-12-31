@@ -1,6 +1,6 @@
 import Foundation
 
-/// Where an IP address is, as far as the database knows. Original wire/model type.
+/// Where an IP address is, as far as the database knows.
 public struct GeoLocation: Codable, Equatable, Hashable, Sendable {
     /// ISO 3166-1 alpha-2 (upper case), or "ZZ" never: unknown locations are reported as `nil` by the lookup.
     public let countryCode: String

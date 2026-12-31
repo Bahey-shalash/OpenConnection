@@ -21,7 +21,7 @@ enum DeploymentFiles {
     }
 
     /// The build number in the form `build.py` passes (`build_number_from`: whole minutes since the Unix epoch; this is 2026-10-28 18:55 in
-    /// Zurich). It is above 20261028, the first integer of the dotted `YYYYMMDD.HHMM` form that was installed before.
+    /// Zurich). It is above 20261028, the first integer of a dotted `YYYYMMDD.HHMM` build number, which a build may replace.
     static let buildNumber = "29886835"
     /// The team the development generation is given.
     static let developmentTeam = "ABCDE12345"

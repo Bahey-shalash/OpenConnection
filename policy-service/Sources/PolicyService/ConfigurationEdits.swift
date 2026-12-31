@@ -3,7 +3,7 @@ import PolicyCore
 import PolicyWire
 import TrafficStats
 
-/// The pure edits of a configuration (SRP-SVC-03): what one change's operations make of it, a subscription's group replacement,
+/// The pure edits of a configuration: what one change's operations make of it, a subscription's group replacement,
 /// which rules an edit removed, what a client sees without the blocklists, and the rule an answer to a prompt stores. Nothing
 /// here saves, authorizes or applies; `ConfigurationService` does that around these.
 enum ConfigurationEdits {

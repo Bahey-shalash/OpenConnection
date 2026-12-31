@@ -6,7 +6,7 @@ import Testing
 
 @testable import DNSResolver
 
-/// SRP-RES-03: the lifecycle shared by the three upstream exchanges, on a manual clock and a serial queue of the test's own.
+/// The lifecycle shared by the three upstream exchanges, on a manual clock and a serial queue of the test's own.
 struct DeadlineExchangeTests {
     private let queue = DispatchQueue(label: "local.openconnection.dns.test-exchange")
     private let clock = ManualClock()

@@ -54,7 +54,7 @@ struct NetworkDNSTransportTests {
         #expect(fixture.counts().0 == 2)
     }
 
-    /// Pins BUG-RES-02: a datagram that does not answer the query (here another transaction ID) is dropped, and the real answer
+    /// A datagram that does not answer the query (here another transaction ID) is dropped, and the real answer
     /// that follows is taken, over UDP and without a TCP fallback.
     @Test("a stray UDP datagram is ignored and the real answer is taken")
     func strayUDPDatagramIsIgnoredAndTheRealAnswerIsTaken() async throws {

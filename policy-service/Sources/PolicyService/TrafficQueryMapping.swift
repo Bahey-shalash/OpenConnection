@@ -2,7 +2,7 @@ import Foundation
 import PolicyWire
 import TrafficStats
 
-/// The pure half of the statistics queries (SRP-SVC-09): the wire queries as the store's kinds, filters and sorts, the store's
+/// The pure half of the statistics queries: the wire queries as the store's kinds, filters and sorts, the store's
 /// answers as wire rows, and the persistent store's answers merged with the live store's while the recording switch is off.
 ///
 /// While recording is off, both stores see every connection's `all` counts (the persistent one as nameless counts), so `all` and

@@ -37,7 +37,7 @@ struct SavedFailModeTests {
         #expect(FailModeState(saved: saved).verdict(for: .noBridge) == .allow)
     }
 
-    /// F-02, owner decision: a damaged copy starts by allowing until the service answers, by default.
+    /// A damaged copy starts by allowing until the service answers, by default.
     @Test("a damaged saved state with the default setting allows until the service answers", arguments: SavedFailModeTests.damagedCopies)
     func aDamagedSavedStateWithTheDefaultAllows(content: String) {
         fileSystem.seed(file, Data((content == "long" ? String(repeating: "x", count: 300) : content).utf8))
@@ -50,7 +50,7 @@ struct SavedFailModeTests {
         #expect(FailModeState(saved: saved).current.protection == .closed, "the next answer replaces the damaged copy")
     }
 
-    /// F-02, owner decision: with `block` chosen, a damaged copy blocks until the service answers.
+    /// With `block` chosen, a damaged copy blocks until the service answers.
     @Test("a damaged saved state with the block setting blocks until the service answers", arguments: SavedFailModeTests.damagedCopies)
     func aDamagedSavedStateWithTheBlockSettingBlocks(content: String) {
         fileSystem.seed(file, Data((content == "long" ? String(repeating: "x", count: 300) : content).utf8))
@@ -69,7 +69,7 @@ struct SavedFailModeTests {
         #expect(FailModeState(saved: saved).verdict(for: .noBridge) == .allow)
     }
 
-    /// F-02, owner decision: a valid saved closed state (Block Everything or Silent Deny) denies unanswered flows with either setting.
+    /// A valid saved closed state (Block Everything or Silent Deny) denies unanswered flows with either setting.
     @Test("a valid saved closed state denies with either damaged-state default", arguments: [FilterDamagedDefault.allow, .block])
     func aValidClosedStateDeniesWithEitherDefault(damagedDefault: FilterDamagedDefault) {
         FailModeState(saved: saved).learn(.allow, protection: .closed, damagedDefault: damagedDefault)
@@ -81,7 +81,7 @@ struct SavedFailModeTests {
         #expect(next.verdict(for: .silentService) == .deny)
     }
 
-    /// F-02, owner addition: a damaged file with no answer yet allows, and flags that the owner must be asked once at launch.
+    /// A damaged file with no answer yet allows, and flags that the owner must be asked once at launch.
     @Test("a damaged saved state with no answer yet allows and sets the pending prompt flag")
     func aDamagedStateWithNoAnswerAllowsAndIsPending() {
         fileSystem.seed(file, Data("{".utf8))
@@ -140,7 +140,7 @@ struct SavedFailModeTests {
         #expect(FailModeState(saved: saved).current == FailMode(.denyAll, protection: .open))
     }
 
-    /// F-02: a saved Block Everything or Silent Deny state keeps denying across a restart, before the service answers.
+    /// A saved Block Everything or Silent Deny state keeps denying across a restart, before the service answers.
     @Test("a saved closed state survives a restart and denies while the service is away")
     func aClosedStateSurvivesARestart() throws {
         FailModeState(saved: saved).learn(.allow, protection: .closed)
@@ -178,7 +178,7 @@ struct SavedFailModeTests {
         await provider.stopAndWait()
     }
 
-    /// F-02, the provider's side: Block Everything saved and the service away, so a flow that waits for no bridge is dropped.
+    /// The provider's side: Block Everything saved and the service away, so a flow that waits for no bridge is dropped.
     @Test("a provider with a saved closed state drops a flow while no service is there")
     func aProviderWithAClosedStateDropsTheFlow() async throws {
         guard #available(macOS 15.4, *) else { return }
@@ -192,7 +192,7 @@ struct SavedFailModeTests {
         await provider.stopAndWait()
     }
 
-    /// F-02: with nothing saved and the service away, the default still allows, as it did before the saved state.
+    /// With nothing saved and the service away, the default still allows, as it did before the saved state.
     @Test("a provider with nothing saved allows a flow while no service is there")
     func aProviderWithNothingSavedAllows() async throws {
         guard #available(macOS 15.4, *) else { return }

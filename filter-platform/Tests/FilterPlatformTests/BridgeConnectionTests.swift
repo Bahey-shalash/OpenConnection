@@ -3,7 +3,7 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The provider's link to the service on its own (SRP-PLAT-01): running, connected, backing off.
+/// The provider's link to the service on its own: running, connected, backing off.
 struct BridgeConnectionTests {
     /// F09: the first attempt after a loss comes at once, because launchd starts the next service at once; the pauses grow to 5 s. One retry
     /// is scheduled at a time.

@@ -2,7 +2,7 @@ import Foundation
 import Synchronization
 
 /// Bounds the operations of one connection during shutdown: it admits operations until it closes, then lets a closer wait until
-/// every admitted one has ended. The one drain primitive of the service (DIP-SVC-04): the agent endpoint's calls and a provider
+/// every admitted one has ended. The one drain primitive of the service: the agent endpoint's calls and a provider
 /// connection's flow and DNS calls all run through one.
 final class ListenerOperationGate: Sendable {
     private struct State {

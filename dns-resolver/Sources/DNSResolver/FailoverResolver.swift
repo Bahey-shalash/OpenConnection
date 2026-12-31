@@ -98,7 +98,7 @@ public struct FailoverResolver: Sendable {
         }
     }
     /// When every resolver failed: a failed authentication (trust, name or pin) is reported as such, the primary's first, so a
-    /// resolver that may be intercepted is not hidden behind "all resolvers failed" (BUG-RES-01); otherwise the combined failure.
+    /// resolver that may be intercepted is not hidden behind "all resolvers failed"; otherwise the combined failure.
     static func combinedFailure(_ primary: Error?, _ secondary: Error?) -> ResolverError {
         for failure in [primary, secondary] {
             if let typed = failure as? ResolverError, [.trustFailure, .pinMismatch, .invalidCertificate].contains(typed) { return typed }

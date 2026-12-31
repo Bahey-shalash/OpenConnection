@@ -1,9 +1,7 @@
 import Foundation
 import PolicyCore
 
-// World-map data. Original design on top of vendor evidence (private research notes section 1): the vendor Monitor
-// resolves a connection's address to country, city and coordinates locally, from a database file, and draws sites and lines.
-// Here the service does the lookup (`GeoLocationProviding`, implemented by the daemon over the `GeoLookup` package) and exposes the
+// World-map data. The service does the lookup (`GeoLocationProviding`, implemented by the daemon over the `GeoLookup` package) and exposes the
 // result on traffic connection rows and as a per-place summary. The service never contacts a geolocation service.
 
 /// Where a connection's remote end is. Wire type; independent of the lookup package so clients need only this module.
@@ -11,7 +9,7 @@ public struct TrafficLocation: Codable, Equatable, Hashable, Sendable {
     public enum Kind: String, Codable, Sendable {
         /// The database knows the place.
         case located
-        /// A private, loopback or link-local address: "Local Network" on the vendor's map. Decided from the address alone.
+        /// A private, loopback or link-local address: "Local Network" on the map. Decided from the address alone.
         case localNetwork
         /// Not in the database, or the database marks the range unknown ("Unknown Location").
         case unknown
@@ -40,9 +38,9 @@ public struct TrafficLocation: Codable, Equatable, Hashable, Sendable {
     public static let unknown = TrafficLocation(kind: .unknown)
 }
 
-/// Addresses the map and the connection rows label "Local Network": exactly the addresses a "Local Network" rule matches by its
-/// built-in set (BUG-SVC-04). The answer comes from `PolicyCore.LocalNetwork`, the type the engine itself matches with, so the label cannot
-/// drift from the engine's definition. The user's additional local ranges are not part of it.
+/// Addresses the map and the connection rows label "Local Network": exactly the addresses a "Local Network" rule matches by its built-in set. The
+/// answer comes from `PolicyCore.LocalNetwork`, the type the engine itself matches with, so the label cannot drift from the engine's definition.
+/// The user's additional local ranges are not part of it.
 public enum LocalAddress {
     public static func isLocal(_ text: String) -> Bool { LocalNetwork.builtIn.contains(text) }
 }

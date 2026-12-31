@@ -6,7 +6,7 @@ import Testing
 @testable import TrafficStats
 
 /// The tiers past 3 days, their capped deterministic roll-up and the replay of a store under the caps (history-store-design.md,
-/// section 2, plan step 5).
+/// section 2).
 extension TrafficHistoryTests {
     private var t0: Int64 { 1_800_000_000 }
 

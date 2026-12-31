@@ -6,7 +6,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// SRP-UPD-02 and DIP-UPD-03: the preferences store on the in-memory file system, where a failing disk can be scripted. Preferences and the
+/// The preferences store on the in-memory file system, where a failing disk can be scripted. Preferences and the
 /// feed trust state both live in the one `updates.json`, in the format it always had.
 struct FilePreferencesStoreTests {
     private let directory = URL(fileURLWithPath: "/state/Updates")

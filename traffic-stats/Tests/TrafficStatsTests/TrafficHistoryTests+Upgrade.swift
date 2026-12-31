@@ -53,7 +53,7 @@ extension TrafficHistoryTests {
         #expect(throws: TrafficStatsError.configurationMismatch) { try UserTrafficHistory.decodeSnapshot(bytes, configuration: custom) }
     }
 
-    /// BUG-MON-05 across a restart: the overflow share is in the version 4 snapshot, so a hide after a restore still takes it from
+    /// Across a restart: the overflow share is in the version 4 snapshot, so a hide after a restore still takes it from
     /// "(other)" and not from the key added later.
     @Test("hide after a restore takes the overflow share from other")
     func hideAfterARestoreTakesTheOverflowShareFromOther() throws {

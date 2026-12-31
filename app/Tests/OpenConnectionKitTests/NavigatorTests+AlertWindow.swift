@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import OpenConnectionKit
 
-/// BUG-ACT-01: the alert window opens and closes with the alerts, from the model and not from the menu bar label.
+/// The alert window opens and closes with the alerts, from the model and not from the menu bar label.
 extension NavigatorTests {
     @Test("the alert window opens and closes as alerts come and go, without the menu bar label")
     func alertWindowOpensAndClosesAsAlertsComeAndGoWithoutTheMenuBarLabel() async {

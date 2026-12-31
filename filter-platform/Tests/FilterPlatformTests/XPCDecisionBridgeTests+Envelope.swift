@@ -8,7 +8,7 @@ import Testing
 @testable import FilterPlatform
 
 /// What a flow's facts become on the wire (K09, F05): a portless claim for ICMP, nothing for facts that do not hold together, and the
-/// IPv4 or unscoped address of the peers Network reports in other shapes (BUG-PLAT-03).
+/// IPv4 or unscoped address of the peers Network reports in other shapes.
 extension XPCDecisionBridgeTests {
     @Test("an ICMP flow becomes a portless provider claim")
     func icmpFlowsBecomePortlessProviderClaims() throws {
@@ -61,7 +61,7 @@ extension XPCDecisionBridgeTests {
         #expect(try port(.outgoing) == nil)
     }
 
-    // MARK: peers in other shapes (BUG-PLAT-03)
+    // MARK: peers in other shapes
 
     private func peerFlow(_ token: Data, _ host: NWEndpoint.Host, family: Int32) -> CapturedFlow {
         CapturedFlow(

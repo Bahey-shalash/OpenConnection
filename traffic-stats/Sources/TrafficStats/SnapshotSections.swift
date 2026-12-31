@@ -1,6 +1,6 @@
 import Foundation
 
-// The sections of the per-user snapshot, each with its writer and reader side by side (SRP-MON-04). The key tables, the tiers and
+// The sections of the per-user snapshot, each with its writer and reader side by side. The key tables, the tiers and
 // the destination table keep theirs with their types.
 
 extension UserTrafficHistory {

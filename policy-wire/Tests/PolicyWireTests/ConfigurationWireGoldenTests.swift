@@ -5,8 +5,8 @@ import PolicyWireTestSupport
 import SharedTestSupport
 import PolicyWire
 
-/// Golden payloads of the agent RPCs added from 27 October 2026, in `WireCoding` (sorted keys, ISO 8601 dates). The subscription,
-/// cancel and filter-verification payloads of `ManagementWire.swift` are in `ManagementWireGoldenTests`.
+/// Golden payloads of the configuration agent RPCs, in `WireCoding` (sorted keys, ISO 8601 dates). The subscription, cancel and
+/// filter-verification payloads of `ManagementWire.swift` are in `ManagementWireGoldenTests`.
 struct ConfigurationWireGoldenTests {
     private typealias F = WireGoldenFixtures
     private let topic = "ConfigurationWire"
@@ -164,7 +164,7 @@ struct ConfigurationWireGoldenTests {
             ChangeKind.allCases.map(\.rawValue) == ["configuration", "settings", "activeProfile", "subscriptions", "prompts", "network", "filterVerification"])
     }
 
-    /// Pins invariants.md X10 and CC-SVC-06: the application change payloads. A `Prompt` inside them is ISO 8601, like `prompts`.
+    /// Pins invariants.md X10: the application change payloads. A `Prompt` inside them is ISO 8601, like `prompts`.
     @Test("the application change payloads match their goldens")
     func applicationChangePayloads() throws {
         try expectGolden([F.codeRequirement], "CodeRequirementRecordList")

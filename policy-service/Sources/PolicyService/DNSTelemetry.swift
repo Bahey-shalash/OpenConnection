@@ -5,8 +5,7 @@ import ProcessIdentityBoundary
 import PolicyWire
 import Synchronization
 
-// DNS dashboard and log backend: process resolution and the memory-only hub. The messages, and how their fields follow the
-// vendor's, are in PolicyWire (`DNSTelemetryWire.swift`).
+// DNS dashboard and log backend: process resolution and the memory-only hub. The messages are in PolicyWire (`DNSTelemetryWire.swift`).
 
 // MARK: Process resolution
 
@@ -82,7 +81,7 @@ public final class DNSTelemetryHub: Sendable {
         var callsProxy = false
         var pushCount: UInt64 = 0
         var othersHidden: @Sendable () async -> Bool = { true }
-        /// Entries dropped because a record was invalid (too long, bad name) (BUG-SVC-05).
+        /// Entries dropped because a record was invalid (too long, bad name).
         var rejectedRecordCount = 0
         var lastLogSequence: UInt64 { nextSequence - 1 }
 

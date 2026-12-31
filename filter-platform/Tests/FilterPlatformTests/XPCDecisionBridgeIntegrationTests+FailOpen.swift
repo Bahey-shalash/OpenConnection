@@ -11,7 +11,7 @@ import Testing
 
 @testable import FilterPlatform
 
-/// The bridge's "no decision" cases against a scripted service (DIP-PLAT-03, X32, X36, X37): each ends in allow today, and only an
+/// The bridge's "no decision" cases against a scripted service (X32, X36, X37): each ends in allow today, and only an
 /// open alert nobody answered ends in deny. The two decision tables are here as parameterised tests, one named case per row: the
 /// flows whose facts cannot become an envelope (F05) and the replies the bridge cannot use (F07).
 extension XPCDecisionBridgeIntegrationTests {
@@ -213,7 +213,7 @@ extension XPCDecisionBridgeIntegrationTests {
         #expect(verdict == .allow, "\(row.transport)")
     }
 
-    /// Pins invariants.md K33 (BUG-PLAT-05), bridge half: the cases the bridge decides at once complete before `decide` returns,
+    /// Pins invariants.md K33, bridge half: the cases the bridge decides at once complete before `decide` returns,
     /// so the provider can return their verdict from `handleNewFlow` instead of resuming the flow later.
     @Test("decisions made at once complete before decide returns")
     func decisionsMadeAtOnceCompleteBeforeDecideReturns() async throws {

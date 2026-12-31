@@ -115,8 +115,8 @@ private struct ParityRig {
     }
     func legacyHide(_ n: Int, user: UInt32) async -> Bool { await calls(user).hide(flowID: Self.flowID(n).uuidString) }
 
-    /// Every agent reply of each user now, compared with the recorded `checkpoint-<name>-user-<uid>.json` after the named `deltas`.
-    /// The recordings are the retired store's answers and are never written again.
+    /// Every agent reply of each user now, compared with the recorded `checkpoint-<name>-user-<uid>.json` after the named `deltas`. The recordings are
+    /// never written again.
     func checkpoint(_ name: String, log: [String: Any], deltas: [ParityDelta] = [], sourceLocation: SourceLocation = #_sourceLocation) async throws {
         for user in tokens.keys.sorted() {
             var replies = try await replies(of: user)
@@ -178,14 +178,12 @@ private struct ParityRig {
     }
 }
 
-/// The one store gives the answers both history stores gave, apart from the named differences (history-store-design.md, plan
-/// steps 1 and 6).
+/// The history store gives the recorded answers, apart from the named differences (history-store-design.md, section 6).
 ///
 /// One scripted two-day scenario drives the provider session, the coordinator and `TrafficStatsHub` on a manual clock: two users, a
-/// prompt, a deny, a "hide from monitor" rule, a hide RPC, the retired history store's capacity edge (it held four flows), an idle
-/// open flow and a clock stepped back. Each checkpoint compares every agent reply of each user (the legacy `history` and every
-/// traffic call) with what the two stores answered, recorded in `Golden/HistoryParity/` before the history store went. Every
-/// difference is a `ParityDelta` named after section 6 of the design.
+/// prompt, a deny, a "hide from monitor" rule, a hide RPC, a capacity edge of four flows, an idle open flow and a clock stepped back.
+/// Each checkpoint compares every agent reply of each user (the legacy `history` and every traffic call) with the recording in
+/// `Golden/HistoryParity/`. Every difference is a `ParityDelta` named after section 6 of the design.
 ///
 /// Deterministic under parallel runs: its clock, tokens, scripted code signing and folder belong to the one test.
 struct HistoryParityTests {

@@ -3,7 +3,7 @@ import Foundation
 @testable import DNSResolver
 
 // The one-shot forms of the wire sessions, for the sans-I/O tests: production drives `HTTP2DoHConnection` and `HTTP1DoHSession` from the
-// connection pool, and only the tests want one exchange on a connection of its own (SRP-RES-01).
+// connection pool, and only the tests want one exchange on a connection of its own.
 
 protocol DoHWireSession {
     /// Bytes to send as soon as the connection is ready.

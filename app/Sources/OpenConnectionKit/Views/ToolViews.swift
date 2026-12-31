@@ -33,7 +33,7 @@ struct ToolNote: View {
 // MARK: Install and Activate
 
 /// State of the network filter, DNS proxy, policy service and packet-filter monitor. The state is read from the system when the
-/// screen appears, when the app becomes active and on Refresh Status, because nothing is remembered across launches (spec section 10).
+/// screen appears, when the app becomes active and on Refresh Status, because nothing is remembered across launches.
 struct ActivationView: View {
     @Environment(ActivationModel.self) private var activation
     @Environment(QuickControls.self) private var controls

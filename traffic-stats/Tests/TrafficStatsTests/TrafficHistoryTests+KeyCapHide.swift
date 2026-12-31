@@ -5,7 +5,7 @@ import Testing
 
 @testable import TrafficStats
 
-/// BUG-MON-05: `bump` sends a key to "(other)" when the bucket is full, `unbump` used to look only at whether the key exists by then.
+/// `bump` sends a key to "(other)" when the bucket is full, so `unbump` cannot look only at whether the key exists by then.
 extension TrafficHistoryTests {
     private var t0: Int64 { 1_800_000_000 }
 

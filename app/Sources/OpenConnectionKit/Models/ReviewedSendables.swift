@@ -1,6 +1,6 @@
 import OpenConnectionUpdater
 
-// The only `@unchecked Sendable` conformance of this module (DIP-MDL-04, FR-24), and it has no `nonisolated(unsafe)` beside it. Everything else
+// The only `@unchecked Sendable` conformance of this module (FR-24), and it has no `nonisolated(unsafe)` beside it. Everything else
 // is checked by the compiler: state shared between threads sits behind a `Mutex` or on the main actor. A new entry needs the same as this
 // one: a reason a reviewer can check.
 

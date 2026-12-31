@@ -4,7 +4,7 @@ import PolicyCore
 import PolicyWire
 import ProcessIdentityBoundary
 
-/// Original service state machine. IPC authentication and OS identity resolution are platform duties.
+/// Service state machine. IPC authentication and OS identity resolution are platform duties.
 /// Each flow is immutable after admission; an identifier cannot be reused to change identity/destination. The actor owns the
 /// flows, the prompts and the provider leases (`FlowLedger`), runs every verdict through `ConnectionVerdictPipeline`, and
 /// announces each final decision. Time is always the injected clock's.
@@ -70,7 +70,7 @@ public actor PolicyCoordinator {
 
     private static func engineOptions(guarded: Bool) -> PolicyEngine.Options {
         var options = PolicyEngine.Options()
-        // With a guard the adapter supplies stored-requirement states, so row 21 is modelled (default off in PolicyCore).
+        // With a guard the adapter supplies stored-requirement states, so application change protection is modelled (default off in PolicyCore).
         options.alertOnUnsatisfiedStoredRequirement = guarded
         return options
     }
@@ -241,7 +241,7 @@ public actor PolicyCoordinator {
         Log.notice(.policy, "Ending \(ending.values.joined().count) running connection(s) that are blocked now")
     }
 
-    // MARK: LuLu-style switches
+    // MARK: Traffic switches
 
     /// The enforced settings. Applies at once: with block-everything on, waiting prompts that are not exempt are denied; with the
     /// filter off they are allowed; with Apple programs
@@ -295,11 +295,10 @@ public actor PolicyCoordinator {
         return found
     }
 
-    /// Cancels one waiting prompt whose process has ended (vendor action 3: "cancel", no verdict, no rule). With
-    /// `includeOtherTerminatedOfSameExecutable` the user's other waiting prompts of the same executable whose process
-    /// has also ended are cancelled too ("Cancel All"). A prompt of a process that still runs is refused:
-    /// `ServiceError.processStillRunning`. The flow itself is finished with a deny, reason "Cancelled: the process
-    /// ended", source `.cancelled`; nothing is stored and the monitor does not count it as a denied connection.
+    /// Cancels one waiting prompt whose process has ended: no verdict and no rule from the user. With `includeOtherTerminatedOfSameExecutable` the
+    /// user's other waiting prompts of the same executable whose process has also ended are cancelled too ("Cancel All"). A prompt of a process that
+    /// still runs is refused: `ServiceError.processStillRunning`. The flow itself is finished with a deny, reason "Cancelled: the process ended",
+    /// source `.cancelled`; nothing is stored and the monitor does not count it as a denied connection.
     public func cancelPrompt(
         token: UUID, principal: AgentPrincipal, administrator: Bool = false, includeOtherTerminatedOfSameExecutable: Bool = false
     ) throws -> [UUID] {

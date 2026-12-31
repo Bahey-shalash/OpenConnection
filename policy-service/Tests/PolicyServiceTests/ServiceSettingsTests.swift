@@ -10,14 +10,14 @@ import TrafficStats
 
 @testable import PolicyService
 
-/// How the service reads the app's settings: the app schema, the vendor's flat keys, defaults and values of the wrong type.
+/// How the service reads the app's settings: the app schema, the flat keys, defaults and values of the wrong type.
 struct ServiceSettingsTests {
     private func settings(_ security: String = "", monitor: String = "", profiles: String = "") -> String {
         #"{"schema":1,"settings":{"security":{\#(security)},"monitor":{\#(monitor)},"profiles":{\#(profiles)}}}"#
     }
 
-    @Test("settings parse the app's schema, the vendor's flat keys and the defaults")
-    func settingsParseTheAppSchemaTheVendorFlatKeysAndDefaults() {
+    @Test("settings parse the app's schema, the flat keys and the defaults")
+    func settingsParseTheAppSchemaTheFlatKeysAndDefaults() {
         let defaults = ServiceSettings(json: Data("{}".utf8))
         #expect(defaults == ServiceSettings())
         #expect(!defaults.allowTerminalAccess)

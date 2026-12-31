@@ -1,0 +1,29 @@
+# Endpoint Security system extension
+
+An optional extension that is not used yet. It needs the `com.apple.developer.endpoint-security.client` entitlement, which Apple grants separately, and it has **never run** with it: no extension has been installed, signed or activated.
+
+## What it does
+
+It subscribes to `ES_EVENT_TYPE_NOTIFY_EXEC` and `ES_EVENT_TYPE_NOTIFY_EXIT` (observation only: no AUTH event, no `es_respond`, nothing can be blocked or delayed) and sends process lifecycle to the policy service. The service needs it for ended-process detection (an exit settles that a prompt's process is gone, without a SecCode lookup) and as an identity cache (the kernel-reported signing id, team id, CDHash and platform flag of an executed image). See `../policy-service/README.md`, "Process lifecycle".
+
+Files (all compiled into the extension target by `deployment/generate.py`, and into a SwiftPM package for tests):
+
+- `ProcessLifecycleSource.swift`: the `ProcessLifecycleSource` protocol and its typed start errors. The fake source (hand-emitted events, injectable start failure) is `FakeProcessLifecycleSource` in the tests.
+- `ESEventConversion.swift`: `es_message_t` to `ProcessLifecycleEvent`. Pure copy (the message is valid only inside the callback). For an exec the event describes the new image (`event.exec.target`: its pid version is what later network flows carry); for an exit, the exiting process. Empty ES strings become nil, an all-zero CDHash becomes nil.
+- `EndpointSecurityClient.swift`: `ESProcessLifecycleSource` (`es_new_client`, `es_mute_process` for its own process, `es_subscribe`, `es_delete_client`). Maps `es_new_client_result_t` to `notEntitled`, `notPermitted` (Full Disk Access), `notPrivileged`, and so on.
+- `ProcessLifecycleRelay.swift`: bounded buffer (4096 events), batches of 256. The first event goes out at once and the rest of a burst 0.25 s later; without events the relay sleeps. A failed batch is retried after 2 s. `submit` never blocks. A full buffer drops the oldest and counts it, a gap in ES sequence numbers is counted too, and the next accepted batch carries the count (`droppedEvents`) so the service knows its exit data may be incomplete. A failed batch goes back to the front, order kept.
+- `XPCLifecycleSender.swift`: the pinned provider IPC pattern: explicit Mach service (`OpenConnectionLifecycleServiceName` in the extension's Info.plist), mandatory daemon code pin before the connection resumes, nothing sent before the pinned peer has answered `ready`, finite deadlines, reconnect pause. It talks to a **separate role** (`LifecycleRPC`, `AuthenticatedLifecycleListener` in `policy-service/`) pinned to this extension's own identity (`local.openconnection.endpointsecurity`), so the extension can report lifecycle and nothing else, and the filter extension cannot forge an exit.
+- `ReviewedSendables.swift`: the module's only `@unchecked Sendable` conformances (the XPC objects and the `es_client_t` pointer, held through small holders), each with its reason. The package builds in Swift 6 mode.
+- `EndpointSecurityRuntime.swift`: starts the relay and then the source; if the source cannot start (no entitlement, no approval, not root) it stops the relay and throws, so a half-started extension never claims to be watching. Entry point: `deployment/Sources/EndpointSecurityMain.swift` (exits non-zero with a message when it cannot start).
+
+## Packaging
+
+`deployment/generate.py` adds the target `OpenConnectionEndpointSecurity` (bundle `local.openconnection.endpointsecurity`, a second system extension next to the filter/DNS one). The generated `deployment/Config/EndpointSecurityInfo.plist` (`NSEndpointSecurityEarlyBoot` and `NSEndpointSecurityRebootRequired` false; both keys and `NSEndpointSecurityMachServiceName` are documented in the SDK's `EndpointSecurity(7)` man page, the mach service name is left at its default because this extension only connects out), the generated `deployment/Config/EndpointSecurity.entitlements` (the ES client entitlement, not sandboxed), and the launchd job gains the Mach service `local.openconnection.policy.lifecycle`. `verify.py` checks the bundle, that it links EndpointSecurity and not NetworkExtension, the ES calls, that only notify events are subscribed in the source, that neither the host nor the filter links EndpointSecurity or holds the entitlement, and the three Mach services. `DeploymentController.activateEndpointSecurity()` is a separate explicit user action; it is not wired into the UI and never runs at launch. `generate.py --no-endpoint-security` leaves the extension out.
+
+## Tests
+
+The tests need no entitlement: exec and exit conversion from hand-built `es_message_t` structures (zeroed memory, because the C types have no Swift initializers), other event types ignored, the real client failing with a typed error here (`notPrivileged` as a non-root process) and starting nothing, relay batching and order, overflow dropping the oldest with the loss reported once, a failed batch retried in order with sequence gaps counted, runtime start/stop and a failed start leaving nothing running, events flowing from a fake source through the real code-pinned XPC boundary into the service's tracker and `LifecycleBackedLiveness`, and a wrong-pin or dead service refused without stalling.
+
+## Limits
+
+Untested with a real ES client: event delivery, drop behaviour under load, the cost of the subscription, whether an exec's `target` token matches the token later flows carry, early boot, processes started before the extension (no exec record; their exit is still reported), forks that never exec (exit only). The daemon must start the lifecycle listener (the lifecycle fields of `DaemonSettings` (`lifecycleMachService`, `lifecycleTeam`, `lifecycleBundleIdentifier`)); the service does not yet cross-check the ES identity facts against SecCode.

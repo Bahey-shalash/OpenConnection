@@ -7,7 +7,7 @@ import PolicyWire
 
 /// Runs `SubscriptionUpdater` on its own `nextWake` schedule and applies the results to the live policy through
 /// `ConfigurationService`, so every applied update is validated, saved in the encrypted store and given to the
-/// policy coordinator like any other configuration change. Original design.
+/// policy coordinator like any other configuration change.
 ///
 /// - Time comes from the injected clock: the schedule is wall time (a list is due at a date), so the loop sleeps with
 ///   `sleep(until:)`, which notices a wall-clock step. Tests drive a `ManualClock` and use a stub fetcher, so no network.

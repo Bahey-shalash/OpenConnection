@@ -6,7 +6,7 @@ import Testing
 
 @testable import PolicyService
 
-/// How `EncryptedSettingsStore` puts a file on disk (invariants.md D03, BUG-SVC-07).
+/// How `EncryptedSettingsStore` puts a file on disk (invariants.md D03).
 ///
 /// Serialized: the first test sets the process-wide `umask` and restores it in `defer`, so no test of the suite may run beside it.
 @Suite(.serialized)
@@ -45,8 +45,7 @@ struct EncryptedSettingsStoreTests {
         #expect(try leftovers(directory) == [])
     }
 
-    /// BUG-SVC-07: a write that fails leaves the old file, so the revision on disk is the one the caller still holds, and nothing
-    /// after the rename can fail.
+    /// A write that fails leaves the old file, so the revision on disk is the one the caller still holds, and nothing after the rename can fail.
     @Test("a failed write leaves the old file and its revision")
     func aFailedWriteLeavesTheOldFileAndItsRevision() async throws {
         let directory = try scratch.privateDirectory()

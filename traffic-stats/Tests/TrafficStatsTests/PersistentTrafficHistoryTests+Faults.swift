@@ -7,7 +7,7 @@ import Testing
 
 @testable import TrafficStats
 
-/// DIP-MON-01: the store's files go through `FileSystem` and its journal handle through `JournalFiles`, so a failing read, replace,
+/// The store's files go through `FileSystem` and its journal handle through `JournalFiles`, so a failing read, replace,
 /// counter write, append or reopen can be provoked one at a time and the recovery checked.
 extension PersistentTrafficHistoryTests {
     private var directory: URL { URL(fileURLWithPath: "/store") }

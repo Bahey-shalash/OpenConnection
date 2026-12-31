@@ -2,16 +2,13 @@ import Clocks
 import Foundation
 import Security
 
-// Code-signature checker (27 October 2026). Original design on public Security.framework API.
+// Code-signature checker on public Security.framework API.
 //
-// The vendor ships this as a separate executable (private research notes, `ODCodeSignatureChecker`). This library is the
-// in-process equivalent: it takes an audit token (or a path), looks the code up with SecCode / SecStaticCode, and
-// reports the facts the service needs for application change protection (private research notes,
-// rows 6 and 21): signing identifier, team identifier, CDHash, designated requirement, and whether a stored
-// requirement is satisfied. It never decides trust. A result describes one moment in time.
+// It takes an audit token (or a path), looks the code up with SecCode / SecStaticCode, and reports the facts the service
+// needs for application change protection: signing identifier, team identifier, CDHash, designated requirement, and
+// whether a stored requirement is satisfied. It never decides trust. A result describes one moment in time.
 
-/// How the signature presents itself, for the alert text ("Signed by", "Untrusted signature by", "Invalid signature",
-/// "Not signed", "Ad-hoc" in private research notes section 4.1).
+/// How the signature presents itself, for the alert text ("Signed by", "Untrusted signature by", "Invalid signature", "Not signed", "Ad-hoc").
 public enum SignatureKind: String, Codable, Sendable {
     /// No code signature at all.
     case unsigned

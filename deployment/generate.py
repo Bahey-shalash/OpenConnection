@@ -77,7 +77,7 @@ class GenerationError(Exception):
 #
 # - macOS replaces an installed system extension only when CFBundleVersion increases, comparing it one dot-separated integer at a
 #   time. A single integer keeps that comparison trivial, and it must stay above the first integer of any build installed before
-#   (the dotted 'YYYYMMDD.HHMM' form, whose first integer is 20261028 for the last of them).
+#   (some had the dotted 'YYYYMMDD.HHMM' form, with a first integer of up to 20261028).
 # - The updater (OpenConnectionUpdater BundleInfo.read) reads CFBundleVersion as one integer and compares builds as integers, so a dotted
 #   value makes the running app unupdatable.
 # - The largest accepted value is the largest 32-bit signed integer, so no consumer that parses it as a 32-bit integer overflows.

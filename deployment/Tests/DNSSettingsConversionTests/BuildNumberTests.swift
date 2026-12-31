@@ -2,7 +2,7 @@ import Foundation
 import SharedTestSupport
 import Testing
 
-/// The build number (invariants.md D59, K37, BUG-DEP-02, BUG-UPD-04): `generate.py` owns the format (one integer), `build.py` takes the
+/// The build number (invariants.md D59, K37): `generate.py` owns the format (one integer), `build.py` takes the
 /// number from it, and the generator refuses everything the updater cannot read. The updater's side is `BundleInfoVersionTests`.
 struct BuildNumberTests {
     private let scratch = ScratchFolder("deployment-build-number")
@@ -27,14 +27,14 @@ struct BuildNumberTests {
         return try python(["-I", script, "--output-directory", output.path, "--build-number", buildNumber])
     }
 
-    /// Pins BUG-DEP-02: the generator accepts one integer up to the largest 32-bit value.
+    /// The generator accepts one integer up to the largest 32-bit value.
     @Test("the generator accepts one integer up to the largest 32-bit value", arguments: ["1", "29886835", "2147483647"])
     func generatorAcceptsOneInteger(value: String) throws {
         let result = try generate(buildNumber: value)
         #expect(result.status == 0, "\(value): \(result.output)")
     }
 
-    /// Pins BUG-DEP-02: the generator refuses a build number the updater cannot read (dotted, signed, zero, padded, empty, too large).
+    /// The generator refuses a build number the updater cannot read (dotted, signed, zero, padded, empty, too large).
     @Test(
         "the generator refuses a build number that is not one integer in range",
         arguments: [
@@ -46,9 +46,9 @@ struct BuildNumberTests {
         #expect(result.output.contains("--build-number must be one integer"), "\(result.output)")
     }
 
-    /// Pins BUG-DEP-02: the number `build.py` passes is `build_number_from(now)`, whole minutes since the Unix epoch. It is valid for the
+    /// The number `build.py` passes is `build_number_from(now)`, whole minutes since the Unix epoch. It is valid for the
     /// generator, grows by one per minute, and is above the first integer of every dotted build installed before. Compared as macOS compares
-    /// versions (integer by integer), it is greater than the installed `20261028.1855`.
+    /// versions (integer by integer), it is greater than a dotted `20261028.1855`.
     @Test("the number build.py passes is valid, grows each minute and is above the installed dotted build")
     func buildPyNumberIsValidAndGreaterThanTheInstalledBuild() throws {
         let script = """
@@ -74,7 +74,7 @@ struct BuildNumberTests {
         #expect(String(first) == DeploymentFiles.buildNumber, "DeploymentFiles.buildNumber is this build's number for 2026-10-28 18:55 in Zurich")
     }
 
-    /// Pins BUG-DEP-02: `build.py` takes its number from the generator's definition and writes no dotted stamp.
+    /// `build.py` takes its number from the generator's definition and writes no dotted stamp.
     @Test("build.py takes its number from the generator's definition and writes no dotted stamp")
     func buildPyUsesTheGeneratorsDefinition() throws {
         let build = try String(contentsOf: DeploymentFiles.deploymentRoot.appendingPathComponent("build.py"), encoding: .utf8)

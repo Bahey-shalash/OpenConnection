@@ -10,7 +10,7 @@ public protocol BundleVerifier {
 }
 
 /// Real check: strict static code validation of the candidate, then its Team ID must equal the expected one, and the signature must chain
-/// to Apple's CA for that Team ID (`signerRequirement`), so a matching Team ID string alone is not enough (DIP-UPD-04).
+/// to Apple's CA for that Team ID (`signerRequirement`), so a matching Team ID string alone is not enough.
 public struct SecurityBundleVerifier: BundleVerifier {
     public init() {}
 

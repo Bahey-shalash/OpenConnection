@@ -7,7 +7,7 @@ import Testing
 
 @testable import OpenConnectionUpdater
 
-/// DIP-UPD-02: what an answer means is decided by `HTTPSClient` and `ResponsePolicy`; the transport is a script.
+/// What an answer means is decided by `HTTPSClient` and `ResponsePolicy`; the transport is a script.
 struct HTTPSClientTests {
     private let feed = URL(string: "https://updates.example.org/appcast.json")!
     private let archive = URL(string: "https://updates.example.org/OpenConnection-2.0.zip")!
