@@ -266,6 +266,23 @@ import Testing
             ])
     }
 
+    @Test("an entry stored with a hardware address many routers share is asked about at each join, and stays")
+    func anEntryWithASharedRouterIsAskedAbout() throws {
+        let entry = NetworkMatch(networkFingerprint: "gw:10.0.0.1", routerHardwareAddress: "00:00:0c:9f:f0:01")
+        let work = try model.profiles.create(name: "Work", networks: [entry])
+        model.store.settings.profiles.unknownNetwork = .deactivate
+        report(snapshot(nil, gateway: "10.0.0.2"), .unknownNetworkProfile)
+        #expect(network.question == nil, "no entry fits")
+        for _ in 1...2 {
+            report(snapshot(nil, gateway: "10.0.0.1"), .unknownNetworkProfile)
+            #expect(network.question != nil)
+            try network.turnOn(profileID: work.id)
+            #expect(network.question == nil && model.store.activeProfileID == work.id)
+            #expect(model.store.profiles.first?.networks == [entry], "nothing new to know the network by")
+            report(snapshot(nil, satisfied: false), .offline)
+        }
+    }
+
     @Test("an answer that is refused keeps the question")
     func aRefusedAnswerKeepsTheQuestion() {
         report(snapshot("Library"))

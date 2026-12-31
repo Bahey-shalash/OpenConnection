@@ -96,6 +96,8 @@ struct SettingsTextTests {
         #expect(SettingsText.networkMatchLine(router) == "Router 10.211.55.1")
         #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1", wifiSSID: "Home")) == "Wi-Fi Home, Router 10.211.55.1")
         #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1")) == "Router 10.211.55.1, to be confirmed")
+        let shared = NetworkMatch(networkFingerprint: "gw:10.211.55.1", routerHardwareAddress: "00:00:0c:9f:f0:01")
+        #expect(SettingsText.networkMatchLine(shared) == "Router 10.211.55.1, to be confirmed", "many routers have that hardware address")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")
         #expect(SettingsText.networkMatchLine(NetworkMatch(vpnRemoteHostname: NetworkMatch.anyVPN)) == "Any VPN")
     }

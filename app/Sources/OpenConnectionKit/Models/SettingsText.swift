@@ -188,7 +188,7 @@ enum SettingsText {
         [
             match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map(vpnEntry),
             match.interfaceName.map { tr("Interface %@", $0) },
-            match.networkFingerprint.map { networkMark($0, isEnough: match.routerHardwareAddress != nil || match.wifiSSID != nil) }
+            match.networkFingerprint.map { networkMark($0, isEnough: !match.knowsOnlyTheRoutersAddress) }
         ].compactMap { $0 }.joined(separator: ", ")
     }
     private static func vpnEntry(_ vpn: String) -> String { vpn == NetworkMatch.anyVPN ? tr("Any VPN") : tr("VPN %@", vpn) }
