@@ -183,8 +183,9 @@ import PolicyWire
         return false
     }
     public func submit(_ action: Action) async { await submit(AlertAnswer(action: action)) }
-    private func submit(_ answer: AlertAnswer) async {
-        guard let request = queue.current, !busy, answer.action == .allow || answer.action == .deny else { return }
+    /// True when the answer counted.
+    @discardableResult private func submit(_ answer: AlertAnswer) async -> Bool {
+        guard let request = queue.current, !busy, answer.action == .allow || answer.action == .deny else { return false }
         busy = true
         problem = nil
         queue.answering = request.id
@@ -214,7 +215,9 @@ import PolicyWire
             answersGiven += 1
             countAnswer()
             onAnswered?(request, answer.action, rule)
+            return true
         }
+        return false
     }
     /// Five answers within a few minutes, or as many questions waiting at once, are too many: then the question offers to stop asking.
     static let flood = 5, floodTime: TimeInterval = 300
@@ -258,11 +261,11 @@ import PolicyWire
         switch action {
         case .allow, .deny:
             let verdict: Action = action == .allow ? .allow : .deny
-            await submit(AlertAnswer(action: verdict, origin: .timer(sendsRule: countdown.failures == 0)))
+            let answered = await submit(AlertAnswer(action: verdict, origin: .timer(sendsRule: countdown.failures == 0)))
             if queue.current?.id == request.id {
                 // The answer did not go through (busy, no rule, rejected or no connection). `submit` has put the reason in `status`.
                 countdown.retryNextTick()
-            } else if !queue.pending.contains(where: { $0.id == request.id }) {
+            } else if answered {
                 autoDecisions.append((request, verdict))
                 if context.notificationsEnabled(.alertTimeout) {
                     context.notifier?.post(

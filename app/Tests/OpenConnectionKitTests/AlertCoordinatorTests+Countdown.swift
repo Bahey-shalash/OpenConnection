@@ -1,3 +1,4 @@
+import AgentClient
 import PortsTestSupport
 import PolicyCore
 @testable import OpenConnectionKit
@@ -180,5 +181,26 @@ extension AlertCoordinatorTests {
         #expect(answers == [.deny])
         #expect(r.store.rules.isEmpty, "after failed attempts the verdict is sent without a rule")
         #expect(r.alerts.countdown.remainingSeconds == nil)
+    }
+
+    /// The Mac slept, or the service gave the connection up first: nothing was allowed, so nothing may say so.
+    @Test("an automatic answer that came too late reports no decision")
+    func anAutomaticAnswerThatCameTooLateReportsNoDecision() async {
+        let store = makeStore()
+        store.settings.alert.timeoutEnabled = true
+        store.settings.alert.timeoutAction = .allow
+        let source = RuleStoringSource([sampleRequest()])
+        await source.setFailure(AgentClientError.service(.stalePrompt))
+        let alerts = AlertCoordinator()
+        let notifier = RecordingNotifier()
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.notifier = notifier
+        await alerts.refresh()
+        for _ in 0..<20 { await alerts.tick() }
+        #expect(alerts.queue.pending.isEmpty)
+        #expect(alerts.autoDecisions.isEmpty)
+        #expect(!notifier.posted.contains { $0.kind == .alertTimeout })
     }
 }
