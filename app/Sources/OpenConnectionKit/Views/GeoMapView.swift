@@ -678,7 +678,8 @@ struct GeoMapView: View, @preconcurrency Equatable {
         let pins = focus.nameCandidates.map { m in
             GeoLabelLayout.Pin(id: m.id, centre: point(m), radius: radius(m), label: PinName.size(GeoPlaceText.pillCaption(m), style: .caption1))
         }
-        let layout = GeoLabelLayout(bounds: CGRect(x: 0, y: 0, width: area.width - trailingInset, height: area.height).insetBy(dx: 6, dy: 6), taken: taken)
+        var layout = GeoLabelLayout(bounds: CGRect(x: 0, y: 0, width: area.width - trailingInset, height: area.height).insetBy(dx: 6, dy: 6), taken: taken)
+        if preview { layout.choices = [.printed] }
         let others = focus.placed.prefix(GeoMapFocus.thinArcLimit).map { CGRect.square(around: point($0), half: radius($0)) }
         return layout.sides(for: pins, among: others, limit: focus.nameLimit)
     }

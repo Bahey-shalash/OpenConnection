@@ -58,4 +58,16 @@ struct GeoLabelLayoutTests {
         let hemmed = [pin("a", 60, 60), pin("full", 300, 100), pin("c", 60, 200)]
         #expect(Set(sides(hemmed, taken: [CGRect(x: 200, y: 40, width: 200, height: 120)], limit: 2).keys) == ["a", "c"])
     }
+
+    @Test("on a picture of the map a name covers the printed one beside its pin, or is left out")
+    func nameOnPictureCoversPrintedOne() {
+        var layout = GeoLabelLayout(bounds: bounds, taken: [CGRect(x: 320, y: 180, width: 40, height: 40)])
+        layout.choices = [.printed]
+        let pins = [pin("a", 100, 100), pin("near", 185, 100), pin("blocked", 290, 200)]
+        #expect(layout.sides(for: pins, among: pins.map(disc), limit: 8) == ["a": .printed, "near": .printed])
+        let frame = GeoLabelLayout.frame(of: pins[0], side: .printed)
+        #expect(frame.contains(CGRect(x: 114, y: 88, width: 55, height: 14)), "the printed name starts beside the pin and stands a little higher")
+        let hidden = [pin("a", 100, 100), pin("under", 140, 100)]
+        #expect(layout.sides(for: Array(hidden.reversed()), among: hidden.map(disc), limit: 8) == ["under": .printed], "no name hides another pin")
+    }
 }
