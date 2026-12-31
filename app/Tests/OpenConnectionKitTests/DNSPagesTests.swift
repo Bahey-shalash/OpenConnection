@@ -147,3 +147,20 @@ struct DNSPagesTests {
         #expect(Set(DNSOutcomeSeries.allCases.map(\.symbol)).count == 2)
     }
 }
+
+/// The DNS log names the list that blocked a lookup.
+@MainActor struct DNSLogListNameTests {
+    @Test("a lookup blocked by the person's own list names it as every page does")
+    func aBlockByTheOwnListNamesItAsThePagesDo() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        try graph.store.repository.blockSite("ads.example.com")
+        let list = try #require(graph.store.repository.blocklists.first)
+        var entry = try FakeDNS.entry(1, outcome: "blocked")
+        entry.groupID = list.id
+        let text = try #require(DNSLogTable.blockedText(entry, in: graph.store.repository))
+        #expect(text.contains(graph.store.repository.groupName(list.id)))
+        #expect(!text.contains(RuleRepository.myBlocklistName))
+        entry.groupID = "gone"
+        #expect(DNSLogTable.blockedText(entry, in: graph.store.repository)?.contains("gone") == false)
+    }
+}

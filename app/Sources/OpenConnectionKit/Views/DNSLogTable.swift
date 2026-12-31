@@ -82,7 +82,7 @@ struct DNSLogTable: View {
         }.width(min: 90, ideal: 130)
         TableColumn("Details") { r in
             let e = r.entry
-            let text = blockedText(e) ?? e.message ?? e.answerSummary ?? ""
+            let text = Self.blockedText(e, in: repository) ?? e.message ?? e.answerSummary ?? ""
             Text(verbatim: text).lineLimit(1).help(text)
         }
     }
@@ -129,9 +129,9 @@ struct DNSLogTable: View {
         scrollToNewest += 1
     }
     /// "Blocked by Analytics SDKs (*.google-analytics.com)": the list and rule, by name where they still exist.
-    private func blockedText(_ e: DNSLogEntry) -> String? {
+    static func blockedText(_ e: DNSLogEntry, in repository: RuleRepository) -> String? {
         guard e.outcome == .blocked else { return nil }
-        let group = e.groupID.flatMap { id in repository.groups.first { $0.id == id }?.name }
+        let group = e.groupID.flatMap { id in repository.groups.contains { $0.id == id } ? repository.groupName(id) : nil }
         let rule = e.ruleID.flatMap { repository.rule($0) }.map(RuleSummary.describe)
         return tr("Blocked by %@", [group, rule].compactMap { $0 }.joined(separator: ": ").nonEmptyOr(tr("a block rule")))
     }
