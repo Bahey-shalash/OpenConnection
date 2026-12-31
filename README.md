@@ -87,6 +87,13 @@ working, and the report stays on your Mac.
 
 Most days this is all you see of OpenConnection. Its face tells you how things are, and it blinks when that changes.
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-bar-click-dark.webp">
+    <img src="docs/images/menu-bar-click-light.webp" width="560" alt="Moving picture: a click on the octopus turns protection off, and a message offers to turn it on again or keep it off for a while. Another click turns it on. A dot shows that an app asks something, and the eyes squint when something was blocked">
+  </picture>
+</div>
+
 | | |
 | --- | --- |
 | **Click** | Turns protection off, and on again. A message says so right away, with *Turn On* beside it, in case you slipped |
@@ -94,12 +101,19 @@ Most days this is all you see of OpenConnection. Its face tells you how things a
 | **Pause** | 15 minutes, 1 hour or until morning. Protection comes back by itself |
 | **Watch its face** | Awake: protected. Squinting: just blocked something. Wide eyes and a dot: a question waits. Flat eyes: everything is blocked. Crosses and an open lock: off |
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/octopus-faces-dark.webp">
+    <img src="docs/images/octopus-faces-light.webp" width="846" alt="The nine faces of the octopus: protected, just blocked, question, blocks all, allows new, blocks new, partly on, off and broken">
+  </picture>
+</div>
+
 Prefer the panel on a plain click? That is one setting. The traffic speed can stand beside the octopus too.
 
 <div align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-bar-panel-dark.webp">
-    <img src="docs/images/menu-bar-panel-light.webp" width="320" alt="The menu bar panel under the octopus: protection switch, Ask, Allow or Block, traffic and what was blocked">
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-bar-panel-moving-dark.webp">
+    <img src="docs/images/menu-bar-panel-moving-light.webp" width="372" alt="Moving picture: the panel under the octopus opens with the protection switch, Ask, Allow or Block, traffic and what was blocked. Block Everything stops every connection and is undone again">
   </picture>
 </div>
 
@@ -127,9 +141,23 @@ Prefer the panel on a plain click? That is one setting. The traffic speed can st
   </picture>
 </div>
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/rules-dark.webp">
+    <img src="docs/images/rules-light.webp" alt="The Rules page: every rule in a plain sentence, grouped by app, and the details of one rule on the right">
+  </picture>
+</div>
+
 ### Block ads, trackers and telemetry
 
 Pick a list, switch it on, done. It counts for **every app**, not only for your browser: games, mail, news apps and the system itself.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/add-list-sheet-dark.webp">
+    <img src="docs/images/add-list-sheet-light.webp" width="520" alt="Add a List: ad and tracker lists first, then lists against malware and scams, each with an Add button, and a field for a web address">
+  </picture>
+</div>
 
 | Lists you can switch on | What they stop |
 | --- | --- |
@@ -141,6 +169,13 @@ Pick a list, switch it on, done. It counts for **every app**, not only for your 
 | **Your own** | Any list by web address or file, or a single site you type in |
 
 A site you need is blocked? *Why?* names the list that did it, and *Allow* lets that one site through.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/why-dark.webp">
+    <img src="docs/images/why-light.webp" alt="The Blocking page with its lists and switches. Why? is open beside a blocked site and names the list and the entry that block it">
+  </picture>
+</div>
 
 #### The same lists Pi-hole uses, and your own
 
@@ -166,13 +201,6 @@ tracker.example.net      # blocks everything under it too
 - **Block Everything** cuts the Mac off with one switch, including connections that are already open.
 - **Drag and drop** an app or a site onto *Blocking* and it is blocked.
 
-<div align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/images/blocking-dark.webp">
-    <img src="docs/images/blocking-light.webp" alt="The Blocking page: lists with switches, sites you blocked, exceptions and what was blocked lately">
-  </picture>
-</div>
-
 ### Look names up privately
 
 - **Encrypted DNS** over HTTPS, TLS or QUIC, with Cloudflare, Quad9, AdGuard, Google, Mullvad or your own server. You switch it on; it is off at first.
@@ -193,6 +221,13 @@ tracker.example.net      # blocks everything under it too
   Lists and rule groups in the `.lsrules` format work too, by their web address.
 - **Backups you can trust.** Save everything to one file, look at a restore before it happens, undo it if you don't like it.
 - **Leaves cleanly.** Uninstalling keeps your data or erases everything, as you choose.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/profiles-dark.webp">
+    <img src="docs/images/profiles-light.webp" width="720" alt="The Profiles page: Always, Café Wi-Fi, Home and Work, each with its own rules and its own answer for new apps">
+  </picture>
+</div>
 
 ### For the terminal
 
