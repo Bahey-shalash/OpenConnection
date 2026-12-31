@@ -232,32 +232,39 @@ public final class GeoDatabaseStore: GeoStoring {
     }
 
     /// Copies the shipped database into the directory and opens the copy. The app's owner may be able to write in the app, and the daemon
-    /// runs as root, so the seed is read once without following a link, checked, and those same bytes are written: nothing here copies,
-    /// changes the mode of, or maps a file somebody else can swap.
+    /// runs as root, so the seed is read once without following a link, into a file of the store's own, and it is that file which is checked
+    /// and then installed: nothing here changes the mode of, or maps, a file somebody else can swap. The copy and its hash go piece by piece.
     private func installSeed(_ seed: URL, recorded: GeoState, _ memory: inout Memory) -> GeoDatabase? {
-        let bytes: Data
-        let shipped: GeoDatabase
-        do {
-            guard let found = try GeoSeedFile.read(seed) else { return nil }
-            bytes = found
-            shipped = try GeoDatabase(data: bytes)
-        } catch {
-            log("The shipped database cannot be used: \(error)")
-            return nil
-        }
+        let staged = stagingURL()
+        defer { discard(staged) }
         let database: GeoDatabase
         do {
-            try fileSystem.replace(currentURL, with: bytes, mode: 0o600, durable: true)
-            database = try GeoDatabase(contentsOf: currentURL)
+            guard try GeoSeedFile.copy(seed, to: staged, using: fileSystem) else { return nil }
+            database = try GeoDatabase(contentsOf: staged)
+            try fileSystem.move(staged, to: currentURL)
+        } catch let error as GeoError {
+            log("The shipped database cannot be used: \(error)")
+            return nil
         } catch {
-            // Lookups still work from the bytes in memory; the next start tries to write the copy again.
-            log("The shipped database could not be copied and is used from memory")
-            return shipped
+            return seedInMemory(seed)
         }
         var state = recorded
         state.installed = installRecord(of: database)
         note(state, &memory)
         return database
+    }
+
+    /// Lookups still work when no copy can be written, from the seed's bytes in memory; the next start tries to write the copy again.
+    private func seedInMemory(_ seed: URL) -> GeoDatabase? {
+        do {
+            guard let bytes = try GeoSeedFile.read(seed) else { return nil }
+            let shipped = try GeoDatabase(data: bytes)
+            log("The shipped database could not be copied and is used from memory")
+            return shipped
+        } catch {
+            log("The shipped database cannot be used: \(error)")
+            return nil
+        }
     }
 
     /// Opens a file in place. The whole-file hash (which streams 50 MB) runs only when the install record does not already vouch for it:

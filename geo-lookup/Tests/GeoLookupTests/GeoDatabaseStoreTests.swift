@@ -194,10 +194,30 @@ struct GeoDatabaseStoreTests {
         let seed = try scratch.directory().appendingPathComponent("seed.ocgeo")
         try Fixture.build(Fixture.small).0.write(to: seed)
         let store = try GeoDatabaseStore(directory: directory, seed: seed, clock: ManualClock(), fileSystem: files, log: { _ in })
-        files.failNext(.replace, at: store.currentURL)
+        // The first replace is that of the copy.
+        files.failNext(.replace)
         #expect(store.openCurrent()?.lookup("8.8.8.8") != nil)
         #expect(!files.exists(store.currentURL))
         #expect(store.state().installed == nil)
+        #expect(try names() == [], "no half copy is left behind")
+    }
+
+    @Test("a damaged seed is not installed, and no copy of it is left", arguments: ["trailer", "cut", "empty"])
+    func aDamagedSeedIsNotInstalled(damage: String) throws {
+        let dir = try scratch.directory()
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        var bytes = try Fixture.build(Fixture.small).0
+        switch damage {
+        case "trailer": bytes[bytes.count - 1] ^= 1
+        case "cut": bytes = bytes.prefix(bytes.count / 2)
+        default: bytes = Data()
+        }
+        try bytes.write(to: seed)
+        let logged = LockedBox<[String]>([])
+        let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed, clock: ManualClock()) { logged.value.append($0) }
+        #expect(store.openCurrent() == nil)
+        #expect(try LiveFileSystem().list(store.directory) == [])
+        #expect(logged.value.count == 1 && logged.value.allSatisfy { $0.hasPrefix("The shipped database cannot be used") }, "\(logged.value)")
     }
 
     @Test("the store falls back to the previous database when the current one is damaged, and to the seed")

@@ -1,4 +1,5 @@
 import Darwin
+import FileSystemPort
 import Foundation
 import SharedTestSupport
 import Testing
@@ -18,6 +19,21 @@ struct GeoSeedFileTests {
         #expect(try GeoSeedFile.read(file) == Data())
     }
 
+    @Test("a copy made in pieces has the same bytes and is private", arguments: [0, 1, GeoSeedFile.pieceBytes, GeoSeedFile.pieceBytes * 2 + 3])
+    func aCopyInPiecesHasTheSameBytes(size: Int) throws {
+        let folder = try scratch.directory()
+        let file = folder.appendingPathComponent("seed")
+        let copy = folder.appendingPathComponent("copy")
+        #expect(try !GeoSeedFile.copy(file, to: copy, using: LiveFileSystem()))
+        #expect(!FileManager.default.fileExists(atPath: copy.path))
+        // A period that no piece length is a multiple of, so a piece out of place shows.
+        let bytes = Data((0..<size).map { UInt8($0 % 251) })
+        try bytes.write(to: file)
+        #expect(try GeoSeedFile.copy(file, to: copy, using: LiveFileSystem()))
+        #expect(try Data(contentsOf: copy) == bytes)
+        #expect(try LiveFileSystem().attributes(copy).mode == 0o600)
+    }
+
     @Test("a link, a folder and a pipe are refused", arguments: ["link", "folder", "pipe"])
     func anythingButAPlainFileIsRefused(kind: String) throws {
         let folder = try scratch.directory()
@@ -31,5 +47,6 @@ struct GeoSeedFileTests {
         default: try #require(mkfifo(file.path, 0o600) == 0)
         }
         #expect(throws: GeoError.self) { try GeoSeedFile.read(file) }
+        #expect(throws: GeoError.self) { try GeoSeedFile.copy(file, to: folder.appendingPathComponent("copy"), using: LiveFileSystem()) }
     }
 }
