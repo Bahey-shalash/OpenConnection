@@ -56,6 +56,32 @@ extension SubscriptionUpdaterTests {
         #expect(r.policy.rules.count == 2)
     }
 
+    @Test("a rule the publisher switched off follows the publisher until the person switches it")
+    func publisherSwitchedOffRuleFollowsThePublisherUntilThePersonSwitchesIt() async throws {
+        func body(aOff: Bool, extra: String) -> String {
+            let a = aOff ? #","disabled":true"# : ""
+            return #"{"name":"x","rules":[{"action":"deny","process":"any","remote-domains":"a.example"\#(a)},"#
+                + #"{"action":"deny","process":"any","remote-domains":"b.example","disabled":true},"#
+                + #"{"action":"deny","process":"any","remote-domains":"\#(extra)"}]}"#
+        }
+        func on(_ name: String, in policy: Policy) throws -> Bool {
+            try #require(policy.rules.first { $0.destination?.value == name }).enabled != false
+        }
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body(aOff: true, extra: "c.example").utf8)) }
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        try await updater.add(config(kind: .ruleGroup))
+        var policy = try await updater.update(id: "s1", policy: Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true)])).policy
+        #expect(try !on("a.example", in: policy) && !on("b.example", in: policy))
+
+        let b = try #require(policy.rules.firstIndex { $0.destination?.value == "b.example" })
+        policy.rules[b].enabled = true
+        clock.advance(by: 3601)
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body(aOff: false, extra: "d.example").utf8)) }
+        policy = try await updater.update(id: "s1", policy: policy).policy
+        #expect(try on("a.example", in: policy), "the publisher switched it on, and nobody else had touched it")
+        #expect(try on("b.example", in: policy), "the person switched it on")
+    }
+
     @Test("an injected .lsrules parser is used and new allow rules arrive disabled")
     func lsrulesInjectedParserAndNewAllowRulesDisabled() async throws {
         let group = LockedBox<String?>(nil)

@@ -155,7 +155,7 @@ public actor SubscriptionUpdater {
     public func restoringLastGood(id: String, in policy: Policy) throws -> Policy? {
         guard let config = try store.load().first(where: { $0.config.id == id })?.config, let kept = try lastGood(config), !kept.isEmpty
         else { return nil }
-        return try apply(kept, config: config, to: policy)
+        return try apply(kept, since: kept, config: config, to: policy)
     }
 
     /// Records a prepared update as the live version: the last-good rules first, then the validators, success time, rule count and next
@@ -184,7 +184,7 @@ public actor SubscriptionUpdater {
         // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
         // (failure, restart) before its version was committed (BUG-SUB-05).
         if let kept = try lastGood(record.config), Self.lacksLastGood(kept, in: policy, config: record.config) {
-            next = try apply(kept, config: record.config, to: policy)
+            next = try apply(kept, since: kept, config: record.config, to: policy)
         }
         let state = record.state.recordingNotModified(at: now, nextDue: record.config.nextScheduledUpdate(after: now))
         return UpdateResult(
@@ -199,7 +199,8 @@ public actor SubscriptionUpdater {
         let parsed = try parse(data, contentType: contentType, config: record.config)
         let rules = parsed.rules
         if !force, record.state.isMuchSmaller(rules.count) { throw FetchError.muchSmaller(entries: rules.count, previous: record.state.ruleCount) }
-        let merged = try apply(rules, config: record.config, to: policy)
+        // An unreadable copy of the last version only means that every switched-off rule stays off.
+        let merged = try apply(rules, since: (try? lastGood(record.config)) ?? nil, config: record.config, to: policy)
         let state = record.state.recordingSuccess(
             at: now, nextDue: record.config.nextScheduledUpdate(after: now),
             download: SubscriptionDownload(
@@ -340,10 +341,11 @@ public actor SubscriptionUpdater {
         return (RuleList(kept), refused)
     }
 
-    /// Applies through clone's import strategies. Existing disabled state is carried over by rule id
+    /// Applies through clone's import strategies. What the person switched is carried over by rule id
     /// (needed for replaceGroup and preferImported, which would otherwise reset it), and new allow rules
     /// can be imported disabled. The group is created if missing and its enabled flag is never changed.
-    private func apply(_ imported: RuleList, config: SubscriptionConfig, to policy: Policy) throws -> Policy {
+    /// `previous` is the version the list had until now: a rule it switched off itself is the publisher's to switch, not the person's.
+    private func apply(_ imported: RuleList, since previous: RuleList?, config: SubscriptionConfig, to policy: Policy) throws -> Policy {
         var base = policy
         var groups = base.groups ?? []
         if !groups.contains(where: { $0.id == config.groupID }) {
@@ -352,7 +354,10 @@ public actor SubscriptionUpdater {
         base.groups = groups
         let existing = base.rules.rules(inGroup: config.groupID)
         var incoming = imported
-        incoming.switchOff(existing.switchedOffIDs)
+        let off = existing.switchedOffIDs
+        let publisherOff = previous?.switchedOffIDs ?? []
+        incoming.switchOff(off.subtracting(publisherOff))
+        if !publisherOff.isEmpty { incoming.setEnabled(true, of: publisherOff.subtracting(off).intersection(existing.map(\.id))) }
         if config.disableNewAllowRules, incoming.individual.contains(where: { $0.action == .allow }) {
             let known = Set(existing.map(\.id))
             incoming = incoming.mapIndividual { rule in
