@@ -1,3 +1,4 @@
+import AgentClient
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -283,6 +284,27 @@ enum ModelCommands {
         setSwitch("allowGUIScripting", flat: "allowGUIScripting", now.allowGUIScripting && file.allowGUIScripting)
     }
 
+    /// The service goes on updating a subscribed list whatever a restore brings. Without its rules, what the list blocks would get through until
+    /// the next update makes its group again. So a list the file lacks stays, as in a restore in the app. Returns the names of those kept.
+    private static func keepSubscribedLists(in configuration: inout Configuration, service: any ServiceAPI) async throws -> [String] {
+        let restored = Set((configuration.policy.groups ?? []).map(\.id))
+        let subscribed: [SubscriptionInfo]
+        // A service that has no online lists has nothing to bring back.
+        do { subscribed = try await service.subscriptions() } catch AgentClientError.service(.unavailable) { return [] }
+        let missing = Set(subscribed.map(\.descriptor.groupID)).subtracting(restored)
+        guard !missing.isEmpty else { return [] }
+        let current = try await service.completeConfiguration().configuration.policy
+        let groups = (current.groups ?? []).filter { missing.contains($0.id) }
+        guard !groups.isEmpty else { return [] }
+        let kept = Set(groups.map(\.id))
+        let profiles = Set(configuration.profiles.map(\.id))
+        configuration.policy.groups = (configuration.policy.groups ?? []) + groups
+        // A rule for a profile that goes with this restore could never apply, and the service refuses it.
+        configuration.policy.rules.append(
+            contentsOf: current.rules.filter { $0.groupID.map(kept.contains) == true && $0.profileID.map(profiles.contains) != false })
+        return groups.map { $0.name ?? $0.id }
+    }
+
     static func restore(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         if args.value("password") != nil {
             throw CLIError.unsupported("model and .lsbackup files are not encrypted here, so there is no key to give (--password)")
@@ -310,6 +332,10 @@ enum ModelCommands {
         if let expected = args.value("expect-revision") {
             guard let n = UInt64(expected) else { throw CLIError.usage("--expect-revision needs a number") }
             guard n == current.revision else { throw CLIError.failure("the service is at revision \(current.revision), not \(n); nothing changed") }
+        }
+        let lists = try await keepSubscribedLists(in: &configuration, service: service)
+        if !lists.isEmpty {
+            ctx.err("note: kept the online lists this Mac is subscribed to that the file does not have: \(lists.joined(separator: ", "))")
         }
         var settingsToWrite: JSONValue?
         if !args.flag("no-settings"), var restored = prepared.settings {

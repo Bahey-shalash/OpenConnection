@@ -206,6 +206,32 @@ struct ModelCommandsTests {
         #expect(target.calls.isEmpty)
     }
 
+    /// The service goes on updating a subscribed list whatever is restored, so without its rules what it blocks is allowed until then.
+    @Test("a restore keeps the online lists this Mac is subscribed to, and only those, when the file lacks them")
+    func aRestoreKeepsSubscribedLists() async throws {
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: service(), files: files)
+        var current = sampleConfiguration()
+        var listed = Rule(id: "l1", action: .deny, destination: Destination(.domain, "tracker.example.net"))
+        listed.groupID = "online"
+        var own = Rule(id: "o1", action: .deny, destination: Destination(.host, "own.example.net"))
+        own.groupID = "mine"
+        current.policy.rules.append(contentsOf: [listed, own])
+        current.policy.groups?.append(contentsOf: [
+            RuleGroup(id: "online", isBlocklist: true, name: "Trackers"), RuleGroup(id: "mine", name: "Mine")
+        ])
+        let target = FakeService(configuration: current)
+        target.subs = ["online", "blk"].map {
+            SubscriptionInfo(descriptor: SubscriptionDescriptor(id: $0, url: "https://example.com/\($0)", kind: .blocklist, groupID: $0), phase: .upToDate)
+        }
+        let run = await invoke(["restore-model", "/tmp/m.json"], service: target, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(target.configuration.policy.groups?.map(\.id) == ["blk", "apple", "online"])
+        #expect(target.configuration.policy.rules.map(\.id) == ["r1", "r2", "r3", "l1"])
+        #expect(run.err.contains("Trackers"), "\(run.err)")
+        #expect(run.out.contains("4 rules, 3 groups"), "\(run.out)")
+    }
+
     @Test("restore reports service refusal")
     func restoreReportsServiceRefusal() async {
         let source = service()
