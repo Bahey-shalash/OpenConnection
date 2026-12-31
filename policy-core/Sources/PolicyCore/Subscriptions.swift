@@ -3,7 +3,8 @@ import Foundation
 public enum RuleImportStrategy: String, Codable { case retainExisting, preferImported, replaceGroup }
 
 public enum RuleImporter {
-    /// Equivalence is our canonical rule schema excluding ID, enabled state and group assignment.
+    /// Equivalence is our canonical rule schema excluding ID, enabled state and group assignment. A rule of the group with the ID of an imported
+    /// one is the same rule, edited since: IDs are made from the content of the file, so importing it again brings the same ones.
     public static func merge(_ imported: some Sequence<Rule>, into policy: Policy, groupID: String, strategy: RuleImportStrategy) throws -> Policy {
         guard policy.groups?.contains(where: { $0.id == groupID }) == true else { throw PolicyError.invalid("Import target group does not exist") }
         var result = policy
@@ -25,18 +26,19 @@ public enum RuleImporter {
         // Index the group's rules by equivalence key once. Removed rules leave a nil slot so later positions stay valid and order is kept.
         var slots: [Rule?] = Array(result.rules)
         var slotsByKey: [Data: [Int]] = [:]
+        var slotByID: [String: Int] = [:]
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys]
         for index in slots.indices {
             guard let existing = slots[index], existing.groupID == groupID else { continue }
             slotsByKey[try equivalenceKey(existing, encoder), default: []].append(index)
+            slotByID[existing.id] = index
         }
         for rule in incoming {
             let signature = try equivalenceKey(rule, encoder)
-            if let equivalent = slotsByKey[signature], !equivalent.isEmpty {
-                if strategy == .retainExisting { continue }
-                for index in equivalent { slots[index] = nil }
-            }
+            let same = (slotsByKey[signature] ?? []) + [slotByID[rule.id]].compactMap { $0 }
+            if !same.isEmpty, strategy == .retainExisting { continue }
+            for index in same { slots[index] = nil }
             slotsByKey[signature] = [slots.count]
             slots.append(rule)
         }
