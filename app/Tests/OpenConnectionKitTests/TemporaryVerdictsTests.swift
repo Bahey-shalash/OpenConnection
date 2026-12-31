@@ -228,4 +228,165 @@ import Testing
         asked.helper = nil
         #expect(try verdict(asked, store) != .allow, "the editor itself got no rule")
     }
+
+    /// An imported rule that only posts a notification carries "allow" and lets nothing through.
+    @Test("a rule that only presents is no allowance")
+    func aRuleThatOnlyPresentsIsNoAllowance() throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        let v = TemporaryVerdicts(store: store)
+        var notify = domainRule(.allow, "example.org", id: "notify-1")
+        notify.process = IdentityPattern(path: "/usr/bin/curl")
+        notify.destination = Destination(.host, "tracker.example.net")
+        notify.presentation = .notify
+        try store.add(notify)
+        var blocked = connection()
+        blocked.lastSeen = .distantPast
+        #expect(v.allowance(for: blocked, listed: false) == nil)
+    }
+
+    private let tool = "/Applications/Tool.app/Contents/MacOS/Tool"
+    private let signature = CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345")
+
+    /// A store with a rule about the whole of `tool`, a site the person blocked and a blocklist, and the verdicts over it.
+    private func blocked(_ action: Action = .deny, priority: Int, bySignature: Bool) throws -> (RuleStore, TemporaryVerdicts) {
+        let store = makeStore()
+        let v = TemporaryVerdicts(store: store)
+        v.readSignature = { [signature] _ in signature }
+        var whole = domainRule(action, "unused.example", id: "whole-1")
+        whole.destination = nil
+        whole.priority = priority
+        whole.process =
+            bySignature
+            ? IdentityPattern(codeIdentifier: "com.example.tool", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
+            : IdentityPattern(path: tool)
+        try store.add(whole)
+        try store.repository.blockSite("tracked.example.com")
+        let list = try store.addGroup(name: "Ads", isBlocklist: true)
+        var entry = domainRule(.deny, "ads.example.net", id: "entry-1")
+        entry.destination = Destination(.domain, "ads.example.net")
+        entry.groupID = list.id
+        try store.add(entry)
+        return (store, v)
+    }
+    private func toolFlow(to host: String, _ store: RuleStore) -> Flow {
+        var flow = Flow(
+            id: "f",
+            process: ProcessIdentity(path: tool, codeIdentifier: "com.example.tool", teamIdentifier: "ABCDE12345", signatureTrusted: true),
+            userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.4", remotePort: 443, timestamp: store.now)
+        flow.verifiedHostnames = [host]
+        return flow
+    }
+    private func decided(by rule: String, host: String) -> MonitorConnection {
+        MonitorConnection(
+            id: "c", processPath: tool, host: host, remoteAddress: "203.0.113.4", outcome: .denied, ruleID: rule, firstSeen: Date(timeIntervalSince1970: 1))
+    }
+    private func give(_ action: Action, _ v: TemporaryVerdicts, _ duration: VerdictDuration) -> Bool {
+        let c = decided(by: "whole-1", host: "files.example.org")
+        return v.apply(action: action, connections: [c], level: .process, title: "Tool", duration: duration)
+    }
+
+    @Test(
+        "allowing an app for good replaces its block and leaves the blocked sites and lists in force",
+        arguments: [0, 1, 2], [false, true])
+    func allowingAnAppForGoodLeavesBlockedSitesAndListsInForce(_ priority: Int, _ bySignature: Bool) throws {
+        let (store, v) = try blocked(priority: priority, bySignature: bySignature)
+        let history = ChangeHistory(repository: store.repository, clock: ManualClock())
+        #expect(history.perform("Allow") { give(.allow, v, .permanent) })
+        #expect(v.lastError == nil)
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .allow)
+        #expect(try verdict(toolFlow(to: "tracked.example.com", store), store) == .deny)
+        #expect(try verdict(toolFlow(to: "ads.example.net", store), store) == .deny)
+        #expect(!store.rules.contains { $0.id == "whole-1" })
+        history.undo()
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .deny, "one step takes it back")
+        #expect(store.rules.contains { $0.id == "whole-1" })
+    }
+
+    @Test("blocking an app for good replaces the rule that allowed it", arguments: [0, 2], [false, true])
+    func blockingAnAppForGoodReplacesItsAllowRule(_ priority: Int, _ bySignature: Bool) throws {
+        let (store, v) = try blocked(.allow, priority: priority, bySignature: bySignature)
+        #expect(give(.deny, v, .permanent))
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .deny)
+        #expect(!store.rules.contains { $0.id == "whole-1" })
+    }
+
+    @Test("a verdict with an end still outranks the block and keeps it", arguments: [VerdictDuration.fiveMinutes, .untilLogout], [0, 2])
+    func aVerdictWithAnEndOutranksTheBlockAndKeepsIt(_ duration: VerdictDuration, _ priority: Int) throws {
+        let (store, v) = try blocked(priority: priority, bySignature: true)
+        v.loginSessionID = { "session" }
+        let rule = try v.rule(
+            action: .allow, connections: [decided(by: "whole-1", host: "files.example.org")], level: .process, title: "Tool", duration: duration)
+        #expect(rule.priority == max(1, min(priority + 1, 2)))
+        #expect(give(.allow, v, duration))
+        #expect(store.rules.contains { $0.id == "whole-1" })
+    }
+
+    @Test("a block that this may not remove is kept, and said")
+    func aBlockThatMayNotBeRemovedIsKeptAndSaid() throws {
+        let (store, v) = try blocked(priority: 0, bySignature: false)
+        var hidden = domainRule(.allow, "unused.example", id: "hide-1")
+        hidden.process = IdentityPattern(path: tool)
+        hidden.destination = nil
+        hidden.presentation = .hideFromMonitor
+        try store.add(hidden)
+        let group = try store.addGroup(name: "Mine", isBlocklist: false)
+        var grouped = domainRule(.deny, "unused.example", id: "group-1")
+        grouped.process = IdentityPattern(path: tool)
+        grouped.destination = nil
+        grouped.priority = 2
+        grouped.groupID = group.id
+        try store.add(grouped)
+        #expect(!give(.allow, v, .permanent))
+        #expect(v.lastError?.contains("Tool") == true, "\(v.lastError ?? "nil")")
+        #expect(store.rules.contains { $0.id == "group-1" })
+        #expect(store.rules.contains { $0.id == "hide-1" })
+    }
+
+    @Test("a block for everything that says so with 'any server' counts as one")
+    func aBlockForAnyServerCountsAsABlockForEverything() throws {
+        let (store, v) = try blocked(priority: 2, bySignature: false)
+        var imported = try #require(store.rules.first { $0.id == "whole-1" })
+        imported.destination = Destination(.any)
+        try store.update(imported)
+        #expect(v.allowBlocked(decided(by: "whole-1", host: "files.example.org"), duration: .permanent))
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .allow)
+        #expect(try verdict(toolFlow(to: "other.example.org", store), store) == .deny)
+    }
+
+    @Test(
+        "allowing one place for good wins over the rule that decided it and reaches no other place",
+        arguments: [Destination(.domain, "example.org"), Destination(.localNetwork)], [0, 1])
+    func allowingOnePlaceForGoodWinsOverTheDecidingRule(_ destination: Destination, _ priority: Int) throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        try store.delete(ruleIDs: ["whole-1"])
+        var block = domainRule(.deny, "example.org", id: "block-1")
+        block.process = IdentityPattern(codeIdentifier: "com.example.tool", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
+        block.destination = destination
+        block.priority = priority
+        try store.add(block)
+        let local = destination.kind == .localNetwork
+        var c = decided(by: "block-1", host: "files.example.org")
+        if local { (c.host, c.remoteAddress) = (nil, "192.168.1.9") }
+        var asked = toolFlow(to: "files.example.org", store)
+        if local { (asked.verifiedHostnames, asked.remoteAddress, asked.isLocalNetwork) = (nil, "192.168.1.9", true) }
+        #expect(try verdict(asked, store) == .deny)
+        #expect(v.allowBlocked(c, duration: .permanent))
+        #expect(try verdict(asked, store) == .allow)
+        #expect(try verdict(toolFlow(to: "tracked.example.com", store), store) != .allow)
+        #expect(try verdict(toolFlow(to: "ads.example.net", store), store) == .deny)
+    }
+
+    /// Above the regular priority a rule passes every list, so it goes no higher than it has to.
+    @Test("allowing a place that a broader rule blocked at the regular priority stays regular")
+    func allowingAPlaceABroaderRuleBlockedStaysRegular() throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        var block = domainRule(.deny, "example.org", id: "block-1")
+        block.process = IdentityPattern(path: tool)
+        block.destination = Destination(.domain, "example.org")
+        try store.add(block)
+        let rule = try v.rule(
+            action: .allow, connections: [decided(by: "block-1", host: "files.example.org")], level: .host, title: "files.example.org", duration: .permanent)
+        #expect(rule.priority == 0)
+    }
 }

@@ -47,6 +47,8 @@ public struct Allowance: Equatable, Sendable {
     /// Login-session identifier for "Until Logout" (the authenticated session when connected, a synthetic one in simulation).
     public var loginSessionID: () -> String? = { nil }
     public var lastError: String?
+    /// Reads a program's signature, by which some rules name it.
+    var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
 
     public init(store: RuleStore) { self.store = store }
 
@@ -74,8 +76,9 @@ public struct Allowance: Equatable, Sendable {
         let place = c.host.map { Destination(.host, $0) } ?? Destination(.ip, c.remoteAddress)
         let now = store.now
         let rules = store.rules.individual.filter { r in
-            r.action == .allow && r.destination == place && r.process?.path == c.processPath && (r.helper == nil || r.helper?.path == c.via)
-                && r.enabled != false && r.ports == nil && r.lifetime?.hasExpired(at: now) != true && repository.metadata(for: r.id).createdAt >= c.lastSeen
+            r.action == .allow && r.presentation == nil && r.destination == place && r.process?.path == c.processPath
+                && (r.helper == nil || r.helper?.path == c.via) && r.enabled != false && r.ports == nil && r.lifetime?.hasExpired(at: now) != true
+                && repository.metadata(for: r.id).createdAt >= c.lastSeen
         }
         guard !rules.isEmpty else { return nil }
         let forGood = rules.contains { $0.lifetime?.deadline == nil }
@@ -127,7 +130,7 @@ public struct Allowance: Equatable, Sendable {
         case .address: rule.destination = Destination(.ip, title)
         }
         if level == .process, rule.process?.path?.isEmpty != false { throw StoreError.invalid(tr("The application's path is unknown.")) }
-        outrank(&rule, over: connections)
+        outrank(&rule, over: connections, for: duration)
         rule.notes = tr("Set in the menu bar or on the Map.")
         switch duration {
         case .fiveMinutes: rule.lifetime = Lifetime(.untilDate, deadline: store.now.addingTimeInterval(Self.duration))
@@ -139,15 +142,80 @@ public struct Allowance: Equatable, Sendable {
         return rule
     }
 
-    /// A rule that decided these connections the other way, for the same place or for everything, would tie with `rule` or win by naming the
-    /// program more closely. A rule about one place stays in force under a rule about the whole app.
-    private func outrank(_ rule: inout Rule, over connections: [MonitorConnection]) {
+    /// The new rule has to win over what decided these connections. For good it is ranked no higher than the engine needs for that, and only
+    /// where it is about one place, because a rule above the regular priority also passes every blocklist and the person's own blocked sites.
+    /// A rule for good about a whole program is not ranked at all: it replaces the contrary ones (`contrary`).
+    private func outrank(_ rule: inout Rule, over connections: [MonitorConnection], for duration: VerdictDuration) {
         let decided = Set(connections.compactMap(\.ruleID))
+        let place = rule.destination
         let beaten = store.rules.individual.filter { old in
-            decided.contains(old.id) && old.action != rule.action && (old.destination == nil || old.destination == rule.destination)
+            decided.contains(old.id) && old.action != rule.action && old.presentation == nil
+                && (place.map { $0.kind != .domain || $0 == old.destination } == true || old.destination == nil || old.destination?.kind == .any)
         }
         guard let highest = beaten.map({ $0.priority ?? RulePriority.regular }).max() else { return }
-        rule.priority = max(rule.priority ?? RulePriority.regular, min(highest + 1, RulePriority.extraHigh))
+        let own = rule.priority ?? RulePriority.regular
+        // A verdict with an end is above the lists already.
+        guard duration == .permanent else {
+            rule.priority = max(own, min(highest + 1, RulePriority.extraHigh))
+            return
+        }
+        guard place != nil else { return }
+        for priority in own...RulePriority.extraHigh {
+            rule.priority = priority
+            if connections.allSatisfy({ wins(rule, over: beaten, for: $0) }) { return }
+        }
+    }
+    /// What the engine says when only `rule` and the rules it is to beat are there, as they stood when they decided.
+    private func wins(_ rule: Rule, over beaten: [Rule], for c: MonitorConnection) -> Bool {
+        let stood = beaten.map { old in
+            var old = old
+            (old.lifetime, old.profileID, old.groupID) = (nil, nil, nil)
+            return old
+        }
+        guard var engine = try? PolicyEngine(policy: Policy(rules: stood + [rule])) else { return true }
+        return engine.evaluate(flow(of: c, named: stood)).action == rule.action
+    }
+    /// The connection as the engine saw it. The monitor's row carries no signature, so it takes the one the rules to beat name.
+    private func flow(of c: MonitorConnection, named rules: [Rule]) -> Flow {
+        func identity(_ path: String, _ patterns: [IdentityPattern]) -> ProcessIdentity {
+            ProcessIdentity(
+                path: path, codeIdentifier: patterns.lazy.compactMap(\.codeIdentifier).first,
+                teamIdentifier: patterns.lazy.compactMap(\.teamIdentifier).first, signatureTrusted: true)
+        }
+        let isAddress = IPAddressSyntax.isValid(c.remoteAddress)
+        var flow = Flow(
+            id: c.id, process: identity(c.processPath, rules.compactMap(\.process)), userID: rules.lazy.compactMap(\.userID).first ?? getuid(),
+            direction: c.direction == .incoming ? .incoming : .outgoing, transport: c.transport.flatMap { Transport(rawValue: $0.lowercased()) } ?? .tcp,
+            remoteAddress: isAddress ? c.remoteAddress : "192.0.2.1", remotePort: c.remotePort, timestamp: store.now)
+        flow.verifiedHostnames = (c.host ?? (isAddress ? nil : c.remoteAddress)).map { [$0] }
+        flow.helper = c.via.map { identity($0, rules.compactMap(\.helper)) }
+        return flow
+    }
+    /// The rules that decide the other way for the whole of the program `rule` is about, which `rule` replaces as the Apps page does. Those of a
+    /// list or a profile, another user's, and those that only present are not this one's to delete.
+    private func contrary(to rule: Rule) -> [Rule] {
+        guard let path = rule.process?.path else { return [] }
+        let subject = AppSubject(path: path, signature: readSignature(path))
+        let helper = rule.helper?.path
+        return store.rules.individual.filter { old in
+            var whole = old
+            if helper != nil { whole.helper = nil }
+            return old.action != rule.action && old.helper?.path == helper && AppStanding.coversWholeApp(whole) && subject.isNamed(by: old.process)
+                && (old.userID == nil || old.userID == getuid())
+        }
+    }
+    /// Whether the whole program is now treated as `rule` says, at a place it has never contacted. Lists are left out: they stay in force.
+    private func holds(_ rule: Rule) -> Bool {
+        guard let path = rule.process?.path, var policy = try? store.configuration.policy(forProfile: store.activeProfileID) else { return true }
+        policy.rules = policy.rules.rules(outside: Set(store.repository.blocklists.map(\.id)))
+        guard var engine = try? PolicyEngine(policy: policy) else { return true }
+        // 192.0.2.1 is reserved for documentation (RFC 5737), and `.invalid` never resolves (RFC 2606).
+        let c = MonitorConnection(id: "standing", processPath: path, host: "a-new-place.invalid", remoteAddress: "192.0.2.1", firstSeen: store.now)
+        var asked = flow(of: c, named: [])
+        asked.process = AppSubject(path: path, signature: readSignature(path)).process
+        asked.helper = rule.helper?.path.map { AppSubject(path: $0, signature: readSignature($0)).process }
+        asked.profileID = store.activeProfileID
+        return engine.evaluate(asked).action == rule.action
     }
 
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
@@ -186,12 +254,21 @@ public struct Allowance: Equatable, Sendable {
         let c = MonitorConnection(id: "process", processPath: processPath, remoteAddress: "", firstSeen: store.now)
         return apply(action: .deny, connections: [c], level: .process, title: AppName.ofProcess(processPath), duration: duration)
     }
-    private func apply(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration)
-        -> Bool
-    {
+    /// Adds the rule of a verdict. One for good about a whole program also takes away the rules that said otherwise, and says so when a rule it
+    /// may not touch still does.
+    func apply(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) -> Bool {
         do {
             let r = try rule(action: action, connections: connections, level: level, title: title, via: via, duration: duration)
+            let wholeForGood = duration == .permanent && level == .process
+            let replaced = wholeForGood ? contrary(to: r).map(\.id) : []
+            // The new rule first: if it cannot be saved, the old decision still stands.
             _ = try store.add(r, approved: true)
+            if !replaced.isEmpty { try store.delete(ruleIDs: replaced) }
+            if wholeForGood, !holds(r) {
+                let app = AppName.ofProcess(r.process?.path ?? "")
+                lastError = action == .allow ? tr("Another rule still blocks %@.", app) : tr("Another rule still allows %@.", app)
+                return false
+            }
             lastError = nil
             return true
         } catch {
