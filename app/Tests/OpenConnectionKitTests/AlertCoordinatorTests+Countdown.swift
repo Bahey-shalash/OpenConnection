@@ -58,6 +58,25 @@ extension AlertCoordinatorTests {
         #expect(answers == [.deny], "the setting says allow, the identity problem says deny")
     }
 
+    @Test("switched off while it counts, the countdown ends and the question stays, but not for a failed identity check", arguments: [true, false])
+    func countdownEndsWithTheSetting(hasIssue: Bool) async {
+        let request = AlertRequest(
+            flowID: "f", processPath: "/tmp/p", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
+            signatureIssue: hasIssue ? SignatureIssue(kind: .modified, detail: "changed") : nil)
+        let r = await rig([request]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 5
+            $0.settings.alert.timeoutAction = .allow
+        }
+        await r.alerts.tick()
+        #expect(r.alerts.countdown.remainingSeconds == 4)
+        r.store.settings.alert.timeoutEnabled = false
+        for _ in 0..<5 { await r.alerts.tick() }
+        #expect(!r.alerts.countdown.isCounting)
+        #expect(await r.source.answers.map(\.1) == (hasIssue ? [.deny] : []))
+        #expect(r.alerts.queue.pending.count == (hasIssue ? 0 : 1))
+    }
+
     /// Pins invariants.md F33: at zero the default answer is sent with an Until Quit rule marked with the timeout text, stored unapproved,
     /// and a notification is posted.
     @Test("at zero the default answer makes an unapproved, marked Until Quit rule and notifies")

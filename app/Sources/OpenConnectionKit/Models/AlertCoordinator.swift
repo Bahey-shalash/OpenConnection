@@ -257,8 +257,11 @@ import PolicyWire
     /// Advances the countdown by one second. Call once per second from a timer.
     public func tick() async {
         // An answer on its way is the person's. The last second waits for it.
-        guard let request = queue.current, !busy, countdown.advance() else { return }
+        guard let request = queue.current, !busy else { return }
         let settings = context.settings()
+        // Switched off while it ran: the question stays. A failed identity check is counted down whatever the setting says.
+        guard AlertCountdown.isWanted(for: request, settings: settings) else { return countdown.cancel() }
+        guard countdown.advance() else { return }
         let action = AlertPresentation.automaticAction(for: request, configured: settings.timeoutAction)
         // The automatic answer saves an Until Quit rule when it can, as the timer's own origin.
         var automatic = AlertChoice(defaults: settings)
