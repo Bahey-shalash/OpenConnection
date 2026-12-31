@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import Network
 import PolicyCore
 import PolicyWire
 
@@ -574,13 +575,16 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         let h = host.trimmingCharacters(in: .whitespaces)
         if h.isEmpty {
             out.append(tr("Enter the server host."))
-        } else if h.contains("/") || h.contains(" ") {
+        } else if h.contains("/") || h.contains(" ") || (dnsProtocol != .https && !Self.isServerName(h)) {
             out.append(tr("Host must be a name or address only."))
         }
+        // DoH goes to the server its URL names and never to the host above.
+        let u = url.trimmingCharacters(in: .whitespaces)
+        let reached = dnsProtocol == .https ? URL(string: u)?.host ?? h : h
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty {
             if !IPAddressSyntax.isValid(b) {
                 out.append(tr("The bootstrap address must be a numeric IP address."))
-            } else if IPAddressSyntax.isValid(h) {
+            } else if IPAddressSyntax.isValid(reached) {
                 out.append(tr("The extra IP address is only for servers given by name."))
             }
         }
@@ -595,14 +599,27 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
             if !dnsProtocol.isEncrypted { out.append(tr("A pin only applies to encrypted protocols.")) }
         }
         if dnsProtocol == .https {
-            let u = url.trimmingCharacters(in: .whitespaces)
             if u.isEmpty {
                 out.append(tr("Enter the DoH URL."))
-            } else if (try? BlocklistParser.validateSubscriptionURL(u)) == nil {
+            } else if let parsed = try? BlocklistParser.validateSubscriptionURL(u) {
+                if !Self.isServerName(parsed.host ?? "") || !(1...65535).contains(parsed.port ?? 443) {
+                    out.append(tr("The server name or port in the DoH URL is not valid."))
+                }
+            } else {
                 out.append(tr("The DoH URL must use HTTPS and carry no credentials or fragment."))
             }
         }
         return out
+    }
+    /// A numeric address, or a name of letters, digits and hyphens: what the DNS proxy takes as a server.
+    private static func isServerName(_ host: String) -> Bool {
+        if IPv4Address(host) != nil || IPv6Address(host) != nil { return true }
+        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
+        return host.utf8.count <= 253
+            && name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+                (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-"
+                    && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+            }
     }
     /// What is wrong with it as a server for "Encrypt lookups", first or backup: that it does not encrypt is one more problem there.
     public func encryptionProblems() -> [String] {

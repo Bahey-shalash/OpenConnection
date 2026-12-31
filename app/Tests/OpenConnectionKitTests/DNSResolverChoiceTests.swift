@@ -45,4 +45,35 @@ struct DNSResolverChoiceTests {
         #expect(choice.hasPortField)
         #expect(!choice.validate().isEmpty)
     }
+
+    /// They were taken without a word, and the DNS proxy then kept its old settings.
+    @Test(
+        "a server name the DNS proxy would refuse is said to be wrong",
+        arguments: ["dns.example.net:853", "my_server.example", "[2001:db8::1]", "dns..example", "-dns.example", "dns.exämple.net"])
+    func serverNameTheProxyRefuses(host: String) {
+        #expect(!DNSResolverChoice(dnsProtocol: .tls, host: host).validate().isEmpty)
+    }
+
+    @Test(
+        "a server name or address the DNS proxy takes is taken",
+        arguments: ["dns.example.net", "dns.example.net.", "DNS.Example.NET", "192.0.2.1", "2001:db8::1", "fe80::1%en0", "resolver"])
+    func serverNameTheProxyTakes(host: String) {
+        #expect(DNSResolverChoice(dnsProtocol: .tls, host: host).validate().isEmpty)
+    }
+
+    @Test(
+        "a DoH address the DNS proxy would refuse is said to be wrong",
+        arguments: ["https://dns.example:70000/q", "https://dns.example:0/q", "https://dns_1.example/q"])
+    func dohAddressTheProxyRefuses(url: String) {
+        #expect(!DNSResolverChoice(dnsProtocol: .https, host: "dns.example", url: url).validate().isEmpty)
+    }
+
+    /// The extra address replaces the lookup of the name in the URL, so what counts is that name and not the host field.
+    @Test("an extra IP address goes with a DoH address that names its server")
+    func extraAddressGoesByTheDoHAddress() {
+        let numeric = DNSResolverChoice(dnsProtocol: .https, host: "dns.example", url: "https://192.0.2.1/q", bootstrapAddress: "192.0.2.7")
+        #expect(!numeric.validate().isEmpty)
+        let named = DNSResolverChoice(dnsProtocol: .https, host: "192.0.2.1", url: "https://dns.example/q", bootstrapAddress: "192.0.2.7")
+        #expect(named.validate().isEmpty)
+    }
 }
