@@ -11,7 +11,10 @@ extension PolicyFile {
 
     /// - Parameter groups: the IDs of the blocklists to write.
     /// - Parameter titles: what people call the lists, by group ID, where that is not in the configuration itself: the files are named after it.
-    public static func exporting(_ groups: [String], of configuration: Configuration, titles: [String: String] = [:]) throws -> Export {
+    /// - Parameter isPublicSuffix: as in `BlocklistParser.parse`, which refuses such a name in a list file.
+    public static func exporting(
+        _ groups: [String], of configuration: Configuration, titles: [String: String] = [:], isPublicSuffix: (String) -> Bool = { _ in false }
+    ) throws -> Export {
         let chosen = (configuration.policy.groups ?? []).filter { $0.isBlocklist && groups.contains($0.id) }
         let profileKeys = try keys(for: configuration.profiles)
         var result = Export(file: PolicyFile(mode: .enforce, profiles: [:], lists: [], exceptions: []), names: [:], losses: [])
@@ -24,8 +27,8 @@ extension PolicyFile {
                 PolicyFilePlan.isManaged(group) ? String(group.id.dropFirst(PolicyFilePlan.groupPrefix.count)) : id(from: title),
                 taken: Set(result.file.lists.map(\.id)))
             let all = names[group.id] ?? []
-            // An imported rule file can hold names that a list file cannot, such as `_dmarc.example.com` or `local`.
-            let listed = all.filter(BlocklistParser.reads)
+            // An imported rule file can hold names that a list file cannot, such as `_dmarc.example.com`, `local` or `co.uk`.
+            let listed = all.filter { BlocklistParser.reads($0) && !isPublicSuffix($0) }
             guard !listed.isEmpty else {
                 result.losses.append("\(title): left out, because it has no names" + (all.isEmpty ? "" : " that a list file can hold"))
                 continue

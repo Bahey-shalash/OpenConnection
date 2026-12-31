@@ -136,6 +136,22 @@ struct PolicyFilePlanTests {
         #expect(nothing.file.lists.isEmpty && nothing.losses == ["Online: left out, because it has no names that a list file can hold"])
     }
 
+    @Test("an export leaves out a public suffix, which a list file refuses, and keeps the names below it")
+    func anExportLeavesOutAPublicSuffix() throws {
+        var current = base
+        for name in ["co.uk", "ads.co.uk"] {
+            var rule = Rule(id: name, action: .deny, destination: Destination(.domain, name))
+            rule.groupID = "online"
+            current.policy.rules.append(rule)
+        }
+        let export = try PolicyFile.exporting(["online"], of: current) { $0 == "co.uk" }
+        #expect(export.names["online.txt"] == ["ads.co.uk", "shared.example"])
+        #expect(export.losses == ["Online: 1 name that a list file cannot hold"])
+        let text = PolicyFileList.text(export.names["online.txt"] ?? [])
+        #expect(try PolicyFileList(export.file.lists[0], data: text) { $0 == "co.uk" }.rejectedLines.isEmpty)
+        #expect(try PolicyFile.exporting(["online"], of: current).losses.isEmpty, "without the list of suffixes nothing is left out")
+    }
+
     @Test("profiles that cannot be told apart are refused")
     func ambiguousProfilesAreRefused() throws {
         var current = base
