@@ -304,6 +304,8 @@ import PolicyWire
         let outcome = await identity.resolve(request, action: action, source: source)
         if let message = outcome.status { status = message }
         problem = outcome.status
+        // The question is gone, and the line under it with it.
+        if outcome.unsaved { queue.post(GeneralAlert(title: tr("The block was not saved"), message: status)) }
         if outcome.queueChanged {
             receipt = nil
             frontLeft()

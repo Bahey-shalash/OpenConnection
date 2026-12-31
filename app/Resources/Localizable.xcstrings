@@ -14043,6 +14043,17 @@
         }
       }
     },
+    "The block was not saved": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Sperre wurde nicht gespeichert"
+          }
+        }
+      }
+    },
     "A group named %@ already exists.": {
       "extractionState": "manual",
       "localizations": {

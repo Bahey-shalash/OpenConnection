@@ -11,6 +11,8 @@ import PolicyWire
         var status: String?
         var queueChanged = false
         var answered: Action?
+        /// The connection was answered, but the lasting block it was meant to leave behind was not saved.
+        var unsaved = false
     }
     public private(set) var identityCheckDisabled: Set<UUID> = []
     private let context: AlertContext
@@ -41,11 +43,16 @@ import PolicyWire
                             ? tr("Allowed %@.", request.processName)
                             : $0 == .deny ? tr("Blocked %@.", request.processName) : tr("Answered %@.", request.processName)
                     } ?? tr("Answered %@.", request.processName)
-                outcome.status =
-                    verdict + " "
-                    + (action == .denyAnyConnection
-                        ? tr("Every connection of this app is now blocked.")
-                        : action == .acceptModification ? tr("The new signature was accepted.") : tr("Its identity is no longer checked."))
+                outcome.unsaved = action == .denyAnyConnection && r.ruleError != nil && r.ruleID == nil
+                let result =
+                    switch action {
+                    case .denyAnyConnection where outcome.unsaved:
+                        tr("The connection was blocked, but the rule could not be saved: %@.", r.ruleError ?? "")
+                    case .denyAnyConnection: tr("Every connection of this app is now blocked.")
+                    case .acceptModification: tr("The new signature was accepted.")
+                    case .disableIdentityCheck: tr("Its identity is no longer checked.")
+                    }
+                outcome.status = verdict + " " + result
                 outcome.queueChanged = true
                 outcome.answered = r.answeredAs ?? .deny
             } else if let next = r.next, queue.replace(request.id, with: next) {
