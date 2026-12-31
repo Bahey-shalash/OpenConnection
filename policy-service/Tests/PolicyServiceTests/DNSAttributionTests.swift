@@ -182,4 +182,20 @@ struct DNSAttributionTests {
         clock.advance(by: 1)
         #expect(await names("ended.example") == nil, "a day after the lookup, not after it was told")
     }
+
+    @Test("an answer told again does not take the name from the newer answer of the same program")
+    func anAnswerToldAgainAfterANewerOne() async throws {
+        let signing = FakeCodeSigning()
+        let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: observer)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        _ = try await dns.record(envelope(observer))
+        var older = envelope(observer, answers: [DNSPacketFixture.a("app.example", [192, 0, 2, 10])])
+        older.secondsAgo = 30
+        _ = try await dns.record(older)
+        let names = await dns.verifiedHostnames(
+            forAddress: "192.0.2.9", processInstanceID: "audit-token:" + observer.base64EncodedString(), userID: 0)
+        #expect(names == ["app.example"])
+    }
 }

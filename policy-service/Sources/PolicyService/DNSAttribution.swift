@@ -68,14 +68,17 @@ public actor DNSAttributionService {
                 hostOrAddress: envelope.resolverHost, bootstrapAddress: envelope.resolverAddress, port: envelope.resolverPort, transport: transport))
             ?? DNSResolverEndpoint(address: envelope.resolverAddress ?? Self.unspecifiedResolverAddress, port: envelope.resolverPort, transport: transport)
         let token = try await cache.registerQuery(envelope.query, scope: scope, resolver: resolver, at: now)
+        let isRetold = envelope.secondsAgo != nil
         let outcome: DNSObservationOutcome
-        do { outcome = try await cache.observeResponse(envelope.response, for: token, scope: scope, resolver: resolver, at: now) } catch {
+        do {
+            outcome = try await cache.observeResponse(envelope.response, for: token, scope: scope, resolver: resolver, at: now, isRetold: isRetold)
+        } catch {
             await cache.abandon(token)
             throw error
         }
         switch outcome {
-        case .positive(let chain, let addresses): confirmations.record(chain: chain, addresses: addresses, at: now, isRetold: envelope.secondsAgo != nil)
-        case .alias(let chain): confirmations.record(chain: chain, addresses: [], at: now, isRetold: envelope.secondsAgo != nil)
+        case .positive(let chain, let addresses): confirmations.record(chain: chain, addresses: addresses, at: now, isRetold: isRetold)
+        case .alias(let chain): confirmations.record(chain: chain, addresses: [], at: now, isRetold: isRetold)
         case .negative, .uncacheable: break
         }
         return outcome
