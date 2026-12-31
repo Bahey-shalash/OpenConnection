@@ -16696,6 +16696,17 @@
         }
       }
     },
+    "In the file": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In der Datei"
+          }
+        }
+      }
+    },
     "Inactive: disabled, in an inactive group or profile, or the filter is off": {
       "extractionState": "manual",
       "localizations": {

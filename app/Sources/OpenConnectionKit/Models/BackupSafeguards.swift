@@ -166,6 +166,8 @@ public struct BackupSettingChange: Identifiable, Equatable, Sendable {
     /// The value in force and the file's value, as catalog keys ("On", "Off", or the name of a choice).
     public let current: String
     public let backup: String
+    /// Both values the way VoiceOver says them, where the page shows an arrow. Nothing is restored yet, so "now" is the value in force.
+    var spoken: String { [tr(title), tr("Now"), tr(current), tr("In the file"), tr(backup)].joined(separator: ", ") }
 }
 
 extension AppSettings {

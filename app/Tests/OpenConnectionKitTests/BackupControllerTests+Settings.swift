@@ -90,6 +90,7 @@ extension BackupControllerTests {
         let wizard = controller(makeStore())
         wizard.choose(data: try backupWithFilterOff(), name: "off.lsbackup")
         #expect(wizard.page == .review)
+        #expect(wizard.settingChanges.first.map { $0.spoken == "\($0.title), Now, \($0.current), In the file, \($0.backup)" } == true)
         let changes = wizard.settingChanges.map { [$0.id, $0.current, $0.backup] }
         #expect(changes == [["general.filterEnabled", "On", "Off"], ["security.allowProfileSwitching", "On", "Off"]])
         #expect(!wizard.applyProtectedSettings, "nothing is applied until the user agrees")

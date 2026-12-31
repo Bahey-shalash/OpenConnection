@@ -145,7 +145,7 @@ struct BackupWizardView: View {
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
                     Text(verbatim: tr(change.backup)).fontWeight(.semibold)
                 }
-                .readsAs([tr(change.title), tr("Before"), tr(change.current), tr("Now"), tr(change.backup)].joined(separator: ", "))
+                .readsAs(change.spoken)
             }
             Toggle("Apply these settings from the file", isOn: $controller.applyProtectedSettings)
             ToolNote("Without this they stay as they are now. The rules and the other settings are restored either way.")
