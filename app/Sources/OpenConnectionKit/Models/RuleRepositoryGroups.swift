@@ -114,12 +114,19 @@ extension RuleRepository {
     public func importRules(_ rules: [Rule], intoGroup id: String, strategy: RuleImportStrategy) throws {
         try guardEditing()
         let before = Set(policy.rules.map(\.id))
+        // An imported rule may have the ID of the one it replaces, so what the group had is compared by content.
+        let had = Dictionary(self.rules(inGroup: id).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         do { policy = try RuleImporter.merge(rules, into: policy, groupID: id, strategy: strategy) } catch {
             throw StoreError.invalid(errorText(error))
         }
-        for r in policy.rules where !before.contains(r.id) { ruleMetadata[r.id] = RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved) }
+        let changed = self.rules(inGroup: id).filter { had[$0.id] != $0 }
+        for r in changed {
+            var meta = before.contains(r.id) ? metadata(for: r.id) : RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved)
+            meta.modifiedAt = now
+            ruleMetadata[r.id] = meta
+        }
         let after = Set(policy.rules.map(\.id))
-        emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + policy.rules.filter { !before.contains($0.id) }.map { .upsertRule($0) })
+        emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + changed.map { .upsertRule($0) })
         persist()
     }
     public func exportRules(inGroup id: String) throws -> Data {

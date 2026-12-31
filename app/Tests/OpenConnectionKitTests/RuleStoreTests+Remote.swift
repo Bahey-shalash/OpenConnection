@@ -286,4 +286,19 @@ extension RuleStoreTests {
         let applied = await backend.applied
         #expect(applied.isEmpty)
     }
+
+    @Test("an import that changes rules of the same ID reaches the service")
+    func importOfChangedRulesReachesTheService() async throws {
+        let backend = FakeBackend()
+        let store = await attached(backend)
+        let group = try store.addGroup(name: "Mine")
+        var rule = domainRule(.allow, "example.com", id: "a")
+        rule.groupID = group.id
+        try store.add(rule)
+        await store.flushRemote()
+        rule.action = .deny
+        try store.repository.importRules([rule], intoGroup: group.id, strategy: .replaceGroup)
+        await store.flushRemote()
+        #expect(await backend.configuration.policy.rules.map(\.action) == [.deny])
+    }
 }
