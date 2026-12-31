@@ -562,6 +562,8 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty { return b }
         return preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.bootstrap }
     }
+    /// DoH has no port of its own: the URL names it.
+    var hasPortField: Bool { dnsProtocol != .https }
     /// Check against the same constraints the resolver package enforces: valid host, port, HTTPS URL, 32-byte SPKI pin.
     public func validate() -> [String] {
         var out: [String] = []
@@ -582,7 +584,7 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
                 out.append(tr("The extra IP address is only for servers given by name."))
             }
         }
-        if let port, port == 0 { out.append(tr("Port must be 1-65535.")) }
+        if hasPortField, port == 0 { out.append(tr("Port must be 1-65535.")) }
         let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
         if !pin.isEmpty {
             if let data = Data(base64Encoded: pin) {

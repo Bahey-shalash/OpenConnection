@@ -245,8 +245,10 @@ private struct ResolverEditor: View {
                     field("IP address to reach it by (optional, for servers given by name)") {
                         TextField("", text: Binding(get: { choice.bootstrapAddress ?? "" }, set: { choice.bootstrapAddress = $0.isEmpty ? nil : $0 }))
                     }
-                    field("Server port") {
-                        TextField("", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
+                    if choice.hasPortField {
+                        field("Server port") {
+                            TextField("", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
+                        }
                     }
                     if choice.dnsProtocol == .https { field("Server URL") { TextField("", text: $choice.url) } }
                     if choice.dnsProtocol.isEncrypted { field("Server SPKI pin (base64 SHA-256, optional)") { TextField("", text: $choice.spkiBase64) } }

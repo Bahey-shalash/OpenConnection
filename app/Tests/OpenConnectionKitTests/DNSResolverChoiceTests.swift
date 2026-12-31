@@ -34,4 +34,15 @@ struct DNSResolverChoiceTests {
         store.choose(server: nil, for: &choice, at: "/1")
         #expect(choice == own)
     }
+
+    /// The field took a port for DoH and lookups still went to the one in the URL.
+    @Test("DoH takes its port from the URL, so it has no port field and no problem with one left over")
+    func dohHasNoPortOfItsOwn() {
+        var choice = DNSResolverChoice(dnsProtocol: .https, host: "dns.example.net", port: 0, url: "https://dns.example.net:8443/dns-query")
+        #expect(!choice.hasPortField)
+        #expect(choice.validate().isEmpty, "nothing on the page could correct it")
+        choice.dnsProtocol = .tls
+        #expect(choice.hasPortField)
+        #expect(!choice.validate().isEmpty)
+    }
 }
