@@ -42,13 +42,20 @@ extension ProtectionState {
 /// The one everyday choice: what happens when an app connects that no rule covers.
 struct NewAppsPicker: View {
     @Environment(QuickControls.self) private var controls
+    @Environment(RuleRepository.self) private var repository
     /// The words above the choice instead of beside it.
     var stacked = false
     var body: some View {
         // The panel is too narrow for one line in most languages.
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
-            Text("When a new app connects").accessibilityHidden(true)  // the choice is called so
+            VStack(alignment: .leading, spacing: 2) {
+                Text("When a new app connects").accessibilityHidden(true)  // the choice is called so
+                // Otherwise it reads as if Allow let a new app's telemetry through.
+                if repository.blocklists.contains(where: \.enabled) {
+                    Text("Trackers on your blocklists are always blocked.").font(.caption).foregroundStyle(.secondary)
+                }
+            }
             SegmentedChoice(
                 "When a new app connects", selection: Binding(get: { controls.knownMode }, set: { if let mode = $0 { controls.operationMode = mode } }),
                 options: OperationMode.allCases.map { ($0, $0.shortTitle) }

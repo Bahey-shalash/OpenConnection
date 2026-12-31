@@ -27481,6 +27481,17 @@
         }
       }
     },
+    "Trackers on your blocklists are always blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tracker auf Ihren Blocklisten werden immer blockiert."
+          }
+        }
+      }
+    },
     "Strict blocks them until you allow them.": {
       "extractionState": "manual",
       "localizations": {
