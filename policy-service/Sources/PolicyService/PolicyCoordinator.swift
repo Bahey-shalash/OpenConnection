@@ -362,12 +362,24 @@ public actor PolicyCoordinator {
         let now = clock.now()
         let prompt = try waitingPrompt(token, for: PromptAudience(userID: principal.userID, isAdministrator: administrator), at: now)
         guard prompt.identityChange != nil else { throw ServiceError.invalidResponse }
+        return try resolve(prompt, assessment: assessment, at: now)
+    }
+    /// The waiting prompts about a changed program, whoever may answer them: which program is trusted holds for the whole Mac.
+    func identityPrompts() -> [Prompt] { ledger.tokens.compactMap(ledger.waitingPrompt).filter { $0.identityChange != nil } }
+    /// The same for a prompt that the answer to another one settled. Nothing happens when it ended meanwhile.
+    func settleIdentityPrompt(token: UUID, assessment: ApplicationIdentityGuard.Assessment) {
+        let now = clock.now()
+        expire(at: now)
+        guard let prompt = ledger.waitingPrompt(token), prompt.identityChange != nil else { return }
+        _ = try? resolve(prompt, assessment: assessment, at: now)
+    }
+    private func resolve(_ prompt: Prompt, assessment: ApplicationIdentityGuard.Assessment, at now: Date) throws -> Evaluation {
         var flow = prompt.flow
         flow.process.storedRequirement = assessment.process
         if flow.helper != nil { flow.helper?.storedRequirement = assessment.helper }
         switch verdicts.verdict(for: flow, identityChange: nil, occasion: .identityResolved, policy: { engines.evaluate(flow) }) {
         case .decided(let decided, _):
-            guard let result = finish(token: token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
+            guard let result = finish(token: prompt.token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
             // The flow now carries the resolved requirement state; a repeated admission by the provider presents that state.
             ledger.setFlow(flow)
             return .decided(result)

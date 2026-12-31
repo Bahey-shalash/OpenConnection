@@ -185,6 +185,23 @@ public actor ApplicationIdentityGuard {
         return removed
     }
 
+    /// Checks the processes of a flow with a change once more, against the requirements on record now. The answer to another connection of the same
+    /// program may have settled it. nil while something is still wrong with one of them.
+    func recheck(flowID: String) async -> Assessment? {
+        guard var state = flows[flowID], state.assessment.change != nil else { return nil }
+        state.process.unsatisfied = false
+        state.assessment.process = await check(&state.process, role: .process, checker: checker)
+        if var helper = state.helper {
+            helper.unsatisfied = false
+            state.assessment.helper = await check(&helper, role: .helper, checker: checker)
+            state.helper = helper
+        }
+        guard changed(state).isEmpty, flows[flowID] != nil else { return nil }
+        state.assessment.change = nil
+        flows[flowID] = state
+        return state.assessment
+    }
+
     // MARK: internals
 
     private func changed(_ state: FlowState) -> [(role: IdentityRole, observed: Observed)] {
