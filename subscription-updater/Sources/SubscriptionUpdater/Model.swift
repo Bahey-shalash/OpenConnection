@@ -105,6 +105,9 @@ public struct PendingUpdate: Sendable {
     let state: SubscriptionState
     /// The rules to keep as the last good version on commit; nil for a 304, which keeps the one on disk.
     let lastGood: RuleList?
+    /// The version on disk when a 304 found it in the old form, to be written again on commit: otherwise a list that never changes would be
+    /// read the expensive way at every update.
+    var oldFormCopy: RuleList? = nil
 }
 
 public struct UpdateResult: Sendable {

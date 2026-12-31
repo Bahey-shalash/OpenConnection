@@ -123,11 +123,16 @@ public actor SubscriptionUpdater {
             var response = try await fetcher.fetch(FetchRequest(url: url, etag: validators.etag, lastModified: validators.lastModified))
             // "Nothing changed" is worth nothing without the version it speaks of: a list whose rules and copy are both damaged would stay
             // empty until its publisher changes it. Asked again without validators, the server has to send the list.
-            if response == .notModified, ((try? store.loadLastGood(id: id)) ?? nil) == nil {
-                response = try await fetcher.fetch(FetchRequest(url: url))
+            // Read once: what shows that the copy is usable is also what may have to be restored.
+            var copy: SubscriptionStore.LastGoodCopy?
+            if response == .notModified {
+                copy = (try? store.loadLastGoodCopy(id: id)) ?? nil
+                if copy == nil { response = try await fetcher.fetch(FetchRequest(url: url)) }
             }
             switch response {
-            case .notModified: return try notModified(record, at: now, policy: policy)
+            case .notModified:
+                // A server may say "nothing changed" even so: then a missing copy restores nothing and a damaged one is the failure.
+                return try notModified(record, copy: try copy ?? store.loadLastGoodCopy(id: id), at: now, policy: policy)
             case .content(let data, let etag, let lastModified, let contentType):
                 return try content(
                     data, etag: etag, lastModified: lastModified, contentType: contentType, record: record, at: now, policy: policy, force: force)
@@ -165,6 +170,8 @@ public actor SubscriptionUpdater {
     public func commit(_ pending: PendingUpdate) throws {
         guard let config = try store.load().first(where: { $0.config.id == pending.id })?.config else { return }
         if let rules = pending.lastGood { try store.saveLastGood(rules, id: pending.id) }
+        // Best effort: the old copy is as good as before, so a disk that refuses does not keep the success from being recorded.
+        if let rules = pending.oldFormCopy { try? store.replaceOldFormLastGood(rules, id: pending.id) }
         var state = pending.state
         state.nextDue = state.lastSuccess.flatMap { config.nextScheduledUpdate(after: $0) }
         try save(state, id: pending.id)
@@ -179,17 +186,21 @@ public actor SubscriptionUpdater {
         try save(state, id: id)
     }
 
-    private func notModified(_ record: SubscriptionRecord, at now: Date, policy: Policy) throws -> UpdateResult {
+    private func notModified(_ record: SubscriptionRecord, copy: SubscriptionStore.LastGoodCopy?, at now: Date, policy: Policy) throws -> UpdateResult {
         var next = policy
         // Restore the retained rules if the caller's policy does not hold them: a previous apply may have been lost
         // (failure, restart) before its version was committed (BUG-SUB-05).
-        if let kept = try lastGood(record.config), Self.lacksLastGood(kept, in: policy, config: record.config) {
-            next = try apply(kept, since: kept, config: record.config, to: policy)
+        if let copy {
+            let kept = try Self.allowed(copy.rules, for: record.config)
+            if Self.lacksLastGood(kept, in: policy, config: record.config) {
+                next = try apply(kept, since: kept, config: record.config, to: policy)
+            }
         }
         let state = record.state.recordingNotModified(at: now, nextDue: record.config.nextScheduledUpdate(after: now))
         return UpdateResult(
             policy: next, status: SubscriptionStatus(record.config, state), outcome: .notModified,
-            pending: PendingUpdate(id: record.config.id, state: state, lastGood: nil))
+            pending: PendingUpdate(
+                id: record.config.id, state: state, lastGood: nil, oldFormCopy: copy.flatMap { $0.isOldForm ? $0.rules : nil }))
     }
 
     private func content(
@@ -217,16 +228,22 @@ public actor SubscriptionUpdater {
 
     // MARK: internals
 
-    /// The last good version of a list. A copy saved before too wide addresses were refused must not bring them back.
+    /// The last good version of a list.
     private func lastGood(_ config: SubscriptionConfig) throws -> RuleList? {
-        guard let kept = try store.loadLastGood(id: config.id) else { return nil }
-        return config.kind == .blocklist ? try Self.withoutTooWideAddresses(kept).rules : kept
+        try store.loadLastGood(id: config.id).map { try Self.allowed($0, for: config) }
+    }
+
+    /// A copy saved before too wide addresses were refused must not bring them back.
+    private static func allowed(_ kept: RuleList, for config: SubscriptionConfig) throws -> RuleList {
+        config.kind == .blocklist ? try kept.withoutTooWideAddresses().rules : kept
     }
 
     /// True when the group in `policy` is not the last-good version: a last-good rule is missing, or (replaceGroup) the group holds rules
     /// that the last-good version no longer has. Compared by rule id; a rule the user changed or disabled does not count as different.
     private static func lacksLastGood(_ kept: RuleList, in policy: Policy, config: SubscriptionConfig) -> Bool {
         let current = policy.rules.rules(inGroup: config.groupID)
+        // The usual case, told without a set of every ID: an ID is in a policy once, so what `current` has besides is what it has more.
+        if current.holdsInOrder(kept) { return config.strategy == .replaceGroup && current.count > kept.count }
         if !kept.ids(missingIn: current).isEmpty { return true }
         return config.strategy == .replaceGroup && !current.ids(missingIn: kept).isEmpty
     }
@@ -299,7 +316,7 @@ public actor SubscriptionUpdater {
     /// `com` blocks as much here, and its addresses to the limit of an address list. A rule group is someone's rules and not a list of names:
     /// it is left as written.
     private func blocklistEntries(_ rules: RuleList) throws -> ParsedList {
-        let limited = try Self.withoutTooWideAddresses(rules)
+        let limited = try rules.withoutTooWideAddresses()
         var list = ParsedList(rules: [], rejectedLineCount: 0)
         var skipped = 0
         for var rule in limited.rules {
@@ -326,23 +343,6 @@ public actor SubscriptionUpdater {
         if skipped > 0 { list.counts["publicSuffixes"] = skipped }
         if limited.refused > 0 { list.counts["wholeSpaceRefused"] = limited.refused }
         return list
-    }
-
-    /// The rules of a blocklist without the addresses and ranges over `BlocklistAddressLimit`, and how many of those there were.
-    private static func withoutTooWideAddresses(_ rules: RuleList) throws -> (rules: RuleList, refused: Int) {
-        var refused = 0
-        let kept = try rules.compactMap { rule -> Rule? in
-            guard let destination = rule.destination, destination.kind == .ip || destination.kind == .cidr else { return rule }
-            let listed = destination.allValues
-            let narrow = try listed.filter { try !BlocklistAddressLimit.isExceeded(by: $0) }
-            if narrow.count == listed.count { return rule }
-            refused += listed.count - narrow.count
-            guard !narrow.isEmpty else { return nil }
-            var rule = rule
-            rule.destination?.values = narrow
-            return rule
-        }
-        return (RuleList(kept), refused)
     }
 
     /// Applies through clone's import strategies. What the person switched is carried over by rule id
@@ -377,5 +377,16 @@ public actor SubscriptionUpdater {
             }
         }
         return try RuleImporter.merge(incoming, into: base, groupID: config.groupID, strategy: config.strategy)
+    }
+}
+
+extension RuleList {
+    /// Whether this has the ID of every rule of `kept` in the same order, with other rules between them or not. Where the two begin and
+    /// end alike, their packed entries are compared as they are and no rule is made.
+    fileprivate func holdsInOrder(_ kept: RuleList) -> Bool {
+        let changed = changes(from: kept)
+        var wanted = changed.start
+        for position in changed.start..<changed.end where wanted < changed.oldEnd && self[position].id == kept[wanted].id { wanted += 1 }
+        return wanted == changed.oldEnd
     }
 }
