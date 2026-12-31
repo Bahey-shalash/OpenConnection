@@ -149,4 +149,37 @@ struct DNSAttributionTests {
         let names = await dns.verifiedHostnames(forAddress: "192.0.2.9", processInstanceID: nil, userID: 501, assertedName: "www.example")
         #expect(names == ["www.example"], "the rule is written for the name the program used, not for the alias")
     }
+
+    /// After a crash the filter tells the new service about the last lookups.
+    @Test("an answer told again counts from when it was given, and also when the program that asked has ended")
+    func anAnswerToldAgain() async throws {
+        let signing = FakeCodeSigning()
+        let observer = AuditTokenFixtures.synthetic(pid: 4_321, pidVersion: 7)
+        signing.register(.developer(identifier: "org.example.browser", team: "TEAM123456"), auditToken: observer)
+        let clock = ManualClock()
+        let dns = DNSAttributionService(cache: try DNSHostnameCache(), identity: ProcessIdentityResolver(inspector: signing, clock: clock), clock: clock)
+        func told(_ host: String, by token: Data, ago: TimeInterval) -> DNSObservationEnvelope {
+            var told = envelope(token, host: host)
+            told.secondsAgo = ago
+            return told
+        }
+        func names(_ asserted: String? = nil) async -> [String]? {
+            await dns.verifiedHostnames(
+                forAddress: "192.0.2.9", processInstanceID: "audit-token:" + observer.base64EncodedString(), userID: 0, assertedName: asserted)
+        }
+        for bad in [-1, .infinity, .nan, DNSObservationEnvelope.maximumAge + 1] {
+            await #expect(throws: DNSAttributionError.invalidEnvelope) { try await dns.record(told("a.example", by: observer, ago: bad)) }
+        }
+        _ = try await dns.record(told("ended.example", by: AuditTokenFixtures.synthetic(pid: 99), ago: 100))
+        #expect(await names() == nil, "what another program looked up says nothing by itself")
+        #expect(await names("ended.example") == ["ended.example"])
+        _ = try await dns.record(told("a.example", by: observer, ago: 61))
+        #expect(await names() == nil, "its lifetime of a minute is over")
+        _ = try await dns.record(told("a.example", by: observer, ago: 59))
+        #expect(await names() == ["a.example"])
+        clock.advance(by: NameConfirmations.lifetime - 101)
+        #expect(await names("ended.example") == ["ended.example"])
+        clock.advance(by: 1)
+        #expect(await names("ended.example") == nil, "a day after the lookup, not after it was told")
+    }
 }

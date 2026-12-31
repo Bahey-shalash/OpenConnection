@@ -13,7 +13,7 @@ import DNSProxyCore
 /// connection, its `ready` handshake, and one `call` with a deadline that every request kind uses. The connection is code-pinned
 /// exactly like the filter bridge's. Unlike filter decisions, every request here is advisory, so the channel connects lazily, never
 /// blocks DNS beyond its own deadline, connects again at once after a loss and then after growing pauses (`ReconnectBackoff`), and never
-/// replays an old request: an unavailable service means no verified names, not a guess. The request kinds are in
+/// replays an old request: what an unavailable service missed, the filter tells the next one (`RecentAnswers`). The request kinds are in
 /// XPCDNSServiceRoles.swift.
 final class XPCDNSObservationSink: DNSServiceChannel {
     private enum Destination { case service(String), endpoint(XPCEndpointReference) }
@@ -34,11 +34,14 @@ final class XPCDNSObservationSink: DNSServiceChannel {
     /// itself that the service listens again.
     static let maximumRetryPause: TimeInterval = 2
     /// Times the call deadlines and the pause before a reconnect (`nextAttempt` is an uptime).
-    private let clock: any WallClock
+    let clock: any WallClock
+    /// Takes every answer, also while the service is away.
+    let answers: RecentAnswers
     private let state = Mutex(State())
 
     init(
-        serviceName: String, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, clock: any WallClock = SystemClock()
+        serviceName: String, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, clock: any WallClock = SystemClock(),
+        answers: RecentAnswers = RecentAnswers()
     ) throws {
         guard !serviceName.isEmpty,
             serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) }),
@@ -48,15 +51,18 @@ final class XPCDNSObservationSink: DNSServiceChannel {
         pin = daemonPin
         self.requestTimeout = requestTimeout
         self.clock = clock
+        self.answers = answers
     }
     /// Anonymous endpoints allow a real local transport test without a launchd service.
     init(
-        endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, clock: any WallClock = SystemClock()
+        endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, requestTimeout: TimeInterval = 0.2, clock: any WallClock = SystemClock(),
+        answers: RecentAnswers = RecentAnswers()
     ) {
         destination = .endpoint(XPCEndpointReference(endpoint: endpoint))
         pin = daemonPin
         self.requestTimeout = requestTimeout
         self.clock = clock
+        self.answers = answers
     }
 
     func invalidate() {

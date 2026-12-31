@@ -30,7 +30,7 @@ let package = Package(
             ], path: ".", exclude: ["DNSProxyCore", "Tests", "Verification", "README.md", "WORKLOG.md"],
             sources: [
                 "ClockTimer.swift", "CapturedFlow.swift", "FailMode.swift", "SavedFailMode.swift", "DecisionBridge.swift", "FlowDecisionTable.swift",
-                "FlowNames.swift",
+                "FlowNames.swift", "RecentAnswers.swift",
                 "BridgeConnection.swift", "FilterDataProvider.swift", "XPCDecisionBridge.swift", "DNSStoredSettings.swift", "DNSSavedSettings.swift",
                 "DNSProxySystemResolvers.swift", "NetworkChangeWatch.swift", "NEDNSFlowIO.swift",
                 "XPCDNSObservationSink.swift", "XPCDNSServiceRoles.swift", "DNSProxyProvider.swift", "ReviewedSendables.swift"

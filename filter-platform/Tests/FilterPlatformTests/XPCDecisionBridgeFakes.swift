@@ -83,6 +83,12 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
     /// The `filterAvailability` payloads received, oldest first.
     var availabilityReports: [Data] { lock.withLock { _availabilityReports } }
     var observations: [Data] { lock.withLock { _observations } }
+    /// False: `observeDNS` is never answered.
+    private var _takesNames = true
+    var takesNames: Bool {
+        get { lock.withLock { _takesNames } }
+        set { lock.withLock { _takesNames = newValue } }
+    }
     /// How many requests the service holds unanswered (a `.silent` answer).
     var heldCount: Int { lock.withLock { _held.count } }
     /// Answers every request held so far.
@@ -145,8 +151,11 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         reply(true)
     }
     func observeDNS(payload: Data, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        lock.withLock { _observations.append(payload) }
-        reply(true)
+        let answers = lock.withLock { () -> Bool in
+            _observations.append(payload)
+            return _takesNames
+        }
+        if answers { reply(true) }
     }
     func activeDNSProfile(withReply reply: @escaping @Sendable (Data?, String?) -> Void) {
         switch lock.withLock({ _profile }) {

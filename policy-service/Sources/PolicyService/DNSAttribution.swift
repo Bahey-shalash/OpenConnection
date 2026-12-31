@@ -55,13 +55,12 @@ public actor DNSAttributionService {
     public func record(_ envelope: DNSObservationEnvelope) async throws -> DNSObservationOutcome {
         guard envelope.query.count >= 12, envelope.query.count <= DNSObservationEnvelope.maximumMessageBytes,
             envelope.response.count >= 12, envelope.response.count <= DNSObservationEnvelope.maximumMessageBytes,
-            envelope.resolverHost.utf8.count <= 253, envelope.resolverPort > 0
+            envelope.resolverHost.utf8.count <= 253, envelope.resolverPort > 0, (0...DNSObservationEnvelope.maximumAge).contains(envelope.secondsAgo ?? 0)
         else { throw DNSAttributionError.invalidEnvelope }
         guard let transport = DNSObservedTransport(rawValue: envelope.resolverTransport.rawValue) else { throw DNSAttributionError.unknownTransport }
         Log.debug(.dns, "DNS observation received", detail: envelope.resolverHost)
-        let identity = try identity.resolve(auditToken: envelope.appAuditToken)
-        let now = clock.now()
-        let scope = try DNSObservationScope(processInstanceID: identity.subject.instanceID, userID: identity.subject.effectiveUserID, networkID: networkID)
+        let scope = try scope(of: envelope)
+        let now = clock.now().addingTimeInterval(-(envelope.secondsAgo ?? 0))
         // A name-configured resolver keeps its server name (and bootstrap address, if any) instead of 0.0.0.0.
         let resolver =
             try
@@ -80,6 +79,17 @@ public actor DNSAttributionService {
         case .negative, .uncacheable: break
         }
         return outcome
+    }
+
+    /// The program that asked. One that ended since can only be missing for an answer that is told again: it still says where the name leads.
+    private func scope(of envelope: DNSObservationEnvelope) throws -> DNSObservationScope {
+        do {
+            let subject = try identity.resolve(auditToken: envelope.appAuditToken).subject
+            return try DNSObservationScope(processInstanceID: subject.instanceID, userID: subject.effectiveUserID, networkID: networkID)
+        } catch let error as IdentityResolutionError {
+            guard envelope.secondsAgo != nil else { throw error }
+            return try DNSObservationScope(processInstanceID: "ended", userID: 0, networkID: networkID)
+        }
     }
 
     /// The verified names of a connection to `address`. The name macOS reports for it (`assertedName`) is the answer when a lookup by any

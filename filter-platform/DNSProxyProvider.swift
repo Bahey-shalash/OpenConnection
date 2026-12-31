@@ -299,6 +299,6 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyTeamIdentifier") as? String,
             let identifier = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyBundleIdentifier") as? String
         else { throw DNSProxyError.invalidBundleConfiguration }
-        return try XPCDNSObservationSink(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock)
+        return try XPCDNSObservationSink(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock, answers: .shared)
     }
 }

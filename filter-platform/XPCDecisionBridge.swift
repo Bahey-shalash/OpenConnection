@@ -67,6 +67,11 @@ final class XPCDecisionBridge: DecisionBridge {
     private var connection: NSXPCConnection?
     private var startup: (@Sendable (Error?) -> Void)?
     private var handshakeTimer: ClockTimer?
+    private let answers: RecentAnswers
+    /// So many answers the service has not confirmed yet (`tellAnswers`).
+    private var untold = 0
+    /// How long connections wait for that.
+    static let tellingDuration: TimeInterval = 0.5
     private var pending: [UUID: Pending] = [:]
     private let maximumPending = 256
     private var unbuildableEnvelopes = 0
@@ -83,7 +88,8 @@ final class XPCDecisionBridge: DecisionBridge {
 
     init(
         serviceName: String, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25, udpDuration: TimeInterval = 7,
-        tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock(), failMode: FailModeState = FailModeState(), availabilityInterval: TimeInterval = 5
+        tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock(), failMode: FailModeState = FailModeState(), availabilityInterval: TimeInterval = 5,
+        answers: RecentAnswers = RecentAnswers()
     ) throws {
         guard !serviceName.isEmpty,
             serviceName.utf8.allSatisfy({ (48...57).contains($0) || (65...90).contains($0) || (97...122).contains($0) || [45, 46].contains($0) })
@@ -97,13 +103,14 @@ final class XPCDecisionBridge: DecisionBridge {
         self.clock = clock
         self.failMode = failMode
         self.availabilityInterval = availabilityInterval
+        self.answers = answers
         try validateDurations()
     }
     /// Anonymous endpoints support a real local transport test without launchd installation.
     init(
         endpoint: NSXPCListenerEndpoint, daemonPin: PeerCodePin, handshakeDuration: TimeInterval = 5, pollInterval: TimeInterval = 0.25,
         udpDuration: TimeInterval = 7, tcpDuration: TimeInterval = 29, clock: any WallClock = SystemClock(), failMode: FailModeState = FailModeState(),
-        availabilityInterval: TimeInterval = 5
+        availabilityInterval: TimeInterval = 5, answers: RecentAnswers = RecentAnswers()
     ) throws {
         self.destination = .endpoint(endpoint)
         self.daemonPin = daemonPin
@@ -114,6 +121,7 @@ final class XPCDecisionBridge: DecisionBridge {
         self.clock = clock
         self.failMode = failMode
         self.availabilityInterval = availabilityInterval
+        self.answers = answers
         try validateDurations()
     }
     private func validateDurations() throws {
@@ -157,6 +165,28 @@ final class XPCDecisionBridge: DecisionBridge {
             fail(XPCBridgeError.handshakeRejected)
             return
         }
+        tellAnswers()
+    }
+    /// The service may just have started: it learns the names of the last lookups before it is asked about a connection. Those that take longer
+    /// than `tellingDuration` arrive while connections are asked about already.
+    private func tellAnswers() {
+        let payloads = answers.all(at: clock.now()).compactMap { try? WireCoding.encoder.encode($0) }
+        guard !payloads.isEmpty else { return run() }
+        untold = payloads.count
+        handshakeTimer?.cancel()
+        handshakeTimer = ClockTimer(after: Self.tellingDuration, clock: clock, queue: queue) { [weak self] in self?.run() }
+        for payload in payloads {
+            proxy()?.observeDNS(payload: payload) { [weak self] _ in
+                self?.queue.async { [weak self] in
+                    guard let self else { return }
+                    self.untold -= 1
+                    if self.untold == 0 { self.run() }
+                }
+            }
+        }
+    }
+    private func run() {
+        guard phase == .starting else { return }
         handshakeTimer?.cancel()
         handshakeTimer = nil
         phase = .running
@@ -619,6 +649,8 @@ final class XPCFilterDataProvider: FilterDataProvider {
             let team = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyTeamIdentifier") as? String,
             let identifier = Bundle.main.object(forInfoDictionaryKey: "OpenConnectionPolicyBundleIdentifier") as? String
         else { throw XPCBridgeError.invalidConfiguration }
-        return try XPCDecisionBridge(serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock, failMode: failMode)
+        return try XPCDecisionBridge(
+            serviceName: service, daemonPin: .developer(team: team, bundleIdentifier: identifier), clock: clock, failMode: failMode,
+            answers: .shared)
     }
 }

@@ -195,8 +195,8 @@ public struct ActiveDNSProfileReply: Codable, Equatable, Sendable {
 ///
 /// Only the code-pinned provider-role endpoint accepts this. The audit token is an OS fact captured
 /// from the proxied DNS flow; the service resolves it to a process instance and user itself and never
-/// accepts a path, UID or session claim. Times are not carried: the service stamps its own clock, so a
-/// provider cannot back-date or extend an attribution.
+/// accepts a path, UID or session claim. The service stamps its own clock, so a provider cannot extend an attribution; one that is told
+/// again to a service that started anew says how old it is (`secondsAgo`), which can only shorten it.
 public struct DNSObservationEnvelope: Codable, Sendable {
     @RequestVersion public var version = WireVersion.provider
     public static let maximumMessageBytes = 65_535
@@ -213,6 +213,10 @@ public struct DNSObservationEnvelope: Codable, Sendable {
     public var resolverPort: UInt16
     /// udp, tcp, tls, https or quic (the `DNSObservedTransport` the service maps it to).
     public var resolverTransport: DNSResolverTransport
+    /// How long ago the client had the answer, when the service is told again after a restart; nil for one that just happened.
+    public var secondsAgo: TimeInterval?
+    /// The oldest answer worth telling: as long as the service itself keeps one.
+    public static let maximumAge: TimeInterval = 86_400
     public init(
         appAuditToken: Data, query: Data, response: Data, resolverHost: String, resolverAddress: String? = nil, resolverPort: UInt16,
         resolverTransport: DNSResolverTransport
