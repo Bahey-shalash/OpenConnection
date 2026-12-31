@@ -12,9 +12,10 @@ private func require(_ condition: Bool, _ clause: @autoclosure () -> String) thr
     if !condition { throw IdentityContractFailure(clause()) }
 }
 
-/// Audit tokens a test needs and does not want to build by hand. The byte offsets are those of `audit_token_t` (`val[5]` is the pid and
-/// `val[7]` the pid version); production code never assumes them, tests of the boundary may.
+/// Audit tokens a test needs and does not want to build by hand. The byte offsets are those of `audit_token_t` (`val[1]` is the
+/// effective user, `val[5]` the pid and `val[7]` the pid version); production code never assumes them, tests of the boundary may.
 public enum AuditTokenFixtures {
+    private static let userOffset = 4
     private static let pidOffset = 20
     private static let pidVersionOffset = 28
 
@@ -23,10 +24,9 @@ public enum AuditTokenFixtures {
     /// A token for an older process with the same pid: the pid version of `token` replaced.
     public static func staleVersion(of token: Data) -> Data { replacing(token, at: pidVersionOffset, with: UInt32.max) }
     /// A well-formed token that was never issued by the kernel, for a fake that looks tokens up by their bytes.
-    public static func synthetic(pid: Int32, pidVersion: UInt32 = 1) -> Data {
-        replacing(
-            replacing(Data(count: AuditProcessIdentity.auditTokenByteCount), at: pidOffset, with: UInt32(bitPattern: pid)), at: pidVersionOffset,
-            with: pidVersion)
+    public static func synthetic(pid: Int32, pidVersion: UInt32 = 1, userID: UInt32 = 0) -> Data {
+        let user = replacing(Data(count: AuditProcessIdentity.auditTokenByteCount), at: userOffset, with: userID)
+        return replacing(replacing(user, at: pidOffset, with: UInt32(bitPattern: pid)), at: pidVersionOffset, with: pidVersion)
     }
 
     private static func replacing(_ token: Data, at offset: Int, with value: UInt32) -> Data {

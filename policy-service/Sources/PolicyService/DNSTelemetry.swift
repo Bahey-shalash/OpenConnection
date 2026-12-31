@@ -39,8 +39,12 @@ public final class AuditDNSProcessResolver: DNSProcessResolving, Sendable {
         guard token.count == AuditProcessIdentity.auditTokenByteCount else { return nil }
         let now = clock.now()
         if let hit = cache.withLock({ $0[token] }), now.timeIntervalSince(hit.at) < lifetime { return hit.info }
-        let identity = try? identity.resolve(auditToken: token)
-        let info = identity.map { DNSProcessInfo(path: $0.executablePath, userID: $0.subject.effectiveUserID) }
+        let info = (try? AuditProcessIdentity.inspectToken(token)).map { subject in
+            // The entry comes up to two seconds after the lookup. A program that has ended since is known by the path it had when the name was
+            // asked about, and its token still says whose it was.
+            let path = (try? identity.resolve(auditToken: token))?.executablePath ?? identity.lastKnownPath(auditToken: token)
+            return DNSProcessInfo(path: path, userID: subject.effectiveUserID)
+        }
         cache.withLock { cache in
             if cache.count >= limit { cache.removeAll() }
             cache[token] = (info, now)
