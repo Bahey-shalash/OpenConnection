@@ -221,20 +221,12 @@ extension RuleRepository {
         try guardEditing()
         try requireCompleteForReplacement()
         let before = settings
-        try commit(keepingOnlineLists(in: result.configuration.policy), profiles: result.configuration.profiles)
+        let incoming = keepingOnlineLists(in: result.configuration.policy, profiles: result.configuration.profiles)
+        let notes = (incoming.groups ?? []).map { ($0.id, described($0)) }
+        try commit(incoming, profiles: result.configuration.profiles)
         let now = self.now
         ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
-        var names: [String: GroupMetadata] = [:]
-        for g in policy.groups ?? [] {
-            var meta = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)
-            // Where a list comes from is in no backup, so what is known here stays. A list the backup lacks has its name only here.
-            if let held = groupMetadata[g.id], held.subscriptionURL != nil {
-                if g.name == nil { meta.name = held.name }
-                (meta.kind, meta.subscriptionURL) = (held.kind, held.subscriptionURL)
-            }
-            names[g.id] = meta
-        }
-        groupMetadata = names
+        groupMetadata = Dictionary(uniqueKeysWithValues: notes)
         if let carried = carriedSettings(in: result) {
             settings = before.taking(carried, protectedToo: applyProtectedSettings)
         } else {
@@ -244,16 +236,47 @@ extension RuleRepository {
         emit([.replaceConfiguration(configuration)])
         persist()
     }
+    /// The online lists the service fetches, by group, with their addresses. The command line adds lists without a note of the app's.
+    private var onlineLists: [String: String] {
+        guard isRemote else { return [:] }
+        var lists = groupMetadata.compactMapValues(\.subscriptionURL)
+        for info in (link as? ConfigurationMirror)?.status.subscriptions ?? [] { lists[info.descriptor.groupID] = info.descriptor.url }
+        return lists
+    }
     /// The service goes on updating an online list whatever a restore brings, and would make its group again days later, without its name.
-    /// So a list the backup does not have stays, where the person can see it and remove it.
-    private func keepingOnlineLists(in restored: Policy) -> Policy {
-        let known = Set((restored.groups ?? []).map(\.id))
-        let lists = isRemote ? groups.filter { !known.contains($0.id) && groupMetadata[$0.id]?.subscriptionURL != nil } : []
-        guard !lists.isEmpty else { return restored }
-        var result = restored
-        result.groups = (restored.groups ?? []) + lists
-        let kept = Set(lists.map(\.id))
-        result.rules.append(contentsOf: policy.rules.filter { $0.groupID.map(kept.contains) == true })
+    /// So a list that the file does not have stays, where the person can see it and remove it.
+    func keepingOnlineLists(in incoming: Policy, profiles kept: [Profile]) -> Policy {
+        let known = Set((incoming.groups ?? []).map(\.id))
+        let online = onlineLists
+        let lists = groups.filter { !known.contains($0.id) && online[$0.id] != nil }
+        guard !lists.isEmpty else { return incoming }
+        var result = incoming
+        result.groups = (incoming.groups ?? []) + lists
+        let ids = Set(lists.map(\.id))
+        let profileIDs = Set(kept.map(\.id))
+        // A rule for a profile that goes could never apply, and the service refuses it.
+        result.rules.append(
+            contentsOf: policy.rules.filter { $0.groupID.map(ids.contains) == true && $0.profileID.map(profileIDs.contains) != false })
+        return result
+    }
+    /// What the app notes beside the rules of a group that a restore brings. A backup holds no more than its name and description.
+    func described(_ group: RuleGroup) -> GroupMetadata {
+        // A list that came with the app has another identifier on another Mac, and the same name.
+        var note =
+            groupMetadata[group.id]
+            ?? groupMetadata.values.first { $0.builtInID != nil && $0.name == group.name }
+            ?? GroupMetadata(name: group.id, kind: group.isBlocklist ? .imported : .local)
+        if let name = group.name { note.name = name }
+        if let details = group.descriptionText { note.details = details }
+        if let url = onlineLists[group.id] { (note.kind, note.subscriptionURL) = (.subscribed, url) }
+        return note
+    }
+    /// The group with the name and description the pages show, for a backup: they live beside the rules, not in them.
+    func named(_ group: RuleGroup) -> RuleGroup {
+        guard let note = groupMetadata[group.id] else { return group }
+        var result = group
+        result.name = note.name
+        if !note.details.isEmpty { result.descriptionText = note.details }
         return result
     }
 }

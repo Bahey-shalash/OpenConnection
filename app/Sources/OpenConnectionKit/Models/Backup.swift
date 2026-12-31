@@ -113,7 +113,9 @@ public struct LoadedRules: Equatable, Sendable {
         try store.repository.requireCompleteForBackup()
         let options = LSBackupExportOptions(
             exportDate: clock.now(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
-        let result = try LSBackup.export(store.configuration, options: options)
+        var configuration = store.configuration
+        configuration.policy.groups = configuration.policy.groups?.map(store.repository.named)
+        let result = try LSBackup.export(configuration, options: options)
         lastExportMessage =
             tr("%lld / %lld rules are in the file.", result.report.carriedRuleCount, result.report.sourceRuleCount)
             + (result.report.hasLoss ? " " + tr("Some information cannot be stored in this format.") : "")

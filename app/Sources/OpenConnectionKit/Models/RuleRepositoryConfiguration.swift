@@ -74,11 +74,25 @@ extension RuleRepository {
         try requireCompleteForReplacement()
         let state = try decoder.decode(PersistedState.self, from: data)
         do { try state.configuration.validate() } catch { throw StoreError.invalid(errorText(error)) }
-        policy = state.configuration.policy
+        var incoming = state.configuration.policy
+        var notes = state.groupMetadata
+        if chosenFile {
+            // As in a restore, an online list stays when the file lacks it, and its address is not forgotten.
+            incoming = keepingOnlineLists(in: incoming, profiles: state.configuration.profiles)
+            for group in incoming.groups ?? [] {
+                let here = described(group)
+                if notes[group.id] == nil { notes[group.id] = here }
+                if notes[group.id]?.subscriptionURL == nil, let url = here.subscriptionURL {
+                    notes[group.id]?.kind = .subscribed
+                    notes[group.id]?.subscriptionURL = url
+                }
+            }
+        }
+        policy = incoming
         policy.filterEnabled = nil
         profiles = state.configuration.profiles
         ruleMetadata = state.ruleMetadata
-        groupMetadata = state.groupMetadata
+        groupMetadata = notes
         activeProfileID = state.activeProfileID
         settings = chosenFile ? settings.taking(state.settings, protectedToo: true) : state.settings.keepingProgramAccess(of: settings)
         emit([.replaceConfiguration(configuration)])
