@@ -128,6 +128,8 @@ extension RuleRepository {
         var strays: [Rule] = []
         for var rule in rules {
             if let moved = owners.moved, rule.userID == moved { rule.userID = getuid() }
+            // The rule this one is a copy of lives elsewhere: it was exported from another group, or taken out of this one. It stays as it is.
+            if let there = policy.rules.rule(rule.id), there.groupID != id { rule.id = UUID().uuidString }
             guard let profile = rule.profileID, !known.contains(profile) else {
                 incoming.append(rule)
                 continue

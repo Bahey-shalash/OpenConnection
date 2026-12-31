@@ -287,4 +287,31 @@ import Testing
         #expect(store.rule("hide") != nil)
         #expect(!AppStanding.coversWholeApp(notify))
     }
+
+    @Test("exported rules can be imported into another group, and the rules they are copies of stay as they are")
+    func exportedRulesGoIntoAnotherGroup() throws {
+        let store = makeStore()
+        let work = try store.addGroup(name: "Work")
+        var rule = domainRule(.deny, "one.example", id: "one")
+        rule.groupID = work.id
+        try store.add(rule)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let file = try decoder.decode([Rule].self, from: store.repository.exportRules(inGroup: work.id))
+        let copy = try store.addGroup(name: "Copy")
+        for _ in 1...2 { try store.repository.importRules(file, intoGroup: copy.id, strategy: .retainExisting) }
+        #expect(store.rules(inGroup: copy.id).map(\.destination) == [rule.destination], "once, however often the file is read")
+        #expect(store.rules(inGroup: work.id).map(\.id) == ["one"])
+        try store.repository.importRules(file, intoGroup: work.id, strategy: .preferImported)
+        #expect(store.rules(inGroup: work.id).map(\.id) == ["one"], "in its own group a rule keeps its identifier")
+        try store.repository.deleteGroup(work.id, deleteRules: false)
+        let again = try store.addGroup(name: "Work")
+        try store.repository.importRules(file, intoGroup: again.id, strategy: .preferImported)
+        #expect(store.rules(inGroup: again.id).map(\.enabled) == [rule.enabled])
+        #expect(store.rule("one")?.enabled == false, "the rule kept from the deleted group stays off")
+        #expect(throws: (any Error).self, "a file that names one rule twice is still refused") {
+            let twice = domainRule(.deny, "two.example", id: "two")
+            try store.repository.importRules([twice, twice], intoGroup: again.id, strategy: .retainExisting)
+        }
+    }
 }
