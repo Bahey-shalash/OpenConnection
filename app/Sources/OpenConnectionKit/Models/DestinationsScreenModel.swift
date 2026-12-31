@@ -215,7 +215,10 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     /// Delivers the statuses now and about every ten seconds until cancelled, each time with the places that are new since.
     public func keepStatusesFresh(_ deliver: ([String: DestinationStatus]) -> Void) async {
         while !Task.isCancelled {
-            deliver(await evaluateStatuses())
+            let statuses = await evaluateStatuses()
+            // A change of the rules ends this task and starts another, whose answer must not be overwritten.
+            guard !Task.isCancelled else { return }
+            deliver(statuses)
             guard (try? await clock.sleep(for: Self.statusInterval)) != nil else { return }
             await log.refreshNewest()
         }

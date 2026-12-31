@@ -304,4 +304,34 @@ extension DestinationsScreenModelTests {
         let statuses = await screen.evaluateStatuses()
         #expect(statuses[record().key]?.kind == .blocked)
     }
+
+    /// A click on Block ends the page's task and starts another. Reading a signature is not cut short by that.
+    @Test("statuses worked out with the rules of before do not replace the ones of now")
+    func olderStatusesComeLate() async throws {
+        let graph = AppGraph.testing(clock: ManualClock())
+        let screen = graph.destinationsScreen
+        graph.destinations.show([record()])
+        let reading = Occurrence()
+        var read: CheckedContinuation<Void, Never>?
+        screen.readSignature = { _ in
+            await withCheckedContinuation {
+                read = $0
+                reading.fulfill()
+            }
+            return nil
+        }
+        var shown: [DestinationStatus.Kind?] = []
+        let before = Task { await screen.keepStatusesFresh { shown.append($0.values.first?.kind) } }
+        await reading.wait()
+        screen.readSignature = { _ in nil }
+        try graph.store.repository.blockSite(record().destination)
+        before.cancel()
+        let now = Task { await screen.keepStatusesFresh { shown.append($0.values.first?.kind) } }
+        await until("the new statuses are there") { !shown.isEmpty }
+        read?.resume()
+        await before.value
+        #expect(shown == [.blocked], "the old answer is dropped")
+        now.cancel()
+        await now.value
+    }
 }
