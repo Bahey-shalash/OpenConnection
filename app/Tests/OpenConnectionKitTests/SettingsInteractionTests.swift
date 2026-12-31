@@ -158,9 +158,10 @@ struct SettingsInteractionTests {
     }
 
     @Test("while recording a shortcut, Escape cancels, Delete clears and unusable keys are refused with the reason")
-    func recordingAShortcutReadsTheKeys() {
+    func recordingAShortcutReadsTheKeys() throws {
+        let keyboard = try HotKeyFakes.keyboard()
         func press(_ key: Int, _ modifiers: Int = 0, existing: [HotKeyAction: HotKeyCombo] = [:]) -> HotKeyPress {
-            HotKeyPress(keyCode: UInt32(key), modifiers: UInt32(modifiers), action: .monitor, existing: existing)
+            HotKeyPress(keyCode: UInt32(key), modifiers: UInt32(modifiers), action: .monitor, existing: existing, on: keyboard)
         }
         #expect(press(53) == .cancel)
         #expect(press(51) == .clear)

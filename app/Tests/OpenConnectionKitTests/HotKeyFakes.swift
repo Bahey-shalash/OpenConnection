@@ -1,3 +1,5 @@
+import Carbon.HIToolbox
+import Testing
 @testable import OpenConnectionKit
 
 /// A registrar that records what was registered and refuses the actions it is told to, for the hot key suites.
@@ -16,4 +18,11 @@
 enum HotKeyFakes {
     /// `cmdKey | optionKey`
     static let commandOption = UInt32(0x100 | 0x800)
+    /// A keyboard layout of macOS by its name, whatever this Mac uses.
+    @MainActor static func layout(_ name: String) throws -> TISInputSource {
+        let wanted = [kTISPropertyInputSourceID as String: "com.apple.keylayout." + name] as CFDictionary
+        let found = TISCreateInputSourceList(wanted, true)?.takeRetainedValue() as? [TISInputSource]
+        return try #require(found?.first)
+    }
+    @MainActor static func keyboard(_ name: String = "US") throws -> KeyboardLayout { KeyboardLayout(source: try layout(name)) }
 }

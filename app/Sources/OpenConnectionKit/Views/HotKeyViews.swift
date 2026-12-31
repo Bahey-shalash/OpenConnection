@@ -46,7 +46,7 @@ struct HotKeyRecorder: View {
     }
     /// What is stored, or that the keys are awaited.
     private var field: some View {
-        let shown = recording ? tr("Press the keys…") : (combo?.display ?? tr("Not set"))
+        let shown = recording ? tr("Press the keys…") : (combo?.display(on: hotKeys.keyboard) ?? tr("Not set"))
         return Text(verbatim: shown)
             .font(.body.monospaced()).foregroundStyle(combo == nil && !recording ? .secondary : .primary)
             .lineLimit(1).frame(minWidth: 130).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
@@ -66,7 +66,7 @@ struct HotKeyRecorder: View {
         }
     }
     private func press(_ keyCode: UInt32, _ modifiers: UInt32) {
-        switch HotKeyPress(keyCode: keyCode, modifiers: modifiers, action: action, existing: others) {
+        switch HotKeyPress(keyCode: keyCode, modifiers: modifiers, action: action, existing: others, on: hotKeys.keyboard) {
         case .cancel: stop()
         case .clear:
             clear()
