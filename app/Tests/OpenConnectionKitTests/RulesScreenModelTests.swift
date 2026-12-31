@@ -134,6 +134,41 @@ import Testing
         #expect(history.said?.offersUndo == true)
     }
 
+    /// The rules of the file live in another group, so the first import makes copies with identifiers of their own.
+    @Test(
+        "the same file imported again into another group brings nothing, and the message says so",
+        arguments: [true, false])
+    func theSameFileAgainBringsNothing(replacing: Bool) throws {
+        let strategy = replacing ? RuleImportStrategy.replaceGroup : .preferImported
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let (history, repository) = (graph.history, graph.store.repository)
+        let (work, copy) = (try repository.addGroup(name: "Work").id, try repository.addGroup(name: "Copy").id)
+        var file = [allow("a"), allow("stray")]
+        file[0].groupID = work
+        file[1].groupID = work
+        file[1].destination = Destination(.domain, "stray.example")
+        try repository.add(file, approved: true)
+        file[1].profileID = "gone"
+        func importFile() throws {
+            try history.performImport { told in
+                _ = try graph.rulesScreen.importRules(file, into: copy, named: "", strategy: strategy, told: told)
+            }
+        }
+        try importFile()
+        #expect(history.said?.text == "2 rules imported")
+        func copies() -> [Rule] { repository.rules(inGroup: copy).sorted { $0.id < $1.id } }
+        let first = copies()
+        try importFile()
+        #expect(history.said?.text == "Nothing new was imported.")
+        #expect(history.said?.offersUndo == false)
+        #expect(copies() == first, "the same rules under the same identifiers")
+        // What the file says differently is brought, under the identifier the copy has.
+        file[0].enabled = false
+        try importFile()
+        #expect(history.said?.text == (replacing ? "2 rules imported" : "1 rules imported"))
+        #expect(copies().map(\.id) == first.map(\.id))
+    }
+
     @Test("approve and next approves every selected rule, and only those")
     func approveAndNextApprovesEverySelectedRule() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())

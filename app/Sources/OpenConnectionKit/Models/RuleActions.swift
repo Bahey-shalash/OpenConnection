@@ -134,10 +134,17 @@ extension ChangeHistory {
     @discardableResult func performImport<Result>(_ change: ((RuleRepository.ImportedRules) -> Void) throws -> Result) rethrows -> Result {
         let before = said?.id
         var brought = RuleRepository.ImportedRules()
-        var imported: String { tr("%lld rules imported", count: brought.count) }
+        let nothing = tr("Nothing new was imported.")
+        var imported: String { brought.count == 0 ? nothing : tr("%lld rules imported", count: brought.count) }
         let result = try perform(tr("Import Rules"), telling: { _ in imported }, { try change { brought = $0 } })
         // Only a strip of this step may offer its Undo: a file that changed nothing leaves the strip of the step before.
-        if !brought.notes.isEmpty { say((["\(imported)."] + brought.notes).joined(separator: " "), offersUndo: said?.id != before && said?.offersUndo == true) }
+        let isStep = said?.id != before
+        if !brought.notes.isEmpty {
+            let first = brought.count == 0 ? nothing : imported + "."
+            say(([first] + brought.notes).joined(separator: " "), offersUndo: isStep && said?.offersUndo == true)
+        } else if !isStep {
+            say(nothing)
+        }
         return result
     }
 }

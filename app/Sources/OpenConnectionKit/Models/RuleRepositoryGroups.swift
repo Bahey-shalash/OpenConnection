@@ -134,18 +134,19 @@ extension RuleRepository {
         // A rule of a profile that is not here would spoil every later change. As when a profile is deleted it is kept switched off:
         // for every profile it would hold for more than it was made for.
         let known = Set(profiles.map(\.id))
+        var copies = copies(inGroup: id, besides: Set(rules.map(\.id)))
         var incoming: [Rule] = []
         var strays: [Rule] = []
         for var rule in rules {
             if let moved = owners.moved, rule.userID == moved { rule.userID = getuid() }
+            let isStray = rule.profileID.map(known.contains) == false
+            if isStray { (rule.profileID, rule.enabled) = (nil, false) }
             // The rule this one is a copy of lives elsewhere: it was exported from another group, or taken out of this one. It stays as it is.
-            if let there = policy.rules.rule(rule.id), there.groupID != id { rule.id = UUID().uuidString }
-            guard let profile = rule.profileID, !known.contains(profile) else {
-                incoming.append(rule)
-                continue
+            if let there = policy.rules.rule(rule.id), there.groupID != id {
+                let copy = copies[rule.destination?.value ?? ""]?.firstIndex { Self.content(of: $0) == Self.content(of: rule) }
+                rule.id = copy.flatMap { copies[rule.destination?.value ?? ""]?.remove(at: $0).id } ?? UUID().uuidString
             }
-            (rule.profileID, rule.enabled) = (nil, false)
-            strays.append(rule)
+            if isStray { strays.append(rule) } else { incoming.append(rule) }
         }
         do {
             var merged = try RuleImporter.merge(incoming, into: policy, groupID: id, strategy: strategy)
@@ -166,6 +167,17 @@ extension RuleRepository {
         persist()
         // Rules that were there already did not come from the file, unless it took the place of all of them.
         return ImportedRules(count: strategy == .replaceGroup ? self.rules(inGroup: id).count : changed.count, notes: owners.notes)
+    }
+    /// The rules an earlier import may have made as copies of rules that live elsewhere, by where they lead. One that the file names itself
+    /// stands for itself.
+    private func copies(inGroup id: String, besides named: Set<String>) -> [String: [Rule]] {
+        Dictionary(grouping: rules(inGroup: id).individual.filter { !named.contains($0.id) }) { $0.destination?.value ?? "" }
+    }
+    /// The same for two rules that say the same, whatever their identifier, their switch and their group.
+    private static func content(of rule: Rule) -> Rule {
+        var content = rule
+        (content.id, content.enabled, content.groupID) = ("", nil, nil)
+        return content
     }
     public func exportRules(inGroup id: String) throws -> Data {
         let encoder = JSONEncoder()

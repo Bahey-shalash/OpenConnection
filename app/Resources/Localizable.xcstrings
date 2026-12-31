@@ -1045,6 +1045,17 @@
         }
       }
     },
+    "Nothing new was imported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es wurde nichts Neues importiert."
+          }
+        }
+      }
+    },
     "On now: your own settings. Choose Balanced or Strict to replace them.": {
       "extractionState": "manual",
       "localizations": {
