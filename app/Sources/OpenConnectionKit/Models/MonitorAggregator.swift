@@ -92,15 +92,21 @@ public enum MonitorAggregator {
         let key: @Sendable (MonitorConnection) -> (title: String, level: MonitorLevel, subtitle: String?)?
         /// Rows of this level mark their subtree with the connection's helper.
         var marksVia = false
+        /// What tells the rows of this level apart. Programs are told apart by their paths: two of one name get two rows, since a rule
+        /// made from a row names one program.
+        var identity: @Sendable (MonitorConnection, _ title: String) -> String = { _, title in title }
     }
-    private static let processLevel = Level { ($0.processName, .process, $0.processPath) }
+    private static let processLevel = Level(key: { ($0.processName, .process, $0.processPath) }, identity: { c, _ in c.processPath })
     /// "VSCodium via ssh", as in the reference.
     /// Subtitle is the app's path (its icon and signature); the helper is in `via`.
     private static let viaLevel = Level(
-        key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true)
+        key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true,
+        identity: { c, _ in appAndHelper(c) })
     /// The app and its helper as one row, for the domain and host groupings.
     private static let processWithViaLevel = Level(
-        key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true)
+        key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true,
+        identity: { c, _ in appAndHelper(c) })
+    private static func appAndHelper(_ c: MonitorConnection) -> String { c.via.map { c.processPath + "\u{1f}" + $0 } ?? c.processPath }
     private static let domainLevel = Level { c in
         let d = domain(of: c)
         return (d.key, d.level, nil)
@@ -130,7 +136,7 @@ public enum MonitorAggregator {
                 skipped.append(c)
                 continue
             }
-            let local = "\(k.level.rawValue):\(k.title)"
+            let local = "\(k.level.rawValue):\(level.identity(c, k.title))"
             if groups[local] == nil {
                 order.append(local)
                 var row = MonitorRow(id: parent.map { $0 + ">" + local } ?? local, level: k.level, title: k.title, subtitle: k.subtitle)

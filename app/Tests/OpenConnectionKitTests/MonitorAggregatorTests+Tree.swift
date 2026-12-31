@@ -68,4 +68,20 @@ extension MonitorAggregatorTests {
         #expect(MonitorConnection(traffic: try row(via: ssh)).via == ssh)
         #expect(MonitorConnection(traffic: try row(via: codium)).via == nil)
     }
+
+    @Test("two programs or helpers with one name keep their own rows, so a row's rule names what the row shows", .publicSuffixList)
+    func programsWithOneNameKeepTheirOwnRows() {
+        let paths = ["/usr/bin/python3", "/opt/homebrew/bin/python3"]
+        let two = paths.enumerated().map { i, path in
+            MonitorConnection(id: "\(i)", processPath: path, host: "a.example.com", remoteAddress: "192.0.2.1", firstSeen: treeStart)
+        }
+        let rows = MonitorAggregator.rows(two, hierarchy: .process)
+        #expect(Set(rows.compactMap(\.subtitle)) == Set(paths))
+        #expect(rows.map(\.connections) == [1, 1])
+        #expect(Set(rows.map(\.id)).count == 2)
+        #expect(MonitorAggregator.rows(two, hierarchy: .domain).first?.children?.count == 2)
+        let helpers = [c("1", host: "a.example.com", via: ssh), c("2", host: "a.example.com", via: "/opt/homebrew/bin/ssh")]
+        let under = MonitorAggregator.rows(helpers, hierarchy: .process).first?.children ?? []
+        #expect(Set(under.compactMap(\.via)) == [ssh, "/opt/homebrew/bin/ssh"])
+    }
 }
