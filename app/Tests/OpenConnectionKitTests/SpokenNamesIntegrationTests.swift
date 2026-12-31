@@ -82,6 +82,15 @@ import Testing
         #expect(SpokenTree.names(in: RuleFactsGrid(facts: [("Used", "never")])).contains("Used, never"))
     }
 
+    @Test("an explanation opens where nothing can be changed")
+    func explanationsWorkInLockedSettings() {
+        let pane = VStack {
+            HelpButton(topic: .encryptedLookups)
+            Button("Change") {}
+        }
+        #expect(SpokenTree.lockedButtons(in: pane.disabled(true)) == ["Change"])
+    }
+
     @Test("a control without a name and an element of no kind are found")
     func faultsAreFound() {
         let view = VStack {
@@ -107,6 +116,8 @@ import Testing
     static func faults(in view: some View) -> [String] { read(view) { faults(of: $0, depth: 0) } }
     /// What the elements are called, from top to bottom.
     static func names(in view: some View) -> [String] { read(view) { names(of: $0, depth: 0) } }
+    /// The buttons that cannot be pressed.
+    static func lockedButtons(in view: some View) -> [String] { read(view) { lockedButtons(of: $0, depth: 0) } }
     private static func read(_ view: some View, _ look: (NSWindow) -> [String]) -> [String] {
         // SwiftUI builds the tree only for a reader.
         NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
@@ -132,6 +143,15 @@ import Testing
         let name = text(element, "accessibilityLabel")
         // A line of text has its words as its value.
         return [name.isEmpty ? text(element, "accessibilityValue") : name] + children.flatMap { names(of: $0, depth: depth + 1) }
+    }
+
+    private static func lockedButtons(of element: NSObject, depth: Int) -> [String] {
+        guard depth < 60 else { return [] }
+        let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
+        let isLocked =
+            text(element, "accessibilityRole") == "AXButton" && text(element, "accessibilitySubrole").isEmpty
+            && element.responds(to: NSSelectorFromString("isAccessibilityEnabled")) && element.value(forKey: "accessibilityEnabled") as? Bool == false
+        return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, depth: depth + 1) }
     }
 
     private static func faults(of element: NSObject, depth: Int) -> [String] {

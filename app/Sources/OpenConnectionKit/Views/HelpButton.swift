@@ -13,6 +13,8 @@ struct HelpButton: View {
             Image(systemName: "info.circle").foregroundStyle(.secondary).contentShape(Rectangle())
         }
         .buttonStyle(.plain).help(Text(verbatim: question)).accessibilityLabel(Text(verbatim: question)).explains(topic, isShown: $isShown)
+        // It changes nothing, so it also answers where nothing can be changed: in settings that are locked, or while the service is away.
+        .environment(\.isEnabled, true)
     }
 }
 
