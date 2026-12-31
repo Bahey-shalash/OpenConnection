@@ -154,14 +154,18 @@ enum ManagementCommands {
                 let title = names.title(id)
                 var off = Set(group.disabledInProfiles ?? [])
                 let applies = wanted[id]!
+                // Switched off as a whole it applies nowhere, whatever a profile says.
+                let note = applies && !group.enabled ? ", but it is disabled as a whole: rulegroup -e switches it on" : ""
                 if applies == !off.contains(profileID) {
-                    lines.append("\(title) already \(applies ? "applies" : "is off") in \(profileName)")
+                    let state = applies ? group.enabled ? "already applies" : "is not off" : "already is off"
+                    lines.append("\(title) \(state) in \(profileName)\(note)")
                     continue
                 }
                 if applies { off.remove(profileID) } else { off.insert(profileID) }
                 group.disabledInProfiles = off.isEmpty ? nil : off.sorted()
                 operations.append(.upsertGroup(group))
-                lines.append("\(title) \(applies ? "applies again" : "is off") in \(profileName)")
+                let done = applies ? group.enabled ? "applies again" : "is not off any more" : "is off"
+                lines.append("\(title) \(done) in \(profileName)\(note)")
             }
             if !operations.isEmpty {
                 _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
