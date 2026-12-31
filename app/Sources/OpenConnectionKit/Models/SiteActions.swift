@@ -95,9 +95,14 @@ public struct SiteTarget: Equatable, Sendable {
             lastSeen: repository.now)
     }
     private func addRule(_ action: Action, _ target: SiteTarget, duration: VerdictDuration) throws {
-        let connection = MonitorConnection(id: "site", processPath: target.app ?? "", remoteAddress: target.host, firstSeen: repository.now)
         let level = IPAddressSyntax.isValid(target.host) ? .address : target.level
+        // The new rule has to win over these. The row names the one that decided last, and right after a block no connection names that one yet.
+        let place = Destination(level == .domain ? .domain : level == .address ? .ip : .host, target.host)
+        let contrary = repository.rules.filter { $0.action != action && $0.destination == place && $0.process?.path == target.app }.map(\.id)
+        let connections = ([target.ruleID] + contrary).map {
+            MonitorConnection(id: "site", processPath: target.app ?? "", remoteAddress: target.host, ruleID: $0, firstSeen: repository.now)
+        }
         _ = try repository.add(
-            verdicts.rule(action: action, connections: [connection], level: level, title: target.host, duration: duration), approved: true)
+            verdicts.rule(action: action, connections: connections, level: level, title: target.host, duration: duration), approved: true)
     }
 }

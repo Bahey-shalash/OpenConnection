@@ -65,4 +65,20 @@ struct SiteActionsTests {
         #expect(rule.destination == Destination(.ip, "203.0.113.7"))
         #expect(graph.history.said?.text == MonitorActions.said(.allow, "203.0.113.7", .permanent))
     }
+
+    @Test("\"Always\" allow on a site taken as a domain wins over the block it takes back", arguments: [true, false])
+    func allowOnADomainOutranksItsBlock(theRowNamesTheBlock: Bool) throws {
+        actions.blockForApp([SiteTarget(host: "example.com", app: "/bin/app", level: .domain)])
+        let block = try #require(graph.store.rules.first)
+        // Right after the block no connection was decided by it yet, so the row does not name it.
+        let ruleID = theRowNamesTheBlock ? block.id : nil
+        actions.allow([SiteTarget(host: "example.com", app: "/bin/app", ruleID: ruleID, level: .domain)], for: .permanent)
+        let flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/bin/app"), userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
+            remotePort: 443, timestamp: graph.store.now)
+        var named = flow
+        named.verifiedHostnames = ["api.example.com"]
+        var engine = try PolicyEngine(policy: Policy(rules: graph.store.rules.individual))
+        #expect(engine.evaluate(named).action == .allow)
+    }
 }
