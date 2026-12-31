@@ -90,7 +90,7 @@ struct InstalledAppsSheet: View {
             for dir in ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
                 for name in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".app") {
                     let url = URL(fileURLWithPath: dir).appendingPathComponent(name)
-                    if let exe = Bundle(url: url)?.executableURL?.path { out.append((url.path, (name as NSString).deletingPathExtension, exe)) }
+                    if let exe = InstalledAppsAllowing.program(ofAppAt: url) { out.append((url.path, (name as NSString).deletingPathExtension, exe)) }
                 }
             }
             return out
@@ -139,6 +139,8 @@ enum InstalledAppsAllowing {
                 && RuleActivity.inactiveReasons(of: rule, groups: groups, filterEnabled: true, activeProfileID: nil, at: now).isEmpty
         }
     }
+    /// The app's program by its real file, which is how a running one is reported: Safari in Applications is a link to another place.
+    static func program(ofAppAt url: URL) -> String? { Bundle(url: url)?.executableURL.map { RuleDraft.programPath($0.path) } }
     static func matches(_ app: InstalledAppsSheet.Candidate, _ search: String) -> Bool {
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty || app.name.localizedCaseInsensitiveContains(q)

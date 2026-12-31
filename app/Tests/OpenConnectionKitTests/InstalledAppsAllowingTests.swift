@@ -44,6 +44,22 @@ struct InstalledAppsAllowingTests {
         #expect(!InstalledAppsAllowing.isDecided(mail, by: [], groups: [], now: .now), "no rule at all")
     }
 
+    @Test("an app reached through a link is named by its real program")
+    func linkedAppIsNamedByItsRealProgram() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: folder) }
+        let real = folder.appendingPathComponent("elsewhere/Browser.app")
+        try files.createDirectory(at: real.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "Browser"], format: .xml, options: 0)
+        try info.write(to: real.appendingPathComponent("Contents/Info.plist"))
+        let program = real.appendingPathComponent("Contents/MacOS/Browser")
+        #expect(files.createFile(atPath: program.path, contents: Data(), attributes: [.posixPermissions: 0o755]))
+        let link = folder.appendingPathComponent("Browser.app")
+        try files.createSymbolicLink(at: link, withDestinationURL: real)
+        #expect(InstalledAppsAllowing.program(ofAppAt: link) == RuleDraft.programPath(program.path))
+    }
+
     @Test("success adds every ticked app once")
     func successAddsEveryTickedAppOnce() {
         var added: [String] = []
