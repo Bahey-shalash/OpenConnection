@@ -1,0 +1,60 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import Testing
+
+@testable import OpenConnectionCLI
+
+/// A `.lsbackup` moved between the app and the command line. The app carries its settings under one key of `globalDefaults`, encoded by a
+/// plain `JSONEncoder` (invariants.md D30); the service stores them as the `settings` member of its settings object.
+extension ModelCommandsTests {
+    private func file(globalDefaults: [String: PolicyCore.JSONValue]) throws -> MemoryFiles {
+        let files = MemoryFiles()
+        let options = LSBackupExportOptions(exportDate: Date(timeIntervalSince1970: 1_800_000_000), globalDefaults: globalDefaults)
+        try files.write("/tmp/app.lsbackup", LSBackup.export(sampleConfiguration(), options: options).data, replace: false)
+        return files
+    }
+    private func appBackup() throws -> MemoryFiles {
+        let settings = #"{"general":{"filterEnabled":false},"dnsProxy":"from the file","update":{"lastChecked":800000000}}"#
+        return try file(globalDefaults: ["openconnection-settings": PolicyCore.JSONValue(parsing: Data(settings.utf8))])
+    }
+
+    @Test("the settings of an app backup are restored, and the protection switches in force stay")
+    func anAppBackupRestoresItsSettings() async throws {
+        let live = #"{"schema":1,"settings":{"general":{"filterEnabled":true},"dnsProxy":"in force"},"groups":{}}"#
+        for before in [live, ""] {
+            let target = FakeService(configuration: sampleConfiguration())
+            target.settingsData = Data(before.utf8)
+            let run = await invoke(["restore-model", "/tmp/app.lsbackup"], service: target, files: try appBackup())
+            #expect(run.status == 0, "\(run.err)")
+            let stored = try JSONValue.parse(target.settingsData)
+            #expect(stored.lookup("settings.dnsProxy") == .string("from the file"), "\(stored)")
+            #expect(stored.lookup("settings.general.filterEnabled") != .bool(false), "a file does not switch protection off")
+            #expect(stored.lookup("settings.update.lastChecked") == nil, "a number where the service's object has a written date")
+            #expect(stored.lookup("openconnection-settings") == nil, "nothing reads that key there")
+        }
+    }
+
+    @Test("a backup made here carries the settings where the app looks for them")
+    func anExportCarriesTheSettingsForTheApp() async throws {
+        let source = FakeService(configuration: sampleConfiguration())
+        source.settingsData = Data(#"{"schema":1,"settings":{"dnsProxy":"mine","update":{"lastChecked":"2001-01-02T00:00:00Z"}}}"#.utf8)
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "--format", "lsbackup", "/tmp/b"], service: source, files: files)
+        let written = try #require(files["/tmp/b"])
+        let document = try LSBackup.decode(written).document
+        let carried = try #require(document.globalDefaults["openconnection-settings"])
+        let settings = try JSONValue.parse(carried.jsonData)
+        #expect(settings.lookup("dnsProxy") == .string("mine"))
+        #expect(settings.lookup("update.lastChecked") == .number(86_400), "seconds since 2001, as a plain encoder writes a date")
+    }
+
+    @Test("a file with no settings of ours writes none to a service that has none")
+    func foreignDefaultsDoNotStandInForSettings() async throws {
+        let target = FakeService(configuration: sampleConfiguration())
+        let files = try file(globalDefaults: ["someVendorKey": .bool(true)])
+        let run = await invoke(["restore-model", "/tmp/app.lsbackup"], service: target, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(target.settingsData.isEmpty, "the app cannot read an object without its settings: \(String(decoding: target.settingsData, as: UTF8.self))")
+    }
+}

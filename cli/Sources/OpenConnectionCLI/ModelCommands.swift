@@ -163,6 +163,9 @@ enum ModelCommands {
                 throw CLIError.failure("the service's settings are not a JSON object")
             }
             defaults = members
+            if let stored = try JSONValue.parse(settings.data).lookup("settings") {
+                defaults[BackupSettings.appKey] = try PolicyCore.JSONValue(parsing: BackupSettings.forApp(stored).encoded())
+            }
         }
         let options = LSBackupExportOptions(
             exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
@@ -308,11 +311,12 @@ enum ModelCommands {
         if !args.flag("no-settings"), var restored = prepared.settings {
             let live = try await service.settings().data
             let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
-            if prepared.mergeSettings, case .object(let incoming) = restored, case .object(let base) = current {
+            if prepared.mergeSettings, case .object(let incoming) = BackupSettings.members(of: restored, over: current), case .object(let base) = current {
                 restored = .object(base.merging(incoming) { _, new in new })
             }
             keepProgramAccess(of: current, in: &restored, terminalStaysOn: args.flag("preserve-terminal-access"))
-            settingsToWrite = restored
+            // The app cannot read a settings object without its `settings`: other programs' keys do not make one on a service that has none.
+            if !prepared.mergeSettings || restored.lookup("settings") != nil { settingsToWrite = restored }
         }
         let summary =
             "\(configuration.policy.rules.count) rules, \((configuration.policy.groups ?? []).count) groups, \(configuration.profiles.count) profiles"
