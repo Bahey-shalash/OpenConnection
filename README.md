@@ -59,10 +59,7 @@ It looks after your network privacy. It does not scan files for viruses, so keep
 Most apps talk to more than one place at once. One connection does what you asked for. Another may report on you: what you tap, how long you stay,
 which Mac you have. That second kind is called **telemetry**, and you rarely see it. Apple's Weather app is a good example:
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/two-conversations-dark.svg">
-  <img alt="The Weather app opens two connections. The one to weatherkit.apple.com fetches the forecast and is allowed. The one to weather-analytics-events.apple.com reports how the app is used and is blocked, so it is never sent." src="docs/images/two-conversations-light.svg">
-</picture>
+<img alt="The Weather app opens two connections. The one to weatherkit.apple.com fetches the forecast and is allowed. The one to weather-analytics-events.apple.com reports how the app is used and is blocked, so it is never sent." src="docs/images/two-conversations.svg" width="900">
 
 If a firewall can only switch the whole app off, you lose the forecast too. OpenConnection stops just the second conversation. The app keeps
 working, and the report stays on your Mac.
@@ -337,10 +334,7 @@ It shows what it will delete and asks first. The app's own files in `~/Library/A
 
 ## How it works
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
-  <img alt="How a connection is decided. An app looks up a name, and the DNS proxy asks the background service whether it is blocked. The app then opens a connection, and the network filter asks the service who the program is and which rule fits. If no rule fits, the service asks you. Rules and history are stored encrypted on disk." src="docs/images/how-it-works-light.svg">
-</picture>
+<img alt="How a connection is decided. An app looks up a name, and the DNS proxy asks the background service whether it is blocked. The app then opens a connection, and the network filter asks the service who the program is and which rule fits. If no rule fits, the service asks you. Rules and history are stored encrypted on disk." src="docs/images/how-it-works.svg" width="900">
 
 Say Chess wants to go online. It looks up a name **(1)**, and the **DNS proxy** asks whether that name is blocked **(2)**. Then Chess opens the connection **(3)**.
 macOS hands it to the **network filter**, which holds it for a moment and asks the **background service** **(4)**. The service works out which program it really is
