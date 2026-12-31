@@ -281,6 +281,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         choice.lifetime = lifetime
         picked = current.flatMap { lifetime == .forever ? nil : (lifetime, $0.processPath, context.clock.now()) }
     }
+    /// The automatic answer did not go through: what the person had chosen is chosen again, unless they changed it meanwhile.
+    func takeBack(_ chosen: AlertChoice, after automatic: AlertChoice) {
+        guard choice == automatic else { return }
+        choice = chosen
+        offerWhatHolds()
+    }
     /// Moves a waiting question to the front, keeping the order of the others.
     func bringForward(_ id: UUID) {
         guard let i = pending.firstIndex(where: { $0.id == id }), i > 0 else { return }

@@ -309,4 +309,18 @@ extension AlertCoordinatorTests {
             #expect(alerts.countdown.remainingSeconds != nil, "and it still counts")
         }
     }
+
+    @Test("a failed automatic answer leaves what the person chose")
+    func aFailedAutomaticAnswerLeavesWhatThePersonChose() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 2
+        }
+        await r.source.setFail(true)
+        await r.alerts.tick()
+        r.alerts.queue.pick(.forever)
+        r.alerts.queue.choice.notes = "for the backup"
+        for _ in 0..<3 { await r.alerts.tick() }
+        #expect(r.alerts.queue.choice.lifetime == .forever && r.alerts.queue.choice.notes == "for the backup")
+    }
 }

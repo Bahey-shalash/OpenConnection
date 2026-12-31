@@ -270,6 +270,7 @@ import PolicyWire
         automatic.scope = token.scope
         automatic.portDetail = token.detail
         automatic.lifetime = AlertRuleBuilder.lifetimes(for: request).contains(.untilQuit) ? .untilQuit : .once
+        let chosen = queue.choice
         queue.choice = automatic
         switch action {
         case .allow, .deny:
@@ -278,6 +279,7 @@ import PolicyWire
             if queue.current?.id == request.id {
                 // The answer did not go through (busy, no rule, rejected or no connection). `submit` has put the reason in `status`.
                 countdown.retryNextTick()
+                queue.takeBack(chosen, after: automatic)
             } else if answered {
                 autoDecisions.append((request, verdict))
                 if context.notificationsEnabled(.alertTimeout) {
