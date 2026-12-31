@@ -309,11 +309,27 @@ enum ModelCommands {
         guard !groups.isEmpty else { return [] }
         let kept = Set(groups.map(\.id))
         let profiles = Set(configuration.profiles.map(\.id))
-        configuration.policy.groups = (configuration.policy.groups ?? []) + groups
+        configuration.policy.groups = (configuration.policy.groups ?? []) + groups.map { fitting($0, profiles) }
         // A rule for a profile that goes with this restore could never apply, and the service refuses it.
-        configuration.policy.rules.append(
-            contentsOf: current.rules.filter { $0.groupID.map(kept.contains) == true && $0.profileID.map(profiles.contains) != false })
+        let held = current.rules.filter { $0.groupID.map(kept.contains) == true && $0.profileID.map(profiles.contains) != false }
+        // A rule moved into the list after the file was written is also in the file, where it was then. The file's stays.
+        let twice = Set(configuration.policy.rules.rules(withIDs: Set(held.map(\.id))).map(\.id))
+        configuration.policy.rules.append(contentsOf: held.filter { !twice.contains($0.id) })
         return groups.map { $0.name ?? $0.id }
+    }
+    /// The list without the profiles that go with the restore. A site allowed in those alone is allowed nowhere now: without any profile it would
+    /// be allowed everywhere.
+    private static func fitting(_ list: RuleGroup, _ profiles: Set<String>) -> RuleGroup {
+        var list = list
+        let off = list.disabledInProfiles?.filter(profiles.contains) ?? []
+        list.disabledInProfiles = off.isEmpty ? nil : off
+        let exceptions = (list.exceptions ?? []).compactMap { exception in
+            var exception = exception
+            exception.profiles?.removeAll { !profiles.contains($0) }
+            return exception.profiles?.isEmpty == true ? nil : exception
+        }
+        list.exceptions = exceptions.isEmpty ? nil : exceptions
+        return list
     }
 
     static func restore(_ args: ParsedArguments, _ ctx: CommandContext) async throws {

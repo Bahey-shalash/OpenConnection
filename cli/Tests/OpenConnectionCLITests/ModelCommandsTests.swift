@@ -232,6 +232,58 @@ struct ModelCommandsTests {
         #expect(run.out.contains("4 rules, 3 groups"), "\(run.out)")
     }
 
+    /// The file has the rule where it was when the file was written. Twice, the service refuses the whole restore.
+    @Test("a rule that has since moved into a kept online list comes back once, and the list keeps the rest")
+    func aRuleMovedIntoAKeptListComesBackOnce() async throws {
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: service(), files: files)
+        var current = sampleConfiguration()
+        current.policy.rules = current.policy.rules.mapIndividual { rule in
+            var moved = rule
+            if rule.id == "r1" { moved.groupID = "online" }
+            return moved
+        }
+        var listed = Rule(id: "l1", action: .deny, destination: Destination(.domain, "tracker.example.net"))
+        listed.groupID = "online"
+        current.policy.rules.append(listed)
+        current.policy.groups?.append(RuleGroup(id: "online", isBlocklist: true, name: "Trackers"))
+        let target = FakeService(configuration: current)
+        target.subs = [
+            SubscriptionInfo(
+                descriptor: SubscriptionDescriptor(id: "online", url: "https://example.com/online", kind: .blocklist, groupID: "online"), phase: .upToDate)
+        ]
+        let run = await invoke(["restore-model", "/tmp/m.json"], service: target, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(target.configuration.policy.rules.map(\.id) == ["r1", "r2", "r3", "l1"])
+        #expect(target.configuration.policy.rules.rule("r1") == sampleConfiguration().policy.rules.rule("r1"), "the file's copy stays")
+        #expect(throws: Never.self) { try target.configuration.validate() }
+    }
+
+    @Test("a kept online list forgets the profiles that go with the restore, and allows no site more widely for it")
+    func aKeptListForgetsProfilesThatGo() async throws {
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: service(), files: files)
+        var current = sampleConfiguration()
+        current.profiles.append(Profile(id: "work", name: "Work", mode: .interactive))
+        var list = RuleGroup(id: "online", isBlocklist: true, name: "Trackers")
+        list.disabledInProfiles = ["home", "work"]
+        list.exceptions = [
+            ListException(id: "everywhere", name: "a.example.net"), ListException(id: "gone", name: "b.example.net", profiles: ["work"]),
+            ListException(id: "both", name: "c.example.net", profiles: ["work", "cafe"])
+        ]
+        current.policy.groups?.append(list)
+        let target = FakeService(configuration: current)
+        target.subs = [
+            SubscriptionInfo(
+                descriptor: SubscriptionDescriptor(id: "online", url: "https://example.com/online", kind: .blocklist, groupID: "online"), phase: .upToDate)
+        ]
+        let run = await invoke(["restore-model", "/tmp/m.json"], service: target, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        let kept = try #require(target.configuration.policy.groups?.first { $0.id == "online" })
+        #expect(kept.disabledInProfiles == ["home"])
+        #expect(kept.exceptions == [list.exceptions?[0], ListException(id: "both", name: "c.example.net", profiles: ["cafe"])].compactMap { $0 })
+    }
+
     /// On a new Mac or another account a person has another number, and rules for a number nobody there has apply to nobody.
     @Test("a restore says when the file has no rules for the user who restores it")
     func rulesForAnotherUserAreSaid() async throws {
