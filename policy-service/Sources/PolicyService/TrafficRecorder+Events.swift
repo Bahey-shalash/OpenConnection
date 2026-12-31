@@ -42,7 +42,7 @@ extension TrafficRecorder {
         }
     }
 
-    /// The bytes of a connection without a row, one that began while the history was off or whose row was erased, for the totals alone.
+    /// The bytes of a connection without a row, one whose row was erased, for the totals alone.
     static func nameless(_ operation: HistoryOperation, refused: RejectReason?) -> HistoryOperation? {
         guard refused == .unknownConnection, case .event(let event) = operation, event.kind == .data, event.bytesIn > 0 || event.bytesOut > 0
         else { return nil }

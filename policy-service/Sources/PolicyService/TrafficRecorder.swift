@@ -94,6 +94,8 @@ actor TrafficRecorder {
     /// While recording is off: when that began, and the flows whose rows were open then.
     private var pausedAt: Int64 = 0
     private var openWhenPaused: Set<FlowKey> = []
+    /// The connections that run and have no open row, because the filter announced them while recording was off. Their bytes count without a name.
+    private var withoutRow: Set<FlowKey> = []
     /// The store may still hold open rows of a service that was killed.
     private var mayHoldLeftovers = true
     private var pendingHides: [UInt32: Set<String>] = [:]
@@ -213,6 +215,7 @@ actor TrafficRecorder {
         pendingHides.removeAll()
         lastData.removeAll()
         lookups.forget()
+        withoutRow.removeAll()
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
     }
 
@@ -275,17 +278,22 @@ actor TrafficRecorder {
     private func record(_ event: DecisionEvent) {
         // A cancelled prompt belongs to a process that ended before any verdict; it is neither allowed nor denied traffic.
         guard event.source != .cancelled else { return }
-        let open = Self.openEvent(for: event)
+        var open = Self.openEvent(for: event)
         guard open.outcome != .denied || !lookups.isEcho(event.flow, at: open.at) else { return }
         let rule = event.decision.ruleID
-        track(FlowKey(userID: open.userID, flowID: open.connectionID), at: open.at)
+        let key = FlowKey(userID: open.userID, flowID: open.connectionID)
+        track(key, at: open.at)
         let match = rule.map { HistoryOperation.ruleMatch(ruleID: $0, at: open.at, userID: open.userID) }
         if recording {
-            batch.ruleMatches[batch.operations.count] = match
+            withoutRow.remove(key)
+            // One that is known was counted before. It opens its row again, or gets one that counts nothing.
+            open.wasCounted = event.isKnown
+            if !event.isKnown { batch.ruleMatches[batch.operations.count] = match }
             batch.operations.append(.event(open))
         } else {
             live?.apply(.event(open))
-            // In the store a connection that is known is one row that opens again; without rows it would count anew each time.
+            if open.outcome == .allowed, !openWhenPaused.contains(key) { withoutRow.insert(key) }
+            // Without rows a connection that is known would count anew each time.
             if !event.isKnown {
                 batch.operations.append(.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID)))
                 if let match { batch.operations.append(match) }
@@ -335,8 +343,9 @@ actor TrafficRecorder {
             let state = ReportState(disposition: disposition, sequence: report.sequence, reportedAt: at)
             ops.append(.report(connectionID: report.flowID, state: state, userID: report.userID))
         }
+        let hasNoRow = report.closed ? withoutRow.remove(key) != nil : withoutRow.contains(key)
         guard !ops.isEmpty else { return }
-        if recording {
+        if recording, !hasNoRow {
             batch.operations += ops
         } else {
             for op in ops { live?.apply(op) }
@@ -349,7 +358,10 @@ actor TrafficRecorder {
     /// The flows a closed provider connection admitted and the filter never reported closed (BUG-MON-03).
     private func close(_ ids: [String], userID: UInt32, at: Int64) {
         guard !ids.isEmpty else { return }
-        for id in ids { lastData.removeValue(forKey: FlowKey(userID: userID, flowID: id)) }
+        for key in ids.map({ FlowKey(userID: userID, flowID: $0) }) {
+            lastData.removeValue(forKey: key)
+            withoutRow.remove(key)
+        }
         let ops = ids.map { HistoryOperation.event(.close(at: at, connectionID: $0, userID: userID)) }
         guard !recording else { return batch.operations += ops }
         for op in ops { live?.apply(op) }

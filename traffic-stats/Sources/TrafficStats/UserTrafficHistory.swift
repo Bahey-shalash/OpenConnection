@@ -231,7 +231,7 @@ struct UserTrafficHistory: Sendable {
     /// Whether the decoder reads every text and the detail of `e` back.
     static func fits(_ e: TrafficEvent) -> Bool {
         fits(e.connectionID) && fits(e.codeIdentity) && fits(e.host) && fits(e.domain) && fits(e.remoteAddress) && fits(e.ruleID) && fits(e.via)
-            && (e.detail?.isValid ?? true)
+            && (e.detail?.isValid ?? !e.wasCounted)
     }
 
     static func isValid(_ e: TrafficEvent) -> Bool { e.at >= 0 && e.at <= maxTime && !e.connectionID.isEmpty && fits(e) }
@@ -281,8 +281,8 @@ struct UserTrafficHistory: Sendable {
         let hk = host.map { intern(.host, $0) } ?? Self.none
         let dk = domain.map { intern(.domain, $0) } ?? Self.none
         let rk = ruleID.map { intern(.rule, $0) } ?? Self.none
-        var c = Counters(connections: 1)
-        if e.outcome == .allowed { c.allowed = 1 } else if e.outcome == .denied { c.denied = 1 }
+        var c = Counters(connections: e.wasCounted ? 0 : 1)
+        if e.outcome == .allowed { c.allowed = c.connections } else if e.outcome == .denied { c.denied = c.connections }
         connections[e.connectionID] = Conn(
             codeIdentity: ident, host: host, domain: domain, address: e.remoteAddress, port: e.remotePort,
             ruleID: ruleID, outcome: e.outcome, processKey: pk, hostKey: hk, domainKey: dk, ruleKey: rk,
@@ -294,7 +294,7 @@ struct UserTrafficHistory: Sendable {
                 DestinationTable.Key(process: pk, host: hk), at: e.at, counters: c, ruleKey: rk, address: e.remoteAddress,
                 limit: configuration.maxDestinations)
         }
-        if let r = ruleID { _ = touchRule(r, at: e.at) }
+        if let r = ruleID, !e.wasCounted { _ = touchRule(r, at: e.at) }
         return nil
     }
 

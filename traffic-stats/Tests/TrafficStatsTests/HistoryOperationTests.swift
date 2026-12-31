@@ -11,11 +11,12 @@ let journalDetail = ConnectionDetail(
     processInstanceID: "audit-token:AAEC", assertedHostname: "asserted.example", verifiedHostnames: ["a.example", "b.example"], transport: .udp,
     direction: .incoming, startedAt: 1_800_000_000)
 
-func journalOpen(user: UInt32 = 0, via: String? = nil, detail: ConnectionDetail? = nil) -> HistoryOperation {
-    .event(
-        .open(
-            at: journalTime, connectionID: "c", codeIdentity: "/bin/app", host: "a.example", remoteAddress: "192.0.2.1", remotePort: 443, ruleID: "r",
-            outcome: .allowed, userID: user, via: via, detail: detail))
+func journalOpen(user: UInt32 = 0, via: String? = nil, detail: ConnectionDetail? = nil, counted: Bool = false) -> HistoryOperation {
+    var open = TrafficEvent.open(
+        at: journalTime, connectionID: "c", codeIdentity: "/bin/app", host: "a.example", remoteAddress: "192.0.2.1", remotePort: 443, ruleID: "r",
+        outcome: .allowed, userID: user, via: via, detail: detail)
+    open.wasCounted = counted
+    return .event(open)
 }
 
 func journalBytes(_ op: HistoryOperation) -> [UInt8] {
@@ -32,7 +33,7 @@ struct HistoryOperationTests {
     func everyJournalTagHasItsNumberAndNoOtherByteIsATag() {
         let bytes = JournalTag.all.map(\.byte)
         #expect(Set(bytes).count == bytes.count, "no two tags share a number")
-        #expect(bytes.sorted() == [1, 2, 3, 4, 5, 17, 18, 19, 33, 34, 35, 49, 65, 81, 97])
+        #expect(bytes.sorted() == [1, 2, 3, 4, 5, 17, 18, 19, 33, 34, 35, 49, 65, 81, 97, 113, 129])
         for byte in UInt8.min...UInt8.max where !bytes.contains(byte) {
             #expect(JournalTag(byte: byte) == nil, "\(byte)")
             var r = ByteReader([byte, 0, 0, 0, 0, 0, 0, 0])
@@ -53,7 +54,8 @@ struct HistoryOperationTests {
             (.event(.close(at: journalTime, connectionID: "c", userID: 7)), 35), (journalOpen(via: "/usr/bin/helper"), 49),
             (journalOpen(user: 7, via: "/usr/bin/helper"), 65), (journalOpen(detail: journalDetail), 81),
             (journalOpen(via: "/usr/bin/helper", detail: journalDetail), 81), (journalOpen(user: 7, detail: journalDetail), 97),
-            (journalOpen(user: 7, via: "/usr/bin/helper", detail: journalDetail), 97)
+            (journalOpen(user: 7, via: "/usr/bin/helper", detail: journalDetail), 97), (journalOpen(detail: journalDetail, counted: true), 113),
+            (journalOpen(user: 7, via: "/usr/bin/helper", detail: journalDetail, counted: true), 129)
         ])
     func operationIsWrittenInTheOldestFormThatHoldsIt(op: HistoryOperation, tag: Int) throws {
         let bytes = journalBytes(op)
@@ -77,6 +79,23 @@ struct HistoryOperationTests {
         #expect(history.apply(journalOpen(detail: many)) == .invalid, "a row keeps at most 64 verified names")
         #expect(history.apply(journalOpen(detail: journalDetail)) == nil)
         #expect(history.connections().first?.detail == journalDetail)
+    }
+
+    @Test("a connection that was counted before gets a row and adds only its bytes, and hiding takes no more than those")
+    func aCountedConnectionAddsOnlyItsBytes() throws {
+        var history = try TrafficHistory(configuration: .allTime)
+        #expect(history.apply(journalOpen(counted: true)) == .invalid, "the journal has no form for one without detail")
+        #expect(history.apply(journalOpen(detail: journalDetail, counted: true)) == nil)
+        #expect(history.counters(.all).connections == 0)
+        #expect(history.ruleUsage("r") == nil)
+        #expect(history.apply(.event(.data(at: journalTime + 1, connectionID: "c", bytesIn: 5, bytesOut: 7))) == nil)
+        history = try TrafficHistory.decodeSnapshot(history.encodeSnapshot(), configuration: .allTime)
+        #expect(history.connections().map(\.bytesIn) == [5])
+        #expect(history.counters(.process, name: "/bin/app").bytesOut == 7)
+        #expect(history.hide(connectionIDs: ["c"]) == 1)
+        #expect(history.connections().isEmpty)
+        #expect(history.counters(.all).connections == 0 && history.counters(.all).bytesIn == 5)
+        #expect(history.counters(.process, name: "/bin/app").isZero)
     }
 
     @Test("report state is kept on the row and needs one")

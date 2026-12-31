@@ -86,6 +86,59 @@ struct HistorySwitchTrafficTests {
         await next.close()
     }
 
+    @Test("a connection whose row was closed while the history was off goes on counting when it is switched on")
+    func bytesOfARowClosedMeanwhileCount() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        let id = UUID()
+        try await rig.admit(id)
+        try await rig.report(id, sequence: 1, sent: 5, received: 5)
+        hub.setRecording(false)
+        await rig.session.close()
+        let next = ProviderFlowSession(admission: rig.coordinator, flowResolver: .ownProcess, traffic: hub)
+        try await rig.admit(id, running: .allowed, over: next)
+        // The first report on a new connection of the filter only says how far it is.
+        try await rig.report(id, sequence: 2, sent: 5, received: 5, over: next)
+        hub.setRecording(true)
+        rig.clock.advance(by: 5)
+        try await rig.report(id, sequence: 3, sent: 1_005, received: 2_005, over: next)
+        #expect(try await total(rig) == [1, 2_005, 1_005])
+        try await rig.report(id, sequence: 4, sent: 1_006, received: 2_005, closed: true, over: next)
+        #expect(try await total(rig) == [1, 2_005, 1_006], "the last bytes come with the close")
+        hub.recordTraffic(userID: rig.user, flowID: id.uuidString, bytesIn: 100, bytesOut: 100, closed: false)
+        #expect(try await total(rig) == [1, 2_005, 1_006], "nothing comes after it")
+        await next.close()
+    }
+
+    @Test("a connection counted before is not counted again when the filter announces it with the history on, and gets its row", arguments: [true, false])
+    func aCountedConnectionGetsItsRowUncounted(erased: Bool) async throws {
+        let rig = try FeedRig.make(scratch: scratch, rules: [Rule(id: "allow", action: .allow)])
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        let (known, unseen) = (UUID(), UUID())
+        if !erased { hub.setRecording(false) }
+        try await rig.admit(known)
+        try await rig.report(known, sequence: 1, sent: 5, received: 5)
+        if erased { _ = try await hub.eraseHistory(EraseHistoryRequest()) } else { hub.setRecording(true) }
+        let before = try await total(rig)
+        await rig.session.close()
+        let next = ProviderFlowSession(admission: rig.coordinator, flowResolver: .ownProcess, traffic: hub)
+        try await rig.admit(known, running: .allowed, over: next)
+        #expect(try await total(rig) == before)
+        #expect(try await hub.settledStore().ruleUsage("allow")?.matchCount == 1)
+        try await rig.report(known, sequence: 2, sent: 5, received: 5, over: next)
+        try await rig.report(known, sequence: 3, sent: 15, received: 25, over: next)
+        let row = try #require(try await rig.rows().first)
+        #expect(row.connectionID == known.uuidString && row.closedAt == nil)
+        #expect([row.bytesIn, row.bytesOut] == [20, 10])
+        // Let through while the service was away, so nobody has counted it.
+        try await rig.admit(unseen, running: .undecided, over: next)
+        #expect(try await total(rig) == [before[0] + 1, before[1] + 20, before[2] + 10])
+        #expect(try await hub.settledStore().ruleUsage("allow")?.matchCount == 2)
+        await next.close()
+    }
+
     @Test("with the history off a quiet connection stays in the monitor for what it transfers later, and a closed one goes after minutes")
     func aQuietConnectionStaysInTheMonitorWithTheHistoryOff() async throws {
         let rig = try FeedRig.make(scratch: scratch)

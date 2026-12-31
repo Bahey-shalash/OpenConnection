@@ -73,6 +73,9 @@ public struct TrafficEvent: Sendable, Equatable {
     public var via: String? = nil
     /// Open events only: the row's detail fields for the `history` reply. Metadata only, like `via`.
     public var detail: ConnectionDetail? = nil
+    /// Open events with detail only: the connection was counted before, without a row or in one that is gone. It gets a row and adds nothing to
+    /// the counters or to its rule.
+    public var wasCounted = false
 
     public static func open(
         at: Int64, connectionID: String, codeIdentity: String, host: String? = nil, domain: String? = nil,
