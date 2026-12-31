@@ -539,17 +539,6 @@
         }
       }
     },
-    "Apple Maps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple Karten"
-          }
-        }
-      }
-    },
     "Apps from Apple are allowed.": {
       "extractionState": "manual",
       "localizations": {
@@ -964,6 +953,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie verbindet sich mit denselben Websites wie vorher."
+          }
+        }
+      }
+    },
+    "Legal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechtliches"
           }
         }
       }

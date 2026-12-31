@@ -86,11 +86,21 @@ public enum StillMapDrawer {
         options.preferredConfiguration = map
         let snapshotter = MKMapSnapshotter(options: options)
         snapshotter.start(with: .global()) { snapshot, _ in
-            guard let picture = snapshot?.image.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = png(picture) else { exit(1) }
+            guard let picture = snapshot?.image.cgImage(forProposedRect: nil, context: nil, hints: nil), let data = png(slim(picture)) else { exit(1) }
             do { try FileHandle.standardOutput.write(contentsOf: data) } catch { exit(1) }
             exit(0)
         }
         withExtendedLifetime(snapshotter) { dispatchMain() }
+    }
+    /// MapKit draws 16 bits for each colour. The app would hold twice the memory for a difference nobody sees.
+    static func slim(_ picture: CGImage) -> CGImage {
+        guard picture.bitsPerComponent > 8, let space = picture.colorSpace,
+            let context = CGContext(
+                data: nil, width: picture.width, height: picture.height, bitsPerComponent: 8, bytesPerRow: 0, space: space,
+                bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)
+        else { return picture }
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: picture.width, height: picture.height))
+        return context.makeImage() ?? picture
     }
     static func png(_ picture: CGImage) -> Data? {
         let data = NSMutableData()

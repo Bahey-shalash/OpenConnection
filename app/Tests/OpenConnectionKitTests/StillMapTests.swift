@@ -70,4 +70,17 @@ struct StillMapTests {
         let read = try #require(StillMapDrawer.png(picture).flatMap(StillMapMaker.image))
         #expect(read.width == 12 && read.height == 8)
     }
+
+    @Test("a picture of 16 bits for each colour becomes one of 8 of the same size and colours")
+    func slimPicture() throws {
+        let space = try #require(CGColorSpace(name: CGColorSpace.displayP3))
+        let info = CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder16Little.rawValue
+        let context = try #require(CGContext(data: nil, width: 6, height: 4, bitsPerComponent: 16, bytesPerRow: 0, space: space, bitmapInfo: info))
+        context.setFillColor(try #require(CGColor(colorSpace: space, components: [0.2, 0.4, 0.8, 1])))
+        context.fill(CGRect(x: 0, y: 0, width: 6, height: 4))
+        let slim = StillMapDrawer.slim(try #require(context.makeImage()))
+        #expect(slim.bitsPerComponent == 8 && slim.width == 6 && slim.height == 4 && slim.colorSpace == space)
+        let bytes = try #require(slim.dataProvider?.data as Data?)
+        #expect(bytes.prefix(3).elementsEqual([51, 102, 204]))
+    }
 }

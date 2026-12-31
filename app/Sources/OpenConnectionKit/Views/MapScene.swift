@@ -162,8 +162,19 @@ struct StillMapPicture {
     let request: StillMapRequest
     let image: CGImage
 }
-enum AppleMapsCredit {
+/// Whose map it is, and the way to its legal notices. A live map shows both in this corner and its picture does not, so they are put there
+/// again, in the same size and place.
+struct AppleMapsMark: View {
     static let legal = URL(string: "https://www.apple.com/legal/internet-services/maps/")!
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 9) {
+            Text(verbatim: "\u{F8FF}Maps").font(.system(size: Theme.FontSize.pt16, weight: .semibold)).tracking(-0.4).foregroundStyle(.white)
+                .accessibilityLabel(Text(verbatim: "Apple Maps"))
+            Link(destination: Self.legal) { Text("Legal").font(.system(size: Theme.FontSize.pt9, weight: .semibold)).underline() }
+                .foregroundStyle(.white.opacity(0.6)).help("Legal notices of Apple Maps").accessibilityLabel("Legal notices of Apple Maps")
+        }
+        .padding(.leading, Theme.Spacing.pt10).padding(.bottom, Theme.Spacing.pt7)
+    }
 }
 
 /// The lines of a map that is only a picture, as the live map draws them: the circles of latitude and the arcs.

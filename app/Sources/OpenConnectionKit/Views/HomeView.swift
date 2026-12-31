@@ -104,9 +104,8 @@ private struct HomeMapCard: View {
                 HomeDaySummary()
             }
             ZStack(alignment: .topTrailing) {
-                GeoMapView(preview: true)
-                    // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
-                    .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { open(.activity) }.pointerStyle(.link).accessibilityHidden(true) }
+                // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
+                GeoMapView(preview: true, clicked: { open(.activity) })
                 Button {
                     open(.activity)
                 } label: {

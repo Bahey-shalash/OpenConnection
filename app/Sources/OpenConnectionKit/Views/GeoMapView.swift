@@ -71,6 +71,8 @@ struct GeoMapView: View {
     var trailingInset: CGFloat = 0
     /// A small picture of the map for another screen: no controls, no hands on it, and only the attribution the location data's licence asks for.
     var preview = false
+    /// A click anywhere on the preview, but not on the links that Apple and the licence ask for.
+    var clicked: () -> Void = {}
     /// A click on the empty map: one level up.
     var backOut: (() -> Void)?
     /// My Location is being dragged. `movedFrom` holds what it was before each move, for "Undo".
@@ -170,7 +172,7 @@ struct GeoMapView: View {
             .environment(\.colorScheme, .dark)
             .clipShape(RoundedRectangle(cornerRadius: preview ? Theme.Radius.pt14 : 0))
             // The preview is a picture whose pins lead nowhere, so neither pointer nor screen reader finds them.
-            .allowsHitTesting(!preview).accessibilityHidden(preview)
+            .allowsHitTesting(!preview).accessibilityHidden(preview).overlay { if preview { previewCover } }
             if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
         .onChange(of: cameraKey) { old, new in
@@ -291,8 +293,6 @@ struct GeoMapView: View {
     /// Required by the licence of the location data.
     private var attribution: some View {
         HStack(spacing: 8) {
-            // A live map says this itself. Its picture does not.
-            if preview, !needsLiveMap { Link("Apple Maps", destination: AppleMapsCredit.legal).help("Legal notices of Apple Maps") }
             Link(geo.attribution, destination: geo.attributionURL)
             Link("CC BY 4.0", destination: GeoAttribution.licenseURL)
         }.font(.caption).lineLimit(1)
@@ -539,6 +539,13 @@ struct GeoMapView: View {
     private var wantedStill: StillMapRequest {
         let rect = StillMapFrame.rect(showing: position.rect ?? MKMapRect.world, on: size)
         return StillMapRequest(rect: rect, size: size, showsRelief: rect.width <= MKMapRect.world.width * 100 / 360)
+    }
+    /// Takes the clicks on the preview, under Apple's own link.
+    private var previewCover: some View {
+        ZStack(alignment: .bottomLeading) {
+            Color.clear.contentShape(Rectangle()).onTapGesture(perform: clicked).pointerStyle(.link).accessibilityHidden(true)
+            if still != nil { AppleMapsMark() }
+        }
     }
     private var picture: some View {
         ZStack {
