@@ -1853,6 +1853,17 @@
         }
       }
     },
+    "The last week's history is too long to read whole, so only its latest part was looked at.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Verlauf der letzten Woche ist zu lang, um ihn ganz zu lesen. Geprüft wurde nur sein jüngster Teil."
+          }
+        }
+      }
+    },
     "The list holds every app that used the network. Choose one to see the sites it talks to. Then decide: it may connect, it may not, or it has to ask you. A single site can have an answer of its own.": {
       "extractionState": "manual",
       "localizations": {
@@ -27509,12 +27520,12 @@
         }
       }
     },
-    "Rules you make from the Map, and answers that last forever, wait under New, with a blue dot.": {
+    "Rules you write or import yourself, and answers that last forever, wait under New, with a blue dot.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Regeln, die Sie auf der Karte erstellen, und Antworten, die für immer gelten, warten mit blauem Punkt unter „Neu“."
+            "value": "Regeln, die Sie selbst schreiben oder importieren, und Antworten, die für immer gelten, warten mit blauem Punkt unter „Neu“."
           }
         }
       }

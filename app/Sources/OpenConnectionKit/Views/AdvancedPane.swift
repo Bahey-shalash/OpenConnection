@@ -26,7 +26,7 @@ struct AdvancedPane: View {
                 CardSection("Rules") {
                     CheckBlock(
                         "Let me look over new rules",
-                        detail: "Rules you make from the Map, and answers that last forever, wait under New, with a blue dot.",
+                        detail: "Rules you write or import yourself, and answers that last forever, wait under New, with a blue dot.",
                         isOn: $store.settings.advanced.markNewRulesUnapproved)
                     CheckBlock(
                         "Let me look over new blocklist entries",
