@@ -77,4 +77,17 @@ import Testing
         let via = MonitorRowFacts(row: row(via: "/usr/bin/ssh"), records: records).rules(from: [byPath, withHelper, deciding])
         #expect(via.rules.map(\.id) == ["path", "decider"], "a helper rule for another helper is not this row's")
     }
+
+    @Test("a rule that names the app by its signature is one of the app's rules")
+    func aRuleThatNamesTheAppByItsSignatureIsListed() {
+        let signature = CodeSignatureInfo(identifier: "com.example.app", teamIdentifier: "TEAM123456")
+        var mine = Rule(id: "mine", action: .deny, destination: Destination(.host, "example.org"))
+        mine.process = IdentityPattern(codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
+        var another = mine
+        another.id = "another"
+        another.process = IdentityPattern(codeIdentifier: "com.example.other", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
+        let facts = MonitorRowFacts(row: row(), records: [c("1")])
+        #expect(facts.rules(from: [mine, another], signature: signature).rules.map(\.id) == ["mine"])
+        #expect(facts.rules(from: [mine, another]).rules.isEmpty, "an app whose signature is not read is not named by one")
+    }
 }

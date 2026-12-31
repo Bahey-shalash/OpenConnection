@@ -203,6 +203,8 @@ private struct MonitorRowInspector: View {
     let row: MonitorRow
     @Binding var collapsed: Set<String>
     let showSummary: () -> Void
+    /// The app's signature, which most rules for a signed app name it by.
+    @State private var signature: CodeSignatureInfo?
 
     var body: some View {
         let facts = MonitorRowFacts(row: row, records: monitor.records(for: row))
@@ -272,12 +274,16 @@ private struct MonitorRowInspector: View {
                 Text("Forgets the app and the sites. Only the amount of data stays.").font(.caption).foregroundStyle(.quiet)
             }.padding(Theme.Spacing.pt14)
         }.alive()
+            .task(id: facts.processPath) {
+                signature = nil
+                if let path = facts.processPath { signature = await CodeSignatureInfo.load(path: path) }
+            }
     }
 
     /// The rules that decided these connections and the rules written for this program, each with a verdict dot, then the
     /// allow and deny menus.
     @ViewBuilder private func rulesSection(_ facts: MonitorRowFacts) -> some View {
-        let found = facts.rules(from: repository.rules)
+        let found = facts.rules(from: repository.rules, signature: signature)
         if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.quiet) }
         ForEach(found.rules.prefix(MonitorRowFacts.shownRules), id: \.id) { r in
             HStack(alignment: .firstTextBaseline, spacing: 6) {

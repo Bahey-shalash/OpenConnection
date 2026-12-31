@@ -85,11 +85,12 @@ public struct MonitorRowFacts {
     public var portText: String { ports.prefix(Self.shownPorts).map(String.init).joined(separator: ", ") }
 
     /// The rules that decided these connections and the rules written for this program, then the deciding rules that no longer exist.
-    public func rules(from all: RuleList) -> (rules: [Rule], missing: [String]) {
+    public func rules(from all: RuleList, signature: CodeSignatureInfo? = nil) -> (rules: [Rule], missing: [String]) {
         let deciding = Set(records.compactMap(\.ruleID))
-        // Only a rule kept whole can name a program.
+        // Only a rule kept whole can name a program, by its path or by the signature of the app at it.
+        let app = processPath.map { AppSubject(path: $0, signature: signature) }
         let own = all.individual.filter { r in
-            processPath != nil && AppSubject.isSame(r.process?.path, processPath)
+            app?.isNamed(by: r.process) == true
                 && (row.via == nil || r.helper == nil || AppSubject.isSame(r.helper?.path, row.via))
         }
         let rules = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
