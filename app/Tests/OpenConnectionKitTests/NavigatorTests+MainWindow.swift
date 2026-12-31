@@ -72,6 +72,7 @@ extension NavigatorTests {
         graph.navigator.deliverPending(to: &location)
         #expect(location.section == .dns, "an unknown group goes nowhere")
         #expect(graph.navigator.pending == nil)
+        #expect(graph.navigator.linkMessage == tr("No rule group named “%@”.", "Nobody"), "and the window says why")
     }
 
     @Test("a subscribe link offers its address to the subscriptions page")

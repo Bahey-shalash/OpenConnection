@@ -16803,6 +16803,17 @@
         }
       }
     },
+    "No rule group named “%@”.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Regelgruppe mit dem Namen „%@“."
+          }
+        }
+      }
+    },
     "No profile named “%@”.": {
       "extractionState": "manual",
       "localizations": {
@@ -19084,6 +19095,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Blocklisten waren beschädigt und blockieren nichts, bis Sie sie aktualisieren oder erneut importieren: %@."
+          }
+        }
+      }
+    },
+    "The server name or port in the DoH URL is not valid.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Servername oder Port in der DoH-URL ist ungültig."
           }
         }
       }

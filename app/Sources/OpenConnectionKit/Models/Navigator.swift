@@ -131,6 +131,8 @@ import Observation
         case .groupNamed(let name):
             if let group = repository.groups.first(where: { [repository.groupName($0.id), repository.groupMetadata[$0.id]?.name, $0.id].contains(name) }) {
                 trail.go(.rules(group.isBlocklist ? .blocklist(group.id) : .group(group.id)), in: &location)
+            } else {
+                linkMessage = tr("No rule group named “%@”.", name)
             }
         case .subscriptions(let offering):
             if let offering { pendingSubscriptionURL = offering }
