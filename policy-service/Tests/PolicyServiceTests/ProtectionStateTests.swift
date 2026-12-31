@@ -53,6 +53,7 @@ struct ProtectionStateTests {
         #expect(try !opens([.upsertRule(wide { $0.enabled = false })]), "the owner has to switch it on")
         #expect(try !opens([.upsertRule(wide { $0.action = .deny })]))
         #expect(try !opens([.deleteRule(id: "in-profile")]))
+        #expect(try !opens([.upsertRule(wide { $0.presentation = .notify })]), "it says something about a connection and allows none")
     }
 
     @Test("a mode or a profile that asks less opens it, one that asks more does not")
