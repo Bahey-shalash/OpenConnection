@@ -15,10 +15,18 @@ enum SiteEntry {
         return host.contains(".") ? host : nil
     }
 
-    /// A range of addresses, like 10.0.0.0/8 or 2001:db8::/32.
-    private static func isRange(_ typed: String) -> Bool {
-        let parts = typed.split(separator: "/", omittingEmptySubsequences: false)
-        return parts.count == 2 && IPAddressSyntax.isValid(String(parts[0])) && UInt8(parts[1]) != nil
+    /// A range of addresses, like 10.0.0.0/8, 10.0.0.0/255.0.0.0, 2001:db8::/32, [2001:db8::]/32 or 10.0.0.1-10.0.0.9.
+    static func isRange(_ text: String) -> Bool {
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        func isAddress(_ part: Substring) -> Bool {
+            let isBracketed = part.hasPrefix("[") && part.hasSuffix("]")
+            return IPAddressSyntax.isValid(String(isBracketed ? part.dropFirst().dropLast() : part))
+        }
+        let masked = typed.split(separator: "/", omittingEmptySubsequences: false)
+        // Behind a web address stands a page, which is neither a number nor an address.
+        if masked.count == 2, isAddress(masked[0]) { return UInt8(masked[1]) != nil || isAddress(masked[1]) }
+        let ends = typed.split(separator: "-", omittingEmptySubsequences: false)
+        return ends.count == 2 && ends.allSatisfy(isAddress)
     }
 
     /// What was pasted may name several sites, with line ends, commas or spaces between them. `others` names what is no site.

@@ -12,6 +12,17 @@
         }
       }
     },
+    "%@ is a range of addresses. Enter a single address, for example 203.0.113.10.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist ein Adressbereich. Geben Sie eine einzelne Adresse ein, zum Beispiel 203.0.113.10."
+          }
+        }
+      }
+    },
     "%@ needs an https address": {
       "extractionState": "manual",
       "localizations": {

@@ -68,7 +68,12 @@ import PolicyCore
     /// What is wrong with what is typed, said beside the field.
     public var addressProblem: String? { IPAddressSyntax.isValid(address) ? nil : tr("Enter an IP address, for example 203.0.113.10.") }
     public var portProblem: String? { UInt16(port) == nil ? tr("Port must be 0-65535.") : nil }
-    public var canSimulate: Bool { addressProblem == nil && portProblem == nil }
+    /// One connection goes to one address: tried as a name, a range would match no rule about it.
+    public var siteProblem: String? {
+        guard SiteEntry.isRange(hostname) else { return nil }
+        return tr("%@ is a range of addresses. Enter a single address, for example 203.0.113.10.", hostname.trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+    public var canSimulate: Bool { siteProblem == nil && addressProblem == nil && portProblem == nil }
 
     /// The site as a rule about it names it.
     public var site: String? { SiteEntry.host(in: hostname) }
@@ -90,8 +95,8 @@ import PolicyCore
     }
     public func failed(_ error: any Error) { failure = errorText(error) }
     public func simulate() {
-        failure = portProblem
-        guard let remotePort = UInt16(port) else { return }
+        failure = siteProblem ?? portProblem
+        guard failure == nil, let remotePort = UInt16(port) else { return }
         let program = RuleDraft.programPath(processPath)
         let subject = AppSubject(path: program, signature: program.isEmpty ? nil : readSignature(program))
         if subject.isApple { applePrograms.insert(program) }

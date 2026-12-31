@@ -62,6 +62,22 @@ import Testing
         #expect(model.simulation.entries.first?.decision.ruleID == "lan")
     }
 
+    @Test("a range of addresses is not tried as if it were a name, a single address is")
+    func aRangeIsNotTried() throws {
+        let model = AppGraph.testing()
+        try model.store.add(Rule(id: "net", action: .deny, destination: Destination(.cidr, "10.0.0.0/8")))
+        let sim = model.simulation
+        sim.hostname = " 10.0.0.0/8"
+        #expect(sim.siteProblem == "10.0.0.0/8 is a range of addresses. Enter a single address, for example 203.0.113.10.")
+        #expect(!sim.canSimulate)
+        sim.simulate()
+        #expect(sim.entries.isEmpty && sim.problem == sim.siteProblem)
+        sim.hostname = "10.1.2.3"
+        #expect(sim.siteProblem == nil && sim.canSimulate)
+        sim.simulate()
+        #expect(sim.entries.first?.decision.ruleID == "net")
+    }
+
     @Test("the answers follow the rules, the mode and the profile by themselves")
     func theAnswersFollowTheRules() throws {
         let model = AppGraph.testing()

@@ -30,7 +30,9 @@ struct SiteEntryTests {
     @Test("without the list of public suffixes nothing is guessed", .noPublicSuffixList)
     func wwwStaysWithoutTheList() { #expect(SiteEntry.toBlock("www.yelp.com") == "www.yelp.com") }
 
-    @Test("a range of addresses is no site, and the field says so instead of blocking its first address", arguments: ["10.0.0.0/8", "2001:db8::/32"])
+    @Test(
+        "a range of addresses is no site, and the field says so instead of blocking its first address",
+        arguments: ["10.0.0.0/8", "2001:db8::/32", "10.0.0.0/255.0.0.0", "[2001:db8::]/32", "10.0.0.1-10.0.0.9"])
     func rangeIsNoSite(typed: String) {
         #expect(SiteEntry.host(in: typed) == nil)
         #expect(SiteEntry.several(in: typed).others == [typed])
@@ -40,4 +42,10 @@ struct SiteEntryTests {
 
     @Test("a web address with a number for its page still names its site", arguments: ["http://192.0.2.7/8", "192.0.2.7/index.html", "192.0.2.7/"])
     func pageOfAnAddressIsASite(typed: String) { #expect(SiteEntry.host(in: typed) == "192.0.2.7") }
+
+    @Test("a single address in brackets and a name with a hyphen are no range")
+    func bracketsAndHyphensAreNoRange() {
+        #expect(SiteEntry.host(in: "[2001:db8::7]") == "2001:db8::7")
+        #expect(SiteEntry.host(in: "10-0-0-1.example.com") == "10-0-0-1.example.com")
+    }
 }

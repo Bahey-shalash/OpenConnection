@@ -45,7 +45,7 @@ private struct SimulationForm: View {
                 guard let path = items.compactMap(\.app).first else { return }
                 sim.use(app: path)
             }
-            ValueRow("Site") { field("Site", $sim.hostname, .site) }
+            checked(sim.siteProblem) { ValueRow("Site") { field("Site", $sim.hostname, .site) } }
                 .takes("Use This Site", accepting: [.site], cornerRadius: Theme.Radius.pt8) { items in
                     guard let name = items.flatMap(\.sites).first else { return }
                     sim.use(site: name)
