@@ -17,6 +17,14 @@
   [What it does](#what-it-does) · [Memory](#made-to-run-all-day) · [Get it running](#get-it-running) · [How it works](#how-it-works) · [Privacy](#what-leaves-your-mac) · [Know the limits](#know-the-limits)
 </div>
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/home-dark.webp">
+    <img src="docs/images/home-light.webp" alt="The home page: your Mac is protected, a map of where it connects, what was blocked lately and which apps are active">
+  </picture>
+  <p><sub>The apps, sites and numbers in these pictures are made up.</sub></p>
+</div>
+
 Your apps talk to far more places than you would guess: analytics, crash reporters, ad networks, update servers. OpenConnection
 puts all of it on a map, says it in plain words, and gives you one simple choice per app: **Ask, Allow or Block**.
 
@@ -71,6 +79,13 @@ working, and the report stays on your Mac.
   after an app updated itself.
 - **Helpers unmasked.** "Safari via com.apple.WebKit.Networking" instead of a mystery process.
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/map-dark.webp">
+    <img src="docs/images/map-light.webp" alt="The map page: apps with their connections and traffic on the left, arcs to the places they reach, and the details of one app">
+  </picture>
+</div>
+
 ### The octopus in your menu bar
 
 Most days this is all you see of OpenConnection. Its face tells you how things are, and it blinks when that changes.
@@ -84,6 +99,13 @@ Most days this is all you see of OpenConnection. Its face tells you how things a
 
 Prefer the panel on a plain click? That is one setting. The traffic speed can stand beside the octopus too.
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-bar-panel-dark.webp">
+    <img src="docs/images/menu-bar-panel-light.webp" width="320" alt="The menu bar panel under the octopus: protection switch, Ask, Allow or Block, traffic and what was blocked">
+  </picture>
+</div>
+
 ### Decide
 
 - **Two ways to start.** *Balanced* asks nothing and blocks only what is on your lists. *Strict* lets through only what you allowed, plus Apple's own apps.
@@ -96,6 +118,17 @@ Prefer the panel on a plain click? That is one setting. The traffic speed can st
 - **Full rules when you want them:** app, helper, user, direction, sites, domains, IP ranges, ports, protocol, priority, end date, profile and
   group. Each rule also reads as a plain sentence, and clean-up views find rules that are unused, repeated or left over from deleted apps.
 - **Try Your Rules** tests a made-up connection without sending anything.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/question-dark.webp">
+    <img src="docs/images/question-light.webp" width="420" alt="A question: Marble Chess wants to connect to scores.marblechess.example. Block or Allow, for how long, and how much">
+  </picture>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/apps-dark.webp">
+    <img src="docs/images/apps-light.webp" alt="The Apps page: one app with its Ask, Allow or Block choice, new sites since its last update, and every site it talks to">
+  </picture>
+</div>
 
 ### Block ads, trackers and telemetry
 
@@ -136,11 +169,25 @@ tracker.example.net      # blocks everything under it too
 - **Block Everything** cuts the Mac off with one switch, including connections that are already open.
 - **Drag and drop** an app or a site onto *Blocking* and it is blocked.
 
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/blocking-dark.webp">
+    <img src="docs/images/blocking-light.webp" alt="The Blocking page: lists with switches, sites you blocked, exceptions and what was blocked lately">
+  </picture>
+</div>
+
 ### Look names up privately
 
 - **Encrypted DNS** over HTTPS, TLS or QUIC, with Cloudflare, Quad9, AdGuard, Google, Mullvad or your own server. You switch it on; it is off at first.
 - **A backup server** steps in when the first one fails or takes longer than 200 ms.
 - **A live log and dashboard** show which app looked up what, what was blocked and how fast the servers answer.
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/dns-dashboard-dark.webp">
+    <img src="docs/images/dns-dashboard-light.webp" width="640" alt="The DNS dashboard: lookups, blocked, failed and average time, with the sites blocked most">
+  </picture>
+</div>
 
 ### Live with it
 
@@ -305,7 +352,7 @@ Protection does not depend on the app being open.
 | **Rules engine** | One engine for connections and names, so the two cannot disagree. A 150,000-name list takes about 6 MB, and deciding a name takes about 2 millionths of a second (measured on the engine alone) |
 | **Identity** | Signed programs are recognised by developer and signature, so an update keeps its rules and a look-alike does not inherit them |
 | **Service** | Accepts only its own signed app, tool and filter. Rules and history are encrypted with AES-256-GCM, the key is in the System keychain |
-| **Recovery** | Notices when it hangs, starts again after a crash, and steps back from a change that keeps crashing it, without ever opening what you closed |
+| **Recovery** | Notices when it hangs, starts again after a crash, and steps back from a change that keeps crashing it |
 | **DNS** | Our own DoH (HTTP/2), DoT and DoQ client, with certificate pinning if you want it |
 | **Tests** | More than 4,000, about as much test code as product code, including damaged-input tests for whatever reads files and network data |
 
