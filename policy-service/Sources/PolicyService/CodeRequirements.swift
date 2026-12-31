@@ -40,6 +40,9 @@ public actor CodeRequirementStore {
     private var records: [String: CodeRequirementRecord] = [:]
     private let file: EncryptedSettingsStore?
     private var revision: UInt64 = 0
+    /// Changes are made one after the other: writing the file lets others begin, and they would start from a revision that is about to pass.
+    private var isChanging = false
+    private var waiting: [CheckedContinuation<Void, Never>] = []
 
     /// - Parameter file: nil keeps the requirements in memory only (tests); a host passes an `EncryptedSettingsStore`
     ///   created with `format: CodeRequirementStore.format`.
@@ -67,22 +70,37 @@ public actor CodeRequirementStore {
     /// Stores `record` unless the executable already has one. Returns whether it was stored.
     @discardableResult
     public func insertIfAbsent(_ record: CodeRequirementRecord) async throws -> Bool {
-        guard records[record.key] == nil else { return false }
-        try await commit { $0[record.key] = record }
-        return true
+        try await commit {
+            guard $0[record.key] == nil else { return false }
+            $0[record.key] = record
+            return true
+        }
     }
     /// Replaces the requirement of an executable (a person accepted a modification).
-    public func replace(_ record: CodeRequirementRecord) async throws { try await commit { $0[record.key] = record } }
+    public func replace(_ record: CodeRequirementRecord) async throws {
+        try await commit {
+            $0[record.key] = record
+            return true
+        }
+    }
     @discardableResult
     public func remove(key: String) async throws -> Bool {
-        guard records[key] != nil else { return false }
-        try await commit { $0.removeValue(forKey: key) }
-        return true
+        try await commit { $0.removeValue(forKey: key) != nil }
     }
 
-    private func commit(_ change: (inout [String: CodeRequirementRecord]) -> Void) async throws {
+    private func acquire() async {
+        if isChanging { await withCheckedContinuation { waiting.append($0) } } else { isChanging = true }
+    }
+    private func release() {
+        if waiting.isEmpty { isChanging = false } else { waiting.removeFirst().resume() }
+    }
+    /// Saves what `change` makes of the records, unless it answers that there is nothing to change. Returns its answer.
+    @discardableResult
+    private func commit(_ change: (inout [String: CodeRequirementRecord]) -> Bool) async throws -> Bool {
+        await acquire()
+        defer { release() }
         var candidate = records
-        change(&candidate)
+        guard change(&candidate) else { return false }
         guard candidate.count <= Self.maximumRecords else { throw CodeRequirementStoreError.tooManyRecords }
         for record in candidate.values where record.requirement.utf8.count > 16 * 1024 || !CodeSignatureChecker.isWellFormedRequirement(record.requirement) {
             throw CodeRequirementStoreError.invalidRequirement
@@ -94,12 +112,15 @@ public actor CodeRequirementStore {
             } catch { throw CodeRequirementStoreError.storageFailure }
         }
         records = candidate
+        return true
     }
 
     /// Re-encrypts the file under another key identifier (see `ConfigurationService.recrypt`).
     @discardableResult
     func rekey(to identifier: String) async throws -> Bool {
         guard let file else { return false }
+        await acquire()
+        defer { release() }
         let next = try await file.rekey(to: identifier, expectedRevision: revision == 0 ? nil : revision)
         if next > 0 { revision = next }
         return next > 0
