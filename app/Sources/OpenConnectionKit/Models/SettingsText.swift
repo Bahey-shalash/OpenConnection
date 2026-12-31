@@ -29,6 +29,17 @@ enum SettingsText {
         }
     }
 
+    /// A file of the service that was written again under a new key, in words.
+    static func storeName(_ store: String) -> String {
+        switch store {
+        case "configuration": tr("Rules")
+        case "settings": tr("Settings")
+        case "state": tr("Saved state")
+        case "codeRequirements": tr("App signatures")
+        default: store
+        }
+    }
+
     /// The one name of the switch that stops listed sites from being looked up, in Settings, on the DNS page and in the menus.
     static var blockInDNS: String { "Block Listed Sites in DNS" }
 

@@ -270,7 +270,8 @@ struct EncryptionAndLoggingSection: View {
                 Button("Use New Key…") { confirming = true }.disabled(busy || key.isEmpty)
             }
             if let r = mirror.status.lastRecrypt {
-                Note(tr("Rewritten under “%@”: %@. Revision %lld.", r.keyIdentifier, r.rewritten.joined(separator: ", "), Int(r.revision)))
+                let names = r.rewritten.map(SettingsText.storeName).joined(separator: ", ")
+                Note(tr("Rewritten under “%@”: %@. Revision %lld.", r.keyIdentifier, names, Int(r.revision)))
             }
             Note("Only an administrator can do this.")
         }

@@ -165,6 +165,13 @@ struct SettingsTextTests {
         #expect(DNSResolverChoice(dnsProtocol: .tls, host: "dot.example.org", url: "https://other.example/dns-query").name == "dot.example.org")
     }
 
+    @Test("the files written under a new key are named in words")
+    func rekeyedStoresAreNamedInWords() {
+        let named = ["configuration", "settings", "state", "codeRequirements"].map(SettingsText.storeName)
+        #expect(named == ["Rules", "Settings", "Saved state", "App signatures"])
+        #expect(SettingsText.storeName("later") == "later", "a store this app does not know")
+    }
+
     @Test("an exception names its profile, all profiles or a profile that is gone")
     func exceptionNamesItsProfileAllProfilesOrAProfileThatIsGone() {
         #expect(SettingsText.exceptionScope(profileID: "p", profileName: "Work") == "Work")

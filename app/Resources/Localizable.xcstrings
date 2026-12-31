@@ -550,6 +550,39 @@
         }
       }
     },
+    "App signatures": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App-Signaturen"
+          }
+        }
+      }
+    },
+    "Saved state": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeicherter Zustand"
+          }
+        }
+      }
+    },
+    "Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen"
+          }
+        }
+      }
+    },
     "any site": {
       "extractionState": "manual",
       "localizations": {
@@ -20901,6 +20934,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine andere Regel blockiert %@ weiterhin."
+          }
+        }
+      }
+    },
+    "Sites on a blocklist stay blocked for %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites auf einer Sperrliste bleiben für %@ blockiert."
           }
         }
       }
