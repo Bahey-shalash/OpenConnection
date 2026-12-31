@@ -177,6 +177,21 @@ struct SiteActionsTests {
         #expect(repository.rules.individual.contains { $0.id == timed.id }, "the rest stays allowed until its time")
     }
 
+    private func wholeApp(_ action: Action) throws {
+        var rule = Rule(id: "page", action: action, priority: RulePriority.extraHigh)
+        rule.process = IdentityPattern(path: "/bin/app")
+        try graph.store.repository.add(rule, approved: true)
+    }
+
+    @Test("\"Always\" and \"Block for This App\" hold beside what the Apps page set for the whole app", arguments: [Action.allow, .deny])
+    func aVerdictHoldsBesideTheAppsPage(_ page: Action) throws {
+        try wholeApp(page)
+        let target = SiteTarget(host: "api.example.com", app: "/bin/app")
+        if page == .deny { actions.allow([target], for: .permanent) } else { actions.blockForApp([target]) }
+        #expect(blocked("api.example.com") == (page == .allow))
+        #expect(blocked("other.example.com") == (page == .deny), "the rest of the app stays as the page set it")
+    }
+
     @Test(
         "a timed allow of another app, or of another site, leaves a block at its ordinary rank",
         arguments: [("/bin/other", nil), ("/bin/app", Destination(.domain, "example.net"))])

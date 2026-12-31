@@ -53,8 +53,7 @@ public struct SiteTarget: Equatable, Sendable {
                     let end = duration == .permanent ? nil : repository.now.addingTimeInterval(TemporaryVerdicts.duration)
                     try repository.allowSite(target.host, includesSubdomains: target.level == .domain, until: end)
                 } else if duration == .permanent, target.level != .domain {
-                    // Takes away a block made for this app and site, which a new rule beside it would not.
-                    try repository.allow(record(target), inProfile: nil)
+                    give(.allow, target, duration: duration)
                 } else {
                     try addRule(.allow, target, duration: duration)
                 }
@@ -69,7 +68,7 @@ public struct SiteTarget: Equatable, Sendable {
             : String(format: tr("Blocked %d sites for their apps."), targets.count)
         perform(tr("Block for This App"), saying: said) {
             for target in targets where target.app != nil {
-                if target.level == .domain { try addRule(.deny, target, duration: .permanent) } else { try repository.blockForProgram(record(target)) }
+                if target.level == .domain { try addRule(.deny, target, duration: .permanent) } else { give(.deny, target, duration: .permanent) }
             }
         }
     }
@@ -83,16 +82,17 @@ public struct SiteTarget: Equatable, Sendable {
 
     private func perform(_ name: String, saying said: String, _ change: () throws -> Void) {
         do {
+            verdicts.lastError = nil
             try history.perform(name, saying: said, change)
-            // Answered also when everything was that way already.
-            if history.said?.text != said { history.say(said) }
+            if let problem = verdicts.lastError {
+                // The strip says what did not hold, and can still take back what was saved. No alert repeats it later.
+                verdicts.lastError = nil
+                history.say(problem, offersUndo: history.said?.offersUndo ?? false)
+            } else if history.said?.text != said {
+                // Answered also when everything was that way already.
+                history.say(said)
+            }
         } catch { history.say(errorText(error)) }
-    }
-    private func record(_ target: SiteTarget) -> DestinationRecord {
-        let app = target.app ?? ""
-        return DestinationRecord(
-            key: DestinationRecord.key(process: app, destination: target.host), processPath: app, destination: target.host, firstSeen: repository.now,
-            lastSeen: repository.now)
     }
     private func addRule(_ action: Action, _ target: SiteTarget, duration: VerdictDuration) throws {
         let level = IPAddressSyntax.isValid(target.host) ? .address : target.level
@@ -104,5 +104,13 @@ public struct SiteTarget: Equatable, Sendable {
         }
         _ = try repository.add(
             verdicts.rule(action: action, connections: connections, level: level, title: target.host, duration: duration), approved: true)
+    }
+    /// A verdict as the Map gives one: ranked so that it holds, in the place of what said otherwise. What does not hold is left in
+    /// `verdicts.lastError`.
+    private func give(_ action: Action, _ target: SiteTarget, duration: VerdictDuration) {
+        let level: MonitorLevel = IPAddressSyntax.isValid(target.host) ? .address : target.level
+        let site = MonitorConnection(id: "site", processPath: target.app ?? "", remoteAddress: target.host, firstSeen: repository.now)
+        let problem = verdicts.lastError
+        if verdicts.apply(action: action, connections: [site], level: level, title: target.host, duration: duration) { verdicts.lastError = problem }
     }
 }
