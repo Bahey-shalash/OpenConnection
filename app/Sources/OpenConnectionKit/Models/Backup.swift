@@ -322,8 +322,12 @@ public struct LoadedRules: Equatable, Sendable {
     }
 
     public var loss: [LSBackupFinding] { preview?.report.lossFindings ?? [] }
-    /// Rules of the file that nobody has approved yet. They stay new.
-    public var newRules: Int { preview?.configuration.policy.rules.individual.count { $0.isApproved == false } ?? 0 }
+    /// Rules of the file that nobody has approved yet. They stay new. Entries of a blocklist do not: what is known about each is not saved.
+    public var newRules: Int {
+        guard let policy = preview?.configuration.policy else { return 0 }
+        let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
+        return policy.rules.individual.count { $0.isApproved == false && $0.groupID.map(lists.contains) != true }
+    }
     /// What the review page says about a file of another version of the format.
     var versionNote: String? {
         guard let mismatch = preview?.report.versionMismatch else { return nil }

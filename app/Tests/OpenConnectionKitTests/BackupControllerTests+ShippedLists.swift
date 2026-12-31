@@ -96,6 +96,19 @@ extension BackupControllerTests {
         try older.start(build: 10)
         #expect(try older.names() == ["a.example"], "a later version whose file lacks the name")
     }
+
+    /// What is known about an entry of a list lasts until the app quits, so the page must not promise more.
+    @Test("the review page counts the new rules that stay new, not the entries of lists")
+    func newEntriesOfListsAreNotCounted() throws {
+        let store = makeStore()
+        store.settings.advanced.markNewBlocklistEntriesUnapproved = true
+        try store.importBlocklist(Data("a.example\nb.example\n".utf8), name: "Ads")
+        try store.repository.add(domainRule(.allow, "new.example", id: "new"), approved: false)
+        let wizard = BackupController(store: store, vault: NoVault(), clock: ManualClock(now: FixedAppState.created))
+        wizard.choose(data: try backup(of: store), name: "mine.lsbackup")
+        #expect(wizard.preview?.configuration.policy.rules.individual.count { $0.isApproved == false } == 3)
+        #expect(wizard.newRules == 1)
+    }
 }
 
 private struct NoVault: BackupVaulting {
