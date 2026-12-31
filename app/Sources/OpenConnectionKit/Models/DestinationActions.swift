@@ -259,7 +259,7 @@ extension RuleRepository {
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
         let opposing = rules.filter { $0.action == .allow && pair($0) }.map(\.id)
-        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) }
+        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) }
         return try decide(Self.rule(.deny, record, target), for: record, existing: existing, removing: opposing)
     }
 
@@ -272,12 +272,17 @@ extension RuleRepository {
         let pair = Self.pair(record, target)
         let opposing = profileID == nil ? rules.filter { $0.action == .deny && $0.profileID == nil && pair($0) }.map(\.id) : []
         let existing = rules.first {
-            $0.action == .allow && $0.profileID == profileID && pair($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
+            $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
         }
         var rule = Self.rule(.allow, record, target)
         rule.priority = Self.destinationAllowPriority
         rule.profileID = profileID
         return try decide(rule, for: record, existing: existing, removing: opposing)
+    }
+
+    /// For good, and of all that this person's programs send: only such a rule stands for the one an action would make.
+    private static func coversAll(_ r: Rule) -> Bool {
+        r.lifetime == nil && r.transport == nil && r.protocolNumber == nil && r.direction != .incoming && (r.userID == nil || r.userID == getuid())
     }
 
     private static func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {

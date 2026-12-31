@@ -3,6 +3,7 @@ import PolicyCore
 @testable import OpenConnectionKit
 import Foundation
 import Testing
+import PortsTestSupport
 
 extension RuleRepositoryTests {
     @Test("blocking for a program denies only that program and server")
@@ -137,5 +138,28 @@ extension RuleRepositoryTests {
         }
         #expect(store.rules.contains { $0.action == .deny }, "what could be done was done")
         #expect(store.rule("port") != nil)
+    }
+
+    @Test("a rule that ends, or covers less, is not taken for the one History was asked to make", arguments: [Action.deny, .allow])
+    func historyMakesItsOwnRuleBesideOneThatDoesLess(action: Action) throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        var timed = Rule(id: "timed", action: action, priority: RulePriority.high, destination: Destination(.host, "api.example.com"))
+        timed.process = IdentityPattern(path: app)
+        timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(300))
+        var udp = timed
+        (udp.id, udp.lifetime, udp.transport) = ("udp", nil, .udp)
+        var incoming = udp
+        (incoming.id, incoming.transport, incoming.direction) = ("incoming", nil, .incoming)
+        var theirs = incoming
+        (theirs.id, theirs.direction, theirs.userID) = ("theirs", nil, getuid() + 1)
+        _ = try store.repository.add([timed, udp, incoming, theirs], approved: true)
+
+        let made = action == .deny ? try store.repository.blockForProgram(record()) : try store.repository.allow(record(), inProfile: nil)
+
+        #expect(!["timed", "udp", "incoming", "theirs"].contains(made.id))
+        #expect(made.lifetime == nil && made.transport == nil && made.userID == nil && made.direction == .outgoing)
+        clock.advance(by: 600)
+        #expect(store.repository.status(of: record()).kind == (action == .deny ? .blocked : .allowed))
     }
 }
