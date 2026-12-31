@@ -30,6 +30,8 @@ import PolicyWire
     /// Seconds until the next poll, asked before each wait.
     var pollInterval: () -> TimeInterval = { 2 }
     private var pause: Task<Void, any Error>?
+    /// A poll was asked for that no round has begun after.
+    private var wanted = false
     private var client: AgentClient?
     private var polling: Task<Void, Never>?
     private var generation = UUID()
@@ -111,6 +113,7 @@ import PolicyWire
                 var first = true
                 while !Task.isCancelled {
                     guard let self, self.generation == activeGeneration else { return }
+                    self.wanted = false
                     do {
                         _ = try await next.fetchPrompts()
                         guard self.generation == activeGeneration else { return }
@@ -166,9 +169,17 @@ import PolicyWire
         }
     }
     /// Ends the wait for the next poll: a window that shows live numbers opened, or the service went away.
-    func pollSoon() { pause?.cancel() }
+    func pollSoon() {
+        wanted = true
+        pause?.cancel()
+    }
     /// False when the connection was ended meanwhile.
-    private func waitForNextPoll() async -> Bool {
+    func waitForNextPoll() async -> Bool {
+        // Asked for while a poll was running: what that one read may be older than the reason.
+        if wanted {
+            wanted = false
+            return !Task.isCancelled
+        }
         // The slow poll of a quiet app may share a wakeup with something else.
         let pause = Task { [clock, seconds = pollInterval()] in
             try await clock.sleep(untilUptime: clock.uptime() + seconds, tolerance: seconds > 5 ? seconds / 10 : 0)

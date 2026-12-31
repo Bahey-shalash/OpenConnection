@@ -1,4 +1,5 @@
 import Foundation
+import PortsTestSupport
 import Testing
 
 @testable import OpenConnectionKit
@@ -77,5 +78,23 @@ import Testing
     @Test("a service that stays away is started again after a minute, and then every half hour")
     func aServiceThatStaysAwayIsStartedAgain() {
         #expect((1...400).filter(ServiceConnection.isSilence) == [20, 200, 380])
+    }
+
+    @Test("a poll asked for while one is under way comes right after it, and only once")
+    func aPollAskedForDuringOneIsNotLost() async {
+        let clock = ManualClock()
+        let connection = ServiceConnection(clock: clock)
+        // Nothing waits yet, as while a poll runs.
+        connection.pollSoon()
+        var passed = 0
+        let waits = Task {
+            for _ in 0..<2 where await connection.waitForNextPoll() { passed += 1 }
+        }
+        await clock.waitForSleepers()
+        #expect(passed == 1, "the first wait was skipped, the second one sleeps")
+        connection.pollSoon()
+        await until("the second wait ends when asked") { passed == 2 }
+        waits.cancel()
+        await waits.value
     }
 }
