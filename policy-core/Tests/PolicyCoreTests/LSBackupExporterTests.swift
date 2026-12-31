@@ -156,6 +156,39 @@ struct LSBackupExporterTests {
         #expect(back.configuration.policy.rules.first?.id == "baseline")
     }
 
+    /// The format has one list of switched-off entries for all blocklists, so a name allowed in one list was allowed in every other one too.
+    @Test("our own backup keeps what is switched off in one blocklist out of the others")
+    func ourOwnBackupKeepsWhatIsSwitchedOffForEachBlocklist() throws {
+        let groups = [
+            RuleGroup(id: "a", isBlocklist: true, disabledDomains: ["shared.example"], disabledIPRanges: ["192.0.2.0/24"]),
+            RuleGroup(id: "b", isBlocklist: true), RuleGroup(id: "c", isBlocklist: true, disabledHosts: ["h.example"])
+        ]
+        let rules = ["a", "b"].map { group in
+            var rule = Rule(id: "in-\(group)", action: .deny, destination: Destination(.domain, "shared.example"))
+            rule.groupID = group
+            return rule
+        }
+        let configuration = Configuration(policy: Policy(rules: RuleList(rules), groups: groups))
+        for extensions in [true, false] {
+            let exported = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: now, includeCloneExtensions: extensions))
+            #expect(exported.report.findings.contains { $0.key == "disabledDomainsInLists" } == !extensions)
+            let back = try LSBackup.import(exported.data, options: LSBackupImportOptions(now: now)).configuration
+            var engine = try PolicyEngine(policy: back.policy)
+            #expect(engine.evaluate(PolicyEngineTests().flow("203.0.113.5", host: "shared.example")).ruleID == (extensions ? "in-b" : nil))
+            if extensions { #expect(back.policy.groups?.map { $0.disabledDomains ?? [] } == [["shared.example"], [], []]) }
+            if extensions { #expect(back.policy.groups?.map { $0.disabledHosts ?? [] } == [[], [], ["h.example"]]) }
+            if extensions { #expect(back.policy.groups?.map { $0.disabledIPRanges ?? [] } == [["192.0.2.0/24"], [], []]) }
+        }
+        let exported = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: now, includeCloneExtensions: true))
+        var broken = try object(exported.data)
+        var ours = try #require(broken[LSBackupKeys.cloneTopLevel] as? [String: Any])
+        ours["disabledEntries"] = ["a": ["domains": 5]]
+        broken[LSBackupKeys.cloneTopLevel] = ours
+        let strict = try LSBackup.import(JSONSerialization.data(withJSONObject: broken), options: LSBackupImportOptions(now: now))
+        #expect(strict.configuration.policy.groups?.allSatisfy { $0.disabledDomains == nil } == true)
+        #expect(strict.report.findings.contains { $0.key == "disabledEntries" })
+    }
+
     /// The app and the command line name a signed program like this, so nearly every rule for a program was missing after a restore.
     @Test("a rule for a signed program comes back from our own backup exactly, and for other readers it fits no program")
     func aRuleForASignedProgramComesBackExactly() throws {

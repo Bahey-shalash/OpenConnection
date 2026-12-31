@@ -47,7 +47,7 @@ struct LSBackupExporter {
         document.disabledDomainsInLists = domains.sorted()
         document.disabledHostNamesInLists = hosts.sorted()
         document.disabledIPAddressRangesInLists = ranges.sorted()
-        if differing {
+        if differing, !ext {
             findings.add(
                 .lossy, path: "groups", key: "disabledDomainsInLists",
                 "the backup keeps one disabled-entry list for all blocklists, but these blocklists disable different entries; the union was "
@@ -103,7 +103,8 @@ struct LSBackupExporter {
             document.cloneExtension = LSBackupCloneExtension(
                 mode: policy.mode ?? .interactive, filterEnabled: policy.filterEnabled, localNetworkAddresses: policy.localNetworkAddresses,
                 broadcastAddresses: policy.broadcastAddresses, groupsDisabledInProfiles: groupsDisabledInProfiles.isEmpty ? nil : groupsDisabledInProfiles,
-                listExceptions: listExceptions.isEmpty ? nil : listExceptions)
+                listExceptions: listExceptions.isEmpty ? nil : listExceptions,
+                disabledEntries: differing ? Dictionary(uniqueKeysWithValues: groups.filter(\.isBlocklist).map { ($0.id, .init($0)) }) : nil)
         } else {
             for id in groupsDisabledInProfiles.keys.sorted() {
                 findings.add(

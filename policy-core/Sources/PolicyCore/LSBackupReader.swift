@@ -222,6 +222,7 @@ struct LSBackupReader {
                 ext.groupsDisabledInProfiles = result.isEmpty ? nil : result
             }
             ext.listExceptions = listExceptions(members["listExceptions"])
+            ext.disabledEntries = disabledEntries(members["disabledEntries"])
             document.cloneExtension = ext
         }
         return document
@@ -255,6 +256,18 @@ struct LSBackupReader {
             }
         }
         return result.isEmpty ? nil : result
+    }
+
+    /// What is switched off in each blocklist. Something that cannot be read switches nothing off: the names are blocked again.
+    private mutating func disabledEntries(_ value: JSONValue?) -> [String: LSBackupDisabledEntries]? {
+        let root = LSBackupKeys.cloneTopLevel + ".disabledEntries"
+        return object(value, path: root, what: "the table").map { table in
+            table.mapValues { value in
+                if let entries = try? JSONDecoder().decode(LSBackupDisabledEntries.self, from: value.jsonData) { return entries }
+                findings.add(.lossy, path: root, key: "disabledEntries", "what is switched off in a blocklist cannot be read, so it is blocked again")
+                return LSBackupDisabledEntries(RuleGroup(id: ""))
+            }
+        }
     }
 
     // MARK: Groups, profiles, triggers, users

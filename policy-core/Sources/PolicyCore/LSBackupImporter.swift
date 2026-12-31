@@ -137,15 +137,22 @@ struct LSBackupImporter {
                     "the list's entries are not plain global denies with a host, domain or address, so it was imported as an ordinary group")
             }
         }
-        // The backup holds one disabled-entry list per kind for all blocklists.
+        // The backup holds one disabled-entry list per kind for all blocklists. Our own keys say it for each, where they differ.
         let blocklists = groups.indices.filter { groups[$0].isBlocklist }
-        if !blocklists.isEmpty {
+        if let entries = document.cloneExtension?.disabledEntries {
+            for index in blocklists {
+                let off = entries[groups[index].id]
+                groups[index].disabledDomains = off?.domains.map { canonicalNames($0) }
+                groups[index].disabledHosts = off?.hosts.map { canonicalNames($0) }
+                groups[index].disabledIPRanges = off?.ipRanges
+            }
+        } else if !blocklists.isEmpty {
             for index in blocklists {
                 if !document.disabledDomainsInLists.isEmpty {
-                    groups[index].disabledDomains = canonicalNames(document.disabledDomainsInLists, key: "disabledDomainsInLists")
+                    groups[index].disabledDomains = canonicalNames(document.disabledDomainsInLists)
                 }
                 if !document.disabledHostNamesInLists.isEmpty {
-                    groups[index].disabledHosts = canonicalNames(document.disabledHostNamesInLists, key: "disabledHostNamesInLists")
+                    groups[index].disabledHosts = canonicalNames(document.disabledHostNamesInLists)
                 }
                 if !document.disabledIPAddressRangesInLists.isEmpty { groups[index].disabledIPRanges = document.disabledIPAddressRangesInLists }
             }
@@ -231,7 +238,7 @@ struct LSBackupImporter {
         }
     }
 
-    private func canonicalNames(_ names: [String], key: String) -> [String] {
+    private func canonicalNames(_ names: [String]) -> [String] {
         names.compactMap { HostnameNormalizer.aceName($0, trailingDot: .significant) ?? $0.lowercased() }
     }
 

@@ -201,9 +201,12 @@ public struct LSBackupCloneExtension: Equatable, Sendable {
     public var groupsDisabledInProfiles: [String: [String]]?
     /// Group ID to the names that blocklist leaves out (`RuleGroup.exceptions`). nil when no group has any.
     public var listExceptions: [String: [ListException]]?
+    /// Group ID to what is switched off in that blocklist. The backup has one such list for all blocklists: nil when it says it all.
+    public var disabledEntries: [String: LSBackupDisabledEntries]?
     public init(
         mode: OperationMode? = nil, filterEnabled: Bool? = nil, localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil,
-        groupsDisabledInProfiles: [String: [String]]? = nil, listExceptions: [String: [ListException]]? = nil
+        groupsDisabledInProfiles: [String: [String]]? = nil, listExceptions: [String: [ListException]]? = nil,
+        disabledEntries: [String: LSBackupDisabledEntries]? = nil
     ) {
         self.mode = mode
         self.filterEnabled = filterEnabled
@@ -211,6 +214,18 @@ public struct LSBackupCloneExtension: Equatable, Sendable {
         self.broadcastAddresses = broadcastAddresses
         self.groupsDisabledInProfiles = groupsDisabledInProfiles
         self.listExceptions = listExceptions
+        self.disabledEntries = disabledEntries
+    }
+}
+
+/// The entries of one blocklist that are switched off, sorted.
+public struct LSBackupDisabledEntries: Codable, Equatable, Sendable {
+    public var domains: [String]?
+    public var hosts: [String]?
+    public var ipRanges: [String]?
+    init(_ group: RuleGroup) {
+        func sorted(_ entries: [String]?) -> [String]? { entries?.isEmpty == false ? Array(Set(entries ?? [])).sorted() : nil }
+        (domains, hosts, ipRanges) = (sorted(group.disabledDomains), sorted(group.disabledHosts), sorted(group.disabledIPRanges))
     }
 }
 
@@ -453,6 +468,7 @@ extension LSBackupCloneExtension: Encodable {
         try c.encodeIfPresent(broadcastAddresses, forKey: BackupKey("broadcastAddresses"))
         try c.encodeIfPresent(groupsDisabledInProfiles, forKey: BackupKey("groupsDisabledInProfiles"))
         try c.encodeIfPresent(listExceptions?.mapValues { $0.map(BackupListException.init) }, forKey: BackupKey("listExceptions"))
+        try c.encodeIfPresent(disabledEntries, forKey: BackupKey("disabledEntries"))
     }
 }
 
