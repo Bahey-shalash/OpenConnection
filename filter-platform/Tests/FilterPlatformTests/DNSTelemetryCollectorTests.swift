@@ -189,4 +189,19 @@ struct DNSTelemetryCollectorTests {
         #expect(c.keptCount <= 2 * DNSTelemetryCollector.windowSeconds + 1)
         #expect(c.report().summaryMetrics.queryCount == 120)
     }
+
+    /// They ended in what is the future now, so they stayed until the clock had caught up.
+    @Test("queries from before the clock was set back do not stay in the window")
+    func queriesFromBeforeTheClockWasSetBackDoNotStay() {
+        let clock = ManualClock()
+        let c = DNSTelemetryCollector(clock: clock)
+        for _ in 0..<50 { feed(c, event(clock)) }
+        clock.setWallClock(to: clock.now().addingTimeInterval(-3_600))
+        for _ in 0..<1_000 {
+            feed(c, event(clock))
+            clock.advance(by: 1)
+        }
+        #expect(c.keptCount <= 2 * DNSTelemetryCollector.windowSeconds + 1)
+        #expect(c.report().summaryMetrics.queryCount == 120)
+    }
 }

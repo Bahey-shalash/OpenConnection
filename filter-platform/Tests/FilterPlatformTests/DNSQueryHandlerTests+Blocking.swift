@@ -216,7 +216,7 @@ extension DNSQueryHandlerTests {
         #expect(events[0].route == nil)
         #expect(events[2].ruleID == nil)
 
-        let collector = DNSTelemetryCollector()
+        let collector = DNSTelemetryCollector(clock: ManualClock())
         collector.setLoggingActive(true)
         for event in events {
             collector.queryBegan()
