@@ -171,6 +171,19 @@ extension TrafficHistoryTests {
         #expect(h.destinations(scope: .user(0)).first { $0.codeIdentity == "/usr/bin/curl" } == nil, "the pair goes with its last connection")
     }
 
+    @Test("hiding the latest connection of a pair takes its rule with it")
+    func hidingTheLatestConnectionOfAPairTakesItsRuleWithIt() throws {
+        var h = try TrafficHistory(configuration: .allTime)
+        for (id, rule) in [("a", "kept"), ("b", "gone")] {
+            #expect(h.apply(.event(.open(at: t0, connectionID: id, codeIdentity: "/p", host: "h.example", ruleID: rule, outcome: .allowed))) == nil)
+        }
+        #expect(h.hide(connectionIDs: ["b"]) == 1)
+        // The next rule takes the name slot the hidden one had.
+        #expect(h.apply(.event(.open(at: t0, connectionID: "c", codeIdentity: "/p", host: "i.example", ruleID: "next", outcome: .allowed))) == nil)
+        let pair = try #require(h.destinations().first { $0.host == "h.example" })
+        #expect(pair.ruleID == nil)
+    }
+
     @Test("a store without a destination table has no rows")
     func aStoreWithoutADestinationTableHasNoRows() throws {
         var h = try TrafficHistory()

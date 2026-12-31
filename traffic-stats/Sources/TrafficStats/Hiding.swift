@@ -19,7 +19,8 @@ extension UserTrafficHistory {
                 if !anon.isZero { bump(p, Self.hiddenKey, anon) }
             }
             if conn.hostKey != Self.none {
-                destinations.remove(DestinationTable.Key(process: conn.processKey, host: conn.hostKey), counters: conn.totals, address: conn.address)
+                destinations.remove(
+                    DestinationTable.Key(process: conn.processKey, host: conn.hostKey), counters: conn.totals, address: conn.address, ruleKey: conn.ruleKey)
             }
             for k in keys {
                 if var t = totals[k] {
