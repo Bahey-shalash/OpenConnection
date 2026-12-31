@@ -99,10 +99,11 @@ extension ModelCommandsTests {
     func aRestoredFileLeavesWhatTheAppAloneChanges() async throws {
         let allows = ##""alert":{"timeoutEnabled":true,"timeoutAction":"allow","timeoutSeconds":20}"##
         let denies = ##""alert":{"timeoutEnabled":true,"timeoutAction":"deny","timeoutSeconds":30}"##
+        let shown = ##""security":{"hideConnectionsFromOtherUsers":false}"##
         for (file, live) in [(allows, denies), (denies, allows), (allows, ##""alert":{"timeoutEnabled":true,"timeoutAction":"allow"}"##), (allows, "")] {
             for suggested in ["", ##""expiredRules":[{"id":"new"}],"##] {
                 let source = FakeService(configuration: sampleConfiguration())
-                source.settingsData = Data("{\"expiredRules\":[{\"id\":\"old\"}],\"settings\":{\"monitor\":{\"recordHistory\":false},\(file)}}".utf8)
+                source.settingsData = Data("{\"expiredRules\":[{\"id\":\"old\"}],\"settings\":{\"monitor\":{\"recordHistory\":false},\(shown),\(file)}}".utf8)
                 let files = MemoryFiles()
                 _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
                 let target = FakeService()
@@ -112,6 +113,7 @@ extension ModelCommandsTests {
                 let after = ServiceSettings(json: target.settingsData)
                 #expect(!after.recordHistory, "the rest is restored")
                 #expect(after.suggestedRules == before.suggestedRules)
+                #expect(after.hideConnectionsFromOtherUsers)
                 #expect(!after.answersMoreQuestions(than: before))
                 #expect(file == allows || after.automaticAllow == nil, "a file may switch the automatic answer off")
             }

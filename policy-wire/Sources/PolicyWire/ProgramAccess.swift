@@ -52,6 +52,10 @@ extension ServiceSettings {
     /// owner's rights, so only the app may put it there.
     public func plantsSuggestions(beyond current: ServiceSettings) -> Bool { suggestedRules != nil && suggestedRules != current.suggestedRules }
 
+    /// Whether these settings show administrators the connections of other people where `current` hides them. Reading the history is for what the
+    /// caller's own programs connected to, so only the app may lift this.
+    public func showsOtherUsers(beyond current: ServiceSettings) -> Bool { !hideConnectionsFromOtherUsers && current.hideConnectionsFromOtherUsers }
+
     /// Whether these settings let connections or names through that `current` stops. Who answers the lookups counts too: a rule for a site
     /// holds for the addresses its name leads to. What automatic switching can lead to depends on the profiles (`ProtectionState`).
     public func reducesProtection(of current: ServiceSettings) -> Bool {
