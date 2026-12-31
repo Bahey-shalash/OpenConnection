@@ -16,6 +16,8 @@ struct AlertAnswer: Equatable {
     /// The rule covers the app with every helper, not only the one that asked (the deny-any-connection panel).
     var everyHelper = false
     var origin = Origin.person
+    /// What the answer counts for, when that is not what is chosen in the question: the timer has its own.
+    var choice: AlertChoice?
     /// Whom the answer is about.
     func subject(of request: AlertRequest) -> String { everyHelper ? request.processName : request.whoAsks }
     var isAutomatic: Bool { origin != .person }
@@ -44,7 +46,7 @@ struct AlertAnswer: Equatable {
     func send(_ answer: AlertAnswer, for request: AlertRequest, pathOnly: Bool) async -> Outcome {
         var rule: Rule?
         // What is chosen may change while the answer is on its way, and what counts is what was sent.
-        let choice = queue.choice
+        let choice = answer.choice ?? queue.choice
         do {
             if answer.sendsRule {
                 rule = try AlertRuleBuilder.rule(

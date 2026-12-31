@@ -323,4 +323,18 @@ extension AlertCoordinatorTests {
         for _ in 0..<3 { await r.alerts.tick() }
         #expect(r.alerts.queue.choice.lifetime == .forever && r.alerts.queue.choice.notes == "for the backup")
     }
+
+    @Test("a note typed while the automatic answer is on its way does not leave the automatic choice behind")
+    func typingWhileAnAutomaticAnswerIsOnItsWay() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 2
+        }
+        r.alerts.queue.pick(.forever)
+        await r.source.setFail(true)
+        await r.source.doWhileAnswering { r.alerts.queue.choice.notes = "for the backup" }
+        for _ in 0..<3 { await r.alerts.tick() }
+        #expect(r.alerts.problem != nil, "the automatic answer was tried and failed")
+        #expect(r.alerts.queue.choice.lifetime == .forever && r.alerts.queue.choice.notes == "for the backup")
+    }
 }
