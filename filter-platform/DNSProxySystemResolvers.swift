@@ -36,9 +36,10 @@ enum DNSProxySystemResolvers {
     }
     /// An empty name among them stands for all names. Names that cannot be read do not.
     private static func isForAllNames(_ names: [String]?) -> Bool { names.map { $0.isEmpty || $0.contains("") } ?? true }
-    /// The names an entry is for; none when it is for all of them.
+    /// The names an entry is for; none when it is for all of them. Apple lets a name begin with `*.`, which changes nothing: `*.corp.example`
+    /// is `corp.example`. A `*` alone has no meaning there, and is not taken for all names: that would hand every lookup to one company.
     private static func domains(_ names: [String]?) -> [DNSDomain] {
-        isForAllNames(names) ? [] : (names ?? []).compactMap(DNSDomain.init)
+        isForAllNames(names) ? [] : (names ?? []).compactMap { DNSDomain($0.hasPrefix("*.") ? String($0.dropFirst(2)) : $0) }
     }
     /// The resolvers macOS itself uses (`State:/Network/Global/DNS`, plain DNS). `systemDNSSettings` stayed empty for the whole
     /// life of the proxy in the test VM, while mDNSResponder kept sending its queries to these servers.

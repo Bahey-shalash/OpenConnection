@@ -65,12 +65,35 @@ struct DNSProxySystemResolversTests {
     }
 
     /// Its server became the one for every name, so a company's server heard of all the sites visited.
-    @Test("a resolver for names that cannot be read is not the one for all others")
-    func aResolverForUnreadableNamesIsNotTheGeneralOne() throws {
+    @Test("a resolver for names that cannot be read is not the one for all others", arguments: ["bad name", "*", "*.", "*.*.corp.example"])
+    func aResolverForUnreadableNamesIsNotTheGeneralOne(name: String) throws {
         let vpn = NEDNSSettings(servers: ["10.8.0.1"])
-        vpn.matchDomains = ["*.corp.example"]
+        vpn.matchDomains = [name]
+        #expect(!DNSProxySystemResolvers.scoped([vpn]).contains { $0.resolvers.primary.host == "10.8.0.1" })
         #expect(try DNSProxySystemResolvers.endpoints(from: [vpn, NEDNSSettings(servers: ["192.0.2.1"])]).primary.host == "192.0.2.1")
         #expect(throws: DNSProxyError.noUsableSystemResolver) { try DNSProxySystemResolvers.endpoints(from: [vpn]) }
+    }
+
+    /// Apple documents `*.corp.example` as another way to write `corp.example`. Without its server the company's names went to a public one.
+    @Test("a match domain may begin with a wildcard")
+    func aMatchDomainMayBeginWithAWildcard() async throws {
+        let vpn = NEDNSSettings(servers: ["10.8.0.1"])
+        vpn.matchDomains = ["*.corp.example"]
+        let other = NEDNSSettings(servers: ["192.0.2.1"])
+        let scoped = DNSProxySystemResolvers.scoped([vpn, other]).filter { $0.resolvers.primary.host == "10.8.0.1" }
+        #expect(scoped.map(\.domain.description) == ["corp.example"])
+        let service: [String: Any] = ["ServerAddresses": ["10.8.0.1"], "SupplementalMatchDomains": ["*.corp.example"]]
+        #expect(DNSProxySystemResolvers.scoped(fromServices: ["A": service]).map(\.domain.description) == ["corp.example"])
+        let log = DNSRoutedUpstreamTests.Log()
+        let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: nil, systemResolvers: nil) {
+            DNSRoutedUpstreamTests.EchoUpstream(primary: $0, secondary: $1, log: log)
+        }
+        router.setSystemResolvers(try DNSProxySystemResolvers.endpoints(from: [vpn, other]), scoped: scoped)
+        for (name, server) in [
+            ("www.corp.example", "10.8.0.1"), ("corp.example", "10.8.0.1"), ("www-corp.example", "192.0.2.1"), ("news.example", "192.0.2.1")
+        ] {
+            #expect(try await router.resolve(DNS.query(name)).endpoint.host == server, "\(name)")
+        }
     }
 
     /// A configuration profile may give the name of an encrypted server alone. The lookups went to the plain server of the network instead.
