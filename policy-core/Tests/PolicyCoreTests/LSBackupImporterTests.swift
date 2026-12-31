@@ -256,6 +256,24 @@ struct LSBackupImporterTests {
         #expect(result.report.omittedRuleCount == 1)
     }
 
+    /// The date is written to the disk with the configuration, and one that cannot be read back there loses the whole configuration.
+    @Test("a list exception with a date no store can read back is dropped", arguments: ["-70000000000", "-1e300", "1e300", "\"-0218-10-19T00:00:00Z\""])
+    func aListExceptionWithADateNoStoreCanReadBackIsDropped(date: String) throws {
+        let text = """
+            {"bundleVersion": 8015, "groups": {"bl": {"isBlocklist": true, "isActive": true}}, "rules": [
+              {"action": "deny", "owner": 1, "remote-domains": ["a.example"], "direction": "both", "group": "bl"}
+            ], "\(LSBackupKeys.cloneTopLevel)": {"listExceptions": {"bl": [{"id": "x", "name": "a.example", "expiresAt": \(date)}]}}}
+            """
+        let result = try LSBackup.import(data(text), options: LSBackupImportOptions(now: now))
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        #expect(throws: Never.self) { try decoder.decode(Configuration.self, from: encoder.encode(result.configuration)) }
+        #expect(result.configuration.policy.groups?.first?.exceptions == nil)
+        #expect(result.report.findings.contains { $0.key == "listExceptions" })
+    }
+
     @Test("a blocklist group with scoped entries becomes an ordinary group")
     func aBlocklistGroupWithScopedEntriesBecomesAnOrdinaryGroup() throws {
         let text = """

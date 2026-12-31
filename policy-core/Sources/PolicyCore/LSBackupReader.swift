@@ -85,20 +85,28 @@ struct LSBackupReader {
         }
         return result
     }
+    /// The years 1 to 9999. Any other is written to the disk in a form that cannot be read back, and the whole configuration is lost with it.
+    private static let writtenYears = Date(timeIntervalSince1970: -62_135_596_800)..<Date(timeIntervalSince1970: 253_402_300_800)
+
     /// ISO 8601 text (the vendor's strategy). A number is read as seconds since 2001-01-01, which is what an encoder without
     /// the `.iso8601` strategy writes (guess, reported as an assumption).
     private mutating func date(_ o: [String: JSONValue], _ key: String, path: String, scope: String) -> Date? {
         guard let value = o[key] else { return nil }
         switch value {
         case .string(let text):
-            if let parsed = dates.date(from: text) ?? fractionalDates.date(from: text) { return parsed }
+            if let parsed = dates.date(from: text) ?? fractionalDates.date(from: text), Self.writtenYears.contains(parsed) { return parsed }
             findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "\"\(text)\" is not an ISO 8601 date; ignored")
         case .number(let text):
             if let seconds = Double(text) {
+                let date = Date(timeIntervalSinceReferenceDate: seconds)
+                guard Self.writtenYears.contains(date) else {
+                    findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "\(text) is not in the years 1 to 9999; ignored")
+                    return nil
+                }
                 findings.add(
                     .assumption, path: path + "." + key, key: key, scope: scope + "." + key,
                     "a number was read as seconds since 2001-01-01 (the spec says dates are ISO 8601 strings)")
-                return Date(timeIntervalSinceReferenceDate: seconds)
+                return date
             }
         default:
             findings.add(
