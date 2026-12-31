@@ -34,8 +34,16 @@ import PolicyCore
     }
 
     public func apply(_ action: Action, to row: MonitorRow, for duration: VerdictDuration) {
-        let made = history.perform(Self.name(action), saying: Self.said(action, row.title, duration)) {
-            verdicts.apply(action: action, row: row, in: monitor, duration: duration)
+        var target = row
+        var what = row.title
+        if let server = row.server {
+            target = MonitorRow(id: row.id, level: server.level, title: server.title)
+            target.flowIDs = row.flowIDs
+            target.via = row.via
+            what += " → " + server.title
+        }
+        let made = history.perform(Self.name(action), saying: Self.said(action, what, duration)) {
+            verdicts.apply(action: action, row: target, in: monitor, duration: duration)
         }
         if made, let rule = repository.rules.last { given[row.id] = (rule.id, action) }
     }

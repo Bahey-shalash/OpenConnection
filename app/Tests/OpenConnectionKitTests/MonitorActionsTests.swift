@@ -67,4 +67,25 @@ import Testing
         #expect(graph.store.rules.isEmpty)
         #expect(graph.history.said?.text == tr("%@ is not an app that can be run.", "Nothing.app"))
     }
+
+    /// The row "Safari" under a site shows what Safari and that site did, so its Allow and Block are about that and not about all of Safari.
+    @Test("a verdict on an app under a site covers that site only")
+    func verdictOnAnAppUnderASiteCoversThatSiteOnly() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var preferences = AppSettings.Monitor()
+        preferences.range = .all
+        preferences.hierarchy = .domain
+        graph.monitor.feed.readPreferences = { [preferences] in preferences }
+        let traffic = FakeTraffic()
+        traffic.rows = [try FakeTraffic.row("1", process: "/usr/bin/curl", host: "a.example.org", domain: "example.org", lastSeen: 1_800_000_000)]
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        let site = try #require(graph.monitor.rows.first)
+        let app = try #require(site.children?.first)
+        graph.monitorActions.apply(.allow, to: app, for: .permanent)
+        let rule = try #require(graph.store.rules.first)
+        #expect(rule.process?.path == "/usr/bin/curl")
+        #expect(rule.destination == Destination(.domain, "example.org"))
+        #expect(graph.history.said?.text == MonitorActions.said(.allow, "curl → example.org", .permanent))
+    }
 }

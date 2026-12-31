@@ -153,6 +153,12 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
     public var children: [MonitorRow]?
     /// Set on an "App via helper" row and the rows under it: rules made from them name the helper too.
     public var via: String?
+    /// Set on an app row listed under a server: the row is about that app and that server, and so are rules made from it.
+    var server: Server?
+    struct Server: Equatable, Sendable {
+        var level: MonitorLevel
+        var title: String
+    }
     /// Bytes sent and received per bucket of the activity window, each connection spread evenly over the time it was open.
     public var activitySent: [UInt64] = []
     public var activityReceived: [UInt64] = []

@@ -124,9 +124,10 @@ public enum MonitorAggregator {
             return tree(connections, [host, processWithViaLevel], parent: nil, via: nil, window: window)
         }
     }
-    private static func tree(_ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, window: ActivityWindow?)
-        -> [MonitorRow]
-    {
+    private static func tree(
+        _ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, server: MonitorRow.Server? = nil,
+        window: ActivityWindow?
+    ) -> [MonitorRow] {
         guard let level = levels.first else { return [] }
         var order: [String] = []
         var groups: [String: (row: MonitorRow, members: [MonitorConnection])] = [:]
@@ -141,6 +142,7 @@ public enum MonitorAggregator {
                 order.append(local)
                 var row = MonitorRow(id: parent.map { $0 + ">" + local } ?? local, level: k.level, title: k.title, subtitle: k.subtitle)
                 row.via = level.marksVia ? c.via : via
+                if k.level == .process { row.server = server }
                 groups[local] = (row, [])
             }
             accumulate(&groups[local]!.row, c, window: window)
@@ -149,11 +151,12 @@ public enum MonitorAggregator {
         var rows = order.map { local -> MonitorRow in
             let group = groups[local]!
             var row = group.row
-            let children = tree(group.members, levels.dropFirst(), parent: row.id, via: row.via, window: window)
+            let below = row.level == .process ? server : MonitorRow.Server(level: row.level, title: row.title)
+            let children = tree(group.members, levels.dropFirst(), parent: row.id, via: row.via, server: below, window: window)
             row.children = children.isEmpty || (children.count == 1 && children[0].title == row.title && children[0].children == nil) ? nil : children
             return row
         }
-        if !skipped.isEmpty { rows += tree(skipped, levels.dropFirst(), parent: parent, via: via, window: window) }
+        if !skipped.isEmpty { rows += tree(skipped, levels.dropFirst(), parent: parent, via: via, server: server, window: window) }
         return rows.sorted { $0.total != $1.total ? $0.total > $1.total : $0.title < $1.title }
     }
 
