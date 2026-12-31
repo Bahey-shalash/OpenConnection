@@ -31,7 +31,7 @@ struct DestinationsView: View {
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
             if let problem = log.lastError { Banner(text: problem).transition(.strip) }
-            if all.isEmpty { emptyState.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
+            if all.isEmpty { nothingRecorded.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
         }
         .motion(.standard, value: log.lastError)
         .padding([.horizontal, .top], Theme.Spacing.pt12)
@@ -51,7 +51,8 @@ struct DestinationsView: View {
         .toolbar { toolbar }
         .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .errorAlert($screen.state.error)
-        .onChange(of: screen.wantsExport, initial: true) { _, wanted in
+        // Not before the rows are here, or the copy would be empty.
+        .onChange(of: screen.wantsExport && !log.isOnItsWay, initial: true) { _, wanted in
             guard wanted else { return }
             screen.wantsExport = false
             exportCopy()
@@ -247,6 +248,9 @@ struct DestinationsView: View {
             }
         }
     }
+
+    /// Nothing while the list is on its way: the words would be wrong, and gone a moment later.
+    @ViewBuilder private var nothingRecorded: some View { if log.isOnItsWay { Color.clear } else { emptyState } }
 
     // MARK: toolbar
 

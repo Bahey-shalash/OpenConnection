@@ -26,7 +26,8 @@ import PolicyWire
     public internal(set) var reconnecting = false
     /// Called with the authenticated client, or nil after disconnect.
     public var onClient: ((AgentClient?) -> Void)?
-    public var onPoll: (() async -> Void)?
+    /// Once a poll, with the questions that wait in the service: the poll asks for them to see that it is there, and nobody asks again.
+    public var onPoll: (([AlertRequest]) async -> Void)?
     /// Seconds until the next poll, asked before each wait.
     var pollInterval: () -> TimeInterval = { 2 }
     private var pause: Task<Void, any Error>?
@@ -115,7 +116,7 @@ import PolicyWire
                     guard let self, self.generation == activeGeneration else { return }
                     self.wanted = false
                     do {
-                        _ = try await next.fetchPrompts()
+                        let prompts = try await next.fetchPrompts()
                         guard self.generation == activeGeneration else { return }
                         if !self.authenticated {
                             self.authenticated = true
@@ -128,7 +129,7 @@ import PolicyWire
                             self.onClient?(next)
                         }
                         self.busy = false
-                        await self.onPoll?()
+                        await self.onPoll?(prompts.map(AlertRequest.init(prompt:)))
                     } catch {
                         guard self.generation == activeGeneration else { return }
                         let was = self.authenticated

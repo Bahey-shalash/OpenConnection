@@ -50,21 +50,21 @@ import SharedTestSupport
         model.monitor.feed.watch()  // a watched monitor refreshes in full, which is what the call count sees
         model.store.settings.monitor.refreshSeconds = 6
         func refreshes() -> Int { traffic.connectionCalls }
-        await model.service.onPoll?()
+        await model.service.onPoll?([])
         #expect(refreshes() == 1, "the first poll refreshes")
         for _ in 0..<2 {
             clock.advance(by: 2)
-            await model.service.onPoll?()
+            await model.service.onPoll?([])
         }
         #expect(refreshes() == 1, "polls at 2 and 4 seconds are too early for 6 seconds")
         clock.advance(by: 2)
-        await model.service.onPoll?()
+        await model.service.onPoll?([])
         #expect(refreshes() == 2)
         model.store.settings.monitor.refreshSeconds = 1
         clock.advance(by: 2)
-        await model.service.onPoll?()
+        await model.service.onPoll?([])
         clock.advance(by: 2)
-        await model.service.onPoll?()
+        await model.service.onPoll?([])
         #expect(refreshes() == 4, "a short interval refreshes on every poll")
     }
 }

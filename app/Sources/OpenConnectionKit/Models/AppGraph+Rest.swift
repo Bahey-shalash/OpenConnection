@@ -7,8 +7,9 @@ extension AppGraph {
         store.mirror.showsUsage = { [rest] in rest.hasWindow }
         store.mirror.showsLists = { [rest] in rest.hasWindow }
         rest.onRest = { [weak self] in self?.letGoOfPages() }
-        rest.onWindow = { [store, service] in
+        rest.onWindow = { [store, service, destinations] in
             service.pollSoon()
+            Task { await destinations.load() }
             Task {
                 await store.mirror.loadLists()
                 await store.mirror.readUsage()
@@ -18,8 +19,12 @@ extension AppGraph {
         rest.handOver = { [weak self] note in await self?.prepareHandOver(&note) }
     }
 
+    /// The list of places is read and kept for the app's windows. It is long (26 MB with 20,000 rows), and the menu bar panel shows none of it.
+    var needsDestinations: Bool { rest.hasWindow }
+
     /// Everything fetched or worked out for a page goes. What the person typed and picked stays.
     private func letGoOfPages() {
+        destinations.release()
         store.mirror.letGoOfLists()
         monitor.feed.rest()
         monitor.geo.rest()

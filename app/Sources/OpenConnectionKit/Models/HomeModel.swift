@@ -183,12 +183,16 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
             return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
         }
     }
-    /// "14 apps, 212 sites, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers.
+    /// "14 apps, 212 sites, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers;
+    /// nor are apps and sites while their list is on its way, or the caption would say for a moment that there were none.
     public var daySummary: String {
-        let day = lastDay
-        var parts = [tr("%lld apps", count: day.apps), tr("%lld sites", count: day.places)]
+        var parts: [String] = []
+        if !log.isOnItsWay {
+            let day = lastDay
+            parts = [tr("%lld apps", count: day.apps), tr("%lld sites", count: day.places)]
+        }
         if monitor.feed.hasData { parts.append(tr("%lld blocked", count: monitor.feed.daily.denied)) }
-        return tr("Last 24 hours: %@", parts.joined(separator: " · "))
+        return parts.isEmpty ? "" : tr("Last 24 hours: %@", parts.joined(separator: " · "))
     }
     /// "Show All" under Blocked Lately: the map's list, with everything blocked in the last day. A link narrows it so.
     public func narrowToBlocked() {

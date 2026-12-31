@@ -69,9 +69,11 @@ struct AppsView: View {
                     .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
                     .replaced(when: shown.isEmpty) {
                         if all.isEmpty {
-                            ContentUnavailableView(
-                                "No Apps Yet", systemImage: "square.grid.2x2",
-                                description: Text("Every app that connects shows up here, with the sites it talks to."))
+                            if !apps.isAwaitingPlaces {
+                                ContentUnavailableView(
+                                    "No Apps Yet", systemImage: "square.grid.2x2",
+                                    description: Text("Every app that connects shows up here, with the sites it talks to."))
+                            }
                         } else {
                             ContentUnavailableView("No Matching Apps", systemImage: "magnifyingglass")
                         }

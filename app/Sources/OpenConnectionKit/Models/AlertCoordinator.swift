@@ -61,14 +61,16 @@ import PolicyWire
     /// Fetches prompts from the source and merges them. Local-only requests stay pending.
     public func refresh() async {
         guard let source = context.source else { return }
-        do {
-            let wasIdle = queue.current == nil
-            let added = queue.merge(try await source.fetchRequests())
-            came(added.count, afterNone: wasIdle)
-            status = tr("%lld waiting", queue.pending.count)
-            for r in added { queue.announce(r) }
-            syncFront()
-        } catch { status = tr("The questions could not be read. %@", errorText(error)) }
+        do { take(try await source.fetchRequests()) } catch { status = tr("The questions could not be read. %@", errorText(error)) }
+    }
+    /// Merges all the questions that wait at the source now. The poll hands in what it fetched itself.
+    func take(_ waiting: [AlertRequest]) {
+        let wasIdle = queue.current == nil
+        let added = queue.merge(waiting)
+        came(added.count, afterNone: wasIdle)
+        status = tr("%lld waiting", queue.pending.count)
+        for r in added { queue.announce(r) }
+        syncFront()
     }
     public func enqueue(_ request: AlertRequest) {
         let wasIdle = queue.current == nil

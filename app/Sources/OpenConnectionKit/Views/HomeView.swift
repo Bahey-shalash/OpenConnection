@@ -184,7 +184,7 @@ private struct HomeRecentCard: View {
             Button("Show All") { open(.apps()) }.buttonStyle(.link)
                 .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + (new.isEmpty ? tr("Active Apps") : tr("New Apps Today"))))
         } content: {
-            if list.isEmpty { EmptyRow("Apps show up here as soon as they connect.") }
+            if list.isEmpty, !apps.isAwaitingPlaces { EmptyRow("Apps show up here as soon as they connect.") }
             ForEach(list) { e in
                 Button {
                     open(.apps(e.path))

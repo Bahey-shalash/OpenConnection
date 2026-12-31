@@ -283,3 +283,36 @@ import Testing
         #expect(log.lastError == nil, "a second run finds nothing and is not an error")
     }
 }
+
+extension DestinationLogTests {
+    @Test("rows let go while a read is under way do not come back with it, and the next to need them reads again")
+    func aReadThatWasOvertakenBringsNothing() async throws {
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        #expect(log.isOnItsWay, "nothing was read yet")
+        let (held, open) = AsyncStream.makeStream(of: Void.self)
+        traffic.beforeDestinationsAnswer = { for await _ in held {} }
+        let read = Task { await log.refresh() }
+        await until("the read has its rows") { traffic.destinationQueries.count == 1 }
+        log.release()
+        open.finish()
+        await read.value
+        #expect(log.records.isEmpty && log.lastRefreshed == nil && log.isOnItsWay)
+        traffic.beforeDestinationsAnswer = nil
+        await log.load()
+        #expect(log.records.map(\.destination) == ["example.com"] && !log.isOnItsWay)
+        await log.load()
+        #expect(traffic.destinationQueries.count == 2, "what is here is not read again")
+    }
+
+    @Test("a read that failed leaves nothing on its way, so the page says what is wrong")
+    func aFailedReadIsNotOnItsWay() async throws {
+        let traffic = service([])
+        traffic.failure = CocoaError(.fileReadUnknown)
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.load()
+        #expect(!log.isOnItsWay && log.lastError != nil)
+    }
+}

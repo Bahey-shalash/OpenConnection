@@ -92,7 +92,7 @@ extension RuleSidebarItem {
     /// Counts up when a program that a rule names by its signature was found, so that the list shows its name.
     private var programsFound = 0
     /// Programs that were online, the last ones first.
-    @ObservationIgnored var seenPrograms: () -> [String] = { [] }
+    @ObservationIgnored var seenPrograms: () async -> [String] = { [] }
     @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
 
     public init(repository: RuleRepository, settings: SettingsStore, currentUserID: UInt32) {
@@ -113,7 +113,7 @@ extension RuleSidebarItem {
     /// Finds the programs that rules name only by their signature, so that the list can say "Chrome" and not "com.google.Chrome".
     func findPrograms() async {
         let patterns = repository.rules.individual.compactMap(\.process)
-        if await KnownPrograms.shared.find(patterns, among: seenPrograms(), read: readSignature) { programsFound += 1 }
+        if await KnownPrograms.shared.find(patterns, among: await seenPrograms(), read: readSignature) { programsFound += 1 }
     }
     /// The list as the person left it: their search, filter and sort.
     public func list(_ item: RuleSidebarItem) -> [RuleRow] {

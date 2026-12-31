@@ -146,7 +146,10 @@ public struct AppPorts {
             verdicts: verdicts, monitor: monitor, repository: store.repository, history: history, apps: appsScreen)
         rulesScreen = RulesScreenModel(
             repository: store.repository, settings: store.settingsStore, currentUserID: getuid())
-        rulesScreen.seenPrograms = { [destinations] in destinations.programs }
+        rulesScreen.seenPrograms = { [destinations] in
+            await destinations.load()
+            return destinations.programs
+        }
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
@@ -255,8 +258,8 @@ public struct AppPorts {
         monitor.feed.showsRate = { [store] in store.settings.controlCenter.showsRate }
         destinations.source = { [monitor] in monitor.feed.trafficSource }
         monitor.feed.onConnections = { [weak self, destinations, ruleActions] list in
-            // The service records the places; this only reads its list again, at most once a minute while the monitor is watched.
-            Task { await destinations.refreshIfDue() }
+            // The service records the places; this only reads its list again, at most once a minute, and only while someone can see it.
+            if self?.needsDestinations == true { Task { await destinations.refreshIfDue() } }
             let seen = self?.connectionsSeenUntil ?? .distantPast
             for c in list where c.firstSeen >= seen {
                 ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
@@ -297,7 +300,7 @@ public struct AppPorts {
             self.dns.source = client
             if let client {
                 Task {
-                    await self.destinations.refresh()
+                    if self.needsDestinations { await self.destinations.refresh() }
                     await self.store.attach(client)
                     await self.focus.attached()
                     self.dnsSettings.settingsMayHaveChanged()
@@ -315,8 +318,8 @@ public struct AppPorts {
         controls.expectsService = { [service, activation] in service.configured && activation.mayHaveService }
         monitor.feed.onWatch = { [service] in service.pollSoon() }
         service.pollInterval = { [weak self] in self?.pollInterval ?? 2 }
-        service.onPoll = { [alerts, monitor, store, listFailures] in
-            await alerts.refresh()
+        service.onPoll = { [alerts, monitor, store, listFailures] asked in
+            alerts.take(asked)
             if monitor.feed.scheduledRefreshIsDue() { await monitor.refresh(background: true) }
             await store.poll()
             listFailures.check(store.mirror.status.subscriptions)

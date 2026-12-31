@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import SwiftUI
 import Testing
@@ -36,5 +37,19 @@ import Testing
         binding.wrappedValue = true
         #expect(value)
         #expect(binding.wrappedValue)
+    }
+}
+
+extension MotionTests {
+    /// `DockPresence` hears of the panel's end by its closing. A window that was only hidden left the app at the size the panel had brought it to.
+    @Test("a window that fades out is closed and not only hidden", .timeLimit(.minutes(1)))
+    @MainActor func fadingOutCloses() async {
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 10, height: 10), styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        await confirmation("the closing is announced") { closed in
+            let watcher = NotificationCenter.default.addObserver(forName: NSWindow.willCloseNotification, object: window, queue: nil) { _ in closed() }
+            await withCheckedContinuation { gone in Motion.fadeOut(window) { gone.resume() } }
+            NotificationCenter.default.removeObserver(watcher)
+        }
     }
 }

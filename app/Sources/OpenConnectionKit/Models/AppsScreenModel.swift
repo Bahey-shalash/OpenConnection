@@ -110,6 +110,8 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         }
     }
     public func entry(_ path: String) -> AppEntry? { entries.first { $0.path == path } }
+    /// The places are being read again: an empty list says nothing yet.
+    var isAwaitingPlaces: Bool { log.isOnItsWay }
 
     /// The rows of the list: filtered, searched and in the chosen order, or in the order held under the pointer.
     public func rows(of entries: [AppEntry]) -> [AppEntry] {

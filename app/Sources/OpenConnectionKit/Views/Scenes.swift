@@ -90,7 +90,7 @@ public struct OpenConnectionScenes: Scene {
 }
 
 /// A window's content, for as long as the app has a window. SwiftUI keeps the content of a closed window for the rest of the run, with every
-/// table, chart and map in it. Here it goes a minute after the last window closed and is built again when one opens.
+/// table, chart and map in it. Here it goes a few seconds after the last window closed and is built again when one opens.
 struct ReleasedAtRest<Content: View>: View {
     let rest: BackgroundRest
     @ViewBuilder let content: () -> Content
