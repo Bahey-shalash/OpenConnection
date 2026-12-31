@@ -51,10 +51,10 @@ extension DeploymentControllerTests {
         "a failed removal of an extension that is not installed counts as removed",
         arguments: [[], [ExtensionState(isEnabled: false, isUninstalling: true, isAwaitingUserApproval: false)]] as [[ExtensionState]])
     func failedRemovalOfAnExtensionThatIsGoneCountsAsRemoved(states: [ExtensionState]) async throws {
-        service.installed[endpointSecurityID] = states
         try controller.activateEndpointSecurity()
         let run = UninstallRun(controller)
         let requests = try await deactivations()
+        service.installed[endpointSecurityID] = states
         service.finish(requests.filter)
         answer(requests.endpointSecurity, .failed)
         await settle()
@@ -64,6 +64,18 @@ extension DeploymentControllerTests {
         #expect(
             controller.uninstallStatus
                 == "OpenConnection's parts are removed. If macOS asks for a restart, that finishes it. You can now move the app to the Trash.")
+    }
+
+    /// macOS asks for the administrator's password for every request, also for an extension that is not there.
+    @Test("an extension that is not installed is not asked about")
+    func extensionThatIsNotInstalledIsNotAskedAbout() async {
+        service.installed = [filterID: [ExtensionState(isEnabled: false, isUninstalling: true, isAwaitingUserApproval: false)], endpointSecurityID: []]
+        let run = UninstallRun(controller)
+        await settle()
+        #expect(run.isFinished)
+        #expect(service.submitted.isEmpty)
+        #expect(controller.extensionStep == .idle)
+        #expect(log.entries.suffix(1) == ["daemon.unregister"])
     }
 
     @Test("running uninstall again after a failed removal finishes the job")

@@ -386,6 +386,11 @@ import PolicyWire
         filterConfigurationStep = .idle
         dnsProxyConfigurationStep = .idle
         for identifier in [extensionIdentifier, endpointSecurityIdentifier] {
+            // macOS asks for the password before it looks whether there is anything to remove.
+            guard await stillInstalled(identifier) else {
+                markRemoved(identifier)
+                continue
+            }
             let request = SystemExtensionRequest(kind: .deactivation, identifier: identifier)
             deactivations.append(request)
             pendingDeactivations.begin(request.id)

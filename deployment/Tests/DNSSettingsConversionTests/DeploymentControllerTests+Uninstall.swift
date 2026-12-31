@@ -103,7 +103,8 @@ extension DeploymentControllerTests {
         let requests = try await deactivations()
         #expect(
             log.entries == [
-                "filter.load", "filter.remove", "dnsProxy.load", "dnsProxy.remove", "submit deactivation filter", "submit deactivation endpointSecurity"
+                "filter.load", "filter.remove", "dnsProxy.load", "dnsProxy.remove", "lookup filter", "submit deactivation filter",
+                "lookup endpointSecurity", "submit deactivation endpointSecurity"
             ])
         #expect(controller.uninstallStatus == "Waiting for macOS to remove the parts. Allow it if macOS asks…")
         service.finish(requests.filter)
