@@ -37,6 +37,29 @@ extension ModelCommandsTests {
         }
     }
 
+    /// The app reads all settings or none, and the settings in force would be gone.
+    @Test("a file whose settings the app could not read restores nothing, and the rest without them", arguments: ["lsbackup", "model"])
+    func aFileWithUnreadableSettingsRestoresNothing(format: String) async throws {
+        let settings = ##"{"dns":{"primary":{"port":70000}}}"##
+        var files = try file(globalDefaults: ["openconnection-settings": PolicyCore.JSONValue(parsing: Data(settings.utf8))])
+        if format == "model" {
+            let source = FakeService(configuration: sampleConfiguration())
+            source.settingsData = Data("{\"settings\":\(settings)}".utf8)
+            files = MemoryFiles()
+            _ = await invoke(["export-model", "/tmp/app.lsbackup"], service: source, files: files)
+        }
+        for more in [[], ["--dry-run"], ["--no-settings"]] {
+            let target = FakeService()
+            target.settingsData = Data(#"{"settings":{"dns":{"primary":{"port":"wrong here too"}}}}"#.utf8)
+            let before = target.settingsData
+            let run = await invoke(["restore-model", "/tmp/app.lsbackup"] + more, service: target, files: files)
+            #expect((run.status == 0) == (more == ["--no-settings"]), "\(run.out)\(run.err)")
+            #expect(run.status == 0 || run.err.contains("settings.dns.primary.port") && run.err.contains("--no-settings"), "\(run.err)")
+            #expect(target.settingsData == before)
+            #expect((target.configuration.policy.rules.isEmpty) == (run.status != 0), "nothing or all but the settings")
+        }
+    }
+
     /// Questions that answer themselves with Allow, and names looked up in spite of the lists, let through what is stopped now.
     @Test("an app backup neither allows unanswered questions nor stops the blocking of names", arguments: [true, false])
     func anAppBackupLetsNothingMoreThrough(isDefault: Bool) async throws {

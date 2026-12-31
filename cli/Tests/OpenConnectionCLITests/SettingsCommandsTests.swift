@@ -133,6 +133,53 @@ struct SettingsCommandsTests {
         #expect(s.settingsData.isEmpty)
     }
 
+    /// The app reads all settings or none, so a wrong value deep inside costs them all.
+    @Test(
+        "a wrong part of a setting, a number out of range and a group without what the app needs are refused",
+        arguments: [
+            ["settings.dns.primary", #"{"port":"x"}"#], ["settings.dns.primary.port", "70000"], ["settings.dns.disabledInProfiles", "[1]"],
+            ["settings.dns.exceptions", #"[{"domain":"a.b"}]"#], ["settings.dns.profileResolvers.p", "{}"], ["settings.dns.profileResolvers", #"{"p":null}"#],
+            ["settings.monitor.myLocation", "{}"], ["settings.monitor.myLocation.latitude", "47"], ["settings.monitor.myLocation.latitude", "abc"],
+            ["settings.monitor.additionalLocalRanges", "[null]"], ["settings.alert.timeoutSeconds", "1e30"], ["settings.hotKeys.monitor", #"{"key":"x"}"#],
+            ["settings.hotKeys.monitor", #"{"keyCode":-1,"modifiers":768}"#], ["settings", "null"]
+        ])
+    func aWrongPartIsRefused(arguments: [String]) async {
+        let s = service()
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 1 && run.err.contains("nothing changed"), "\(run.out)\(run.err)")
+        #expect(s.settingsData.isEmpty)
+    }
+
+    @Test(
+        "a whole group, its parts and a part that is not needed are written",
+        arguments: [
+            ["settings.dns.primary.port", "853"], ["settings.dns.secondary", "null"], ["settings.dns.primary", #"{"host":"dns.example.net","port":null}"#],
+            ["settings.dns.exceptions", #"[{"id":"1","domain":"a.example.com","plainServer":""}]"#], ["settings.dns.disabledInProfiles", #"["p"]"#],
+            ["settings.dns.profileResolvers.p", #"{"primary":{"preset":"Quad9"}}"#], ["settings.monitor.additionalLocalRanges", "[]"],
+            ["settings.monitor.myLocation", #"{"latitude":47.3,"longitude":8.5,"name":"Home"}"#], ["-r", "settings.monitor.myLocation"],
+            ["settings.monitor.myLocation.name", "Work"], ["settings.hotKeys.monitor", #"{"keyCode":46,"modifiers":768}"#]
+        ])
+    func aRightPartIsWritten(arguments: [String]) async {
+        let s = service()
+        s.settingsData = Data(#"{"settings":{"monitor":{"myLocation":{"latitude":1,"longitude":2,"name":"Here"}}}}"#.utf8)
+        #expect(await invoke(["write-preference"] + arguments, service: s).status == 0)
+        let run = await invoke(["write-preference", "-r", "settings.monitor.myLocation.name"], service: s)
+        #expect(run.status == 1, "the place cannot be read without its name")
+    }
+
+    /// The app's tests read the same file: `PreferenceKindsTests` holds it against the app's own type.
+    @Test("the kinds are those the app's tests check")
+    func theKindsAreThoseTheAppChecks() throws {
+        struct Table: Encodable {
+            var kinds: [String: String]
+            var required: [String]
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        let table = Table(kinds: PreferenceKinds.known.mapValues { "\($0)" }, required: PreferenceKinds.required.sorted())
+        try GoldenFile.expectBytes(encoder.encode(table), "PreferenceKinds", "kinds.json")
+    }
+
     @Test("a key the app does not have is judged by its value, and the refusal says how to clear it")
     func anUnknownKeySaysHowToClearIt() async {
         let s = service()

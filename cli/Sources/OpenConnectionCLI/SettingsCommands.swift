@@ -90,6 +90,7 @@ enum SettingsCommands {
         var (value, revision) = try await load(ctx)
         if args.flag("remove") {
             guard value.lookup(key) != nil else { throw CLIError.failure("no value for \(key)") }
+            try PreferenceKinds.checkRemoval(of: key, in: value)
             // Remove at the exact top-level key if present, else at the dotted path.
             value.set(key, to: nil)
         } else {

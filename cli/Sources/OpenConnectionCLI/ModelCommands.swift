@@ -369,7 +369,11 @@ enum ModelCommands {
         if !args.flag("no-settings"), var restored = prepared.settings {
             let live = try await service.settings().data
             let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
-            if prepared.mergeSettings, case .object(let incoming) = BackupSettings.members(of: restored, over: current), case .object(let base) = current {
+            if prepared.mergeSettings { restored = BackupSettings.members(of: restored, over: current) }
+            do { try PreferenceKinds.check(all: restored) } catch {
+                throw CLIError.failure("the app could not read the settings of this file: \(error) (--no-settings restores the rest)")
+            }
+            if prepared.mergeSettings, case .object(let incoming) = restored, case .object(let base) = current {
                 restored = .object(base.merging(incoming) { _, new in new })
             }
             keepProgramAccess(of: current, in: &restored, terminalStaysOn: args.flag("preserve-terminal-access"))
