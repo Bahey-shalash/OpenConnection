@@ -361,11 +361,17 @@ struct LSBackupExporter {
         if rule.presentation == nil {
             for (flag, extra) in [(rule.hideFromMonitor, LSBackupAction.hideFromMonitor), (rule.notify, .notify), (rule.playSound, .playSound)]
             where flag == true {
+                // Without the signature the entry would hide or announce the connections of every program.
+                guard !trustedOnly else {
+                    findings.add(
+                        .lossy, path: path, key: extra.word, scope: "trusted.\(extra.word)",
+                        "the \(extra.word) flag was dropped: such an entry cannot say that it is only for programs with a trusted signature")
+                    continue
+                }
                 var entry = out
                 entry.action = extra
                 entry.notificationActionCondition = nil
                 entry.cloneID = nil
-                entry.requiresTrustedSignatureForAnyProcess = nil
                 result.append(entry)
                 findings.add(
                     .note, path: path, key: extra.word, scope: "legacy.\(extra.word)",

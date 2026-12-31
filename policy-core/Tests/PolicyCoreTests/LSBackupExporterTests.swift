@@ -156,6 +156,23 @@ struct LSBackupExporterTests {
         #expect(back.configuration.policy.rules.first?.id == "baseline")
     }
 
+    /// The flags become entries of their own, and only an allow entry can say that the signature has to be trusted.
+    @Test("hiding what trusted programs do is not written as hiding everything")
+    func hidingTrustedProgramsIsNotWrittenAsHidingEverything() throws {
+        var trusted = Rule(id: "trusted", action: .allow)
+        trusted.process = IdentityPattern(requireTrustedSignature: true)
+        trusted.hideFromMonitor = true
+        trusted.notify = true
+        var program = Rule(id: "program", action: .allow)
+        program.process = IdentityPattern(path: "/usr/bin/curl")
+        program.hideFromMonitor = true
+        let exported = try LSBackup.export(Configuration(policy: Policy(rules: [trusted, program])), options: LSBackupExportOptions(exportDate: now))
+        let back = try LSBackup.import(exported.data, options: LSBackupImportOptions(now: now)).configuration.policy.rules
+        #expect(back.filter { $0.presentation != nil }.map { $0.process?.path } == ["/usr/bin/curl"])
+        #expect(back.filter { $0.presentation == nil }.count == 2)
+        #expect(Set(exported.report.lossFindings.compactMap(\.key)) == ["hide-from-monitor", "notify"])
+    }
+
     @Test("identifying properties are written as they are")
     func identifyingPropertiesAreWrittenAsTheyAre() throws {
         var path = Rule(id: "p", action: .allow)
