@@ -70,6 +70,24 @@ extension ConfigurationMirrorTests {
         #expect(await backend.revision == store.knownRevision)
     }
 
+    @Test("what the service changes in a restored configuration appears")
+    func whatTheServiceChangesInARestoredConfigurationAppears() async throws {
+        let backend = FakeBackend()
+        let store = await settled(backend, ManualClock())
+        var live = domainRule(.allow, "a.example.com", id: "a")
+        live.lifetime = Lifetime(.untilLogout, token: "audit-session:100001")
+        await backend.holdNext(.apply)
+        try store.replace(with: Policy(rules: [live]))
+        try await untilHeld(.apply, by: backend)
+        // The service ended the rule before it saved it, and the answer carries the revision of that.
+        live.lifetime?.token = "ended"
+        await backend.goBack(to: await backend.revision, rules: [live])
+        await backend.deliver(.apply)
+        await store.flushRemote()
+        #expect(store.rule("a")?.lifetime?.token == "ended")
+        #expect(await backend.revision == store.knownRevision)
+    }
+
     private func untilHeld(_ reply: FakeBackend.HeldReply, by backend: FakeBackend) async throws {
         while await !backend.isHolding(reply) { try await Task.sleep(for: .milliseconds(1)) }
     }

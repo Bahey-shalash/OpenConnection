@@ -46,8 +46,9 @@ import PolicyWire
     /// Edits the service did not take. What the app wrote down about them goes back when the service's rules are read again.
     @ObservationIgnored var refusedEdits: [PendingEdit] = []
     @ObservationIgnored let flushing = AsyncTurnstile()
-    /// The screen was set to the service's state while newer edits were still queued, so it lacks them until it is read again.
-    @ObservationIgnored private var screenLacksQueuedEdits = false
+    /// The screen lacks something the service has: edits that were still queued when it was set to the service's state, or what the service
+    /// changed in a configuration sent to it. The rules are read again after sending.
+    @ObservationIgnored private var readsAgainAfterSending = false
     @ObservationIgnored private var applyingRemote = false
     @ObservationIgnored private var localBackup: PersistedState?
     /// Goes up with every attach and every loss of a connection. An attach that was overtaken stops, or it would leave a dead connection in use.
@@ -339,6 +340,8 @@ import PolicyWire
                 let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: operations))
                 guard isRemote else { return }
                 knownRevision = result.revision
+                // The service may save another configuration than the one it was given: it ends rules of an earlier login.
+                if operations.contains(where: { if case .replaceConfiguration = $0 { true } else { false } }) { readsAgainAfterSending = true }
                 (remoteEffectiveMode, profileOfMode) = (result.effectiveMode, result.activeProfileID)
                 applying { repository.activeProfileID = result.activeProfileID }
                 syncMessage = nil
@@ -354,11 +357,11 @@ import PolicyWire
                 return
             }
         }
-        if screenLacksQueuedEdits { await readWhileSending() }
+        if readsAgainAfterSending { await readWhileSending() }
     }
     private func readWhileSending() async {
         await reloadConfiguration(afterRefusal: true)
-        screenLacksQueuedEdits = !pendingOps.isEmpty
+        readsAgainAfterSending = !pendingOps.isEmpty
     }
 
     // MARK: push
