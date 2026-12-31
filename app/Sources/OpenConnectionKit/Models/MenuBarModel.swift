@@ -107,7 +107,8 @@ import PolicyCore
     func answer(to click: Click) -> Answer {
         guard clickSwitches else { return click == .secondary ? .openMenu : .openPanel }
         guard click == .primary, controls.canSwitch, !controls.protection.isBroken, controls.protection != .starting else { return .openPanel }
-        if controls.blockAllTraffic { return .unblock }
+        // With the switch off nothing is checked once the block has ended, and that is what has to be said.
+        if controls.blockAllTraffic { return controls.filterEnabled ? .unblock : .turnOff }
         if !controls.filterEnabled { return .turnOn }
         return alerts.queue.pending.isEmpty ? .turnOff : .answerQuestion
     }

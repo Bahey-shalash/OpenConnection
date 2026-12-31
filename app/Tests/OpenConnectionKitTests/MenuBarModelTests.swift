@@ -251,4 +251,13 @@ import Testing
         try await deny("2")
         #expect(graph.menuBar.look.status.face.eyes == .squinting)
     }
+
+    @Test("a click that ends Block Everything with the switch off says that protection is off")
+    func aClickThatEndsTheBlockWithTheSwitchOff() async throws {
+        let graph = try await protected()
+        graph.store.settings.general.blockAllTraffic = true
+        graph.store.settings.general.filterEnabled = false
+        #expect(click(graph) == .turnOff)
+        #expect(!graph.controls.blockAllTraffic && graph.menuBar.stillHolds(.turnOff), "so its callout with Turn On stays")
+    }
 }
