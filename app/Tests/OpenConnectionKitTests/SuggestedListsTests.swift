@@ -60,11 +60,27 @@ import Testing
     @Test("a wish that failed is kept for the next start")
     func aFailedWishIsKept() async throws {
         let store = makeStore()
-        await store.attach(FakeBackend())
-        _ = try store.repository.addGroup(name: list.name, isBlocklist: true)
+        let backend = FakeBackend()
+        await store.attach(backend)
+        await backend.setRefusesLists()
         store.settings.general.adListWanted = true
         await #expect(throws: (any Error).self) { try await store.mirror.addWantedAdList() }
         #expect(store.settings.general.adListWanted)
+    }
+
+    @Test("an offered list can be added again after it was removed and its entries kept, by its button and by the welcome")
+    func aKeptListDoesNotStandInTheWay() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        for _ in 1...2 {
+            let added = try await store.mirror.add(list)
+            try await store.mirror.removeSubscription(added, deleteRules: false)
+        }
+        store.settings.general.adListWanted = true
+        try await store.mirror.addWantedAdList()
+        #expect(store.mirror.status.subscriptions.map(\.descriptor.url) == [list.url])
+        let names = store.repository.groupMetadata.values.map(\.name).sorted()
+        #expect(names == [list.name, list.name + " 2", list.name + " 3"], "each has a name of its own")
     }
 
     @Test("a list without forwarded links gets no exceptions")

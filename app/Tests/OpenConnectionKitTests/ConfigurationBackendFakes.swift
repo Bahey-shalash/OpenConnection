@@ -54,9 +54,12 @@ actor FakeBackend: ConfigurationBackend {
     func filterVerification() async throws -> FilterVerificationStatus { verification }
     func trafficStatus() async throws -> TrafficStoreStatus { traffic }
     func subscriptions() async throws -> [SubscriptionInfo] { subs }
+    private var refusesLists = false
+    func setRefusesLists() { refusesLists = true }
     func addSubscription(_ d: SubscriptionDescriptor) async throws -> SubscriptionInfo {
         subscriptionCalls.append("add:\(d.url)")
         await onTheWay(.subscribe)
+        if refusesLists { throw AgentClientError.service(.invalid("The list was refused")) }
         guard d.url.hasPrefix("https://") else { throw AgentClientError.service(.invalid("List address must use HTTPS")) }
         var gs = configuration.policy.groups ?? []
         if !gs.contains(where: { $0.id == d.groupID }) {

@@ -74,11 +74,25 @@ extension BuiltInBlocklists {
 }
 
 extension RuleRepository {
+    /// A name that no group has yet: `wanted`, or `wanted` with a number.
+    func freeName(_ wanted: String) -> String {
+        var name = wanted
+        var number = 2
+        while groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
+            name = "\(wanted) \(number)"
+            number += 1
+        }
+        return name
+    }
     /// This public list was added already.
     func has(_ list: SuggestedSubscription) -> Bool { groups.contains { groupMetadata[$0.id]?.subscriptionURL == list.url } }
 }
 
 extension ConfigurationMirror {
+    /// Adds an offered list. Its name may be taken, by a list that was removed while its entries were kept.
+    @discardableResult func add(_ list: SuggestedSubscription) async throws -> SubscriptionInfo {
+        try await addSubscription(url: list.url, name: repository.freeName(list.name), kind: .blocklist, interval: .weekly)
+    }
     /// Adds the ad list the person ticked in the welcome, once the service is there to download it. A failure keeps the wish for the next time.
     func addWantedAdList() async throws {
         let list = BuiltInBlocklists.adList
@@ -86,7 +100,7 @@ extension ConfigurationMirror {
         // Taken back first: the welcome and the service that connects may both ask.
         repository.settings.general.adListWanted = false
         guard !repository.has(list) else { return }
-        do { try await addSubscription(url: list.url, name: list.name, kind: .blocklist, interval: .weekly) } catch {
+        do { try await add(list) } catch {
             repository.settings.general.adListWanted = true
             throw error
         }
