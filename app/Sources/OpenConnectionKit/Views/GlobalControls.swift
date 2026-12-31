@@ -69,9 +69,9 @@ struct NewAppsPicker: View {
                 "Apps you have not decided about", selection: Binding(get: { controls.knownMode }, set: { if let mode = $0 { controls.operationMode = mode } }),
                 options: OperationMode.allCases.map { ($0, $0.shortTitle) }
             )
-            .fixedSize()
+            .fixedSize().disabled(!controls.canChooseMode)
         }
-        .help(Text(verbatim: controls.knownMode?.promise ?? ""))
+        .help(Text(verbatim: controls.canChooseMode ? controls.knownMode?.promise ?? "" : StoreError.locked.description))
     }
 }
 

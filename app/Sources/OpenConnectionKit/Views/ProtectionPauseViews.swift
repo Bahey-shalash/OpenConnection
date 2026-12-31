@@ -88,7 +88,7 @@ struct ProtectionMenuItems: View {
         @Bindable var controls = controls
         Picker("Apps You Have Not Decided About", selection: $controls.operationMode) {
             ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
-        }.pickerStyle(.inline)
+        }.pickerStyle(.inline).disabled(!controls.canChooseMode)
         if !repository.profiles.isEmpty {
             Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
                 Text("No Profile").tag(String?.none)

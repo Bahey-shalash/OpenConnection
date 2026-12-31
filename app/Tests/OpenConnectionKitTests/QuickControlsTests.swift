@@ -72,6 +72,23 @@ import Testing
         #expect(graph.controls.operationMode == .silentDeny && graph.alerts.queue.pending.isEmpty)
     }
 
+    @Test("what happens to new apps is locked with the rules while a profile is on, and a refusal goes with the next choice that counts")
+    func theModeOfAProfileIsLockedWithTheRules() throws {
+        let graph = AppGraph.testing()
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(graph.controls.canChooseMode, "no profile is on")
+        graph.store.settings.security.allowRuleEditing = true
+        graph.controls.activateProfile(try graph.profiles.create(name: "Work").id)
+        #expect(graph.controls.canChooseMode)
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(!graph.controls.canChooseMode)
+        graph.controls.operationMode = .silentAllow
+        #expect(graph.controls.operationMode == .interactive && graph.controls.notice != nil)
+        graph.store.settings.security.allowRuleEditing = true
+        graph.controls.operationMode = .silentAllow
+        #expect(graph.controls.operationMode == .silentAllow && graph.controls.notice == nil)
+    }
+
     @Test("protection that is switched off for a while says when it is on again")
     func aPauseSaysWhenItEnds() {
         let clock = ManualClock()

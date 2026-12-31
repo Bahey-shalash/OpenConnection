@@ -120,9 +120,14 @@ import PolicyCore
     public var operationMode: OperationMode {
         get { store.mode }
         set {
-            do { try profiles.setModeInForce(newValue) } catch { notice = errorText(error) }
+            do {
+                try profiles.setModeInForce(newValue)
+                notice = nil
+            } catch { notice = errorText(error) }
         }
     }
+    /// The mode of a profile is part of it, and profiles are locked together with the rules (Settings > Security).
+    public var canChooseMode: Bool { profiles.active == nil || !store.editingLocked }
     /// New apps are decided without a question from now on, and the questions that wait are closed. A reason when the mode cannot be changed: then
     /// apps go on asking, and the questions stay.
     func stopAsking(_ mode: OperationMode, closing alerts: AlertCoordinator) -> String? {

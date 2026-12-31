@@ -50,7 +50,7 @@ struct StopAsking: View {
     @Environment(QuickControls.self) private var controls
     @State private var problem: String?
     var body: some View {
-        if alerts.offersToStopAsking, controls.operationMode == .interactive, controls.canSwitch {
+        if alerts.offersToStopAsking, controls.operationMode == .interactive, controls.canSwitch, controls.canChooseMode {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text("Too many questions?").foregroundStyle(.secondary)
