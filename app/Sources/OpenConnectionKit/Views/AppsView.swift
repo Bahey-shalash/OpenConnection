@@ -22,6 +22,9 @@ struct AppsView: View {
             Group {
                 if let path = selection, let entry = all.first(where: { $0.path == path }) {
                     AppDetailView(entry: entry, open: open)
+                } else if apps.isAwaitingPlaces {
+                    // The chosen app may be among those that are read again after the page was away.
+                    Color.clear
                 } else {
                     ContentUnavailableView(
                         "Choose an App", systemImage: "square.grid.2x2", description: Text("See where it connects, and decide what it may do."))
@@ -67,6 +70,10 @@ struct AppsView: View {
                     .onHover { apps.hold($0) }
                     .onAppear { if let selection { scroll.scrollTo(selection) } }
                     .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
+                    .onChange(of: apps.isAwaitingPlaces) { _, waits in
+                        // A turn later the list has its rows.
+                        if !waits, let selection { Task { scroll.scrollTo(selection) } }
+                    }
                     .replaced(when: shown.isEmpty) {
                         if all.isEmpty {
                             if !apps.isAwaitingPlaces {
