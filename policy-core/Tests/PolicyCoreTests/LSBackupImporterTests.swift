@@ -247,6 +247,15 @@ struct LSBackupImporterTests {
         try result.configuration.validate()
     }
 
+    @Test("a rule that is listed switched off and switched on is on", arguments: [[true, false], [false, true]])
+    func aRuleListedOffAndOnIsOn(disabled: [Bool]) throws {
+        let rules = disabled.map { #"{"action": "deny", "owner": 1, "remote-domains": ["a.example"], "disabled": \#($0)}"# }
+        let text = #"{"bundleVersion": 8015, "rules": [\#(rules.joined(separator: ","))]}"#
+        let result = try LSBackup.import(data(text), options: LSBackupImportOptions(now: now))
+        #expect(result.configuration.policy.rules.map { $0.enabled ?? true } == [true])
+        #expect(result.report.omittedRuleCount == 1)
+    }
+
     @Test("a blocklist group with scoped entries becomes an ordinary group")
     func aBlocklistGroupWithScopedEntriesBecomesAnOrdinaryGroup() throws {
         let text = """

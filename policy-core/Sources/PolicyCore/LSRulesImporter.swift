@@ -84,7 +84,7 @@ public enum LSRulesImporter {
         }
 
         var rules: [Rule] = []
-        var seen: [String: String] = [:]
+        var seen: [String: (path: String, index: Int)] = [:]
         var duplicates = 0
         for (path, candidate) in candidates {
             var rule = candidate
@@ -92,14 +92,16 @@ public enum LSRulesImporter {
             rule.groupID = options.groupID
             if let first = seen[rule.id] {
                 duplicates += 1
-                findings.append(LSRulesFinding(kind: .duplicate, path: path, message: "identical to \(first); the repeat was dropped"))
+                findings.append(LSRulesFinding(kind: .duplicate, path: path, message: "identical to \(first.path); the repeat was dropped"))
+                // One of the two was in force in the source.
+                if rule.enabled != false { rules[first.index].enabled = nil }
                 continue
             }
             do { try check(rule, in: group) } catch {
                 issues.append(LSRulesIssue(path: path, message: "PolicyCore rejects this rule: \(error)"))
                 continue
             }
-            seen[rule.id] = path
+            seen[rule.id] = (path, rules.count)
             rules.append(rule)
         }
         guard issues.isEmpty else { throw LSRulesError.invalid(issues) }

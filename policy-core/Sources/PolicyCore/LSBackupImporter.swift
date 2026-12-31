@@ -102,7 +102,7 @@ struct LSBackupImporter {
         // Rules.
         let groupIDs = Set(groups.map(\.id))
         var rules: [Rule] = []
-        var seen: [String: String] = [:]
+        var seen: [String: (path: String, index: Int)] = [:]
         rules.reserveCapacity(document.rules.count)
         for (index, source) in document.rules.enumerated() {
             let path = "rules[\(index)]"
@@ -118,10 +118,12 @@ struct LSBackupImporter {
                 rule.id = try Self.derivedID(rule)
             }
             if let first = seen[rule.id] {
-                findings.add(.duplicate, path: path, scope: "duplicate", "identical to \(first); the repeat was dropped")
+                findings.add(.duplicate, path: path, scope: "duplicate", "identical to \(first.path); the repeat was dropped")
+                // One of the two was in force in the source.
+                if rule.enabled != false { rules[first.index].enabled = nil }
                 continue
             }
-            seen[rule.id] = path
+            seen[rule.id] = (path, rules.count)
             rules.append(rule)
         }
 
