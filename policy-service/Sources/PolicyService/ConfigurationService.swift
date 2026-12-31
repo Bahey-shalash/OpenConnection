@@ -45,6 +45,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         self.changes = changes
         self.filterVerifier = filterVerifier ?? FilterVerifier(changes: changes)
         configuration = loaded.configuration
+        configuration.policy.filterEnabled = nil
         revision = loaded.revision
         let enforced = EnforcedSettingsStore(store: settingsStore)
         let profiles = ActiveProfileTracker(store: stateStore, activeProfileID: activeProfileID)

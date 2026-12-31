@@ -222,6 +222,7 @@ enum ConfigurationEdits {
         case .setActiveProfile(let id): active = id
         case .replaceConfiguration(let replacement):
             configuration = replacement
+            configuration.policy.filterEnabled = nil
             if let id = active, !replacement.profiles.contains(where: { $0.id == id }) { active = nil }
         }
     }
