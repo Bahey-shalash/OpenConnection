@@ -137,7 +137,28 @@ struct LSBackupImporter {
                     "the list's entries are not plain global denies with a host, domain or address, so it was imported as an ordinary group")
             }
         }
-        // The backup holds one disabled-entry list per kind for all blocklists. Our own keys say it for each, where they differ.
+        switchOffListEntries(in: &groups)
+        applyExtension(to: &groups, profileIDs: profileIDs)
+
+        var policy = Policy(rules: rules, groups: groups, mode: mode ?? .interactive)
+        policy.filterEnabled = document.cloneExtension?.filterEnabled
+        policy.localNetworkAddresses = document.cloneExtension?.localNetworkAddresses
+        policy.broadcastAddresses = document.cloneExtension?.broadcastAddresses
+        var configuration = Configuration(policy: policy, profiles: profiles)
+        try validateOrDropBadRules(&configuration)
+
+        self.noteIgnored()
+        let users = LSBackup.users(in: document)
+        let report = LSBackupReport(
+            findings: findings.items, sourceRuleCount: document.rules.count, carriedRuleCount: configuration.policy.rules.count,
+            omittedRuleCount: document.rules.count - configuration.policy.rules.count, versionMismatch: versionMismatch)
+        return LSBackupImportResult(
+            document: document, configuration: configuration, globalDefaults: document.globalDefaults, defaultProfileID: defaultProfile, users: users,
+            report: report)
+    }
+
+    /// The backup holds one disabled-entry list per kind for all blocklists. Our own keys say it for each, where they differ.
+    private mutating func switchOffListEntries(in groups: inout [RuleGroup]) {
         let blocklists = groups.indices.filter { groups[$0].isBlocklist }
         if let entries = document.cloneExtension?.disabledEntries {
             for index in blocklists {
@@ -161,7 +182,10 @@ struct LSBackupImporter {
                 .lossy, path: "disabledDomainsInLists", key: "disabledDomainsInLists",
                 "disabled blocklist entries were dropped because the backup has no blocklist group to apply them to")
         }
+    }
 
+    /// What only our own keys say about a group: the profiles it is off in, and the names a blocklist leaves out.
+    private mutating func applyExtension(to groups: inout [RuleGroup], profileIDs: Set<String>) {
         for (id, switchedOff) in (document.cloneExtension?.groupsDisabledInProfiles ?? [:]).sorted(by: { $0.key < $1.key }) {
             guard let index = groups.firstIndex(where: { $0.id == id }) else {
                 findings.add(
@@ -186,22 +210,6 @@ struct LSBackupImporter {
             }
             groups[index].exceptions = exceptions
         }
-
-        var policy = Policy(rules: rules, groups: groups, mode: mode ?? .interactive)
-        policy.filterEnabled = document.cloneExtension?.filterEnabled
-        policy.localNetworkAddresses = document.cloneExtension?.localNetworkAddresses
-        policy.broadcastAddresses = document.cloneExtension?.broadcastAddresses
-        var configuration = Configuration(policy: policy, profiles: profiles)
-        try validateOrDropBadRules(&configuration)
-
-        self.noteIgnored()
-        let users = LSBackup.users(in: document)
-        let report = LSBackupReport(
-            findings: findings.items, sourceRuleCount: document.rules.count, carriedRuleCount: configuration.policy.rules.count,
-            omittedRuleCount: document.rules.count - configuration.policy.rules.count, versionMismatch: versionMismatch)
-        return LSBackupImportResult(
-            document: document, configuration: configuration, globalDefaults: document.globalDefaults, defaultProfileID: defaultProfile, users: users,
-            report: report)
     }
 
     private mutating func noteIgnored() {
