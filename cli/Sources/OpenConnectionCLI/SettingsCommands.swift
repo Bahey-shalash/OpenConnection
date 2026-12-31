@@ -70,6 +70,7 @@ enum SettingsCommands {
         notes: [
             "Values that parse as JSON (true, 5, [\"a\"], {\"b\":1}) are stored as such; anything else is a string.",
             "settings.dnsProxy is always stored as text, because its value is a JSON document kept in a string.",
+            "A key that has a value takes only another of the same kind (true or false, a number, text, a list, a group), or null for the default.",
             "The change is checked against the settings revision read just before: if another writer saved in between, nothing changes.",
             "Needs the permission to change settings (see: openconnection restrictions). What programs may do is changed in the app only: here it "
                 + "can be reduced, never widened."
@@ -93,7 +94,9 @@ enum SettingsCommands {
         } else {
             try refuseBelowValue(key, in: value)
             let isText = args.flag("string") || textKeys.contains(key)
-            value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: isText))
+            let new = JSONValue.fromCommandLine(args.positionals[1], forceString: isText)
+            try refuseAnotherKind(new, for: key, in: value)
+            value.set(key, to: new)
         }
         let data = value.encoded()
         // The client would refuse it as an "invalid request", which says nothing about the size.
@@ -106,6 +109,28 @@ enum SettingsCommands {
             ctx.out("Removed \(key) (settings revision \(revisions.settingsRevision))")
         } else {
             ctx.out("\(key) = \(value.lookup(key)?.compact ?? "") (settings revision \(revisions.settingsRevision))")
+        }
+    }
+
+    /// The settings that are counted: a fraction there is as unreadable as a word. Other numbers may be stored without one and take one.
+    private static let wholeNumberKeys: Set<String> = ["settings.alert.timeoutSeconds", "settings.monitor.refreshSeconds"]
+    /// The app reads a setting only in its own kind. With another one it cannot read the settings at all, and the service ignores the value,
+    /// so what is stored says which kind a key takes. null stands for the default.
+    private static func refuseAnotherKind(_ new: JSONValue, for key: String, in settings: JSONValue) throws {
+        func kind(_ value: JSONValue) -> String? {
+            switch value {
+            case .null: nil
+            case .bool: "true or false"
+            case .number: "a number"
+            case .string: "text"
+            case .array: "a list"
+            case .object: "a group of settings"
+            }
+        }
+        guard let held = settings.lookup(key).flatMap(kind), let given = kind(new) else { return }
+        if held != given { throw CLIError.failure("\(key) takes \(held), not \(given); nothing changed") }
+        if wholeNumberKeys.contains(key), case .number(let number) = new, number != number.rounded() {
+            throw CLIError.failure("\(key) takes a whole number; nothing changed")
         }
     }
 

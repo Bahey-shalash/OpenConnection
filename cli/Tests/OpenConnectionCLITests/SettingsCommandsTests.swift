@@ -65,6 +65,42 @@ struct SettingsCommandsTests {
         #expect(both2.status == 2)
     }
 
+    private static let stored =
+        ##"{"schema":1,"settings":{"general":{"blockAllTraffic":false,"filterFailMode":"allow"},"##
+        + ##""alert":{"timeoutSeconds":20},"monitor":{"myLocation":{"latitude":47}},"apps":["a"]}}"##
+
+    /// The app reads a setting only in its own kind: with another one it cannot read the settings at all, and the service ignores the value.
+    @Test(
+        "a value of another kind than the stored one is refused",
+        arguments: [
+            ["settings.general.blockAllTraffic", "yes"], ["-s", "settings.general.blockAllTraffic", "true"],
+            ["settings.general.blockAllTraffic", "1"], ["settings.general.filterFailMode", "true"], ["settings.alert.timeoutSeconds", "2.5"],
+            ["settings.alert.timeoutSeconds", "soon"], ["settings.apps", "a"], ["settings.apps", #"{"a":1}"#], ["settings.general", "true"]
+        ])
+    func aValueOfAnotherKindIsRefused(arguments: [String]) async {
+        let s = service()
+        s.settingsData = Data(Self.stored.utf8)
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 1, "\(run.out)")
+        #expect(run.err.contains("nothing changed"), "\(run.err)")
+        #expect(s.settingsRevision == 0)
+    }
+
+    @Test(
+        "a value of the stored kind, null and a key with nothing stored are written",
+        arguments: [
+            ["settings.general.blockAllTraffic", "true"], ["settings.general.blockAllTraffic", "null"],
+            ["settings.general.filterFailMode", "denyOnOverload"], ["settings.alert.timeoutSeconds", "45"],
+            ["settings.monitor.myLocation.latitude", "47.3"], ["settings.apps", #"["b","c"]"#], ["settings.general.filterResumesAt", "soon"]
+        ])
+    func aValueOfTheStoredKindIsWritten(arguments: [String]) async {
+        let s = service()
+        s.settingsData = Data(Self.stored.utf8)
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(s.settingsRevision == 1)
+    }
+
     /// The app keeps its settings close under the service's limit, so one long value can be enough.
     @Test("a value that makes the settings too large is refused by name")
     func tooLargeSettingsAreRefusedByName() async {
