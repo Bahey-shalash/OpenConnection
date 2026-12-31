@@ -172,7 +172,10 @@ enum ConfigurationEdits {
         guard group.isBlocklist, !group.id.isEmpty else { throw ServiceError.invalidConfiguration("Only a blocklist holds a list of names") }
         // An empty list would switch the protection off without saying so; `deleteGroup` says it.
         guard !names.isEmpty else { throw ServiceError.invalidConfiguration("The list is empty") }
-        let suffixes = names.filter { PublicSuffixList.bundled?.isPublicSuffix($0) == true }
+        // In the spelling the rules are made of: "CO.UK" blocks as much as "co.uk".
+        let suffixes = names.filter { name in
+            PublicSuffixList.bundled?.isPublicSuffix(HostnameNormalizer.aceName(name, trailingDot: .stripOne) ?? name) == true
+        }
         guard suffixes.isEmpty else {
             throw ServiceError.invalidConfiguration("These would block every site under them: " + suffixes.prefix(5).joined(separator: ", "))
         }

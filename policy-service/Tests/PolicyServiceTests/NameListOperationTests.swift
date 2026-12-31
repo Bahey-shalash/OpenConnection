@@ -36,6 +36,14 @@ struct NameListOperationTests {
         #expect(error.map { "\($0)" }?.contains("co.uk") == true)
     }
 
+    @Test("a public suffix is refused however it is written", arguments: ["CO.UK", "co.uk.", "Com", "公司.cn", "xn--55qx5d.cn"])
+    func aPublicSuffixIsRefusedHoweverItIsWritten(name: String) {
+        #expect(throws: (any Error).self) {
+            let next = try apply(.replaceNameList(group: list, names: ["a.example", name]), to: Configuration(policy: Policy(rules: [])))
+            try next.validate()
+        }
+    }
+
     @Test("an empty list and a group that is no blocklist are refused")
     func anEmptyListIsRefused() {
         let current = Configuration(policy: Policy(rules: []))
