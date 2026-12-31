@@ -14,8 +14,7 @@ public struct MainWindowView: View {
     @State private var location: MainLocation
     @State private var sheet: Sheet?
     @State private var explainsPage = false
-    /// The row that a click has just chosen. The same click ends as a tap on it, which is not a second one.
-    @State private var justSelected: MainSection?
+    @State private var clicks = SidebarClicks()
     enum Sheet: Identifiable, Hashable {
         case group, blocklist(name: String, url: String), profile
         var id: Self { self }
@@ -114,15 +113,14 @@ public struct MainWindowView: View {
             get: { location.sidebarRow },
             set: { new in
                 guard let new else { return }
-                justSelected = new
+                clicks.chose(new, withKeys: NSApp.currentEvent?.type == .keyDown)
                 go(.page(new))
             })
     }
 
     /// A click on the row that is chosen already leads from a page under it, or from what a link picked there, back to its first page.
     private func choose(_ row: MainSection) {
-        defer { justSelected = nil }
-        if justSelected != row, location.sidebarRow == row { go(.top(of: row)) }
+        if clicks.ended(on: row, current: location.sidebarRow) { go(.top(of: row)) }
     }
 
     /// Five places for every day, and below them the four for people who want to see how it works.

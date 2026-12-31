@@ -118,3 +118,16 @@ public struct MainLocation: Codable, Equatable, Sendable {
     /// A click on a sidebar row. Rules and Status come back on the tab they were left on.
     public mutating func selectRow(_ row: MainSection) { section = row }
 }
+
+/// Tells a click on the sidebar row that is chosen already from the click that has just chosen it: the list reports the choice first, and then the
+/// same click ends on the row.
+struct SidebarClicks {
+    private var justChosen: MainSection?
+    /// The list chose a row. With the arrow keys no click follows that would end on it.
+    mutating func chose(_ row: MainSection, withKeys: Bool) { justChosen = withKeys ? nil : row }
+    /// A click ended on a row while `current` is chosen. True when the row was chosen before that click.
+    mutating func ended(on row: MainSection, current: MainSection) -> Bool {
+        defer { justChosen = nil }
+        return justChosen != row && current == row
+    }
+}
