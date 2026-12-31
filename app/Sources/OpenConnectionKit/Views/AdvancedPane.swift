@@ -132,7 +132,13 @@ struct AdvancedPane: View {
         (loadProblem, saved) = (nil, nil)
         do {
             try backup.loadRules(Data(contentsOf: url), name: url.lastPathComponent)
-        } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
+        } catch {
+            loadProblem = tr("Import failed: %@", errorText(error))
+            return
+        }
+        Task {
+            do { try await backup.confirmLoaded() } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
+        }
     }
     /// A file from the Finder goes where its kind belongs.
     private func take(_ files: [URL]) {

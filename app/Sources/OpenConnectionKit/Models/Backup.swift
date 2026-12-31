@@ -191,6 +191,13 @@ public struct LoadedRules: Equatable, Sendable {
             fileName: name, rulesBefore: count, rulesAfter: store.rules.count, changedProtection: !before.protectedChanges(to: store.settings).isEmpty,
             ownerNotes: notes)
     }
+    /// The service can still refuse what was loaded. It then shows what it holds again, and the page must not say that the file is in.
+    public func confirmLoaded() async throws {
+        await store.flushRemote()
+        guard store.lastChangeFailed else { return }
+        (loaded, beforeLoad, afterLoad) = (nil, nil, nil)
+        throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration."))
+    }
     /// Takes the last load back, after keeping a copy of what is there. When rules or settings changed since the load, nothing is
     /// replaced yet: `goBackCopyPath` asks, and `confirmGoBack` or `keepChanges` answers.
     public func goBack() throws {

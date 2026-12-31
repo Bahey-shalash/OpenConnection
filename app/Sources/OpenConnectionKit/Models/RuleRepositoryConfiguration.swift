@@ -33,9 +33,24 @@ extension RuleRepository {
                 return rule
             }
         }
+        // A site allowed in this profile alone is allowed nowhere now, and one without profiles would be allowed everywhere.
+        var changed: [RuleGroup] = []
+        for i in (candidate.groups ?? []).indices {
+            guard var group = candidate.groups?[i], group.exceptions?.contains(where: { $0.profiles?.contains(id) == true }) == true else { continue }
+            let left = (group.exceptions ?? []).compactMap { exception -> ListException? in
+                var exception = exception
+                exception.profiles?.removeAll { $0 == id }
+                return exception.profiles?.isEmpty == true ? nil : exception
+            }
+            group.exceptions = left.isEmpty ? nil : left
+            candidate.groups?[i] = group
+            changed.append(group)
+        }
         try commit(candidate, profiles: profiles.filter { $0.id != id })
         if deleteRules { for m in members { ruleMetadata.removeValue(forKey: m) } } else { approveNot(members) }
-        emit((deleteRules ? members.map { .deleteRule(id: $0) } : members.compactMap { m in rule(m).map { .upsertRule($0) } }) + [.deleteProfile(id: id)])
+        let ofRules: [ConfigurationOperation] =
+            deleteRules ? members.map { .deleteRule(id: $0) } : members.compactMap { m in rule(m).map { .upsertRule($0) } }
+        emit(ofRules + changed.map { .upsertGroup($0) } + [.deleteProfile(id: id)])
         if activeProfileID == id { activeProfileID = nil }
         persist()
     }
@@ -95,6 +110,10 @@ extension RuleRepository {
                     notes[group.id]?.kind = .subscribed
                     notes[group.id]?.subscriptionURL = url
                 }
+            }
+            // What was kept from here has to fit what the file holds, or the service refuses all of it later.
+            do { try Configuration(policy: incoming, profiles: state.configuration.profiles).validate() } catch {
+                throw StoreError.invalid(errorText(error))
             }
         }
         policy = incoming

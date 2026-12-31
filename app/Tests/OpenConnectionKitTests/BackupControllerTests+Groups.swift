@@ -124,6 +124,39 @@ extension BackupControllerTests {
         #expect(store.repository.groups.contains { $0.id == held.descriptor.groupID })
         #expect(!store.rules.contains { $0.id == "travel-exception" })
     }
+
+    @Test("a file that the service refuses after all is not shown as loaded")
+    func aRefusedFileIsNotShownAsLoaded() async throws {
+        let store = makeStore()
+        let backend = FakeBackend()
+        await store.attach(backend)
+        let other = makeStore()
+        try other.add(domainRule(.deny, "ads.example.com", id: "theirs"), approved: true)
+        let wizard = wizard(store)
+        await backend.loseNextAnswer(.changeNotMade)
+        try wizard.loadRules(try other.exportBackup(), name: "rules.json")
+        await #expect(throws: (any Error).self) { try await wizard.confirmLoaded() }
+        #expect(wizard.loaded == nil)
+    }
+
+    @Test("a rule moved into an online list after the file was saved is there once after the file comes back", arguments: [false, true])
+    func aMovedRuleIsNotThereTwice(loaded: Bool) async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        try store.add(domainRule(.deny, "ads.example.com", id: "mine"), approved: true)
+        await store.flushRemote()
+        let file = loaded ? try store.exportBackup() : try wizard(store).exportBackup(lossless: true).data
+        let held = try await store.mirror.addSubscription(url: "https://lists.example.org/team.lsrules", name: "Team", kind: .ruleGroup)
+        var moved = try #require(store.repository.rule("mine"))
+        moved.groupID = held.descriptor.groupID
+        try store.update(moved)
+        await store.flushRemote()
+        if loaded { try wizard(store).loadRules(file, name: "rules.json") } else { try restore(backup: file, into: store) }
+        await store.flushRemote()
+        #expect(store.rules.filter { $0.id == "mine" }.map(\.groupID) == [nil], "as the file has it")
+        #expect(!store.lastChangeFailed, "\(store.syncMessage ?? "")")
+        #expect(store.repository.groups.contains { $0.id == held.descriptor.groupID })
+    }
 }
 
 extension BackupControllerTests {

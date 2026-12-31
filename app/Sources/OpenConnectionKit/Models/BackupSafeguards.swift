@@ -293,8 +293,10 @@ extension RuleRepository {
         let ids = Set(lists.map(\.id))
         let profileIDs = Set(kept.map(\.id))
         // A rule for a profile that goes could never apply, and the service refuses it.
-        result.rules.append(
-            contentsOf: policy.rules.filter { $0.groupID.map(ids.contains) == true && $0.profileID.map(profileIDs.contains) != false })
+        let held = policy.rules.filter { $0.groupID.map(ids.contains) == true && $0.profileID.map(profileIDs.contains) != false }
+        // A rule moved into the list after the file was saved is also in the file, where it was then. The file's stays.
+        let twice = Set(incoming.rules.rules(withIDs: Set(held.map(\.id))).map(\.id))
+        result.rules.append(contentsOf: held.filter { !twice.contains($0.id) })
         return result
     }
     /// What the app notes beside the rules of a group that a restore brings. A backup holds no more than its name and description.
