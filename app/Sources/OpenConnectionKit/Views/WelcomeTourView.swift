@@ -27,6 +27,8 @@ struct TourPresetChoice: Equatable {
     private(set) var isMade = false
     /// "Block ads too". Nil until the page came up, or when the list is there already and the page does not ask.
     var blocksAds: Bool?
+    /// The welcome asked for the list at some point, so unticking it again has to take it away.
+    private var askedForAds = false
     mutating func pick(_ preset: FirewallPreset) { picked = preset }
     /// The first time, the calm choice and the ad list are ticked. They count only when the person goes on and has them before their eyes.
     @MainActor mutating func begin(in repository: RuleRepository) {
@@ -40,10 +42,17 @@ struct TourPresetChoice: Equatable {
     /// The background service may have answered while the page was open, and hold rules. Then nothing is changed.
     @MainActor mutating func make(in repository: RuleRepository, history: ChangeHistory) {
         guard isOffered(by: repository) else { return }
-        if let blocksAds, (try? repository.guardEditing()) != nil { repository.settings.general.adListWanted = blocksAds }
+        if let blocksAds, (try? repository.guardEditing()) != nil {
+            repository.settings.general.adListWanted = blocksAds
+            if blocksAds { askedForAds = true }
+        }
         guard let picked else { return }
         isMade = true
         history.use(picked, in: repository)
+    }
+    /// Brings the lists in line with the box. A failure keeps the wish for the next time the service connects.
+    @MainActor func settleAdList(in mirror: ConfigurationMirror) async {
+        if askedForAds, blocksAds == false { try? await mirror.removeAdList() } else { try? await mirror.addWantedAdList() }
     }
 }
 
@@ -68,6 +77,8 @@ struct WelcomeTourView: View {
     @State private var page: Int
     @State private var choice = TourPresetChoice()
     @State private var reviewingApps = false
+    /// The ad list being added or removed. The next change waits for it, so that a quick Back and Continue ends as the box says.
+    @State private var adList: Task<Void, Never>?
     /// Which way the steps move: forward from the right, back from the left.
     @State private var forward = true
     /// `page` is the step to begin with.
@@ -152,7 +163,10 @@ struct WelcomeTourView: View {
         if shown == .preset, forward {
             choice.make(in: repository, history: history)
             // With the service here already. Otherwise, and after a failure, it is added when the service comes.
-            Task { try? await mirror.addWantedAdList() }
+            adList = Task { [choice, adList] in
+                await adList?.value
+                await choice.settleAdList(in: mirror)
+            }
         }
         Motion.run(.standard) { page = next }
         // The cursor stays on the button that turned the page.

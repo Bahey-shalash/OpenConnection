@@ -83,6 +83,42 @@ import Testing
         #expect(names == [list.name, list.name + " 2", list.name + " 3"], "each has a name of its own")
     }
 
+    @Test("unticking the ad list after going back in the welcome takes it away again")
+    func untickingLaterTakesTheListAway() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        var choice = TourPresetChoice()
+        store.settings.general.welcomeShown = true
+        choice.begin(in: store.repository)
+        choice.blocksAds = true
+        choice.make(in: store.repository, history: AppGraph.testing().history)
+        await choice.settleAdList(in: store.mirror)
+        #expect(store.repository.has(list))
+        choice.blocksAds = false
+        choice.make(in: store.repository, history: AppGraph.testing().history)
+        await choice.settleAdList(in: store.mirror)
+        #expect(store.mirror.status.subscriptions.isEmpty)
+        #expect(!store.repository.has(list))
+        choice.blocksAds = true
+        choice.make(in: store.repository, history: AppGraph.testing().history)
+        await choice.settleAdList(in: store.mirror)
+        #expect(store.repository.has(list), "ticked again, it comes back")
+    }
+
+    @Test("a list the person added by themselves stays when the welcome's box is off")
+    func anOwnListStays() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        var choice = TourPresetChoice()
+        store.settings.general.welcomeShown = true
+        choice.begin(in: store.repository)
+        choice.blocksAds = false
+        try await store.mirror.add(list)
+        choice.make(in: store.repository, history: AppGraph.testing().history)
+        await choice.settleAdList(in: store.mirror)
+        #expect(store.repository.has(list))
+    }
+
     @Test("a list without forwarded links gets no exceptions")
     func otherListsGetNoExceptions() async throws {
         let store = makeStore()

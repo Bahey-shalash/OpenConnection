@@ -105,6 +105,12 @@ extension ConfigurationMirror {
             throw error
         }
     }
+    /// Takes the welcome's ad list away again, with its entries. Without it there is nothing to do.
+    func removeAdList() async throws {
+        let url = BuiltInBlocklists.adList.url
+        guard let added = status.subscriptions.first(where: { $0.descriptor.url == url }) else { return }
+        try await removeSubscription(added, deleteRules: true)
+    }
     /// Leaves the link services out of a list that names them. The first download may finish at the same moment, and the service then refuses the
     /// change, so it is sent again.
     func letLinksThrough(_ names: [String], inList groupID: String) async throws {
