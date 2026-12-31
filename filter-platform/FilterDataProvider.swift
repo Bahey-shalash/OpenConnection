@@ -213,7 +213,11 @@ class FilterDataProvider: NEFilterDataProvider {
     /// Runs on state. Names a new flow. An earlier one with the same identifier is over: its reports could not be told from this one's.
     private func name(_ socket: NEFilterSocketFlow) -> UUID {
         let (name, earlier) = names.add(socket.identifier) { pending.holds($0) || running[$0] != nil }
-        if let earlier, running.removeValue(forKey: earlier) != nil { connection.bridge?.cancel(flowID: earlier) }
+        if let earlier {
+            // Not resumed when it still waits: macOS would take that for the answer to the new one.
+            let waited = pending.close(earlier) != nil
+            if running.removeValue(forKey: earlier) != nil || waited { connection.bridge?.cancel(flowID: earlier) }
+        }
         return name
     }
     /// Runs on state. Holds a new flow for the connected bridge, or for the next one, with its backstop timer, or says why it cannot be held.

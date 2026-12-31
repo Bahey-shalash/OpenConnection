@@ -178,4 +178,25 @@ extension FilterDataProviderTests {
         #expect(provider.updated.count == 1)
         await provider.stopAndWait()
     }
+
+    /// The program gave up while its flow waited, and macOS gave the identifier to a new flow. macOS knows both by that identifier, so an answer
+    /// for the first one would let the second one through.
+    @Test("a flow that waits is let go of when a new flow has its identifier")
+    func aWaitingFlowIsLetGoOfWhenItsIdentifierIsReused() async throws {
+        let bridge = FakeDecisionBridge()
+        let provider = RecordingFilterProvider(bridges: [bridge])
+        try await provider.startAndWaitForBridge()
+        let earlier = socketFlow()
+        let later = StubSocketFlow(id: earlier.identifier, token: earlier.sourceAppAuditToken, host: "192.0.2.8")
+        #expect(kind(provider.handleNewFlow(earlier)) == "pause")
+        #expect(kind(provider.handleNewFlow(later)) == "pause")
+        #expect(bridge.cancelled == [earlier.identifier] && provider.pendingCount == 1)
+        bridge.completion(for: earlier.identifier)?(.allow)
+        provider.settle()
+        #expect(provider.resumed.isEmpty, "the answer was for the first flow")
+        bridge.completion(for: try #require(bridge.decided.last).id)?(.deny)
+        provider.settle()
+        #expect(provider.resumed.map { kind($0.verdict) } == ["drop"])
+        await provider.stopAndWait()
+    }
 }
