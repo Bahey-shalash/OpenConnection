@@ -1,0 +1,104 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// The lists that ship with the app, and the person's own list, through a backup and back.
+extension BackupControllerTests {
+    /// A store with the first list of the catalogue, read from a file the test changes as a new version of the app would.
+    @MainActor private final class ShippedList {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let item = BuiltInBlocklists.catalogue[0]
+        let store: RuleStore
+        let group: String
+
+        init(_ store: RuleStore, names: String) throws {
+            self.store = store
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data(names.utf8).write(to: folder.appendingPathComponent(item.id + ".txt"))
+            group = try store.repository.installBuiltIn(item, from: folder).id
+        }
+        deinit { try? FileManager.default.removeItem(at: folder) }
+        /// The first start of an app whose file says this.
+        func update(to names: String, build: Int = BuiltInBlocklists.bundledBuild) throws {
+            try Data(names.utf8).write(to: folder.appendingPathComponent(item.id + ".txt"))
+            try start(build: build)
+        }
+        func start(build: Int = BuiltInBlocklists.bundledBuild) throws { try store.repository.refreshBuiltInBlocklists(from: folder, build: build) }
+        func add(_ name: String) throws { try store.repository.addEntries(Data((name + "\n").utf8), to: group) }
+        func names() throws -> [String] {
+            let list = try #require(store.repository.builtInGroup(item.id))
+            return store.rules(inGroup: list.id).compactMap { $0.destination?.value }.sorted()
+        }
+    }
+
+    /// A file of a version that did not note what the app had read of its lists.
+    private func withoutNotes(_ backup: Data) throws -> Data {
+        var file = try #require(JSONSerialization.jsonObject(with: backup) as? [String: Any])
+        var defaults = try #require(file["globalDefaults"] as? [String: Any])
+        defaults["openconnection-lists"] = nil
+        file["globalDefaults"] = defaults
+        return try JSONSerialization.data(withJSONObject: file)
+    }
+    private func backup(of store: RuleStore) throws -> Data {
+        try BackupController(store: store, vault: NoVault(), clock: ManualClock(now: FixedAppState.created)).exportBackup(lossless: true).data
+    }
+    private func restore(_ backup: Data, into store: RuleStore) throws {
+        try store.restoreBackup(LSBackup.import(backup, options: LSBackupImportOptions(now: FixedAppState.created)))
+    }
+
+    @Test("a name the app dropped and the person added back stays after a restore", arguments: [true, false])
+    func aNameAddedBackStays(noted: Bool) throws {
+        let list = try ShippedList(makeStore(), names: "a.example\ngone.example\n")
+        try list.update(to: "a.example\n")
+        #expect(try list.names() == ["a.example"])
+        try list.add("gone.example")
+        let file = try backup(of: list.store)
+        try restore(noted ? file : withoutNotes(file), into: list.store)
+        try list.start()
+        #expect(try list.names() == ["a.example", "gone.example"])
+    }
+
+    @Test("a name the app itself dropped goes again after a restore onto a Mac with a newer version, what the person changed stays")
+    func aNewerAppDropsItsOwnNames() throws {
+        let old = try ShippedList(makeStore(), names: "a.example\ngone.example\nunwanted.example\n")
+        try old.add("mine.example")
+        try old.store.delete(ruleIDs: old.store.rules(inGroup: old.group).filter { $0.destination?.value == "unwanted.example" }.map(\.id))
+        let file = try backup(of: old.store)
+        // The newer version never had the name, so only the file knows whose it is.
+        let new = try ShippedList(makeStore(), names: "a.example\nnew.example\nunwanted.example\n")
+        try restore(file, into: new.store)
+        #expect(try new.names() == ["a.example", "gone.example", "mine.example"])
+        try new.start()
+        #expect(try new.names() == ["a.example", "mine.example", "new.example"])
+    }
+
+    @Test("without the notes nothing tells whose name it is, and it goes on being blocked")
+    func aFileWithoutNotesKeepsTheName() throws {
+        let old = try ShippedList(makeStore(), names: "a.example\ngone.example\n")
+        let file = try withoutNotes(backup(of: old.store))
+        let new = try ShippedList(makeStore(), names: "a.example\n")
+        try restore(file, into: new.store)
+        try new.start()
+        #expect(try new.names() == ["a.example", "gone.example"])
+    }
+
+    @Test("an older version of the app does not take back what a newer one brought in the file")
+    func anOlderAppLeavesTheNewerList() throws {
+        let newer = try ShippedList(makeStore(), names: "a.example\n")
+        try newer.update(to: "a.example\nnew.example\n", build: 9)
+        let older = try ShippedList(makeStore(), names: "a.example\n")
+        try restore(backup(of: newer.store), into: older.store)
+        try older.start(build: 8)
+        #expect(try older.names() == ["a.example", "new.example"])
+        try older.start(build: 10)
+        #expect(try older.names() == ["a.example"], "a later version whose file lacks the name")
+    }
+}
+
+private struct NoVault: BackupVaulting {
+    func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL { URL(fileURLWithPath: "/vault/copy.lsbackup") }
+    func copies() -> [URL] { [] }
+}

@@ -86,6 +86,11 @@ extension RuleRepository {
         }
         try commit(candidate)
         emit(operations)
+        // A name that is added again is not one the app's file dropped any more, but the person's.
+        if let dropped = groupMetadata[group.id]?.droppedNames, !dropped.isEmpty, !new.isEmpty {
+            let added = Set(entries.lazy.filter { new.contains($0.id) }.compactMap { $0.destination?.value })
+            groupMetadata[group.id]?.droppedNames = dropped.filter { !added.contains($0) }
+        }
         for id in gone { ruleMetadata.removeValue(forKey: id) }
         let approved = !settings.advanced.markNewBlocklistEntriesUnapproved
         // Nothing is written down about every entry of a long list, only that somebody has to look at it.

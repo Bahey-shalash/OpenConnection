@@ -287,11 +287,13 @@ extension RuleRepository {
             rule.isApproved = nil
             return rule
         }
-        let notes = (incoming.groups ?? []).map { ($0.id, described($0, restoring: incoming.rules)) }
+        let shipped = carriedShippedLists(in: result)
+        let groups = incoming.groups ?? []
+        let notes = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, described($0, restoring: incoming.rules, carried: shipped)) })
         try commit(incoming, profiles: result.configuration.profiles)
         let now = self.now
         ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now, approved: !new.contains($0.id))) })
-        groupMetadata = Dictionary(uniqueKeysWithValues: notes)
+        groupMetadata = notes
         if let carried = carriedSettings(in: result) {
             settings = before.taking(carried, protectedToo: applyProtectedSettings)
         } else {
@@ -303,7 +305,7 @@ extension RuleRepository {
         onReplaced()
     }
     /// The online lists the service fetches, by group, with their addresses. The command line adds lists without a note of the app's.
-    private var onlineLists: [String: String] {
+    var onlineLists: [String: String] {
         guard isRemote else { return [:] }
         var lists = groupMetadata.compactMapValues(\.subscriptionURL)
         for info in (link as? ConfigurationMirror)?.status.subscriptions ?? [] { lists[info.descriptor.groupID] = info.descriptor.url }
@@ -338,37 +340,6 @@ extension RuleRepository {
         result.exceptions = exceptions.isEmpty ? nil : exceptions
         let off = (group.disabledInProfiles ?? []).filter(profiles.contains)
         result.disabledInProfiles = off.isEmpty ? nil : off
-        return result
-    }
-    /// What the app notes beside the rules of a group that a restore brings. A backup holds no more than its name and description.
-    func described(_ group: RuleGroup, restoring restored: RuleList? = nil) -> GroupMetadata {
-        // A list that came with the app has another identifier on another Mac, and the same name.
-        let held =
-            groupMetadata[group.id] != nil ? group.id : groupMetadata.first { $0.value.builtInID != nil && $0.value.name == group.name }?.key
-        var note = held.flatMap { groupMetadata[$0] } ?? GroupMetadata(name: group.id, kind: group.isBlocklist ? .imported : .local)
-        // The next start has to make the restored list match the app's file again, while what the person had removed by then stays removed.
-        // Names the file gained since the save go with the restore: forgetting that they were read lets them come again. Names it dropped
-        // since come back with it: noting them as read lets them go again. Any other name that comes back is one the person added.
-        if let restored, let held, let read = note.shippedNames {
-            let back = Set(restored.rules(inGroup: group.id).compactMap { $0.destination?.value })
-            let now = Set(rules(inGroup: held).compactMap { $0.destination?.value })
-            let lost = now.subtracting(back)
-            note.shippedNames = read.filter { !lost.contains($0) } + back.intersection(note.droppedNames ?? []).subtracting(read).sorted()
-        }
-        if let name = group.name { note.name = name }
-        if let details = group.descriptionText { note.details = details }
-        // On another Mac nothing tells that this is the person's own list of sites, which "Block for Every App" looks for, but its name and that it
-        // came with a description. A list from a file has none.
-        if held == nil, group.isBlocklist, note.name == Self.myBlocklistName, !note.details.isEmpty { note.kind = .local }
-        if let url = onlineLists[group.id] { (note.kind, note.subscriptionURL) = (.subscribed, url) }
-        return note
-    }
-    /// The group with the name and description the pages show, for a backup: they live beside the rules, not in them.
-    func named(_ group: RuleGroup) -> RuleGroup {
-        guard let note = groupMetadata[group.id] else { return group }
-        var result = group
-        result.name = note.name
-        if !note.details.isEmpty { result.descriptionText = note.details }
         return result
     }
 }

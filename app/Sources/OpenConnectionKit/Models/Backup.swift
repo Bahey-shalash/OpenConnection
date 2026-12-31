@@ -115,9 +115,13 @@ public struct LoadedRules: Equatable, Sendable {
     // MARK: export
 
     func globalDefaults() -> [String: JSONValue] {
-        // The vendor's `globalDefaults` is a settings object. Ours is carried under one key, which our own import reads back.
-        guard let data = try? JSONEncoder().encode(store.settings), let value = try? JSONValue(parsing: data) else { return [:] }
-        return ["openconnection-settings": value]
+        // The vendor's `globalDefaults` is a settings object. Ours is carried under keys of its own, which our own import reads back.
+        func value(_ object: some Encodable) -> JSONValue? { (try? JSONEncoder().encode(object)).flatMap { try? JSONValue(parsing: $0) } }
+        var defaults: [String: JSONValue] = [:]
+        defaults["openconnection-settings"] = value(store.settings)
+        let lists = store.repository.shippedListsToCarry
+        if !lists.isEmpty { defaults[RuleRepository.shippedListsKey] = value(lists) }
+        return defaults
     }
     /// `lossless` adds the `x-openconnection*` keys so a restore into OpenConnection loses nothing.
     public func exportBackup(lossless: Bool) throws -> LSBackupExportResult {
