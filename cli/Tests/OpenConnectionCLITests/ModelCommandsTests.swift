@@ -76,6 +76,21 @@ struct ModelCommandsTests {
         #expect(target.configuration.policy.rules.isEmpty, "nothing was applied")
     }
 
+    @Test("a restored file cannot leave the filter off in the rules, where nothing switches it on again")
+    func aRestoreDoesNotCarryTheFilterSwitchOfThePolicy() async {
+        var off = sampleConfiguration()
+        off.policy.filterEnabled = false
+        for export in [[], ["--format", "lsbackup", "--clone-extensions"]] {
+            let files = MemoryFiles()
+            _ = await invoke(["export-model"] + export + ["/tmp/m"], service: FakeService(configuration: off), files: files)
+            let target = service()
+            let r = await invoke(["restore-model", "--no-settings", "/tmp/m"], service: target, files: files)
+            #expect(r.status == 0, "\(r.err)")
+            #expect(target.configuration.policy.filterEnabled != false, "\(export): the engine would allow every connection")
+            #expect(r.err.contains("filter switched off"), "\(export): \(r.err)")
+        }
+    }
+
     @Test("restore expect revision and dry run")
     func restoreExpectRevisionAndDryRun() async {
         let source = service()

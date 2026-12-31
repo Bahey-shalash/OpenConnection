@@ -290,7 +290,13 @@ enum ModelCommands {
                 ? prepareBackup(data, userMap: userMap, list: args.flag("list-users"), args: args, ctx)
                 : prepareModel(data, userMap: userMap, list: args.flag("list-users"), ctx)
         else { return }
-        let configuration = prepared.configuration
+        // A file does not switch the filter off. The policy has a switch of its own, which the app never shows and no command sets: left off,
+        // every connection gets through while protection reads as on.
+        var configuration = prepared.configuration
+        if configuration.policy.filterEnabled == false {
+            ctx.err("note: the file has the filter switched off in its rules, which is not carried over; 'openconnection pause' switches protection off")
+        }
+        configuration.policy.filterEnabled = nil
 
         let service = try ctx.service()
         let current = try await service.revisions()
