@@ -76,8 +76,9 @@ public struct Allowance: Equatable, Sendable {
         let place = c.host.map { Destination(.host, $0) } ?? Destination(.ip, c.remoteAddress)
         let now = store.now
         let rules = store.rules.individual.filter { r in
-            r.action == .allow && r.presentation == nil && r.destination == place && r.process?.path == c.processPath
-                && (r.helper == nil || r.helper?.path == c.via) && r.enabled != false && r.ports == nil && r.lifetime?.hasExpired(at: now) != true
+            r.action == .allow && r.presentation == nil && r.destination == place
+                && AppSubject.isSame(r.process?.path, c.processPath) && (r.helper == nil || AppSubject.isSame(r.helper?.path, c.via)) && r.enabled != false
+                && r.ports == nil && r.lifetime?.hasExpired(at: now) != true
                 && repository.metadata(for: r.id).createdAt >= c.lastSeen
         }
         guard !rules.isEmpty else { return nil }
@@ -94,7 +95,9 @@ public struct Allowance: Equatable, Sendable {
     }
     /// The rule that blocks the whole app for now, if one does.
     public func block(of processPath: String) -> TemporaryVerdict? {
-        let whole = store.rules.individual.filter { $0.action == .deny && $0.destination == nil && $0.process?.path == processPath && $0.helper == nil }
+        let whole = store.rules.individual.filter {
+            $0.action == .deny && $0.destination == nil && AppSubject.isSame($0.process?.path, processPath) && $0.helper == nil
+        }
         let ids = Set(whole.map(\.id))
         return active.first { ids.contains($0.id) }
     }
@@ -207,7 +210,7 @@ public struct Allowance: Equatable, Sendable {
         guard let path = rule.process?.path else { return [] }
         let subject = AppSubject(path: path, signature: readSignature(path))
         return store.rules.individual.filter { old in
-            guard old.action != rule.action, old.presentation == nil, old.helper?.path == rule.helper?.path, subject.isNamed(by: old.process),
+            guard old.action != rule.action, old.presentation == nil, AppSubject.isSame(old.helper?.path, rule.helper?.path), subject.isNamed(by: old.process),
                 old.groupID == nil, old.profileID == nil, old.userID == nil || old.userID == getuid(),
                 duration == .permanent || old.lifetime != nil && old.id.hasPrefix(Self.originPrefix)
             else { return false }

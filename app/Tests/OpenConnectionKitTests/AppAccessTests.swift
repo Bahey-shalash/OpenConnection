@@ -113,6 +113,45 @@ struct AppAccessTests {
         #expect(try verdict(tool, to: "good.example.com", in: repository) == .allow, "one Undo takes all of it back")
     }
 
+    /// The block is about every place of the app itself. A rule that is narrower in another way was decided about something else.
+    @Test("choosing Blocked leaves the rules of others, of helpers and of switched-off places as they are")
+    func blockedLeavesNarrowerRulesAlone() throws {
+        func allow(_ id: String, _ change: (inout Rule) -> Void) -> Rule {
+            var rule = Rule(id: id, action: .allow, priority: RulePriority.extraHigh)
+            rule.process = IdentityPattern(path: tool.path)
+            rule.destination = Destination(.host, "\(id).example.com")
+            change(&rule)
+            return rule
+        }
+        let repository = repository()
+        let others = [
+            allow("helper") { $0.helper = IdentityPattern(path: "/opt/helper") }, allow("incoming") { $0.direction = .incoming },
+            allow("off") { $0.enabled = false }, allow("theirs") { $0.userID = getuid() + 1 }
+        ]
+        try repository.add(others, approved: true)
+        try repository.setAccess(.block, for: tool, pathOnly: false)
+        for rule in others { #expect(repository.rule(rule.id)?.priority == RulePriority.extraHigh, "\(rule.id)") }
+    }
+
+    /// macOS runs a downloaded app that was not moved from another random folder at every start, and the engine's block follows it.
+    @Test("an app that macOS runs from another folder is shown as blocked, and can be allowed again")
+    func aMovedDownloadKeepsItsDecision() throws {
+        func app(_ folder: String) -> AppSubject {
+            AppSubject(path: "/private/var/folders/ab/cd/T/AppTranslocation/\(folder)/d/Tool.app/Contents/MacOS/Tool")
+        }
+        let (first, next) = (app("11111111-1111-1111-1111-111111111111"), app("22222222-2222-2222-2222-222222222222"))
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let repository = graph.store.repository
+        try repository.setAccess(.block, for: first, pathOnly: true)
+        #expect(standing(next, in: repository)?.access == .block)
+        #expect(standing(next, in: repository)?.isDefault == false, "the page shows the block as the app's own")
+        try graph.history.perform("Change App Access") { try repository.setAccess(.allow, for: next, pathOnly: true) }
+        #expect(try verdict(next, to: "api.example.com", in: repository) == .allow, "the old block is replaced")
+        graph.history.undo()
+        #expect(try verdict(next, to: "api.example.com", in: repository) == .deny, "one Undo brings the block back")
+        #expect(repository.rules.count == 1)
+    }
+
     @Test("an allowed app still cannot reach a blocked site")
     func allowedAppStillCannotReachABlockedSite() throws {
         let repository = repository()

@@ -65,11 +65,16 @@ public struct AppSubject: Equatable, Hashable, Sendable {
     /// Whether a rule names this program. A rule for any process names none.
     func isNamed(by pattern: IdentityPattern?) -> Bool {
         guard let pattern, pattern.path != nil || pattern.codeIdentifier != nil else { return false }
-        if let p = pattern.path, p != path { return false }
+        if let p = pattern.path, !StablePathKey.isSameProgram(p, path) { return false }
         if let c = pattern.codeIdentifier, let mine = codeIdentifier, c != mine { return false }
         if pattern.path == nil, codeIdentifier == nil { return false }
         if let t = pattern.teamIdentifier, let mine = teamIdentifier, t != mine { return false }
         return true
+    }
+    /// Whether two rules' paths, or a rule's and a connection's, stand for one program, as the engine reads them. Either may be absent.
+    static func isSame(_ path: String?, _ other: String?) -> Bool {
+        guard let path, let other else { return path == other }
+        return StablePathKey.isSameProgram(path, other)
     }
     /// How a new rule names this program: by its developer's signature when there is one, which survives an update and a move, else by path.
     func pattern(pathOnly: Bool) -> IdentityPattern {
@@ -136,9 +141,11 @@ extension RuleRepository {
     }
     /// "Allow" on a blocked connection lifts one place to the priority of the block, where the narrower rule wins. Blocked was chosen after it.
     func closePlaces(of subject: AppSubject) throws {
+        // The block is for every place of the app itself, for this person: what is narrower in any other way is not this choice's to change.
         let above = rules.individual.filter {
-            $0.action == .allow && $0.presentation == nil && ($0.priority ?? RulePriority.regular) >= RulePriority.extraHigh
-                && subject.isNamed(by: $0.process)
+            $0.action == .allow && $0.presentation == nil && $0.enabled != false && $0.helper == nil && $0.groupID == nil && $0.profileID == nil
+                && ($0.userID == nil || $0.userID == getuid()) && $0.direction != .incoming
+                && ($0.priority ?? RulePriority.regular) >= RulePriority.extraHigh && subject.isNamed(by: $0.process)
         }
         for var rule in above {
             rule.priority = rule.lifetime == nil ? RulePriority.regular : RulePriority.high

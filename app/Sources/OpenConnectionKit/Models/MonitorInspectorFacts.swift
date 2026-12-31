@@ -89,7 +89,8 @@ public struct MonitorRowFacts {
         let deciding = Set(records.compactMap(\.ruleID))
         // Only a rule kept whole can name a program.
         let own = all.individual.filter { r in
-            processPath != nil && r.process?.path == processPath && (row.via == nil || r.helper == nil || r.helper?.path == row.via)
+            processPath != nil && AppSubject.isSame(r.process?.path, processPath)
+                && (row.via == nil || r.helper == nil || AppSubject.isSame(r.helper?.path, row.via))
         }
         let rules = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
         return (rules, Array(deciding.subtracting(rules.map(\.id))).sorted())
