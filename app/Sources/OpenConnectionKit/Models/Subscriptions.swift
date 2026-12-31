@@ -37,7 +37,9 @@ public enum SubscriptionText {
     }
     static func label(_ key: String) -> String {
         let known = [
-            "cosmeticRulesIgnored": "Cosmetic rules ignored", "unsupportedRules": "Unsupported rules", "exceptions": "Exceptions skipped",
+            "cosmeticRulesIgnored": "Cosmetic rules ignored", "unsupportedRules": "Unsupported rules", "exceptions": "Exception lines",
+            "removedByExceptions": "Names left out by exceptions", "unrepresentableExceptions": "Exceptions that could not be applied",
+            "wholeSpaceRefused": "Addresses too wide to block",
             "ipv4": "IPv4 entries", "ipv6": "IPv6 entries", "ipv4Entries": "IPv4 entries", "ipv6Entries": "IPv6 entries",
             "cosmetic": "Cosmetic rules ignored", "unsupported": "Unsupported rules", "publicSuffixes": "Too broad to block"
         ]

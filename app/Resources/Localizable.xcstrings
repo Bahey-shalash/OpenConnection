@@ -528,6 +528,17 @@
         }
       }
     },
+    "Addresses too wide to block": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Sperren zu weit gefasste Adressen"
+          }
+        }
+      }
+    },
     "Another app's DNS proxy, for example of a VPN, has taken its place, or it was switched off in System Settings. macOS runs one DNS proxy at a time.": {
       "extractionState": "manual",
       "localizations": {
@@ -568,6 +579,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "App-Signaturen"
+          }
+        }
+      }
+    },
+    "Exception lines": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausnahmezeilen"
+          }
+        }
+      }
+    },
+    "Exceptions that could not be applied": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht anwendbare Ausnahmen"
+          }
+        }
+      }
+    },
+    "Names left out by exceptions": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Durch Ausnahmen ausgelassene Namen"
           }
         }
       }
@@ -16083,17 +16127,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausnahme %@: Der unverschlüsselte Server muss eine IP-Adresse sein."
-          }
-        }
-      }
-    },
-    "Exceptions skipped": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ausnahmen übersprungen"
           }
         }
       }
