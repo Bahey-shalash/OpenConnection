@@ -7231,6 +7231,17 @@
         }
       }
     },
+    "Number %lld is %@. Choose that as the protocol.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Nummer %lld ist %@. Wählen Sie das als Protokoll."
+          }
+        }
+      }
+    },
     "Number of connections": {
       "extractionState": "manual",
       "localizations": {
@@ -26531,6 +26542,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das wurde vielleicht nicht ausgeblendet. Aktualisieren Sie, bevor Sie es erneut versuchen. (%@)"
+          }
+        }
+      }
+    },
+    "This number is not the one of %@. Clear it, or choose Any as the protocol.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Nummer gehört nicht zu %@. Löschen Sie sie, oder wählen Sie als Protokoll „Beliebig“."
           }
         }
       }

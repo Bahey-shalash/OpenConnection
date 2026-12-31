@@ -295,6 +295,8 @@ public struct RuleDraft: Codable, Equatable, Sendable {
         }
         if !customProtocolNumber.isEmpty, UInt32(customProtocolNumber).map({ (1...255).contains($0) }) != true {
             issues.append(.init(field: "Protocol", message: tr("Protocol number must be 1-255."), severity: .error))
+        } else if let problem = protocolProblem {
+            issues.append(.init(field: "Protocol", message: problem, severity: .error))
         }
         if Lifetime(lifetimeKind, deadline: deadline).hasExpired(at: now) {
             issues.append(.init(field: "Lifetime", message: tr("The expiry is in the past, so the rule would never apply."), severity: .warning))
