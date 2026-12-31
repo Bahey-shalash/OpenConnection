@@ -1,6 +1,7 @@
 import PolicyCore
 @testable import OpenConnectionKit
 import Foundation
+import PortsTestSupport
 import Testing
 
 /// The restore keeps a copy of the current configuration first, and a copy that cannot be made stops the restore.
@@ -70,5 +71,25 @@ extension BackupControllerTests {
         wizard.choose(data: Data("not json".utf8), name: "bad.lsbackup")
         #expect(wizard.error != nil)
         #expect(store.rules.map(\.id) == ["old"])
+    }
+
+    /// The names carry the local time, so after a flight west or a clock set back the new copy looked like the oldest and went at once.
+    @Test("the copy just made and the one before it stay when the clock went back")
+    func copyJustMadeStaysWhenTheClockWentBack() throws {
+        let fs = InMemoryFileSystem()
+        let vault = DirectoryBackupVault(directory: URL(fileURLWithPath: "/state/Backups"), keep: 2, fileSystem: fs)
+        var made: TimeInterval = 1_800_000_000
+        func save(at seconds: TimeInterval) throws -> URL {
+            // The disk's time of writing goes on although the local time went back.
+            made += 10
+            fs.now = { [made] in Date(timeIntervalSince1970: made) }
+            return try vault.saveCopy(lsbackup: Data("{}".utf8), appState: Data("{}".utf8), now: Date(timeIntervalSince1970: seconds))
+        }
+        _ = try save(at: 1_800_000_000)
+        _ = try save(at: 1_800_000_010)
+        let third = try save(at: 1_799_990_000)
+        #expect(fs.exists(third), "the path that the page names is there")
+        let fourth = try save(at: 1_799_990_010)
+        #expect(vault.copies().map(\.lastPathComponent) == [fourth, third].map(\.lastPathComponent), "the newest two, in the order they were made")
     }
 }

@@ -74,14 +74,25 @@ public struct DirectoryBackupVault: BackupVaulting {
         try fileSystem.replace(main, with: lsbackup, mode: 0o600, durable: false)
         let state = directory.appendingPathComponent(base + ".app-state.json")
         try fileSystem.replace(state, with: appState, mode: 0o600, durable: false)
-        removeOldCopies()
+        removeOldCopies(justMade: Self.name(of: main))
         return main
     }
-    private func removeOldCopies() {
-        let files = kept()
-        let pairs = Dictionary(grouping: files) { url in Self.endings.reduce(url.path) { $0.hasSuffix($1) ? String($0.dropLast($1.count)) : $0 } }
+    /// A copy's two files share the name before their ending.
+    private static func name(of url: URL) -> String {
+        endings.reduce(url.lastPathComponent) { $0.hasSuffix($1) ? String($0.dropLast($1.count)) : $0 }
+    }
+    /// Newest first by when the file was written. The names say the local time, which goes back in autumn and on a flight west.
+    private func newestFirst(_ names: [String]) -> [String] {
+        let made = Dictionary(
+            uniqueKeysWithValues: names.map { ($0, (try? fileSystem.attributes(directory.appendingPathComponent($0 + ".lsbackup")).modified) ?? .distantPast) })
+        return names.sorted { made[$0] != made[$1] ? made[$0]! > made[$1]! : $0 > $1 }
+    }
+    private func removeOldCopies(justMade: String) {
+        let pairs = Dictionary(grouping: kept(), by: Self.name(of:))
+        // Whatever the clock says, the copy that was just made stays.
+        let order = [justMade] + newestFirst(pairs.keys.filter { $0 != justMade })
         var bytes = 0
-        for (index, name) in pairs.keys.sorted(by: >).enumerated() {
+        for (index, name) in order.enumerated() {
             let pair = pairs[name] ?? []
             bytes += pair.reduce(0) { $0 + Int((try? fileSystem.attributes($1).size) ?? 0) }
             guard index >= keep || (index >= 2 && bytes > mostBytes) else { continue }
@@ -94,6 +105,8 @@ public struct DirectoryBackupVault: BackupVaulting {
         }
     }
     public func copies() -> [URL] {
-        kept().filter { $0.lastPathComponent.hasSuffix(".lsbackup") }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+        let files = kept().filter { $0.lastPathComponent.hasSuffix(".lsbackup") }
+        let byName = Dictionary(uniqueKeysWithValues: files.map { (Self.name(of: $0), $0) })
+        return newestFirst(Array(byName.keys)).compactMap { byName[$0] }
     }
 }
