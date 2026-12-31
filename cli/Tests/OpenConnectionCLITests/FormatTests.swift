@@ -37,4 +37,15 @@ struct RawRefusalTests {
         #expect(Format.describe(AgentClientError.remote("unauthorized")) == Format.describe(ServiceReplyError.unauthorized))
         #expect(Format.describe(AgentClientError.remote("History unavailable")) == "service error: History unavailable")
     }
+
+    @Test("a table keeps every cell whole and its columns in line, whatever letters it holds")
+    func aTableKeepsAccentsAndPicturesWhole() {
+        // An accent written as a letter and a mark (as some file names are), and a picture made of several code units.
+        let names = ["cafe\u{301} rule", "\u{1F6E1}\u{FE0F} shield", "plain name"]
+        let lines = Format.table(["NAME", "ON"], names.map { [$0, "yes"] }).split(separator: "\n").map(String.init)
+        for (name, line) in zip(names, lines.dropFirst()) {
+            #expect(line.hasPrefix(name) && line.hasSuffix("  yes"), "\(line.debugDescription)")
+            #expect(line.count == name.count + String(repeating: " ", count: 10 - name.count).count + 5, "\(line.debugDescription)")
+        }
+    }
 }
