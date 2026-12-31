@@ -148,7 +148,8 @@ public struct AppPorts {
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
-        home = HomeModel(controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror)
+        home = HomeModel(
+            controls: controls, log: destinations, repository: store.repository, monitor: monitor, alerts: alerts, mirror: store.mirror, network: network)
         spokenNews = SpokenNews { [alerts, home, network] in
             [alerts.spokenAnswer, network.naming(alerts.spokenQuestion), SpokenNews.Item(key: home.headline, text: home.headline)]
         }

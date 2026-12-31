@@ -27548,6 +27548,28 @@
         }
       }
     },
+    "You joined a new network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sind in einem neuen Netzwerk"
+          }
+        }
+      }
+    },
+    "%@: choose what happens whenever this Mac joins it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@: Wählen Sie, was geschieht, wenn sich dieser Mac damit verbindet."
+          }
+        }
+      }
+    },
     "Your last change may be missing": {
       "extractionState": "manual",
       "localizations": {

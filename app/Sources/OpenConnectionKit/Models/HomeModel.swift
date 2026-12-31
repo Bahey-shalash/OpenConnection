@@ -13,6 +13,8 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     case changeMissing
     /// The service records nothing: its files are damaged, or they are an older copy that someone has to accept.
     case historyStopped(olderCopy: Bool)
+    /// Nobody has said yet what to do on the network this Mac is in.
+    case newNetwork(name: String)
     case rulesToReview(Int)
     /// Programs suggested them; they are off.
     case rulesSuggested(Int)
@@ -24,6 +26,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .listsOff: "lists"
         case .changeMissing: "change"
         case .historyStopped: "history"
+        case .newNetwork: "network"
         case .rulesToReview: "rules"
         case .rulesSuggested: "suggestions"
         }
@@ -36,6 +39,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .listsOff(let count, _): tr("%lld blocklists are off", count: count)
         case .changeMissing: tr("Your last change may be missing")
         case .historyStopped: tr("Your history is not being recorded")
+        case .newNetwork: tr("You joined a new network")
         case .rulesToReview(let count): tr("%lld new rules to look over", count: count)
         case .rulesSuggested(let count): tr("%lld rules suggested by programs", count: count)
         }
@@ -47,6 +51,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .listsOff(_, let notice): notice
         case .changeMissing: tr("An earlier version is in force. Check your latest rules and settings.")
         case .historyStopped: tr("The numbers in this app stand still. Your rules keep working.")
+        case .newNetwork(let name): tr("%@: choose what happens whenever this Mac joins it.", name)
         case .rulesToReview: tr("Already in force. Check that you agree.")
         case .rulesSuggested: tr("Nothing changes until you use them.")
         }
@@ -57,7 +62,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .questions: "Answer Now"
         case .listFailed: "Show List"
         case .listsOff: "Show Lists"
-        case .historyStopped: "Open Settings…"
+        case .historyStopped, .newNetwork: "Open Settings…"
         case .changeMissing, .rulesToReview, .rulesSuggested: "Show Rules"
         }
     }
@@ -67,18 +72,24 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         case .questions: .alerts
         case .listFailed, .listsOff: .blocklists
         case .changeMissing: .rules(.all)
-        case .historyStopped: nil
+        case .historyStopped, .newNetwork: nil
         case .rulesToReview: .rules(.unapproved)
         case .rulesSuggested: .rules(.proposed)
         }
     }
-    /// Where Settings has the way out: starting afresh, or accepting the older copy.
-    var pane: SettingsPane? { if case .historyStopped(let olderCopy) = self { olderCopy ? .advanced : .monitor } else { nil } }
+    /// Where Settings has the way out: starting afresh, accepting the older copy, or the question about the network.
+    var pane: SettingsPane? {
+        switch self {
+        case .historyStopped(let olderCopy): olderCopy ? .advanced : .monitor
+        case .newNetwork: .profiles
+        case .questions, .listFailed, .listsOff, .changeMissing, .rulesToReview, .rulesSuggested: nil
+        }
+    }
     /// Whether something stands still or fails until the person acts.
     var isUrgent: Bool {
         switch self {
         case .questions, .listFailed, .listsOff, .changeMissing, .historyStopped: true
-        case .rulesToReview, .rulesSuggested: false
+        case .newNetwork, .rulesToReview, .rulesSuggested: false
         }
     }
 }
@@ -93,10 +104,11 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     private let monitor: MonitorScreenModel
     private let alerts: AlertCoordinator
     private let mirror: ConfigurationMirror
+    private let network: NetworkFollower
 
     public init(
         controls: QuickControls, log: DestinationLog, repository: RuleRepository, monitor: MonitorScreenModel, alerts: AlertCoordinator,
-        mirror: ConfigurationMirror
+        mirror: ConfigurationMirror, network: NetworkFollower
     ) {
         self.controls = controls
         self.log = log
@@ -104,6 +116,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         self.monitor = monitor
         self.alerts = alerts
         self.mirror = mirror
+        self.network = network
     }
 
     /// Reads `unusual` again. Without a history there is nothing to compare with, so nothing is unusual.
@@ -135,6 +148,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if monitor.feed.statisticsProblem != nil {
             needs.append(.historyStopped(olderCopy: mirror.status.trafficStatus?.state == .rollbackDetected))
         }
+        if let question = network.question { needs.append(.newNetwork(name: SettingsText.networkTitle(question))) }
         let review = RuleQuery.count(in: repository, item: .unapproved)
         if review > 0 { needs.append(.rulesToReview(review)) }
         let suggested = repository.proposals.count

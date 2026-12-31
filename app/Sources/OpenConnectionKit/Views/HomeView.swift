@@ -66,6 +66,7 @@ struct HomeView: View {
         case .listsOff: "hand.raised.slash"
         case .changeMissing: "clock.arrow.circlepath"
         case .historyStopped: "clock.badge.exclamationmark"
+        case .newNetwork: "network"
         case .rulesToReview: "checklist"
         case .rulesSuggested: RuleSidebarItem.proposed.symbol
         }

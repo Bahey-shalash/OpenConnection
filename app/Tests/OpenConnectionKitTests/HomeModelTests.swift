@@ -84,6 +84,22 @@ import Testing
         #expect(graph.home.needs.isEmpty)
     }
 
+    /// Its window may be behind another one, and nothing else said that a question was open.
+    @Test("a new network is listed until the person has decided, with the way to its question", .shippedCatalogue())
+    func newNetworkIsListed() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.store.settings.profiles.automaticSwitching = true
+        let cable = NetworkSnapshot(satisfied: true, interfaceName: "en0", interfaceKind: .wired, observedAt: Date(timeIntervalSince1970: 1_800_000_000))
+        graph.store.mirror.status.networkStatus = NetworkStatus(snapshot: cable, outcome: .noMatch)
+        let need = try #require(graph.home.needs.first)
+        #expect(need.title == "You joined a new network" && !need.isUrgent)
+        #expect(need.detail == "Cable network: choose what happens whenever this Mac joins it.")
+        graph.navigator.open(need)
+        #expect(graph.navigator.settingsPane == .profiles)
+        graph.network.doNothing()
+        #expect(graph.home.needs.isEmpty)
+    }
+
     @Test("a change that may be missing is listed until the person has read about it, and again the next time", .shippedCatalogue())
     func missingChangeIsListedOnce() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
