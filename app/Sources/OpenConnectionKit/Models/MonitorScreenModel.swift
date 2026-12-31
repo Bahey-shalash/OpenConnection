@@ -125,10 +125,10 @@ public enum MonitorCentre: Sendable { case map, log, none }
         return MonitorFilter.allCases.filter { hasDirection || $0 == filter || ($0 != .incoming && $0 != .outgoing) }
     }
     /// What the lists depend on besides the feed: every filter and preference.
-    private struct Asked: Equatable {
+    struct Asked: Equatable {
         let preferences: AppSettings.Monitor, filter: MonitorFilter, search: String, onlyPrivateRelay: Bool
     }
-    private var asked: Asked { Asked(preferences: feed.readPreferences(), filter: filter, search: search, onlyPrivateRelay: onlyPrivateRelay) }
+    var asked: Asked { Asked(preferences: feed.readPreferences(), filter: filter, search: search, onlyPrivateRelay: onlyPrivateRelay) }
     // Several views and the map ask for the same lists while one page is laid out. Each is made once per change.
     @ObservationIgnored private let keptInRange = Kept<Asked, [MonitorConnection]>()
     @ObservationIgnored private let keptRelay = Kept<Asked, [MonitorConnection]>()

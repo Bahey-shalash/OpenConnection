@@ -31,8 +31,20 @@ extension MonitorScreenModel {
         search = ""
         geo.clearSelection()
         if !includeLocalNetwork { includeLocalNetwork = true }
-        if isRangeShortened { range = Self.usualRange }
+        if isRangeShortened {
+            range = Self.usualRange
+            // Only the shorter range is loaded, so whether the usual one is empty shows after the next load.
+            if feed.hasSource { return openUpAfterLoading() }
+        }
         if records.isEmpty { range = .all }
+    }
+    private func openUpAfterLoading() {
+        let wanted = asked
+        Task {
+            await refresh()
+            // What was narrowed meanwhile stays as it was chosen.
+            if asked == wanted, !geo.hasSelection, records.isEmpty { range = .all }
+        }
     }
 
     /// One step out: the selected row gives way to the row above it, and with no row the picked places are let go.

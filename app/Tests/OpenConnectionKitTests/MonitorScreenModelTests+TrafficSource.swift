@@ -100,4 +100,26 @@ extension MonitorScreenModelTests {
         await m.refresh()
         #expect(t.lastQuery?.seenSince == nil)
     }
+
+    @Test("Reset from an empty short range shows the usual range, and all the time only when that is empty too", arguments: [true, false])
+    func resetLooksIntoTheUsualRangeFirst(usualRangeHasOne: Bool) async throws {
+        let t = FakeTraffic()
+        let m = make(t)
+        m.range = .fiveMinutes
+        await m.refresh()
+        #expect(m.records.isEmpty)
+        if usualRangeHasOne {
+            let seen = Int64(now.timeIntervalSince1970) - 600
+            t.rows = [try FakeTraffic.row("1", process: "/usr/bin/curl", host: "a.example", domain: "a.example", lastSeen: seen)]
+        }
+        let loads = t.connectionCalls
+        m.reset()
+        if usualRangeHasOne {
+            await until("the usual range to load") { !m.records.isEmpty }
+            #expect(m.range == AppSettings.Monitor().range)
+        } else {
+            await until("the range to open up") { m.range == .all }
+            #expect(t.connectionCalls > loads, "the usual range was looked at")
+        }
+    }
 }
