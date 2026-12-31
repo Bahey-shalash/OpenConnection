@@ -76,7 +76,8 @@ import PolicyCore
             try store.repository.blockInstead([SiteEntry.toBlock(site)])
             return
         }
-        var rule = Rule(id: UUID().uuidString, action: action, destination: Destination(.domain, site))
+        // An address is no name: a rule about the name "192.0.2.5" would never match.
+        var rule = Rule(id: UUID().uuidString, action: action, destination: Destination(IPAddressSyntax.isValid(site) ? .ip : .domain, site))
         if !forEveryApp { rule.process = IdentityPattern(path: RuleDraft.programPath(processPath)) }
         _ = try store.add(rule)
     }
@@ -85,9 +86,11 @@ import PolicyCore
         failure = portProblem
         guard let remotePort = UInt16(port) else { return }
         let program = RuleDraft.programPath(processPath)
+        let siteAddress = site.flatMap { IPAddressSyntax.isValid($0) ? $0 : nil }
+        let names = siteAddress != nil || hostname.isEmpty ? [] : [site ?? hostname]
         var flow = Flow(
             id: UUID().uuidString, process: ProcessIdentity(path: program, instanceID: "sim-instance-\(program)"), userID: userID, direction: .outgoing,
-            transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [site ?? hostname],
+            transport: .tcp, remoteAddress: siteAddress ?? address, remotePort: remotePort, verifiedHostnames: names,
             profileID: store.activeProfileID, timestamp: store.now)
         flow.loginSessionID = "sim-session"
         flow.bootID = "sim-boot"

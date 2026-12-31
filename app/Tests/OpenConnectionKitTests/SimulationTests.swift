@@ -141,6 +141,21 @@ import Testing
         #expect(sim.entries.first?.decision.action == .ask)
     }
 
+    @Test("an address typed where the site goes is tried and kept as that address")
+    func anAddressAsTheSiteBecomesAnAddressRule() throws {
+        let model = AppGraph.testing()
+        let sim = model.simulation
+        sim.processPath = "/usr/bin/curl"
+        sim.hostname = "192.0.2.5"
+        try sim.keep(.deny, forEveryApp: false)
+        sim.simulate()
+        #expect(sim.entries.first?.decision.action == .deny)
+        #expect(sim.entries.first?.flow.remoteAddress == "192.0.2.5")
+        sim.hostname = ""
+        sim.simulate()
+        #expect(sim.entries.first?.decision.ruleID == nil, "another address stays as it was")
+    }
+
     @Test("a word that is no site becomes no rule")
     func noSiteNoRule() {
         let model = AppGraph.testing()
