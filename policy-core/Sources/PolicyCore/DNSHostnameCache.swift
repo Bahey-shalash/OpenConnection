@@ -145,8 +145,9 @@ private struct DNSPositiveAnswers {
 public actor DNSHostnameCache {
     private var pending: [DNSQueryToken: DNSPendingQuery] = [:]
     private var positive = DNSPositiveAnswers()
-    /// When each negative answer expires. Nothing looks one up; they take room among the origins, so they decide what is evicted.
-    private var negative: [DNSOrigin: Date] = [:]
+    /// When each negative answer came and expires. No lookup reads one: they take room among the origins, so they decide what is evicted, and
+    /// an older answer that is told again does not replace them.
+    private var negative: [DNSOrigin: (receivedAt: Date, expiresAt: Date)] = [:]
     private let queryTimeout: TimeInterval
     private let positiveTTLMaximum: UInt32
     private let negativeTTLMaximum: UInt32
@@ -191,9 +192,10 @@ public actor DNSHostnameCache {
         return token
     }
 
-    public func observeResponse(_ packet: Data, for token: DNSQueryToken, scope: DNSObservationScope, resolver: DNSResolverEndpoint, at now: Date) throws
-        -> DNSObservationOutcome
-    {
+    /// - Parameter isRetold: the answer is told again, as after a restart, and `now` is when it came. It does not replace a newer one.
+    public func observeResponse(
+        _ packet: Data, for token: DNSQueryToken, scope: DNSObservationScope, resolver: DNSResolverEndpoint, at now: Date, isRetold: Bool = false
+    ) throws -> DNSObservationOutcome {
         guard let query = pending[token] else { throw DNSCacheError.unknownQuery }
         guard now >= query.sentAt, now < query.expiresAt else {
             pending.removeValue(forKey: token)
@@ -261,6 +263,10 @@ public actor DNSHostnameCache {
             let entries = Array(uniqueEntries.values)
             guard entries.count <= maximumAttributions else { throw DNSCacheError.attributionCapacity }
             expireIfDue(at: now)
+            if isRetold, hasAnswer(for: origin, newerThan: now) {
+                pending.removeValue(forKey: token)
+                return .positive(chain: chainNames, addresses: answered)
+            }
             if !entries.isEmpty { enforceCapacity(for: origin, incomingEntries: entries.count) }
             // Replace the question's old address mappings on rebinding rather than accumulate stale IPs.
             positive[origin] = entries.isEmpty ? nil : entries
@@ -283,18 +289,19 @@ public actor DNSHostnameCache {
             // Every type an answer can be kept under: A, AAAA, and 0 for "the name does not exist".
             for type in [UInt16(1), 28, 0] {
                 let gone = DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: type))
+                if isRetold, hasAnswer(for: gone, newerThan: now) { continue }
                 positive[gone] = nil
                 negative.removeValue(forKey: gone)
             }
-        } else {
+        } else if !(isRetold && hasAnswer(for: origin, newerThan: now)) {
             positive[origin] = nil
             negative.removeValue(forKey: origin)
             negative.removeValue(forKey: DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: 0)))
         }
         let negativeOrigin = DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: kind == .nameError ? 0 : question.type))
-        if ttl > 0 {
+        if ttl > 0, !(isRetold && hasAnswer(for: negativeOrigin, newerThan: now)) {
             enforceCapacity(for: negativeOrigin)
-            negative[negativeOrigin] = now.addingTimeInterval(TimeInterval(ttl))
+            negative[negativeOrigin] = (now, now.addingTimeInterval(TimeInterval(ttl)))
         }
         pending.removeValue(forKey: token)
         return .negative(kind)
@@ -332,12 +339,18 @@ public actor DNSHostnameCache {
             let active = entries.filter { $0.expiresAt > now }
             positive[origin] = active.isEmpty ? nil : active
         }
-        negative = negative.filter { $0.value > now }
+        negative = negative.filter { $0.value.expiresAt > now }
     }
     private func expireIfDue(at now: Date) {
         // Unanswered queries are few and count against their bound, so they go at once. A clock that was set back sweeps again.
         pending = pending.filter { $0.value.expiresAt > now }
         if !(0..<Self.sweepInterval).contains(now.timeIntervalSince(lastSweep)) { expire(at: now) }
+    }
+    /// Whether something that came after `date` answers the question, or says that its name does not exist.
+    private func hasAnswer(for origin: DNSOrigin, newerThan date: Date) -> Bool {
+        if let entries = positive[origin], entries.contains(where: { $0.provenance.receivedAt > date }) { return true }
+        let name = DNSOrigin(scope: origin.scope, question: DNSQuestionKey(name: origin.question.name, type: 0))
+        return [origin, name].contains { negative[$0].map { $0.receivedAt > date } ?? false }
     }
     private func enforceCapacity(for origin: DNSOrigin, incomingEntries: Int = 0) {
         func overLimit() -> Bool {
@@ -349,7 +362,7 @@ public actor DNSHostnameCache {
         // Put in order once: one answer can push out hundreds, and connections wait for this actor meanwhile.
         let expiries =
             positive.byOrigin.map { (origin: $0.key, at: $0.value.map(\.expiresAt).min() ?? .distantPast) }
-            + negative.map { (origin: $0.key, at: $0.value) }
+            + negative.map { (origin: $0.key, at: $0.value.expiresAt) }
         for oldest in expiries.sorted(by: { $0.at < $1.at }) where overLimit() {
             // An origin is in one of the two only.
             positive[oldest.origin] = nil

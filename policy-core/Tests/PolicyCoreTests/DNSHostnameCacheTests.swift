@@ -9,12 +9,12 @@ struct DNSHostnameCacheTests {
         try DNSObservationScope(processInstanceID: process, userID: user, networkID: network)
     }
     func resolver(_ ip: String = "192.0.2.53") throws -> DNSResolverEndpoint { try DNSResolverEndpoint(address: ip) }
-    func observe(_ cache: DNSHostnameCache, query: Data = DNSFixture.query(), response: Data, scope: DNSObservationScope, at date: Date) async throws
-        -> DNSObservationOutcome
+    func observe(_ cache: DNSHostnameCache, query: Data = DNSFixture.query(), response: Data, scope: DNSObservationScope, at date: Date, isRetold: Bool = false)
+        async throws -> DNSObservationOutcome
     {
         let server = try resolver()
         let token = try await cache.registerQuery(query, scope: scope, resolver: server, at: date)
-        return try await cache.observeResponse(response, for: token, scope: scope, resolver: server, at: date)
+        return try await cache.observeResponse(response, for: token, scope: scope, resolver: server, at: date, isRetold: isRetold)
     }
     @Test("an answer is kept with its CNAME chain, provenance and TTL and only for its own scope")
     func anAnswerIsKeptWithItsCNAMEChainProvenanceAndTTLAndOnlyForItsOwnScope() async throws {
