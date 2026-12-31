@@ -232,4 +232,23 @@ import Testing
         navigator.open(.controlCenter)
         #expect(windows == ["controlcenter"] && toggled == 1)
     }
+
+    @Test("a new denial shows although the clock was set back after the one before")
+    func aNewDenialShowsAfterTheClockWasSetBack() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        func deny(_ id: String) async throws {
+            let time = Int64(clock.now().timeIntervalSince1970)
+            traffic.rows.append(try FakeTraffic.row(id, process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: time))
+            await graph.monitor.refresh()
+        }
+        graph.monitor.feed.trafficSource = traffic
+        try await deny("1")
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        clock.setWallClock(to: clock.now().addingTimeInterval(-3_600))
+        #expect(graph.menuBar.look.status.face.eyes == .awake, "one from later than now is no news")
+        try await deny("2")
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+    }
 }

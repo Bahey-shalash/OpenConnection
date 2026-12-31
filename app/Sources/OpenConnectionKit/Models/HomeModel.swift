@@ -222,8 +222,10 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         monitor.page.list.selection = nil
     }
     /// When something was blocked last that no list stopped. What a list stops was meant to be stopped, and happens all day: a menu bar item
-    /// that shows each would be red for good.
-    func lastUnexpectedDenial(now: Date) -> Date? { monitor.recentlyDenied(now: now).first { !repository.isOnBlocklist($0) }?.lastSeen }
+    /// that shows each would be red for good. Nor one from later than now: the clock was set back, and it would hide every new one until then.
+    func lastUnexpectedDenial(now: Date) -> Date? {
+        monitor.recentlyDenied(now: now).first { $0.lastSeen < now.addingTimeInterval(5) && !repository.isOnBlocklist($0) }?.lastSeen
+    }
     /// Blocked connections of the last day, one per app and place, newest first.
     public func blockedLately(limit: Int) -> [MonitorConnection] {
         let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
