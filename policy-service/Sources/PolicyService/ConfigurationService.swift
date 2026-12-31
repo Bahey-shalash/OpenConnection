@@ -332,6 +332,9 @@ public actor ConfigurationService: ActiveProfileProviding {
         traffic?.setRecording(parsed.recordHistory)
         // Block-everything and Apple-programs apply to waiting prompts and to every flow admitted from now on, before anything else is announced.
         await coordinator.setControls(TrafficControls(parsed))
+        if parsed.filterFailMode != previous.filterFailMode || parsed.filterDamagedStateDefault != previous.filterDamagedStateDefault {
+            await coordinator.callFilter()
+        }
         changes?.publish(.settings)
         // Enforced settings that change what the engine evaluates or what discovery does take effect now.
         if parsed.additionalLocalRanges != previous.additionalLocalRanges {

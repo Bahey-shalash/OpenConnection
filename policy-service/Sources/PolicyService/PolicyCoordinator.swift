@@ -269,6 +269,8 @@ public actor PolicyCoordinator {
                 + "block all traffic \(new.blockAllTraffic ? "on" : "off")")
     }
     public func currentControls() -> TrafficControls { verdicts.controls }
+    /// Has the filter ask what holds while the service is away, for a setting that changes no verdict here.
+    func callFilter() { endings.wake() }
 
     // MARK: prompts
 

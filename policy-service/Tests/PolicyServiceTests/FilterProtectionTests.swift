@@ -87,4 +87,32 @@ struct FilterProtectionTests {
             #expect(await next.isEmpty)
         }
     }
+
+    /// An idle filter asks for nothing, so without a word it kept the old answer and used it when the service went away.
+    @Test("what the filter does without the service reaches an idle filter when it changes", arguments: ["filterFailMode", "filterDamagedStateDefault"])
+    func aChangedFailModeWakesTheFilter(key: String) async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let owner = UUID()
+        let call = Task { await h.coordinator.flowsToEnd(owner: owner) { true } }
+        try await Task.sleep(for: .milliseconds(50))
+        let value = key == "filterFailMode" ? "denyAll" : "block"
+        let settings = #"{"schema":1,"settings":{"general":{"\#(key)":"\#(value)"}}}"#
+        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: 0, data: Data(settings.utf8)))
+        let isWoken = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                _ = await call.value
+                return true
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(3))
+                return false
+            }
+            let first = await group.next()
+            await h.coordinator.forgetCalls(owner: owner)
+            group.cancelAll()
+            return first
+        }
+        #expect(isWoken == true)
+    }
 }
