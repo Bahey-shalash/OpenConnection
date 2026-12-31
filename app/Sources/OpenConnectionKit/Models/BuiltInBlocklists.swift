@@ -119,6 +119,7 @@ extension RuleRepository {
             }
             updateGroupMetadata(group.id) {
                 $0.shippedNames = shipped
+                $0.droppedNames = Set($0.droppedNames ?? []).union(dropped).subtracting(shipped).sorted()
                 $0.shippedBuild = build
                 if !gone.isEmpty || !new.isEmpty { $0.lastChanged = now }
             }

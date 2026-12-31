@@ -76,6 +76,28 @@ extension BackupControllerTests {
         #expect(names() == ["a.example", "c.example"])
     }
 
+    @Test("a site the person added to a shipped list stays after a restore, whatever the app's file says")
+    func restoreKeepsAnOwnSiteInAShippedList() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let item = BuiltInBlocklists.catalogue[0]
+        func ship(_ names: String) throws { try Data(names.utf8).write(to: folder.appendingPathComponent(item.id + ".txt")) }
+        let store = makeStore()
+        try ship("a.example\n")
+        let group = try store.repository.installBuiltIn(item, from: folder)
+        func names() -> [String] { store.rules(inGroup: group.id).compactMap { $0.destination?.value }.sorted() }
+        try store.repository.addEntries(Data("mine.example\n".utf8), to: group.id)
+        let backup = try wizard(store).exportBackup(lossless: true).data
+        try store.delete(ruleIDs: [try #require(store.rules(inGroup: group.id).first { $0.destination?.value == "mine.example" }).id])
+        try restore(backup: backup, into: store)
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        #expect(names() == ["a.example", "mine.example"], "the next start with the same file")
+        try ship("a.example\nb.example\n")
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        #expect(names() == ["a.example", "b.example", "mine.example"], "the next version of the app")
+    }
+
     /// Version 1.0 wrote no names into its backups.
     @Test("a backup without names keeps the names this Mac has")
     func aBackupWithoutNamesKeepsTheNamesHeld() throws {
