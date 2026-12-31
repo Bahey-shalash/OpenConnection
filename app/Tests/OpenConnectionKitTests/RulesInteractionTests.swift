@@ -175,6 +175,17 @@ import Testing
         #expect(repository.rules.count == 5)
     }
 
+    @Test("after a delete in a sorted list the row below the deleted one is selected")
+    func theNeighbourAfterADeleteIsTheOneShown() throws {
+        try repository.importBlocklist(Data("a.example\nb.example\nc.example\n".utf8), name: "Ads")
+        let item = RuleSidebarItem.blocklist(try #require(repository.blocklists.first?.id))
+        screen.blocklistOrder = BlocklistOrder(column: .site, ascending: false)
+        let id = { (name: String) in try #require(screen.list(item).first { $0.endpoint == name }?.id) }
+        let (b, a) = (try id("b.example"), try id("a.example"))
+        actions(item).delete([b])
+        #expect(screen.selection(item, list: screen.list(item)) == [a])
+    }
+
     @Test("a dropped app and web address fill in the new rule")
     func droppedAppAndAddressFillTheRule() {
         var draft = RuleDraft(now: clock.now())

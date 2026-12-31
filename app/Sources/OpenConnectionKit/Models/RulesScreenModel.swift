@@ -72,6 +72,8 @@ extension RuleSidebarItem {
     public var unusedPeriod: UnusedPeriod = .month
     /// The column is there from the start, so that a first click does not move the row away from under the pointer.
     public var showsInspector = true
+    /// The column the entries of a blocklist are shown by, as the person left it.
+    var blocklistOrder = BlocklistOrder()
     /// The row the list should scroll to. The list takes it and clears it.
     public var scrollTarget: String?
     /// Counts up each time the editor is asked for, so that it takes the keyboard.
@@ -288,7 +290,8 @@ extension RuleSidebarItem {
     }
     /// Removes rows from a list and selects their neighbour. An expired rule is not a rule any more, so it is dismissed.
     public func remove(_ ids: Set<String>, from item: RuleSidebarItem) throws {
-        let next = Self.neighbour(of: ids, in: list(item).map(\.id))
+        let shown = item.isBlocklist ? SortedEntries().rows(list(item), by: blocklistOrder) : list(item)
+        let next = Self.neighbour(of: ids, in: shown.map(\.id))
         if item == .suggestion(.expiredTemporary) {
             for id in ids { repository.dismissExpired(id) }
         } else {

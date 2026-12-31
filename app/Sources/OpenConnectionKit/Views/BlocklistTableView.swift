@@ -32,6 +32,7 @@ struct BlocklistTableView<Empty: View>: View {
                 }
                 .onDeleteCommand { if !locked { actions.delete(selection) } }
                 .onExitCommand { screen.search = "" }
+                .onChange(of: order, initial: true) { screen.blocklistOrder = order }
                 .onChange(of: screen.scrollTarget, initial: true) { _, target in
                     guard let target else { return }
                     scroll.scrollTo(target)
