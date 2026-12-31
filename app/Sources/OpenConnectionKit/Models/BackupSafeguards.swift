@@ -336,12 +336,14 @@ extension RuleRepository {
         let held =
             groupMetadata[group.id] != nil ? group.id : groupMetadata.first { $0.value.builtInID != nil && $0.value.name == group.name }?.key
         var note = held.flatMap { groupMetadata[$0] } ?? GroupMetadata(name: group.id, kind: group.isBlocklist ? .imported : .local)
-        // Names a shipped list gained since the file was saved go with the restore. Forgetting that they were read lets them come again,
-        // while what the person had removed by then stays removed.
+        // The next start has to make the restored list match the app's file again, while what the person had removed by then stays removed.
+        // Names the file gained since the save go with the restore: forgetting that they were read lets them come again. Names it dropped
+        // since come back with it: noting them as read lets them go again.
         if let restored, let held, let read = note.shippedNames {
             let back = Set(restored.rules(inGroup: group.id).compactMap { $0.destination?.value })
-            let lost = Set(rules(inGroup: held).compactMap { $0.destination?.value }).subtracting(back)
-            note.shippedNames = read.filter { !lost.contains($0) }
+            let now = Set(rules(inGroup: held).compactMap { $0.destination?.value })
+            let lost = now.subtracting(back)
+            note.shippedNames = read.filter { !lost.contains($0) } + back.subtracting(now).subtracting(read).sorted()
         }
         if let name = group.name { note.name = name }
         if let details = group.descriptionText { note.details = details }
