@@ -1,4 +1,5 @@
 import AppKit
+import PolicyWire
 import SharedTestSupport
 import SwiftUI
 import Testing
@@ -90,6 +91,30 @@ import Testing
             Button("Change") {}
         }
         #expect(SpokenTree.lockedButtons(in: pane.disabled(true)) == ["Change"])
+    }
+
+    /// A Mac on which macOS lists every part as on.
+    private final class AllOn: SystemExtensionActivating {
+        func state(of component: ActivationComponent) -> ActivationState { .active }
+        func activate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func deactivate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
+        func refreshState() async {}
+    }
+    @Test("the welcome says that everything is running only when the parts answer")
+    func theWelcomeLooksWhetherThePartsAnswer() async throws {
+        let graph = AppGraph.testing(activator: AllOn())
+        graph.store.settings.general.welcomeShown = true
+        await graph.activation.refreshFromSystem()
+        try #require(graph.controls.protection == .noService)
+        let silent = SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph))
+        #expect(!silent.contains("Everything is running.") && silent.contains { $0.contains(ActivationState.notAnswering.title) })
+        let backend = FakeBackend()
+        await backend.setVerification(
+            FilterVerificationStatus(enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: true, dnsProxyConnected: true))
+        await graph.store.attach(backend)
+        #expect(SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
     }
 
     @Test("a control without a name and an element of no kind are found")

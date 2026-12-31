@@ -63,6 +63,7 @@ struct WelcomeTourView: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(\.dismiss) private var dismiss
     @State private var page: Int
     @State private var choice = TourPresetChoice()
@@ -209,8 +210,11 @@ struct WelcomeTourView: View {
             }
             .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
             if activation.canRunFilter {
-                Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
-                    .spoken(tr("Everything is running."))
+                // macOS can list a part as on that does not answer. Its line says so then.
+                if ActivationComponent.allCases.allSatisfy({ activation.shownState($0, protection: controls.protection).isActive }) {
+                    Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
+                        .spoken(tr("Everything is running."))
+                }
                 // Rules made before the service is there would not reach it.
                 if repository.preset == .strict, mirror.isRemote { strictOffer.transition(.card) }
             } else {
@@ -323,9 +327,10 @@ private struct ExampleMinute: View {
 /// One part of OpenConnection, what it is for, and whether it runs.
 private struct ComponentLine: View {
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     let component: ActivationComponent
     var body: some View {
-        let state = activation.state(component)
+        let state = activation.shownState(component, protection: controls.protection)
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: component.title).fontWeight(.medium)
