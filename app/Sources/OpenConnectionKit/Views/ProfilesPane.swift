@@ -34,7 +34,12 @@ struct ProfilesPane: View {
                     }
                     if store.settings.profiles.unknownNetwork == .activate {
                         ValueRow("Profile") {
-                            Picker("Profile", selection: $store.settings.profiles.unknownNetworkProfileID) {
+                            Picker(
+                                "Profile",
+                                selection: Binding(
+                                    get: { store.settings.profiles.profileForUnknownNetworks(among: repository.shownProfiles) },
+                                    set: { store.settings.profiles.unknownNetworkProfileID = $0 })
+                            ) {
                                 Text("None").tag(String?.none)
                                 ForEach(repository.shownProfiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
                             }.labelsHidden().fixedSize().disabled(!on)

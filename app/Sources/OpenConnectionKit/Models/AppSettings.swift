@@ -389,6 +389,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
             unknownNetworkProfileID = try c.decodeIfPresent(String.self, forKey: .unknownNetworkProfileID)
             rememberedNetworks = (try? c.decode(RememberedNetworks.self, forKey: .rememberedNetworks)) ?? RememberedNetworks()
         }
+        /// The profile that turns on in an unknown network, or nil. One that was deleted turns on nothing, and the choice says "None".
+        func profileForUnknownNetworks(among profiles: [Profile]) -> String? {
+            unknownNetworkProfileID.flatMap { id in profiles.contains { $0.id == id } ? id : nil }
+        }
         enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID, rememberedNetworks }
     }
     public struct Security: Codable, Equatable, Sendable {
