@@ -86,6 +86,7 @@ extension ConfigurationMirror {
         guard let backend, let s = try? await backend.activeProfile() else { return }
         status.activeProfileState = s
         applying { repository.activeProfileID = s.profileID }
+        await profileWasNamed(s)
     }
     /// Takes the person's choice of a profile back, so that the Focus and the network decide again.
     func releaseProfileChoice() async {

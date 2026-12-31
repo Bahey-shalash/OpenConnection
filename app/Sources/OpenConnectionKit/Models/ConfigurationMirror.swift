@@ -17,6 +17,8 @@ import PolicyWire
     private(set) var state = State.local
     /// Mode in force according to the service (the active profile's mode), nil in local mode.
     private(set) var remoteEffectiveMode: OperationMode?
+    /// The profile that was active when the service named that mode. Another one brings its own, and the rules' revision does not move for it.
+    @ObservationIgnored private var profileOfMode: String?
     public private(set) var pushActive = false
     /// The last batch sent to the service was refused. Cleared by the next accepted batch.
     public internal(set) var lastChangeFailed = false
@@ -242,7 +244,7 @@ import PolicyWire
             repository.policy = snap.configuration.policy
             repository.profiles = snap.configuration.profiles
             knownRevision = snap.revision
-            remoteEffectiveMode = snap.effectiveMode
+            (remoteEffectiveMode, profileOfMode) = (snap.effectiveMode, snap.activeProfileID)
             repository.activeProfileID = snap.activeProfileID
             partialBlocklists = snap.omittedRuleCounts.filter { $0.value > 0 }
             pausedLists = Set(snap.pausedLists ?? [])
@@ -271,6 +273,10 @@ import PolicyWire
 
     // MARK: active profile
 
+    /// The service named its active profile. Reads the mode again when that belongs to another one.
+    func profileWasNamed(_ profile: ActiveProfileState) async {
+        if isRemote, profile.profileID != profileOfMode { await reloadConfiguration() }
+    }
     /// Nothing chosen until now is sent any more.
     func withdrawProfileRequest() { profileRequestID += 1 }
     /// Sends the profile choice through `setActiveProfile`. A refusal puts the service's profile back and says why.
@@ -322,7 +328,7 @@ import PolicyWire
             do {
                 let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: operations))
                 knownRevision = result.revision
-                remoteEffectiveMode = result.effectiveMode
+                (remoteEffectiveMode, profileOfMode) = (result.effectiveMode, result.activeProfileID)
                 applying { repository.activeProfileID = result.activeProfileID }
                 syncMessage = nil
                 lastChangeFailed = false
@@ -398,6 +404,7 @@ import PolicyWire
             guard let revs = try? await backend.revisions() else { return }
             self.status.repairs = revs.repairs
             if revs.revision != self.knownRevision { await self.reloadConfiguration() }
+            if let profile = self.status.activeProfileState { await self.profileWasNamed(profile) }
         }
     }
 
