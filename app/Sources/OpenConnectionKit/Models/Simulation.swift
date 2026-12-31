@@ -98,9 +98,21 @@ import PolicyCore
         // Building the engine for nothing costs a quiet app time and memory.
         guard !flows.isEmpty else { return Answers() }
         do {
-            let policy = try store.configuration.policy(forProfile: store.activeProfileID)
+            let ranges = store.settings.monitor.additionalLocalRanges
+            let policy = try store.configuration.enforcedPolicy(forProfile: store.activeProfileID, localRanges: ranges)
             var engine = try PolicyEngine(policy: policy)
             return Answers(entries: flows.map { Entry(flow: $0, decision: engine.evaluate($0)) })
         } catch { return Answers(problem: errorText(error)) }
+    }
+}
+
+extension Configuration {
+    /// The policy the service enforces for a profile: with the person's own local ranges (`MonitorSettings.additionalLocalRanges`), leaving
+    /// out what it cannot read, as the service does.
+    func enforcedPolicy(forProfile profileID: String?, localRanges: [String]) throws -> Policy {
+        var policy = try policy(forProfile: profileID)
+        let extra = localRanges.filter { (try? PolicyEngine(policy: Policy(rules: [], localNetworkAddresses: [$0]))) != nil }
+        if !extra.isEmpty { policy.localNetworkAddresses = (policy.localNetworkAddresses ?? []) + extra }
+        return policy
     }
 }

@@ -52,6 +52,16 @@ import Testing
         #expect(model.simulation.entries.first?.decision.ruleID == "ask")
     }
 
+    @Test("the person's own local ranges count as the local network, as the firewall counts them")
+    func ownLocalRangesAreTheLocalNetwork() throws {
+        let model = AppGraph.testing()
+        try model.store.add(Rule(id: "lan", action: .deny, destination: Destination(.localNetwork)))
+        model.store.settings.monitor.additionalLocalRanges = ["no range", "100.64.0.0/10"]
+        model.simulation.address = "100.64.1.1"
+        model.simulation.simulate()
+        #expect(model.simulation.entries.first?.decision.ruleID == "lan")
+    }
+
     @Test("the answers follow the rules, the mode and the profile by themselves")
     func theAnswersFollowTheRules() throws {
         let model = AppGraph.testing()
