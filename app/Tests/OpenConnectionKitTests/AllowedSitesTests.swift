@@ -105,4 +105,15 @@ import Testing
         #expect(made.destination?.kind == .host)
         #expect(made.destination?.value == "ads.example.com")
     }
+
+    @Test("deleting a profile ends what was allowed in it alone, and keeps the rest of an exception")
+    func deletingAProfileEndsItsAllowedSites() throws {
+        let repository = try repository(lists: 1)
+        try repository.commit(repository.policy, profiles: [Profile(id: "home", name: "Home"), Profile(id: "work", name: "Work")])
+        try repository.allowSite("one.ads.example.com", profiles: ["home"])
+        try repository.allowSite("both.ads.example.com", profiles: ["home", "work"])
+        try repository.deleteProfile("home", deleteRules: false)
+        #expect(repository.allowedSites.map(\.name) == ["both.ads.example.com"])
+        #expect(repository.allowedSites.first?.profiles == ["work"])
+    }
 }
