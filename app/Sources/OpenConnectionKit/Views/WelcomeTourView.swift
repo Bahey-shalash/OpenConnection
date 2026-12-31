@@ -72,7 +72,9 @@ struct WelcomeTourView: View {
     /// `page` is the step to begin with.
     init(page: Int = 0) { _page = State(initialValue: page) }
     private var pages: [Page] { choice.isOffered(by: repository) ? [.welcome, .preset, .turnOn] : [.welcome, .turnOn] }
-    private var shown: Page { pages[min(page, pages.count - 1)] }
+    /// The middle step goes away when the service turns out to have rules, also while a later one shows.
+    private var current: Int { TourPage.turned(page, by: 0, count: pages.count) }
+    private var shown: Page { pages[current] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,7 +94,7 @@ struct WelcomeTourView: View {
             HStack(spacing: 10) {
                 steps
                 Spacer()
-                if page > 0 { Button("Back") { go(page - 1) } } else { Button("Skip", action: leave) }
+                if current > 0 { Button("Back") { go(current - 1) } } else { Button("Skip", action: leave) }
                 forwardButton
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
@@ -107,7 +109,7 @@ struct WelcomeTourView: View {
         let skips = isLast && !activation.canRunFilter
         let word = skips ? tr("Set Up Later") : isLast ? tr("Done") : tr("Continue")
         return Button {
-            if isLast { leave() } else { go(page + 1) }
+            if isLast { leave() } else { go(current + 1) }
         } label: {
             MorphingText(word)
         }
@@ -121,12 +123,12 @@ struct WelcomeTourView: View {
     private var steps: some View {
         HStack(spacing: 6) {
             ForEach(pages.indices, id: \.self) { i in
-                Capsule().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == page ? 20 : 8, height: 8)
+                Capsule().fill(i == current ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == current ? 20 : 8, height: 8)
                     // A dot is small, so the click counts around it too.
-                    .padding(.vertical, Theme.Spacing.pt8).contentShape(Rectangle()).onTapGesture { turn(i - page) }
+                    .padding(.vertical, Theme.Spacing.pt8).contentShape(Rectangle()).onTapGesture { turn(i - current) }
             }
         }
-        .readsAs(tr("Step %lld of %lld", page + 1, pages.count))
+        .readsAs(tr("Step %lld of %lld", current + 1, pages.count))
     }
     private var arrowKeys: some View {
         HStack(spacing: 0) {
@@ -140,11 +142,11 @@ struct WelcomeTourView: View {
         }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
     private func turn(_ step: Int) {
-        let next = TourPage.turned(page, by: step, count: pages.count)
-        if next != page { go(next) }
+        let next = TourPage.turned(current, by: step, count: pages.count)
+        if next != current { go(next) }
     }
     private func go(_ next: Int) {
-        forward = next > page
+        forward = next > current
         // Going on is the person's word for what is ticked.
         if shown == .preset, forward {
             choice.make(in: repository, history: history)
