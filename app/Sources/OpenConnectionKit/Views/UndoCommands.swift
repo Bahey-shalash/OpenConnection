@@ -25,7 +25,9 @@ struct UndoCommands: Commands {
 /// changes and when it is left. One left behind in a window that lost the keys, or was closed, does not say so, and must not hold on to Undo.
 @MainActor @Observable final class TypingWatch: NSObject {
     private(set) var isTyping = false
-    @ObservationIgnored private weak var text: NSText?
+    /// The texts that were changed and not left yet. Each window has its own, and returning to one does not say again that it is being changed.
+    @ObservationIgnored private let edited = NSHashTable<NSText>.weakObjects()
+    @ObservationIgnored private weak var front: NSWindow?
     override init() {
         super.init()
         let center = NotificationCenter.default
@@ -36,16 +38,20 @@ struct UndoCommands: Commands {
     }
     /// What the menu says: `plain` while it acts on the text, the change of the rules by its name otherwise.
     func title(_ plain: String, _ change: String?) -> String { isTyping ? plain : change ?? plain }
+    private func holdsText(_ window: Any?) -> Bool { edited.allObjects.contains { $0.window === window as? NSWindow } }
     @objc private func began(_ note: Notification) {
-        text = note.object as? NSText
+        if let text = note.object as? NSText { edited.add(text) }
         isTyping = true
     }
-    @objc private func ended() {
-        text = nil
+    @objc private func ended(_ note: Notification) {
+        if let text = note.object as? NSText { edited.remove(text) }
         isTyping = false
     }
-    @objc private func cameToFront(_ note: Notification) { isTyping = text != nil && text?.window === note.object as? NSWindow }
+    @objc private func cameToFront(_ note: Notification) {
+        front = note.object as? NSWindow
+        isTyping = holdsText(front)
+    }
     @objc private func closing(_ note: Notification) {
-        if let text, text.window === note.object as? NSWindow { isTyping = false }
+        if front == nil || front === note.object as? NSWindow, holdsText(note.object) { isTyping = false }
     }
 }

@@ -62,6 +62,30 @@ import Testing
         writing.close()
         #expect(!watch.isTyping)
     }
+
+    @Test("each window keeps its own unfinished text, so Undo acts on it again when the window comes back")
+    func eachWindowKeepsItsOwnUnfinishedText() {
+        let (first, second) = (window(), window())
+        let texts = [first, second].map { window in
+            let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+            window.contentView?.addSubview(text)
+            return text
+        }
+        let watch = TypingWatch()
+        func post(_ name: Notification.Name, _ object: Any) { NotificationCenter.default.post(name: name, object: object) }
+        post(NSWindow.didBecomeKeyNotification, first)
+        post(NSText.didBeginEditingNotification, texts[0])
+        post(NSWindow.didBecomeKeyNotification, second)
+        post(NSText.didBeginEditingNotification, texts[1])
+        post(NSWindow.didBecomeKeyNotification, first)
+        #expect(watch.isTyping, "AppKit does not say again that the first text is being changed")
+        second.close()
+        #expect(watch.isTyping, "another window's closing takes nothing from this one")
+        post(NSText.didEndEditingNotification, texts[0])
+        #expect(!watch.isTyping)
+        post(NSWindow.didBecomeKeyNotification, first)
+        #expect(!watch.isTyping)
+    }
 }
 
 private struct HeldWhileOpen: View {
