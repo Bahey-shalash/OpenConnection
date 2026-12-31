@@ -36,6 +36,20 @@ struct DNSResolverChoiceTests {
     }
 
     /// The field took a port for DoH and lookups still went to the one in the URL.
+    @Test("a profile's own DNS server comes back when the profile is set to use it again")
+    @MainActor func aProfilesOwnServerSurvivesAnotherChoice() {
+        let store = SettingsStore(AppSettings())
+        store.setDNSMode(.ownResolver, forProfile: "work")
+        let typed = DNSProfileResolver(primary: DNSResolverChoice(host: "dns.work.example", url: "https://dns.work.example/dns-query"))
+        store.settings.dns.profileResolvers["work"] = typed
+        for other in [DNSProfileMode.base, .encryptionOff] {
+            store.setDNSMode(other, forProfile: "work")
+            store.setDNSMode(.ownResolver, forProfile: "work")
+            #expect(store.settings.dns.profileResolvers["work"] == typed)
+        }
+        #expect(store.settings.dns.disabledInProfiles.isEmpty)
+    }
+
     @Test("DoH takes its port from the URL, so it has no port field and no problem with one left over")
     func dohHasNoPortOfItsOwn() {
         var choice = DNSResolverChoice(dnsProtocol: .https, host: "dns.example.net", port: 0, url: "https://dns.example.net:8443/dns-query")

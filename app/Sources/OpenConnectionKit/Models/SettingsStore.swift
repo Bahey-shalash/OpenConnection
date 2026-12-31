@@ -24,6 +24,8 @@ import SwiftUI
     @ObservationIgnored var onHotKeysChange: (() -> Void)?
     /// What was typed for a backup DNS server whose tick was taken away, by profile ID ("" for all profiles). Ticking again brings it back.
     @ObservationIgnored private var removedBackupServers: [String: DNSResolverChoice] = [:]
+    /// The server of its own a profile had before it was set to something else, by profile ID.
+    @ObservationIgnored private var removedProfileServers: [String: DNSProfileResolver] = [:]
     /// The extra address, port and pin of a server of one's own while a public one is chosen, by the place of its editor.
     @ObservationIgnored private var ownServerFields: [String: DNSResolverChoice] = [:]
     /// Folds of the settings and System pages that are open, so they stay so while another page shows.
@@ -71,6 +73,13 @@ import SwiftUI
         if choice.preset == nil { ownServerFields[place] = choice }
         (choice.preset, choice.port, choice.spkiBase64, choice.bootstrapAddress) = (name, nil, "", nil)
         if !preset.protocols.contains(choice.dnsProtocol) { choice.dnsProtocol = preset.protocols[0] }
+    }
+
+    /// Sets what a profile does to DNS. A server of its own that was typed comes back when the profile is set to use one again.
+    func setDNSMode(_ mode: DNSProfileMode, forProfile id: String) {
+        if let own = settings.dns.profileResolvers[id] { removedProfileServers[id] = own }
+        settings.dns.setMode(mode, forProfile: id)
+        if mode == .ownResolver, let own = removedProfileServers[id] { settings.dns.profileResolvers[id] = own }
     }
 
     /// Ticks or unticks the backup DNS server, of one profile when `profile` names it, without losing what was typed.

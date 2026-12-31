@@ -172,7 +172,7 @@ struct DNSPane: View {
                 Picker(
                     p.name,
                     selection: Binding(
-                        get: { store.settings.dns.mode(forProfile: p.id) }, set: { store.settings.dns.setMode($0, forProfile: p.id) }
+                        get: { store.settings.dns.mode(forProfile: p.id) }, set: { store.setDNSMode($0, forProfile: p.id) }
                     ).moving(.standard)
                 ) {
                     Text("Same as other profiles").tag(DNSProfileMode.base)
