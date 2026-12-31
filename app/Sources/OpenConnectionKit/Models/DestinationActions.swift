@@ -148,7 +148,7 @@ extension RuleRepository {
         }.filter { $0.value?.isEmpty == false }
         guard !targets.isEmpty else { return [] }
         let group = try myBlocklist()
-        for value in targets.compactMap(\.value) { try dropExceptions(for: value, inList: group.id) }
+        for value in targets.compactMap(\.value) { try dropExceptions(covering: value, inList: group.id) }
         let entries = rules(inGroup: group.id)
         // An entry that was switched off blocks nothing. Blocking its site again means that it counts again.
         let off = entries.filter { entry in entry.enabled == false && targets.contains { Self.same(entry.destination, $0) } }
@@ -188,12 +188,21 @@ extension RuleRepository {
         }
         return (allowed, addresses)
     }
+    /// Ends the exceptions of a list that would let `site` through: the one for its name, and one for a domain above it with everything
+    /// under it. Exceptions are stored in the `xn--` form of a name.
+    private func dropExceptions(covering site: String, inList id: String) throws {
+        let name = HostnameNormalizer.aceName(site, trailingDot: .stripOne) ?? site
+        let exceptions = groups.first { $0.id == id }?.exceptions ?? []
+        for e in exceptions where e.name == name || (e.includesSubdomains == true && name.hasSuffix("." + e.name)) {
+            try dropExceptions(for: e.name, inList: id)
+        }
+    }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
         guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This site has no name or address to block.")) }
         let group = try myBlocklist()
         // A person who blocks a site again no longer means the exception made for it before.
-        try dropExceptions(for: value, inList: group.id)
+        try dropExceptions(covering: value, inList: group.id)
         if let existing = rules(inGroup: group.id).first(where: { Self.same($0.destination, target) }) {
             if existing.enabled == false { try setEnabled(true, ruleIDs: [existing.id]) }
             if !group.enabled { try setGroupEnabled(true, groupID: group.id) }

@@ -81,4 +81,18 @@ struct SiteActionsTests {
         var engine = try PolicyEngine(policy: Policy(rules: graph.store.rules.individual))
         #expect(engine.evaluate(named).action == .allow)
     }
+
+    @Test(
+        "a block takes hold although the site, or a domain above it, was left out of the lists before",
+        arguments: [("example.com", "ads.example.com", "ads.example.com"), ("bücher.example", "bücher.example", "xn--bcher-kva.example")])
+    func blockingEndsTheExceptionThatCoversTheSite(allowed: String, blocked: String, seen: String) throws {
+        let repository = graph.store.repository
+        _ = try repository.blockSite("tracker.other.net")  // the list is there, so the exception is made for it too
+        try repository.allowSite(allowed, includesSubdomains: true)
+        _ = try repository.blockSite(blocked)
+        let record = DestinationRecord(
+            key: DestinationRecord.key(process: "/bin/app", destination: seen), processPath: "/bin/app", destination: seen, firstSeen: repository.now,
+            lastSeen: repository.now)
+        #expect(repository.status(of: record).kind == .blocked)
+    }
 }
