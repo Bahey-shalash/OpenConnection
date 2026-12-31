@@ -42,7 +42,7 @@ struct TierBuckets: Sendable, Equatable {
     }
 
     /// Takes `c` out of bucket `index`. `spilled` is the part that was credited to the kind's "(other)" key when it was added,
-    /// whatever `key` holds now. The rest is taken from `key`, or from "(other)" when `key` is not in the bucket.
+    /// whatever `key` holds now. The rest is taken from `key`, and what `key` does not hold from "(other)".
     mutating func subtract(_ c: Counters, from key: UInt32, at index: Int64, spilled: Counters = Counters()) {
         guard var bucket = buckets[index] else { return }
         func take(_ amount: Counters, from k: UInt32) {
@@ -55,7 +55,11 @@ struct TierBuckets: Sendable, Equatable {
             var rest = c
             rest.subtract(spilled)
             take(spilled, from: other)
-            take(rest, from: bucket[key] == nil ? other : key)
+            // What the key does not hold was rolled into "(other)" while the key had no place, and it may have got one since.
+            var beyond = rest
+            beyond.subtract(bucket[key] ?? Counters())
+            take(rest, from: key)
+            take(beyond, from: other)
         } else {
             take(c, from: key)
         }
