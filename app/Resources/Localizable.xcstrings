@@ -18849,6 +18849,17 @@
         }
       }
     },
+    "Switched off, because their profile no longer exists: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet, weil ihr Profil nicht mehr existiert: %lld."
+          }
+        }
+      }
+    },
     "Switched to the matching profile": {
       "extractionState": "manual",
       "localizations": {

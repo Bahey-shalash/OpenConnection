@@ -238,13 +238,17 @@ import PolicyWire
         emit(changed.compactMap { id in rule(id).map { .upsertRule($0) } })
         persist()
     }
-    /// Brings an expired temporary rule back as a permanent one.
+    /// Brings an expired temporary rule back as a permanent one. Its group or its profile may be gone by now. Without its group the rule goes on.
+    /// Without its profile it is kept switched off, as when the profile was deleted: for every profile it would hold for more than it was made for.
     @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
         guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
         rule.lifetime = nil
         rule.id = UUID().uuidString
         rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
-        let added = try add(rule, approved: true)
+        if let group = rule.groupID, !groups.contains(where: { $0.id == group }) { rule.groupID = nil }
+        let isStray = rule.profileID.map { id in !profiles.contains { $0.id == id } } ?? false
+        if isStray { (rule.profileID, rule.enabled) = (nil, false) }
+        let added = try add(rule, approved: !isStray)
         expiredTemporary.removeAll { $0.id == ruleID }
         return added
     }

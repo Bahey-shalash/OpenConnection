@@ -62,7 +62,12 @@ import PolicyCore
     }
     /// The same for rules that ran out already.
     func makeExpiredPermanent(_ ids: [String]) {
-        perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: ids.count)) { try screen.makeExpiredPermanent(ids) }
+        let known = Set(repository.profiles.map(\.id))
+        let strays = repository.expiredTemporary.count { ids.contains($0.id) && $0.profileID.map(known.contains) == false }
+        let said = tr("%lld rules made permanent", count: ids.count)
+        perform(
+            tr("Make Permanent"), saying: strays == 0 ? said : said + ". " + tr("Switched off, because their profile no longer exists: %lld.", strays)
+        ) { try screen.makeExpiredPermanent(ids) }
     }
     func move(_ ids: Set<String>, toGroup group: String?) {
         let said =

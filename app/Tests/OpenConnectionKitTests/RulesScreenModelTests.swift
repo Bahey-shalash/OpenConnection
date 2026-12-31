@@ -196,4 +196,31 @@ import Testing
         #expect(graph.store.expiredTemporary.isEmpty)
     }
 
+    @Test("an expired rule comes back without its deleted group, and switched off without its deleted profile")
+    func expiredRuleOutlivesItsGroupAndProfile() throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        let repository = graph.store.repository
+        let group = try repository.addGroup(name: "Work").id
+        for name in ["gone", "kept"] { try repository.addProfile(Profile(id: name, name: name)) }
+        var rules = ["grouped", "stray", "kept"].map { allow($0) }
+        for index in rules.indices { rules[index].lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60)) }
+        (rules[0].groupID, rules[1].profileID, rules[2].profileID) = (group, "gone", "kept")
+        try repository.add(rules, approved: true)
+        clock.advance(by: 120)
+        #expect(try graph.store.removeExpiredRules() == 3)
+        try repository.deleteGroup(group, deleteRules: true)
+        try repository.deleteProfile("gone", deleteRules: true)
+        let actions = RuleActions(
+            screen: graph.rulesScreen, repository: repository, history: graph.history, item: .suggestion(.expiredTemporary), report: { Issue.record("\($0)") },
+            ask: { _ in }, showScope: { _ in })
+        actions.makePermanent(["grouped"])
+        #expect(graph.history.said?.text == "1 rules made permanent")
+        #expect(repository.rules.first?.enabled != false, "it holds for everything it held for")
+        #expect(repository.rules.first?.groupID == nil)
+        actions.makePermanent(["stray", "kept"])
+        #expect(graph.history.said?.text == "2 rules made permanent. Switched off, because their profile no longer exists: 1.")
+        #expect(repository.rules.map(\.enabled) == [rules[0].enabled, false, rules[2].enabled], "the stray one does not hold for every profile")
+        #expect(repository.rules.map(\.profileID) == [nil, nil, "kept"])
+    }
 }
