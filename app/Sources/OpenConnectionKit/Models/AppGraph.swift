@@ -188,7 +188,7 @@ public struct AppPorts {
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         controls.isSetUp = { [activation] in activation.isSetUp }
-        activation.onServiceInstalled = { [controls] in controls.beginStart() }
+        activation.onSetUp = { [controls] in controls.beginStart() }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
         controls.switchFilterOff = { [activation] in await activation.deactivate(.filterExtension) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
@@ -297,7 +297,7 @@ public struct AppPorts {
                 if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
             }
         }
-        controls.expectsService = { [service] in service.configured }
+        controls.expectsService = { [service, activation] in service.configured && activation.mayHaveService }
         monitor.feed.onWatch = { [service] in service.pollSoon() }
         service.pollInterval = { [weak self] in self?.pollInterval ?? 2 }
         service.onPoll = { [alerts, monitor, store, listFailures] in

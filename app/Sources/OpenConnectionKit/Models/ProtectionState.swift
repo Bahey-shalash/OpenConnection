@@ -8,7 +8,8 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     case off
     /// The app or the service has only just started: what is missing may still be on its way.
     case starting
-    /// The parts are not on this Mac: a new copy that is not set up yet, or one that was just uninstalled. Nothing is wrong with it.
+    /// The parts are not on this Mac, or macOS waits for the person to allow them: a new copy that is not set up yet, or one that was just
+    /// uninstalled. Nothing is wrong with it.
     case notSetUp
     /// The background service is not there, so no rule is applied.
     case noService
@@ -20,12 +21,12 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
 
     /// - Parameter connected: the app talks to the service now. The last status is worth nothing without it.
     /// - Parameter needsDNSProxy: something the user has switched on works only through the DNS proxy.
-    /// - Parameter isSetUp: the parts were installed, or it is not known yet that they were not.
+    /// - Parameter isSetUp: the parts were installed and allowed, or it is not known yet that they were not.
     /// - Parameter isStarting: the app or the service started a moment ago, so a missing part is no fault yet.
     init(filterEnabled: Bool, connected: Bool, status: FilterVerificationStatus?, needsDNSProxy: Bool, isSetUp: Bool = true, isStarting: Bool = false) {
         if !filterEnabled {
             self = .off
-        } else if !connected, !isSetUp {
+        } else if !isSetUp, !connected || status?.filterConnected != true {
             self = .notSetUp
         } else if !connected {
             self = isStarting ? .starting : .noService

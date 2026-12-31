@@ -63,7 +63,7 @@ import PolicyCore
     /// The switches do something now. The service carries them out, so while it is away they would only say what is not so.
     public var canSwitch: Bool { !store.mirror.serviceAway && !isHeldClosed && !isReading }
     /// The app has just started and the service has not said yet what is set. What this app has in its own file can be something else.
-    private var isReading: Bool { isStarting && !store.mirror.isRemote && expectsService() && isSetUp() }
+    private var isReading: Bool { isStarting && !store.mirror.isRemote && expectsService() }
     /// What happens to a new app, or nil while that is not known.
     var knownMode: OperationMode? { isReading ? nil : operationMode }
     /// There is a background service to ask. Set by the graph.

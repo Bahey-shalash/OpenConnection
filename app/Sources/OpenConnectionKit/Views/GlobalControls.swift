@@ -126,16 +126,19 @@ private struct WindowStrip: View {
 /// Says across the window that the filter is switched on but nothing is filtered, with the way to repair it.
 struct ProtectionBanner: View {
     @Environment(QuickControls.self) private var controls
+    /// The page the button leads to is open. It says itself what is not set up yet, and the button would do nothing.
+    let isAtParts: Bool
     let openSetup: () -> Void
+    private var isShown: Bool { controls.protection.isAlarm || controls.protection == .notSetUp && !isAtParts }
     var body: some View {
         VStack(spacing: 0) {
-            if controls.protection.isBroken {
+            if isShown {
                 WindowStrip(
                     symbol: controls.protection.symbol, text: controls.protectionDetail, button: controls.protection.repairTitle,
                     isAlarm: controls.protection.isAlarm, action: openSetup)
             }
         }
-        .clipped().motion(.standard, value: controls.protection.isBroken)
+        .clipped().motion(.standard, value: isShown)
     }
 }
 

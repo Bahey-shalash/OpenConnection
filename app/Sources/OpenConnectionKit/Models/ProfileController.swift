@@ -105,16 +105,23 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public private(set) var states: [ActivationComponent: ActivationState] = [:] {
         didSet {
             if state(.dnsProxy).isActive, oldValue[.dnsProxy]?.isActive != true { onDNSProxyActive?() }
-            if hasLooked, state(.policyDaemon).isActive, oldValue[.policyDaemon] == .notInstalled { onServiceInstalled?() }
+            let isAdded = state(.policyDaemon).isActive && oldValue[.policyDaemon] == .notInstalled
+            let isAllowed = state(.filterExtension).isActive && oldValue[.filterExtension] == .awaitingUserApproval
+            if hasLooked, isAdded || isAllowed { onSetUp?() }
         }
     }
-    /// The background service was just added. It takes a moment until it answers.
-    @ObservationIgnored var onServiceInstalled: (() -> Void)?
+    /// The background service was just added, or the filter allowed. It takes a moment until they answer.
+    @ObservationIgnored var onSetUp: (() -> Void)?
     /// macOS was asked what is installed. Before that `states` says nothing.
     private var hasLooked = false
-    /// False once macOS says that this Mac has no background service and no running filter. A filter without its service is no missing setup but
-    /// a fault, except while the parts are being turned on one after the other.
-    var isSetUp: Bool { !hasLooked || state(.policyDaemon) != .notInstalled || state(.filterExtension).isActive && busy.isEmpty }
+    /// The background service is on this Mac, or nobody has looked yet.
+    var mayHaveService: Bool { !hasLooked || state(.policyDaemon) != .notInstalled }
+    /// False once macOS says that this Mac has no background service, or that the filter waits to be allowed. A running filter without its
+    /// service is no missing setup but a fault, except while the parts are being turned on one after the other.
+    var isSetUp: Bool {
+        guard state(.filterExtension) != .awaitingUserApproval else { return false }
+        return mayHaveService || state(.filterExtension).isActive && busy.isEmpty
+    }
     /// The DNS proxy was turned on, or found to be on. It takes a moment until it runs and says with which settings.
     @ObservationIgnored var onDNSProxyActive: (() -> Void)?
     /// Returns once a part that was just turned on or started again answers, or after a while without it.

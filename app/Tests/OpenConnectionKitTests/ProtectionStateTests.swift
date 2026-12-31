@@ -121,7 +121,11 @@ import Testing
     /// A Mac on which macOS lists these parts as installed.
     private final class Parts: SystemExtensionActivating {
         var installed: Set<ActivationComponent> = []
-        func state(of component: ActivationComponent) -> ActivationState { installed.contains(component) ? .active : .notInstalled }
+        var filterWaits = false
+        func state(of component: ActivationComponent) -> ActivationState {
+            if component == .filterExtension, filterWaits { return .awaitingUserApproval }
+            return installed.contains(component) ? .active : .notInstalled
+        }
         func activate(_ component: ActivationComponent) async -> ActivationState {
             installed.insert(component)
             return .active
@@ -160,6 +164,28 @@ import Testing
         parts.installed = [.filterExtension]
         await activation.refreshFromSystem()
         #expect(controls.protection == .noService, "a filter that lost its service is a fault")
+    }
+
+    @Test("while macOS waits for the person to allow the filter nothing is broken, and afterwards it may take a moment")
+    func aFilterThatWaitsToBeAllowedIsNotSetUp() async {
+        let clock = ManualClock()
+        let parts = Parts()
+        parts.installed = [.filterExtension, .policyDaemon]
+        parts.filterWaits = true
+        let backend = FakeBackend()
+        await backend.setVerification(reported(filter: false, proxy: false))
+        let graph = AppGraph.testing(activator: parts, clock: clock)
+        let controls = graph.controls
+        await graph.store.attach(backend)
+        #expect(controls.protection == .notSetUp && controls.canSwitch)
+        await graph.activation.refreshFromSystem()
+        #expect(controls.protection == .notSetUp)
+        parts.filterWaits = false
+        await graph.activation.refreshFromSystem()
+        #expect(controls.protection == .starting)
+        await clock.waitForSleepers()
+        clock.advance(by: QuickControls.startTime)
+        await until("the start is over") { controls.protection == .filterMissing }
     }
 
     @Test("nothing is shown as chosen until the service has said what is set")

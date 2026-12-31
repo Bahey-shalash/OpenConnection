@@ -29,7 +29,7 @@ public struct MainWindowView: View {
                 LinkBanner()
                 // Home says both in its first sentence.
                 if location.section != .home {
-                    ProtectionBanner { location.go(.status(.components)) }
+                    ProtectionBanner(isAtParts: location.showsParts) { location.go(.status(.components)) }
                     BlockAllBanner()
                 }
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity).changeStrip()

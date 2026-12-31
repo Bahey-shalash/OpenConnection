@@ -103,6 +103,8 @@ public struct MainLocation: Codable, Equatable, Sendable {
         }
     }
 
+    /// The page with the parts and the buttons that turn them on.
+    var showsParts: Bool { section == .status && statusTab == .components }
     /// The row the sidebar highlights: Subscriptions sits under Blocklists.
     public var sidebarRow: MainSection { section == .subscriptions ? .blocklists : section }
     /// A click on a sidebar row. Rules and Status come back on the tab they were left on.
