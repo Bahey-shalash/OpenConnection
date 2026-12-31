@@ -15,12 +15,13 @@ struct MonitorLogPane: View {
     @State private var narrow = false
 
     var body: some View {
-        let entries = monitor.logEntries(limitTo: row.map { Set($0.flowIDs) })
+        let ids = row.map { Set($0.flowIDs) }
+        let entries = monitor.logEntries(limitTo: ids)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 PaneHeader(
                     symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
-                    subtitle: tr("%lld connections to %@", count: entries.count, tr("%lld sites", count: MonitorLog.domainCount(entries))))
+                    subtitle: monitor.logSubtitle(of: entries, limitTo: ids))
                 if row != nil { Button("All Connections", action: showAll).buttonStyle(.link).fixedSize().padding(.trailing, Theme.Spacing.pt14) }
             }
             Divider()

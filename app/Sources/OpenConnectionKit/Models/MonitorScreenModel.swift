@@ -186,6 +186,12 @@ public enum MonitorCentre: Sendable { case map, log, none }
         let all = records.sorted { $0.lastSeen > $1.lastSeen }
         return Array((ids.map { ids in all.filter { ids.contains($0.id) } } ?? all).prefix(limit))
     }
+    /// What the title of the log counts: the entries it shows, which are the newest when there are more.
+    func logSubtitle(of entries: [MonitorConnection], limitTo ids: Set<String>? = nil) -> String {
+        let sites = tr("%lld sites", count: MonitorLog.domainCount(entries))
+        let isCut = (ids.map { ids in records.count { ids.contains($0.id) } } ?? records.count) > entries.count
+        return isCut ? tr("The newest %lld connections, to %@", count: entries.count, sites) : tr("%lld connections to %@", count: entries.count, sites)
+    }
     /// The five most active applications in the last five minutes by traffic.
     public func topApps(now: Date, limit: Int = 5) -> [MonitorRow] {
         let recentConnections = feed.connections.filter { now.timeIntervalSince($0.lastSeen) <= 300 }

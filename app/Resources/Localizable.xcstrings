@@ -19289,6 +19289,47 @@
         }
       }
     },
+    "The newest %lld connections, to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The newest connection (%lld), to %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "The newest %lld connections, to %@"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Die neueste Verbindung (%lld), zu %@"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Die neuesten %lld Verbindungen, zu %@"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "The next time the app tries, it gets through.": {
       "extractionState": "manual",
       "localizations": {
