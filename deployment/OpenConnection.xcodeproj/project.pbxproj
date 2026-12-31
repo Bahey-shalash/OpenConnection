@@ -555,6 +555,7 @@
 		B51DF9EC76C551D52960763F /* TrafficStats.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8981D29F147108DAE25E8FC6 /* TrafficStats.framework */; };
 		B558A61D2B7CA603AA8BAA76 /* BootIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 793C68EC1ABF02323C4E29C5 /* BootIdentity.swift */; };
 		B5627B3E8D7A0863F8707C83 /* ProtectionPause.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FDA2B7BF3F04BC02698B4E6 /* ProtectionPause.swift */; };
+		B5AFED614589AEC11750AA7E /* BackupSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12B182588E433EE032B22436 /* BackupSettings.swift */; };
 		B648074C267B008D57311768 /* ProcessIdentityBoundary.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = F4AC84889F1E32CF6C50CA53 /* ProcessIdentityBoundary.framework */; };
 		B652E26460D50FA38134973E /* NetworkFollower.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAB96448C3635C35B37520E9 /* NetworkFollower.swift */; };
 		B6C871DA9A899230FC52F280 /* EncryptedSettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 94D63DAAE18728040A705742 /* EncryptedSettingsStore.swift */; };
@@ -1603,6 +1604,7 @@
 		121AA7759D9390253835934C /* CodeRequirements.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeRequirements.swift; sourceTree = "<group>"; };
 		1230EC1E1FA7E00A2DDD312F /* LiveFileSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveFileSystem.swift; sourceTree = "<group>"; };
 		124C98156A90EE83AD5165F4 /* LSBackupDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LSBackupDocument.swift; sourceTree = "<group>"; };
+		12B182588E433EE032B22436 /* BackupSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupSettings.swift; sourceTree = "<group>"; };
 		13010D8E1D74952E3FFC7319 /* ManagementWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ManagementWire.swift; sourceTree = "<group>"; };
 		13CC4C1F00D076813072DE28 /* ConfigurationProjection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigurationProjection.swift; sourceTree = "<group>"; };
 		13F57B42A27FB6F6849D0926 /* TrafficStatsHub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficStatsHub.swift; sourceTree = "<group>"; };
@@ -2720,6 +2722,7 @@
 			isa = PBXGroup;
 			children = (
 				453AB151A31DAE6389A6DD69 /* ArgumentParsing.swift */,
+				12B182588E433EE032B22436 /* BackupSettings.swift */,
 				0AE617CCD1EAD9DBC8DCF5A0 /* CLI.swift */,
 				625F8D63928D83838DDF3122 /* ClientService.swift */,
 				D0D474E7F25686A1DD81CFC6 /* ControlCommands.swift */,
@@ -4526,6 +4529,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				1599D4056E2BCB1AD7AE661A /* ArgumentParsing.swift in Sources */,
+				B5AFED614589AEC11750AA7E /* BackupSettings.swift in Sources */,
 				75C4E38E74E0EEE4C65C635A /* CLI.swift in Sources */,
 				F101349E68D8DFD10CE0A59D /* ClientService.swift in Sources */,
 				705BB9D1D6D2F8BE6D794DE5 /* ControlCommands.swift in Sources */,
