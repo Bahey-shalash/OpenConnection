@@ -70,7 +70,7 @@ struct FlowLedger {
     /// A prompt and the flows that wait for its answer, the one it shows first. Never empty.
     private struct Waiting {
         var flows: [String]
-        let question: Question?
+        var question: Question?
         let deadline: Date
     }
     private(set) var records: [String: Record] = [:]
@@ -148,7 +148,27 @@ struct FlowLedger {
         guard let left = waiting[token], left.flows.isEmpty else { return }
         waiting.removeValue(forKey: token)
         ended.remove(token)
-        if let question = left.question { questions.removeValue(forKey: question) }
+        forget(left.question, of: token)
+    }
+    /// Two prompts may come to ask the same question; a later flow joins only one of them.
+    private mutating func forget(_ question: Question?, of token: UUID) {
+        if let question, questions[question] == token { questions.removeValue(forKey: question) }
+    }
+    /// Takes in what a new policy says about a flow that keeps waiting: the switches judge the flow by it, and the next attempt joins it.
+    /// Returns whether the prompt says something else now.
+    mutating func reconsider(_ flowID: String, evidence: Decision) -> Bool {
+        guard let old = self.prompt(ofFlow: flowID) else { return false }
+        let prompt = Prompt(
+            token: old.token, flow: old.flow, principal: old.principal, ruleID: evidence.ruleID, hideFromMonitor: evidence.hideFromMonitor,
+            policyEvidence: evidence, processEnded: old.processEnded, identityChange: old.identityChange, ancestry: old.ancestry)
+        records[flowID]?.evaluation = .pending(prompt)
+        let isNew = old.ruleID != prompt.ruleID || old.hideFromMonitor != prompt.hideFromMonitor
+        guard let item = waiting[old.token], item.question != nil, item.flows.first == flowID else { return isNew }
+        let question = Question(flow: old.flow, evidence: evidence)
+        forget(item.question, of: old.token)
+        waiting[old.token]?.question = question
+        if questions[question] == nil { questions[question] = old.token }
+        return isNew
     }
 
     // MARK: waiting prompts

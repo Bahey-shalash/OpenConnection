@@ -430,7 +430,10 @@ public actor PolicyCoordinator {
                 let verdict = pipeline.verdict(for: prompt.flow, identityChange: prompt.identityChange, occasion: .policyChanged) {
                     replacement.evaluate(prompt.flow)
                 }
-                if case .decided(let decided, _) = verdict { _ = finish(flow: prompt.flow, source: .policyChanged, now: now) { _ in decided } }
+                switch verdict {
+                case .decided(let decided, _): _ = finish(flow: prompt.flow, source: .policyChanged, now: now) { _ in decided }
+                case .ask(let evidence): if ledger.reconsider(prompt.flow.id, evidence: evidence) { changes?.publish(.prompts) }
+                }
             }
         }
         // Existing flow verdicts remain historical facts; a running connection the new policy denies ends.
