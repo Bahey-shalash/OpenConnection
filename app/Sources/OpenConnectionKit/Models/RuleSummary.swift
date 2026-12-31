@@ -50,7 +50,8 @@ public enum RuleSummary {
     public static func describe(_ rule: Rule) -> String {
         var what = connections(rule)
         let ports = RuleDraft.formatPorts(rule.ports)
-        if !ports.isEmpty { what += " " + tr("on port %@", ports) }
+        let one = rule.ports?.count == 1 && rule.ports?.first.map { $0.lower == $0.upper } == true
+        if !ports.isEmpty { what += " " + (one ? tr("on port %@", ports) : tr("on ports %@", ports)) }
         if let via = rule.helper { what += " " + tr("via %@", processName(via)) }
         if let p = rule.protocolNumber { what += " " + tr("(IP protocol %@)", String(p)) }
         let sentence =

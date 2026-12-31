@@ -20504,6 +20504,17 @@
         }
       }
     },
+    "on ports %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "auf den Ports %@"
+          }
+        }
+      }
+    },
     "outgoing": {
       "extractionState": "manual",
       "localizations": {
@@ -20511,6 +20522,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "ausgehend"
+          }
+        }
+      }
+    },
+    "Another rule still allows %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine andere Regel erlaubt %@ weiterhin."
+          }
+        }
+      }
+    },
+    "Another rule still blocks %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine andere Regel blockiert %@ weiterhin."
           }
         }
       }
