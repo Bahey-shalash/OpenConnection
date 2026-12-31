@@ -264,4 +264,27 @@ import Testing
             }
         }
     }
+
+    @Test("deciding about an app or a site leaves the rules that only notify or hide as they are")
+    func rulesThatOnlyPresentSurviveDecisions() throws {
+        let store = makeStore()
+        let path = "/usr/local/bin/tool"
+        var notify = Rule(id: "notify", action: .allow)
+        var hide = Rule(id: "hide", action: .allow, priority: RuleRepository.destinationAllowPriority, destination: Destination(.host, "example.com"))
+        (notify.process, hide.process) = (IdentityPattern(path: path), IdentityPattern(path: path))
+        (notify.presentation, hide.presentation) = (.notify, .hideFromMonitor)
+        try store.add([notify, hide])
+        let record = DestinationsScreenFakes.record("example.com", path: path)
+        var filter = RuleFilter()
+        filter.verdicts = [.allow]
+        #expect(!filter.matches(notify, currentUserID: 501), "it allows nothing")
+        try store.repository.allow(record, inProfile: nil)
+        #expect(store.rules.contains { $0.presentation == nil && $0.action == .allow && $0.destination != nil }, "the site is allowed by a rule")
+        try store.repository.blockForProgram(record)
+        try store.repository.setAccess(.allow, for: AppSubject(path: path), pathOnly: true)
+        try store.repository.setAccess(.block, for: AppSubject(path: path), pathOnly: true)
+        #expect(store.rule("notify") != nil)
+        #expect(store.rule("hide") != nil)
+        #expect(!AppStanding.coversWholeApp(notify))
+    }
 }

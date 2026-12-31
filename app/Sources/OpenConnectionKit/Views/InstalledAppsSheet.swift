@@ -86,9 +86,9 @@ struct InstalledAppsSheet: View {
     }
     private func load() async {
         let covered = Set(
-            repository.rules.individual.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal }.compactMap {
-                $0.process?.path
-            }
+            repository.rules.individual.filter {
+                $0.action == .allow && $0.presentation == nil && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal
+            }.compactMap { $0.process?.path }
         )
         let found = await Task.detached(priority: .userInitiated) { () -> [(String, String, String)] in
             var out: [(String, String, String)] = []

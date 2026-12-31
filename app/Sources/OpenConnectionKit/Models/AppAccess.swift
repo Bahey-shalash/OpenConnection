@@ -79,10 +79,11 @@ public struct AppSubject: Equatable, Hashable, Sendable {
 }
 
 extension AppStanding {
-    /// Whether a rule decides for every place of its program: no place, port, protocol, helper, group or profile narrows it.
+    /// Whether a rule decides for every place of its program: no place, port, protocol, helper, group or profile narrows it. One that only
+    /// notifies, plays a sound or hides from the Map decides nothing.
     static func coversWholeApp(_ r: Rule) -> Bool {
-        (r.destination == nil || r.destination?.kind == .any) && r.ports == nil && r.transport == nil && r.protocolNumber == nil && r.helper == nil
-            && r.groupID == nil && r.profileID == nil && r.direction != .incoming
+        r.presentation == nil && (r.destination == nil || r.destination?.kind == .any) && r.ports == nil && r.transport == nil
+            && r.protocolNumber == nil && r.helper == nil && r.groupID == nil && r.profileID == nil && r.direction != .incoming
     }
 
     /// What the rules in force say about each program, by path. The policy engine answers for a place that cannot exist, so the answer follows
@@ -92,7 +93,9 @@ extension AppStanding {
     ) -> [String: AppStanding] {
         guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return [:] }
         let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
-        let named = policy.rules.individual.filter { $0.process != nil && $0.enabled != false && !($0.groupID.map(lists.contains) ?? false) }
+        let named = policy.rules.individual.filter {
+            $0.process != nil && $0.presentation == nil && $0.enabled != false && !($0.groupID.map(lists.contains) ?? false)
+        }
         var result: [String: AppStanding] = [:]
         for subject in subjects {
             // 192.0.2.1 is reserved for documentation (RFC 5737), and `.invalid` never resolves (RFC 2606).

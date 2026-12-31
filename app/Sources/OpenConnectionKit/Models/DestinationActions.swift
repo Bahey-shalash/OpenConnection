@@ -99,8 +99,8 @@ extension RuleRepository {
     /// The rules that oppose each other for one program and server: ungrouped, naming only that program's path and that destination.
     private static func pair(_ record: DestinationRecord, _ target: Destination) -> (Rule) -> Bool {
         { r in
-            r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil && same(r.destination, target) && r.ports == nil
-                && r.helper == nil
+            r.presentation == nil && r.groupID == nil && r.process?.path == record.processPath && r.process?.codeIdentifier == nil
+                && same(r.destination, target) && r.ports == nil && r.helper == nil
         }
     }
 

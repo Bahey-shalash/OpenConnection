@@ -2865,7 +2865,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Regel zeigt nur eine Mitteilung. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung wählen."
+            "value": "Diese Regel zeigt nur eine Mitteilung an. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung treffen."
           }
         }
       }
@@ -2876,7 +2876,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Regel spielt nur einen Ton ab. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung wählen."
+            "value": "Diese Regel spielt nur einen Ton ab. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung treffen."
           }
         }
       }
@@ -2887,7 +2887,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Regel lässt nur Verbindungen auf der Karte weg. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung wählen."
+            "value": "Diese Regel lässt nur Verbindungen auf der Karte weg. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung treffen."
           }
         }
       }
