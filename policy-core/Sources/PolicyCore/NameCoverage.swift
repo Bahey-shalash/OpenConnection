@@ -26,13 +26,16 @@ struct NameCoverage {
         disabled = known.mapValues { Set($0.disabledDomains ?? []) }
         lists = known.filter(\.value.enabled).mapValues { List(group: $0) }
         for rule in policy.rules {
-            guard let id = rule.groupID, let group = known[id], let destination = rule.destination, let name = destination.value else { continue }
-            if destination.kind == .domain {
-                names[id, default: []].append(name)
-                if rule.enabled == false { disabled[id, default: []].insert(name) }
-                if disabled[id]?.contains(name) != true { lists[id]?.domains.insert(name) }
-            } else if destination.kind == .host, rule.enabled != false, group.disabledHosts?.contains(name) != true {
-                lists[id]?.hosts.insert(name)
+            guard let id = rule.groupID, let group = known[id], let destination = rule.destination else { continue }
+            // An entry of a restored backup can hold several names.
+            for name in destination.allValues {
+                if destination.kind == .domain {
+                    names[id, default: []].append(name)
+                    if rule.enabled == false { disabled[id, default: []].insert(name) }
+                    if disabled[id]?.contains(name) != true { lists[id]?.domains.insert(name) }
+                } else if destination.kind == .host, rule.enabled != false, group.disabledHosts?.contains(name) != true {
+                    lists[id]?.hosts.insert(name)
+                }
             }
         }
     }
