@@ -42,6 +42,9 @@ struct DestinationsScreenModelTests {
         ]
         #expect(DestinationsScreenModel.programs(in: rows).map(\.key) == ["/bin/Alpha", "/bin/zed"])
         #expect(DestinationsScreenModel.countries(in: rows) == ["FR"])
+        // Åland belongs to the A, and not behind the Z.
+        let more = rows + [DestinationRow(record: record("d", path: "/bin/zed", country: "AX"), status: nil)]
+        #expect(DestinationsScreenModel.countries(in: more) == ["AX", "FR"])
     }
 
     @Test("the subtitle counts servers and programs and says whether it records")

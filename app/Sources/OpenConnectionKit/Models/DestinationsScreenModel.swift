@@ -278,7 +278,9 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         }
     }
     /// The country menu's choices, by name.
-    public static func countries(in rows: [DestinationRow]) -> [String] { Set(rows.compactMap(\.record.country)).sorted { countryName($0) < countryName($1) } }
+    public static func countries(in rows: [DestinationRow]) -> [String] {
+        Set(rows.compactMap(\.record.country)).sorted { countryName($0).localizedStandardCompare(countryName($1)) == .orderedAscending }
+    }
     /// The inspector's label and value lines for one record.
     public func facts(_ r: DestinationRecord) -> [(String, String)] {
         var f: [(String, String)] = [(tr("App"), r.processPath), (tr("Site"), r.destination)]
