@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import PortsTestSupport
 import SharedTestSupport
 import Testing
@@ -62,5 +63,25 @@ import Testing
         #expect(model.review?.url == second)
         #expect(model.review?.plan.newlyBlocked == ["second.example"])
         #expect(!model.busy)
+    }
+
+    @Test("a review says when the history is longer than what was looked at", arguments: [(5_000, true), (5_001, false)])
+    func aLongHistoryIsNotReadAsWhole(rows: Int, whole: Bool) async throws {
+        let scratch = ScratchFolder("policy-history")
+        let folder = try scratch.directory()
+        let list = PolicyFile.List(id: "ads", path: "ads.txt", format: .domains)
+        try PolicyFile(mode: .enforce, profiles: [:], lists: [list], exceptions: []).serialized().write(to: folder.appendingPathComponent("policy.json"))
+        try Data("ads.example\n".utf8).write(to: folder.appendingPathComponent("ads.txt"))
+        let feed = MonitorFeed(clock: ManualClock())
+        let traffic = FakeTraffic()
+        traffic.destinationRows = (0..<rows).map {
+            TrafficDestinationRow(
+                process: "/bin/app", host: "h\($0).example", firstSeen: 0, lastSeen: Int64($0), connections: 1, allowed: 1, denied: 0, bytesIn: 0,
+                bytesOut: 0)
+        }
+        feed.trafficSource = traffic
+        let model = PolicyFileModel(mirror: await attached(FakeBackend()).mirror, feed: feed)
+        await model.open(folder.appendingPathComponent("policy.json"))
+        #expect(model.review?.readWholeHistory == whole)
     }
 }

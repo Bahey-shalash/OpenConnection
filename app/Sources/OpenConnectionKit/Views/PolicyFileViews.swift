@@ -114,7 +114,11 @@ struct PolicyFileReviewView: View {
                 } else {
                     NameSection("Newly blocked", plan.newlyBlocked)
                     NameSection("Used in the last week and blocked from now on", review.recentlyUsed ?? [], tint: Theme.ask)
-                    if review.recentlyUsed == nil { Note("There is no history to show which sites you use would be blocked.") }
+                    if review.recentlyUsed == nil {
+                        Note("There is no history to show which sites you use would be blocked.")
+                    } else if !review.readWholeHistory {
+                        Note("The last week's history is too long to read whole, so only its latest part was looked at.")
+                    }
                     NameSection("No longer blocked", plan.newlyUnblocked, tint: Theme.deny)
                     NameSection("No longer blocked in some profiles", plan.partlyUnblocked, tint: Theme.deny)
                     NameSection("Also allowed by one of your rules", review.alsoAllowed)

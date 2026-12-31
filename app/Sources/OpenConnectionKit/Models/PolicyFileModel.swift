@@ -15,6 +15,8 @@ public struct PolicyFileReview: Sendable {
     let alsoAllowed: [String]
     /// Sites that programs reached in the last week and that the change blocks; nil when there is no history to look at.
     let recentlyUsed: [String]?
+    /// Whether the history of that week was read to its end.
+    let readWholeHistory: Bool
 
     var canApprove: Bool { folder.file.mode == .enforce && !plan.isEmpty }
     /// The lines of the lists that were not used.
@@ -136,8 +138,8 @@ public struct PolicyFileReview: Sendable {
     private func look(at url: URL, _ backend: any ConfigurationBackend) async throws {
         let started = generation
         let snapshot = try await Self.wholeSnapshot(backend)
-        let hosts = await recentHosts()
-        let compared = try await Self.compare(url, with: snapshot, hosts: hosts, now: mirror.clock.now())
+        let history = await recentHosts()
+        let compared = try await Self.compare(url, with: snapshot, history: history, now: mirror.clock.now())
         guard started == generation else { return }
         review = compared
         agreesToUnblock = false
@@ -151,20 +153,22 @@ public struct PolicyFileReview: Sendable {
         return snapshot
     }
 
-    /// The sites reached in the last week, nil without a history.
-    private func recentHosts() async -> [String]? {
+    /// The sites reached in the last week, as far as they are looked at, and whether that is all of them. Nil without a history.
+    private func recentHosts() async -> (hosts: [String], whole: Bool)? {
         guard let source = feed.trafficSource else { return nil }
         var hosts: [String] = []
         let page = 1000
-        for offset in 0..<5 {
-            var query = TrafficDestinationsQuery(limit: page, offset: offset * page)
+        var whole = false
+        // One row beyond what is looked at tells whether anything is left.
+        for offset in 0...5 where !whole {
+            var query = TrafficDestinationsQuery(limit: offset < 5 ? page : 1, offset: offset * page)
             query.windowSeconds = 7 * 86_400
             query.outcome = .allowed
             guard let rows = try? await source.destinations(query) else { return nil }
-            hosts += rows.map(\.host)
-            if rows.count < page { break }
+            if offset < 5 { hosts += rows.map(\.host) }
+            whole = rows.count < query.limit
         }
-        return Array(Set(hosts)).sorted()
+        return (Array(Set(hosts)).sorted(), whole)
     }
 
     // MARK: away from the main thread, because a list can hold hundreds of thousands of names
@@ -175,13 +179,17 @@ public struct PolicyFileReview: Sendable {
             try FolderFiles.read($0, below: folder)
         }
     }
-    private nonisolated static func compare(_ url: URL, with snapshot: ConfigurationSnapshot, hosts: [String]?, now: Date) async throws -> PolicyFileReview {
+    private nonisolated static func compare(
+        _ url: URL, with snapshot: ConfigurationSnapshot, history: (hosts: [String], whole: Bool)?, now: Date
+    ) async throws -> PolicyFileReview {
         let folder = try await read(url)
         let plan = try folder.plan(for: snapshot.configuration)
         return PolicyFileReview(
             url: url, folder: folder, plan: plan, code: try plan.approvalCode(),
             alsoAllowed: Array(Set(try plan.allowedNames(in: snapshot.configuration, now: now).map(\.name))).sorted(),
-            recentlyUsed: try hosts.map { try plan.newlyBlocked(among: $0, in: snapshot.configuration, profile: snapshot.activeProfileID, now: now) })
+            recentlyUsed: try history.map {
+                try plan.newlyBlocked(among: $0.hosts, in: snapshot.configuration, profile: snapshot.activeProfileID, now: now)
+            }, readWholeHistory: history?.whole ?? false)
     }
     private nonisolated static func write(_ export: PolicyFile.Export, as path: String, in folder: URL, replacing: Bool) async throws {
         let files = export.files(as: path)
