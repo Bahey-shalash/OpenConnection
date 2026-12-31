@@ -238,16 +238,21 @@ import PolicyWire
         emit(changed.compactMap { id in rule(id).map { .upsertRule($0) } })
         persist()
     }
-    /// Brings an expired temporary rule back as a permanent one. Its group or its profile may be gone by now. Without its group the rule goes on.
-    /// Without its profile it is kept switched off, as when the profile was deleted: for every profile it would hold for more than it was made for.
+    /// Whether a rule names a group that is gone, of which nobody knows any more whether it was on.
+    func hasLostGroup(_ rule: Rule) -> Bool { rule.groupID.map { id in !groups.contains { $0.id == id } } ?? false }
+    /// Brings an expired temporary rule back as a permanent one. Its group or its profile may be gone by now. Without one of them it is kept
+    /// switched off, as when the profile was deleted: for every profile it would hold for more than it was made for, and out of a group that
+    /// was off it would begin to hold.
     @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
         guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
         rule.lifetime = nil
         rule.id = UUID().uuidString
         rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
-        if let group = rule.groupID, !groups.contains(where: { $0.id == group }) { rule.groupID = nil }
-        let isStray = rule.profileID.map { id in !profiles.contains { $0.id == id } } ?? false
-        if isStray { (rule.profileID, rule.enabled) = (nil, false) }
+        let (lostGroup, lostProfile) = (hasLostGroup(rule), rule.profileID.map { id in !profiles.contains { $0.id == id } } ?? false)
+        if lostGroup { rule.groupID = nil }
+        if lostProfile { rule.profileID = nil }
+        let isStray = lostGroup || lostProfile
+        if isStray { rule.enabled = false }
         let added = try add(rule, approved: !isStray)
         expiredTemporary.removeAll { $0.id == ruleID }
         return added

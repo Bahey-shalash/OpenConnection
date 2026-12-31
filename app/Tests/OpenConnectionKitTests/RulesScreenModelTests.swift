@@ -223,4 +223,45 @@ import Testing
         #expect(repository.rules.map(\.enabled) == [rules[0].enabled, false, rules[2].enabled], "the stray one does not hold for every profile")
         #expect(repository.rules.map(\.profileID) == [nil, nil, "kept"])
     }
+
+    /// It held nowhere, or not everywhere, while its group was there.
+    @Test("an expired rule of a deleted group that was off comes back switched off, and the message says so", arguments: [true, false])
+    func expiredRuleOfASwitchedOffGroupStaysOff(inOneProfile: Bool) throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        let repository = graph.store.repository
+        let group = try repository.addGroup(name: "Work").id
+        try repository.addProfile(Profile(id: "home", name: "Home"))
+        var rule = allow("t")
+        (rule.groupID, rule.lifetime) = (group, Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60)))
+        try repository.add(rule, approved: true)
+        if inOneProfile { try repository.setGroup(group, disabled: true, inProfile: "home") } else { try repository.setGroupEnabled(false, groupID: group) }
+        clock.advance(by: 120)
+        #expect(try graph.store.removeExpiredRules() == 1)
+        try repository.deleteGroup(group, deleteRules: true)
+        let actions = RuleActions(
+            screen: graph.rulesScreen, repository: repository, history: graph.history, item: .suggestion(.expiredTemporary), report: { Issue.record("\($0)") },
+            ask: { _ in }, showScope: { _ in })
+        actions.makePermanent(["t"])
+        let back = try #require(repository.rules.first)
+        #expect(back.groupID == nil && back.enabled == false && !repository.metadata(for: back.id).approved)
+        #expect(graph.history.said?.text == "1 rules made permanent. Switched off, because their rule group no longer exists: 1.")
+    }
+
+    @Test("Undo after deleting a group that was on gives its expired rules back to it")
+    func undoGivesTheGroupItsExpiredRules() throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        let repository = graph.store.repository
+        let group = try repository.addGroup(name: "Work").id
+        var rule = allow("t")
+        (rule.groupID, rule.lifetime) = (group, Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60)))
+        try repository.add(rule, approved: true)
+        clock.advance(by: 120)
+        _ = try graph.store.removeExpiredRules()
+        try graph.history.perform("Delete Group") { try repository.deleteGroup(group, deleteRules: true) }
+        #expect(repository.expiredTemporary.map(\.groupID) == [nil])
+        graph.history.undo()
+        #expect(repository.expiredTemporary.map(\.groupID) == [group])
+    }
 }

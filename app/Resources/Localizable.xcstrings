@@ -1743,6 +1743,17 @@
         }
       }
     },
+    "Switched off, because their rule group no longer exists: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgeschaltet, weil ihre Regelgruppe nicht mehr existiert: %lld."
+          }
+        }
+      }
+    },
     "The built-in telemetry blocklists could not be updated: %@": {
       "extractionState": "manual",
       "localizations": {

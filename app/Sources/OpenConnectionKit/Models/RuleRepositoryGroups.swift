@@ -77,7 +77,10 @@ extension RuleRepository {
                     return rule
                 })
         }
+        let wasOn = groups.contains { $0.id == id && $0.enabled && $0.disabledInProfiles?.isEmpty != false }
         try commit(candidate)
+        // What ran out in a group that was on everywhere held without it as well, and may again.
+        if wasOn { for i in expiredTemporary.indices where expiredTemporary[i].groupID == id { expiredTemporary[i].groupID = nil } }
         groupMetadata.removeValue(forKey: id)
         if deleteRules { for m in members { ruleMetadata.removeValue(forKey: m) } } else { approveNot(members) }
         // Kept rules are rewritten first, because the service refuses to delete a group that rules still reference.
