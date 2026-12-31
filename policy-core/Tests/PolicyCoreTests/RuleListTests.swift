@@ -32,6 +32,21 @@ struct RuleListTests {
         [own("first")] + (0..<700).map { entry($0) } + [own("middle"), own("other")] + (0..<400).map { entry(1_000 + $0, "more") }
         + (0..<20).map { entry(2_000 + $0, "short") } + [own("last")]
 
+    @Test("an ID and a packed entry can be read without making the rule")
+    func readsWithoutMakingTheRule() {
+        let list = RuleList(Self.rules)
+        var packed = 0
+        for (place, rule) in Self.rules.enumerated() {
+            #expect(list.id(at: place) == rule.id)
+            guard let entry = list.packedEntry(at: place) else { continue }
+            packed += 1
+            var made = Rule(id: rule.id, action: .deny, destination: Destination(entry.kind, entry.value))
+            (made.enabled, made.groupID) = (entry.enabled, entry.groupID)
+            #expect(made == rule)
+        }
+        #expect(packed == 1_100, "the two long runs")
+    }
+
     /// Everything that can be asked, against the array.
     private func expectSame(_ list: RuleList, _ rules: [Rule], _ comment: Comment, _ location: SourceLocation = #_sourceLocation) {
         #expect(Array(list) == rules, comment, sourceLocation: location)

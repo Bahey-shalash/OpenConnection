@@ -57,7 +57,7 @@ extension RuleSidebarItem {
 /// What the Rules screen asks of the rules: the rows of a list and the composed actions (an edit, then whatever follows it). It also keeps
 /// what the person typed, chose and half finished, so that it is all there when they come back to the page.
 @MainActor @Observable public final class RulesScreenModel {
-    private let repository: RuleRepository
+    let repository: RuleRepository
     private let settings: SettingsStore
     private let currentUserID: UInt32
 
@@ -90,7 +90,7 @@ extension RuleSidebarItem {
     static let shows: TimeInterval = 1.2
 
     /// Counts up when a program that a rule names by its signature was found, so that the list shows its name.
-    private var programsFound = 0
+    private(set) var programsFound = 0
     /// Programs that were online, the last ones first.
     @ObservationIgnored var seenPrograms: () async -> [String] = { [] }
     @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
@@ -160,9 +160,12 @@ extension RuleSidebarItem {
     }
     /// What is selected in a list. What a search or a filter hides does not count, so nothing is done to rules that are not seen, and what
     /// no longer exists does not either.
-    public func selection(_ item: RuleSidebarItem, list: [RuleRow]) -> Set<String> {
+    public func selection(_ item: RuleSidebarItem, list: [RuleRow]) -> Set<String> { selection(item) { $0.intersection(list.lazy.map(\.id)) } }
+    /// The same over lazy rows, which makes none of them.
+    func selection(_ item: RuleSidebarItem, rows: RuleRows) -> Set<String> { selection(item, shown: rows.listed) }
+    private func selection(_ item: RuleSidebarItem, shown: (Set<String>) -> Set<String>) -> Set<String> {
         guard let ids = selections[item.id], !ids.isEmpty else { return [] }
-        let listed = ids.intersection(list.lazy.map(\.id))
+        let listed = shown(ids)
         if isNarrowed(item) || listed.count == ids.count || ids.count > 1 { return listed }
         // The one rule in the editor stays there when it leaves the list, say by being approved. Of several, nothing is done to unseen ones.
         let there = repository.rules.rules(withIDs: ids) + repository.expiredTemporary
@@ -194,7 +197,7 @@ extension RuleSidebarItem {
     /// Selects a rule and asks the list to scroll to it, clearing what hides it.
     public func reveal(_ id: String, in item: RuleSidebarItem) -> Revealed {
         var result = Revealed.shown
-        if !list(item).contains(where: { $0.id == id }) {
+        if !ruleRows(item).ids.contains(id) {
             let (oldSearch, oldQuery, oldKind) = (search, queries[item.id], changeKind)
             search = ""
             changeKind = .all
@@ -202,7 +205,7 @@ extension RuleSidebarItem {
             query.filter = RuleFilter()
             query.entryFilter = .all
             queries[item.id] = query
-            guard list(item).contains(where: { $0.id == id }) else {
+            guard ruleRows(item).ids.contains(id) else {
                 (search, queries[item.id], changeKind) = (oldSearch, oldQuery, oldKind)
                 return .elsewhere
             }
@@ -290,8 +293,9 @@ extension RuleSidebarItem {
     }
     /// Removes rows from a list and selects their neighbour. An expired rule is not a rule any more, so it is dismissed.
     public func remove(_ ids: Set<String>, from item: RuleSidebarItem) throws {
-        let shown = item.isBlocklist ? SortedEntries().rows(list(item), by: blocklistOrder) : list(item)
-        let next = Self.neighbour(of: ids, in: shown.map(\.id))
+        let rows = ruleRows(item)
+        let shown = item.isBlocklist ? SortedEntries().rows(rows, by: blocklistOrder) : rows
+        let next = Self.neighbour(of: ids, in: Array(shown.ids))
         if item == .suggestion(.expiredTemporary) {
             for id in ids { repository.dismissExpired(id) }
         } else {

@@ -46,27 +46,33 @@ struct BlocklistOrder: Equatable, RawRepresentable {
     private var order = BlocklistOrder()
     private var ids: [String] = []
     private var places: [Int] = []
+    /// What was asked last and what came of it, so that a redraw goes through nothing.
+    private var last: (stamp: RuleRows.Stamp, order: BlocklistOrder, rows: RuleRows)?
     /// How often the list was sorted. For tests.
     private(set) var timesSorted = 0
 
-    func rows(_ list: [RuleRow], by wanted: BlocklistOrder) -> [RuleRow] {
+    func rows(_ source: some RuleRowSource, by wanted: BlocklistOrder) -> RuleRows {
+        let list = source.ruleRows
         guard wanted.column != nil else { return list }
-        let now = list.map(\.id)
+        if let last, last.stamp === list.stamp, last.order == wanted { return last.rows }
+        let now = Array(list.ids)
         if wanted != order || now != ids {
             (order, ids) = (wanted, now)
             places = list.indices.sorted(by: Self.comparison(list, wanted))
             timesSorted += 1
         }
-        return places.map { list[$0] }
+        let rows = list.reordered(places)
+        last = (list.stamp, wanted, rows)
+        return rows
     }
-    private static func comparison(_ list: [RuleRow], _ order: BlocklistOrder) -> (Int, Int) -> Bool {
+    private static func comparison(_ list: RuleRows, _ order: BlocklistOrder) -> (Int, Int) -> Bool {
         func by<Value: Comparable>(_ values: [Value]) -> (Int, Int) -> Bool {
             { a, b in order.ascending ? values[a] < values[b] : values[b] < values[a] }
         }
         return switch order.column {
-        case .lastUsed: by(list.map(\.usedAt))
-        case .useCount: by(list.map(\.uses))
-        default: by(list.map(\.endpoint))
+        case .lastUsed: by(list.indices.map { list.meta(at: $0).lastUsedAt ?? .distantPast })
+        case .useCount: by(list.indices.map { list.meta(at: $0).useCount })
+        default: by(list.indices.map { list.endpoint(at: $0) })
         }
     }
 }
