@@ -99,7 +99,8 @@ extension AppStanding {
         guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return [:] }
         let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
         let named = policy.rules.individual.filter {
-            $0.process != nil && $0.presentation == nil && $0.enabled != false && !($0.groupID.map(lists.contains) ?? false)
+            $0.process != nil && $0.presentation == nil && $0.enabled != false && ($0.userID == nil || $0.userID == getuid())
+                && !($0.groupID.map(lists.contains) ?? false)
         }
         var result: [String: AppStanding] = [:]
         for subject in subjects {
@@ -124,7 +125,10 @@ extension RuleRepository {
     /// so the general choice applies again. Blocking wins over the places allowed one by one, because "blocked" has to mean blocked.
     public func setAccess(_ access: AppAccess?, for subject: AppSubject, pathOnly: Bool) throws {
         try guardEditing()
-        let old = rules.filter { AppStanding.coversWholeApp($0) && subject.isNamed(by: $0.process) }
+        // What is switched off decides nothing now and can be switched on again, and another user's choice is not this person's to take back.
+        let old = rules.filter {
+            AppStanding.coversWholeApp($0) && $0.enabled != false && ($0.userID == nil || $0.userID == getuid()) && subject.isNamed(by: $0.process)
+        }
         var new: Rule?
         if let access {
             var rule = Rule(id: UUID().uuidString, action: access.action, priority: access == .block ? RulePriority.extraHigh : RulePriority.regular)

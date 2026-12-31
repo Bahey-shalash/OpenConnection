@@ -133,6 +133,33 @@ struct AppAccessTests {
         for rule in others { #expect(repository.rule(rule.id)?.priority == RulePriority.extraHigh, "\(rule.id)") }
     }
 
+    @Test("deciding about an app leaves what another user of this Mac decided about it", arguments: [AppAccess.allow, .block, nil])
+    func anotherUsersDecisionStays(access: AppAccess?) throws {
+        var whole = Rule(id: "theirs", action: .deny, priority: RulePriority.extraHigh)
+        whole.process = IdentityPattern(path: tool.path)
+        whole.userID = getuid() + 1
+        var place = whole
+        place.id = "their-place"
+        place.destination = Destination(.host, "example.com")
+        let repository = repository()
+        try repository.add([whole, place], approved: true)
+        #expect(standing(tool, in: repository)?.exceptions == 0, "the page counts no places of another user")
+        try repository.setAccess(access, for: tool, pathOnly: false)
+        #expect(repository.rule("theirs") != nil)
+        #expect(repository.rule("their-place") != nil)
+    }
+
+    @Test("deciding about an app keeps a rule that is switched off", arguments: [AppAccess.allow, .block, nil])
+    func aSwitchedOffRuleStays(access: AppAccess?) throws {
+        var rule = Rule(id: "off", action: .deny, priority: RulePriority.extraHigh)
+        rule.process = IdentityPattern(path: tool.path)
+        rule.enabled = false
+        let repository = repository()
+        try repository.add([rule], approved: true)
+        try repository.setAccess(access, for: tool, pathOnly: false)
+        #expect(repository.rule("off")?.enabled == false)
+    }
+
     /// macOS runs a downloaded app that was not moved from another random folder at every start, and the engine's block follows it.
     @Test("an app that macOS runs from another folder is shown as blocked, and can be allowed again")
     func aMovedDownloadKeepsItsDecision() throws {
