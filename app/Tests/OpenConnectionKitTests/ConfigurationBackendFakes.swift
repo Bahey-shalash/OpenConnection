@@ -317,6 +317,8 @@ actor FakeBackend: ConfigurationBackend {
         storeSettings(change.data)
         let answer = try await revisions()
         await onTheWay(.settingsSave)
+        // Also for one that is cancelled while the reply is out.
+        try Task.checkCancellation()
         return answer
     }
     func ruleUsage() async throws -> [RuleUsageEntry] { usage }

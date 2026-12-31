@@ -77,6 +77,8 @@ extension SettingsEnvelope {
     private(set) var task: Task<Void, Never>?
     /// The service's settings envelope could not be decoded. Local settings are then never pushed over it.
     private(set) var envelopeUnreadable = false
+    /// Goes up with every scheduled or cancelled push, so that an older one knows it was overtaken.
+    private var latest = 0
     private let inFlight = AsyncTurnstile()
     private weak var mirror: ConfigurationMirror?
     private let repository: RuleRepository
@@ -93,6 +95,7 @@ extension SettingsEnvelope {
 
     /// Drops a scheduled push: the connection is gone or going.
     func cancelScheduled() {
+        latest += 1
         task?.cancel()
         task = nil
     }
@@ -142,13 +145,19 @@ extension SettingsEnvelope {
 
     func schedule() {
         guard !envelopeUnreadable else { return }
+        latest += 1
         task?.cancel()
+        let mine = latest
         task = Task { [weak self, clock] in
             try? await clock.sleep(for: 0.4)
             guard !Task.isCancelled else { return }
-            await self?.perform()
-            // A newer `schedule()` cancelled this one and owns `task` now.
-            if !Task.isCancelled { self?.task = nil }
+            // On a task of its own: a newer change cancels this one, and a save that is on its way must still hear the answer. Without the
+            // revision it gets, the next save is refused and the newer change dropped.
+            await Task {
+                await self?.perform()
+                // Cleared before anyone who waited for this save looks. A newer `schedule()` owns `task` by now.
+                if self?.latest == mine { self?.task = nil }
+            }.value
         }
     }
     /// Sends settings and metadata to the service now, replacing any scheduled push. On a revision conflict the service's copy wins.
@@ -156,11 +165,12 @@ extension SettingsEnvelope {
         cancelScheduled()
         await perform()
     }
-    /// The push itself. It must not cancel `task`: the scheduled push runs inside that task, and cancelling it
-    /// made the service call fail with CancellationError ("Settings were not saved").
+    /// The push itself. Nothing cancels it once it has started: the service may have stored what it sent.
     private func perform() async {
-        guard let mirror, let backend = mirror.backend, !envelopeUnreadable else { return }
+        let mine = latest
         await inFlight.waitForTurn()
+        // Looked up after the wait: the connection may have gone meanwhile.
+        guard let mirror, mirror.isRemote, let backend = mirror.backend, !envelopeUnreadable else { return }
         inFlight.enter()
         defer { inFlight.leave() }
         do {
@@ -170,6 +180,8 @@ extension SettingsEnvelope {
             mirror.onAnswer(nil)
             await mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
+            // Gone back to the local file meanwhile: nothing of the service belongs on it.
+            guard mirror.isRemote else { return }
             if case AgentClientError.service(.revisionConflict(_)) = error {
                 mirror.syncMessage = tr("Settings changed elsewhere; the service's copy was loaded.")
                 if let snap = try? await backend.settingsSnapshot() { apply(snap) }
@@ -181,7 +193,8 @@ extension SettingsEnvelope {
                 mirror.onAnswer(problem)
                 // The switch goes back: protection must never look off or on when it is not. While the service is away there is nothing to read,
                 // and its settings come back with it.
-                if let snap = try? await backend.settingsSnapshot(), !Task.isCancelled { apply(snap) }
+                // Not over a newer change, which is on its way.
+                if let snap = try? await backend.settingsSnapshot(), mine == latest, mirror.isRemote { apply(snap) }
             }
         }
     }

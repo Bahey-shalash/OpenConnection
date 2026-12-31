@@ -108,6 +108,27 @@ extension ConfigurationMirrorTests {
         #expect(store.settings.alert.timeoutSeconds == 22)
     }
 
+    @Test("a setting changed while another one is being saved is saved too")
+    func aSettingChangedWhileAnotherIsBeingSavedIsSavedToo() async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        await backend.holdNext(.settingsSave)
+        store.settings.alert.timeoutSeconds = 45
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        try await untilHeld(.settingsSave, by: backend)
+        store.settings.general.blockAllTraffic = true
+        await backend.deliver(.settingsSave)
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("both changes are saved") { !store.mirror.isSending }
+        let saved = try await SettingsEnvelope.decode(backend.settingsData).settings
+        #expect(saved.general.blockAllTraffic && saved.alert.timeoutSeconds == 45)
+        #expect(store.settings.general.blockAllTraffic)
+        #expect(store.syncMessage == nil)
+    }
+
     @Test("settings saved before the subscription stands appear without a poll and are not seeded over", arguments: [false, true])
     func settingsSavedBeforeTheSubscriptionStandsAppear(serviceStartsEmpty: Bool) async throws {
         let backend = FakeBackend()
