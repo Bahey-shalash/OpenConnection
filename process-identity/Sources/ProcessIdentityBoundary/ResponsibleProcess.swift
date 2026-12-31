@@ -1,5 +1,6 @@
 import Foundation
 import AuditTokenSupport
+import Clocks
 import os
 
 /// Why `ResponsibleProcess` named no other process.
@@ -51,7 +52,7 @@ public enum ResponsibleProcess {
         public static let live = kernel(resolver: ProcessIdentityResolver.live)
 
         /// The kernel lookups, with `resolver` deciding the identity of the responsible process.
-        public static func kernel(resolver: any ProcessIdentityResolving) -> Environment {
+        public static func kernel(resolver: any ProcessIdentityResolving, clock: any WallClock = SystemClock()) -> Environment {
             Environment(
                 responsiblePID: { pid in
                     let r = oc_responsible_pid_for_pid(pid)
@@ -66,15 +67,22 @@ public enum ResponsibleProcess {
                     var micros: UInt64 = 0
                     return oc_process_start_micros(pid, &micros) == 0 ? micros : nil
                 },
-                isAlive: { AuditProcessIdentity.kernelExecutablePath($0) != nil },
-                resolve: { token in
-                    do {
-                        return try resolver.resolve(auditToken: token)
-                    } catch {
-                        logger.notice("Responsible process identity lookup failed: \(String(describing: error), privacy: .public)")
-                        return nil
-                    }
-                })
+                // Not the executable's path: the kernel has none once a running program has deleted its file.
+                isAlive: { SecurityCodeSigning.shared.kernelCodeStatus(auditToken: $0) != nil },
+                resolve: { resolved($0, by: resolver, at: clock.now()) })
+        }
+
+        /// A program that deleted its own file is still the one responsible, and is named by the path it had.
+        private static func resolved(_ token: Data, by resolver: any ProcessIdentityResolving, at time: Date) -> ResolvedProcessIdentity? {
+            do {
+                return try resolver.resolve(auditToken: token)
+            } catch {
+                logger.notice("Responsible process identity lookup failed: \(String(describing: error), privacy: .public)")
+                guard case .guestLookupFailed(let status) = error, let path = resolver.lastKnownPath(auditToken: token),
+                    let subject = try? AuditProcessIdentity.inspectToken(token)
+                else { return nil }
+                return .unidentified(subject: subject, executablePath: path, status: status, resolvedAt: time)
+            }
         }
     }
 
