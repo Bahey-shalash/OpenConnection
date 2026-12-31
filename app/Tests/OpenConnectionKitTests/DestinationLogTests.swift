@@ -141,6 +141,28 @@ import Testing
         #expect(traffic.destinationQueries.count == 2)
     }
 
+    /// Right after a site was blocked, History still showed the time from before, for up to a minute.
+    @Test("a page on screen reads only what is new, and everything again after a minute")
+    func aPageOnScreenReadsWhatIsNew() async throws {
+        let clock = ManualClock(now: now)
+        let traffic = service([row("old.example", last: 1_799_990_000), row("ads.example", last: 1_799_999_000)])
+        let log = DestinationLog(clock: clock)
+        log.source = { traffic }
+        await log.refreshNewest()
+        #expect(traffic.destinationQueries.map(\.limit) == [1_000], "the first look reads everything")
+        traffic.destinationRows = [
+            row("old.example", last: 1_799_990_000), row("ads.example", last: 1_800_000_000, connections: 4, denied: 1),
+            row("new.example", last: 1_800_000_001)
+        ]
+        await log.refreshNewest()
+        #expect(traffic.destinationQueries.map(\.limit) == [1_000, DestinationLog.newestCount])
+        #expect(log.records.map(\.destination) == ["new.example", "ads.example", "old.example"])
+        #expect(log.records.first { $0.destination == "ads.example" }?.connections == 4, "its new counts, once")
+        clock.advance(by: DestinationLog.refreshInterval)
+        await log.refreshNewest()
+        #expect(traffic.destinationQueries.map(\.limit) == [1_000, DestinationLog.newestCount, 1_000])
+    }
+
     @Test("forgetting forgets the rows in memory only; the service's list stays")
     func forgettingLeavesTheServiceList() async throws {
         let traffic = service([row("example.com")])

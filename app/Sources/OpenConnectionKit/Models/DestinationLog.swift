@@ -72,6 +72,8 @@ extension DestinationRecord {
     public static let maximumRecords = 20_000
     /// `refreshIfDue` reads again no sooner than this after the last read.
     public static let refreshInterval: TimeInterval = 60
+    /// Rows `refreshNewest` reads. More places than this in ten seconds wait for the next whole read.
+    static let newestCount = 200
     /// The CSV file the app wrote before the service kept the list, in the user's Library. Nothing writes it any more; erasing removes it.
     public static var leftoverURL: URL {
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first ?? URL(fileURLWithPath: NSTemporaryDirectory())
@@ -134,6 +136,31 @@ extension DestinationRecord {
         if reading != nil { return }
         if let lastRefreshed, clock.now().timeIntervalSince(lastRefreshed) < Self.refreshInterval { return }
         await refresh()
+    }
+
+    /// What happened since the last read, for a page that is on screen: only the places seen last are read and put in front. Whoever looks right
+    /// after something was blocked finds it. Once the last whole read is a minute old, it reads everything.
+    public func refreshNewest() async {
+        if reading != nil { return }
+        guard let lastRefreshed, clock.now().timeIntervalSince(lastRefreshed) < Self.refreshInterval, let service = source?() else {
+            return await refreshIfDue()
+        }
+        let read = Task {
+            defer { reading = nil }
+            // A failure says nothing: the whole read that follows does.
+            let newest = try? await service.destinations(TrafficDestinationsQuery(sort: .lastSeenDescending, limit: Self.newestCount, offset: 0))
+            // The history was erased meanwhile.
+            guard let newest, self.lastRefreshed != nil else { return }
+            // The rows are newest first, so the ones that did not change stand near the front.
+            let front = records.prefix(2 * Self.newestCount)
+            let changed = newest.map(DestinationRecord.init(row:)).filter { !front.contains($0) }
+            if !changed.isEmpty {
+                let keys = Set(changed.map(\.key))
+                show(changed + records.filter { !keys.contains($0.key) })
+            }
+        }
+        reading = read
+        await read.value
     }
 
     /// Forgets the rows in memory. The service's list is not touched: erase the history for that.

@@ -183,7 +183,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     /// The monitor's feed keeps recording while the screen shows.
     public func screenAppeared() {
         monitor.feed.watch()
-        Task { await log.refreshIfDue() }
+        Task { await log.refreshNewest() }
     }
     public func screenDisappeared() { monitor.feed.unwatch() }
 
@@ -205,11 +205,12 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, at: now)
         }.value
     }
-    /// Delivers the statuses now and about every ten seconds until cancelled.
+    /// Delivers the statuses now and about every ten seconds until cancelled, each time with the places that are new since.
     public func keepStatusesFresh(_ deliver: ([String: DestinationStatus]) -> Void) async {
         while !Task.isCancelled {
             deliver(await evaluateStatuses())
-            try? await clock.sleep(for: Self.statusInterval)
+            guard (try? await clock.sleep(for: Self.statusInterval)) != nil else { return }
+            await log.refreshNewest()
         }
     }
 
