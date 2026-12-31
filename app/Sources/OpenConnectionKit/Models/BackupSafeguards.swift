@@ -113,6 +113,44 @@ public struct DirectoryBackupVault: BackupVaulting {
     }
 }
 
+// MARK: - whose rules a file holds
+
+/// A rule holds for the user number it was written for. A file from another account or another Mac may hold the restorer's own rules under a
+/// number that is nobody's here, where they would block nothing and nobody would be told.
+struct FileOwners {
+    /// The number whose rules become those of the person restoring, nil when none does.
+    private(set) var moved: UInt32?
+    private var movedRules = 0
+    /// Rules of other people, which stay theirs.
+    private var otherRules = 0
+
+    /// - Parameters:
+    ///   - ruleCounts: the file's rules by user. Numbers below 500 are the system's own.
+    ///   - movable: whether the one other person's number may be taken for the restorer's earlier one.
+    init(ruleCounts: [UInt32: Int], me: UInt32, movable: (UInt32) -> Bool) {
+        let people = ruleCounts.filter { $0.key >= 500 && $0.key <= UInt32(Int32.max) && $0.key != me && $0.value > 0 }
+        if ruleCounts[me, default: 0] == 0, people.count == 1, let only = people.first, movable(only.key) {
+            (moved, movedRules) = (only.key, only.value)
+        } else {
+            otherRules = people.values.reduce(0, +)
+        }
+    }
+    func adopt(_ rules: inout RuleList, as me: UInt32) {
+        guard let moved else { return }
+        rules = rules.mapIndividual { rule in
+            var rule = rule
+            if rule.userID == moved { rule.userID = me }
+            return rule
+        }
+    }
+    var notes: [String] {
+        var out: [String] = []
+        if movedRules > 0 { out.append(tr("Made under another user account. Rules that now apply to you: %lld.", movedRules)) }
+        if otherRules > 0 { out.append(tr("Rules that belong to other users and do not apply to you: %lld.", otherRules)) }
+        return out
+    }
+}
+
 // MARK: - what a restore leaves as it is
 
 /// A protected setting whose value in the file differs from the one in force. A file never changes these unless the user agrees.

@@ -56,6 +56,8 @@ public struct LoadedRules: Equatable, Sendable {
     public let rulesAfter: Int
     /// The file also turned a protection on or off.
     public let changedProtection: Bool
+    /// Whose rules the file held, when some are not of the person's own user number.
+    public var ownerNotes: [String] = []
 }
 
 /// The restore and export flow. The restore wizard offers no options: no password, no user mapping, no extra switches.
@@ -92,9 +94,14 @@ public struct LoadedRules: Equatable, Sendable {
     private var reviewedRevision: UInt64 = 0
     private let clock: any WallClock
 
+    /// What the review page says about rules of other user numbers.
+    public private(set) var ownerNotes: [String] = []
+    private let hasAccount: (UInt32) -> Bool
     public init(
-        store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: any WallClock = SystemClock()
+        store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: any WallClock = SystemClock(),
+        hasAccount: @escaping (UInt32) -> Bool = { getpwuid($0) != nil }
     ) {
+        self.hasAccount = hasAccount
         self.store = store
         self.authorizer = authorizer
         self.vault = vault
@@ -176,12 +183,13 @@ public struct LoadedRules: Equatable, Sendable {
         _ = try keepCopy()
         let before = store.settings
         let count = store.rules.count
-        try store.repository.importBackup(data, chosenFile: true)
+        let notes = try store.repository.importBackup(data, chosenFile: true, hasAccount: hasAccount)
         beforeLoad = state
         afterLoad = contents
         goBackCopyPath = nil
         loaded = LoadedRules(
-            fileName: name, rulesBefore: count, rulesAfter: store.rules.count, changedProtection: !before.protectedChanges(to: store.settings).isEmpty)
+            fileName: name, rulesBefore: count, rulesAfter: store.rules.count, changedProtection: !before.protectedChanges(to: store.settings).isEmpty,
+            ownerNotes: notes)
     }
     /// Takes the last load back, after keeping a copy of what is there. When rules or settings changed since the load, nothing is
     /// replaced yet: `goBackCopyPath` asks, and `confirmGoBack` or `keepChanges` answers.
@@ -225,6 +233,7 @@ public struct LoadedRules: Equatable, Sendable {
         settingChanges = []
         otherSettingsChange = false
         applyProtectedSettings = false
+        ownerNotes = []
     }
     /// Compares the file's settings with the current ones, so the review page can show what a restore would change.
     private func compareSettings(of result: LSBackupImportResult) {
@@ -255,9 +264,16 @@ public struct LoadedRules: Equatable, Sendable {
             return
         }
         do {
-            let imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock.now()))
+            var imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock.now()))
+            let me = getuid()
+            // The file lists the user it was made by. When this person is not among its users, it comes from another account.
+            let users = imported.users.compactMap { user in UInt32(exactly: user.uid).map { ($0, user.ruleCount) } }
+            let counts = Dictionary(users, uniquingKeysWith: +)
+            let owners = FileOwners(ruleCounts: counts, me: me) { _ in counts[me] == nil }
+            owners.adopt(&imported.configuration.policy.rules, as: me)
             preview = imported
             compareSettings(of: imported)
+            ownerNotes = owners.notes
             fileName = name
             reviewedRevision = store.knownRevision
             page = .review

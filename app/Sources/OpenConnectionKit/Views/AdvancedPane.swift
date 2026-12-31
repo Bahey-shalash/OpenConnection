@@ -287,6 +287,7 @@ private struct LoadResult: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Loaded \(loaded.fileName). Rules before: \(loaded.rulesBefore), now: \(loaded.rulesAfter).")
                 if loaded.changedProtection { Text("It also changed protection settings.").foregroundStyle(Theme.ask) }
+                ForEach(loaded.ownerNotes, id: \.self) { Text(verbatim: $0).foregroundStyle(Theme.ask) }
                 if settingsStore.editingLocked {
                     Text("Rule editing is off now. To go back, turn it on in Security.").foregroundStyle(Theme.ask)
                     Button("Open Security") { navigator.showSettings(.security) }.buttonStyle(.link)

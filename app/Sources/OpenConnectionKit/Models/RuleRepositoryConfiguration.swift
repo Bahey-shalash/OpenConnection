@@ -67,7 +67,10 @@ extension RuleRepository {
     }
     /// - Parameter chosenFile: the person picked the file. Its settings are taken, but not the text the DNS proxy runs with: this Mac writes
     ///   that from the DNS settings, and no page shows it.
-    public func importBackup(_ data: Data, chosenFile: Bool = false) throws {
+    /// - Returns: what to tell the person about rules of other user numbers.
+    @discardableResult public func importBackup(_ data: Data, chosenFile: Bool = false, hasAccount: (UInt32) -> Bool = { getpwuid($0) != nil })
+        throws -> [String]
+    {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         try guardEditing()
@@ -76,7 +79,13 @@ extension RuleRepository {
         do { try state.configuration.validate() } catch { throw StoreError.invalid(errorText(error)) }
         var incoming = state.configuration.policy
         var notes = state.groupMetadata
+        var aboutOwners: [String] = []
         if chosenFile {
+            let owned = incoming.rules.individual.compactMap(\.userID).map { ($0, 1) }
+            // Such a file does not say who made it, so only a number that has no account here can be this person's earlier one.
+            let owners = FileOwners(ruleCounts: Dictionary(owned, uniquingKeysWith: +), me: getuid()) { !hasAccount($0) }
+            owners.adopt(&incoming.rules, as: getuid())
+            aboutOwners = owners.notes
             // As in a restore, an online list stays when the file lacks it, and its address is not forgotten.
             incoming = keepingOnlineLists(in: incoming, profiles: state.configuration.profiles)
             for group in incoming.groups ?? [] {
@@ -98,6 +107,7 @@ extension RuleRepository {
         emit([.replaceConfiguration(configuration)])
         persist()
         onReplaced()
+        return aboutOwners
     }
     /// A copy that lacks a list would empty it when it is loaded.
     func requireCompleteForBackup() throws {

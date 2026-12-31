@@ -957,6 +957,17 @@
         }
       }
     },
+    "Made under another user account. Rules that now apply to you: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einem anderen Benutzerkonto erstellt. Regeln, die jetzt für Sie gelten: %lld."
+          }
+        }
+      }
+    },
     "No lookups yet": {
       "extractionState": "manual",
       "localizations": {
@@ -1189,6 +1200,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln legen fest, welche Apps sich mit welchen Websites verbinden dürfen. Erstellen Sie eine oder beantworten Sie eine Frage."
+          }
+        }
+      }
+    },
+    "Rules that belong to other users and do not apply to you: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln, die anderen Benutzern gehören und nicht für Sie gelten: %lld."
           }
         }
       }

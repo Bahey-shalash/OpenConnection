@@ -98,6 +98,7 @@ struct BackupWizardView: View {
                         \((preview.configuration.policy.groups ?? []).count) rule groups can be restored.
                         """
                     ).fixedSize(horizontal: false, vertical: true)
+                    ForEach(controller.ownerNotes, id: \.self) { ToolNote($0, tint: Theme.ask) }
                     if let m = r.versionMismatch {
                         ToolNote(
                             m.found.map { "The file comes from another version than OpenConnection knows (\($0) instead of \(m.expected)). It is still read." }

@@ -105,6 +105,78 @@ extension BackupControllerTests {
     }
 }
 
+extension BackupControllerTests {
+    /// A backup made under the user number `owner` with these rules, as another account or another Mac writes it.
+    private func backup(exportedBy exporter: UInt32, rulesOf owners: [UInt32?]) throws -> Data {
+        let rules = owners.enumerated().map { index, owner in
+            var rule = domainRule(.deny, "blocked\(index).example", id: "rule-\(index)")
+            rule.userID = owner
+            return rule
+        }
+        let options = LSBackupExportOptions(exportDate: FixedAppState.created, includeCloneExtensions: true, additionalUserIDs: [exporter])
+        return try LSBackup.export(Configuration(policy: Policy(rules: rules)), options: options).data
+    }
+
+    private func isBlocked(_ host: String, in store: RuleStore) throws -> Bool {
+        var engine = try PolicyEngine(policy: store.configuration.policy)
+        let flow = Flow(
+            id: "flow", process: ProcessIdentity(path: "/usr/bin/curl"), userID: getuid(), direction: .outgoing, transport: .tcp,
+            remoteAddress: "192.0.2.9", remotePort: 443, verifiedHostnames: [host], timestamp: FixedAppState.created)
+        return engine.evaluate(flow).action == .deny
+    }
+
+    @Test("rules of the one user a backup comes from become those of the person who restores it")
+    func rulesOfAnotherNumberBecomeMine() async throws {
+        let old = getuid() + 1
+        let store = makeStore()
+        let wizard = wizard(store)
+        wizard.choose(data: try backup(exportedBy: old, rulesOf: [old, nil]), name: "old.lsbackup")
+        #expect(wizard.ownerNotes == ["Made under another user account. Rules that now apply to you: 1."])
+        await wizard.performImport()
+        #expect(try isBlocked("blocked0.example", in: store), "a blocked place stays blocked after the move")
+        #expect(store.rules.map(\.userID) == [getuid(), nil], "a rule for everyone stays one, and nothing else becomes one")
+    }
+
+    @Test("rules of further users stay theirs, and the review page says how many")
+    func rulesOfFurtherUsersStayTheirs() async throws {
+        let others = [getuid() + 1, getuid() + 2]
+        let store = makeStore()
+        let wizard = wizard(store)
+        wizard.choose(data: try backup(exportedBy: others[0], rulesOf: others), name: "two.lsbackup")
+        #expect(wizard.ownerNotes == ["Rules that belong to other users and do not apply to you: 2."])
+        await wizard.performImport()
+        #expect(store.rules.map(\.userID) == others)
+        #expect(try !isBlocked("blocked0.example", in: store))
+    }
+
+    @Test("a backup of this account leaves another user's rules alone")
+    func aBackupOfThisAccountMovesNothing() async throws {
+        let child = getuid() + 1
+        let store = makeStore()
+        let wizard = wizard(store)
+        wizard.choose(data: try backup(exportedBy: getuid(), rulesOf: [child]), name: "mine.lsbackup")
+        #expect(wizard.ownerNotes == ["Rules that belong to other users and do not apply to you: 1."])
+        await wizard.performImport()
+        #expect(store.rules.map(\.userID) == [child])
+    }
+
+    @Test("a loaded file takes over the rules of a user number that has no account here", arguments: [false, true])
+    func aLoadedFileTakesOverANumberWithoutAccount(hasAccount: Bool) throws {
+        let old = getuid() + 1
+        let source = makeStore()
+        var rule = domainRule(.deny, "blocked.example", id: "rule")
+        rule.userID = old
+        try source.add(rule, approved: true)
+        let store = makeStore()
+        let wizard = BackupController(
+            store: store, authorizer: FixedAuthorizer(true), vault: DiscardingVault(), clock: ManualClock(now: FixedAppState.created),
+            hasAccount: { _ in hasAccount })
+        try wizard.loadRules(try source.exportBackup(), name: "old.json")
+        #expect(store.rules.map(\.userID) == [hasAccount ? old : getuid()])
+        #expect(wizard.loaded?.ownerNotes.count == 1)
+    }
+}
+
 private struct DiscardingVault: BackupVaulting {
     func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL { URL(fileURLWithPath: "/vault/copy.lsbackup") }
     func copies() -> [URL] { [] }
