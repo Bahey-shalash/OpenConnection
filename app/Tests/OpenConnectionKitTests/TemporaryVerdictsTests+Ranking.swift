@@ -53,7 +53,7 @@ import Testing
         blocked.ruleID = "block-1"
         #expect(v.allowBlocked(blocked, duration: duration))
         #expect(try verdict(asked, store) == .allow)
-        #expect(store.rules.contains { $0.id == "block-1" }, "the block stays, outranked")
+        #expect(store.rules.contains { $0.id == "block-1" } == (duration == .fiveMinutes), "for good the block gives way, else it is outranked")
     }
 
     @Test("allowing a whole app leaves a block about one place in force")
@@ -238,5 +238,66 @@ import Testing
         let rule = try v.rule(
             action: .allow, connections: [decided(by: "block-1", host: "files.example.org")], level: .host, title: "files.example.org", duration: .permanent)
         #expect(rule.priority == 0)
+    }
+
+    private func place(_ action: Action, _ host: String, priority: Int = 0, id: String) -> Rule {
+        var rule = domainRule(action, "unused.example", id: id)
+        rule.process = IdentityPattern(path: tool)
+        rule.destination = Destination(.host, host)
+        rule.priority = priority
+        return rule
+    }
+
+    /// As on the Apps page: a place allowed one at a time, even one lifted over an old block, does not stay open.
+    @Test("blocking an app for good leaves no place open, and allowing it again opens it", arguments: [0, 2])
+    func blockingAnAppForGoodLeavesNoPlaceOpen(_ priority: Int) throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        try store.add(place(.allow, "files.example.org", priority: priority, id: "allow-host"))
+        #expect(give(.deny, v, .permanent))
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .deny)
+        #expect(give(.allow, v, .permanent))
+        #expect(try verdict(toolFlow(to: "other.example.org", store), store) == .allow)
+        #expect(try verdict(toolFlow(to: "tracked.example.com", store), store) == .deny)
+        #expect(try verdict(toolFlow(to: "ads.example.net", store), store) == .deny)
+    }
+
+    @Test("verdicts for one place replace each other instead of piling up")
+    func verdictsForOnePlaceReplaceEachOther() throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        try store.delete(ruleIDs: ["whole-1"])
+        // Neither connection names a rule yet: right after a verdict nothing has been decided by it.
+        let c = MonitorConnection(id: "c", processPath: tool, host: "files.example.org", remoteAddress: "203.0.113.4", firstSeen: store.now)
+        for action in [Action.deny, .allow, .deny, .allow, .deny, .allow] {
+            #expect(v.apply(action: action, connections: [c], level: .host, title: "files.example.org", duration: .permanent))
+            #expect(try verdict(toolFlow(to: "files.example.org", store), store) == action)
+            let own = store.rules.individual.filter { $0.process?.path == tool }
+            #expect(own.map(\.priority) == [0])
+        }
+    }
+
+    @Test("a verdict with an end leaves the rule for good, which is back after it")
+    func aVerdictWithAnEndLeavesTheRuleForGood() throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        try store.add(place(.deny, "files.example.org", id: "block-host"))
+        let c = decided(by: "block-host", host: "files.example.org")
+        #expect(v.apply(action: .allow, connections: [c], level: .host, title: "files.example.org", duration: .fiveMinutes))
+        #expect(store.rules.contains { $0.id == "block-host" })
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .allow)
+        #expect(v.apply(action: .deny, connections: [c], level: .host, title: "files.example.org", duration: .fiveMinutes))
+        #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .deny)
+        #expect(store.rules.individual.filter { $0.lifetime != nil }.count == 1, "the timed allow gave way")
+    }
+
+    @Test("a verdict that cannot win says so")
+    func aVerdictThatCannotWinSaysSo() throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        let group = try store.addGroup(name: "Mine", isBlocklist: false)
+        var block = place(.deny, "files.example.org", priority: 2, id: "group-block")
+        block.groupID = group.id
+        try store.add(block)
+        let c = decided(by: "group-block", host: "files.example.org")
+        #expect(!v.apply(action: .allow, connections: [c], level: .host, title: "files.example.org", duration: .permanent))
+        #expect(v.lastError?.contains("Tool") == true, "\(v.lastError ?? "nil")")
+        #expect(store.rules.contains { $0.id == "group-block" })
     }
 }
