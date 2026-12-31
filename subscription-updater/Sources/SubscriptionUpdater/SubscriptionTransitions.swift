@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 
 // What a download, a 304 and a failure do to a subscription's bookkeeping, and how that bookkeeping reads as a status (SRP-SUB-01).
 // All of it is pure: the updater decides nothing about state itself, so each rule can be tested without a fetcher, a store or a clock.
@@ -83,5 +84,32 @@ extension SubscriptionStatus {
         self.init(
             id: config.id, phase: phase, lastSuccess: state.lastSuccess, lastError: state.lastError, lastAttempt: state.lastAttempt,
             ruleCount: state.ruleCount, nextDue: state.nextDue, consecutiveFailures: state.consecutiveFailures)
+    }
+}
+
+extension RuleList {
+    /// These rules under the IDs of `existing` where only the note tells two apart: a publisher who words a rule anew has not made another
+    /// one, and what the user switched goes by the ID.
+    func keepingIDs(of existing: RuleList) throws -> RuleList {
+        let old = existing.individual
+        let new = individual
+        guard !old.isEmpty, !new.isEmpty else { return self }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func content(_ rule: Rule) throws -> Data {
+            var rule = rule
+            (rule.id, rule.notes, rule.enabled, rule.groupID) = ("", nil, nil, nil)
+            return try encoder.encode(rule)
+        }
+        let taken = Set(new.map(\.id))
+        var free: [Data: [String]] = [:]
+        for rule in old where !taken.contains(rule.id) { free[try content(rule), default: []].append(rule.id) }
+        guard !free.isEmpty else { return self }
+        let known = Set(old.map(\.id))
+        return try mapIndividual { rule in
+            var rule = rule
+            if !known.contains(rule.id), let id = free[try content(rule)]?.popLast() { rule.id = id }
+            return rule
+        }
     }
 }

@@ -101,6 +101,27 @@ extension SubscriptionUpdaterTests {
         #expect(policy.rules.first?.enabled != false)
     }
 
+    @Test("a publisher editing a rule's note leaves what the person switched")
+    func editedNoteLeavesThePersonsSwitch() async throws {
+        func serve(note: String) {
+            let body =
+                #"{"name":"x","rules":[{"action":"deny","process":"any","remote-domains":"ads.example","notes":"\#(note)"},"#
+                + #"{"action":"allow","process":"any","remote-domains":"ok.example","notes":"\#(note)"}]}"#
+            net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8)) }
+        }
+        serve(note: "Ads")
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        try await updater.add(config(kind: .ruleGroup))
+        var policy = try await updater.update(id: "s1", policy: Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true)])).policy
+        for index in policy.rules.indices { policy.rules[index].enabled = policy.rules[index].action == .allow }
+        serve(note: "Ads and trackers")
+        policy = try await updater.update(id: "s1", policy: policy, force: true).policy
+        #expect(policy.rules.count == 2)
+        #expect(policy.rules.allSatisfy { $0.notes == "Ads and trackers" })
+        #expect(policy.rules.first { $0.action == .deny }?.enabled == false, "switched off by the person")
+        #expect(policy.rules.first { $0.action == .allow }?.enabled != false, "switched on by the person")
+    }
+
     @Test("an injected .lsrules parser is used and new allow rules arrive disabled")
     func lsrulesInjectedParserAndNewAllowRulesDisabled() async throws {
         let group = LockedBox<String?>(nil)

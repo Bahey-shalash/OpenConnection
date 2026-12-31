@@ -197,7 +197,7 @@ public actor SubscriptionUpdater {
         force: Bool
     ) throws -> UpdateResult {
         let parsed = try parse(data, contentType: contentType, config: record.config)
-        let rules = parsed.rules
+        let rules = try parsed.rules.keepingIDs(of: policy.rules.rules(inGroup: record.config.groupID))
         if !force, record.state.isMuchSmaller(rules.count) { throw FetchError.muchSmaller(entries: rules.count, previous: record.state.ruleCount) }
         // An unreadable copy of the last version only means that every switched-off rule stays off.
         let previous = (try? lastGood(record.config)) ?? nil
