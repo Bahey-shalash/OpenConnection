@@ -10,7 +10,7 @@ import PolicyCore
 }
 
 /// What the "New Profile" sheet asks for.
-struct NewProfileForm: Equatable {
+struct NewProfileForm: Codable, Equatable {
     var name = ""
     var mode = OperationMode.interactive
     var active = false
@@ -19,7 +19,7 @@ struct NewProfileForm: Equatable {
 }
 
 /// What the "New Rule Group" sheet asks for.
-struct NewGroupForm: Equatable {
+struct NewGroupForm: Codable, Equatable {
     var name = ""
     var details = ""
     var active = true

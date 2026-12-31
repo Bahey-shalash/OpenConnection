@@ -43,10 +43,8 @@ extension AppGraph {
         let restores = backup.busy || backup.page != .chooseFile || backup.loaded != nil || policyFile.busy || policyFile.page != .chooseFile
         // A new copy would start writing files again.
         let erased = activation.eraser?.hasErased == true
-        // Made-up connections, and what is half typed for a rule, a profile or a group, are nowhere else.
-        let screen = rulesScreen
-        let halfTyped = screen.hasDrafts || screen.newRuleDraft.kept != nil || screen.newProfileDraft.kept != nil || screen.newGroupDraft.kept != nil
-        let unsaved = halfTyped || !simulation.flows.isEmpty || monitor.feed.source != nil
+        // Made-up connections and half-edited rules are nowhere else.
+        let unsaved = rulesScreen.hasDrafts || !simulation.flows.isEmpty || monitor.feed.source != nil
         return asks || watched || sends || installs || restores || erased || unsaved || dnsTest.isRunning
     }
 
@@ -56,6 +54,9 @@ extension AppGraph {
         note.reportedLists = listFailures.reported
         note.networkDecidedLater = network.decidedLater
         note.pages = pages
+        note.newRule = rulesScreen.newRuleDraft.kept
+        note.newProfile = rulesScreen.newProfileDraft.kept
+        note.newGroup = rulesScreen.newGroupDraft.kept
     }
 
     /// Takes the place of the copy of the app that started this one: waits until it has left, puts the pages back and starts the work,
@@ -70,6 +71,9 @@ extension AppGraph {
             listFailures.reported = note.reportedLists
             network.decidedLater = note.networkDecidedLater
             pages = note.pages
+            if let draft = note.newRule { rulesScreen.newRuleDraft.keep(draft, isBlank: false) }
+            if let form = note.newProfile { rulesScreen.newProfileDraft.keep(form, isBlank: false) }
+            if let form = note.newGroup { rulesScreen.newGroupDraft.keep(form, isBlank: false) }
         }
         launch(switches: switches, atLogin: true)
     }

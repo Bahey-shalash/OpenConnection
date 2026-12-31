@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 
 /// How a process or helper (via) is identified in a rule editor.
-public enum IdentificationMode: String, CaseIterable, Identifiable, Sendable {
+public enum IdentificationMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case any, path, codeID, teamAndCodeID, trustedSignature
     public var id: String { rawValue }
     var title: String {
@@ -37,8 +37,8 @@ public struct ValidationIssue: Equatable, Identifiable, Sendable {
 }
 
 /// Editable form model covering every `PolicyCore.Rule` field. `makeRule()` is the only way to turn it into a Rule.
-public struct RuleDraft: Equatable, Sendable {
-    public struct IdentityDraft: Equatable, Sendable {
+public struct RuleDraft: Codable, Equatable, Sendable {
+    public struct IdentityDraft: Codable, Equatable, Sendable {
         public var mode: IdentificationMode = .any
         public var path = ""
         public var codeIdentifier = ""
@@ -125,7 +125,7 @@ public struct RuleDraft: Equatable, Sendable {
 
     /// What a rule says that the editor has no field for. An edit keeps it: a rule that only shows a notification would otherwise start to
     /// allow connections.
-    private struct Unshown: Equatable, Sendable {
+    private struct Unshown: Codable, Equatable, Sendable {
         var presentation: PresentationKind?
         var notificationCondition: NotificationCondition?
         var bpfTarget: Bool?

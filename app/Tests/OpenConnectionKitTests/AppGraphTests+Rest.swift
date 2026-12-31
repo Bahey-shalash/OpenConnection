@@ -133,24 +133,6 @@ extension AppGraphTests {
         #expect(model.hasUnfinishedWork, "made-up connections are nowhere else")
     }
 
-    @Test("what was typed for a new rule, profile or group holds a renewal back until it is made or dropped")
-    func halfTypedFormsHoldARenewalBack() {
-        let model = AppGraph.testing()
-        let screen = model.rulesScreen
-        screen.newRuleDraft.keep(RuleDraft(now: model.clock.now()), isBlank: true)
-        #expect(!model.hasUnfinishedWork, "an empty form is nothing to lose")
-        screen.newRuleDraft.keep(RuleDraft(now: model.clock.now()), isBlank: false)
-        #expect(model.hasUnfinishedWork)
-        screen.newRuleDraft.clear()
-        screen.newProfileDraft.keep(NewProfileForm(name: "Caf"), isBlank: false)
-        #expect(model.hasUnfinishedWork)
-        screen.newProfileDraft.clear()
-        screen.newGroupDraft.keep(NewGroupForm(name: "Wor"), isBlank: false)
-        #expect(model.hasUnfinishedWork)
-        screen.newGroupDraft.clear()
-        #expect(!model.hasUnfinishedWork)
-    }
-
     /// Closes the last window of `old`, waits until it has left, and gives the copy that takes its place, not at work yet.
     private func successor(of old: AppGraph, process: FakeAppProcess, clock: ManualClock, files: InMemoryFileSystem, notifier: RecordingNotifier) async
         -> AppGraph
@@ -184,6 +166,25 @@ extension AppGraphTests {
         #expect(new.navigator.leftAt == old.navigator.leftAt)
         #expect(new.rulesScreen.search == "curl")
         #expect(new.destinationsScreen.state.search == "berlin")
+    }
+
+    /// A cancelled sheet keeps what was typed until the app quits. That must not keep the app from ever being renewed, nor be lost by it.
+    @Test("the next copy of the app has what was typed for a new rule, profile and group")
+    func theNextCopyHasTheHalfTypedForms() async throws {
+        let (clock, files, process) = (ManualClock(), InMemoryFileSystem(), FakeAppProcess(identifier: 7))
+        let old = AppGraph.testing(clock: clock, fileSystem: files, process: process)
+        var rule = RuleDraft(now: clock.now())
+        rule.destinationKind = .domain
+        rule.destinationText = "half.example"
+        old.rulesScreen.newRuleDraft.keep(rule, isBlank: false)
+        old.rulesScreen.newProfileDraft.keep(NewProfileForm(name: "Caf", networks: ["Home"]), isBlank: false)
+        old.rulesScreen.newGroupDraft.keep(NewGroupForm(name: "Wor"), isBlank: false)
+        #expect(!old.hasUnfinishedWork)
+        let new = await successor(of: old, process: process, clock: clock, files: files, notifier: RecordingNotifier())
+        await new.takeOver(switches: DevelopmentSwitches([:]))
+        #expect(new.rulesScreen.newRuleDraft.kept == rule)
+        #expect(new.rulesScreen.newProfileDraft.kept == NewProfileForm(name: "Caf", networks: ["Home"]))
+        #expect(new.rulesScreen.newGroupDraft.kept == NewGroupForm(name: "Wor"))
     }
 
     @Test("the next copy of the app repeats no notification")
