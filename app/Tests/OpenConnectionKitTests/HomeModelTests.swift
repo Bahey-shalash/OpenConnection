@@ -39,6 +39,19 @@ import Testing
         #expect(graph.monitor.page.list.selection == nil)
     }
 
+    @Test("Show All shows blocked local connections too, and the Local Network switch is put back afterwards")
+    func showAllBlockedShowsLocalOnesForTheVisit() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.includeLocalNetwork = false
+        var location = MainLocation()
+        graph.navigator.open(.activity, narrowing: graph.home.narrowToBlocked)
+        graph.navigator.deliverPending(to: &location)
+        #expect(graph.monitor.includeLocalNetwork)
+        graph.navigator.open(.page(.home))
+        graph.navigator.deliverPending(to: &location)
+        #expect(!graph.monitor.includeLocalNetwork)
+    }
+
     @Test("nothing is listed when nothing waits")
     func nothingIsListedWhenNothingWaits() {
         #expect(AppGraph.testing(notifier: RecordingNotifier()).home.needs.isEmpty)

@@ -195,6 +195,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         monitor.filter = .denied
         monitor.range = .day
         monitor.search = ""
+        monitor.includeLocalNetwork = true
         monitor.onlyPrivateRelay = false
         monitor.geo.clearSelection()
         monitor.page.list.selection = nil

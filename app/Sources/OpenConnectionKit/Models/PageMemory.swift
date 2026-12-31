@@ -12,6 +12,8 @@ struct PageMemory: Codable, Equatable, Sendable {
         var camera: MapCameraMemory?
         /// Nil in a note from before the range was in it.
         var range: MonitorRange?
+        /// Nil in a note from before the switch was in it.
+        var includeLocalNetwork: Bool?
     }
     struct Apps: Codable, Equatable, Sendable {
         var search = ""
@@ -66,7 +68,8 @@ extension AppGraph {
             memory.location = navigator.leftAt
             memory.map = PageMemory.Map(
                 page: monitor.page, window: monitor.window, filter: monitor.filter, search: monitor.search, onlyPrivateRelay: monitor.onlyPrivateRelay,
-                look: monitor.mapLook, camera: monitor.camera, range: monitor.range)
+                look: monitor.mapLook, camera: monitor.camera, range: monitor.range,
+                includeLocalNetwork: monitor.includeLocalNetwork)
             memory.apps = PageMemory.Apps(search: appsScreen.search, filter: appsScreen.filter, sort: appsScreen.sort, selected: appsScreen.selected)
             let list = destinationsScreen.state
             memory.history = PageMemory.History(
@@ -84,6 +87,7 @@ extension AppGraph {
             (monitor.page, monitor.window, monitor.filter, monitor.search) = (map.page, map.window, map.filter, map.search)
             (monitor.onlyPrivateRelay, monitor.mapLook, monitor.camera) = (map.onlyPrivateRelay, map.look, map.camera)
             if let range = map.range, range != monitor.range { monitor.range = range }
+            if let local = map.includeLocalNetwork, local != monitor.includeLocalNetwork { monitor.includeLocalNetwork = local }
             let apps = newValue.apps
             (appsScreen.search, appsScreen.filter, appsScreen.sort, appsScreen.selected) = (apps.search, apps.filter, apps.sort, apps.selected)
             let list = newValue.history
