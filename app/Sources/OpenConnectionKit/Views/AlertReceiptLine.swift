@@ -8,7 +8,9 @@ struct AlertReceiptLine: View {
     @Environment(ChangeHistory.self) private var history
     @Environment(SettingsStore.self) private var settingsStore
     let receipt: AlertReceipt
-    @State private var problem: String?
+    /// Why the last change of an answer failed. The line stays when the next answer takes this one's place, and the reason must not.
+    @State private var failed: (receipt: AlertReceipt, reason: String)?
+    private var problem: String? { failed?.receipt == receipt ? failed?.reason : nil }
 
     var body: some View {
         let action = receipt.action(in: repository)
@@ -36,11 +38,11 @@ struct AlertReceiptLine: View {
         .font(.callout).motion(.word, value: action).accessibilityElement(children: .contain)
     }
     private func change(letsThrough: Bool = false, _ make: () throws -> Void) {
-        problem = letsThrough ? alerts.refusal(of: .current()) : nil
-        guard problem == nil else { return }
+        failed = letsThrough ? alerts.refusal(of: .current()).map { (receipt, $0) } : nil
+        guard failed == nil else { return }
         do {
             try make()
-        } catch { problem = errorText(error) }
+        } catch { failed = (receipt, errorText(error)) }
     }
 }
 
