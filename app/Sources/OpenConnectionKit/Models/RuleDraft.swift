@@ -84,7 +84,9 @@ public struct RuleDraft: Codable, Equatable, Sendable {
             case .any, .trustedSignature: return []
             case .path:
                 if empty(path) { return [.init(field: label, message: tr("Enter an executable path."), severity: .error)] }
-                if !path.hasPrefix("/") { return [.init(field: label, message: tr("A path must be absolute."), severity: .error)] }
+                if !path.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("/") {
+                    return [.init(field: label, message: tr("A path must be absolute."), severity: .error)]
+                }
             case .codeID:
                 if empty(codeIdentifier) { return [.init(field: label, message: tr("Enter a code identifier."), severity: .error)] }
             case .teamAndCodeID:
@@ -206,7 +208,8 @@ public struct RuleDraft: Codable, Equatable, Sendable {
 
     // MARK: ports
     public static func parsePorts(_ text: String) throws -> [PortRange] {
-        let parts = text.split(whereSeparator: { $0 == "," || $0 == " " }).map(String.init).filter { !$0.isEmpty }
+        // "8000 - 8100" is one range, although spaces separate ports.
+        let parts = text.replacing(/\s*-\s*/, with: "-").split(whereSeparator: { $0 == "," || $0.isWhitespace }).map(String.init)
         var result: [PortRange] = []
         for part in parts {
             let pieces = part.split(separator: "-", omittingEmptySubsequences: false).map { $0.trimmingCharacters(in: .whitespaces) }

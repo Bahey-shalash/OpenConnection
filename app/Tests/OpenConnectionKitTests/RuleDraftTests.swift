@@ -146,9 +146,10 @@ struct RuleDraftTests {
     func listOfPortsParsesAndAnEmptyOneIsEmpty() throws {
         #expect(try RuleDraft.parsePorts("80, 443 8000-8100").count == 3)
         #expect(try RuleDraft.parsePorts("").isEmpty)
+        #expect(try RuleDraft.parsePorts("80 8000 - 8100, 90 -91") == [PortRange(80), PortRange(8000, 8100), PortRange(90, 91)])
     }
 
-    @Test("a port out of range, a backwards range or a word is refused", arguments: ["70000", "90-80", "http"])
+    @Test("a port out of range, a backwards range or a word is refused", arguments: ["70000", "90-80", "http", "80 -", "- 80", "80 - 81 - 82"])
     func badPortsAreRefused(text: String) {
         #expect(throws: (any Error).self) { try RuleDraft.parsePorts(text) }
     }

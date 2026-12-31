@@ -20,4 +20,16 @@ extension RuleDraftTests {
         #expect(draft.validate(now: start).filter { $0.severity == .error }.map(\.field) == (fits ? [] : ["Protocol"]))
         if fits { #expect(throws: Never.self) { try PolicyEngine(policy: Policy(rules: [draft.makeRule()])) } }
     }
+
+    @Test("a path pasted with a space or a line end around it is taken, and one that is not absolute is not")
+    func pastedPathIsTaken() throws {
+        var draft = RuleDraft(now: start)
+        draft.action = .deny
+        draft.process.mode = .path
+        draft.process.path = " /nowhere/tool\n"
+        #expect(!draft.hasErrors)
+        #expect(try draft.makeRule().process?.path == "/nowhere/tool")
+        draft.process.path = " nowhere/tool"
+        #expect(draft.hasErrors)
+    }
 }
