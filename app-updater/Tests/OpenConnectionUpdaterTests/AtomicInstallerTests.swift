@@ -58,6 +58,19 @@ struct AtomicInstallerTests {
         #expect(seen.last?.standardizedFileURL == target.standardizedFileURL)
     }
 
+    /// A crash or power cut during an install leaves a whole copy of the app beside it, hidden, and nothing else ever looks at it.
+    @Test("a good install removes the copies that unfinished installs left behind")
+    func goodInstallRemovesLeftCopies() throws {
+        let folder = target.deletingLastPathComponent()
+        let left = folder.appendingPathComponent(".OpenConnection.oc-new-0A1B2C3D")
+        let others = folder.appendingPathComponent(".Other.oc-new-0A1B2C3D")
+        let restore = backupDir.appendingPathComponent(".restore-0A1B2C3D.app")
+        for copy in [left, others, restore] { try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true) }
+        _ = try installer().install(new: try newBundle(), over: target, admit: { _ in })
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == [".Other.oc-new-0A1B2C3D", "OpenConnection.app"])
+        #expect(entries() == ["OpenConnection-2.0-20.app"])
+    }
+
     // MARK: listings (DIP-UPD-03)
 
     /// Pruning is best effort: when the backup folder cannot be listed the install still succeeds and the old copies stay.

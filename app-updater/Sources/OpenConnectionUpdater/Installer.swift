@@ -103,6 +103,16 @@ public struct AtomicInstaller {
             throw UpdateError.rolledBack("\(error)")
         }
         prune(name: name, current: backup)
+        removeLeftovers(beside: target, name: name)
+    }
+
+    /// Best effort: the copies that an install or a restore cut short (a crash, a power cut) left behind, hidden and each a whole app.
+    /// After a good install none of them is the version to go back to.
+    private func removeLeftovers(beside target: URL, name: String) {
+        let places = [(target.deletingLastPathComponent(), ".\(name).oc-new-"), (backupDirectory, ".restore-")]
+        for (folder, prefix) in places {
+            for entry in (try? fileSystem.list(folder)) ?? [] where entry.lastPathComponent.hasPrefix(prefix) { try? fileSystem.remove(entry) }
+        }
     }
 
     /// Best effort: a backup folder that cannot be listed leaves the old copies in place and does not fail the install.
