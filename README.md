@@ -416,6 +416,7 @@ Ideas, bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 OpenConnection is released under the [MIT licence](LICENSE).
 
+- The map in the pictures and in the app belongs to Apple and its data providers. It is not covered by the MIT licence.
 - Locations: [IP Geolocation by DB-IP](https://db-ip.com), CC BY 4.0.
 - Domain endings: the [Public Suffix List](https://publicsuffix.org), MPL 2.0.
 - The online lists belong to their authors and are downloaded from them, never copied into this project.

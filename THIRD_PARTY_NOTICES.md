@@ -12,4 +12,6 @@ An app that contains the DB-IP data must keep the line "IP Geolocation by DB-IP"
 **Online blocklists** are downloaded from their authors when you choose them, and each has its own licence. None is part of this repository or
 of the app. The suggested ones come from StevenBlack, OISD, HaGeZi, Peter Lowe and Phishing Army.
 
-Map pictures are Apple's and come through MapKit.
+**Maps** in the app are Apple's and come through MapKit. The map visible in the pictures `docs/images/home-*` and `docs/images/map-*` belongs to Apple
+and its data providers. It is **not** under OpenConnection's MIT licence, and that licence gives you no right to reuse it. Apple's mark and the "Legal"
+link in these pictures must stay visible.
