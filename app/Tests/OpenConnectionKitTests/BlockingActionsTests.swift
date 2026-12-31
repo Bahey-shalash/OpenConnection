@@ -179,4 +179,15 @@ import Testing
         history.undo()
         #expect(repository.groupName(id) == tr("Unnamed List"))
     }
+
+    @Test("a site can be blocked although a list from a file is called like my own list, which exists once")
+    func aForeignListMayHaveTheNameOfMine() throws {
+        let foreign = try repository.importBlocklist(Data("ads.example\n".utf8), name: "My Blocklist").group.id
+        let entry = try repository.blockSite("x.example")
+        #expect(entry.groupID != foreign)
+        #expect(try repository.blockSite("y.example").groupID == entry.groupID)
+        #expect(repository.rules(inGroup: foreign).count == 1, "the list from the file stays as it was")
+        #expect(throws: (any Error).self) { try repository.addGroup(name: "My Blocklist", isBlocklist: true) }
+        #expect(throws: (any Error).self) { try repository.addGroup(name: "my blocklist") }
+    }
 }

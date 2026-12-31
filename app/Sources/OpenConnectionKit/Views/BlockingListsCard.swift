@@ -25,7 +25,11 @@ struct BlockingListsCard: View {
     private var locked: Bool { settingsStore.editingLocked }
 
     private var listGroups: [RuleGroup] {
-        repository.shownBlocklists.filter { repository.groupMetadata[$0.id]?.name != RuleRepository.myBlocklistName }
+        // The person's own list of sites has a card of its own.
+        repository.shownBlocklists.filter {
+            let note = repository.groupMetadata[$0.id]
+            return note?.name != RuleRepository.myBlocklistName || note?.kind != .local
+        }
     }
     var body: some View {
         PageCard("Lists") {

@@ -355,6 +355,9 @@ extension RuleRepository {
         }
         if let name = group.name { note.name = name }
         if let details = group.descriptionText { note.details = details }
+        // On another Mac nothing tells that this is the person's own list of sites, which "Block for Every App" looks for, but its name and that it
+        // came with a description. A list from a file has none.
+        if held == nil, group.isBlocklist, note.name == Self.myBlocklistName, !note.details.isEmpty { note.kind = .local }
         if let url = onlineLists[group.id] { (note.kind, note.subscriptionURL) = (.subscribed, url) }
         return note
     }

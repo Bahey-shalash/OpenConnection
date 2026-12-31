@@ -119,6 +119,17 @@ extension BackupControllerTests {
         #expect(try !isNew("new.example"))
     }
 
+    @Test("the sites I blocked are still mine after a restore on another Mac, and more can be blocked")
+    func restoreKeepsMyBlocklistMine() throws {
+        let origin = makeStore()
+        try origin.repository.blockSite("one.example")
+        let target = makeStore()
+        try restore(backup: wizard(origin).exportBackup(lossless: true).data, into: target)
+        try target.repository.blockSite("two.example")
+        #expect(target.repository.myBlockedRules.compactMap { $0.destination?.value } == ["one.example", "two.example"])
+        #expect(target.repository.blocklists.count == 1)
+    }
+
     /// Version 1.0 wrote no names into its backups.
     @Test("a backup without names keeps the names this Mac has")
     func aBackupWithoutNamesKeepsTheNamesHeld() throws {

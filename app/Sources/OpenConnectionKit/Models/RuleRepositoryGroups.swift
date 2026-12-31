@@ -9,7 +9,9 @@ extension RuleRepository {
         enabled: Bool = true
     ) throws -> RuleGroup {
         try guardEditing()
-        let trimmed = try freeGroupName(name)
+        // The person's own list of sites is known by its name and its kind, so it can stand beside a list from elsewhere that is called the same.
+        let isOwnList = name == Self.myBlocklistName && kind == .local && isBlocklist
+        let trimmed = try freeGroupName(name, besides: isOwnList ? [.imported, .subscribed, .builtIn] : [])
         let group = RuleGroup(id: UUID().uuidString, enabled: enabled, isBlocklist: isBlocklist)
         var candidate = policy
         candidate.groups = (candidate.groups ?? []) + [group]
@@ -20,10 +22,10 @@ extension RuleRepository {
         return group
     }
     /// The name without the space around it, when no group has it.
-    private func freeGroupName(_ name: String) throws -> String {
+    private func freeGroupName(_ name: String, besides kinds: Set<GroupKind> = []) throws -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the group.")) }
-        guard !groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
+        guard !groupMetadata.values.contains(where: { !kinds.contains($0.kind) && $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
             throw StoreError.invalid(tr("A group named %@ already exists.", trimmed))
         }
         return trimmed
