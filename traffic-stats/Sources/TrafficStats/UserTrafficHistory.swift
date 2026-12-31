@@ -138,6 +138,7 @@ struct UserTrafficHistory: Sendable {
     /// Moves the clock forward, rolling aged buckets into coarser tiers and evicting what left the last tier.
     mutating func advance(to now: Int64) {
         guard now > watermark else { return }
+        let slept = watermark > 0 && now - watermark > configuration.longestSilence
         watermark = now
         for i in tiers.indices where !configuration.tiers[i].keepsForever {
             let spec = configuration.tiers[i]
@@ -146,23 +147,29 @@ struct UserTrafficHistory: Sendable {
                 tiers[i + 1].rollIn(entries, at: b * spec.bucketSeconds / configuration.tiers[i + 1].bucketSeconds, cap: keyCaps[i + 1])
             }
         }
-        if now >= nextSweep { sweep() }
+        if slept {
+            sweep(closedOnly: true)
+            nextSweep = now + configuration.longestSilence
+        } else if now >= nextSweep {
+            sweep()
+        }
     }
 
-    mutating func sweep() {
+    /// `closedOnly` is for the moment after a sleep: the connections that go on, the hidden ones too, had no chance to report yet.
+    private mutating func sweep(closedOnly: Bool = false) {
         nextSweep = watermark + Self.sweepInterval
         let cutoff = watermark - configuration.connectionRetentionSeconds
         var expired: [String] = []
         var fat: [String] = []
         for (id, c) in connections {
-            if (c.closedAt >= 0 ? c.closedAt : c.lastSeen) < cutoff {
+            if c.closedAt >= 0 ? c.closedAt < cutoff : !closedOnly && c.lastSeen < cutoff {
                 expired.append(id)
             } else if c.ledger.count > Self.ledgerCompactionThreshold {
                 fat.append(id)
             }
         }
         for id in expired { connections.removeValue(forKey: id) }
-        if !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < cutoff { hiddenDigests.removeValue(forKey: d) } }
+        if !closedOnly, !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < cutoff { hiddenDigests.removeValue(forKey: d) } }
         for id in fat { compactLedger(id) }
     }
 

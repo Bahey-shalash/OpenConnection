@@ -212,6 +212,9 @@ public struct HistoryConfiguration: Sendable, Equatable {
     public var maxDestinations = 0
     /// Closed (or stale) connection detail and hidden digests older than this are dropped.
     public var connectionRetentionSeconds: Int64 = 259_200
+    /// A writer that reports even silent connections says here how often at the latest. A longer time without any operation then means that
+    /// the Mac slept, and connections not known to be closed get that time to report before they count as stale. The default knows no sleep.
+    public var longestSilence: Int64 = .max
     /// `PersistentTrafficHistory` refuses events more than this many seconds ahead of its wall clock, so one bogus
     /// timestamp cannot roll the clock forward and evict history. The pure core does not look at wall time.
     public var maxFutureSkew: Int64 = 300
@@ -238,7 +241,7 @@ public struct HistoryConfiguration: Sendable, Equatable {
             }
         }
         guard maxKeysPerKind >= 2, maxKeysPerKind < 1 << 28, maxKeysPerBucket >= 4, maxConnections > 0, maxHiddenDigests > 0,
-            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
+            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, longestSilence > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
         else { throw TrafficStatsError.invalidConfiguration("limits") }
     }
 }

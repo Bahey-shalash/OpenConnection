@@ -63,6 +63,7 @@ public actor TrafficStatsHub: DecisionObserver {
         try fileSystem.createDirectory(directory, mode: 0o700)
         var configuration = configuration
         configuration.maxUsers = min(configuration.maxUsers, maximumUsers)
+        configuration.longestSilence = TrafficRecorder.quietDataSeconds
         self.directory = directory
         self.key = key
         self.configuration = configuration
