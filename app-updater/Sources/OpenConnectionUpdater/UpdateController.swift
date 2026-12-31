@@ -133,15 +133,16 @@ public final class UpdateController {
         }
     }
 
-    /// Newest item that is on the chosen channel, newer by build, runnable on this OS and not skipped.
+    /// Newest item that is on the chosen channel, newer by build and runnable on this OS; nil when the person skipped that one. An older
+    /// release is not offered in its place: installing looks the offer up again without the skipped list, and would find the newer one.
     func select(from cast: Appcast, prefs: UpdatePreferences, ignoreSkipped: Bool) -> AppcastItem? {
         let admission = self.admission
-        return cast.items
+        let newest = cast.items
             .filter { prefs.channel == .beta || $0.channel == .stable }
             .filter { admission.isUpgrade(build: $0.build) }
             .filter { $0.minimumOS <= configuration.operatingSystem }
-            .filter { ignoreSkipped || !prefs.skippedVersions.contains($0.version) }
             .max { $0.build < $1.build }
+        return newest.flatMap { ignoreSkipped || !prefs.skippedVersions.contains($0.version) ? $0 : nil }
     }
 
     /// Throws when the choice could not be saved, because the version would then be offered again.
