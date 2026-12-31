@@ -73,6 +73,27 @@ struct DNSProxySystemResolversTests {
         #expect(throws: DNSProxyError.noUsableSystemResolver) { try DNSProxySystemResolvers.endpoints(from: [vpn]) }
     }
 
+    /// A configuration profile may give the name of an encrypted server alone. The lookups went to the plain server of the network instead.
+    @Test("an encrypted resolver without an address is reached by its name")
+    func anEncryptedResolverWithoutAnAddressIsReachedByItsName() throws {
+        let https = NEDNSOverHTTPSSettings(servers: [])
+        https.serverURL = URL(string: "https://doh.example/dns-query")
+        let tls = NEDNSOverTLSSettings(servers: [])
+        tls.serverName = "dot.example"
+        let mapped = try DNSProxySystemResolvers.endpoints(from: [https, tls])
+        #expect(try mapped.primary == ResolverEndpoint(kind: .https, host: "doh.example", url: #require(https.serverURL)))
+        #expect(try mapped.secondary == ResolverEndpoint(kind: .tls, host: "dot.example", serverName: "dot.example"))
+    }
+
+    /// A VPN or a local resolver may listen on another port than 53. Its names were asked for on the usual one, where nobody answers.
+    @Test("a resolver of the network is asked on the port macOS has for it", arguments: [5_354, 0, 70_000])
+    func aNetworkResolverIsAskedOnItsPort(port: Int) throws {
+        let dns: [String: Any] = ["ServerAddresses": ["127.0.0.1"], "ServerPort": port, "SupplementalMatchDomains": ["corp.example"]]
+        let expected = try ResolverEndpoint(kind: .udp, host: "127.0.0.1", port: port == 5_354 ? 5_354 : 53)
+        #expect(try DNSProxySystemResolvers.endpoints(fromConfiguration: dns).primary == expected)
+        #expect(DNSProxySystemResolvers.scoped(fromServices: ["State:/Network/Service/A/DNS": dns]).map(\.resolvers.primary) == [expected])
+    }
+
     @Test("the services macOS knows give their match domains, never their search domains")
     func servicesGiveTheirMatchDomains() {
         let services: [String: [String: Any]] = [

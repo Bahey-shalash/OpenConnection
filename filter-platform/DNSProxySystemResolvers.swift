@@ -11,21 +11,22 @@ enum DNSProxySystemResolvers {
         // An entry for some names only is no resolver for the others (see `scoped`).
         try pair((settings ?? []).filter { isForAllNames($0.matchDomains) }.flatMap(endpoints))
     }
+    /// An encrypted resolver may come without an address. It is then reached by its name.
     private static func endpoints(_ entry: NEDNSSettings) -> [ResolverEndpoint] {
-        entry.servers.compactMap { server in
-            switch entry.dnsProtocol {
-            case .cleartext:
-                return try? ResolverEndpoint(kind: .udp, host: server)
-            case .TLS:
-                return try? ResolverEndpoint(kind: .tls, host: server, serverName: (entry as? NEDNSOverTLSSettings)?.serverName)
-            case .HTTPS:
-                // The address comes from a configuration profile, and Foundation takes any number for a port.
-                guard let url = (entry as? NEDNSOverHTTPSSettings)?.serverURL, let host = url.host, let port = UInt16(exactly: url.port ?? 443) else {
-                    return nil
-                }
-                return try? ResolverEndpoint(kind: .https, host: host, port: port, url: url)
-            @unknown default: return nil
-            }
+        switch entry.dnsProtocol {
+        case .cleartext:
+            return entry.servers.compactMap { try? ResolverEndpoint(kind: .udp, host: $0) }
+        case .TLS:
+            let name = (entry as? NEDNSOverTLSSettings)?.serverName
+            let hosts = entry.servers.isEmpty ? [name].compactMap { $0 } : entry.servers
+            return hosts.compactMap { try? ResolverEndpoint(kind: .tls, host: $0, serverName: name) }
+        case .HTTPS:
+            // The address comes from a configuration profile, and Foundation takes any number for a port.
+            guard let url = (entry as? NEDNSOverHTTPSSettings)?.serverURL, let host = url.host, let port = UInt16(exactly: url.port ?? 443),
+                let endpoint = try? ResolverEndpoint(kind: .https, host: host, port: port, url: url)
+            else { return [] }
+            return [endpoint]
+        @unknown default: return []
         }
     }
     /// The first two different ones.
@@ -41,18 +42,23 @@ enum DNSProxySystemResolvers {
     }
     /// The resolvers macOS itself uses (`State:/Network/Global/DNS`, plain DNS). `systemDNSSettings` stayed empty for the whole
     /// life of the proxy in the test VM, while mDNSResponder kept sending its queries to these servers.
-    static func endpoints(fromServers servers: [String]) throws -> DNSRoutedUpstream.SystemResolvers {
+    /// - Parameter port: where they listen, when that is not the usual port. A local resolver or a VPN's may have one of its own.
+    static func endpoints(fromServers servers: [String], port: UInt16? = nil) throws -> DNSRoutedUpstream.SystemResolvers {
         // Routable addresses first: a scoped link-local resolver (fe80::…%en0) answered slowly in the test VM.
         let ordered = servers.filter { !$0.contains("%") } + servers.filter { $0.contains("%") }
-        return try pair(ordered.compactMap { try? ResolverEndpoint(kind: .udp, host: $0) })
+        return try pair(ordered.compactMap { try? ResolverEndpoint(kind: .udp, host: $0, port: port) })
     }
-    static func globalServers() -> [String] {
-        let value = SCDynamicStoreCopyValue(nil, "State:/Network/Global/DNS" as CFString) as? [String: Any]
-        return value?[kSCPropNetDNSServerAddresses as String] as? [String] ?? []
+    /// The same from a DNS configuration as macOS keeps it.
+    static func endpoints(fromConfiguration dns: [String: Any]) throws -> DNSRoutedUpstream.SystemResolvers {
+        let port = (dns[kSCPropNetDNSServerPort as String] as? Int).flatMap(UInt16.init(exactly:))
+        return try endpoints(fromServers: dns[kSCPropNetDNSServerAddresses as String] as? [String] ?? [], port: port == 0 ? nil : port)
+    }
+    static func globalConfiguration() -> [String: Any] {
+        SCDynamicStoreCopyValue(nil, "State:/Network/Global/DNS" as CFString) as? [String: Any] ?? [:]
     }
     /// What the provider uses: the NetworkExtension view when it has one, otherwise the global configuration.
     static func current(_ settings: [NEDNSSettings]?) -> DNSRoutedUpstream.SystemResolvers? {
-        (try? endpoints(from: settings)) ?? (try? endpoints(fromServers: globalServers()))
+        (try? endpoints(from: settings)) ?? (try? endpoints(fromConfiguration: globalConfiguration()))
     }
 
     /// The resolvers for the names of one network only, such as a company's behind a VPN: from the NetworkExtension view, then from the
@@ -65,8 +71,7 @@ enum DNSProxySystemResolvers {
     }
     static func scoped(fromServices services: [String: [String: Any]]) -> [DNSScopedResolvers] {
         services.sorted { $0.key < $1.key }.flatMap { _, service -> [DNSScopedResolvers] in
-            let servers = service[kSCPropNetDNSServerAddresses as String] as? [String] ?? []
-            guard let resolvers = try? endpoints(fromServers: servers) else { return [] }
+            guard let resolvers = try? endpoints(fromConfiguration: service) else { return [] }
             return domains(service[kSCPropNetDNSSupplementalMatchDomains as String] as? [String]).map { DNSScopedResolvers(domain: $0, resolvers: resolvers) }
         }
     }
