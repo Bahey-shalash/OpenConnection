@@ -282,7 +282,7 @@ import PolicyWire
                 if context.notificationsEnabled(.alertTimeout) {
                     context.notifier?.post(
                         kind: .alertTimeout, title: verdict == .allow ? tr("Connection allowed automatically") : tr("Connection blocked automatically"),
-                        body: "\(request.processName) → \(request.displayHost)", target: .app(path: request.processPath))
+                        body: request.route, target: .app(path: request.processPath))
                 }
             }
         case .cancel: dismissCurrent()

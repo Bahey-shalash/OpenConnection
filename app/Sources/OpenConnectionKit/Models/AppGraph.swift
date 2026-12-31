@@ -262,7 +262,9 @@ public struct AppPorts {
             if self?.needsDestinations == true { Task { await destinations.refreshIfDue() } }
             let seen = self?.connectionsSeenUntil ?? .distantPast
             for c in list where c.firstSeen >= seen {
-                ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
+                ruleActions.connectionSeen(
+                    id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue,
+                    isIncoming: c.direction == .incoming)
             }
         }
         monitor.feed.listedRules = { [store] in store.repository.listedRules }

@@ -5,7 +5,7 @@ import PolicyWire
 
 /// Something that waits for the person, in the order Home lists it. Broken protection is not one of them: it has the top of the page.
 public enum HomeNeed: Identifiable, Equatable, Sendable {
-    case questions(count: Int, app: String, place: String)
+    case questions(count: Int, app: String, place: String, isIncoming: Bool = false)
     case listFailed(name: String, reason: String)
     /// Lists that block nothing, because the service found them damaged or left them out after it had crashed several times.
     case listsOff(count: Int, notice: String)
@@ -33,8 +33,9 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     }
     public var title: String {
         switch self {
-        case .questions(let count, let app, let place):
-            count == 1 ? tr("%@ wants to connect to %@", app, place) : tr("%lld connections are waiting for your answer", count: count)
+        case .questions(1, let app, let place, let isIncoming):
+            isIncoming ? tr("%@ wants to accept an incoming connection from %@", app, place) : tr("%@ wants to connect to %@", app, place)
+        case .questions(let count, _, _, _): tr("%lld connections are waiting for your answer", count: count)
         case .listFailed(let name, _): tr("“%@” could not be updated", name)
         case .listsOff(let count, _): tr("%lld blocklists are off", count: count)
         case .changeMissing: tr("Your last change may be missing")
@@ -136,7 +137,10 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     private func workedOutNeeds() -> [HomeNeed] {
         var needs: [HomeNeed] = []
         if let first = alerts.queue.current {
-            needs.append(.questions(count: alerts.queue.pending.count, app: AppName.of(first.processPath), place: first.displayHost))
+            needs.append(
+                .questions(
+                    count: alerts.queue.pending.count, app: AppName.of(first.processPath), place: first.displayHost,
+                    isIncoming: first.direction == .incoming))
         }
         let status = mirror.status
         if status.missesAChange, !status.sawMissingChange { needs.append(.changeMissing) }

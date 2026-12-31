@@ -12857,6 +12857,17 @@
         }
       }
     },
+    "%@ ← %@ was %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ← %@ wurde %@."
+          }
+        }
+      }
+    },
     "%lld more connections by %@, the last one to %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -12891,6 +12902,47 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld weitere Verbindungen von %@, die letzte zu %@."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld more connections by %@, the last one from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more connection by %@, from %@."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more connections by %@, the last one from %@."
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Verbindung von %@, von %@ her."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Verbindungen von %@, die letzte von %@ her."
                 }
               }
             }
@@ -14574,6 +14626,17 @@
         }
       }
     },
+    "Allowed %@ to accept a connection from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ darf eine Verbindung von %@ annehmen."
+          }
+        }
+      }
+    },
     "Allowed %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -15153,6 +15216,17 @@
         }
       }
     },
+    "An app wants to accept a connection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine App möchte eine Verbindung annehmen"
+          }
+        }
+      }
+    },
     "Question about %@": {
       "extractionState": "manual",
       "localizations": {
@@ -15451,6 +15525,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ darf %@ nicht erreichen."
+          }
+        }
+      }
+    },
+    "Blocked %@ from accepting a connection from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ darf keine Verbindung von %@ annehmen."
           }
         }
       }
@@ -27726,12 +27811,34 @@
         }
       }
     },
+    "%@ can accept connections from %@ from the next try on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ kann ab dem nächsten Versuch Verbindungen von %@ annehmen."
+          }
+        }
+      }
+    },
     "%@ stays blocked from connecting to %@.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ bleibt für Verbindungen mit %@ blockiert."
+          }
+        }
+      }
+    },
+    "%@ stays blocked from accepting connections from %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ darf weiterhin keine Verbindungen von %@ annehmen."
           }
         }
       }

@@ -89,4 +89,15 @@ import Testing
         makeNotices().connectionSeen(ruleID: "r1", process: "curl", host: "a.example.com", outcome: outcome)
         #expect(log.posted.map(\.body) == ["curl → a.example.com wurde \(word)."])
     }
+
+    @Test("a connection that came in is not said to go out", .shippedCatalogue())
+    func aConnectionThatCameInIsNotSaidToGoOut() async {
+        let notices = makeNotices()
+        for host in ["a.example.com", "b.example.com"] {
+            notices.connectionSeen(ruleID: "r1", process: "sshd", host: host, outcome: "allowed", isIncoming: true)
+        }
+        await clock.waitForSleepers()
+        await advance(60, until: 2)
+        #expect(log.posted.map(\.body) == ["sshd ← a.example.com was allowed.", "1 more connection by sshd, from b.example.com."])
+    }
 }

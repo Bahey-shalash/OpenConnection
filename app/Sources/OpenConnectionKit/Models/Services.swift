@@ -251,6 +251,8 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public var processName: String { AppName.ofProcess(processPath) }
     public var bestName: String? { verifiedHostnames.first }
     public var displayHost: String { bestName ?? remoteAddress }
+    /// Who connects to whom, for a notification: the arrow points at the one that is called.
+    var route: String { processName + (direction == .incoming ? " ← " : " → ") + displayHost }
 
     public init(
         id: UUID = UUID(), flowID: String, processPath: String, processCodeID: String? = nil, processTeam: String? = nil, helperPath: String? = nil,

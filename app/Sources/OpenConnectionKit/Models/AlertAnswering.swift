@@ -78,10 +78,7 @@ struct AlertAnswer: Equatable {
             return .kept(Self.describe(error, serviceStores: serviceStores && rule != nil))
         }
         queue.remove([request.id])
-        var message =
-            answer.action == .allow
-            ? tr("Allowed %@ to %@.", request.processName, request.displayHost)
-            : tr("Blocked %@ from connecting to %@.", request.processName, request.displayHost)
+        var message = Self.said(answer.action, about: request)
         var storedID: String?
         var unsaved: String?
         if let rule {
@@ -99,12 +96,22 @@ struct AlertAnswer: Equatable {
             var saved: Rule?
             try context.recording(tr("Answer")) { saved = try authoring.add(rule, approved: approved) }
             queue.remove([request.id])
-            let text =
-                answer.action == .allow
-                ? tr("%@ can connect to %@ from its next try on.", request.processName, request.displayHost)
-                : tr("%@ stays blocked from connecting to %@.", request.processName, request.displayHost)
-            return .answered(text, rule: rule, storedID: saved?.id)
+            return .answered(Self.said(answer.action, about: request), rule: rule, storedID: saved?.id)
         } catch { return .kept(tr("The rule was not saved: %@", errorText(error))) }
+    }
+    /// What an answer that counted did.
+    private static func said(_ action: Action, about request: AlertRequest) -> String {
+        let (app, place) = (request.processName, request.displayHost)
+        return switch (request.direction == .incoming, request.isLate, action == .allow) {
+        case (false, false, true): tr("Allowed %@ to %@.", app, place)
+        case (false, false, false): tr("Blocked %@ from connecting to %@.", app, place)
+        case (false, true, true): tr("%@ can connect to %@ from its next try on.", app, place)
+        case (false, true, false): tr("%@ stays blocked from connecting to %@.", app, place)
+        case (true, false, true): tr("Allowed %@ to accept a connection from %@.", app, place)
+        case (true, false, false): tr("Blocked %@ from accepting a connection from %@.", app, place)
+        case (true, true, true): tr("%@ can accept connections from %@ from the next try on.", app, place)
+        case (true, true, false): tr("%@ stays blocked from accepting connections from %@.", app, place)
+        }
     }
     /// Rule editing is turned off (Settings > Security). The service does not read that setting, so the app holds the rule back.
     private var editingLocked: Bool { (context.authoring as? RuleRepository)?.settings.security.allowRuleEditing == false }

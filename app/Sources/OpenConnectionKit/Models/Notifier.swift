@@ -122,7 +122,7 @@ private final class NotificationClicks: NSObject, UNUserNotificationCenterDelega
     }
 
     /// Call for each connection the first time it is seen with the rule that decided it.
-    public func connectionSeen(id: String, ruleID: String?, process: String, host: String, outcome: String) {
+    func connectionSeen(id: String, ruleID: String?, process: String, host: String, outcome: String, isIncoming: Bool = false) {
         guard let ruleID, let rule = store.rule(ruleID), seen.insert(id).inserted else { return }
         seenOrder.append(id)
         if seenOrder.count > maximumSeen {
@@ -131,7 +131,9 @@ private final class NotificationClicks: NSObject, UNUserNotificationCenterDelega
             seenOrder.removeFirst(drop.count)
         }
         let n = store.settings.notifications
-        if showsNotification(ruleID) { notices.connectionSeen(ruleID: ruleID, process: process, host: host, outcome: outcome) }
+        if showsNotification(ruleID) {
+            notices.connectionSeen(ruleID: ruleID, process: process, host: host, outcome: outcome, isIncoming: isIncoming)
+        }
         if rule.playSound == true && n.enablePlaySoundRules && store.isActive(rule) { notifier.playSound(named: n.soundName) }
     }
     private func showsNotification(_ ruleID: String) -> Bool {
