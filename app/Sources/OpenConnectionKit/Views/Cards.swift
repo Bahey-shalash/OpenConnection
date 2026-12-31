@@ -65,13 +65,15 @@ struct AppIcon: View {
 /// "Safari → apple.com" as two lines: the app and the place, with the icon in front.
 struct AppAndPlace: View {
     let path: String
+    /// Instead of the app's own name.
+    var name: String?
     let place: String
     var size: CGFloat = 26
     var body: some View {
         HStack(spacing: 10) {
             AppIcon(path: path, size: size)
             VStack(alignment: .leading, spacing: 1) {
-                Text(verbatim: AppName.of(path)).lineLimit(1)
+                Text(verbatim: name ?? AppName.of(path)).lineLimit(1)
                 Text(verbatim: place).font(.callout).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
             }
         }

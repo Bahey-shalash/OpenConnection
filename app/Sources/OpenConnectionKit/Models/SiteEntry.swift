@@ -28,10 +28,24 @@ enum SiteEntry {
         return (hosts, others)
     }
 
+    /// The sites to block when somebody names `host`: "www.yelp.com" is how people write yelp.com, and blocking only the first would leave the
+    /// phone version and everything else of it open. Not where that would block other people's sites too (`www.gov.uk`).
+    static func toBlock(_ host: String) -> String {
+        guard host.hasPrefix("www."), case let site = String(host.dropFirst(4)), RegistrableDomain.of(site) != nil else { return host }
+        return site
+    }
+    /// `several` for "Site to block".
+    static func severalToBlock(in text: String) -> (hosts: [String], others: [String]) {
+        let (hosts, others) = several(in: text)
+        var sites: [String] = []
+        for site in hosts.map(toBlock) where !sites.contains(site) { sites.append(site) }
+        return (sites, others)
+    }
+
     /// What to say beside the field while the person types; nil when "Block" would do what it says. `covering` names the site that already
     /// blocks a host.
     static func problem(in text: String, covering: (String) -> String?) -> String? {
-        let (hosts, others) = several(in: text)
+        let (hosts, others) = severalToBlock(in: text)
         if !others.isEmpty {
             return hosts.isEmpty && others.count == 1
                 ? tr("Enter a site with a dot in it, like example.com.") : tr("Not a site: %@", others.joined(separator: ", "))

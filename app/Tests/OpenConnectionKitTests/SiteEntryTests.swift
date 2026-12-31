@@ -18,4 +18,15 @@ struct SiteEntryTests {
     func noSite(typed: String) {
         #expect(SiteEntry.host(in: typed) == nil)
     }
+
+    @Test("www.site.com is how people write site.com", .publicSuffixList)
+    func wwwIsLeftOutWhenBlocking() {
+        #expect(SiteEntry.severalToBlock(in: "https://www.yelp.com/biz, yelp.com m.yelp.com nonsense").hosts == ["yelp.com", "m.yelp.com"])
+        #expect(SiteEntry.toBlock("www.gov.uk") == "www.gov.uk", "gov.uk would block every office")
+        #expect(SiteEntry.toBlock("www.com") == "www.com")
+        #expect(SiteEntry.host(in: "www.yelp.com") == "www.yelp.com", "allowing means exactly the name")
+    }
+
+    @Test("without the list of public suffixes nothing is guessed", .noPublicSuffixList)
+    func wwwStaysWithoutTheList() { #expect(SiteEntry.toBlock("www.yelp.com") == "www.yelp.com") }
 }

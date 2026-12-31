@@ -85,12 +85,51 @@ import Testing
         #expect(told.isTold)
     }
 
+    /// The owner tried yelp.com, chose Block, and Safari still opened it: the rule was only for the made-up app "Example".
+    @Test("nobody has to know about a made-up app: it is any app at first, and Block holds for Safari too")
+    func blockingHoldsForEveryApp() throws {
+        let model = AppGraph.testing()
+        let sim = model.simulation
+        #expect(sim.appName == nil)
+        sim.hostname = "https://www.yelp.example/biz"
+        sim.simulate()
+        #expect(sim.entries.first?.decision.action == .ask)
+        try sim.keep(.deny, forEveryApp: true)
+        #expect(model.store.repository.myBlockedRules.count == 1, "the Blocking page shows it")
+        sim.processPath = "/Applications/Safari.app/Contents/MacOS/Safari"
+        sim.hostname = "www.yelp.example"
+        sim.simulate()
+        #expect(sim.appName == "Safari")
+        #expect(sim.entries.map(\.decision.action) == [.deny, .deny])
+    }
+
+    @Test("a rule for one app leaves the others alone")
+    func aRuleForOneAppLeavesTheOthersAlone() throws {
+        let sim = AppGraph.testing().simulation
+        sim.processPath = "/Applications/Safari.app/Contents/MacOS/Safari"
+        sim.hostname = "example.com"
+        sim.simulate()
+        try sim.keep(.deny, forEveryApp: false)
+        #expect(sim.entries.first?.decision.action == .deny)
+        sim.processPath = ""
+        sim.simulate()
+        #expect(sim.entries.first?.decision.action == .ask)
+    }
+
+    @Test("a word that is no site becomes no rule")
+    func noSiteNoRule() {
+        let model = AppGraph.testing()
+        model.simulation.hostname = "yelp"
+        #expect(model.simulation.site == nil)
+        #expect(throws: (any Error).self) { try model.simulation.keep(.deny, forEveryApp: true) }
+        #expect(model.store.rules.isEmpty)
+    }
+
     @Test("a made-up connection becomes a rule and is answered by it")
-    func aMadeUpConnectionBecomesARule() {
+    func aMadeUpConnectionBecomesARule() throws {
         let sim = AppGraph.testing().simulation
         sim.hostname = "example.com"
-        sim.selectedAction = .deny
-        sim.addDomainRule()
+        try sim.keep(.deny, forEveryApp: true)
         sim.simulate()
         #expect(sim.entries.first?.decision.action == .deny)
         sim.hostname = "other.example.org"

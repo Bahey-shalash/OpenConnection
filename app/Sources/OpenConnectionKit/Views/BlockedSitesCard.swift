@@ -27,7 +27,7 @@ struct BlockedSitesCard: View {
             ForEach(rules, id: \.id) { siteLine($0) }
         }
         .takes("Block for Every App", accepting: [.site], own: .blocked, isOff: locked) { items in
-            let names = items.flatMap(\.sites).compactMap(SiteEntry.host)
+            let names = items.flatMap(\.sites).compactMap(SiteEntry.host).map(SiteEntry.toBlock)
             changes.block(names)
         }
     }
@@ -66,10 +66,10 @@ struct BlockedSitesCard: View {
         .id(row)
     }
     /// The sites named in the field that are not blocked yet: people paste whole web addresses, and several at once.
-    private var toBlock: [String] { SiteEntry.several(in: newSite).hosts.filter { repository.blockedSite(covering: $0) == nil } }
+    private var toBlock: [String] { SiteEntry.severalToBlock(in: newSite).hosts.filter { repository.blockedSite(covering: $0) == nil } }
     private func blockTyped() {
         fieldFocused = true
-        let (hosts, others) = SiteEntry.several(in: newSite)
+        let (hosts, others) = SiteEntry.severalToBlock(in: newSite)
         if toBlock.isEmpty {
             // Shows where the site already is.
             page.show(hosts.compactMap(repository.blockedSite).map { "blocked:" + $0 })

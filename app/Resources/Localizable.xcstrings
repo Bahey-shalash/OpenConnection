@@ -7339,17 +7339,7 @@
         }
       }
     },
-    "Saves a rule for this app and this site": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sichert eine Regel für diese App und diese Website"
-          }
-        }
-      }
-    },
+
     "Schedule": {
       "extractionState": "manual",
       "localizations": {
@@ -27488,6 +27478,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tracker auf Ihren Blocklisten werden immer blockiert."
+          }
+        }
+      }
+    },
+    "Saves a rule for this site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichert eine Regel für diese Website"
+          }
+        }
+      }
+    },
+    "For Every App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für alle Apps"
+          }
+        }
+      }
+    },
+    "Only for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur für %@"
           }
         }
       }

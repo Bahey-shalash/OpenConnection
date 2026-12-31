@@ -16,11 +16,11 @@ import PolicyCore
     }
     public let store: RuleStore
     public var flows: [Flow] = []
-    public var processPath = "/Applications/Example.app/Contents/MacOS/Example"
+    /// The program that connects; empty for any app.
+    public var processPath = ""
     public var hostname = "example.com"
     public var address = "203.0.113.10"
     public var port = "443"
-    public var selectedAction: Action = .deny
     /// Why the last rule was not saved or the last connection not tried.
     private var failure: String?
     /// Asked again when the connections, the rules, the mode or the profile change, and only while somebody looks.
@@ -63,21 +63,30 @@ import PolicyCore
     public var portProblem: String? { UInt16(port) == nil ? tr("Port must be 0-65535.") : nil }
     public var canSimulate: Bool { addressProblem == nil && portProblem == nil }
 
-    public func addDomainRule() {
-        let value = hostname.trimmingCharacters(in: .whitespacesAndNewlines)
-        var rule = Rule(id: UUID().uuidString, action: selectedAction, destination: Destination(.domain, value))
-        rule.process = IdentityPattern(path: processPath)
-        do {
-            _ = try store.add(rule)
-            failure = nil
-        } catch { failure = errorText(error) }
+    /// The site as a rule about it names it.
+    public var site: String? { SiteEntry.host(in: hostname) }
+    /// The app a rule can be about; nil for any app.
+    public var appName: String? { processPath.isEmpty ? nil : AppName.of(processPath) }
+
+    /// Keeps the answer. A site blocked for every app goes on My Blocklist, where the Blocking page shows it and the lookups are blocked too.
+    public func keep(_ action: Action, forEveryApp: Bool) throws {
+        guard let site else { throw StoreError.invalid(tr("Enter the name of a site, like example.com.")) }
+        failure = nil
+        if forEveryApp, action == .deny {
+            try store.repository.blockInstead([SiteEntry.toBlock(site)])
+            return
+        }
+        var rule = Rule(id: UUID().uuidString, action: action, destination: Destination(.domain, site))
+        if !forEveryApp { rule.process = IdentityPattern(path: processPath) }
+        _ = try store.add(rule)
     }
+    public func failed(_ error: any Error) { failure = errorText(error) }
     public func simulate() {
         failure = portProblem
         guard let remotePort = UInt16(port) else { return }
         var flow = Flow(
             id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: userID, direction: .outgoing,
-            transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [hostname],
+            transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [site ?? hostname],
             profileID: store.activeProfileID, timestamp: store.now)
         flow.loginSessionID = "sim-session"
         flow.bootID = "sim-boot"
