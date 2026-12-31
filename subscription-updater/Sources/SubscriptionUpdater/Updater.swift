@@ -110,10 +110,11 @@ public actor SubscriptionUpdater {
     /// 304 that only moves the schedule) comes back with a `pending` update that the caller commits once it has stored `result.policy`
     /// (SRP-SUB-03). A failure is recorded at once, since it changes no rules. `force` ignores the schedule, sends no validators
     /// ("update without cache") and accepts a version however much smaller than the last one.
-    public func prepare(id: String, policy: Policy, force: Bool = false) async throws -> UpdateResult {
+    /// `asked` is a person's "Update Now": it ignores the schedule too, and is otherwise an ordinary update.
+    public func prepare(id: String, policy: Policy, force: Bool = false, asked: Bool = false) async throws -> UpdateResult {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
         let now = clock.now()
-        if !record.config.active || (!force && record.nextDue(at: now, backoff: backoff).map({ $0 > now }) == true) {
+        if !record.config.active || (!force && !asked && record.nextDue(at: now, backoff: backoff).map({ $0 > now }) == true) {
             return UpdateResult(policy: policy, status: SubscriptionStatus(record), outcome: .skipped)
         }
         do {

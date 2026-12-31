@@ -141,7 +141,7 @@ public actor SubscriptionScheduler {
                 runs.append(Run(subscriptionID: config.id, outcome: .notModified, applied: true, revision: revision, applyError: nil))
             } catch {
                 Log.error(.subscriptions, "Damaged online list could not be restored from its last version", detail: "\(config.id): \(error)")
-                if config.active { runs.append(await runOne(id: config.id, force: true).0) }
+                if config.active { runs.append(await runOne(id: config.id, force: true, asked: false).0) }
             }
         }
         record(runs)
@@ -175,19 +175,19 @@ public actor SubscriptionScheduler {
         }
         // A list that waits to be written was downloaded already; it stays due only until its record is committed.
         for id in due where unapplied[id] == nil {
-            let (run, started) = await runOne(id: id, force: false)
+            let (run, started) = await runOne(id: id, force: false, asked: false)
             if started { runs.append(run) }
         }
         record(runs)
         return runs
     }
 
-    /// Updates one subscription now, outside the schedule. `force` also drops the cache validators ("update without
-    /// cache"); without it a subscription that is not yet due is skipped. A subscription that is being updated right now
+    /// Updates one subscription now, outside the schedule and whether or not it is due. `force` also drops the cache validators ("update without
+    /// cache") and accepts a list that became much smaller. A subscription that is being updated right now
     /// (by the schedule, or by another caller) is not started twice: the caller waits for that update and gets its result.
     @discardableResult
     public func updateNow(id: String, force: Bool = true) async -> Run {
-        let (run, started) = await runOne(id: id, force: force)
+        let (run, started) = await runOne(id: id, force: force, asked: true)
         if started { record([run]) }
         return run
     }
@@ -204,16 +204,16 @@ public actor SubscriptionScheduler {
         if !runs.isEmpty { changeHandler?() }
     }
 
-    private func runOne(id: String, force: Bool) async -> (Run, started: Bool) {
+    private func runOne(id: String, force: Bool, asked: Bool) async -> (Run, started: Bool) {
         if let running = inFlight[id] { return (await running.value, false) }
-        let task = Task { await self.perform(id: id, force: force) }
+        let task = Task { await self.perform(id: id, force: force, asked: asked) }
         inFlight[id] = task
         let run = await task.value
         inFlight.removeValue(forKey: id)
         return (run, true)
     }
 
-    private func perform(id: String, force: Bool) async -> Run {
+    private func perform(id: String, force: Bool, asked: Bool) async -> Run {
         let records: [SubscriptionRecord]
         do { records = try store.load() } catch {
             Log.error(.subscriptions, "Online list cannot be updated: the list store is unreadable", detail: "\(id): \(error)")
@@ -228,7 +228,7 @@ public actor SubscriptionScheduler {
         }
         let base = await configuration.currentPolicy()
         let result: UpdateResult
-        do { result = try await updater.prepare(id: id, policy: base, force: force) } catch {
+        do { result = try await updater.prepare(id: id, policy: base, force: force, asked: asked) } catch {
             // Apart from a cancel, only the list store can make this throw: the attempt could not be recorded.
             if !Task.isCancelled { noteUnsaved(id, error) }
             Log.error(.subscriptions, "Online list update failed and could not be recorded", detail: "\(id): \(error)")

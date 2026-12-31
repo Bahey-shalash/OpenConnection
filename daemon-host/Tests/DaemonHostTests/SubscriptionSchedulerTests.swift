@@ -57,6 +57,28 @@ struct SubscriptionSchedulerTests {
         #expect(SubscriptionScheduler.retryDelay(failedPasses: failedPasses, minimumGap: 5, maximum: 3600) == seconds)
     }
 
+    /// A click on "Update Now" did nothing for a list that was not due, which is nearly always.
+    @Test("a person's update asks for the list although it is not due, and still refuses one that became much smaller")
+    func aPersonsUpdateDoesNotWaitForTheSchedule() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        let many = (0..<1000).map { "ads\($0).example.com" }.joined(separator: "\n")
+        h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data(many.utf8)) }
+        #expect(await scheduler.runDue().map(\.applied) == [true])
+        #expect(await scheduler.runDue().isEmpty, "the schedule leaves a list alone that is not due")
+        #expect(h.network.requestCount == 1)
+        #expect(await scheduler.updateNow(id: "ads", force: false).outcome == .updated(ruleCount: 1000))
+        #expect(h.network.requestCount == 2)
+        served(h)
+        guard case .failed = await scheduler.updateNow(id: "ads", force: false).outcome else {
+            Issue.record("the much smaller list was taken")
+            return
+        }
+        #expect(await policy(h).rules.count == 1000)
+    }
+
     // MARK: a list that goes away during its download
 
     private func served(_ h: SubscriptionHost) {
