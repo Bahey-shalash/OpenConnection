@@ -252,17 +252,15 @@ A firewall never stops, so it has to be small. Everything that is only there to 
 
 | | App | Service | Filter | Together |
 | --- | ---: | ---: | ---: | ---: |
-| **Only the menu bar** (the normal case) | 16 MB | 9 MB | 6 MB | **32 MB** |
-| Window open, Apps page | 47 MB | 9 MB | 6 MB | 63 MB |
-| Window open, Home with its small map | 58 MB | 9 MB | 6 MB | 74 MB |
-| Window open, the big live map | 217 MB | 9 MB | 6 MB | 232 MB |
+| **Only the menu bar** (the normal case) | 24 MB | 17 MB | 6 MB | **47 MB** |
+| Window open, Apps page | 77 MB | 17 MB | 6 MB | 100 MB |
+| Window open, Home with its small map | 186 MB | 16 MB | 6 MB | 208 MB |
+| Window open, the big live map | 245 MB | 16 MB | 6 MB | 267 MB |
 
-Close the window and most of what it used is given back within ten seconds. In 30 quiet minutes, all three parts together used 1.5 seconds of processor time.
+Close the window and the app is back at about 25 MB within ten seconds. In 30 quiet minutes, all three parts together used 1.9 seconds of processor time.
 
-<sub>Measured on 1 January 2027 in a virtual Mac with macOS 27.3 and an ad list of about 85,000 sites switched on. It is the figure
-Activity Monitor shows as Memory. Every number is rounded, so a row can seem 1 MB off.
-Right after it starts, the service takes up to 23 MB for a short while. After many connections the filter goes up to about 12 MB for a while
-(18 MB after 12,000 connections made as fast as possible), then comes down by itself.</sub>
+<sub>Measured on 31 December 2026 in a virtual Mac with macOS 27.3 and an ad list of about 85,000 sites switched on. It is the figure
+Activity Monitor shows as Memory. Right after it starts, the service takes up to 37 MB for a short while.</sub>
 
 ### Does it slow my internet down?
 
