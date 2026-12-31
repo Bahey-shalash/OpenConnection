@@ -13,9 +13,9 @@ extension ConfigurationService {
         defer { release() }
         try authorizer.authorize(.setActiveProfile, as: actor)
         if let id, !configuration.profiles.contains(where: { $0.id == id }) { throw ServiceError.invalidConfiguration("Unknown profile") }
-        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (configuration, id), as: actor)
         var inputs = profiles.inputs
         inputs.choose(id)
+        try authorizer.authorizeEffect(from: (configuration, profiles.inputs), to: (configuration, inputs), as: actor)
         return try await take(inputs, source: .manual, for: actor)
     }
     /// Takes the choice by hand back: what the Focus and the network say now applies.
@@ -26,7 +26,7 @@ extension ConfigurationService {
         try authorizer.authorize(.setActiveProfile, as: actor)
         var inputs = profiles.inputs
         inputs.release()
-        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (configuration, inputs.forTheMac.profileID), as: actor)
+        try authorizer.authorizeEffect(from: (configuration, profiles.inputs), to: (configuration, inputs), as: actor)
         return try await take(inputs, source: inputs.hasNetworkDecision ? .automatic : .startup, for: actor)
     }
     /// Records changed inputs and puts what follows from them in force. The caller holds the turn (`acquire`).

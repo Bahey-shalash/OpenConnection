@@ -105,16 +105,22 @@ public struct RequestAuthorizer: Sendable {
     /// program that may change rules or settings needs a permission of its own for a change that lets more through (`ProtectionState`), and a
     /// person who is no administrator leaves what is an administrator's to change as it was, however the change is written.
     func authorizeEffect(
-        from current: (configuration: Configuration, active: String?), to next: (configuration: Configuration, active: String?),
+        from current: (configuration: Configuration, inputs: ProfileInputs), to next: (configuration: Configuration, inputs: ProfileInputs),
         proposed: ServiceSettings? = nil, as actor: ConfigurationActor
     ) throws {
         guard actor.isAdministrator || !touchesWhatIsAdministrators(from: current.configuration, to: next.configuration, actor) else {
             throw ServiceError.unauthorized
         }
         guard actor.origin != .direct else { return }
-        let before = try ProtectionState(current.configuration, activeProfileID: current.active, settings: settings, at: now)
-        let after = try ProtectionState(next.configuration, activeProfileID: next.active, settings: proposed ?? settings, at: now)
-        if after.opensMore(than: before) { try requireAccess([.reduceProtection], actor) }
+        // For everybody: with a Focus the profile of the Mac is not the one of each person, and a choice by hand is for all of them.
+        let (old, new) = (current.inputs.assignment, next.inputs.assignment)
+        let people: [UInt32?] = [nil] + Set(old.people.keys).union(new.people.keys).map(Optional.some)
+        let changes = Set(people.map { [old.profile(for: $0), new.profile(for: $0)] } + [[old.everyoneElse, new.everyoneElse]])
+        for change in changes {
+            let before = try ProtectionState(current.configuration, activeProfileID: change[0], settings: settings, at: now)
+            let after = try ProtectionState(next.configuration, activeProfileID: change[1], settings: proposed ?? settings, at: now)
+            if after.opensMore(than: before) { try requireAccess([.reduceProtection], actor) }
+        }
     }
 
     /// The mode, the profiles, and the rules that this person may not change one by one: another person's and those in a group. "Allow Global Rule

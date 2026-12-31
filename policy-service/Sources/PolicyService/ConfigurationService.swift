@@ -185,7 +185,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         inputs.keep(only: edit.configuration.profiles)
         let active = inputs.forTheMac.profileID
-        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (edit.configuration, active), as: actor)
+        try authorizer.authorizeEffect(from: (configuration, profiles.inputs), to: (edit.configuration, inputs), as: actor)
         let projected = try project(edit.configuration, active)
         let removed = ConfigurationEdits.removedRuleIDs(from: configuration, to: edit.configuration)
         var newRevision = revision
@@ -324,7 +324,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         guard enforced.store != nil else { throw ServiceReplyError.unavailable }
         let proposed = ServiceSettings(json: change.data)
         try authorizer.authorizeSettings(proposed, as: actor)
-        let inForce = (configuration, profiles.activeProfileID)
+        let inForce = (configuration, profiles.inputs)
         try authorizer.authorizeEffect(from: inForce, to: inForce, proposed: proposed, as: actor)
         let previous = try await enforced.save(change)
         let parsed = enforced.settings
