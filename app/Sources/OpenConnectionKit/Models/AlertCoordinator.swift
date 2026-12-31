@@ -124,11 +124,11 @@ import PolicyWire
         }
     }
     /// Whether the question in front has stood long enough for a click to be meant for it.
-    private var takesClicks: Bool { queue.shownAt.map { context.clock.now().timeIntervalSince($0) >= Self.settle } ?? false }
+    private var takesClicks: Bool { queue.shownAt.map { context.clock.uptime() - $0 >= Self.settle } ?? false }
     /// Waits until the question in front takes clicks, then stops dimming its buttons.
     public func settle() async {
         while isSettling, let shownAt = queue.shownAt {
-            let left = shownAt.addingTimeInterval(Self.settle).timeIntervalSince(context.clock.now())
+            let left = shownAt + Self.settle - context.clock.uptime()
             if left <= 0 {
                 isSettling = false
             } else if (try? await context.clock.sleep(for: left)) == nil {
@@ -157,7 +157,7 @@ import PolicyWire
 
     /// Keyboard confirmation is ignored for the first second so a key pressed for something else cannot answer an alert.
     public func keyboardConfirm(_ action: Action, by press: AnswerPress) async {
-        guard let shownAt = queue.shownAt, context.clock.now().timeIntervalSince(shownAt) >= 1 else { return }
+        guard let shownAt = queue.shownAt, context.clock.uptime() - shownAt >= 1 else { return }
         guard action == .deny || counts(press) else { return }
         await submit(action)
     }

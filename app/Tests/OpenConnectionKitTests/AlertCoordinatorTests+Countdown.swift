@@ -203,4 +203,19 @@ extension AlertCoordinatorTests {
         #expect(alerts.autoDecisions.isEmpty)
         #expect(!notifier.posted.contains { $0.kind == .alertTimeout })
     }
+
+    /// A correction after a wake, or by hand: the time a question has stood is not read off the wall clock.
+    @Test("a question stays answerable when the clock is set back")
+    func aQuestionStaysAnswerableWhenTheClockIsSetBack() async throws {
+        let r = await rig([sampleRequest()])
+        let request = try #require(r.alerts.queue.current)
+        r.clock.setWallClock(to: r.clock.now().addingTimeInterval(-3600))
+        await r.alerts.click(.allow, on: request, by: .person)
+        #expect(r.alerts.queue.pending.count == 1, "it has not stood long enough yet")
+        r.clock.advance(by: 1)
+        await r.alerts.settle()
+        #expect(!r.alerts.isSettling)
+        await r.alerts.click(.allow, on: request, by: .person)
+        #expect(r.alerts.queue.pending.isEmpty)
+    }
 }

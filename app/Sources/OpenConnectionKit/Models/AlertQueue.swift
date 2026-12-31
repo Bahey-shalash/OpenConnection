@@ -55,7 +55,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Alert shrunk to a corner badge. Cleared when a new alert arrives unless `keepMinimized` is on.
     public private(set) var isMinimized = false
     public var keepMinimized = false
-    public private(set) var shownAt: Date?
+    /// By the clock that only runs forward (`uptime`): how long the question has stood must not change when the time of day is set.
+    public private(set) var shownAt: TimeInterval?
     /// Whether "More About This Connection" and "More Options" are open. They stay so for the next question.
     public var detailsOpen = false
     public var moreScopes = false
@@ -246,7 +247,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         defer { offerChanged = false }
         guard lastCurrent != current?.id else {
             guard offerChanged else { return .unchanged }
-            shownAt = context.clock.now()
+            shownAt = context.clock.uptime()
             return .offerChanged
         }
         lastCurrent = current?.id
@@ -255,7 +256,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
             shownAt = nil
             return .emptied
         }
-        shownAt = context.clock.now()
+        shownAt = context.clock.uptime()
         var next = AlertChoice(defaults: context.settings())
         let token = AlertRuleBuilder.defaultToken(for: current, choice: next)
         next.scope = token.scope
