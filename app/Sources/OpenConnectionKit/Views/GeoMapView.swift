@@ -360,7 +360,7 @@ struct GeoMapView: View {
 
     private func clicked(at point: CGPoint) {
         // The second click of a double click zooms the map and takes no second step.
-        guard !preview, NSApp.currentEvent?.clickCount ?? 1 == 1, let project = projection else { return }
+        guard !preview, !MapHands.isLaterClick(NSApp.currentEvent), let project = projection else { return }
         let mine = project(me.coordinate)
         func square(_ centre: CGPoint, _ half: CGFloat) -> CGRect { CGRect(x: centre.x - half, y: centre.y - half, width: 2 * half, height: 2 * half) }
         if square(mine, 20).contains(point) { return startMoving() }

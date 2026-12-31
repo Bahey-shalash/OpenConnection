@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import MapKit
 
@@ -18,4 +19,12 @@ enum MapHands {
 
     /// A click on a pin or a pill is that pin's, not a click on the empty map.
     static func isEmpty(_ point: CGPoint, between areas: [CGRect]) -> Bool { !areas.contains { $0.contains(point) } }
+
+    /// Whether the event is the second or a later click of several. A tap on the map counts only once no second click can follow, and by then a
+    /// key may be the current event. Only a click may be asked for its count: AppKit throws for any other event, in the middle of an update of
+    /// the window, which then showed no list, no change and no movement until the app was started again.
+    static func isLaterClick(_ event: NSEvent?) -> Bool {
+        guard let event, [.leftMouseDown, .leftMouseUp].contains(event.type) else { return false }
+        return event.clickCount > 1
+    }
 }
