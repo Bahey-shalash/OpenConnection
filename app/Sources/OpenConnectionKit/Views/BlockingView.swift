@@ -64,8 +64,7 @@ struct BlockingView: View {
         let on = settingsStore.settings.dns.dnsBlocking
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: headline).font(.title2.weight(.bold)).contentTransition(.numericText()).motion(.quick, value: headline)
-                    .accessibilityAddTraits(.isHeader)
+                Text(verbatim: headline).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
                 Text("Ads, trackers and sites on these lists are blocked for every app on this Mac.").foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }

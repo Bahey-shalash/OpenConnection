@@ -115,7 +115,6 @@ struct DNSLogTable: View {
                 showNewest()
             } label: {
                 Label(tr("%lld new entries", count: dns.waiting), systemImage: "arrow.up").font(.callout.weight(.medium))
-                    .contentTransition(.numericText())
             }
             .buttonStyle(.borderedProminent).controlSize(.small).padding(.top, Theme.Spacing.pt30).transition(.panel(from: .top))
         }

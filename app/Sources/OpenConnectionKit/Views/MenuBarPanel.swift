@@ -205,7 +205,7 @@ public struct MenuBarContent: View {
                 heading("Last 5 Minutes")
                 Spacer(minLength: 8)
                 Text(verbatim: "↑ " + ByteFormat.string(rate.sent, bits: bits) + "/s  ↓ " + ByteFormat.string(rate.received, bits: bits) + "/s")
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
+                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
                     .accessibilityLabel(
                         Text(
                             verbatim: tr(

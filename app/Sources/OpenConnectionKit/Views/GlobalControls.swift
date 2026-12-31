@@ -22,7 +22,8 @@ private struct ProtectionMenu: View {
             .labelStyle(.titleAndIcon).foregroundStyle(blockingAll ? Theme.deny : controls.protection.tint)
         }
         .fixedSize().motion(.word, value: blockingAll ? tr("Everything Blocked") : controls.protection.title)
-        .help(Text(verbatim: controls.protectionDetail))
+        // No tooltip: it would lie over the first lines of the menu.
+        .accessibilityHint(Text(verbatim: controls.protectionDetail))
     }
 }
 

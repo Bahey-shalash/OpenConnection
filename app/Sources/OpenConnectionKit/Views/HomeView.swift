@@ -127,8 +127,7 @@ private struct HomeMapCard: View {
 private struct HomeDaySummary: View {
     @Environment(HomeModel.self) private var home
     var body: some View {
-        let summary = home.daySummary
-        Text(verbatim: summary).font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText()).motion(.quick, value: summary)
+        Text(verbatim: home.daySummary).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
     }
 }
 

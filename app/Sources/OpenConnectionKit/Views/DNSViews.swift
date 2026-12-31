@@ -71,7 +71,7 @@ struct DNSDashboardView: View {
     private func figure(_ title: LocalizedStringKey, _ value: String, tint: Color = .primary) -> some View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            Text(value).font(.title3.monospacedDigit().bold()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7).contentTransition(.numericText())
+            Text(value).font(.title3.monospacedDigit().bold()).foregroundStyle(tint).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt7).frame(maxWidth: .infinity, alignment: .leading).background(
             Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner)
@@ -144,7 +144,7 @@ struct DNSDashboardView: View {
             Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(Text(verbatim: name))
                 .accessibilityLabel(Text(verbatim: "\(name), \(tr("%lld times", count: count))"))
             Spacer(minLength: 6)
-            Text("\(count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText()).accessibilityHidden(true)
+            Text("\(count)×").font(.callout.monospacedDigit()).foregroundStyle(.secondary).accessibilityHidden(true)
             Button {
                 if access == .ownRule { navigator.showRules(for: name) } else { allow(name) }
             } label: {

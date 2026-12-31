@@ -93,9 +93,10 @@ struct TrafficCapsule: View {
             Image(systemName: direction == .sent ? "arrow.up" : "arrow.down").font(.body.weight(.bold))
             if let label { Text(verbatim: tr(label)).fixedSize() }
             Spacer(minLength: 4)
+            // No moving digits here, nor in any other number that changes by itself: macOS draws every letter at each size it passes through and
+            // keeps them all, which came to 9 MB more each minute with this window open.
             Text(verbatim: Theme.bytes(bytes)).font(.body.monospacedDigit().weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
                 .fixedSize(horizontal: label != nil, vertical: false)
-                .contentTransition(.numericText()).motion(.quick, value: bytes)
         }
         .foregroundStyle(.white).padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt7)
         .background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9))

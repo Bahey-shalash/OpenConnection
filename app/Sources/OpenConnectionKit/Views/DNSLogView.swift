@@ -39,7 +39,6 @@ private struct DNSLogBar: View {
         let picked = rows.filter { dns.selection.contains($0.id) }.map(\.entry)
         HStack(spacing: 10) {
             Text("\(rows.count) of \(dns.entries.count)").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                .contentTransition(.numericText())
             Spacer(minLength: 8)
             actionButton(picked, block: false)
             actionButton(picked, block: true)
