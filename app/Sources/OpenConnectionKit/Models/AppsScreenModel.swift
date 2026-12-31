@@ -228,12 +228,14 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         let now = repository.now
         let known = subjects
         let names = repository.shownGroupNames
+        let ranges = repository.settings.monitor.additionalLocalRanges
         let list = entries.map { known[$0.path] ?? AppSubject(path: $0.path) }
         let places = entries.first { $0.path == path }?.places ?? []
         let result = await Task.detached(priority: .userInitiated) {
             (
                 AppStanding.evaluate(list, configuration: configuration, profileID: profile, allowApplePrograms: apple, at: now),
-                DestinationStatus.evaluate(places, configuration: configuration, profileID: profile, groupNames: names, subjects: known, at: now)
+                DestinationStatus.evaluate(
+                    places, configuration: configuration, profileID: profile, groupNames: names, subjects: known, localRanges: ranges, at: now)
             )
         }.value
         guard !Task.isCancelled else { return }

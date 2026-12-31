@@ -26,12 +26,13 @@ public struct DestinationStatus: Equatable, Sendable {
     /// One policy engine for all records. Safe off the main actor: it only reads the values passed in.
     nonisolated public static func evaluate(
         _ records: [DestinationRecord], configuration: Configuration, profileID: String?, groupNames: [String: String],
-        subjects: [String: AppSubject] = [:], at now: Date
+        subjects: [String: AppSubject] = [:], localRanges: [String] = [], at now: Date
     )
         -> [String: DestinationStatus]
     {
         let unknowns = Dictionary(records.map { ($0.key, DestinationStatus.unknown) }, uniquingKeysWith: { a, _ in a })
-        guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return unknowns }
+        guard let policy = try? configuration.enforcedPolicy(forProfile: profileID, localRanges: localRanges), var engine = try? PolicyEngine(policy: policy)
+        else { return unknowns }
         var result: [String: DestinationStatus] = [:]
         for record in records {
             let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
@@ -82,7 +83,8 @@ extension RuleRepository {
     }
     public func statuses(of records: [DestinationRecord], inProfile profileID: String? = nil) -> [String: DestinationStatus] {
         DestinationStatus.evaluate(
-            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: shownGroupNames, at: now)
+            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: shownGroupNames,
+            localRanges: settings.monitor.additionalLocalRanges, at: now)
     }
 
     // MARK: actions

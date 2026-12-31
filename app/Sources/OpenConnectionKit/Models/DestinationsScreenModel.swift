@@ -204,12 +204,14 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         let config = repository.configuration
         let profile = repository.activeProfileID
         let names = repository.shownGroupNames
+        let ranges = repository.settings.monitor.additionalLocalRanges
         let now = repository.now
         // Most rules that an alert made name a signed app by its signature and not by its path.
         var subjects: [String: AppSubject] = [:]
         for path in Set(records.map(\.processPath)) { subjects[path] = AppSubject(path: path, signature: await readSignature(path)) }
         return await Task.detached(priority: .utility) { [subjects] in
-            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, subjects: subjects, at: now)
+            DestinationStatus.evaluate(
+                records, configuration: config, profileID: profile, groupNames: names, subjects: subjects, localRanges: ranges, at: now)
         }.value
     }
     /// Delivers the statuses now and about every ten seconds until cancelled, each time with the places that are new since.

@@ -58,6 +58,16 @@ extension RuleRepositoryTests {
         #expect(all[c.key]?.kind == .unknown)
     }
 
+    @Test("an address in one of the person's own local ranges counts as the local network, as it does for the filter")
+    func ownLocalRangesCountAsLocal() throws {
+        let store = makeStore()
+        _ = try store.add(Rule(id: "lan", action: .deny, destination: Destination(.localNetwork)))
+        let r = record(app, "203.0.113.9")
+        #expect(store.repository.status(of: r).kind == .unknown)
+        store.settings.monitor.additionalLocalRanges = ["203.0.113.0/24"]
+        #expect(store.repository.status(of: r).kind == .blocked)
+    }
+
     @Test("a silent-deny profile is not reported as a block when no rule decided")
     func silentDenyProfileIsNotReportedAsABlockWhenNoRuleDecided() throws {
         let store = makeStore()
