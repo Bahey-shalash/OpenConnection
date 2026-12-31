@@ -287,7 +287,8 @@ struct MonitorChartPanel: View {
                     TrafficCapsule(direction: .received, bytes: received)
                 }
             }
-            TrafficChart(points: pts, bits: settingsStore.settings.controlCenter.rateUnit == .bits, hovered: $hovered).equatable().frame(height: 96)
+            TrafficChart(points: pts, bits: settingsStore.settings.controlCenter.rateUnit == .bits, hovered: hovered) { hovered = $0 }.equatable().frame(
+                height: 96)
             controls(count: all.count, pts, at: point?.date)
         }
         .padding(.horizontal, Theme.Spacing.pt10).padding(.top, Theme.Spacing.pt8).padding(.bottom, Theme.Spacing.pt10).background(.bar)
@@ -398,7 +399,8 @@ struct PaneHeader: View {
 private struct TrafficChart: View, @preconcurrency Equatable {
     let points: [ChartPoint]
     let bits: Bool
-    @Binding var hovered: Date?
+    let hovered: Date?
+    let hover: (Date?) -> Void
     static func == (a: TrafficChart, b: TrafficChart) -> Bool { a.points == b.points && a.bits == b.bits && a.hovered == b.hovered }
     private var nothing: some View {
         Text("No traffic recorded in this range").font(.callout).foregroundStyle(.quiet).frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -428,7 +430,7 @@ private struct TrafficChart: View, @preconcurrency Equatable {
             }
             .chartOverlay { chart in
                 Rectangle().fill(.clear).contentShape(Rectangle()).onContinuousHover { phase in
-                    if case .active(let place) = phase { hovered = chart.value(atX: place.x, as: Date.self) } else { hovered = nil }
+                    if case .active(let place) = phase { hover(chart.value(atX: place.x, as: Date.self)) } else { hover(nil) }
                 }
             }
             .chartYScale(domain: -top...top)

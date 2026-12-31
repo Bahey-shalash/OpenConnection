@@ -606,7 +606,8 @@ struct GeoMapView: View, @preconcurrency Equatable {
     }
     private func mapContent(_ scene: MapScene) -> some View {
         MapCanvas(
-            scene: scene, isInteractive: !preview, position: position, size: size, camera: camera, taken: cameraTaken, rested: cameraRested
+            scene: scene, isInteractive: !preview, position: position, lastShown: visibleRect, size: size, camera: camera, taken: cameraTaken,
+            rested: cameraRested
         )
         .overlay { LivePins(scene: scene, camera: camera, isInteractive: !preview, monitor: monitor).equatable() }
         .onTapGesture(coordinateSpace: .local) { clicked(at: $0) }

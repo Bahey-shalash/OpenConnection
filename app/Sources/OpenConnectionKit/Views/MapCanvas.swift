@@ -11,6 +11,8 @@ struct MapCanvas: NSViewRepresentable {
     let isInteractive: Bool
     /// Where the camera is to be. `.automatic` leaves it where a hand put it.
     let position: MapCameraPosition
+    /// What the map showed last, for a new map view while `position` is `.automatic`: the one before went away with the plot or the window.
+    let lastShown: MKMapRect?
     /// The size the position was worked out for.
     let size: CGSize
     /// Is told what the map shows, with every frame of a flight.
@@ -99,6 +101,11 @@ final class MapHolder: NSView {
         map.showsZoomControls = false
         map.register(HiddenMarker.self, forAnnotationViewWithReuseIdentifier: HiddenMarker.name)
         holder.resizing = { [weak self] in self?.resizing($0) }
+        if canvas.position.rect == nil, canvas.position.region == nil, let last = canvas.lastShown {
+            isOurs = true
+            map.setVisibleMapRect(last, animated: false)
+            isOurs = false
+        }
         canvas.camera.view = map
         if canvas.isInteractive { MapScrollZoom.shared.start(canvas.camera) }
     }

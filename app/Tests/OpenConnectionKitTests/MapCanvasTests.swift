@@ -34,20 +34,22 @@ import Testing
     /// A map view with its driver.
     @MainActor private struct Page {
         let holder: MapHolder, driver: MapDriver, camera: LiveCamera, heard: Heard
-        init(_ scene: MapScene, size: CGSize) {
+        init(_ scene: MapScene, lastShown: MKMapRect? = nil, size: CGSize) {
             (camera, heard) = (LiveCamera(), Heard())
-            let canvas = Self.canvas(scene, .automatic, size, camera, heard)
+            let canvas = Self.canvas(scene, .automatic, lastShown, size, camera, heard)
             (holder, driver) = (MapHolder(size: size), MapDriver(canvas))
             driver.takeOver(holder)
             driver.update(to: canvas, flying: false)
         }
         func show(_ scene: MapScene, position: MapCameraPosition = .automatic, size: CGSize) {
-            driver.update(to: Self.canvas(scene, position, size, camera, heard), flying: false)
+            driver.update(to: Self.canvas(scene, position, nil, size, camera, heard), flying: false)
         }
         var overlays: [DrawnLine] { holder.map.overlays(in: .aboveRoads).compactMap { $0 as? DrawnLine } }
-        private static func canvas(_ scene: MapScene, _ position: MapCameraPosition, _ size: CGSize, _ camera: LiveCamera, _ heard: Heard) -> MapCanvas {
+        private static func canvas(
+            _ scene: MapScene, _ position: MapCameraPosition, _ lastShown: MKMapRect?, _ size: CGSize, _ camera: LiveCamera, _ heard: Heard
+        ) -> MapCanvas {
             MapCanvas(
-                scene: scene, isInteractive: false, position: position, size: size, camera: camera, taken: { heard.taken += 1 },
+                scene: scene, isInteractive: false, position: position, lastShown: lastShown, size: size, camera: camera, taken: { heard.taken += 1 },
                 rested: { rect, _ in heard.rested.append(rect) })
         }
     }
@@ -126,6 +128,16 @@ import Testing
         #expect(page.heard.taken == 0)
         #expect(page.heard.rested.count == 1, "told once, however often MapKit spoke")
         #expect(MKMapRectEqualToRect(page.camera.rect, page.holder.map.visibleMapRect))
+    }
+
+    @Test("a new map view, after the plot say, shows what the one before showed last")
+    func newViewKeepsThePlace() async {
+        let page = Page(scene(), lastShown: europe, size: size)
+        #expect(page.holder.map.visibleMapRect.contains(europe.insetBy(dx: 1000, dy: 1000)))
+        #expect(page.holder.map.visibleMapRect.width < europe.width * 1.5)
+        await Task.yield()
+        #expect(page.heard.taken == 0)
+        #expect(page.heard.rested.allSatisfy { $0.contains(europe.insetBy(dx: 1000, dy: 1000)) }, "the default place is never told")
     }
 
     @Test("a new size is no hand on the map, and the camera waits for it")
