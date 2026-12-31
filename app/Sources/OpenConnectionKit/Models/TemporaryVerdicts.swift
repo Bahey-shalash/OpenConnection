@@ -74,8 +74,8 @@ public struct Allowance: Equatable, Sendable {
         let place = c.host.map { Destination(.host, $0) } ?? Destination(.ip, c.remoteAddress)
         let now = store.now
         let rules = store.rules.individual.filter { r in
-            r.action == .allow && r.destination == place && r.process?.path == c.processPath && r.enabled != false && r.ports == nil
-                && r.lifetime?.hasExpired(at: now) != true && repository.metadata(for: r.id).createdAt >= c.lastSeen
+            r.action == .allow && r.destination == place && r.process?.path == c.processPath && (r.helper == nil || r.helper?.path == c.via)
+                && r.enabled != false && r.ports == nil && r.lifetime?.hasExpired(at: now) != true && repository.metadata(for: r.id).createdAt >= c.lastSeen
         }
         guard !rules.isEmpty else { return nil }
         let forGood = rules.contains { $0.lifetime?.deadline == nil }
@@ -91,11 +91,13 @@ public struct Allowance: Equatable, Sendable {
     }
     /// The rule that blocks the whole app for now, if one does.
     public func block(of processPath: String) -> TemporaryVerdict? {
-        let ids = Set(store.rules.individual.filter { $0.action == .deny && $0.destination == nil && $0.process?.path == processPath }.map(\.id))
+        let whole = store.rules.individual.filter { $0.action == .deny && $0.destination == nil && $0.process?.path == processPath && $0.helper == nil }
+        let ids = Set(whole.map(\.id))
         return active.first { ids.contains($0.id) }
     }
     static func title(_ r: Rule) -> String {
-        let who = r.process.map { RuleSummary.processName($0) }
+        var who = r.process.map { RuleSummary.processName($0) }
+        if let app = who, let helper = r.helper { who = tr("%@ via %@", app, RuleSummary.processName(helper)) }
         let dest = r.destination.map { RuleSummary.destinationText($0) }
         switch (who, dest) {
         case let (w?, d?): return "\(w) → \(d)"
@@ -125,6 +127,7 @@ public struct Allowance: Equatable, Sendable {
         case .address: rule.destination = Destination(.ip, title)
         }
         if level == .process, rule.process?.path?.isEmpty != false { throw StoreError.invalid(tr("The application's path is unknown.")) }
+        outrank(&rule, over: connections)
         rule.notes = tr("Set in the menu bar or on the Map.")
         switch duration {
         case .fiveMinutes: rule.lifetime = Lifetime(.untilDate, deadline: store.now.addingTimeInterval(Self.duration))
@@ -136,6 +139,17 @@ public struct Allowance: Equatable, Sendable {
         return rule
     }
 
+    /// A rule that decided these connections the other way, for the same place or for everything, would tie with `rule` or win by naming the
+    /// program more closely. A rule about one place stays in force under a rule about the whole app.
+    private func outrank(_ rule: inout Rule, over connections: [MonitorConnection]) {
+        let decided = Set(connections.compactMap(\.ruleID))
+        let beaten = store.rules.individual.filter { old in
+            decided.contains(old.id) && old.action != rule.action && (old.destination == nil || old.destination == rule.destination)
+        }
+        guard let highest = beaten.map({ $0.priority ?? RulePriority.regular }).max() else { return }
+        rule.priority = max(rule.priority ?? RulePriority.regular, min(highest + 1, RulePriority.extraHigh))
+    }
+
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         let connections = monitor.records(for: row)
         return apply(action: action, connections: connections, level: row.level, title: row.title, via: row.via, duration: duration)
@@ -143,7 +157,7 @@ public struct Allowance: Equatable, Sendable {
     /// "Allow for 5 Minutes" on a denied connection: the denied host (else address) for the same process.
     @discardableResult public func allowTemporarily(connection c: MonitorConnection, duration: VerdictDuration = .fiveMinutes) -> Bool {
         let hostLevel: MonitorLevel = c.host != nil ? .host : .address
-        return apply(action: .allow, connections: [c], level: hostLevel, title: c.host ?? c.remoteAddress, duration: duration)
+        return apply(action: .allow, connections: [c], level: hostLevel, title: c.host ?? c.remoteAddress, via: c.via, duration: duration)
     }
     /// "Allow" on a connection that was blocked. What a blocklist stopped gets an exception from the lists: the lists hold for every app, and
     /// a rule for one app could not undo a name lookup they refuse. Anything else gets a rule for this app and place.

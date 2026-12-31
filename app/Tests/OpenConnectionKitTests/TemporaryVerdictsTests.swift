@@ -154,4 +154,78 @@ import Testing
         #expect(verdicts.active.count == 1, "only the prefixed, dated rule is a timer")
         #expect(try #require(store.rules.first).id.hasPrefix("controlcenter:"))
     }
+
+    /// What the engine says about `flow` under the rules of `store`.
+    private func verdict(_ flow: Flow, _ store: RuleStore) throws -> Action {
+        var engine = try PolicyEngine(policy: store.configuration.policy(forProfile: nil))
+        return engine.evaluate(flow).action
+    }
+    private func flow(_ path: String, _ identifier: String, host: String, at now: Date) -> Flow {
+        var flow = Flow(
+            id: "f", process: ProcessIdentity(path: path, codeIdentifier: identifier), userID: 501, direction: .outgoing, transport: .tcp,
+            remoteAddress: "203.0.113.4", remotePort: 443, timestamp: now)
+        flow.verifiedHostnames = [host]
+        return flow
+    }
+
+    /// A question answered with Block leaves a rule that names the program more closely than Home's rule does, or just as closely.
+    @Test(
+        "allowing what a rule blocked lets it through",
+        arguments: [VerdictDuration.permanent, .fiveMinutes], [(nil, 0), ("com.apple.curl", 0), ("com.apple.curl", 1)] as [(String?, Int)])
+    func allowingWhatARuleBlockedLetsItThrough(_ duration: VerdictDuration, _ blocker: (identifier: String?, priority: Int)) throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        let v = TemporaryVerdicts(store: store)
+        var block = domainRule(.deny, "example.org", id: "block-1")
+        block.process = IdentityPattern(path: "/usr/bin/curl", codeIdentifier: blocker.identifier)
+        block.destination = Destination(.host, "tracker.example.net")
+        block.priority = blocker.priority
+        try store.add(block)
+        let asked = flow("/usr/bin/curl", "com.apple.curl", host: "tracker.example.net", at: clock.now())
+        #expect(try verdict(asked, store) == .deny)
+        var blocked = connection()
+        blocked.ruleID = "block-1"
+        #expect(v.allowBlocked(blocked, duration: duration))
+        #expect(try verdict(asked, store) == .allow)
+        #expect(store.rules.contains { $0.id == "block-1" }, "the block stays, outranked")
+    }
+
+    @Test("allowing a whole app leaves a block about one place in force")
+    func allowingAWholeAppLeavesABlockAboutOnePlaceInForce() throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        let v = TemporaryVerdicts(store: store)
+        var block = domainRule(.deny, "example.org", id: "block-1")
+        block.process = IdentityPattern(path: "/usr/bin/curl")
+        block.destination = Destination(.host, "tracker.example.net")
+        try store.add(block)
+        var blocked = connection()
+        blocked.ruleID = "block-1"
+        let whole = try v.rule(action: .allow, connections: [blocked], level: .process, title: "curl", duration: .permanent)
+        try store.add(whole)
+        #expect(try verdict(flow("/usr/bin/curl", "com.apple.curl", host: "tracker.example.net", at: clock.now()), store) == .deny)
+    }
+
+    /// Home's "Allow" on a connection `ssh` opened for an editor.
+    @Test("allowing what a helper was refused lets that helper through, and only it")
+    func allowingWhatAHelperWasRefusedLetsThatHelperThrough() throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        let v = TemporaryVerdicts(store: store)
+        var block = domainRule(.deny, "example.org", id: "block-1")
+        block.process = IdentityPattern(path: codium)
+        block.helper = IdentityPattern(path: ssh, codeIdentifier: "com.apple.ssh")
+        block.destination = Destination(.host, "git.example.org")
+        try store.add(block)
+        var asked = flow(codium, "com.vscodium", host: "git.example.org", at: clock.now())
+        asked.helper = ProcessIdentity(path: ssh, codeIdentifier: "com.apple.ssh")
+        #expect(try verdict(asked, store) == .deny)
+        var connection = viaConnection("2", host: "git.example.org", via: ssh)
+        connection.ruleID = "block-1"
+        #expect(v.allowBlocked(connection, duration: .permanent))
+        #expect(try verdict(asked, store) == .allow)
+        #expect(v.allowance(for: connection, listed: false) != nil)
+        asked.helper = nil
+        #expect(try verdict(asked, store) != .allow, "the editor itself got no rule")
+    }
 }
