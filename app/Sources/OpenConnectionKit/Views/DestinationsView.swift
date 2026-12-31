@@ -35,7 +35,7 @@ struct DestinationsView: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
-        .navigationSubtitle(screen.subtitle(servers: all.rows.count, programs: all.programCount))
+        .navigationSubtitle(screen.subtitle(servers: all.siteCount, programs: all.programCount))
         .whileSeen({ screen.screenAppeared() }, stop: { screen.screenDisappeared() })
         .onDisappear {
             pointerOnList = false

@@ -3,7 +3,8 @@ import Foundation
 /// Every recorded place as a row, and what the History page says about all of them together.
 @MainActor struct DestinationTotals {
     let rows: [DestinationRow]
-    /// How many programs they are from.
+    /// How many sites they are, and how many programs. A row is a site as one program reaches it.
+    let siteCount: Int
     let programCount: Int
     /// The choices of the two filter menus.
     let programs: [(key: String, value: String)]
@@ -11,6 +12,7 @@ import Foundation
 
     init(_ rows: [DestinationRow]) {
         self.rows = rows
+        siteCount = Set(rows.map(\.record.destination)).count
         programCount = Set(rows.map(\.record.processPath)).count
         programs = DestinationsScreenModel.programs(in: rows)
         countries = DestinationsScreenModel.countries(in: rows)

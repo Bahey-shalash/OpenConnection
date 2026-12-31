@@ -148,4 +148,11 @@ import Testing
         _ = apps.show(app: "/bin/tool")
         expect(["/bin/c", "/bin/tool"], "brought from the Finder")
     }
+
+    @Test("a site that two apps reach counts as one site")
+    func siteOfTwoAppsCountsOnce() {
+        graph.destinations.show([record("a.com", "/bin/a"), record("a.com", "/bin/b"), record("b.com", "/bin/b")])
+        #expect(history.everything.siteCount == 2 && history.everything.programCount == 2)
+        #expect(history.everything.rows.count == 3)
+    }
 }
