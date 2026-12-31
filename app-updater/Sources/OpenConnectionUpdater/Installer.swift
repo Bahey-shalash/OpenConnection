@@ -108,7 +108,7 @@ public struct AtomicInstaller {
     private func retire(_ old: URL, to backup: URL) throws {
         try? fileSystem.remove(backup)
         do { try fileSystem.move(old, to: backup) } catch FileSystemError.io(_, code: EXDEV) {
-            let part = hiddenBackup()
+            let part = hidden(Self.partPrefix)
             do {
                 try fileSystem.copy(old, to: part)
                 try fileSystem.move(part, to: backup)
@@ -120,13 +120,17 @@ public struct AtomicInstaller {
         }
     }
 
-    private func hiddenBackup() -> URL { backupDirectory.appendingPathComponent("\(Self.hiddenBackupPrefix)\(UUID().uuidString.prefix(8)).app") }
-    private static let hiddenBackupPrefix = ".restore-"
+    private func hidden(_ prefix: String) -> URL { backupDirectory.appendingPathComponent("\(prefix)\(UUID().uuidString.prefix(8)).app") }
+    /// A kept version while it is put back, and one that is not copied to the end yet.
+    private static let restorePrefix = ".restore-"
+    private static let partPrefix = ".part-"
 
     /// Best effort: the copies that an install or a restore cut short (a crash, a power cut) left behind, hidden and each a whole app.
     /// After a good install none of them is the version to go back to.
     private func removeLeftovers(beside target: URL, name: String) {
-        let places = [(target.deletingLastPathComponent(), ".\(name).oc-new-"), (backupDirectory, Self.hiddenBackupPrefix)]
+        let places = [
+            (target.deletingLastPathComponent(), ".\(name).oc-new-"), (backupDirectory, Self.restorePrefix), (backupDirectory, Self.partPrefix)
+        ]
         for (folder, prefix) in places {
             for entry in (try? fileSystem.list(folder)) ?? [] where entry.lastPathComponent.hasPrefix(prefix) { try? fileSystem.remove(entry) }
         }
@@ -144,12 +148,18 @@ public struct AtomicInstaller {
 
     private func modified(_ url: URL) -> Date { (try? fileSystem.attributes(url).modified) ?? .distantPast }
 
-    /// The kept copy that "go back" would restore over `target`: the one with the highest build. nil when none is kept.
+    /// The kept copy that "go back" would restore over `target`: the one with the highest build. nil when none is kept. A restore that was cut
+    /// short left it under its hidden name, unless that is the version it had put in place.
     public func previous(for target: URL) throws -> URL? {
         let name = target.deletingPathExtension().lastPathComponent
         let all: [URL]
         do { all = try fileSystem.list(backupDirectory) } catch FileSystemError.notFound { return nil }
-        let candidates = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
+        let installed = try? BundleInfo.read(from: target)
+        let candidates = all.filter { copy in
+            guard copy.pathExtension == "app" else { return false }
+            guard copy.lastPathComponent.hasPrefix(Self.restorePrefix) else { return copy.lastPathComponent.hasPrefix(name + "-") }
+            return (try? BundleInfo.read(from: copy)).map { $0 != installed } ?? false
+        }
         return candidates.max { ((try? BundleInfo.read(from: $0).build) ?? 0) < ((try? BundleInfo.read(from: $1).build) ?? 0) }
     }
 
@@ -161,7 +171,7 @@ public struct AtomicInstaller {
         do { found = try previous(for: target) } catch { throw UpdateError.installFailed("the backup folder cannot be listed: \(error)") }
         guard let latest = found else { throw UpdateError.noPreviousVersion }
         // Reuse the normal path: the bad current version becomes the new backup.
-        let staging = hiddenBackup()
+        let staging = hidden(Self.restorePrefix)
         try fileSystem.move(latest, to: staging)
         let receipt: InstallReceipt
         do { receipt = try install(new: staging, over: target, admit: admit) } catch {

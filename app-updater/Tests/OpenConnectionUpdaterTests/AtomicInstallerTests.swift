@@ -65,7 +65,8 @@ struct AtomicInstallerTests {
         let left = folder.appendingPathComponent(".OpenConnection.oc-new-0A1B2C3D")
         let others = folder.appendingPathComponent(".Other.oc-new-0A1B2C3D")
         let restore = backupDir.appendingPathComponent(".restore-0A1B2C3D.app")
-        for copy in [left, others, restore] { try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true) }
+        let part = backupDir.appendingPathComponent(".part-0A1B2C3D.app")
+        for copy in [left, others, restore, part] { try FileManager.default.createDirectory(at: copy, withIntermediateDirectories: true) }
         _ = try installer().install(new: try newBundle(), over: target, admit: { _ in })
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == [".Other.oc-new-0A1B2C3D", "OpenConnection.app"])
         #expect(entries() == ["OpenConnection-2.0-20.app"])
@@ -176,6 +177,27 @@ struct AtomicInstallerTests {
         #expect(throws: UpdateError.codeSignatureInvalid("refused")) { try installer.restorePrevious(over: target, admit: refuse) }
         #expect(entries() == ["OpenConnection-1.0-10.app"])
         #expect(Fixture.marker(backupDir.appendingPathComponent("OpenConnection-1.0-10.app")) == "previous")
+    }
+
+    /// The app was quit, or the Mac lost power, while it went back: the kept version waits under its hidden name.
+    @Test("a restore that was cut short can be done again")
+    func restoreCutShortCanBeDoneAgain() throws {
+        try keptBackup(version: "1.0", build: 10, marker: "previous")
+        let hidden = backupDir.appendingPathComponent(".restore-0A1B2C3D.app")
+        try FileManager.default.moveItem(at: backupDir.appendingPathComponent("OpenConnection-1.0-10.app"), to: hidden)
+        let installer = installer()
+        #expect(try installer.previous(for: target)?.lastPathComponent == hidden.lastPathComponent)
+        _ = try installer.restorePrevious(over: target, admit: { _ in })
+        #expect(Fixture.marker(target) == "previous")
+        #expect(entries() == ["OpenConnection-2.0-20.app"])
+    }
+
+    @Test("a copy left by a restore that had put it in place is no previous version", arguments: [true, false])
+    func leftCopyOfTheInstalledVersionIsNoPreviousVersion(isWhole: Bool) throws {
+        let hidden = backupDir.appendingPathComponent(".restore-0A1B2C3D.app")
+        try FileManager.default.createDirectory(at: isWhole ? backupDir : hidden, withIntermediateDirectories: true)
+        if isWhole { try FileManager.default.copyItem(at: target, to: hidden) }
+        #expect(try installer().previous(for: target) == nil)
     }
 
     /// A successful restore installs the previous version and leaves no staging folder behind.
