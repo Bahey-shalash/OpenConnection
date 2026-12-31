@@ -42,7 +42,8 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
     public var place: String {
         let port = remotePort.map(String.init)
         // A site whose name was refused at the lookup has no port: nothing was connected.
-        guard direction == .incoming else { return port.map { displayHost + ":" + $0 } ?? displayHost }
+        // An IPv6 address has colons of its own, so it goes in brackets before the port.
+        guard direction == .incoming else { return port.map { (displayHost.contains(":") ? "[\(displayHost)]" : displayHost) + ":" + $0 } ?? displayHost }
         return port.map { tr("%@ on port %@", displayHost, $0) } ?? displayHost
     }
     public var viaName: String? { via.map(AppName.ofProcess) }

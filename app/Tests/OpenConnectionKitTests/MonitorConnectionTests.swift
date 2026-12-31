@@ -19,6 +19,15 @@ struct MonitorConnectionTests {
         #expect(place(.incoming, port: nil) == "192.0.2.7")
     }
 
+    @Test("an IPv6 address is set apart from its port")
+    func aNumericIPv6AddressIsBracketed() {
+        func shown(_ port: UInt16?) -> String {
+            MonitorConnection(id: "a", processPath: "/bin/a", remoteAddress: "2001:db8::1", remotePort: port, firstSeen: Date(timeIntervalSince1970: 0)).place
+        }
+        #expect(shown(443) == "[2001:db8::1]:443")
+        #expect(shown(nil) == "2001:db8::1")
+    }
+
     @Test("a connection from the service keeps its direction and its protocol")
     func aRowOfTheServiceKeepsItsDirection() throws {
         var row = try FakeTraffic.row("a", process: "/usr/sbin/sshd", host: nil, domain: nil, lastSeen: 1_800_000_000, address: "192.0.2.7")
