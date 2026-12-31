@@ -11,7 +11,7 @@ enum SubscriptionPresentation {
 
     /// "1,204", or "1,204, 5 lines rejected" when the parser dropped lines.
     static func rulesText(_ info: SubscriptionInfo) -> String {
-        "\(info.ruleCount)" + (info.rejectedLineCount > 0 ? ", " + tr("%lld lines rejected", count: info.rejectedLineCount) : "")
+        info.ruleCount.formatted() + (info.rejectedLineCount > 0 ? ", " + tr("%lld lines rejected", count: info.rejectedLineCount) : "")
     }
     static func lastSuccessText(_ info: SubscriptionInfo) -> String {
         info.lastSuccess.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("Never")

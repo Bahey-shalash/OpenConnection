@@ -26,6 +26,7 @@ import Testing
         #expect(SubscriptionPresentation.rulesText(info(.upToDate, rules: 120)) == "120")
         #expect(SubscriptionPresentation.rulesText(info(.upToDate, rules: 120, rejected: 1)) == "120, 1 line rejected")
         #expect(SubscriptionPresentation.rulesText(info(.upToDate, rules: 120, rejected: 5)) == "120, 5 lines rejected")
+        #expect(SubscriptionPresentation.rulesText(info(.upToDate, rules: 85_000)) == 85_000.formatted(), "grouped, as other counts are")
         #expect(SubscriptionPresentation.lastSuccessText(info(.upToDate)) == "Never")
         #expect(SubscriptionPresentation.lastSuccessText(info(.upToDate, success: t0)) == t0.formatted(date: .abbreviated, time: .shortened))
         #expect(SubscriptionPresentation.nextUpdateText(info(.upToDate, active: false, next: t0)) == "Not scheduled")
