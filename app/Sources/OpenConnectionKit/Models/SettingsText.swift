@@ -173,6 +173,11 @@ enum SettingsText {
         }
     }
 
+    /// How long a lookup took: "9.5 ms", and "120 ms" from ten on.
+    static func milliseconds(_ value: Double, locale: Locale = .current) -> String {
+        String(format: value < 10 ? "%.1f ms" : "%.0f ms", locale: locale, value)
+    }
+
     /// Why the DNS page shows no lookup.
     static func noLookups(proxyRuns: Bool) -> String {
         proxyRuns ? tr("An app's next lookup appears here.") : tr("Turn on the DNS proxy on the System page. Lookups then appear here.")

@@ -85,7 +85,7 @@ struct DNSDashboardView: View {
         )
         .accessibilityElement(children: .combine)
     }
-    private static func ms(_ v: Double?) -> String { v.map { $0 < 10 ? String(format: "%.1f ms", $0) : String(format: "%.0f ms", $0) } ?? "–" }
+    private static func ms(_ v: Double?) -> String { v.map { SettingsText.milliseconds($0) } ?? "–" }
 
     @ViewBuilder private var summaryTiles: some View {
         if let s = dns.summary {

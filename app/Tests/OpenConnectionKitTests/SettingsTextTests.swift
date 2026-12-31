@@ -168,4 +168,11 @@ struct SettingsTextTests {
             createdAt: t0, updatedAt: t0, acceptedModifications: 2)
         #expect(SettingsText.signatureLine(record) == "Developer · Team ABCDE12345 · com.x · accepted changes 2")
     }
+
+    @Test("the time of a lookup is written the way the language writes numbers")
+    func theTimeOfALookupIsWrittenTheWayTheLanguageDoes() {
+        #expect(SettingsText.milliseconds(9.5, locale: Locale(identifier: "de_DE")) == "9,5 ms")
+        #expect(SettingsText.milliseconds(9.5, locale: Locale(identifier: "en_US")) == "9.5 ms")
+        #expect(SettingsText.milliseconds(120.4, locale: Locale(identifier: "de_DE")) == "120 ms")
+    }
 }
