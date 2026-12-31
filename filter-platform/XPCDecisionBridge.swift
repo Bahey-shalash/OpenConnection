@@ -585,8 +585,7 @@ final class XPCDecisionBridge: DecisionBridge {
     static func envelope(_ flow: CapturedFlow, running: RunningFlow? = nil) -> ProviderFlowEnvelope? {
         guard let app = flow.sourceAppAuditToken, let process = flow.sourceProcessAuditToken,
             app.count == AuditProcessIdentity.auditTokenByteCount, process.count == AuditProcessIdentity.auditTokenByteCount,
-            let remote = flow.remote, let address = canonicalAddress(remote.host), address.family == flow.socketFamily,
-            flow.assertedHostname.map({ $0.utf8.count <= 253 }) ?? true
+            let remote = flow.remote, let address = canonicalAddress(remote.host), address.family == flow.socketFamily
         else { return nil }
         let direction: PolicyCore.Direction
         switch flow.direction {
@@ -619,7 +618,11 @@ final class XPCDecisionBridge: DecisionBridge {
             protocolNumber: hasPorts || flow.socketProtocol == 0 ? nil : UInt8(exactly: flow.socketProtocol), remoteAddress: address.text,
             remotePort: hasPorts ? remote.port : nil,
             localPort: hasPorts && direction == .incoming ? flow.local?.port : nil,
-            assertedHostname: flow.assertedHostname, observedAt: flow.observedAt, running: running)
+            assertedHostname: hostname(flow.assertedHostname), observedAt: flow.observedAt, running: running)
+    }
+    /// The program chooses this name. One that no host can have says nothing, and must not keep the flow from being judged.
+    private static func hostname(_ name: String?) -> String? {
+        name.flatMap { !$0.isEmpty && $0.utf8.count <= HostnameNormalizer.maximumNameBytes + ($0.hasSuffix(".") ? 1 : 0) ? $0 : nil }
     }
     /// The family of a numeric remote host and the text the policy matches (BUG-PLAT-03). A link-local scope (`fe80::1%en0`) is
     /// dropped; an IPv4-mapped address (`::ffff:a.b.c.d`, an IPv4 peer of a dual-stack socket) keeps the IPv6 family of its socket

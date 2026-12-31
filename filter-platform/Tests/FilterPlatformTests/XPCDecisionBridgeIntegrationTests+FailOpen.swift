@@ -38,8 +38,7 @@ extension XPCDecisionBridgeIntegrationTests {
     /// A flow whose facts cannot become an envelope.
     enum NoEnvelopeFlow: Sendable, CustomTestStringConvertible {
         case appTokenTooShort, processTokenTooShort, remoteHostIsAName, remoteHostOfTheOtherFamily, directionUnknown, tcpOverADatagramSocket
-        case tcpWithTheUDPProtocolNumber, udpOverAStreamSocket, icmpWithTheTCPProtocolNumber, assertedHostnameOf254Bytes
-        case socketFamilyNeitherIPv4NorIPv6
+        case tcpWithTheUDPProtocolNumber, udpOverAStreamSocket, icmpWithTheTCPProtocolNumber, socketFamilyNeitherIPv4NorIPv6
 
         var testDescription: String {
             switch self {
@@ -52,7 +51,6 @@ extension XPCDecisionBridgeIntegrationTests {
             case .tcpWithTheUDPProtocolNumber: "tcp with the udp protocol number"
             case .udpOverAStreamSocket: "udp over a stream socket"
             case .icmpWithTheTCPProtocolNumber: "icmp with the tcp protocol number"
-            case .assertedHostnameOf254Bytes: "asserted hostname of 254 bytes"
             case .socketFamilyNeitherIPv4NorIPv6: "socket family neither IPv4 nor IPv6"
             }
         }
@@ -68,7 +66,6 @@ extension XPCDecisionBridgeIntegrationTests {
         case .tcpWithTheUDPProtocolNumber: flow(proto: IPPROTO_UDP)
         case .udpOverAStreamSocket: flow(transport: .udp, type: SOCK_STREAM, proto: IPPROTO_UDP)
         case .icmpWithTheTCPProtocolNumber: flow(transport: .icmp, type: SOCK_DGRAM, proto: IPPROTO_TCP)
-        case .assertedHostnameOf254Bytes: flow(hostname: String(repeating: "a", count: 254))
         case .socketFamilyNeitherIPv4NorIPv6: flow(family: AF_UNIX)
         }
     }
@@ -97,7 +94,7 @@ extension XPCDecisionBridgeIntegrationTests {
         arguments: [
             NoEnvelopeFlow.appTokenTooShort, .processTokenTooShort, .remoteHostIsAName, .remoteHostOfTheOtherFamily, .directionUnknown,
             .tcpOverADatagramSocket, .tcpWithTheUDPProtocolNumber, .udpOverAStreamSocket, .icmpWithTheTCPProtocolNumber,
-            .assertedHostnameOf254Bytes, .socketFamilyNeitherIPv4NorIPv6
+            .socketFamilyNeitherIPv4NorIPv6
         ])
     func flowWithoutAnEnvelopeIsAllowed(row: NoEnvelopeFlow) async throws {
         let rig = try await denyAllRig()
@@ -119,6 +116,34 @@ extension XPCDecisionBridgeIntegrationTests {
         #expect(XPCDecisionBridge.envelope(longest) != nil)
         let longestVerdict = await decide(rig.bridge, longest)
         #expect(longestVerdict == .deny)
+    }
+
+    /// F05: the program chooses the name of its flow, so no name may keep the flow from the policy.
+    @Test(
+        "a flow is judged whatever name its program gave it",
+        arguments: [String(repeating: "a", count: 254), String(repeating: "é", count: 40_000), "", ".", "\u{0}\n\u{202E}\"\\{}", "a b..c"])
+    func aFlowIsJudgedWhateverItsName(name: String) async throws {
+        let refusing = try await denyAllRig()
+        defer { refusing.stop() }
+        #expect(await decide(refusing.bridge, flow(hostname: name)) == .deny)
+        let allowing = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow, destination: Destination(.ip, "192.0.2.7"))], mode: .silentDeny))
+        defer {
+            allowing.bridge.stop()
+            allowing.listener.invalidate()
+        }
+        try await start(allowing.bridge)
+        #expect(await decide(allowing.bridge, flow(hostname: name)) == .allow, "the address still says where it goes")
+    }
+    @Test("a name that no host can have matches no rule for a site")
+    func anOverlongNameMatchesNoRuleForASite() async throws {
+        let site = Rule(id: "site", action: .allow, destination: Destination(.domain, "site.example"))
+        let refusing = try fixture(policy: Policy(rules: [site], mode: .silentDeny))
+        defer {
+            refusing.bridge.stop()
+            refusing.listener.invalidate()
+        }
+        try await start(refusing.bridge)
+        #expect(await decide(refusing.bridge, flow(hostname: String(repeating: "a.", count: 150) + "site.example")) == .deny)
     }
 
     // MARK: F07: a reply the bridge cannot use
