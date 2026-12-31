@@ -289,7 +289,7 @@ public final class DNSTelemetryHub: Sendable {
         let now = clock.now()
         return state.withLock { state in
             DNSMetricsSnapshot(
-                report: state.report, receivedAt: state.reportAt, stale: state.reportAt.map { now.timeIntervalSince($0) > staleAfter } ?? true,
+                report: state.report, receivedAt: state.reportAt, stale: state.reportAt.map { abs(now.timeIntervalSince($0)) > staleAfter } ?? true,
                 loggingActive: state.loggingActive(now, keepAlive: loggingKeepAlive))
         }
     }

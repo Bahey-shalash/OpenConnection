@@ -306,6 +306,18 @@ struct DNSTelemetryHubTests {
         #expect(hub.metricsSnapshot().stale)
     }
 
+    /// The numbers of a proxy that had stopped counted as live for as long as the clock was behind the last report.
+    @Test("a report from before the clock was set back is old, and a small correction of the clock changes nothing")
+    func aReportFromBeforeTheClockWasSetBackIsOld() async {
+        let (corrected, setBack) = (MutableClock(), MutableClock())
+        for (clock, seconds, isOld) in [(corrected, -5.0, false), (setBack, -3_600, true)] {
+            let hub = DNSTelemetryHub(clock: clock.clock)
+            _ = await hub.ingestMetrics(WireGoldenFixtures.metricsReport)
+            clock.advance(seconds)
+            #expect(hub.metricsSnapshot().stale == isOld, "\(seconds) s")
+        }
+    }
+
     @Test("the hub keeps the rule and group only for blocked entries")
     func hubKeepsRuleAndGroupOnlyForBlockedEntries() async throws {
         let hub = DNSTelemetryHub(capacity: 10)
