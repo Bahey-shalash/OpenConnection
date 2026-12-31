@@ -1,11 +1,34 @@
 import PolicyCore
 import Foundation
+import SharedTestSupport
 import Testing
 @testable import OpenConnectionKit
 
 /// The rule editor's draft: how it round-trips a rule, parses ports and validates input, and what lifetimes it offers.
 struct RuleDraftTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test("a typed link or app is written as the file the program runs from")
+    func typedPathNamesTheRunningProgram() throws {
+        let scratch = ScratchFolder("draft-path")
+        let folder = try scratch.directory()
+        let program = folder.appendingPathComponent("Tool.app/Contents/MacOS/Tool")
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: program)
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "Tool"], format: .xml, options: 0)
+        try info.write(to: folder.appendingPathComponent("Tool.app/Contents/Info.plist"))
+        let link = folder.appendingPathComponent("tool")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: program)
+        let running = try #require(program.withUnsafeFileSystemRepresentation { realpath($0!, nil) })
+        defer { free(running) }
+        for typed in [link.path, folder.appendingPathComponent("Tool.app").path, "/nowhere/tool"] {
+            var draft = RuleDraft(now: now)
+            draft.action = .deny
+            draft.process.mode = .path
+            draft.process.path = typed
+            #expect(try draft.makeRule().process?.path == (typed.hasPrefix("/nowhere") ? typed : String(cString: running)), "\(typed)")
+        }
+    }
 
     @Test(
         "everything dropped on the place is in the field, once each",

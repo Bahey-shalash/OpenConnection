@@ -47,7 +47,7 @@ import PolicyCore
 
     /// Takes an app dropped or chosen: the rules are about the program inside it.
     public func use(app path: String) {
-        processPath = path.hasSuffix(".app") ? Bundle(path: path)?.executablePath ?? path : path
+        processPath = RuleDraft.programPath(path)
     }
     /// Takes a site or an address that was dropped.
     public func use(site name: String) {
@@ -77,15 +77,16 @@ import PolicyCore
             return
         }
         var rule = Rule(id: UUID().uuidString, action: action, destination: Destination(.domain, site))
-        if !forEveryApp { rule.process = IdentityPattern(path: processPath) }
+        if !forEveryApp { rule.process = IdentityPattern(path: RuleDraft.programPath(processPath)) }
         _ = try store.add(rule)
     }
     public func failed(_ error: any Error) { failure = errorText(error) }
     public func simulate() {
         failure = portProblem
         guard let remotePort = UInt16(port) else { return }
+        let program = RuleDraft.programPath(processPath)
         var flow = Flow(
-            id: UUID().uuidString, process: ProcessIdentity(path: processPath, instanceID: "sim-instance-\(processPath)"), userID: userID, direction: .outgoing,
+            id: UUID().uuidString, process: ProcessIdentity(path: program, instanceID: "sim-instance-\(program)"), userID: userID, direction: .outgoing,
             transport: .tcp, remoteAddress: address, remotePort: remotePort, verifiedHostnames: hostname.isEmpty ? [] : [site ?? hostname],
             profileID: store.activeProfileID, timestamp: store.now)
         flow.loginSessionID = "sim-session"

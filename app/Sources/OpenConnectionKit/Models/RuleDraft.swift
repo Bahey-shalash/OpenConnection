@@ -71,7 +71,7 @@ public struct RuleDraft: Equatable, Sendable {
             if let original, self == Self(original) { return original }
             switch mode {
             case .any: return nil
-            case .path: return IdentityPattern(path: trimmed(path))
+            case .path: return IdentityPattern(path: trimmed(path).map(RuleDraft.programPath))
             case .codeID: return IdentityPattern(codeIdentifier: trimmed(codeIdentifier))
             case .teamAndCodeID:
                 return IdentityPattern(codeIdentifier: trimmed(codeIdentifier), teamIdentifier: trimmed(teamIdentifier), requireTrustedSignature: true)
@@ -225,6 +225,18 @@ public struct RuleDraft: Equatable, Sendable {
     }
     public static func formatPorts(_ ranges: [PortRange]?) -> String {
         (ranges ?? []).map { $0.lower == $0.upper ? String($0.lower) : "\($0.lower)-\($0.upper)" }.joined(separator: ", ")
+    }
+
+    /// The file a program runs from, which is how the filter names it: an app's program, links followed and `/private` kept. What is not
+    /// there stays as typed.
+    static func programPath(_ typed: String) -> String {
+        func real(_ path: String) -> String {
+            guard let resolved = realpath(path, nil) else { return path }
+            defer { free(resolved) }
+            return String(cString: resolved)
+        }
+        let path = real(typed)
+        return path.hasSuffix(".app") ? Bundle(path: path)?.executablePath.map(real) ?? path : path
     }
 
     // MARK: validation and conversion
@@ -406,8 +418,7 @@ extension RuleDraft {
         var used = false
         if let path = items.compactMap(\.app).first {
             // A rule knows an app by its program, and the Finder hands over the bundle around it.
-            let program = path.hasSuffix(".app") ? Bundle(path: path)?.executableURL?.path ?? path : path
-            process = IdentityDraft(IdentityPattern(path: program))
+            process = IdentityDraft(IdentityPattern(path: Self.programPath(path)))
             used = true
         }
         var seen: Set<String> = []

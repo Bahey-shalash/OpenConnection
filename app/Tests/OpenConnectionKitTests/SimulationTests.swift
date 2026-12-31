@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import SharedTestSupport
 import Testing
 
 @testable import OpenConnectionKit
@@ -35,6 +36,20 @@ import Testing
         #expect(model.alerts.queue.pending.isEmpty, "no question among the real ones")
         #expect(model.store.rules.allSatisfy { model.store.metadata(for: $0.id).useCount == 0 })
         #expect(notifier.posted.isEmpty)
+    }
+
+    @Test("a link to a program is tried as the program")
+    func aLinkIsTriedAsItsProgram() throws {
+        let scratch = ScratchFolder("simulation-link")
+        let folder = try scratch.directory()
+        let link = folder.appendingPathComponent("curl")
+        try FileManager.default.createSymbolicLink(atPath: link.path, withDestinationPath: "/usr/bin/curl")
+        let model = AppGraph.testing()
+        try model.store.add(askRule())
+        model.simulation.processPath = link.path
+        model.simulation.hostname = "example.com"
+        model.simulation.simulate()
+        #expect(model.simulation.entries.first?.decision.ruleID == "ask")
     }
 
     @Test("the answers follow the rules, the mode and the profile by themselves")
