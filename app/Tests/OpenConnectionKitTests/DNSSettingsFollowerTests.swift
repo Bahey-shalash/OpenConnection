@@ -165,4 +165,21 @@ struct DNSSettingsFollowerTests {
         }
         #expect(proxy.applications == 1)
     }
+
+    @Test("while the active profile uses its own server, that one is shown as in use and not the servers for every profile")
+    func onlyTheServersInUseAreShownAsActive() async {
+        let follower = follower()
+        follower.settingsMayHaveChanged()
+        await finish(follower)
+        var dns = DNSSettings()
+        dns.enabled = true
+        dns.setMode(.ownResolver, forProfile: "work")
+        func status(_ profile: String?, isBackup: Bool = false, active: String?) -> ResolverStatus? {
+            follower.status(isBackup: isBackup, profile: profile, in: dns, activeProfileID: active)
+        }
+        #expect(status(nil, active: "work") == .inactive && status(nil, isBackup: true, active: "work") == .inactive)
+        #expect(status("work", active: "work") == .active)
+        #expect(status(nil, active: nil) == .active && status(nil, isBackup: true, active: "home") == .idle)
+        #expect(status("work", active: nil) == nil)
+    }
 }

@@ -28,7 +28,7 @@ struct DNSPane: View {
                 if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
                 lookupsSection(encrypting: encrypting)
                 // Without encryption every lookup goes where macOS sends it, so there is nothing to choose.
-                if dns.enabled { encryptionSections(encrypting: encrypting).transition(.card) }
+                if dns.enabled { encryptionSections.transition(.card) }
             }
         }
         .motion(.standard, value: dns.enabled)
@@ -60,11 +60,14 @@ struct DNSPane: View {
         }
     }
     private func showDNSPage(tab: Int) { navigator.open(.dns, narrowing: { [lookups] in lookups.tab = tab }) }
-    @ViewBuilder private func encryptionSections(encrypting: Bool) -> some View {
+    private func status(isBackup: Bool, profile: String? = nil) -> ResolverStatus? {
+        dnsSettings.status(isBackup: isBackup, profile: profile, in: settingsStore.settings.dns, activeProfileID: repository.activeProfileID)
+    }
+    @ViewBuilder private var encryptionSections: some View {
         @Bindable var store = settingsStore
         let dns = store.settings.dns
         CardSection("DNS Server") {
-            ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: dnsSettings.status(isBackup: false, encrypting: encrypting))
+            ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: status(isBackup: false))
         }
         CardSection("Backup DNS Server") {
             Toggle(
@@ -78,7 +81,7 @@ struct DNSPane: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ResolverEditor(
                         choice: Binding(get: { store.settings.dns.secondary ?? DNSResolverChoice() }, set: { store.settings.dns.secondary = $0 }),
-                        number: 2, status: dnsSettings.status(isBackup: true, encrypting: encrypting))
+                        number: 2, status: status(isBackup: true))
                     Note("Used when the first server fails or takes longer than 200 ms.")
                 }
             }
@@ -184,7 +187,8 @@ struct DNSPane: View {
                 ResolverEditor(
                     choice: Binding(
                         get: { store.settings.dns.profileResolvers[p.id]?.primary ?? DNSResolverChoice() },
-                        set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: nil, profile: p.id)
+                        set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: status(isBackup: false, profile: p.id),
+                    profile: p.id)
                 Toggle(
                     "Backup server for \(p.name)",
                     isOn: Binding(
@@ -196,7 +200,8 @@ struct DNSPane: View {
                     ResolverEditor(
                         choice: Binding(
                             get: { store.settings.dns.profileResolvers[p.id]?.secondary ?? DNSResolverChoice() },
-                            set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 }), number: 2, status: nil, profile: p.id)
+                            set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 }), number: 2, status: status(isBackup: true, profile: p.id),
+                        profile: p.id)
                 }
             }
         }
