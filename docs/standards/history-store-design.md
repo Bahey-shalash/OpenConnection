@@ -183,7 +183,8 @@ How `HistorySnapshotProjection` builds the `history` reply:
   - A restore lists it among the protected settings, like `filterFailMode`.
 - **Recording when off (recommended, question 1).**
   - The hub stops sending connection opens, data and closes to the persistent store, so no row, no per-dimension
-    bucket and no destination is written.
+    bucket and no destination is written. One exception: a row recorded before is closed when its connection ends, with
+    the time recording stopped, or it would show as open for days.
   - Two things are still recorded: anonymous `all`-key counters (bytes, connections, allowed and denied per time) for
     the meter and the daily totals, and rule usage.
   - For the live monitor, the hub feeds an in-memory `TrafficHistory` that has tiers 1 to 3 and a 5-minute row

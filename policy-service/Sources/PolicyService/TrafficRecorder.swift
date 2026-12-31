@@ -29,7 +29,8 @@ struct FlowReport: Sendable {
 ///   row alive with a zero-byte data event, at most once an hour (BUG-MON-03).
 /// - A blocked lookup is a denied row without an address, so what a list stops before it is a connection is in the history too (`BlockedLookups`).
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
-///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes.
+///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes. A row
+///   recorded before that is still closed, or it would show as open for days; its end is when recording stopped.
 /// - "Hide from monitor" rules hide their connections at the next `settle()`. The files follow at most once in `hideWriteInterval` and at a
 ///   stop, because that rewrites the whole snapshot. A crash in between brings back the connections hidden since.
 /// - Jobs are written together: they wait for the host's regular tick (a second), a query, a stop or a full batch, and a batch is one
@@ -88,6 +89,9 @@ actor TrafficRecorder {
     private(set) var recording = true
     /// The memory-only store of the live monitor while recording is off; nil while it is on.
     private(set) var live: TrafficHistory?
+    /// While recording is off: when that began, and the flows whose rows were open then.
+    private var pausedAt: Int64 = 0
+    private var openWhenPaused: Set<FlowKey> = []
     private var pendingHides: [UInt32: Set<String>] = [:]
     /// Uptime of the last compaction for hides.
     private var hidesWrittenAt: TimeInterval?
@@ -199,7 +203,7 @@ actor TrafficRecorder {
         if case .recording(let on) = job {
             // What came before the switch is written as it was recorded.
             await writeBatch()
-            return switchRecording(on)
+            return await switchRecording(on)
         }
         guard let store else {
             failedJobs += 1
@@ -233,9 +237,14 @@ actor TrafficRecorder {
         } catch { failedJobs += full.jobs }
     }
 
-    private func switchRecording(_ on: Bool) {
+    private func switchRecording(_ on: Bool) async {
         guard on != recording else { return }
         recording = on
+        var open = ConnectionFilter()
+        open.activeOnly = true
+        let rows = on ? [] : await store?.history.connections(matching: open, limit: .max) ?? []
+        openWhenPaused = Set(rows.map { FlowKey(userID: $0.userID, flowID: $0.connectionID) })
+        pausedAt = Int64(clock.now().timeIntervalSince1970)
         // The rows so far are in the other store.
         lookups.forget()
         live = on ? nil : try? TrafficHistory(configuration: Self.liveConfiguration)
@@ -345,6 +354,7 @@ actor TrafficRecorder {
             batch.operations += ops
         } else {
             for op in ops { live?.apply(op) }
+            if report.closed { closeRecorded(key) }
             guard report.bytesIn > 0 || report.bytesOut > 0 else { return }
             batch.operations.append(.event(.nameless(.data, at: at, bytesIn: report.bytesIn, bytesOut: report.bytesOut, userID: report.userID)))
         }
@@ -355,7 +365,15 @@ actor TrafficRecorder {
         guard !ids.isEmpty else { return }
         for id in ids { lastData.removeValue(forKey: FlowKey(userID: userID, flowID: id)) }
         let ops = ids.map { HistoryOperation.event(.close(at: at, connectionID: $0, userID: userID)) }
-        if recording { batch.operations += ops } else { for op in ops { live?.apply(op) } }
+        guard !recording else { return batch.operations += ops }
+        for op in ops { live?.apply(op) }
+        for id in ids { closeRecorded(FlowKey(userID: userID, flowID: id)) }
+    }
+
+    /// Closes the row of a flow recorded before recording went off.
+    private func closeRecorded(_ key: FlowKey) {
+        guard openWhenPaused.remove(key) != nil else { return }
+        batch.operations.append(.event(.close(at: pausedAt, connectionID: key.flowID, userID: key.userID)))
     }
 
     private func track(_ key: FlowKey, at: Int64) {

@@ -107,6 +107,33 @@ struct TrafficRecorderBatchTests {
         #expect(history.counters(.all).connections == 3)
     }
 
+    /// Pins that the monitor does not show connections as open for days when they ended while the history was off. Nothing of the time while
+    /// it was off is written, so the row ends when recording did.
+    @Test("a recorded connection that ends while recording is off is closed, one that lives on goes on")
+    func aConnectionEndsWhileRecordingIsOff() async throws {
+        let store = try store()
+        let recorder = TrafficRecorder(store: store, clock: ManualClock(now: at.addingTimeInterval(5)))
+        for id in ["reported", "left open", "lives on"] { recorder.enqueue(decision(id)) }
+        recorder.enqueue(.recording(false))
+        recorder.enqueue(decision("nameless"))
+        for id in ["reported", "nameless"] {
+            let report = FlowReport(userID: 501, flowID: id, bytesIn: 2, bytesOut: 1, closed: true, disposition: .allowed, sequence: 1)
+            recorder.enqueue(.report(report, at: 1_800_000_060))
+        }
+        recorder.enqueue(.close(userID: 501, flowIDs: ["left open"], at: 1_800_000_070))
+        await recorder.drain()
+        func rows() async -> [String: Int64?] {
+            Dictionary(uniqueKeysWithValues: await store.history.connections(limit: 10, scope: .all).map { ($0.connectionID, $0.closedAt) })
+        }
+        #expect(await rows() == ["reported": 1_800_000_005, "left open": 1_800_000_005, "lives on": nil])
+        recorder.enqueue(.recording(true))
+        let report = FlowReport(userID: 501, flowID: "lives on", bytesIn: 2, bytesOut: 1, closed: true, disposition: .allowed, sequence: 1)
+        recorder.enqueue(.report(report, at: 1_800_000_090))
+        await recorder.drain()
+        #expect(await rows()["lives on"] == 1_800_000_090)
+        #expect(await recorder.droppedJobs == 0)
+    }
+
     @Test("the rule of a connection the store refuses is counted once all the same")
     func aRefusedConnection() async throws {
         let store = try store(maximumConnections: 1)
