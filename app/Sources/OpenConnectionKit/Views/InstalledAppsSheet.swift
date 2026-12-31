@@ -2,7 +2,7 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
-/// The signed apps in Applications, with the ones that already have an allow rule left out. Signed apps start ticked,
+/// The signed apps in Applications, with the ones a rule already decides about left out. Signed apps start ticked,
 /// unsigned or ad hoc ones unticked; each ticked app gets an allow rule for any server.
 struct InstalledAppsSheet: View {
     @Environment(RuleRepository.self) private var repository
@@ -31,7 +31,7 @@ struct InstalledAppsSheet: View {
             if loading {
                 ProgressView("Looking at your apps…").frame(maxWidth: .infinity, minHeight: 280)
             } else if apps.isEmpty {
-                Text("Every app in Applications already has an allow rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 280)
+                Text("Every app in Applications already has a rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 280)
             } else {
                 choices
             }
@@ -85,11 +85,6 @@ struct InstalledAppsSheet: View {
         }
     }
     private func load() async {
-        let covered = Set(
-            repository.rules.individual.filter {
-                $0.action == .allow && $0.presentation == nil && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal
-            }.compactMap { $0.process?.path }
-        )
         let found = await Task.detached(priority: .userInitiated) { () -> [(String, String, String)] in
             var out: [(String, String, String)] = []
             for dir in ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
@@ -100,9 +95,12 @@ struct InstalledAppsSheet: View {
             }
             return out
         }.value
+        let rules = repository.rules.individual.filter { $0.process != nil }
         var list: [Candidate] = []
-        for (bundle, name, exe) in found where !covered.contains(exe) {
+        for (bundle, name, exe) in found {
             let sig = await CodeSignatureInfo.load(path: exe)
+            let subject = AppSubject(path: exe, signature: sig)
+            guard !InstalledAppsAllowing.isDecided(subject, by: rules, groups: repository.groups, now: repository.now) else { continue }
             list.append(Candidate(id: bundle, name: name, executable: exe, signature: sig, chosen: InstalledAppsAllowing.startsChosen(sig)))
         }
         apps = list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -131,6 +129,16 @@ struct InstalledAppsSheet: View {
 enum InstalledAppsAllowing {
     /// A signed app (by a developer or by Apple itself) starts ticked; an unsigned or ad hoc one does not.
     static func startsChosen(_ signature: CodeSignatureInfo?) -> Bool { signature?.signer != nil || signature?.platformBinary == true }
+    /// Whether a rule in force decides about the app as a whole, by path or by signature, so that an allow rule beside it would be
+    /// a second decision, and beside a block a tie. The filter being off does not undo a decision.
+    static func isDecided(_ subject: AppSubject, by rules: [Rule], groups: [RuleGroup], now: Date) -> Bool {
+        rules.contains { rule in
+            var whole = rule
+            whole.groupID = nil
+            return AppStanding.coversWholeApp(whole) && (rule.userID == nil || rule.userID == getuid()) && subject.isNamed(by: rule.process)
+                && RuleActivity.inactiveReasons(of: rule, groups: groups, filterEnabled: true, activeProfileID: nil, at: now).isEmpty
+        }
+    }
     static func matches(_ app: InstalledAppsSheet.Candidate, _ search: String) -> Bool {
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty || app.name.localizedCaseInsensitiveContains(q)

@@ -12153,13 +12153,13 @@
         }
       }
     },
-    "Every app in Applications already has an allow rule.": {
+    "Every app in Applications already has a rule.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Jede App in Programme hat bereits eine Erlaubnisregel."
+            "value": "Jede App in Programme hat bereits eine Regel."
           }
         }
       }

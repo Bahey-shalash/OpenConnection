@@ -1,3 +1,5 @@
+import Foundation
+import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
@@ -18,6 +20,28 @@ struct InstalledAppsAllowingTests {
         #expect(attempts == [["A", "B", "C"]], "one call with every ticked app")
         #expect(outcome.remaining.map(\.id) == ["A", "B", "C", "D"])
         #expect(outcome.error != nil)
+    }
+
+    @Test("a rule that decides about the whole app keeps it out of the list, by path or by signature, allow or block")
+    func decidedAppsAreNotOffered() {
+        let mail = AppSubject(path: "/Applications/Mail.app/x", codeIdentifier: "com.example.mail", teamIdentifier: "TEAM")
+        func rule(_ action: Action, _ edit: (inout Rule) -> Void = { _ in }) -> Rule {
+            var r = Rule(id: "r", action: action)
+            r.process = mail.pattern(pathOnly: false)
+            edit(&r)
+            return r
+        }
+        func isDecided(_ r: Rule) -> Bool {
+            InstalledAppsAllowing.isDecided(mail, by: [r], groups: [], now: Date(timeIntervalSince1970: 1000))
+        }
+        #expect(isDecided(rule(.deny)), "blocked by its signature")
+        #expect(isDecided(rule(.allow)), "allowed by its signature")
+        #expect(isDecided(rule(.deny) { $0.process = IdentityPattern(path: mail.path) }), "blocked by its path")
+        #expect(!isDecided(rule(.deny) { $0.destination = Destination(.host, "a.example") }), "only one site is blocked")
+        #expect(!isDecided(rule(.allow) { $0.enabled = false }), "switched off")
+        #expect(!isDecided(rule(.allow) { $0.lifetime = Lifetime(.untilDate, deadline: Date(timeIntervalSince1970: 999)) }), "over")
+        #expect(!isDecided(rule(.deny) { $0.process = IdentityPattern(path: "/Applications/Other.app/x") }), "another app")
+        #expect(!InstalledAppsAllowing.isDecided(mail, by: [], groups: [], now: .now), "no rule at all")
     }
 
     @Test("success adds every ticked app once")
