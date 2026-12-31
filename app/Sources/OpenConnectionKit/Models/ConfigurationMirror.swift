@@ -192,6 +192,8 @@ import PolicyWire
         state = .local
         pendingOps = []
         refusedEdits = []
+        // Nothing is waiting for the service's answer any more.
+        lastChangeFailed = false
         remoteEffectiveMode = nil
         partialBlocklists = [:]
         pausedLists = []

@@ -163,6 +163,37 @@ extension BackupControllerTests {
         #expect(wizard.loaded == nil)
     }
 
+    @Test("a refused file is not shown as loaded although a later change was accepted before anyone asked")
+    func aRefusedFileStaysRefusedAfterALaterChange() async throws {
+        let store = makeStore()
+        let backend = FakeBackend()
+        await store.attach(backend)
+        let wizard = wizard(store)
+        await backend.loseNextAnswer(.changeNotMade)
+        await backend.failReads(10)
+        try wizard.loadRules(try makeStore().exportBackup(), name: "rules.json")
+        await store.flushRemote()
+        try store.add(domainRule(.deny, "later.example.com", id: "later"), approved: true)
+        await store.flushRemote()
+        await #expect(throws: (any Error).self) { try await wizard.confirmLoaded() }
+        #expect(wizard.loaded == nil)
+    }
+
+    @Test("what the service refused before it was disconnected does not count against a file loaded afterwards")
+    func aRefusalBeforeDisconnectingDoesNotStick() async throws {
+        let store = makeStore()
+        let backend = FakeBackend()
+        await store.attach(backend)
+        await backend.loseNextAnswer(.changeNotMade)
+        try store.add(domainRule(.deny, "ads.example.com", id: "mine"), approved: true)
+        await store.flushRemote()
+        store.mirror.detach()
+        let wizard = wizard(store)
+        try wizard.loadRules(try makeStore().exportBackup(), name: "rules.json")
+        try await wizard.confirmLoaded()
+        #expect(wizard.loaded != nil)
+    }
+
     @Test("a rule moved into an online list after the file was saved is there once after the file comes back", arguments: [false, true])
     func aMovedRuleIsNotThereTwice(loaded: Bool) async throws {
         let store = makeStore()

@@ -198,7 +198,8 @@ public struct LoadedRules: Equatable, Sendable {
     /// The service can still refuse what was loaded. It then shows what it holds again, and the page must not say that the file is in.
     public func confirmLoaded() async throws {
         await store.flushRemote()
-        guard store.lastChangeFailed else { return }
+        // Edits still waiting to be taken back were refused, whatever a later change was answered.
+        guard store.lastChangeFailed || !store.mirror.refusedEdits.isEmpty else { return }
         (loaded, beforeLoad, afterLoad) = (nil, nil, nil)
         throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration."))
     }
