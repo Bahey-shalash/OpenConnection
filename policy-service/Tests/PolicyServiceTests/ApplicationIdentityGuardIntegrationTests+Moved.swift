@@ -97,6 +97,19 @@ extension ApplicationIdentityGuardIntegrationTests {
         #expect(outcome.requirements == 0)
     }
 
+    /// An administrator answered for a program of their own, and the other person lost the rule for theirs.
+    @Test("an answer leaves the allows of another person, and takes the place of the person's own")
+    func anAnswerLeavesTheAllowsOfAnotherPerson() async throws {
+        var mine = allow("mine", path: path(1), only: "198.51.100.20")
+        mine.userID = geteuid()
+        var theirs = mine
+        (theirs.id, theirs.userID) = ("theirs", geteuid() + 1)
+        let outcome = try await answerThenStartAgain(existing: [mine, theirs], then: ["198.51.100.11"])
+        #expect(outcome.rules.first == "theirs")
+        #expect(!outcome.rules.contains("mine"))
+        #expect(outcome.evaluations.map(\.state) == [.pending], "their allow is not for this person")
+    }
+
     @Test("an answer that cannot be saved stores no requirement, which the older allow would follow")
     func anAnswerThatCannotBeSavedChangesNothing() async throws {
         let outcome = try await answerThenStartAgain(existing: [allow("older", path: path(1))], then: ["198.51.100.11"], diskIsFull: true)

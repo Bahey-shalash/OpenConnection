@@ -44,16 +44,17 @@ extension ConfigurationService {
         return ApplicationChangeProtection(guardian: guardian, coordinator: coordinator)
     }
 
-    /// The allows for the program of an answered flow that name the folder macOS ran it from at an earlier start. No connection can match them
-    /// again, and while one is there the program's requirement is not stored, so it would be asked about at every start. The answer takes their
-    /// place. A block is never among them: it goes on following the program's name. Nor is what the caller may not change.
+    /// The allows for the program of an answered flow that name the folder macOS ran it from at an earlier start. No connection of that person can
+    /// match them again, and while one is there the program's requirement is not stored, so it would be asked about at every start. The answer
+    /// takes their place. A block is never among them: it goes on following the program's name. Nor is what the caller may not change, or a rule
+    /// of another person: macOS may still run their program, which can be another one of that name, from its folder.
     func outlivedAllows(answered flow: Flow, with rule: Rule, as actor: ConfigurationActor) async -> Set<String> {
         var paths = Set([flow.process.path, flow.helper?.path].compactMap { $0 })
         guard [rule.process?.path, rule.helper?.path].contains(where: { $0.map(paths.contains) == true }) else { return [] }
         // With a requirement on record an allow follows the program it was meant for.
         for path in paths where await coordinator.identityGuard?.store.record(forKey: ExecutableKey.key(forPath: path)) != nil { paths.remove(path) }
         let rules = ConfigurationEdits.allows(forEarlierFoldersOf: paths, in: configuration.policy.rules)
-        return Set(rules.filter { authorizer.mayEdit($0, actor) }.map(\.id))
+        return Set(rules.filter { ($0.userID == nil || $0.userID == flow.userID) && authorizer.mayEdit($0, actor) }.map(\.id))
     }
 
     /// The requirements to store with an answer, under the rules as they are after it. nil without a guard.
