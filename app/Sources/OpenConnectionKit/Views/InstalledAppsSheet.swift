@@ -73,11 +73,7 @@ struct InstalledAppsSheet: View {
             }
         }
         .accessibilityLabel("Apps").frame(height: 280).focused($focus, equals: .list)
-        .onKeyPress(.space) {
-            guard let i = apps.firstIndex(where: { $0.id == picked }) else { return .ignored }
-            apps[i].chosen.toggle()
-            return .handled
-        }
+        .onKeyPress(.space) { InstalledAppsAllowing.toggle(picked, in: &apps, search: search) ? .handled : .ignored }
         // The row that has the keyboard is not read again when its tick changes.
         .onChange(of: apps.map(\.chosen)) { before, now in
             guard before.count == now.count, let changed = zip(before, now).first(where: { $0 != $1 }) else { return }
@@ -144,6 +140,12 @@ enum InstalledAppsAllowing {
     static func matches(_ app: InstalledAppsSheet.Candidate, _ search: String) -> Bool {
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty || app.name.localizedCaseInsensitiveContains(q)
+    }
+    /// Space ticks the picked row, only while the search shows it: a tick nobody sees would be allowed with the rest.
+    static func toggle(_ id: String?, in apps: inout [InstalledAppsSheet.Candidate], search: String) -> Bool {
+        guard let i = apps.firstIndex(where: { $0.id == id }), matches(apps[i], search) else { return false }
+        apps[i].chosen.toggle()
+        return true
     }
     static func run(
         _ apps: [InstalledAppsSheet.Candidate], add: ([InstalledAppsSheet.Candidate]) throws -> Void

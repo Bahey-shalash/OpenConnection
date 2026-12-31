@@ -60,6 +60,15 @@ struct InstalledAppsAllowingTests {
         #expect(InstalledAppsAllowing.program(ofAppAt: link) == RuleDraft.programPath(program.path))
     }
 
+    @Test("Space ticks the picked row only while the search shows it")
+    func spaceTicksOnlyAShownRow() {
+        var apps = [app("Mail", chosen: false)]
+        #expect(!InstalledAppsAllowing.toggle("Mail", in: &apps, search: "xcode"))
+        #expect(!apps[0].chosen)
+        #expect(InstalledAppsAllowing.toggle("Mail", in: &apps, search: "ma"))
+        #expect(apps[0].chosen)
+    }
+
     @Test("success adds every ticked app once")
     func successAddsEveryTickedAppOnce() {
         var added: [String] = []
