@@ -364,12 +364,14 @@ struct ProfileInspector: View {
                     Toggle(
                         "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
                     )
+                    .disabled(!settingsStore.settings.security.allowProfileSwitching)
                     Picker(
                         "Apps you have not decided about",
                         selection: Binding(get: { profile.mode }, set: { m in run(tr("Change Profile")) { try profiles.setMode(m, for: profileID) } })
                     ) {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                     }
+                    .disabled(settingsStore.editingLocked)
                 }
                 Section("Turns On by Itself on These Networks") {
                     if profile.networks.isEmpty { Text("No networks assigned.").foregroundStyle(.secondary) }
@@ -383,15 +385,19 @@ struct ProfileInspector: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                             }.buttonStyle(.borderless).named(tr("Remove Network"), for: SettingsText.networkMatchLine(n))
+                                .disabled(settingsStore.editingLocked)
                         }
                     }
-                    HStack {
-                        TextField("Wi-Fi name", text: $newSSID).onSubmit(addWiFi)
-                        Button("Add Wi-Fi", action: addWiFi).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Group {
+                        HStack {
+                            TextField("Wi-Fi name", text: $newSSID).onSubmit(addWiFi)
+                            Button("Add Wi-Fi", action: addWiFi).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        ProfileVPNFields { vpn in
+                            run(tr("Add Network")) { try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: vpn), to: profileID) }
+                        }
                     }
-                    ProfileVPNFields { vpn in
-                        run(tr("Add Network")) { try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: vpn), to: profileID) }
-                    }
+                    .disabled(settingsStore.editingLocked)
                     Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Profile Settings…") { navigator.showSettings(.profiles) }.buttonStyle(.link)

@@ -113,7 +113,8 @@ struct BlockingListRow: View {
                         p.name,
                         isOn: Binding(
                             get: { repository.group(g.id, appliesIn: p.id) },
-                            set: { on in changes.act(tr("Change List")) { try repository.setGroup(g.id, disabled: !on, inProfile: p.id) } }))
+                            set: { on in changes.act(tr("Change List")) { try repository.setGroup(g.id, disabled: !on, inProfile: p.id) } })
+                    ).disabled(locked)
                 }
             }
         }

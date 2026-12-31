@@ -6,6 +6,7 @@ import PolicyWire
 struct SubscriptionCard: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     let info: SubscriptionInfo
     let commands: SubscriptionCommands
     /// Asks whether to remove it.
@@ -30,7 +31,7 @@ struct SubscriptionCard: View {
                 NSPasteboard.general.setString(info.descriptor.url, forType: .string)
             }
             Button(updateWord) { update(force: false) }.disabled(commands.isBusy(info.descriptor.id))
-            Button("Remove…", role: .destructive) { remove() }
+            Button("Remove…", role: .destructive) { remove() }.disabled(settingsStore.editingLocked)
         }
     }
 
@@ -61,6 +62,7 @@ struct SubscriptionCard: View {
                     get: { info.descriptor.active },
                     set: { on in run { try await mirror.setSubscriptionActive(info, active: on) } })
             )
+            .disabled(settingsStore.editingLocked)
         }
     }
     private var facts: some View {
@@ -110,7 +112,7 @@ struct SubscriptionCard: View {
                 .font(.callout).foregroundStyle(outcome.failed ? Theme.deny : Theme.allow).transition(.card).spoken(outcome.text)
             }
             Spacer()
-            Button("Remove…", role: .destructive) { remove() }.named(tr("Remove"), for: name)
+            Button("Remove…", role: .destructive) { remove() }.named(tr("Remove"), for: name).disabled(settingsStore.editingLocked)
         }.disabled(commands.isBusy(info.descriptor.id))
     }
 
@@ -136,7 +138,7 @@ struct SubscriptionCard: View {
         ) {
             ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0.rawValue) }
             if SubscriptionInterval(rawValue: seconds) == nil { Text(verbatim: SubscriptionPresentation.customIntervalText(seconds: seconds)).tag(seconds) }
-        }.labelsHidden().fixedSize().named(tr("Schedule"), for: name)
+        }.labelsHidden().fixedSize().named(tr("Schedule"), for: name).disabled(settingsStore.editingLocked)
     }
 
     private func run(_ work: @escaping () async throws -> Void) {
