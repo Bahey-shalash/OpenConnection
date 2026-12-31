@@ -232,7 +232,6 @@ public actor DNSHostnameCache {
             if cnames.isEmpty { break }
             guard Set(cnames.map(\.0)).count == 1, !records.contains(where: { $0.type == 1 || $0.type == 28 }) else { throw DNSCacheError.ambiguousCNAME }
             let target = cnames[0].0
-            guard target.canonicalHostname != nil else { throw DNSCacheError.invalidResponse }
             guard visited.insert(target).inserted else { throw DNSCacheError.cnameLoop }
             chainTTL = min(chainTTL, cnames.map(\.1).min() ?? 0)
             chain.append(target)
@@ -241,6 +240,7 @@ public actor DNSHostnameCache {
         }
         let addresses = response.answers.filter { $0.recordClass == 1 && $0.name == current && $0.type == question.type }
         guard response.responseCode != 3 || addresses.isEmpty else { throw DNSCacheError.invalidResponse }
+        // An alias that is no usable hostname is only left out: the address still belongs to the name that was asked for.
         let chainNames = chain.compactMap(\.canonicalHostname)
         if response.responseCode == 0, !addresses.isEmpty {
             var uniqueEntries: [String: DNSHostnameAttribution] = [:]

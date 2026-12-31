@@ -162,6 +162,25 @@ struct DNSHostnameCacheTests {
         #expect(names.first?.hostname == "app.example")
         #expect(names.first?.expiresAt == now.addingTimeInterval(5))
     }
+    /// Some servers answer with an alias such as `edge-.cdn.example`. macOS connects all the same, so the address still belongs to the name asked for.
+    @Test("an alias that is no usable hostname is left out of the names, and the address keeps the name that was asked for")
+    func anAliasThatIsNoHostnameDoesNotLoseTheNameAskedFor() async throws {
+        let cache = try DNSHostnameCache()
+        let owner = try scope()
+        let alias = DNSFixture.Record(owner: "app.example", ttl: 60, value: .cname("edge-.cdn.example"))
+        let response = DNSFixture.response(answers: [
+            alias, .init(owner: "edge-.cdn.example", ttl: 60, value: .cname("node.cdn.example")),
+            .init(owner: "node.cdn.example", ttl: 60, value: .a([192, 0, 2, 5])), .init(owner: "other-.cdn.example", ttl: 60, value: .a([192, 0, 2, 6]))
+        ])
+        _ = try await observe(cache, response: response, scope: owner, at: now)
+        let names = try await cache.names(for: "192.0.2.5", scope: owner, at: now)
+        #expect(names.map(\.hostname) == ["app.example", "node.cdn.example"])
+        #expect(names.first?.cnameChain == ["app.example", "node.cdn.example"])
+        let outside = try await cache.names(for: "192.0.2.6", scope: owner, at: now)
+        #expect(outside.isEmpty, "an address of a name outside the chain")
+        let loop = DNSFixture.response(answers: [alias, .init(owner: "edge-.cdn.example", ttl: 60, value: .cname("app.example"))])
+        await #expect(throws: DNSCacheError.cnameLoop) { _ = try await observe(cache, response: loop, scope: owner, at: now) }
+    }
     /// BUG-CORE-07: a hostname with an underscore (a query name, a CNAME target) becomes a verified hostname like any other.
     @Test("a hostname with an underscore is attributed")
     func aHostnameWithAnUnderscoreIsAttributed() async throws {
