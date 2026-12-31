@@ -104,8 +104,13 @@ struct ProfileInputs: Codable, Equatable {
 
     private mutating func join(_ snapshot: NetworkSnapshot, decision: Choice?, isNew: Bool) {
         let place = Self.place(of: snapshot)
+        // A VPN can hide the network it runs over, so this says nothing about where the Mac is.
+        if decision == nil, place.gateway == nil || place.interfaceKind == .other {
+            provisional = nil
+            return
+        }
         let chosen = chosenIn ?? decidedNetwork
-        let looksTheSame = chosen.map { Self.withoutRouter($0) == Self.withoutRouter(place) } ?? false
+        let looksTheSame = chosen.map { Self.looksTheSame($0, place) } ?? false
         // Chosen while this very network was joined: whatever it turns out to be, the choice is for it.
         let isChosenOnJoining = looksTheSame && chosen.map { Self.isJoining($0) && $0.satisfied } == true
         if Self.isJoining(place) {
@@ -117,6 +122,12 @@ struct ProfileInputs: Codable, Equatable {
             // A router found late is no other network, unless the Mac was away in between.
             let router = chosen?.routerHardwareAddress
             let isSame = looksTheSame && (router == place.routerHardwareAddress || (router == nil && chosen?.satisfied == true))
+            // The same router under another address, as when only IPv6 works right after sleep: the profile linked to the address of before is
+            // not found, and that says nothing new about the network.
+            if isSame, !isNew, router != nil, chosen?.gateway != place.gateway {
+                provisional = decision
+                return
+            }
             if let decision {
                 if isNew || !isSame || (!isChosenOnJoining && decision != network) { release() }
                 network = decision
@@ -129,12 +140,20 @@ struct ProfileInputs: Codable, Equatable {
 
     /// Whether the router of `place` is still looked for.
     private static func isJoining(_ place: NetworkSnapshot) -> Bool { place.routerHardwareAddress == nil && place.isSettling == true }
-    private static func withoutRouter(_ place: NetworkSnapshot) -> NetworkSnapshot {
-        var place = place
-        place.routerHardwareAddress = nil
-        place.isSettling = nil
-        place.satisfied = true
-        return place
+    /// Whether two places may be one network, going by all but the router's hardware address. The address of the router does not tell them apart
+    /// when it is one router, or when one address is IPv4 and the other IPv6, which a router has both of.
+    private static func looksTheSame(_ one: NetworkSnapshot, _ other: NetworkSnapshot) -> Bool {
+        let isOneRouter = one.routerHardwareAddress != nil && one.routerHardwareAddress == other.routerHardwareAddress
+        let isOtherFamily = Set([one, other].compactMap(\.gateway).map { $0.contains(":") }).count == 2
+        func rest(_ place: NetworkSnapshot) -> NetworkSnapshot {
+            var place = place
+            place.routerHardwareAddress = nil
+            place.isSettling = nil
+            place.satisfied = true
+            if isOneRouter || isOtherFamily { place.gateway = nil }
+            return place
+        }
+        return rest(one) == rest(other)
     }
     /// `snapshot` without what does not tell its network from another one: the time, and a VPN, which runs over it.
     private static func place(of snapshot: NetworkSnapshot) -> NetworkSnapshot {

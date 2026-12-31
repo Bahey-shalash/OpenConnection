@@ -20,22 +20,33 @@ extension ConfigurationServiceTests {
         case hotelSettling, hotel
         /// Home with a VPN no profile is linked to, and with one that has a profile.
         case homeVPN, homeWorkVPN
+        /// A VPN hides which network it runs over, as on a Mac with both Wi-Fi and a cable.
+        case tunnel
+        /// Only the IPv6 address of the router is known, as right after sleep: home, the café, and one whose router is still looked for.
+        case homeV6, cafeV6, settlingV6
         case offline
 
         var snapshot: NetworkSnapshot {
             let router: String? =
                 switch self {
-                case .home, .homeVPN, .homeWorkVPN: "10:00:00:00:00:01"
-                case .cafe: "10:00:00:00:00:02"
+                case .home, .homeVPN, .homeWorkVPN, .homeV6: "10:00:00:00:00:01"
+                case .cafe, .cafeV6: "10:00:00:00:00:02"
                 case .office: "10:00:00:00:00:03"
                 case .hotel: "10:00:00:00:00:04"
-                case .settling, .hidden, .hotelSettling, .offline: nil
+                case .settling, .hidden, .hotelSettling, .settlingV6, .tunnel, .offline: nil
                 }
-            let vpn: String? = self == .homeVPN ? "other.example" : self == .homeWorkVPN ? "work.example" : nil
+            let gateway: String? =
+                switch self {
+                case .hotel, .hotelSettling: "10.0.0.1"
+                case .homeV6, .cafeV6, .settlingV6: "fe80::1"
+                case .tunnel: nil
+                default: "192.168.1.1"
+                }
+            let vpn: String? = self == .homeVPN || self == .tunnel ? "other.example" : self == .homeWorkVPN ? "work.example" : nil
             return NetworkSnapshot(
-                satisfied: self != .offline, interfaceName: "en0", interfaceKind: .wifi,
-                gateway: self == .hotel || self == .hotelSettling ? "10.0.0.1" : "192.168.1.1", routerHardwareAddress: router,
-                isSettling: self == .settling || self == .hotelSettling ? true : nil, vpnRemoteHostname: vpn,
+                satisfied: self != .offline, interfaceName: self == .tunnel ? "utun7" : "en0", interfaceKind: self == .tunnel ? .other : .wifi,
+                gateway: gateway, routerHardwareAddress: router,
+                isSettling: [.settling, .hotelSettling, .settlingV6].contains(self) ? true : nil, vpnRemoteHostname: vpn,
                 vpns: vpn.map { [VPNConnection(name: "VPN", server: $0)] }, observedAt: Date(timeIntervalSince1970: 1_000))
         }
     }
@@ -102,10 +113,34 @@ extension ConfigurationServiceTests {
     static let others: [Trip] = [
         Trip("a VPN comes and goes", "deactivate", [(.at(.home), "home"), (.pick, "own"), (.at(.homeVPN), "own"), (.at(.home), "own")]),
         Trip("a VPN with a profile", "ask", [(.at(.home), "home"), (.pick, "own"), (.at(.homeWorkVPN), "work"), (.pick, "own"), (.at(.homeWorkVPN), "own")]),
+        Trip("ask: a VPN hides home", "ask", [(.at(.home), "home"), (.pick, "own"), (.at(.tunnel), "own"), (.at(.home), "own")]),
+        Trip("ask: chosen while a VPN hides home", "ask", [(.at(.home), "home"), (.at(.tunnel), "home"), (.pick, "own"), (.at(.home), "own")]),
+        Trip(
+            "ask: from home to the café behind one VPN", "ask",
+            [(.at(.home), "home"), (.pick, "own"), (.at(.tunnel), "own"), (.at(.cafe), "own"), (.at(.tunnel), "own"), (.at(.home), "home")]),
+        Trip("off: a VPN hides home", "deactivate", [(.at(.home), "home"), (.pick, "own"), (.at(.tunnel), nil), (.at(.home), "home")]),
         Trip("switching is off", nil, [(.at(.home), nil), (.pick, "own"), (.at(.cafe), "own"), (.at(.settling), "own"), (.at(.home), "own")])
     ]
 
-    @Test("a profile picked by hand stands in the network it was picked in", arguments: leaving + turningOff + turningOn + others)
+    /// The router of a network is first known by its IPv6 address, then by the one a profile is linked to.
+    static let otherAddresses: [Trip] = [
+        Trip("ask: home over IPv6 first", "ask", [(.at(.home), "home"), (.pick, "own"), (.at(.homeV6), "own"), (.at(.home), "own")]),
+        Trip(
+            "ask: asleep at home, IPv6 first", "ask",
+            [(.at(.home), "home"), (.pick, "own"), (.at(.offline), "own"), (.at(.settlingV6), "own"), (.at(.homeV6), "own"), (.at(.home), "own")]),
+        Trip(
+            "off: asleep at home, IPv6 first", "deactivate",
+            [(.at(.home), "home"), (.pick, "own"), (.at(.offline), "own"), (.at(.settlingV6), "own"), (.at(.homeV6), "own"), (.at(.home), "own")]),
+        Trip("off: home over IPv6 without a choice", "deactivate", [(.at(.home), "home"), (.at(.homeV6), nil), (.at(.home), "home")]),
+        Trip(
+            "off: chosen while home settles over IPv6", "deactivate",
+            [(.at(.home), "home"), (.at(.settlingV6), nil), (.pick, "own"), (.at(.home), "own"), (.at(.settling), "own"), (.at(.cafe), nil)]),
+        Trip(
+            "ask: through the café over IPv6", "ask", [(.at(.home), "home"), (.pick, "own"), (.at(.cafeV6), "own"), (.at(.home), "home")]),
+        Trip("off: the café over IPv6", "deactivate", [(.at(.home), "home"), (.pick, "own"), (.at(.settlingV6), "own"), (.at(.cafeV6), nil)])
+    ]
+
+    @Test("a profile picked by hand stands in the network it was picked in", arguments: leaving + turningOff + turningOn + others + otherAddresses)
     func aProfilePickedByHandStandsInItsNetwork(trip: Trip) async throws {
         func linked(_ id: String, _ match: NetworkMatch?, priority: Int = 0) -> Profile {
             Profile(id: id, name: id, priority: priority, networks: match.map { [$0] } ?? [])
