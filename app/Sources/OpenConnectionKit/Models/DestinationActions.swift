@@ -131,10 +131,10 @@ extension RuleRepository {
         guard let g = blocklists.first(where: { groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return [] }
         return rules(inGroup: g.id).sorted { ($0.destination?.value ?? "") < ($1.destination?.value ?? "") }
     }
-    /// The site of "My Blocklist" that already blocks `host`: itself, or a domain above it. None while an exception lets `host` through.
+    /// The site of "My Blocklist" that already blocks `host`: itself, or a domain above it. None while an exception lets `host` through now.
     public func blockedSite(covering host: String) -> String? {
         guard let list = blocklists.first(where: { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName }),
-            !exceptions(covering: host, inList: list.id).contains(where: { !$0.hasExpired(at: now) })
+            !exceptions(covering: host, inList: list.id).contains(where: { !$0.hasExpired(at: now) && $0.holds(inProfile: activeProfileID) })
         else { return nil }
         return myBlockedRules.lazy.compactMap { rule -> String? in
             guard rule.enabled != false, let target = rule.destination, let value = target.value?.lowercased() else { return nil }
@@ -193,13 +193,47 @@ extension RuleRepository {
     /// The exceptions of a list that let `site` through: the one for its name, and one for a domain above it with everything under it.
     /// Exceptions are stored in the `xn--` form of a name.
     private func exceptions(covering site: String, inList id: String) -> [ListException] {
-        let name = HostnameNormalizer.aceName(site, trailingDot: .stripOne) ?? site
+        let name = Self.ace(site)
         return (groups.first { $0.id == id }?.exceptions ?? []).filter {
             $0.name == name || ($0.includesSubdomains == true && name.hasSuffix("." + $0.name))
         }
     }
+    private static func ace(_ name: String) -> String { HostnameNormalizer.aceName(name, trailingDot: .stripOne) ?? name }
+    private static func isUnder(_ name: String, _ domain: String) -> Bool { name == domain || name.hasSuffix("." + domain) }
+    /// Left out in every profile and for good, so the entries of its list under it do nothing.
+    private static func isForGood(_ e: ListException) -> Bool { e.profiles == nil && e.expiresAt == nil }
+
     private func dropExceptions(covering site: String, inList id: String) throws {
-        for e in exceptions(covering: site, inList: id) { try dropExceptions(for: e.name, inList: id) }
+        let name = Self.ace(site)
+        for e in exceptions(covering: site, inList: id) {
+            // The entries under a domain that was left out did nothing. They go, or without the exception they would close the sites beside
+            // `site` again.
+            if e.name != name, Self.isForGood(e) {
+                let idle = rules(inGroup: id).filter { entry in
+                    guard entry.enabled != false, let value = entry.destination?.value.map(Self.ace) else { return false }
+                    return Self.isUnder(value, e.name) && !Self.isUnder(value, name)
+                }
+                if !idle.isEmpty { try delete(ruleIDs: idle.map(\.id)) }
+            }
+            try dropExceptions(for: e.name, inList: id)
+        }
+    }
+    /// `text`, and after it the domains left out of the lists that blocking `sites` closes again as a whole, because an entry of
+    /// "My Blocklist" stays over them. Ask before blocking.
+    public func saying(_ text: String, blocking sites: [String]) -> String {
+        guard let list = blocklists.first(where: { groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return text }
+        let entries = rules(inGroup: list.id).filter { $0.enabled != false }.compactMap(\.destination)
+        var ended: Set<String> = []
+        for site in sites {
+            for e in exceptions(covering: site, inList: list.id) where e.name != Self.ace(site) && !e.hasExpired(at: now) {
+                let closes = entries.contains { entry in
+                    guard let value = entry.value.map(Self.ace) else { return false }
+                    return entry.kind == .domain && e.name.hasSuffix("." + value) || !Self.isForGood(e) && Self.isUnder(value, e.name)
+                }
+                if closes { ended.insert(e.name) }
+            }
+        }
+        return ended.isEmpty ? text : text + " " + tr("%@ is no longer allowed.", ended.sorted().joined(separator: ", "))
     }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
@@ -225,7 +259,7 @@ extension RuleRepository {
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
         let opposing = rules.filter { $0.action == .allow && pair($0) }.map(\.id)
-        let priority = hasTimedAllow(over: record) ? RulePriority.high : RulePriority.regular
+        let priority = rankOverTimedAllows(of: record)
         if let existing = rules.first(where: { $0.action == .deny && $0.profileID == nil && pair($0) }) {
             if !opposing.isEmpty { try delete(ruleIDs: opposing) }
             if existing.enabled == false || (existing.priority ?? RulePriority.regular) < priority {
@@ -245,17 +279,19 @@ extension RuleRepository {
         return try add(rule, approved: true)
     }
 
-    /// Whether a timed allow from the menu bar or the Map lets the program reach the server with its whole domain or with everything. It
-    /// outranks an ordinary block, so a block made after it has to take its rank to hold now.
-    private func hasTimedAllow(over record: DestinationRecord) -> Bool {
+    /// The rank a block of this server needs to hold now: that of the strongest timed allow from the menu bar or the Map that lets the
+    /// program reach it with its whole domain or with everything. At the same rank the narrower block wins.
+    private func rankOverTimedAllows(of record: DestinationRecord) -> Int {
         let host = record.destination.lowercased()
-        return rules.individual.contains { r in
-            guard r.id.hasPrefix(TemporaryVerdicts.originPrefix), r.action == .allow, r.enabled != false, r.lifetime?.hasExpired(at: now) != true,
+        let allows = rules.individual.filter { r in
+            guard r.id.hasPrefix(TemporaryVerdicts.originPrefix), r.action == .allow, r.enabled != false,
+                let lifetime = r.lifetime, lifetime.isTemporary, !lifetime.hasExpired(at: now),
                 r.process == nil || AppSubject.isSame(r.process?.path, record.processPath)
             else { return false }
             guard let target = r.destination else { return true }
-            return target.kind == .domain && target.value.map { host == $0 || host.hasSuffix("." + $0) } == true
+            return target.kind == .domain && target.value.map { Self.isUnder(host, $0) } == true
         }
+        return allows.reduce(RulePriority.regular) { max($0, $1.priority ?? RulePriority.regular) }
     }
 
     /// Lets one program reach one server. With a profile it applies only while that profile is active; without, in every profile (and a block

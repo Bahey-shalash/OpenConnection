@@ -82,6 +82,58 @@ struct SiteActionsTests {
         #expect(engine.evaluate(named).action == .allow)
     }
 
+    private func blocked(_ host: String) -> Bool {
+        let repository = graph.store.repository
+        let record = DestinationRecord(
+            key: DestinationRecord.key(process: "/bin/app", destination: host), processPath: "/bin/app", destination: host, firstSeen: repository.now,
+            lastSeen: repository.now)
+        return repository.status(of: record).kind == .blocked
+    }
+
+    @Test("blocking one site under a domain that was left out keeps the sites beside it allowed")
+    func blockingBelowAnAllowedDomainKeepsTheRest() throws {
+        let repository = graph.store.repository
+        _ = try repository.blockSite("cdn.example.com")
+        try repository.allowSite("cdn.example.com", includesSubdomains: true)
+        #expect(repository.saying("x", blocking: ["ads.cdn.example.com"]) == "x")
+        _ = try repository.blockSite("ads.cdn.example.com")
+        #expect(blocked("ads.cdn.example.com"))
+        #expect(!blocked("cdn.example.com"))
+        #expect(!blocked("img.cdn.example.com"))
+    }
+
+    @Test("where a blocked domain stays above the one left out, the message says what is no longer allowed")
+    func blockingSaysWhatClosedAgain() throws {
+        let repository = graph.store.repository
+        _ = try repository.blockSite("example.com")
+        try repository.allowSite("cdn.example.com", includesSubdomains: true)
+        #expect(repository.saying("x", blocking: ["ads.cdn.example.com"]) == "x " + tr("%@ is no longer allowed.", "cdn.example.com"))
+        _ = try repository.blockSite("ads.cdn.example.com")
+        #expect(blocked("ads.cdn.example.com"))
+        #expect(blocked("img.cdn.example.com"), "the entry for the domain above covers it again")
+    }
+
+    @Test("an exception for a profile that is not on leaves the site blocked, and stays")
+    func anExceptionOfAnotherProfileLeavesTheSiteBlocked() throws {
+        let repository = graph.store.repository
+        try graph.store.repository.addProfile(Profile(id: "work", name: "Work"))
+        _ = try repository.blockSite("example.com")
+        try repository.allowSite("example.com", profiles: ["work"])
+        #expect(repository.blockedSite(covering: "example.com") == "example.com")
+    }
+
+    @Test("a block holds beside a timed allow of an app that is itself blocked")
+    func aBlockOutranksTheStrongestTimedAllow() throws {
+        let repository = graph.store.repository
+        var timed = Rule(id: TemporaryVerdicts.originPrefix + "t", action: .allow, priority: RulePriority.extraHigh)
+        timed.process = IdentityPattern(path: "/bin/app")
+        timed.lifetime = Lifetime(.untilDate, deadline: repository.now.addingTimeInterval(300))
+        try repository.add(timed, approved: true)
+        actions.blockForApp([SiteTarget(host: "api.example.com", app: "/bin/app")])
+        #expect(blocked("api.example.com"))
+        #expect(!blocked("other.example.com"), "the rest of the app stays allowed for its time")
+    }
+
     @Test(
         "a block takes hold although the site, or a domain above it, was left out of the lists before",
         arguments: [("example.com", "ads.example.com", "ads.example.com"), ("bücher.example", "bücher.example", "xn--bcher-kva.example")])

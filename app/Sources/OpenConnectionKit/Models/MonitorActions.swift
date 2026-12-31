@@ -70,7 +70,8 @@ import PolicyCore
         guard let first = sites.first else { return }
         do {
             let text = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
-            try history.perform(Self.name(.deny), saying: text) { for site in sites { try repository.blockSite(site) } }
+            let said = repository.saying(text, blocking: sites)
+            try history.perform(Self.name(.deny), saying: said) { for site in sites { try repository.blockSite(site) } }
         } catch { verdicts.lastError = errorText(error) }
     }
     private static func name(_ action: Action) -> String { action == .allow ? tr("Allow") : tr("Block") }

@@ -78,7 +78,7 @@ public struct SiteTarget: Equatable, Sendable {
         let sites = Set(targets.map { SiteEntry.toBlock($0.host.lowercased()) }).sorted()
         guard let first = sites.first else { return }
         let said = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
-        perform(tr("Block for Every App"), saying: said) { for site in sites { try repository.blockSite(site) } }
+        perform(tr("Block for Every App"), saying: repository.saying(said, blocking: sites)) { for site in sites { try repository.blockSite(site) } }
     }
 
     private func perform(_ name: String, saying said: String, _ change: () throws -> Void) {
