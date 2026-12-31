@@ -31,7 +31,7 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
     ]
     /// What stands on the key of the keyboard in use: a shortcut is kept by the place of its key.
     @MainActor func keyName(on keyboard: KeyboardLayout) -> String {
-        keyboard.character(on: keyCode) ?? Self.keyNames[keyCode].map(tr) ?? tr("Key %lld", Int(keyCode))
+        keyboard.character(on: keyCode, withCommand: modifiers & UInt32(cmdKey) != 0) ?? Self.keyNames[keyCode].map(tr) ?? tr("Key %lld", Int(keyCode))
     }
     /// Like ⌃⌥⌘M, in the order the system shows modifiers.
     @MainActor func display(on keyboard: KeyboardLayout) -> String {
@@ -61,8 +61,8 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
         self.source = source
         onChange?()
     }
-    /// The character the key writes by itself, as a capital, or nil for one that writes none.
-    func character(on keyCode: UInt32) -> String? {
+    /// The character the key writes, as a capital, or nil for one that writes none. Some keyboards carry other letters while Command is held.
+    func character(on keyCode: UInt32, withCommand: Bool) -> String? {
         guard Self.writes(keyCode), let source, let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
         let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
         var written = [UniChar](repeating: 0, count: 4)
@@ -70,7 +70,8 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
         var deadKeys: UInt32 = 0
         let status = data.withUnsafeBytes { bytes in
             UCKeyTranslate(
-                bytes.assumingMemoryBound(to: UCKeyboardLayout.self).baseAddress, UInt16(keyCode), UInt16(kUCKeyActionDisplay), 0, UInt32(LMGetKbdType()),
+                bytes.assumingMemoryBound(to: UCKeyboardLayout.self).baseAddress, UInt16(keyCode), UInt16(kUCKeyActionDisplay),
+                withCommand ? UInt32(cmdKey >> 8) : 0, UInt32(LMGetKbdType()),
                 OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, written.count, &count, &written)
         }
         let text = String(decoding: written.prefix(count), as: UTF16.self)

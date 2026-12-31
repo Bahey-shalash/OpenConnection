@@ -43,4 +43,18 @@ import Testing
         keyboard.use(try HotKeyFakes.layout("US"))
         #expect(registrar.registered[.monitor] != nil && hotKeys.errors.isEmpty)
     }
+
+    /// That keyboard writes Dvorak, and QWERTY while Command is held, which is what a shortcut with Command does.
+    @Test("a keyboard that changes its letters with Command is read with Command held")
+    func aKeyboardThatChangesWithCommand() throws {
+        let keyboard = try HotKeyFakes.keyboard("DVORAK-QWERTYCMD")
+        func check(_ key: UInt32) -> HotKeyValidation? {
+            HotKeyValidation.check(HotKeyCombo(keyCode: key, modifiers: 0x100), action: .monitor, existing: [:], on: keyboard)
+        }
+        #expect(check(12) == .reserved("⌘Q") && check(13) == .reserved("⌘W"))
+        #expect(check(7) == nil, "this writes Q only without Command")
+        #expect(HotKeyCombo(keyCode: 12, modifiers: 0x100).display(on: keyboard) == "⌘Q")
+        #expect(HotKeyCombo(keyCode: 12, modifiers: HotKeyFakes.commandOption).display(on: keyboard) == "⌥⌘Q")
+        #expect(HotKeyCombo(keyCode: 12, modifiers: 0x1000).display(on: keyboard) == "⌃'")
+    }
 }
