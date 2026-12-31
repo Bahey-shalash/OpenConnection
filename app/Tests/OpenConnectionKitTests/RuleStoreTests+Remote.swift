@@ -31,6 +31,41 @@ extension RuleStoreTests {
         #expect(losses?.count == 1)
     }
 
+    @Test("a policy file opened after the one before was cancelled is the one shown")
+    func aCancelledPolicyFileIsNotShown() async throws {
+        let scratch = ScratchFolder("policy-cancel")
+        func file(blocking name: String) throws -> URL {
+            let folder = try scratch.directory()
+            let list = PolicyFile.List(id: "ads", path: "ads.txt", format: .domains)
+            try PolicyFile(mode: .enforce, profiles: [:], lists: [list], exceptions: []).serialized().write(to: folder.appendingPathComponent("policy.json"))
+            try Data((name + "\n").utf8).write(to: folder.appendingPathComponent("ads.txt"))
+            return folder.appendingPathComponent("policy.json")
+        }
+        let store = await attached(FakeBackend())
+        let feed = MonitorFeed(clock: ManualClock())
+        let traffic = FakeTraffic()
+        feed.trafficSource = traffic
+        let (asked, gate) = (Occurrence(), AsyncStream<Void>.makeStream())
+        traffic.beforeDestinationsAnswer = {
+            asked.fulfill()
+            for await _ in gate.stream { break }
+        }
+        let model = PolicyFileModel(mirror: store.mirror, feed: feed)
+        let (first, second) = (try file(blocking: "first.example"), try file(blocking: "second.example"))
+        let opening = Task { await model.open(first) }
+        await asked.wait()
+        // Cancel closes the sheet. A file dropped on the settings opens it again, which resets the model and opens that file.
+        model.reset()
+        let next = Task { await model.open(second) }
+        for _ in 0..<50 { await Task.yield() }
+        gate.continuation.finish()
+        await opening.value
+        await next.value
+        #expect(model.review?.url == second)
+        #expect(model.review?.plan.newlyBlocked == ["second.example"])
+        #expect(!model.busy)
+    }
+
     /// Pins invariants.md X48: attaching shows the service's rules instead of the local ones, and detaching brings the local ones back.
     @Test("attaching replaces the local state and detaching restores it")
     func attachingReplacesTheLocalStateAndDetachingRestoresIt() async throws {

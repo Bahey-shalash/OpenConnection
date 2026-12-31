@@ -38,6 +38,8 @@ public struct PolicyFileReview: Sendable {
 
     private let mirror: ConfigurationMirror
     private let feed: MonitorFeed
+    /// Counts the resets, so that what was under way before one says nothing after it.
+    private var generation = 0
 
     init(mirror: ConfigurationMirror, feed: MonitorFeed) {
         self.mirror = mirror
@@ -47,6 +49,8 @@ public struct PolicyFileReview: Sendable {
     var mayApprove: Bool { review.map { $0.canApprove && (!$0.plan.weakens || agreesToUnblock) } == true && !busy }
 
     func reset() {
+        // A change that is being made cannot be called off, so it keeps the model until it is done.
+        if !approving { (generation, busy) = (generation + 1, false) }
         page = .chooseFile
         review = nil
         problem = nil
@@ -120,16 +124,22 @@ public struct PolicyFileReview: Sendable {
         }
         busy = true
         problem = nil
-        defer { busy = false }
-        do { try await body(backend) } catch let error as FolderFileError { problem = error.description } catch let error as PolicyFileError {
-            problem = tr("The policy file cannot be used:") + "\n" + error.description
-        } catch { problem = errorText(error) }
+        let started = generation
+        var failure: String?
+        do { try await body(backend) } catch let error as FolderFileError { failure = error.description } catch let error as PolicyFileError {
+            failure = tr("The policy file cannot be used:") + "\n" + error.description
+        } catch { failure = errorText(error) }
+        guard started == generation else { return }
+        (problem, busy) = (failure, false)
     }
 
     private func look(at url: URL, _ backend: any ConfigurationBackend) async throws {
+        let started = generation
         let snapshot = try await Self.wholeSnapshot(backend)
         let hosts = await recentHosts()
-        review = try await Self.compare(url, with: snapshot, hosts: hosts, now: mirror.clock.now())
+        let compared = try await Self.compare(url, with: snapshot, hosts: hosts, now: mirror.clock.now())
+        guard started == generation else { return }
+        review = compared
         agreesToUnblock = false
         page = .review
     }
