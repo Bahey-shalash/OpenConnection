@@ -1,4 +1,5 @@
 import Foundation
+import Network
 import NetworkExtension
 import SystemConfiguration
 import DNSProxyCore
@@ -71,11 +72,37 @@ enum DNSProxySystemResolvers {
 
     /// The resolvers for the names of one network only, such as a company's behind a VPN: from the NetworkExtension view, then from the
     /// services macOS has a DNS configuration for (`SupplementalMatchDomains`). A search domain is not one: any network can send those.
-    static func scoped(_ settings: [NEDNSSettings]?) -> [DNSScopedResolvers] {
+    /// Last come the files an administrator or a program put into `/etc/resolver`.
+    static func scoped(_ settings: [NEDNSSettings]?, files: URL = resolverFiles) -> [DNSScopedResolvers] {
         let entries = (settings ?? []).flatMap { entry in
             domains(entry.matchDomains).compactMap { domain in (try? pair(endpoints(entry))).map { DNSScopedResolvers(domain: domain, resolvers: $0) } }
         }
-        return entries + scoped(fromServices: serviceConfigurations())
+        return entries + scoped(fromServices: serviceConfigurations()) + scoped(fromFiles: files)
+    }
+    /// macOS reads these files itself and asks the servers in them (`man 5 resolver`), but keeps them out of the configuration it publishes.
+    static let resolverFiles = URL(fileURLWithPath: "/etc/resolver")
+    private static func scoped(fromFiles folder: URL) -> [DNSScopedResolvers] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        return names.sorted().compactMap { name in
+            (try? String(contentsOf: folder.appendingPathComponent(name), encoding: .utf8)).flatMap { scoped(fromFile: $0, named: name) }
+        }
+    }
+    /// The file's name is the domain, unless a line in it says otherwise.
+    private static func scoped(fromFile text: String, named name: String) -> DNSScopedResolvers? {
+        let lines = text.split(whereSeparator: \.isNewline).map { $0.split(whereSeparator: \.isWhitespace).map(String.init) }.filter { $0.count > 1 }
+        func values(_ key: String) -> [String] { lines.filter { $0[0].lowercased() == key }.map { $0[1] } }
+        let port = values("port").first.flatMap { UInt16($0) }.flatMap { $0 == 0 ? nil : $0 }
+        guard let domain = DNSDomain(values("domain").first ?? name),
+            let resolvers = try? pair(values("nameserver").compactMap { server($0, port: port) })
+        else { return nil }
+        return DNSScopedResolvers(domain: domain, resolvers: resolvers)
+    }
+    /// An address, which may end in a dot and its own port: `127.0.0.1.5353`.
+    private static func server(_ text: String, port: UInt16?) -> ResolverEndpoint? {
+        func isAddress(_ text: String) -> Bool { IPv4Address(text) != nil || IPv6Address(text) != nil }
+        if isAddress(text) { return try? ResolverEndpoint(kind: .udp, host: text, port: port) }
+        guard let dot = text.lastIndex(of: "."), let own = UInt16(text[text.index(after: dot)...]), isAddress(String(text[..<dot])) else { return nil }
+        return try? ResolverEndpoint(kind: .udp, host: String(text[..<dot]), port: own == 0 ? port : own)
     }
     static func scoped(fromServices services: [String: [String: Any]]) -> [DNSScopedResolvers] {
         services.sorted { $0.key < $1.key }.flatMap { _, service -> [DNSScopedResolvers] in

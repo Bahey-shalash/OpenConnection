@@ -1,6 +1,7 @@
 import DNSResolver
 import Foundation
 import NetworkExtension
+import SharedTestSupport
 import Testing
 
 @testable import DNSProxyCore
@@ -8,6 +9,8 @@ import Testing
 
 /// `DNSProxySystemResolvers`: the system resolvers come from the NetworkExtension DNS settings, then from the global configuration (N19).
 struct DNSProxySystemResolversTests {
+    private let scratch = ScratchFolder("resolver-files")
+
     @Test("the system resolver mapping uses only advertised servers and names")
     func systemResolverMappingUsesOnlyAdvertisedServersAndNames() throws {
         let cleartext = NEDNSSettings(servers: ["192.0.2.1", "192.0.2.2", "192.0.2.1"])
@@ -127,5 +130,28 @@ struct DNSProxySystemResolversTests {
         ]
         let found = DNSProxySystemResolvers.scoped(fromServices: services)
         #expect(found.map { "\($0.domain) \($0.resolvers.primary.host)" } == ["corp.example 10.8.0.1", "8.10.in-addr.arpa 10.8.0.1"])
+    }
+
+    /// macOS asks these servers for the names in the files (`man 5 resolver`), as tools for developers and some VPN programs set it up. Behind the
+    /// proxy the names went to the server for everything, which does not know them.
+    @Test(
+        "a file in /etc/resolver names the servers for its domain",
+        arguments: [
+            ("test", "nameserver 127.0.0.1\n", "test 127.0.0.1:53"),
+            ("test", "# made by a tool\r\nnameserver 127.0.0.1\r\nport 5353\r\n", "test 127.0.0.1:5353"),
+            ("corp.example", "nameserver 10.8.0.1\nnameserver\tfd00::1\nnameserver 10.8.0.3", "corp.example 10.8.0.1:53 fd00::1:53"),
+            ("vpn", "domain lab.example.\nnameserver 10.8.0.1.5354\ntimeout 1\nport 99999", "lab.example 10.8.0.1:5354"),
+            ("test", "nameserver dns.example\nport 53", nil), ("test", "options mdns\n", nil), ("not a name", "nameserver 10.8.0.1", nil),
+            ("test", "domain .\nnameserver 10.8.0.1", nil)
+        ])
+    func aResolverFileNamesItsServers(file: String, text: String, expected: String?) throws {
+        let folder = try scratch.directory()
+        try Data(text.utf8).write(to: folder.appendingPathComponent(file))
+        let known = DNSProxySystemResolvers.scoped(nil, files: folder.appendingPathComponent("missing")).count
+        let found = DNSProxySystemResolvers.scoped(nil, files: folder).dropFirst(known).map { scope in
+            ([scope.domain.description] + [scope.resolvers.primary, scope.resolvers.secondary].compactMap(\.self).map { "\($0.host):\($0.port)" })
+                .joined(separator: " ")
+        }
+        #expect(found == [expected].compactMap(\.self))
     }
 }
