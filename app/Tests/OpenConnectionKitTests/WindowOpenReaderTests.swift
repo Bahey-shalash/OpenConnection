@@ -86,6 +86,24 @@ import Testing
         post(NSWindow.didBecomeKeyNotification, first)
         #expect(!watch.isTyping)
     }
+
+    @Test("a text that begins or ends in a window behind does not change what Undo does in the one in front")
+    func aTextBehindLeavesUndoOfTheFrontWindowAlone() {
+        let (front, behind) = (window(), window())
+        let texts = [front, behind].map { window in
+            let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+            window.contentView?.addSubview(text)
+            return text
+        }
+        let watch = TypingWatch()
+        func post(_ name: Notification.Name, _ object: Any) { NotificationCenter.default.post(name: name, object: object) }
+        post(NSWindow.didBecomeKeyNotification, front)
+        post(NSText.didBeginEditingNotification, texts[1])
+        #expect(!watch.isTyping, "the front window has no unfinished text")
+        post(NSText.didBeginEditingNotification, texts[0])
+        post(NSText.didEndEditingNotification, texts[1])
+        #expect(watch.isTyping, "the front window's text is still unfinished")
+    }
 }
 
 private struct HeldWhileOpen: View {

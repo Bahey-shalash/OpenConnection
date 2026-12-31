@@ -41,11 +41,12 @@ struct UndoCommands: Commands {
     private func holdsText(_ window: Any?) -> Bool { edited.allObjects.contains { $0.window === window as? NSWindow } }
     @objc private func began(_ note: Notification) {
         if let text = note.object as? NSText { edited.add(text) }
-        isTyping = true
+        // A window behind can start and leave a text on its own. Menu commands go to the one in front.
+        isTyping = front.map(holdsText) ?? true
     }
     @objc private func ended(_ note: Notification) {
         if let text = note.object as? NSText { edited.remove(text) }
-        isTyping = false
+        isTyping = front.map(holdsText) ?? false
     }
     @objc private func cameToFront(_ note: Notification) {
         front = note.object as? NSWindow
