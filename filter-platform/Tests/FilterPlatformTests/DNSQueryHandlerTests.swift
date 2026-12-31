@@ -84,6 +84,30 @@ struct DNSQueryHandlerTests {
         #expect(refusing.statistics.snapshot.observationsFailed == 1)
     }
 
+    /// The real sink ends at its own deadlines, first for the handshake and then for the request, whether or not its task is cancelled.
+    @Test("the answer does not wait for a sink that ignores its cancellation")
+    func answerDoesNotWaitForASinkThatIgnoresItsCancellation() async throws {
+        let clock = ManualClock()
+        let gate = AsyncGate()
+        let deaf = RecordingSink { _ in
+            await gate.wait()
+            return true
+        }
+        let h = handler(sink: deaf, clock: clock)
+        let ended = Ended()
+        let query = Task {
+            defer { ended.set() }
+            return await h.handle(DNS.query("slow.example"), channel: .datagram, appAuditToken: self.token)
+        }
+        await clock.waitForSleepers(1)
+        clock.advance(by: 0.25)
+        await until("the answer") { ended.isSet }
+        await gate.open()
+        #expect(await query.value != nil)
+        #expect(h.statistics.snapshot.observationsFailed == 1)
+        #expect(h.statistics.snapshot.observationsRecorded == 0)
+    }
+
     /// Pins invariants.md N21: with the active profile set to "encryption off" the sink still receives the exchange.
     @Test("a query on the system route is still attributed")
     func queriesOnTheSystemRouteAreStillAttributed() async throws {

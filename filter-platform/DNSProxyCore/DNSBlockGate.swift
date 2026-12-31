@@ -38,18 +38,6 @@ final class DNSBlockGate: Sendable {
         let name: String
         let aliases: [String]
     }
-    /// The one answer a waiting lookup gets: the request's result or the deadline, whichever comes first.
-    private final class Once: Sendable {
-        private let continuation: Mutex<CheckedContinuation<DNSBlockCheckResult, Never>?>
-        init(_ continuation: CheckedContinuation<DNSBlockCheckResult, Never>) { self.continuation = Mutex(continuation) }
-        func finish(_ value: DNSBlockCheckResult) {
-            let current = continuation.withLock { continuation -> CheckedContinuation<DNSBlockCheckResult, Never>? in
-                defer { continuation = nil }
-                return continuation
-            }
-            current?.resume(returning: value)
-        }
-    }
     private struct State {
         var cache: [Key: (verdict: DNSBlockVerdict?, at: TimeInterval)] = [:]
         var inflight: [Key: Task<DNSBlockCheckResult, Never>] = [:]
@@ -111,21 +99,7 @@ final class DNSBlockGate: Sendable {
         case .skip: return nil
         case .pending(let found): task = found
         }
-        let result: DNSBlockCheckResult = await withCheckedContinuation { continuation in
-            let once = Once(continuation)
-            // The answer is delivered before the timer is cancelled, and a cancelled timer reports nothing, so a cancelled
-            // timer can never replace a real answer with `.unavailable` (BUG-PLAT-01).
-            let deadline = clock.uptime() + timeout
-            let timer = Task { [clock] in
-                guard (try? await clock.sleep(untilUptime: deadline)) != nil, !Task.isCancelled else { return }
-                once.finish(.unavailable)
-            }
-            Task {
-                let value = await task.value
-                once.finish(value)
-                timer.cancel()
-            }
-        }
+        let result = await firstAnswer(of: task, by: clock.uptime() + timeout, clock: clock, else: .unavailable)
         if case .blocked(let verdict) = result { return verdict }
         if result == .unavailable {
             state.withLock { $0.suspendedUntil = max($0.suspendedUntil, clock.uptime() + retryAfterFailure) }
@@ -166,6 +140,39 @@ final class DNSBlockGate: Sendable {
                 if state.cache.count >= cacheLimit { state.cache.removeAll() }
             }
             state.cache[key] = (verdict, now)
+        }
+    }
+}
+
+/// The one answer somebody who waits gets: the result or the deadline, whichever comes first.
+private final class Once<Value: Sendable>: Sendable {
+    private let continuation: Mutex<CheckedContinuation<Value, Never>?>
+    init(_ continuation: CheckedContinuation<Value, Never>) { self.continuation = Mutex(continuation) }
+    func finish(_ value: Value) {
+        let current = continuation.withLock { continuation -> CheckedContinuation<Value, Never>? in
+            defer { continuation = nil }
+            return continuation
+        }
+        current?.resume(returning: value)
+    }
+}
+/// The result of `task`, or `fallback` once `deadline`, an uptime, has passed. The task runs on, so one that ignores its cancellation does
+/// not hold up whoever waits, as it would in a task group.
+func firstAnswer<Value: Sendable>(
+    of task: Task<Value, Never>, by deadline: TimeInterval, clock: any WallClock, else fallback: Value
+) async -> Value {
+    await withCheckedContinuation { continuation in
+        let once = Once(continuation)
+        // The answer is delivered before the timer is cancelled, and a cancelled timer reports nothing, so a cancelled
+        // timer can never replace a real answer with `fallback` (BUG-PLAT-01).
+        let timer = Task {
+            guard (try? await clock.sleep(untilUptime: deadline)) != nil, !Task.isCancelled else { return }
+            once.finish(fallback)
+        }
+        Task {
+            let value = await task.value
+            once.finish(value)
+            timer.cancel()
         }
     }
 }

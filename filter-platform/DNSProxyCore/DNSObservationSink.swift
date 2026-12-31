@@ -16,7 +16,6 @@ public struct DNSExchangeObservation: Sendable {
     }
 }
 public protocol DNSObservationSink: Sendable {
-    /// Returns whether the observation was accepted. Must return promptly and honor task cancellation;
-    /// the handler bounds the wait but cannot abandon a non-cooperative sink.
+    /// Returns whether the observation was accepted. The handler stops waiting at its deadline and cancels the task.
     func record(_ observation: DNSExchangeObservation) async -> Bool
 }
