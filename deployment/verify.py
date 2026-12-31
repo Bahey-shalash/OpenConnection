@@ -322,6 +322,10 @@ def check_embedded_entitlements(binary_name, embedded, signed_team, for_distribu
     file_name = ENTITLEMENT_FILES.get(binary_name)
     source = json.dumps(read_config_entitlements(file_name)) if file_name else '{}'
     expected = json.loads(source.replace('$(TeamIdentifierPrefix)', signed_team + '.'))
+    # A Developer ID export of a development archive renames the NetworkExtension values to their distribution forms.
+    if for_distribution and NETWORK_EXTENSION_ENTITLEMENT in expected:
+        expected[NETWORK_EXTENSION_ENTITLEMENT] = [value.removesuffix('-systemextension') + '-systemextension'
+                                                   for value in expected[NETWORK_EXTENSION_ENTITLEMENT]]
     for key, value in expected.items():
         require(embedded.get(key, False) == value, f'{binary_name} is signed with {key} = {embedded.get(key)!r}, not {value!r}')
     extra = set(embedded) - set(expected) - IDENTITY_ENTITLEMENTS - (set() if for_distribution else DEBUGGER_ENTITLEMENTS)

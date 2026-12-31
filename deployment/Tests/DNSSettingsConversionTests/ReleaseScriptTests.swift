@@ -27,6 +27,22 @@ struct ReleaseScriptTests {
         #expect(try !accepts("{'group': ['ABCDE12345.local'], 'com.apple.security.cs.disable-library-validation': True}", distribution: true))
     }
 
+    @Test("a Developer ID signature carries the distribution forms of the network extension values")
+    func aDeveloperIDSignatureRenamesTheNetworkExtensionValues() throws {
+        let script = """
+            import verify
+            verify.read_config_entitlements = lambda name: {verify.NETWORK_EXTENSION_ENTITLEMENT: ['dns-proxy']}
+            for value in ('dns-proxy-systemextension', 'dns-proxy'):
+                for distribution in (True, False):
+                    try:
+                        verify.check_embedded_entitlements('app', {verify.NETWORK_EXTENSION_ENTITLEMENT: [value]}, 'ABCDE12345', distribution)
+                        print('yes', end=' ')
+                    except verify.VerificationFailed:
+                        print('no', end=' ')
+            """
+        #expect(try DeploymentFiles.python(script) == "yes no no yes")
+    }
+
     /// What `verify.py` says about an app with these bytes and this line of its signature, or "accepted".
     private func developerSwitches(_ app: String, _ signature: String) throws -> String {
         try DeploymentFiles.python(
@@ -71,7 +87,9 @@ struct ReleaseScriptTests {
     @Test(
         "the release script refuses a half-given feed, an insecure address and a missing certificate",
         arguments: [
-            "['--output', 'x']", "['--output', 'x', '--rehearse']", "['--output', 'x', '--rehearse', '--app', 'a', '--update-key', 'k']",
+            "['--output', 'x']", "['--output', 'x', '--rehearse']", "['--output', 'x', '--xcode']",
+            "['--output', 'x', '--xcode', '--team', 'ABCDE12345', '--derived-data', 'd', '--identity', 'i']",
+            "['--output', 'x', '--rehearse', '--app', 'a', '--update-key', 'k']",
             "['--output', 'x', '--rehearse', '--app', 'a', '--update-key', 'k', '--download-base', 'http://a', '--release-notes', 'https://a']"
         ])
     func theReleaseScriptRefuses(arguments: String) throws {

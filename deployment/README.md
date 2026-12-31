@@ -100,6 +100,14 @@ python3 release.py --team TEAM --identity 'Developer ID Application: NAME (TEAM)
   --download-base https://HOST/PATH --release-notes https://HOST/NOTES
 ```
 
+Where the Developer ID certificate is one Apple keeps (Xcode signed in as the team's Account Holder), no certificate, profile or notary
+password is needed. This archives with `generate.py --signing development --distribution`, lets `xcodebuild -exportArchive` sign again and
+notarise, checks the app with `verify.py` and makes the zip:
+
+```bash
+python3 release.py --xcode --team TEAM --derived-data <folder outside iCloud> --output <folder>
+```
+
 No release has been made yet.
 
 ## App icon

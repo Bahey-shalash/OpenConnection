@@ -111,6 +111,8 @@ def build_argument_parser():
     # development NetworkExtension entitlement values; for local testing only. developer-id: the distribution form
     # with manual profiles.
     parser.add_argument('--signing', choices=['none', 'development', 'developer-id'], default='none')
+    # With --signing development: the archive that `xcodebuild -exportArchive` signs again with Developer ID, so without developer switches.
+    parser.add_argument('--distribution', action='store_true')
     # Leave out the Endpoint Security extension (its entitlement needs Apple's separate approval).
     parser.add_argument('--no-endpoint-security', action='store_true')
     # macOS replaces an installed system extension only when CFBundleVersion increases; build.py passes build_number_from(now).
@@ -476,11 +478,11 @@ RELEASE_BUILD_SETTINGS = {'DEPLOYMENT_POSTPROCESSING': 'YES', 'STRIP_INSTALLED_P
 DEVELOPMENT_CONDITION = 'OPENCONNECTION_DEVELOPMENT'
 
 
-def configuration_settings(signing):
+def configuration_settings(signing, distribution=False):
     """The project-wide settings that differ between Debug and Release."""
     conditions = '$(inherited) ' + DEVELOPMENT_CONDITION
     release = dict(RELEASE_BUILD_SETTINGS)
-    if signing == 'development':
+    if signing == 'development' and not distribution:
         release['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] = conditions
     # XcodeGen's own value for Debug is DEBUG, which setting the key replaces.
     return {'Debug': {'SWIFT_ACTIVE_COMPILATION_CONDITIONS': conditions + ' DEBUG'}, 'Release': release}
@@ -731,7 +733,7 @@ def xcodegen_spec(arguments, team, include_endpoint_security, include_geo_seed):
     return {
         'name': 'OpenConnection',
         'options': {'deploymentTarget': {'macOS': MINIMUM_MACOS_VERSION}, 'createIntermediateGroups': True},
-        'settings': {'base': shared_build_settings(arguments, team), 'configs': configuration_settings(arguments.signing)},
+        'settings': {'base': shared_build_settings(arguments, team), 'configs': configuration_settings(arguments.signing, arguments.distribution)},
         'targets': targets,
         'schemes': {
             'OpenConnection': {
