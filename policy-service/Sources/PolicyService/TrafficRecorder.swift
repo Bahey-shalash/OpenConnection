@@ -196,8 +196,8 @@ actor TrafficRecorder {
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
     }
 
-    /// Hides connections in the live store; the caller hides them in the persistent one. Returns how many it held.
-    func hideLive(_ ids: [String], scope: UserScope) -> Int { live?.hide(connectionIDs: ids, scope: scope) ?? 0 }
+    /// Hides connections in the live store; the caller hides them in the persistent one. Returns the ones it held.
+    func hideLive(_ ids: [String], scope: UserScope) -> [String] { ids.filter { (live?.hide(connectionIDs: [$0], scope: scope) ?? 0) > 0 } }
 
     private func process(_ job: Job) async {
         if case .recording(let on) = job {

@@ -373,7 +373,13 @@ public actor TrafficStatsHub: DecisionObserver {
         users += await recorder.live?.users ?? []
         let scope = UserScope.visible(to: userID, systemAccounts: systemAccounts, among: users)
         let inLive = await recorder.hideLive(flowIDs, scope: scope)
-        return try await store.hide(connectionIDs: flowIDs, scope: scope) + inLive
+        // One that is saved too is one row of the list, so it counts once.
+        let onlyLive = inLive.isEmpty ? 0 : Self.count(inLive, missingIn: await store.history)
+        return try await store.hide(connectionIDs: flowIDs, scope: scope) + onlyLive
+    }
+    private static func count(_ flowIDs: [String], missingIn history: TrafficHistory) -> Int {
+        let users = history.users
+        return flowIDs.count { id in !users.contains { history.ledger(of: id, userID: $0) != nil } }
     }
 
     /// Erases the recorded history of every user, in the store and in the memory-only view, and commits that to disk before it returns

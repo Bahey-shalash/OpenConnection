@@ -80,6 +80,9 @@ struct TrafficStatsHubIntegrationTests {
         #expect(rows.first?.closedAt == nil, "it is open")
         #expect(rows.first?.firstSeen == Int64(start.timeIntervalSince1970))
         #expect(rows.first?.bytesIn == 4)
+        let hidden = try await hub.hide(userID: rig.user, flowIDs: ["f"])
+        #expect(hidden == 1, "one row is one connection for the person who hides it")
+        #expect(try await hub.connections(userID: rig.user, TrafficConnectionsQuery()).isEmpty)
     }
 
     @Test("switching on again resumes and forgets the live view")
