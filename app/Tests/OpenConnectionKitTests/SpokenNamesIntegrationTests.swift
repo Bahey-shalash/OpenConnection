@@ -117,6 +117,18 @@ import Testing
         #expect(SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
     }
 
+    @Test("a change of the key or the log that the service refuses is told where it was asked for")
+    func aRefusedChangeOfTheKeyOrTheLogIsTold() async throws {
+        let graph = graph()
+        await graph.store.attach(FakeBackend())
+        func names() -> [String] { SpokenTree.names(in: EncryptionAndLoggingSection().appParts(graph)) }
+        await graph.store.mirror.setLogCategory("no such category", level: .debug)
+        let problem = try #require(graph.store.mirror.syncMessage)
+        #expect(names().contains { $0.contains(problem) }, "\(names())")
+        await graph.store.mirror.setLogCategory("*", level: .debug)
+        #expect(!names().contains { $0.contains(problem) })
+    }
+
     @Test("a control without a name and an element of no kind are found")
     func faultsAreFound() {
         let view = VStack {

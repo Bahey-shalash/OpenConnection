@@ -219,6 +219,8 @@ struct EncryptionAndLoggingSection: View {
     @State private var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            // Only an administrator may change what is here. Without this a refused change just jumped back.
+            if let problem = mirror.syncMessage { Banner(text: problem).spoken(tr(problem)) }
             CardSection("Encryption") {
                 DisclosureGroup("Change the Encryption Key", isExpanded: settingsStore.fold("key").moving(.standard)) { keyChange }
             }
