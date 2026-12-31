@@ -49,6 +49,31 @@ struct ConfigurationTests {
         #expect(!old.mayMean(NetworkContext(networkFingerprint: "gw:10.0.0.1", routerHardwareAddress: router)))
     }
 
+    /// Routers of the group protocols answer with the same hardware address everywhere. An older version stored it, and nothing reports it any more.
+    @Test("an entry stored with a hardware address many routers share is read by the rest of it: its Wi-Fi name, or else a question")
+    func anEntryWithASharedRouterIsReadByTheRest() throws {
+        let address = "gw:10.0.0.1"
+        for shared in ["00:00:0c:9f:f0:01", "00:07:b4:00:01:01", "00:00:5e:00:01:01"] {
+            let bare = NetworkMatch(networkFingerprint: address, routerHardwareAddress: shared)
+            let named = NetworkMatch(networkFingerprint: address, routerHardwareAddress: shared, wifiSSID: "Office")
+            let configuration = Configuration(
+                policy: Policy(rules: []), profiles: [Profile(id: "bare", name: "B", networks: [bare]), Profile(id: "named", name: "N", networks: [named])])
+            func picked(_ router: String?, _ ssid: String? = nil, _ gateway: String = address) -> String? {
+                configuration.automaticProfile(for: NetworkContext(networkFingerprint: gateway, routerHardwareAddress: router, wifiSSID: ssid))?.id
+            }
+            #expect(picked(nil, "Office") == "named", "\(shared)")
+            #expect(picked(nil, "Elsewhere") == nil && picked(nil, "Office", "gw:10.0.0.2") == nil)
+            // Two companies look the same here, so neither may be taken for the other without a word.
+            #expect(picked(nil) == nil && picked("10:00:00:00:00:01") == nil)
+            #expect(bare.mayMean(NetworkContext(networkFingerprint: address)))
+            #expect(!bare.mayMean(NetworkContext(networkFingerprint: "gw:10.0.0.2")))
+            #expect(!bare.mayMean(NetworkContext(networkFingerprint: address, routerHardwareAddress: "10:00:00:00:00:01")), "a router that is told apart")
+            #expect(!named.mayMean(NetworkContext(networkFingerprint: address, wifiSSID: "Office")))
+            #expect(bare.isWellFormed && bare.knowsOnlyTheRoutersAddress && !named.knowsOnlyTheRoutersAddress)
+            #expect(try JSONDecoder().decode(NetworkMatch.self, from: JSONEncoder().encode(bare)) == bare, "kept as it was stored")
+        }
+    }
+
     @Test("an entry with a router reads in an older version, and one with a router but no address is refused")
     func anEntryWithARouterReadsInAnOlderVersion() throws {
         let entry = NetworkMatch(networkFingerprint: "gw:192.168.1.1", routerHardwareAddress: "10:00:00:00:00:01")
