@@ -259,69 +259,69 @@ extension RuleRepository {
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
         let opposing = rules.filter { $0.action == .allow && pair($0) }.map(\.id)
-        let priority = rankOverTimedAllows(of: record)
-        if let existing = rules.first(where: { $0.action == .deny && $0.profileID == nil && pair($0) }) {
-            if !opposing.isEmpty { try delete(ruleIDs: opposing) }
-            if existing.enabled == false || (existing.priority ?? RulePriority.regular) < priority {
-                var on = existing
-                on.enabled = nil
-                on.priority = max(priority, existing.priority ?? priority)
-                try update(on)
-                return on
-            }
-            return existing
-        }
-        var rule = Rule(id: UUID().uuidString, action: .deny, priority: priority, destination: target)
-        rule.process = IdentityPattern(path: record.processPath)
-        rule.direction = .outgoing
-        rule.notes = "Created from History: \(record.processName) to \(record.destination)."
-        if !opposing.isEmpty { try delete(ruleIDs: opposing) }
-        return try add(rule, approved: true)
-    }
-
-    /// The rank a block of this server needs to hold now: that of the strongest timed allow from the menu bar or the Map that lets the
-    /// program reach it with its whole domain or with everything. At the same rank the narrower block wins.
-    private func rankOverTimedAllows(of record: DestinationRecord) -> Int {
-        let host = record.destination.lowercased()
-        let allows = rules.individual.filter { r in
-            guard r.id.hasPrefix(TemporaryVerdicts.originPrefix), r.action == .allow, r.enabled != false,
-                let lifetime = r.lifetime, lifetime.isTemporary, !lifetime.hasExpired(at: now),
-                r.process == nil || AppSubject.isSame(r.process?.path, record.processPath)
-            else { return false }
-            guard let target = r.destination else { return true }
-            return target.kind == .domain && target.value.map { Self.isUnder(host, $0) } == true
-        }
-        return allows.reduce(RulePriority.regular) { max($0, $1.priority ?? RulePriority.regular) }
+        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) }
+        return try decide(Self.rule(.deny, record, target), for: record, existing: existing, removing: opposing)
     }
 
     /// Lets one program reach one server. With a profile it applies only while that profile is active; without, in every profile (and a block
-    /// made by `blockForProgram` for the pair is removed). Its priority is High, so it overrides blocklists.
+    /// made by `blockForProgram` for the pair is removed). Its priority is at least High, so it overrides blocklists.
     @discardableResult public func allow(_ record: DestinationRecord, inProfile profileID: String?) throws -> Rule {
         try guardEditing()
         if let profileID, !profiles.contains(where: { $0.id == profileID }) { throw StoreError.notFound }
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
-        if profileID == nil {
-            let opposing = rules.filter { $0.action == .deny && $0.profileID == nil && pair($0) }.map(\.id)
-            if !opposing.isEmpty { try delete(ruleIDs: opposing) }
-        }
-        if let existing = rules.first(where: {
+        let opposing = profileID == nil ? rules.filter { $0.action == .deny && $0.profileID == nil && pair($0) }.map(\.id) : []
+        let existing = rules.first {
             $0.action == .allow && $0.profileID == profileID && pair($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
-        }) {
-            if existing.enabled == false {
-                var on = existing
-                on.enabled = nil
-                try update(on)
-                return on
-            }
-            return existing
         }
-        var rule = Rule(id: UUID().uuidString, action: .allow, priority: Self.destinationAllowPriority, destination: target)
+        var rule = Self.rule(.allow, record, target)
+        rule.priority = Self.destinationAllowPriority
+        rule.profileID = profileID
+        return try decide(rule, for: record, existing: existing, removing: opposing)
+    }
+
+    private static func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {
+        var rule = Rule(id: UUID().uuidString, action: action, priority: RulePriority.regular, destination: target)
         rule.process = IdentityPattern(path: record.processPath)
         rule.direction = .outgoing
-        rule.profileID = profileID
         rule.notes = "Created from History: \(record.processName) to \(record.destination)."
-        return try add(rule, approved: true)
+        return rule
+    }
+
+    /// Ranks `rule` against the rules in force, as the menu bar and the Map do, and saves it, or `existing` at that rank where there is one.
+    /// Says so when a rule that is not this action's to touch still decides.
+    private func decide(_ rule: Rule, for record: DestinationRecord, existing: Rule?, removing: [String]) throws -> Rule {
+        let profile = rule.profileID ?? activeProfileID
+        let connections = Self.connections(of: record, at: now)
+        func ranking() -> TemporaryVerdictRanking? { self.ranking(inProfile: profile) { CodeSignatureInfo.read(path: $0) } }
+        let change = ranking()?.change(for: rule, over: connections, removing: removing)
+        let ranked = change?.add ?? rule
+        var kept = ranked
+        if var old = existing {
+            old.enabled = nil
+            old.priority = max(old.priority ?? RulePriority.regular, ranked.priority ?? RulePriority.regular)
+            if old != existing { try update(old) }
+            kept = old
+        } else {
+            kept = try add(ranked, approved: true)
+        }
+        let replaced = change?.remove ?? removing
+        if !replaced.isEmpty { try delete(ruleIDs: replaced) }
+        if change?.isProven != true || existing != nil, ranking()?.holds(kept, for: connections) == false {
+            let app = AppName.ofProcess(record.processPath)
+            throw StoreError.invalid(rule.action == .allow ? tr("Another rule still blocks %@.", app) : tr("Another rule still allows %@.", app))
+        }
+        return kept
+    }
+    /// What the row stands for, as the ranking is asked about it: each address it was seen at, under its name.
+    private static func connections(of record: DestinationRecord, at now: Date) -> [MonitorConnection] {
+        let isAddress = IPAddressSyntax.isValid(record.destination)
+        let addresses = isAddress || record.addresses.isEmpty ? [record.destination] : record.addresses
+        return addresses.map { address in
+            MonitorConnection(
+                id: record.key, processPath: record.processPath, host: isAddress ? nil : record.destination.lowercased(), remoteAddress: address,
+                remotePort: record.ports.first, firstSeen: now)
+        }
     }
 }
 

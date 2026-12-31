@@ -118,12 +118,7 @@ public struct Allowance: Equatable, Sendable {
             action: action, connections: connections, level: level, title: title, via: via, duration: duration, at: store.now, session: loginSessionID)
     }
     /// Ranks against the rules as they stand now.
-    var ranking: TemporaryVerdictRanking? {
-        guard let policy = try? store.configuration.policy(forProfile: store.activeProfileID) else { return nil }
-        return TemporaryVerdictRanking(
-            rules: store.rules, policy: policy, lists: Set(store.repository.blocklists.map(\.id)), profileID: store.activeProfileID, now: store.now,
-            readSignature: readSignature)
-    }
+    var ranking: TemporaryVerdictRanking? { store.repository.ranking(inProfile: store.activeProfileID, readSignature: readSignature) }
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         var connections = monitor.records(for: row)
         // What the row stood for may have left the list while its menu was open. A row of one program still names it; for a server's own row

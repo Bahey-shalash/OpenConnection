@@ -64,8 +64,9 @@ struct TemporaryVerdictRanking {
         return rule
     }
 
-    func change(for verdict: Rule, over connections: [MonitorConnection]) -> Change {
-        let remove = replaced(by: verdict).map(\.id)
+    /// `removing` are rules that go with it, on top of those it takes the place of.
+    func change(for verdict: Rule, over connections: [MonitorConnection], removing: [String] = []) -> Change {
+        let remove = removing + replaced(by: verdict).map(\.id).filter { !removing.contains($0) }
         let (add, isProven) = rank(verdict, over: connections, without: Set(remove))
         var closes: AppSubject?
         // "Blocked" has to mean blocked: the places of a program that is blocked for good do not stay open.
@@ -477,6 +478,8 @@ struct TemporaryVerdictRanking {
     /// takes what verdicts allowed it at single places and through helpers. Rules of a list or a profile, another user's, switched off ones and
     /// those that only present are not a verdict's to delete.
     private func replaced(by verdict: Rule) -> [Rule] {
+        // A rule of one profile takes nothing away that holds in every profile.
+        guard verdict.profileID == nil else { return [] }
         let subject = verdict.process?.path.map(subject)
         let blocksAll = verdict.action == .deny && verdict.destination == nil && verdict.helper == nil
         return rules.individual.filter { old in
@@ -513,5 +516,14 @@ struct TemporaryVerdictRanking {
             rule.priority = rule.lifetime == nil ? RulePriority.regular : RulePriority.high
             return rule
         }
+    }
+}
+
+extension RuleRepository {
+    /// The ranking against the rules as they stand now, as they are in `profile`.
+    func ranking(inProfile profile: String?, readSignature: @escaping (String) -> CodeSignatureInfo?) -> TemporaryVerdictRanking? {
+        guard let policy = try? configuration.policy(forProfile: profile) else { return nil }
+        return TemporaryVerdictRanking(
+            rules: rules, policy: policy, lists: Set(blocklists.map(\.id)), profileID: profile, now: now, readSignature: readSignature)
     }
 }

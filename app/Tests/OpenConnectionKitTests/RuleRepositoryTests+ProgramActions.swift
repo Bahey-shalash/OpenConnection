@@ -100,4 +100,42 @@ extension RuleRepositoryTests {
         #expect(throws: StoreError.locked) { try store.repository.blockForProgram(record()) }
         #expect(store.rules.isEmpty)
     }
+
+    @Test("a block from History holds against what allows the app at a higher rank", arguments: [RulePriority.high, RulePriority.extraHigh])
+    func blockForProgramHoldsAgainstAHigherAllow(priority: Int) throws {
+        let store = makeStore()
+        let r = record()
+        var domain = Rule(id: "domain", action: .allow, priority: priority, destination: Destination(.domain, "example.com"))
+        domain.process = IdentityPattern(path: app)
+        _ = try store.add(domain, approved: true)
+        _ = try store.repository.blockForProgram(r)
+        #expect(store.repository.status(of: r).kind == .blocked)
+        #expect(store.repository.status(of: record(app, "www.example.com")).kind == .allowed, "the rest of the domain stays open")
+    }
+
+    @Test("an allow from History holds against a block of the whole app, and only for that server")
+    func allowHoldsAgainstAWholeAppBlock() throws {
+        let store = makeStore()
+        let r = record()
+        var whole = Rule(id: "whole", action: .deny, priority: RulePriority.extraHigh)
+        whole.process = IdentityPattern(path: app)
+        _ = try store.add(whole, approved: true)
+        _ = try store.repository.allow(r, inProfile: nil)
+        #expect(store.repository.status(of: r).kind == .allowed)
+        #expect(store.repository.status(of: record(app, "www.example.org")).kind == .blocked)
+    }
+
+    @Test("History says so when a rule it may not touch still decides")
+    func historySaysWhenARuleStillDecides() throws {
+        let store = makeStore()
+        var narrow = Rule(id: "port", action: .allow, priority: RulePriority.extraHigh, destination: Destination(.host, "api.example.com"))
+        narrow.process = IdentityPattern(path: app)
+        narrow.ports = [PortRange(443)]
+        _ = try store.add(narrow, approved: true)
+        #expect(throws: StoreError.invalid(tr("Another rule still allows %@.", AppName.ofProcess(app)))) {
+            try store.repository.blockForProgram(record())
+        }
+        #expect(store.rules.contains { $0.action == .deny }, "what could be done was done")
+        #expect(store.rule("port") != nil)
+    }
 }
