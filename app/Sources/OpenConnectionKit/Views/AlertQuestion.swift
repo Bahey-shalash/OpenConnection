@@ -29,7 +29,15 @@ struct AlertQuestion: View {
             }
             Spacer(minLength: 0)
             VStack(alignment: .trailing, spacing: 6) {
-                if queuedBehind > 0 { chip(Text("\(queuedBehind) more…")).help(Text("More questions wait behind this one.")) }
+                // On the Questions page the others are listed below.
+                if queuedBehind > 0, isInWindow {
+                    Button {
+                        navigator.open(.page(.alerts))
+                    } label: {
+                        chip(Text("\(queuedBehind) more…"))
+                    }.buttonStyle(.plain)
+                        .help(Text("More questions wait behind this one."))
+                }
                 if let attempts = AlertPresentation.attemptsText(for: request) {
                     chip(Text(verbatim: attempts)).help(Text("The app tried again while this question was open. Your answer goes to every attempt."))
                 }

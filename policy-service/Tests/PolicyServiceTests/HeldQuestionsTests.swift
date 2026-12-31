@@ -55,6 +55,19 @@ struct HeldQuestionsTests {
         #expect(decided(try await c.evaluate(flow("again"), principal: me)) == nil, "it asks")
     }
 
+    @Test("a program that starts anew for every attempt is one question")
+    func startedAnew() async throws {
+        let c = try coordinator()
+        await c.setQuestionHolders([501: true])
+        for run in 0..<3 {
+            var attempt = flow("r\(run)")
+            attempt.process.instanceID = "run \(run)"
+            _ = try await c.evaluate(attempt, principal: me)
+        }
+        await c.setQuestionHolders([:])
+        #expect(await c.takeHeldQuestions(for: 501).map(\.attempts) == [3])
+    }
+
     @Test("rules, lists, the mode and the switches decide as before")
     func theRestIsUnchanged() async throws {
         let allow = Rule(id: "allow", action: .allow, destination: Destination(.ip, "192.0.2.1"))

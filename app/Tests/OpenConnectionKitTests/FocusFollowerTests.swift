@@ -89,7 +89,7 @@ import Testing
         await model.store.flushRemote()
         await model.focus.changed(to: FocusChoice(holdsQuestions: true))
         await backend.holdFocus(
-            FocusStatus(choice: FocusChoice(holdsQuestions: true), changedAt: 1_800_000_000), questions: [held("one.example.com"), held("two.example.com")])
+            FocusStatus(choice: FocusChoice(holdsQuestions: true), changedAt: 1_800_000_000), questions: [held("one.example.com"), held("one.example.com"), held("two.example.com")])
         #expect(model.alerts.queue.pending.isEmpty)
         clock.advance(by: 60)
         await model.focus.changed(to: FocusChoice())
@@ -99,6 +99,7 @@ import Testing
         #expect(model.store.rules.isEmpty)
         let front = try #require(model.alerts.queue.current)
         #expect(!AlertRuleBuilder.lifetimes(for: front).contains(.once), "there is no connection left to allow once")
+        #expect(AlertPresentation.warnings(for: front).first?.hasPrefix("Your Focus was on") == true, "the card names the reason")
         // A second end of the Focus brings nothing twice.
         clock.advance(by: 1)
         await model.focus.changed(to: FocusChoice())

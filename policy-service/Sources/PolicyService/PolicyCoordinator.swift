@@ -122,8 +122,8 @@ public actor PolicyCoordinator {
 
     /// Collects the question `flow` would have asked. One that is on screen already is not asked twice.
     private func hold(_ flow: Flow, principal: AgentPrincipal, evidence: Decision, for holder: UInt32) {
-        guard let question = try? FlowLedger.Question(flow: flow, evidence: evidence), ledger.token(asking: question) == nil,
-            !held.isRepeated(question, for: holder)
+        guard let onScreen = try? FlowLedger.Question(flow: flow, evidence: evidence), ledger.token(asking: onScreen) == nil,
+            let question = try? FlowLedger.Question(flow: flow, evidence: evidence, anyRun: true), !held.isRepeated(question, for: holder)
         else { return }
         let prompt = Prompt(
             token: UUID(), flow: flow, principal: principal, ruleID: evidence.ruleID, hideFromMonitor: evidence.hideFromMonitor, policyEvidence: evidence,

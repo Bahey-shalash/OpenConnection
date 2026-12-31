@@ -81,7 +81,11 @@ public enum AlertPresentation {
     /// The Warnings tab: one sentence for each thing that makes this alert unusual.
     static func warnings(for request: AlertRequest) -> [String] {
         var warnings: [String] = []
-        if request.isLate { warnings.append(tr("macOS could not wait longer, so this connection was blocked. Your answer counts from the next try on.")) }
+        if request.waitedForFocus {
+            warnings.append(tr("Your Focus was on, so this connection was blocked. Your answer counts from the next try on."))
+        } else if request.isLate {
+            warnings.append(tr("macOS could not wait longer, so this connection was blocked. Your answer counts from the next try on."))
+        }
         if request.evidenceUnresolved {
             warnings.append(
                 tr("Your rules give no clear answer for this connection, so OpenConnection asks you.") + " "

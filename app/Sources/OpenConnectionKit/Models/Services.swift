@@ -224,10 +224,13 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     var flow: Flow?
     /// macOS gave the connection up before an answer came. The question stays, and the answer makes a rule for the next try.
     public private(set) var isLate = false
+    /// It is late because a Focus kept the question back, not because macOS stopped waiting.
+    public private(set) var waitedForFocus = false
     /// This question once nobody waits for its answer any more. A rule then has to name the copy of the program itself.
-    func turnedLate() -> AlertRequest {
+    func turnedLate(waitedForFocus: Bool = false) -> AlertRequest {
         var late = self
         late.isLate = true
+        late.waitedForFocus = waitedForFocus
         late.serviceFillsTokens = false
         late.attempts = nil
         return late

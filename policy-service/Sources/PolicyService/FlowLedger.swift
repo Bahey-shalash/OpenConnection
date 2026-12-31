@@ -22,8 +22,14 @@ struct FlowLedger {
         private let ruleID: String?
         private let hideFromMonitor: Bool
 
-        init(flow: Flow, evidence: Decision) throws {
+        /// - Parameter anyRun: also the same for the program started another time. For questions nobody waits for: their answer cannot be about
+        ///   one run of the program.
+        init(flow: Flow, evidence: Decision, anyRun: Bool = false) throws {
             var flow = flow
+            if anyRun {
+                flow.process.instanceID = nil
+                flow.helper?.instanceID = nil
+            }
             flow.id = ""
             flow.timestamp = Date(timeIntervalSince1970: 0)
             // The client's port changes with every attempt.

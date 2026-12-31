@@ -26964,6 +26964,16 @@
         }
       }
     },
+    "Your Focus was on, so this connection was blocked. Your answer counts from the next try on.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Fokus war aktiv, daher wurde diese Verbindung blockiert. Ihre Antwort gilt ab dem nächsten Versuch."
+          }
+        }
+      }
+    },
     "macOS could not wait longer, so this connection was blocked. Your answer counts from the next try on.": {
       "localizations": {
         "de": {
