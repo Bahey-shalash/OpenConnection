@@ -62,6 +62,20 @@ extension NetworkDiscoveryTests {
         await bench.discovery.stop()
     }
 
+    @Test("a repeated report about a network whose router stayed unknown does not call it unsettled again")
+    func aRepeatDoesNotUnsettleANetwork() async {
+        await bench.discovery.start()
+        await bench.report(.wifi("192.168.1.1"))
+        await bench.finishLooking()
+        await bench.report(.wifi("192.168.1.1"))
+        await bench.finishLooking()
+        #expect(bench.target.changes.map(\.isSettling) == [true, nil])
+        await bench.report(.offline)
+        await bench.report(.wifi("192.168.1.1"))
+        #expect(bench.target.changes.last?.isSettling == true, "a network joined again settles again")
+        await bench.discovery.stop()
+    }
+
     @Test("an entry the kernel dropped does not take the router from a network this Mac did not leave")
     func aDroppedEntryKeepsTheRouter() async {
         await bench.discovery.start()

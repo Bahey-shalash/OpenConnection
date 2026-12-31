@@ -139,6 +139,8 @@ public actor NetworkDiscovery {
     private var router: String?
     private var routerLooks: Task<Void, Never>?
     private var isLooking = false
+    /// The first looks in this network have run their course. A report that repeats it looks again without calling it unsettled.
+    private var hasSettled = false
     /// The last change that took effect. nil until one did, and after a failure, which may have taken effect in part: whatever network
     /// comes next, also the one before, is then handed over.
     private var applied: NetworkSnapshot?
@@ -202,6 +204,7 @@ public actor NetworkDiscovery {
         path = nil
         network = nil
         router = nil
+        hasSettled = false
         applied = nil
         let backlog = accepted.value
         delivered = max(delivered, backlog)
@@ -220,7 +223,10 @@ public actor NetworkDiscovery {
                 if visibleNetwork == network { look() } else { enter(visibleNetwork) }
             case .routerLook(let last):
                 look()
-                if last { stopLooking() }
+                if last {
+                    stopLooking()
+                    hasSettled = true
+                }
             case .retry: break
             }
             await apply()
@@ -236,7 +242,7 @@ public actor NetworkDiscovery {
     }
     /// Takes over what the source reported and starts looking for the router. In a network that is left, its router is forgotten.
     private func enter(_ seen: ObservedPath?) {
-        if seen != network { router = nil }
+        if seen != network { (router, hasSettled) = (nil, false) }
         network = seen
         stopLooking()
         guard let seen, seen.satisfied, seen.gateway != nil else { return }
@@ -281,7 +287,7 @@ public actor NetworkDiscovery {
         return NetworkSnapshot(
             satisfied: network.satisfied, interfaceName: network.interfaceName,
             interfaceKind: network.interfaceKind.map { NetworkInterfaceKind(rawValue: $0.rawValue) }, gateway: network.gateway,
-            routerHardwareAddress: router, isSettling: isLooking && router == nil ? true : nil,
+            routerHardwareAddress: router, isSettling: isLooking && !hasSettled && router == nil ? true : nil,
             ssid: network.satisfied && network.interfaceKind == .wifi ? wifi.ssid(forInterface: network.interfaceName) : nil,
             vpnRemoteHostname: services.vpns.first.flatMap { $0.server ?? $0.name }, vpns: services.vpns.isEmpty ? nil : services.vpns, observedAt: clock.now())
     }
