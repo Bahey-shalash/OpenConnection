@@ -15,6 +15,8 @@ struct RulesSection: View {
     /// Search text asked for from elsewhere, for the rules list to take.
     @Binding var searchRequest: String?
     var newGroup: () -> Void
+    /// Shows all rules instead of what is gone. Not through `scope`: that is a step the person took, and Back would lead to the gone page again.
+    var leave: () -> Void
     /// Whether the list on screen has its own capsule.
     private var hasCapsule: Bool { RuleSidebarItem.everyday.contains(scope) || scope == .proposed }
 
@@ -55,7 +57,7 @@ struct RulesSection: View {
         // Each list says its own title over this one. Without one that stays, the window kept the title of the list before (macOS 27.3).
         .navigationTitle(tr("Rules"))
         .motion(.standard, value: repository.proposals.isEmpty)
-        .onChange(of: gone, initial: true) { if gone { scope = .all } }
+        .onChange(of: gone, initial: true) { if gone { leave() } }
     }
     /// The group, list or profile on screen was deleted.
     private var gone: Bool {

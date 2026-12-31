@@ -94,7 +94,10 @@ public struct MainWindowView: View {
         case .apps: AppsView(selection: $location.selectedApp, open: { go($0) })
         case .destinations: DestinationsView()
         case .alerts: AlertQueueView()
-        case .rules: RulesSection(scope: visiting(location.ruleScope) { .rules($0) }, searchRequest: $location.ruleSearch, newGroup: { sheet = .group })
+        case .rules:
+            RulesSection(
+                scope: visiting(location.ruleScope) { .rules($0) }, searchRequest: $location.ruleSearch, newGroup: { sheet = .group },
+                leave: { location.ruleScope = .all })
         case .blocklists: BlockingView(open: { go($0) }, addList: { sheet = .blocklist(name: $0, url: $1) })
         case .subscriptions: SubscriptionsView()
         case .dns: DNSPage()

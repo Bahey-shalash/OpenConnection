@@ -83,4 +83,23 @@ import Testing
             #expect(window.title == title)
         }
     }
+
+    @Test("a group that is gone is passed on the way back")
+    func aGoneGroupIsPassedOnTheWayBack() async throws {
+        let (graph, window) = try await openedOnHome()
+        defer { window.close() }
+        let group = try graph.store.repository.addGroup(name: "Gone")
+        for stop: MainDestination in [.rules(.group(group.id)), .dns] {
+            graph.navigator.open(stop)
+            try await settle(window)
+        }
+        try graph.store.repository.deleteGroup(group.id, deleteRules: true)
+        graph.navigator.open(.back)
+        try await settle(window)
+        #expect(window.title == "Rules")
+        #expect(!graph.navigator.trail.ahead.isEmpty, "the way forward is not lost")
+        graph.navigator.open(.back)
+        try await settle(window)
+        #expect(window.title == "Home")
+    }
 }
