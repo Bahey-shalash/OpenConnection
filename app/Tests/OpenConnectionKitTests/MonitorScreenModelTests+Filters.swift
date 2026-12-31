@@ -104,4 +104,27 @@ extension MonitorScreenModelTests {
         #expect(bars.map(\.denied) == [0, 0, 0, 0, 0, 1])
         #expect(MonitorAggregator.chart(of: [], like: []).isEmpty)
     }
+
+    @Test("a filter that leaves nothing at a picked place empties the list instead of dropping the pick")
+    func aFilterDoesNotDropThePickedPlace() async throws {
+        let now = GeoMapFakes.now
+        let at = Int64(now.timeIntervalSince1970)
+        let model = MonitorScreenModel(clock: ManualClock(now: now))
+        let berlin: [String: Any] = ["kind": "located", "countryCode": "DE", "city": "Berlin", "latitude": 52.5, "longitude": 13.4]
+        let ashburn: [String: Any] = ["kind": "located", "countryCode": "US", "city": "Ashburn", "latitude": 39.0, "longitude": -77.5]
+        let traffic = FakeTraffic()
+        traffic.rows = [
+            try FakeTraffic.row("fine", process: "/bin/a", host: nil, domain: nil, lastSeen: at, location: berlin),
+            try FakeTraffic.row("stopped", process: "/bin/b", host: nil, domain: nil, outcome: .denied, lastSeen: at, location: ashburn)
+        ]
+        traffic.geo = try GeoMapFakes.standard()
+        model.feed.trafficSource = traffic
+        model.geo.source = traffic
+        model.geo.visible = true
+        await model.refresh()
+        model.geo.toggle("DE||Berlin")
+        model.toggleFilter(.denied)
+        #expect(model.records.isEmpty, "nothing was blocked in Berlin")
+        #expect(model.rows.isEmpty)
+    }
 }

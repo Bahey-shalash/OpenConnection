@@ -129,7 +129,10 @@ extension TrafficLocation {
 
     /// The places the user selected, for filtering connection rows.
     var selectedPlaces: Set<PlaceKey> {
-        selection.isEmpty ? [] : Set(markers.filter { selection.contains($0.id) }.map(\.location.place))
+        guard !selection.isEmpty else { return [] }
+        // The service's groups too: a filter takes a place's marker away, and the pick must still hold then.
+        let known = markers.map { ($0.id, $0.location) } + (summary?.groups ?? []).map { ($0.key, $0.location) }
+        return Set(known.filter { selection.contains($0.0) }.map(\.1.place))
     }
     public var hasSelection: Bool { !selection.isEmpty }
     public func toggle(_ id: String, extend: Bool = false) {
