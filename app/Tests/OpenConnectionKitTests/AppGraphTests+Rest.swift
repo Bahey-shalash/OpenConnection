@@ -133,6 +133,24 @@ extension AppGraphTests {
         #expect(model.hasUnfinishedWork, "made-up connections are nowhere else")
     }
 
+    @Test("what was typed for a new rule, profile or group holds a renewal back until it is made or dropped")
+    func halfTypedFormsHoldARenewalBack() {
+        let model = AppGraph.testing()
+        let screen = model.rulesScreen
+        screen.newRuleDraft.keep(RuleDraft(now: model.clock.now()), isBlank: true)
+        #expect(!model.hasUnfinishedWork, "an empty form is nothing to lose")
+        screen.newRuleDraft.keep(RuleDraft(now: model.clock.now()), isBlank: false)
+        #expect(model.hasUnfinishedWork)
+        screen.newRuleDraft.clear()
+        screen.newProfileDraft.keep(NewProfileForm(name: "Caf"), isBlank: false)
+        #expect(model.hasUnfinishedWork)
+        screen.newProfileDraft.clear()
+        screen.newGroupDraft.keep(NewGroupForm(name: "Wor"), isBlank: false)
+        #expect(model.hasUnfinishedWork)
+        screen.newGroupDraft.clear()
+        #expect(!model.hasUnfinishedWork)
+    }
+
     /// Closes the last window of `old`, waits until it has left, and gives the copy that takes its place, not at work yet.
     private func successor(of old: AppGraph, process: FakeAppProcess, clock: ManualClock, files: InMemoryFileSystem, notifier: RecordingNotifier) async
         -> AppGraph
