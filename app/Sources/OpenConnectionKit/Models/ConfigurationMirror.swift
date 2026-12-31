@@ -140,6 +140,7 @@ import PolicyWire
             settingsSync.apply(settings)
             syncMessage = nil
             await refreshStatus()
+            await readLogCategoriesAgain(from: backend)
             let repairs = (try? await backend.revisions())?.repairs
             guard mine == connectionNumber else { return }
             status.repairs = repairs

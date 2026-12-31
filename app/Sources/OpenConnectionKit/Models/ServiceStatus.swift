@@ -147,6 +147,11 @@ extension ConfigurationMirror {
             syncMessage = nil
         } catch { syncMessage = errorText(error) }
     }
+    /// The service keeps the levels only while it runs, so the ones read before it started again say nothing any more.
+    func readLogCategoriesAgain(from backend: any ConfigurationBackend) async {
+        guard !status.logCategories.isEmpty else { return }
+        status.logCategories = (try? await backend.logCategories()) ?? []
+    }
     public func setLogCategory(_ name: String, level: LogLevel) async {
         guard let backend else { return }
         do {
