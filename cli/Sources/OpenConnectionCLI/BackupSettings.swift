@@ -49,4 +49,93 @@ enum BackupSettings {
         let kept = now.automaticAllow == nil ? ["alert.timeoutEnabled", "alert.timeoutAction"] : ["alert"]
         for key in kept { restored.set("settings." + key, to: current.lookup("settings." + key)) }
     }
+
+    /// The rules noted as waiting for a look. The app keeps that beside the rules, at `rules.<id>.approved`.
+    static func unapproved(in settings: JSONValue) -> Set<String> {
+        guard case .object(let notes)? = settings.lookup("rules") else { return [] }
+        return Set(notes.filter { $0.value.lookup("approved") == .bool(false) }.keys)
+    }
+
+    /// Brings those notes in line with the rules of a `.lsbackup`, which states it in each rule. False when nothing had to change.
+    /// A settings object the app has not written holds no notes: the app could not read one that had them alone.
+    static func noteApproval(of rules: [Rule], in settings: inout JSONValue, at date: Date) -> Bool {
+        guard settings.lookup("settings") != nil else { return false }
+        var notes: [String: JSONValue] = [:]
+        if case .object(let held)? = settings.lookup("rules") { notes = held }
+        let before = notes
+        let now = JSONValue.string(date.formatted(.iso8601))
+        for rule in rules {
+            let waits = rule.isApproved == false
+            guard waits || notes[rule.id] != nil else { continue }
+            var note = notes[rule.id] ?? .object(["created": now, "modified": now])
+            note.set("approved", to: .bool(!waits))
+            notes[rule.id] = note
+        }
+        guard notes != before else { return false }
+        settings.set("rules", to: .object(notes))
+        return true
+    }
+
+    /// Marks the rules the app has noted as waiting for a look, for a file that states it in the rule.
+    static func markUnapproved(in configuration: inout Configuration, settings: Data) throws {
+        guard !settings.isEmpty else { return }
+        let waiting = unapproved(in: try JSONValue.parse(settings))
+        configuration.policy.rules = configuration.policy.rules.mapIndividual { rule in
+            var rule = rule
+            if waiting.contains(rule.id) { rule.isApproved = false }
+            return rule
+        }
+    }
+
+    /// The settings object a restore writes, from the file's settings and those in force. nil when there is nothing the app could read.
+    static func toRestore(_ file: JSONValue, merged: Bool, terminalStaysOn: Bool, service: any ServiceAPI) async throws -> JSONValue? {
+        var restored = file
+        let live = try await service.settings().data
+        let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
+        if merged {
+            restored = members(of: restored, over: current)
+            // Each rule of the file says itself whether it waits for a look (`approvalNoted`).
+            restored.set("rules", to: nil)
+        }
+        do { try PreferenceKinds.check(all: restored) } catch {
+            throw CLIError.failure("the app could not read the settings of this file: \(error) (--no-settings restores the rest)")
+        }
+        if merged, case .object(let incoming) = restored, case .object(let base) = current {
+            restored = .object(base.merging(incoming) { _, new in new })
+        }
+        keepProgramAccess(of: current, in: &restored, terminalStaysOn: terminalStaysOn)
+        keepWhatTheAppAloneChanges(of: current, in: &restored)
+        // The app cannot read a settings object without its `settings`: other programs' keys do not make one on a service that has none.
+        return !merged || restored.lookup("settings") != nil ? restored : nil
+    }
+
+    /// `settings`, or the settings in force, with the notes on which rules of a `.lsbackup` wait for a look.
+    static func approvalNoted(
+        _ configuration: Configuration, over settings: JSONValue?, service: any ServiceAPI, at date: Date
+    ) async throws -> JSONValue? {
+        var target = settings
+        if target == nil {
+            let live = try await service.settings().data
+            target = live.isEmpty ? nil : try JSONValue.parse(live)
+        }
+        guard var noted = target, BackupSettings.noteApproval(of: configuration.policy.rules.individual, in: &noted, at: date) else { return settings }
+        return noted
+    }
+
+    /// What programs may do is given in the app, so a file cannot widen it and the service would refuse the settings that try. The current
+    /// permissions stay; a switch stays on when the file has it on too, or, for the terminal, when asked for.
+    private static func keepProgramAccess(of current: JSONValue, in restored: inout JSONValue, terminalStaysOn: Bool) {
+        let security = "settings.security."
+        for key in ["programAccess", "programAccessUntil", "allowProgramAnswers"] { restored.set(security + key, to: current.lookup(security + key)) }
+        // What the DNS proxy runs with is written by this Mac from the DNS settings. A file's text would replace it where no page shows it.
+        restored.set("settings.dnsProxy", to: current.lookup("settings.dnsProxy"))
+        let now = ServiceSettings(json: current.encoded())
+        let file = ServiceSettings(json: restored.encoded())
+        func setSwitch(_ name: String, flat: String, _ on: Bool) {
+            for key in [flat, security + name] where restored.lookup(key) != nil { restored.set(key, to: .bool(on)) }
+            if on { restored.set(security + name, to: .bool(true)) }
+        }
+        setSwitch("allowTerminalAccess", flat: "allowCommandLineAccess", now.allowTerminalAccess && (file.allowTerminalAccess || terminalStaysOn))
+        setSwitch("allowGUIScripting", flat: "allowGUIScripting", now.allowGUIScripting && file.allowGUIScripting)
+    }
 }

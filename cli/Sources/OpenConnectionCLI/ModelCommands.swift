@@ -172,6 +172,7 @@ enum ModelCommands {
             exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
             globalDefaults: defaults, failOnLoss: args.flag("strict"))
         var configuration = snapshot.configuration
+        try BackupSettings.markUnapproved(in: &configuration, settings: settings.data)
         let names = try GroupNames(settings: settings.data, groups: configuration.policy.groups ?? [])
         configuration.policy.groups = configuration.policy.groups?.map(names.described)
         let result: LSBackupExportResult
@@ -270,23 +271,6 @@ enum ModelCommands {
         return Prepared(configuration: result.configuration, settings: settings, mergeSettings: true, sourceText: built, dropped: dropped)
     }
 
-    /// What programs may do is given in the app, so a file cannot widen it and the service would refuse the settings that try. The current
-    /// permissions stay; a switch stays on when the file has it on too, or, for the terminal, when asked for.
-    private static func keepProgramAccess(of current: JSONValue, in restored: inout JSONValue, terminalStaysOn: Bool) {
-        let security = "settings.security."
-        for key in ["programAccess", "programAccessUntil", "allowProgramAnswers"] { restored.set(security + key, to: current.lookup(security + key)) }
-        // What the DNS proxy runs with is written by this Mac from the DNS settings. A file's text would replace it where no page shows it.
-        restored.set("settings.dnsProxy", to: current.lookup("settings.dnsProxy"))
-        let now = ServiceSettings(json: current.encoded())
-        let file = ServiceSettings(json: restored.encoded())
-        func setSwitch(_ name: String, flat: String, _ on: Bool) {
-            for key in [flat, security + name] where restored.lookup(key) != nil { restored.set(key, to: .bool(on)) }
-            if on { restored.set(security + name, to: .bool(true)) }
-        }
-        setSwitch("allowTerminalAccess", flat: "allowCommandLineAccess", now.allowTerminalAccess && (file.allowTerminalAccess || terminalStaysOn))
-        setSwitch("allowGUIScripting", flat: "allowGUIScripting", now.allowGUIScripting && file.allowGUIScripting)
-    }
-
     /// On a new Mac or another account a person has another number, and rules for a number nobody there has apply to nobody.
     private static func noteRulesOfAnotherUser(_ configuration: Configuration, me: UInt32, _ ctx: CommandContext) {
         let people = Set(configuration.policy.rules.compactMap(\.userID).filter { (500...UInt32(Int32.max)).contains($0) })
@@ -366,24 +350,18 @@ enum ModelCommands {
             ctx.err("note: kept the online lists this Mac is subscribed to that the file does not have: \(lists.joined(separator: ", "))")
         }
         var settingsToWrite: JSONValue?
-        if !args.flag("no-settings"), var restored = prepared.settings {
-            let live = try await service.settings().data
-            let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
-            if prepared.mergeSettings { restored = BackupSettings.members(of: restored, over: current) }
-            do { try PreferenceKinds.check(all: restored) } catch {
-                throw CLIError.failure("the app could not read the settings of this file: \(error) (--no-settings restores the rest)")
-            }
-            if prepared.mergeSettings, case .object(let incoming) = restored, case .object(let base) = current {
-                restored = .object(base.merging(incoming) { _, new in new })
-            }
-            keepProgramAccess(of: current, in: &restored, terminalStaysOn: args.flag("preserve-terminal-access"))
-            BackupSettings.keepWhatTheAppAloneChanges(of: current, in: &restored)
-            // The app cannot read a settings object without its `settings`: other programs' keys do not make one on a service that has none.
-            if !prepared.mergeSettings || restored.lookup("settings") != nil { settingsToWrite = restored }
+        if !args.flag("no-settings"), let restored = prepared.settings {
+            settingsToWrite = try await BackupSettings.toRestore(
+                restored, merged: prepared.mergeSettings, terminalStaysOn: args.flag("preserve-terminal-access"), service: service)
+        }
+        let restoresSettings = settingsToWrite != nil
+        // A model file has the notes among its settings.
+        if prepared.mergeSettings {
+            settingsToWrite = try await BackupSettings.approvalNoted(configuration, over: settingsToWrite, service: service, at: ctx.env.now())
         }
         let summary =
             "\(configuration.policy.rules.count) rules, \((configuration.policy.groups ?? []).count) groups, \(configuration.profiles.count) profiles"
-            + (prepared.dropped > 0 ? " (\(prepared.dropped) rules of unmapped users dropped)" : "") + (settingsToWrite != nil ? ", settings" : "")
+            + (prepared.dropped > 0 ? " (\(prepared.dropped) rules of unmapped users dropped)" : "") + (restoresSettings ? ", settings" : "")
         if args.flag("dry-run") {
             ctx.out("Dry run: would replace revision \(current.revision) with \(summary) from \(prepared.sourceText).")
             return
