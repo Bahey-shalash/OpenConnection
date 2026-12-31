@@ -125,6 +125,27 @@ extension BackupControllerTests {
         #expect(!store.rules.contains { $0.id == "travel-exception" })
     }
 
+    @Test("a kept list forgets the profiles that go with the restore, and allows nothing everywhere for that")
+    func aKeptListForgetsTheProfilesThatGo() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        try store.addProfile(Profile(id: "home", name: "Home"))
+        await store.flushRemote()
+        let backup = try wizard(store).exportBackup(lossless: true).data
+        let held = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
+        let list = held.descriptor.groupID
+        try store.addProfile(Profile(id: "travel", name: "Travel"))
+        try store.repository.allowSite("one.example.com", profiles: ["travel"])
+        try store.repository.allowSite("two.example.com", profiles: ["home", "travel"])
+        try store.repository.setGroup(list, disabled: true, inProfile: "travel")
+        await store.flushRemote()
+        try restore(backup: backup, into: store)
+        let group = try #require(store.repository.groups.first { $0.id == list })
+        #expect(group.exceptions?.map(\.name) == ["two.example.com"])
+        #expect(group.exceptions?.first?.profiles == ["home"])
+        #expect(group.disabledInProfiles == nil)
+    }
+
     @Test("a file that the service refuses after all is not shown as loaded")
     func aRefusedFileIsNotShownAsLoaded() async throws {
         let store = makeStore()

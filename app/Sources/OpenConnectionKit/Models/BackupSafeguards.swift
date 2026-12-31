@@ -289,14 +289,27 @@ extension RuleRepository {
         let lists = groups.filter { !known.contains($0.id) && online[$0.id] != nil }
         guard !lists.isEmpty else { return incoming }
         var result = incoming
-        result.groups = (incoming.groups ?? []) + lists
-        let ids = Set(lists.map(\.id))
         let profileIDs = Set(kept.map(\.id))
+        result.groups = (incoming.groups ?? []) + lists.map { Self.limited($0, to: profileIDs) }
+        let ids = Set(lists.map(\.id))
         // A rule for a profile that goes could never apply, and the service refuses it.
         let held = policy.rules.filter { $0.groupID.map(ids.contains) == true && $0.profileID.map(profileIDs.contains) != false }
         // A rule moved into the list after the file was saved is also in the file, where it was then. The file's stays.
         let twice = Set(incoming.rules.rules(withIDs: Set(held.map(\.id))).map(\.id))
         result.rules.append(contentsOf: held.filter { !twice.contains($0.id) })
+        return result
+    }
+    /// Without what concerns profiles that are gone. A site allowed only in such a one is allowed nowhere now, not everywhere.
+    private static func limited(_ group: RuleGroup, to profiles: Set<String>) -> RuleGroup {
+        var result = group
+        let exceptions = (group.exceptions ?? []).compactMap { exception -> ListException? in
+            var exception = exception
+            exception.profiles = exception.profiles?.filter(profiles.contains)
+            return exception.profiles?.isEmpty == true ? nil : exception
+        }
+        result.exceptions = exceptions.isEmpty ? nil : exceptions
+        let off = (group.disabledInProfiles ?? []).filter(profiles.contains)
+        result.disabledInProfiles = off.isEmpty ? nil : off
         return result
     }
     /// What the app notes beside the rules of a group that a restore brings. A backup holds no more than its name and description.
