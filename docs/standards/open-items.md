@@ -160,11 +160,11 @@ The UI was rebuilt on 29 December 2026: Home, Apps, Blocking, Profiles, the menu
 A second pass on 30 December 2026 covered the map, the alert window, every sheet, movement, the app icon and the remaining texts. What follows is
 still open.
 
-- The Activity screen costs 200 MB and about 5% of a core while its map is open, against 56 MB and 0.1% for the Rules screen, and 138 MB stay after
-  the window closes: Apple's map redraws on its own and its engine is never unloaded. The owner decided on 29 December 2026 to keep Apple's
-  map all the same, and a poll that brings nothing new no longer has it drawn again. Measured in the VM on
-  29 December 2026 before that change; it has to be measured again. The memory no longer stays: the app replaces itself with a fresh copy
-  once its windows are closed (`RenewalPolicy` in Renewal.swift).
+- The Map page costs memory and work while it is open: Apple's map redraws on its own and its engine is never unloaded. The owner decided on
+  29 December 2026 to keep Apple's map all the same. Measured in the VM on 31 December 2026: 295 to 338 MB with the window open, flat over time,
+  about 12% of a core under traffic and 1.4% when nothing happens. Without a window the app replaces itself with a fresh copy (`RenewalPolicy`
+  in Renewal.swift): app, service and filter together then hold 44 MB (59 MB with a blocklist of 150,000 names) and used 1.9 s of
+  processor time in 30 quiet minutes.
 - Decided: no separate small process for the menu bar. Measured in the VM on 30 December 2026, an empty SwiftUI menu bar app took 56 MB there
   and an empty AppKit one 28 MB, against about 46 MB for the whole app at rest. A second process would add memory, not save it.
 - Ten view files call platform APIs directly (`NSSavePanel`/`NSOpenPanel`, `NSWorkspace`, `FileManager`, `MKLocalSearch`, `clock.sleep`): ports for
