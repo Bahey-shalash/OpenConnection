@@ -43,9 +43,12 @@ import PolicyCore
             target.program = row.program
             what += " → " + server.title
         }
-        let made = history.perform(Self.name(action), saying: Self.said(action, what, duration)) {
+        let said = Self.said(action, what, duration)
+        let made = history.perform(Self.name(action), saying: said) {
             verdicts.apply(action: action, row: target, in: monitor, duration: duration)
         }
+        // A rule that another one overrules is saved all the same. The strip must not say the opposite of the warning.
+        if !made, history.said?.text == said { history.hush() }
         if made, let rule = repository.rules.last { given[row.id] = (rule.id, action) }
     }
     /// Blocks what was dropped on Blocking: sites for every app, and apps altogether.

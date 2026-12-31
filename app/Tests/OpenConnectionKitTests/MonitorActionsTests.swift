@@ -118,4 +118,28 @@ import Testing
         #expect(graph.store.rules.count == 1, "nothing is made from it")
         #expect(graph.verdicts.lastError == errorText(StoreError.notFound))
     }
+
+    @Test("a verdict that another rule still overrules is not reported as in force")
+    func aVerdictThatCannotWinIsNotReported() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var preferences = AppSettings.Monitor()
+        preferences.range = .all
+        graph.monitor.feed.readPreferences = { [preferences] in preferences }
+        let group = try graph.store.addGroup(name: "Mine", isBlocklist: false)
+        var block = Rule(id: "group-block", action: .deny, priority: 2, destination: Destination(.host, "a.example.org"))
+        block.process = IdentityPattern(path: "/usr/bin/curl")
+        block.groupID = group.id
+        try graph.store.add(block, approved: true)
+        let traffic = FakeTraffic()
+        traffic.rows = [
+            try FakeTraffic.row(
+                "1", process: "/usr/bin/curl", host: "a.example.org", domain: nil, outcome: .denied, rule: "group-block", lastSeen: 1_800_000_000)
+        ]
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        let row = try #require(graph.monitor.rows.first?.children?.first)
+        graph.monitorActions.apply(.allow, to: row, for: .permanent)
+        #expect(graph.verdicts.lastError != nil)
+        #expect(graph.history.said?.text != MonitorActions.said(.allow, row.title, .permanent))
+    }
 }

@@ -271,7 +271,9 @@ struct AllowMenu: View {
     }
     private func allow(_ duration: VerdictDuration) {
         justAllowed = true
-        history.perform(tr("Allow"), saying: tr("Allowed %@.", connection.displayHost)) { _ = verdicts.allowBlocked(connection, duration: duration) }
+        let said = tr("Allowed %@.", connection.displayHost)
+        let made = history.perform(tr("Allow"), saying: said) { verdicts.allowBlocked(connection, duration: duration) }
+        if !made, history.said?.text == said { history.hush() }
     }
     private func end(_ allowance: Allowance) {
         justAllowed = false
