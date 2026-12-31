@@ -52,6 +52,9 @@ extension TrafficLocation {
     @ObservationIgnored public private(set) var busy = false
     /// Group keys the user selected on the map or in the list. The connection list shows only these places.
     public private(set) var selection: Set<String> = []
+    /// The place each picked key stands for, noted when it is picked: a filter takes its marker away and `rest` the service's groups, and the
+    /// pick must hold through both.
+    @ObservationIgnored private var pickedPlaces: [String: PlaceKey] = [:]
     /// The map panel is shown.
     public var visible = false
     public var clock: any WallClock
@@ -129,10 +132,7 @@ extension TrafficLocation {
 
     /// The places the user selected, for filtering connection rows.
     var selectedPlaces: Set<PlaceKey> {
-        guard !selection.isEmpty else { return [] }
-        // The service's groups too: a filter takes a place's marker away, and the pick must still hold then.
-        let known = markers.map { ($0.id, $0.location) } + (summary?.groups ?? []).map { ($0.key, $0.location) }
-        return Set(known.filter { selection.contains($0.0) }.map(\.1.place))
+        Set(selection.compactMap { pickedPlaces[$0] ?? place($0)?.location.place })
     }
     public var hasSelection: Bool { !selection.isEmpty }
     public func toggle(_ id: String, extend: Bool = false) {
@@ -140,6 +140,7 @@ extension TrafficLocation {
             selection.remove(id)
         } else {
             if !extend { selection = [] }
+            pickedPlaces[id] = place(id)?.location.place
             selection.insert(id)
         }
     }

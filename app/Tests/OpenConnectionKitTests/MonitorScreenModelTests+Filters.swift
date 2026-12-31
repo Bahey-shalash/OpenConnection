@@ -126,5 +126,10 @@ extension MonitorScreenModelTests {
         model.toggleFilter(.denied)
         #expect(model.records.isEmpty, "nothing was blocked in Berlin")
         #expect(model.rows.isEmpty)
+        // With the log in the map's place, closing every window lets go of the places, and the next one does not ask for them again.
+        model.geo.visible = false
+        model.geo.rest()
+        await model.refresh()
+        #expect(model.records.isEmpty, "the pick still holds")
     }
 }
