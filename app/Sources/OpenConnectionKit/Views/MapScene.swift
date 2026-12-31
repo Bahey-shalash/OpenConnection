@@ -129,7 +129,7 @@ struct MapCanvas: View, @preconcurrency Equatable {
         .accessibilityLabel("World map of connections")
     }
     private var elevation: MapStyle.Elevation { scene.showsRelief ? .realistic : .flat }
-    private static let tropics: [Double] = [66.56, 23.44, 0, -23.44, -66.56]
+    static let tropics: [Double] = [66.56, 23.44, 0, -23.44, -66.56]
 }
 
 /// The pins of a map that is only a picture, laid over it. `point` says where a place is on the map.
@@ -154,6 +154,62 @@ struct StillPins: View {
             if x < 0 { x += MKMapRect.world.width }
             return CGPoint(x: x / rect.width * size.width, y: (p.y - rect.minY) / rect.height * size.height)
         }
+    }
+}
+
+/// A picture of the map and what it shows.
+struct StillMapPicture {
+    let request: StillMapRequest
+    let image: CGImage
+}
+enum AppleMapsCredit {
+    static let legal = URL(string: "https://www.apple.com/legal/internet-services/maps/")!
+}
+
+/// The lines of a map that is only a picture, as the live map draws them: the circles of latitude and the arcs.
+struct StillLines: View {
+    let scene: MapScene
+    let point: (CLLocationCoordinate2D) -> CGPoint
+    var body: some View {
+        Canvas { context, size in
+            for latitude in MapCanvas.tropics {
+                let y = point(CLLocationCoordinate2D(latitude: latitude, longitude: 0)).y
+                let line = Path { $0.addLines([CGPoint(x: 0, y: y), CGPoint(x: size.width, y: y)]) }
+                context.stroke(line, with: .color(.white.opacity(0.35)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+            }
+            // The world is this wide here: a step of half of it is the seam of the world and not a line across it.
+            let west = point(CLLocationCoordinate2D(latitude: 0, longitude: 0)).x
+            let east = point(CLLocationCoordinate2D(latitude: 0, longitude: 1)).x
+            let world = abs(east - west) * 360
+            for arc in scene.arcs {
+                let target = CLLocationCoordinate2D(latitude: arc.latitude, longitude: arc.longitude)
+                for segment in GeoArc.segments(from: scene.me.coordinate, to: target) {
+                    for points in Self.pieces(segment.map(point), world: world) { draw(arc, Path { $0.addLines(points) }, points, in: context) }
+                }
+            }
+        }
+    }
+    private func draw(_ arc: MapScene.Arc, _ line: Path, _ points: [CGPoint], in context: GraphicsContext) {
+        guard arc.isStrong else { return context.stroke(line, with: .color(Theme.Map.arc.opacity(0.5)), lineWidth: 1.4) }
+        context.stroke(line, with: .color(.black.opacity(0.35)), lineWidth: 6)
+        if arc.isDenied {
+            context.stroke(line, with: .color(Theme.Map.blocked), style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: PinVerdict.blocked.arcDash))
+        } else if arc.isMixed, let start = points.first, let end = points.last {
+            let colours = Gradient(colors: [Theme.Map.allowed, .yellow, Theme.Map.blocked])
+            context.stroke(
+                line, with: .linearGradient(colours, startPoint: start, endPoint: end),
+                style: StrokeStyle(lineWidth: 3, lineCap: .round, dash: PinVerdict.mixed.arcDash))
+        } else {
+            context.stroke(line, with: .color(Theme.Map.allowed), lineWidth: 3)
+        }
+    }
+    /// The points in runs that do not jump from one edge of the world to the other.
+    nonisolated static func pieces(_ points: [CGPoint], world: CGFloat) -> [[CGPoint]] {
+        var pieces: [[CGPoint]] = []
+        for point in points {
+            if let last = pieces.last?.last, abs(point.x - last.x) < world / 2 { pieces[pieces.count - 1].append(point) } else { pieces.append([point]) }
+        }
+        return pieces.filter { $0.count > 1 }
     }
 }
 

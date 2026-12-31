@@ -99,6 +99,9 @@ struct GeoMapView: View {
     /// The map is made when its size and its places are known, or soon after without them. Made earlier it opened on the whole world and then
     /// went to the places: MapKit loaded the pictures of both, and the memory of the app stood at hundreds of megabytes for that moment.
     @State private var begun = false
+    /// The picture that stands for the map in the preview, and whether a live map has to do because none could be made.
+    @State private var still: StillMapPicture?
+    @State private var needsLiveMap = false
     private static let placesTakeAtMost: TimeInterval = 1.5
     /// Set by hand in the map menu, else the time zone (see `MyLocationProvider`).
     private var me: MyLocation {
@@ -147,7 +150,7 @@ struct GeoMapView: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                if look == .plot { plot } else if onScreen && begun { map } else { Color.black }
+                if look == .plot { plot } else if onScreen && begun { if preview && !needsLiveMap { picture } else { map } } else { Color.black }
                 if movingMe, let point = pointOfMe {
                     MapLocationMover(at: point, me: me, canUndo: !movedFrom.isEmpty, drop: moveMe, undo: undoMove, done: { movingMe = false })
                 }
@@ -288,6 +291,8 @@ struct GeoMapView: View {
     /// Required by the licence of the location data.
     private var attribution: some View {
         HStack(spacing: 8) {
+            // A live map says this itself. Its picture does not.
+            if preview, !needsLiveMap { Link("Apple Maps", destination: AppleMapsCredit.legal).help("Legal notices of Apple Maps") }
             Link(geo.attribution, destination: geo.attributionURL)
             Link("CC BY 4.0", destination: GeoAttribution.licenseURL)
         }.font(.caption).lineLimit(1)
@@ -526,6 +531,55 @@ struct GeoMapView: View {
         guard wider > 1, x < Double(size.width) else { return rect }
         // The left edge stays, so everything moves to the left and nothing leaves the picture.
         return MKMapRect(x: rect.minX, y: rect.midY - rect.height * wider / 2, width: rect.width * wider, height: rect.height * wider)
+    }
+
+    // MARK: the picture
+
+    /// What the picture is to show: the same as the live map would.
+    private var wantedStill: StillMapRequest {
+        let rect = StillMapFrame.rect(showing: position.rect ?? MKMapRect.world, on: size)
+        return StillMapRequest(rect: rect, size: size, showsRelief: rect.width <= MKMapRect.world.width * 100 / 360)
+    }
+    private var picture: some View {
+        ZStack {
+            Color.black
+            if let still, let point = StillPins.projection(of: still.request.rect, on: still.request.size) {
+                ZStack {
+                    Image(decorative: still.image, scale: 1).resizable()
+                    StillLines(scene: scene, point: point)
+                    StillPins(scene: scene, geo: geo, point: point)
+                }
+                // While the window changes its size the last picture stays as it is.
+                .frame(width: still.request.size.width, height: still.request.size.height).transition(.opacity)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
+        .task(id: wantedStill) { await drawPicture(wantedStill) }
+        // The picture is Apple's, and is not kept longer than it is shown.
+        .onDisappear { still = nil }
+    }
+    private func drawPicture(_ wanted: StillMapRequest) async {
+        guard let area = position.rect else { return await take(wanted) }
+        // Places come and go with the traffic. As long as they are all in the picture it stays.
+        if let still, still.request.size == wanted.size, StillMapFrame.stillDoes(still.request.rect, for: area) { return }
+        await take(wanted)
+    }
+    private func take(_ wanted: StillMapRequest) async {
+        if let still {
+            if still.request == wanted { return }
+            // A window that is being resized asks for many sizes; only the last one counts.
+            guard (try? await monitor.feed.clock.sleep(for: 0.3)) != nil else { return }
+        }
+        let image = await StillMapMaker.live.picture(wanted)
+        guard !Task.isCancelled else { return }
+        guard let image else {
+            if still == nil { needsLiveMap = true }
+            return
+        }
+        visibleRect = wanted.rect
+        visibleRegion = MKCoordinateRegion(wanted.rect)
+        Motion.run(.quick) { still = StillMapPicture(request: wanted, image: image) }
     }
 
     // MARK: map
