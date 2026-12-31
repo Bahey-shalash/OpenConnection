@@ -168,12 +168,53 @@ public final class GeoDatabaseStore: GeoStoring {
     }
 
     /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). nil when none is usable.
+    /// The install record is left naming that database: the updater goes by its month, and a record left over from a file that is gone
+    /// would keep that month from being fetched again.
     public func openCurrent() -> GeoDatabase? {
         memory.withLock { memory in
-            let recorded = readState(&memory)
-            if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
-            if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
-            return seed.flatMap { installSeed($0, recorded: recorded, &memory) }
+            var state = readState(&memory)
+            if let database = open(currentURL, vouchedBy: state.installed) {
+                if state.installed?.fileSHA256 != database.contentSHA256 {
+                    state.installed = installRecord(of: database)
+                    note(state, &memory)
+                }
+                return database
+            }
+            if let database = open(previousURL, vouchedBy: state.previous) {
+                // The unusable file goes, so that the next install does not keep it as the previous one in place of this one.
+                do {
+                    try fileSystem.move(previousURL, to: currentURL)
+                    state.previous = nil
+                } catch {
+                    log("The previous database could not be made the current one")
+                }
+                state.installed = installRecord(of: database)
+                note(state, &memory)
+                return database
+            }
+            if let database = seed.flatMap({ installSeed($0, recorded: state, &memory) }) { return database }
+            if state.installed != nil {
+                state.installed = nil
+                note(state, &memory)
+            }
+            return nil
+        }
+    }
+
+    private func installRecord(of database: GeoDatabase) -> GeoInstallRecord {
+        GeoInstallRecord(
+            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
+            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
+    }
+
+    /// Writes the state, and keeps it in memory when that fails.
+    private func note(_ state: GeoState, _ memory: inout Memory) {
+        do {
+            try writeState(state, &memory)
+            memory.unsaved = nil
+        } catch {
+            memory.unsaved = state
+            log("The record of the database in use could not be written; it is kept in memory")
         }
     }
 
@@ -201,10 +242,8 @@ public final class GeoDatabaseStore: GeoStoring {
             return shipped
         }
         var state = recorded
-        state.installed = GeoInstallRecord(
-            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
-            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-        do { try writeState(state, &memory) } catch { log("The record of the shipped database could not be written") }
+        state.installed = installRecord(of: database)
+        note(state, &memory)
         return database
     }
 

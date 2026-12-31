@@ -219,6 +219,33 @@ struct GeoDatabaseStoreTests {
         #expect(empty.openCurrent() == nil)
     }
 
+    @Test("after a fallback the record names the database in use, and the damaged file is not kept")
+    func theRecordNamesTheDatabaseInUseAfterAFallback() throws {
+        let store = try GeoDatabaseStore(directory: try scratch.directory().appendingPathComponent("geo"))
+        func install(_ month: String, city: String) throws {
+            let staged = store.stagingURL()
+            let (data, _) = try Fixture.build(Fixture.csv(city: city), month: month)
+            try data.write(to: staged)
+            let record = GeoInstallRecord(
+                datasetMonth: month, sourceURL: "u", sourceSHA256: "s", fileSHA256: try GeoDatabase(data: data).contentSHA256,
+                installedAt: Date(timeIntervalSince1970: 1_790_000_000), ipv4Ranges: 1, ipv6Ranges: 1)
+            try store.install(staged: staged, record: record)
+        }
+        try install("2026-09", city: "Old")
+        try install("2026-10", city: "New")
+        try Data("garbage".utf8).write(to: store.currentURL)
+        #expect(store.openCurrent()?.lookup("8.8.8.8")?.city == "Old")
+        #expect(store.state().installed?.datasetMonth == "2026-09", "or the updater thinks it has this month and never fetches it again")
+        #expect(store.state().previous == nil)
+        try install("2026-10", city: "Again")
+        #expect(try GeoDatabase(contentsOf: store.previousURL).lookup("8.8.8.8")?.city == "Old")
+        // Nothing left to use: the record goes, so the month is fetched again.
+        try Data("garbage".utf8).write(to: store.currentURL)
+        try Data("garbage".utf8).write(to: store.previousURL)
+        #expect(store.openCurrent() == nil)
+        #expect(store.state().installed == nil)
+    }
+
     @Test("an install swaps the database atomically for readers, and a corrupt state file is set aside")
     func swapIsAtomicForReadersAndCorruptStateIsSetAside() throws {
         let dir = try scratch.directory()

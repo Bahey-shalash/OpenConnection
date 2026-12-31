@@ -27,8 +27,8 @@ enum Fixture {
             sourceSHA256: String(repeating: "ab", count: 32), datasetMonth: month,
             builtAt: Date(timeIntervalSince1970: 1_790_000_000))
     }
-    static func build(_ csv: String, chunk: Int = 4096) throws -> (Data, GeoMetadata) {
-        let builder = GeoDatabaseBuilder(metadata: metadata())
+    static func build(_ csv: String, chunk: Int = 4096, month: String = "2026-10") throws -> (Data, GeoMetadata) {
+        let builder = GeoDatabaseBuilder(metadata: metadata(month: month))
         let bytes = Array(csv.utf8)
         var index = 0
         while index < bytes.count {
