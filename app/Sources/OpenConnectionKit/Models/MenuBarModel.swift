@@ -122,13 +122,14 @@ import PolicyCore
         }
     }
 
-    /// The last denial while it is news, which counts from when the app hears of it: with no window open that is up to `idleFullRefresh` seconds
-    /// later. One that is older than that, such as from before the app started, is no news.
+    /// The last denial while it is news, which counts from when the app hears of it: with no window open that is one reading of the connections
+    /// later, and the poll can put that off well past `idleFullRefresh`. One from before the reading before, or from before the app started, is
+    /// no news.
     private var newDenial: Date? {
         let now = repository.now
-        guard let denial = home.lastUnexpectedDenial(now: now),
-            now.timeIntervalSince(denial) < monitor.feed.idleFullRefresh + MenuBarStatus.flashSeconds
-        else { return nil }
+        guard let denial = home.lastUnexpectedDenial(now: now) else { return nil }
+        let sinceLastReading = monitor.feed.connectionsReadBefore.map { denial > $0.addingTimeInterval(-MenuBarStatus.flashSeconds) } ?? false
+        guard sinceLastReading || now.timeIntervalSince(denial) < monitor.feed.idleFullRefresh + MenuBarStatus.flashSeconds else { return nil }
         // An older one can be the last again, when the one after it was hidden. After the clock was set back `seen` says nothing.
         if let seen, denial == seen || denial < seen && seen <= now { return nil }
         return denial

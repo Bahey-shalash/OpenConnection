@@ -149,6 +149,20 @@ import Testing
         #expect(graph.menuBar.look.status.face.eyes == .awake, "the one before is no news again when the last one was hidden")
     }
 
+    /// The poll that reads the connections can come much later than half a minute after the one before it.
+    @Test("a denial since the last reading is news however long ago that reading was")
+    func aDenialSinceTheLastReadingIsNews() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh(background: true)
+        clock.advance(by: 60)
+        traffic.rows = [try denial("1", at: clock.now().addingTimeInterval(-55))]
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+    }
+
     @Test("a denial from before the app ran is no news")
     func anOldDenialIsNoNews() async throws {
         let clock = ManualClock()

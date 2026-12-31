@@ -67,7 +67,9 @@ import PolicyWire
     static let rateInterval: TimeInterval = 5
     private var lastFull = Date.distantPast
     /// When the connections were last read, by a full or a light refresh.
-    private(set) var connectionsReadAt: Date?
+    private(set) var connectionsReadAt: Date? { didSet { connectionsReadBefore = oldValue } }
+    /// When they were read the time before that. What happened since then is new to the app.
+    private(set) var connectionsReadBefore: Date?
     private var lastScheduled = Date.distantPast
     private static let pollSeconds: TimeInterval = 2
     static let mostConnections = 1000
