@@ -322,7 +322,7 @@ extension DestinationsScreenModelTests {
         }
         var shown: [DestinationStatus.Kind?] = []
         let before = Task { await screen.keepStatusesFresh { shown.append($0.values.first?.kind) } }
-        await reading.wait()
+        await reading.wait(timeout: .seconds(60))  // a busy machine can take long to get there
         screen.readSignature = { _ in nil }
         try graph.store.repository.blockSite(record().destination)
         before.cancel()

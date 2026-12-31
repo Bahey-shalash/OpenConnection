@@ -56,14 +56,17 @@ public enum MonitorAggregator {
             row.activitySent = Array(repeating: 0, count: w.count)
             row.activityReceived = Array(repeating: 0, count: w.count)
         }
-        let from = max(0, c.firstSeen.timeIntervalSince(w.start) / w.step)
-        let to = min(Double(w.count), c.lastSeen.timeIntervalSince(w.start) / w.step)
+        let opened = c.firstSeen.timeIntervalSince(w.start) / w.step
+        let closed = c.lastSeen.timeIntervalSince(w.start) / w.step
+        let from = max(0, opened)
+        let to = min(Double(w.count), closed)
         guard to >= 0, from < Double(w.count) else { return }
         let first = min(w.count - 1, Int(from))
         let last = min(w.count - 1, max(first, Int(to)))
-        let span = max(to - from, 1e-9)
+        // What went before or after the window is not shown in it: each bar takes its part of the whole time the connection was open.
+        let span = closed - opened
         for b in first...last {
-            let share = first == last ? 1 : max(0, min(Double(b + 1), to) - max(Double(b), from)) / span
+            let share = span <= 0 ? 1 : max(0, min(Double(b + 1), to) - max(Double(b), from)) / span
             row.activitySent[b] += UInt64((Double(c.sent) * share).rounded())
             row.activityReceived[b] += UInt64((Double(c.received) * share).rounded())
         }
