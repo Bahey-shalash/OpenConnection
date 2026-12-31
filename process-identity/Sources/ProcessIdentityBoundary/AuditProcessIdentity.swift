@@ -101,8 +101,4 @@ public enum AuditProcessIdentity {
     public static func resolveTrustedAuditToken(_ data: Data) throws(IdentityResolutionError) -> ResolvedProcessIdentity {
         try ProcessIdentityResolver.live.resolve(auditToken: data)
     }
-
-    /// The kernel's executable path for the process the full audit token names. Bound to pid and pid version, so a
-    /// reused PID cannot substitute another program.
-    static func kernelExecutablePath(_ data: Data) -> String? { SecurityCodeSigning.shared.kernelExecutablePath(auditToken: data) }
 }
