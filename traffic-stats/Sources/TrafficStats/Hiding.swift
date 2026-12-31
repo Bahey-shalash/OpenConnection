@@ -34,6 +34,8 @@ extension UserTrafficHistory {
             makeRoomForHiddenDigest()
             hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
         }
+        // Nothing of a hidden connection stays in memory either.
+        if n > 0 { shareValuesAnew() }
         return n
     }
 

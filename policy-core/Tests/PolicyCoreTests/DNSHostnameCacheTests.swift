@@ -30,8 +30,7 @@ struct DNSHostnameCacheTests {
         let names = try await cache.names(for: "203.0.113.10", scope: owner, at: now)
         #expect(names.map(\.hostname) == ["app.example", "edge.example"])
         #expect(names[0].expiresAt == now.addingTimeInterval(10))
-        #expect(names[0].provenance.querySHA256.count == 64)
-        #expect(names[0].provenance.responseSHA256.count == 64)
+        #expect(names[0].provenance.transactionID == 0x1234)
         #expect(names[0].cnameChain == ["app.example", "edge.example"])
         for otherScope in [try scope("other-process"), try scope(network: "other-network"), try scope(user: 502)] {
             let absent = try await cache.names(for: "203.0.113.10", scope: otherScope, at: now)

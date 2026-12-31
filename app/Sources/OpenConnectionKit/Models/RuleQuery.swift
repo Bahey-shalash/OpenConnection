@@ -181,22 +181,47 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         case .suggestion(let kind):
             result = kind == .alertTimeout ? ordinary.filter { $0.notes?.contains(RuleRepository.alertTimeoutMarker) == true } : store.expiredTemporary
         }
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !query.isEmpty {
-            result = result.filter { rule in
-                [
-                    RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "",
-                    rule.destination?.value ?? "", store.groupName(rule.groupID ?? "")
-                ]
-                .contains { $0.lowercased().contains(query) }
-            }
-        }
+        let query = needle(search)
+        if !query.isEmpty { result = result.filter { matches($0, query, groupName: store.groupName) } }
         switch item {
         case .recentlyUsed, .recentChanges: return result
         default:
+            // Without a program every rule has the same name, as the entries of a blocklist do, and there is nothing to sort.
+            guard result.contains(where: { $0.process != nil }) else { return result }
             return result.sorted {
                 RuleSummary.processName($0.process).localizedCaseInsensitiveCompare(RuleSummary.processName($1.process)) == .orderedAscending
             }
+        }
+    }
+
+    private static func needle(_ search: String) -> String { search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private static func matches(_ rule: Rule, _ query: String, groupName: (String) -> String) -> Bool {
+        [
+            RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "",
+            rule.destination?.value ?? "", groupName(rule.groupID ?? "")
+        ]
+        .contains { $0.lowercased().contains(query) }
+    }
+
+    /// Where in one group's rules the search finds something. A packed entry is read as it stands: its rule is not made, and its sentence is
+    /// put together from one made once for its kind.
+    static func places(in rules: RuleList, search: String, groupName: (String) -> String) -> [Int] {
+        let query = needle(search)
+        guard !query.isEmpty else { return Array(rules.indices) }
+        var sentences: [DestinationKind: [String]] = [:]
+        var names: [String: Bool] = [:]
+        let anyProgram = RuleSummary.processName(nil).lowercased().contains(query)
+        return rules.indices.filter { place in
+            guard let entry = rules.packedEntry(at: place) else { return matches(rules[place], query, groupName: groupName) }
+            let inName = names[entry.groupID] ?? groupName(entry.groupID).lowercased().contains(query)
+            names[entry.groupID] = inName
+            if anyProgram || inName || entry.value.lowercased().contains(query) { return true }
+            // A sign no rule holds stands where the value goes.
+            let parts =
+                sentences[entry.kind]
+                ?? RuleSummary.describe(Rule(id: "", action: .deny, destination: Destination(entry.kind, "\u{1}"))).components(separatedBy: "\u{1}")
+            sentences[entry.kind] = parts
+            return parts.joined(separator: entry.value).lowercased().contains(query)
         }
     }
 

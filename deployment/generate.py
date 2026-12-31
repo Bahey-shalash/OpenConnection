@@ -158,6 +158,8 @@ def app_info(build_number):
         'CFBundleIconFile': 'AppIcon',
         'CFBundleLocalizations': ['en', 'de'],
         'NSHighResolutionCapable': True,
+        # The app waits in the menu bar all day. macOS's space-saving allocator took it from 25 to 18 MB there, and from 194 to 118 with Home open.
+        'LSEnvironment': {'MallocSpaceEfficient': '1'},
         # `DeepLink.scheme`: links such as openconnection://monitor open the app.
         'CFBundleURLTypes': [{
             'CFBundleURLName': '$(PRODUCT_BUNDLE_IDENTIFIER)',
@@ -309,6 +311,9 @@ def launchd_job():
             LIFECYCLE_MACH_SERVICE: True,
         },
         'ProcessType': 'Interactive',
+        # The service runs all day after a start that reads whole lists and the history. macOS's space-saving allocator packs what stays more
+        # tightly, so fewer half-empty pages of that start remain.
+        'EnvironmentVariables': {'MallocSpaceEfficient': '1'},
         'KeepAlive': {'SuccessfulExit': False},
         # Without it launchd starts a job at most every 10 seconds, so a second crash would leave the filter without its service for that long. A
         # service that keeps ending early slows itself down (daemon-host/Sources/DaemonHost/StartGuard.swift).

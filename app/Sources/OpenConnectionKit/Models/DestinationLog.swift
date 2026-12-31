@@ -5,8 +5,9 @@ import Observation
 import PolicyWire
 
 /// Everywhere a program has connected to, one row per program and server. The service keeps this list for good while `recordHistory` is on,
-/// also while this app is closed. The app does not record anything itself: `refresh` reads the list from the service and keeps it in memory,
-/// and nothing is written to a file. `export` writes a CSV copy, and only when the person asks for one.
+/// also while this app is closed. The app does not record anything itself: `refresh` reads the list from the service and keeps it in memory while
+/// someone can see it (`AppGraph.needsDestinations`), and nothing is written to a file. `export` writes a CSV copy, and only when the person asks
+/// for one.
 public struct DestinationRecord: Identifiable, Equatable, Sendable {
     public var id: String { key }
     /// `processPath` + server, lowercased server.
@@ -68,6 +69,10 @@ extension DestinationRecord {
     public private(set) var lastRefreshed: Date?
     /// The service the rows come from. nil while there is no service.
     public var source: (@MainActor () -> (any TrafficSource)?)?
+    /// No read came back yet, or the rows were let go since.
+    private var isAway = true
+    /// The rows are not here and can be read: a page stays blank for that moment and does not say that there is nothing.
+    var isOnItsWay: Bool { isAway && source?() != nil }
     /// The rows read per refresh, newest first. The CSV file this app kept before had the same limit.
     public static let maximumRecords = 20_000
     /// `refreshIfDue` reads again no sooner than this after the last read.
@@ -83,8 +88,8 @@ extension DestinationRecord {
     private let leftoverFile: URL?
     private let fileSystem: any FileSystem
     @ObservationIgnored private var reading: Task<Void, Never>?
-    /// Counts the calls of `forget`: what a read that began before one brings is not shown.
-    @ObservationIgnored private var forgotten = 0
+    /// Counts `forget` and `release`: a read that began before one of them brings rows that nobody wants any more.
+    @ObservationIgnored private var drops = 0
 
     public init(clock: any WallClock = SystemClock(), leftoverFile: URL? = nil, fileSystem: any FileSystem = LiveFileSystem()) {
         self.clock = clock
@@ -111,22 +116,23 @@ extension DestinationRecord {
     }
     private func read(from service: any TrafficSource) async {
         defer { reading = nil }
-        let before = forgotten
+        let wanted = drops
         do {
             var rows: [TrafficDestinationRow] = []
             while rows.count < Self.maximumRecords {
                 let page = min(1000, Self.maximumRecords - rows.count)
                 let next = try await service.destinations(TrafficDestinationsQuery(sort: .lastSeenDescending, limit: page, offset: rows.count))
+                guard drops == wanted else { return }
                 rows += next
                 if next.count < page { break }
             }
-            guard before == forgotten else { return }
             show(rows.map(DestinationRecord.init(row:)))
             lastError = nil
         } catch {
-            guard before == forgotten else { return }
+            guard drops == wanted else { return }
             lastError = tr("The list of sites could not be read from the service. %@", errorText(error))
         }
+        isAway = false
         lastRefreshed = clock.now()
     }
 
@@ -134,6 +140,13 @@ extension DestinationRecord {
     func show(_ rows: [DestinationRecord]) {
         var seen = Set<String>()
         records = rows.filter { seen.insert($0.key).inserted }
+        isAway = false
+    }
+
+    /// Reads the list unless it is here already, and waits for a read that runs. For who needs the rows now.
+    func load() async {
+        while let running = reading { await running.value }
+        if lastRefreshed == nil { await refresh() }
     }
 
     /// `refresh`, unless the last read was less than `refreshInterval` ago.
@@ -170,10 +183,20 @@ extension DestinationRecord {
 
     /// Forgets the rows in memory. The service's list is not touched: erase the history for that.
     public func forget() {
-        forgotten += 1
+        drop()
+        lastError = nil
+        isAway = false
+    }
+
+    /// Lets go of the rows while nobody can see them: the longest list the app holds. The service has it, and it is read again when asked for.
+    func release() {
+        drop()
+        isAway = true
+    }
+    private func drop() {
+        drops += 1
         records = []
         lastRefreshed = nil
-        lastError = nil
     }
 
     /// Removes the CSV file and its state file that the app kept before the service kept the list. Nothing else is touched.

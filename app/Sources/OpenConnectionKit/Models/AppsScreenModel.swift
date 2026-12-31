@@ -109,7 +109,14 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
             return seen + pinned.filter { !known.contains($0) }.map { AppEntry(path: $0, places: [], firstSeen: now, lastSeen: now, bytes: 0) }
         }
     }
+    @ObservationIgnored private let keptList = Kept<Bool, [AppEntry]>()
+    /// How often the list was filtered and sorted. For tests.
+    var timesListed: Int { keptList.timesWorkedOut }
+    /// `rows` of `entries`, kept until the apps, the search, the filter, the order or a standing it asks about changes.
+    var listed: [AppEntry] { keptList.value { rows(of: entries) } }
     public func entry(_ path: String) -> AppEntry? { entries.first { $0.path == path } }
+    /// The places are being read again: an empty list says nothing yet.
+    var isAwaitingPlaces: Bool { log.isOnItsWay }
 
     /// The rows of the list: filtered, searched and in the chosen order, or in the order held under the pointer.
     public func rows(of entries: [AppEntry]) -> [AppEntry] {

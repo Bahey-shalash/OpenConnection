@@ -124,6 +124,7 @@ extension DNSLogOutcome {
     /// Opens or closes the subscription at this moment.
     private var change: Task<Void, Never>?
     public var clock: any WallClock
+    let keptRows = Kept<Bool, [DNSLogRow]>()
     public static let entryLimit = 2000
     public static let sampleLimit = 120
 
@@ -317,8 +318,11 @@ extension DNSLogOutcome {
     }
     /// The log's rows as they show: filtered, held and sorted.
     public var logRows: [DNSLogRow] {
-        let shown = heldThrough.map { last in visibleEntries.filter { $0.sequence <= last } } ?? visibleEntries
-        return shown.map(DNSLogRow.init).sorted(using: sortOrder)
+        // Kept: the page and Copy ask again at every redraw.
+        keptRows.value {
+            let shown = heldThrough.map { last in visibleEntries.filter { $0.sequence <= last } } ?? visibleEntries
+            return shown.map(DNSLogRow.init).sorted(using: sortOrder)
+        }
     }
     /// The same for the dashboard's most blocked names: they keep their places while the pointer is on them.
     public func holdTop(_ on: Bool) {

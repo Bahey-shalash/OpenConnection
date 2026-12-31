@@ -40,7 +40,7 @@ extension AppGraphTests {
         #expect(model.monitor.page.list.selection == "row")
     }
 
-    /// `KeptTests` checks that an outdated list leaves the memory. The apps come from the recorded places, which resting leaves alone.
+    /// `KeptTests` checks that an outdated list leaves the memory.
     @Test("resting lets go of the lists that were made for the pages")
     func restingLetsGoOfTheListsMadeForPages() async throws {
         let model = AppGraph.testing()
@@ -262,5 +262,68 @@ extension AppGraphTests {
         report("Cafe", to: new)
         report("Library", to: new)
         #expect(new.network.question != nil, "the next join")
+    }
+}
+
+/// The list of places programs reached is the longest the app holds. Only a window has it read and kept.
+extension AppGraphTests {
+    /// A graph with the service's list of one place, connected as far as that list goes.
+    private func graphWithOnePlace(clock: ManualClock) -> (AppGraph, FakeTraffic) {
+        let model = AppGraph.testing(clock: clock)
+        let now = Int64(clock.now().timeIntervalSince1970)
+        let traffic = FakeTraffic()
+        traffic.destinationRows = [
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: "a.example", firstSeen: now - 100, lastSeen: now - 10, connections: 1, allowed: 0, denied: 1,
+                bytesIn: 1, bytesOut: 1, ruleID: nil, remoteAddress: "203.0.113.9", location: nil)
+        ]
+        model.monitor.feed.trafficSource = traffic
+        return (model, traffic)
+    }
+    private func closeTheWindow(of model: AppGraph, clock: ManualClock) async {
+        model.rest.windowsChanged(open: false)
+        await clock.waitForSleepers()
+        clock.advance(by: BackgroundRest.release)
+        await until("the app rests") { model.rest.isResting }
+    }
+
+    @Test("the list of places goes with the last window, is not read at rest, and comes back with the next window")
+    func theListOfPlacesComesAndGoesWithTheWindow() async throws {
+        let clock = ManualClock()
+        let (model, traffic) = graphWithOnePlace(clock: clock)
+        await model.destinations.refresh()
+        await closeTheWindow(of: model, clock: clock)
+        #expect(model.destinations.records.isEmpty)
+        #expect(model.destinations.isOnItsWay && model.appsScreen.isAwaitingPlaces)
+        #expect(!model.home.daySummary.contains("0 apps"), "nobody counted, so nothing is said about apps")
+        // The poll goes on for the notifications and the red shield, long past the minute after which the list was read again.
+        clock.advance(by: DestinationLog.refreshInterval * 2)
+        model.monitor.feed.onConnections?([])
+        for _ in 0..<10 { await Task.yield() }
+        #expect(traffic.destinationQueries.count == 1, "nobody can see the list")
+        model.rest.windowsChanged(open: true)
+        await until("the list is back") { model.destinations.records.count == 1 }
+        #expect(!model.destinations.isOnItsWay)
+        #expect(model.home.lastDay == (apps: 1, places: 1))
+    }
+
+    @Test("the menu bar panel shows its numbers without having the list read")
+    func thePanelDoesNotReadTheListOfPlaces() async throws {
+        let clock = ManualClock()
+        let (model, traffic) = graphWithOnePlace(clock: clock)
+        await closeTheWindow(of: model, clock: clock)
+        model.monitor.feed.watch()
+        await model.monitor.refresh()
+        for _ in 0..<10 { await Task.yield() }
+        #expect(traffic.connectionCalls > 0, "the panel's own numbers were read")
+        #expect(traffic.destinationQueries.isEmpty && model.destinations.records.isEmpty)
+        #expect(model.home.blockedLately(limit: 3).isEmpty && !model.home.headline.isEmpty)
+    }
+
+    @Test("a rule's program is looked for among the places also before a page has asked for them")
+    func programsAreFoundAmongPlacesNotReadYet() async {
+        let (model, _) = graphWithOnePlace(clock: ManualClock())
+        #expect(model.destinations.records.isEmpty)
+        #expect(await model.rulesScreen.seenPrograms() == ["/usr/bin/curl"])
     }
 }

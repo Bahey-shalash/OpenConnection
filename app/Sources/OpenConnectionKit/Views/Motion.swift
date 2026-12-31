@@ -77,10 +77,10 @@ enum Motion {
         window.orderFrontRegardless()
         fade(window, to: 1) {}
     }
-    /// Takes a window away, and says when it is gone.
+    /// Closes a window, and says when it is gone. Closing and not only hiding it is what tells the app that it may tidy up (`DockPresence`).
     @MainActor static func fadeOut(_ window: NSWindow, then: @escaping @MainActor () -> Void) {
         fade(window, to: 0) {
-            window.orderOut(nil)
+            window.close()
             then()
         }
     }

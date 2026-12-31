@@ -85,6 +85,7 @@ struct DNSPagesTests {
         let dns = DNSDashboardModel(clock: ManualClock())
         dns.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(1), try FakeDNS.entry(2)], previous: 0))
         #expect(dns.logRows.map(\.id) == [2, 1], "newest first")
+        #expect(dns.logRows.count == 2 && dns.keptRows.timesWorkedOut == 1, "a redraw sorts nothing")
         dns.hold(true)
         dns.selection = [1]
         dns.handle(try FakeDNS.push(2, entries: [try FakeDNS.entry(3)], previous: 2))

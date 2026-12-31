@@ -70,6 +70,7 @@ extension UserTrafficHistory {
         guard h.watermark >= 0 else { throw TrafficStatsError.corrupt("watermark") }
         for k in h.interns.indices { h.interns[k] = try KeyTable.decode(from: &r, limit: configuration.maxKeysPerKind) }
         let tables = h.interns
+        for table in tables { for name in table.names { _ = h.shared.string(name) } }
         func validKey(_ k: UInt32) -> Bool {
             guard let kind = kindOf(k) else { return false }
             return Int(k & slotMask) < tables[Int(kind.rawValue)].names.count
@@ -85,7 +86,7 @@ extension UserTrafficHistory {
         let nc = try r.count(minBytes: 20)
         guard nc <= configuration.maxConnections else { throw TrafficStatsError.corrupt("connection count") }
         for _ in 0..<nc {
-            let (id, conn) = try Conn.decode(from: &r, format: format, key: key)
+            let (id, conn) = try Conn.decode(from: &r, format: format, shared: &h.shared, key: key)
             guard h.connections.updateValue(conn, forKey: id) == nil else { throw TrafficStatsError.corrupt("duplicate connection") }
         }
         h.hiddenDigests = try decodeHiddenDigests(from: &r, limit: configuration.maxHiddenDigests)
@@ -93,6 +94,9 @@ extension UserTrafficHistory {
         if format.isCurrent {
             h.foldedNames = try r.uv()
             h.destinations = try DestinationTable.decode(from: &r, limit: configuration.maxDestinations) { try key($0, noneAllowed: $1) }
+            for index in h.destinations.entries.indices {
+                h.destinations.entries.values[index].address = h.shared.string(h.destinations.entries.values[index].address)
+            }
         }
         guard r.atEnd else { throw TrafficStatsError.corrupt("trailing bytes") }
         return h

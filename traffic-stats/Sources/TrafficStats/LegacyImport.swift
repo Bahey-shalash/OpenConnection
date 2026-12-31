@@ -72,7 +72,7 @@ extension UserTrafficHistory {
         guard var row = connections[id] else { return false }
         var changed = false
         if row.detail != flow.detail {
-            row.detail = flow.detail
+            row.detail = shared.detail(flow.detail)
             changed = true
         }
         if let latest = flow.latest, (row.report?.sequence ?? 0) < latest.sequence {

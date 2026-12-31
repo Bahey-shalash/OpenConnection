@@ -69,8 +69,6 @@ filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.openQuestionCount | te
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.serviceUnavailableVerdict | test observation accessor over private state; a test-side extension could not reach it without widening access
 filter-platform/XPCDecisionBridge.swift:XPCDecisionBridge.unbuildableEnvelopeCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 geo-lookup/Sources/GeoLookup/GeoDatabaseUpdater.swift:GeoDatabaseUpdater.isDue | no production caller; tests pin it and no test may be dropped
-policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSAttributionProvenance.querySHA256 | test observation accessor over private state; a test-side extension could not reach it without widening access
-policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSAttributionProvenance.responseSHA256 | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-core/Sources/PolicyCore/DNSHostnameCache.swift:DNSHostnameCache.flush | No production caller. Its tests pin it and no test may be dropped
 policy-core/Sources/PolicyCore/LifetimeOptions.swift:LifetimeOption.alertOptions | no production caller; tests pin it and no test may be dropped
 policy-core/Sources/PolicyCore/LifetimeOptions.swift:LifetimeOption.settingsOptions | no production caller; tests pin it and no test may be dropped
@@ -87,6 +85,7 @@ policy-service/Sources/PolicyService/DNSTelemetry.swift:DNSTelemetryHub.rejected
 policy-service/Sources/PolicyService/DNSTelemetry.swift:DNSTelemetryHub.subscriberCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/EncryptedSettingsStore.swift:EncryptedSettingsStore.currentKeyIdentifier | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/FlowLedger.swift:FlowLedger.nextDeadline | test observation accessor over private state; a test-side extension could not reach it without widening access
+policy-service/Sources/PolicyService/NameConfirmations.swift:NameConfirmations.held | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/PolicyCoordinator.swift:PolicyCoordinator.nextDeadline | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/ServiceTicker.swift:ServiceTicker.tickCount | test observation accessor over private state; a test-side extension could not reach it without widening access
 policy-service/Sources/PolicyService/TrafficStatsHub.swift:TrafficStatsHub.recordTraffic | no production caller; tests pin it and no test may be dropped
@@ -123,4 +122,5 @@ traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.hiddenCou
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AppsScreenModel.swift:AppsScreenModel.timesEvaluated | how the tests see that a poll with nothing new does not ask the policy engine again
+app/Sources/OpenConnectionKit/Models/AppsScreenModel.swift:AppsScreenModel.timesListed | how the tests see that a redraw with nothing new does not filter and sort the apps again
 app/Sources/OpenConnectionKit/Models/BlocklistOrder.swift:SortedEntries.timesSorted | how often a long list was sorted, which the test pins to once

@@ -957,6 +957,28 @@
         }
       }
     },
+    "Legal": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechtliches"
+          }
+        }
+      }
+    },
+    "Legal notices of Apple Maps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechtliche Hinweise zu Apple Karten"
+          }
+        }
+      }
+    },
     "Leave %@ out of the Map": {
       "extractionState": "manual",
       "localizations": {

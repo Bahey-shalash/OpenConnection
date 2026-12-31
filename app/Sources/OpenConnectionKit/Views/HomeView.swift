@@ -104,9 +104,8 @@ private struct HomeMapCard: View {
                 HomeDaySummary()
             }
             ZStack(alignment: .topTrailing) {
-                GeoMapView(preview: true)
-                    // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
-                    .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { open(.activity) }.pointerStyle(.link).accessibilityHidden(true) }
+                // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
+                GeoMapView(preview: true, clicked: { open(.activity) })
                 Button {
                     open(.activity)
                 } label: {
@@ -184,7 +183,7 @@ private struct HomeRecentCard: View {
             Button("Show All") { open(.apps()) }.buttonStyle(.link)
                 .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + (new.isEmpty ? tr("Active Apps") : tr("New Apps Today"))))
         } content: {
-            if list.isEmpty { EmptyRow("Apps show up here as soon as they connect.") }
+            if list.isEmpty, !apps.isAwaitingPlaces { EmptyRow("Apps show up here as soon as they connect.") }
             ForEach(list) { e in
                 Button {
                     open(.apps(e.path))

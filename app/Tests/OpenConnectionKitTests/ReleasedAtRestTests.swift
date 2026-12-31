@@ -7,7 +7,7 @@ import Testing
 
 /// SwiftUI keeps the content of a closed window. The app's windows let go of theirs when the app rests.
 @MainActor struct ReleasedAtRestTests {
-    @Test("a window that closed a minute ago lets go of its content, and has it again before it opens")
+    @Test("a window that closed a moment ago lets go of its content, and has it again before it opens")
     func aClosedWindowLetsGoOfItsContent() async {
         let clock = ManualClock()
         let rest = BackgroundRest(

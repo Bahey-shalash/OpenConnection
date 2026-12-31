@@ -25,6 +25,7 @@ extension UserTrafficHistory {
         connections = [:]
         hiddenDigests = [:]
         destinations = DestinationTable()
+        shared = SharedValues()
         foldedNames = 0
         nameSweepPause = [:]
         nextSweep = 0

@@ -21,6 +21,7 @@ struct LaunchdJobTests {
         #expect(Set(services.keys) == machServices)
         #expect(services.values.allSatisfy { ($0 as? Bool) == true })
         #expect(job["ProcessType"] as? String == "Interactive")
+        #expect(job["EnvironmentVariables"] as? [String: String] == ["MallocSpaceEfficient": "1"], "the service stays small after its start")
         #expect((job["KeepAlive"] as? [String: Any])?["SuccessfulExit"] as? Bool == false)
         #expect(job["ThrottleInterval"] as? Int == 2, "launchd's own 10 s would be the outage after a second crash")
         #expect(job["ExitTimeOut"] as? Int == 60)

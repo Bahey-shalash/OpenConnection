@@ -16,42 +16,40 @@ struct DestinationsView: View {
 
     private var log: DestinationLog { screen.log }
     private var state: DestinationsScreenState { screen.state }
-    private var listedRows: [DestinationRow] { state.visible(state.rows(of: log.records), now: repository.now) }
-    private var selectedRecords: [DestinationRecord] { screen.listedSelection(listedRows) }
 
     // MARK: body
 
     var body: some View {
         @Bindable var screen = screen
-        let all = state.rows(of: log.records)
-        let rows = state.visible(all, now: repository.now)
-        // Nothing moves while the pointer is on the list or a listed row is picked. Asked of the rows at hand: making them again means going
-        // through every recorded place.
-        let holding = pointerOnList || !screen.listedSelection(rows).isEmpty
+        let all = screen.everything
+        let rows = screen.shown
+        // Nothing moves while the pointer is on the list or a listed row is picked.
+        let holding = pointerOnList || !screen.shownSelection.isEmpty
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
             if let problem = log.lastError { Banner(text: problem).transition(.strip) }
-            if all.isEmpty { emptyState.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
+            if all.rows.isEmpty { nothingRecorded.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
         }
         .motion(.standard, value: log.lastError)
         .padding([.horizontal, .top], Theme.Spacing.pt12)
         .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
-        .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
+        .navigationSubtitle(screen.subtitle(servers: all.rows.count, programs: all.programCount))
         .whileSeen({ screen.screenAppeared() }, stop: { screen.screenDisappeared() })
         .onDisappear {
             pointerOnList = false
             screen.state.hold(nil)
         }
         .onChange(of: holding, initial: true) { _, holds in screen.state.hold(holds ? rows : nil) }
-        .onChange(of: state.arrangement) { if holding { screen.state.hold(state.visible(all, now: repository.now)) } }
+        .onChange(of: state.arrangement) { if holding { screen.state.hold(screen.shown) } }
         .searchable(text: $screen.state.search, placement: .toolbar, prompt: Text("Search apps, sites and countries"))
         .searchFocused($searching).findShortcut($searching)
         .toolbar { toolbar }
         .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .errorAlert($screen.state.error)
-        .onChange(of: screen.wantsExport, initial: true) { _, wanted in
+        // Not before the rows are here, or the copy would be empty.
+        .onChange(of: screen.wantsExport && !log.isOnItsWay, initial: true) { _, wanted in
             guard wanted else { return }
             screen.wantsExport = false
             exportCopy()
@@ -62,7 +60,7 @@ struct DestinationsView: View {
     // MARK: filters
 
     /// On two lines beside the inspector in a small window.
-    private func controlBar(all: [DestinationRow], shown: Int) -> some View {
+    private func controlBar(all: DestinationTotals, shown: Int) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 outcomeFilter
@@ -78,13 +76,11 @@ struct DestinationsView: View {
         SegmentedChoice("Show", selection: Bindable(screen).state.statusFilter, options: DestinationStatusFilter.allCases.map { ($0, $0.title) })
             .fixedSize()
     }
-    @ViewBuilder private func menus(all: [DestinationRow], shown: Int) -> some View {
-        let programs = DestinationsScreenModel.programs(in: all)
-        let countries = DestinationsScreenModel.countries(in: all)
+    @ViewBuilder private func menus(all: DestinationTotals, shown: Int) -> some View {
         Menu {
             Button("All Apps") { screen.state.programFilter = nil }
             Divider()
-            ForEach(programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
+            ForEach(all.programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
         } label: {
             Label(state.programFilter.map(AppName.of) ?? tr("All Apps"), systemImage: "app")
         }
@@ -92,7 +88,7 @@ struct DestinationsView: View {
         Menu {
             Button("All Countries") { screen.state.countryFilter = nil }
             Divider()
-            ForEach(countries, id: \.self) { code in
+            ForEach(all.countries, id: \.self) { code in
                 Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { screen.state.countryFilter = code }
             }
         } label: {
@@ -120,7 +116,7 @@ struct DestinationsView: View {
                 Motion.run(.standard) { screen.showsInspector = true }
             }
             .onCopyCommand {
-                let lines = DestinationsScreenModel.serverLines(selectedRecords)
+                let lines = DestinationsScreenModel.serverLines(screen.shownSelection)
                 return lines.isEmpty ? [] : [NSItemProvider(object: lines.joined(separator: "\n") as NSString)]
             }
             .onHover { pointerOnList = $0 }
@@ -248,6 +244,9 @@ struct DestinationsView: View {
         }
     }
 
+    /// Nothing while the list is on its way: the words would be wrong, and gone a moment later.
+    @ViewBuilder private var nothingRecorded: some View { if log.isOnItsWay { Color.clear } else { emptyState } }
+
     // MARK: toolbar
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
@@ -261,7 +260,7 @@ struct DestinationsView: View {
         }
     }
     private func exportCopy() {
-        let rows = listedRows.map(\.record)
+        let rows = screen.shown.map(\.record)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "OpenConnection " + tr("History") + ".csv"
@@ -311,7 +310,7 @@ struct DestinationsView: View {
     // MARK: inspector
 
     @ViewBuilder private var inspector: some View {
-        let chosen = selectedRecords
+        let chosen = screen.shownSelection
         if chosen.isEmpty {
             InfoPanel(
                 title: "History", symbol: "list.bullet.rectangle",

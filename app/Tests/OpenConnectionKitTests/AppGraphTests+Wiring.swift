@@ -75,10 +75,12 @@ extension AppGraphTests {
         let traffic = FakeTraffic()
         model.monitor.feed.trafficSource = traffic
         model.monitor.feed.watch()
-        model.router.setService(FakeSource([sampleRequest()]))
+        // Another question than the one the poll brings: asking the source as well would merge this one instead.
+        model.router.setService(FakeSource([sampleRequest(host: "asked-again.example.org")]))
         await backend.setRule(domainRule(.allow, "other.example.com", id: "elsewhere"))
-        await model.service.onPoll?()
-        #expect(model.alerts.queue.pending.count == 1, "the poll fetched the prompts")
+        let asked = sampleRequest()
+        await model.service.onPoll?([asked])
+        #expect(model.alerts.queue.pending.map(\.id) == [asked.id], "the poll's own questions are merged, and nobody asks a second time")
         #expect(traffic.connectionCalls == 1, "the poll refreshed the monitor")
         #expect(model.store.rule("elsewhere") != nil, "the poll saw the service's new revision")
     }

@@ -17,6 +17,7 @@ struct RulesSection: View {
     var newGroup: () -> Void
     /// Shows all rules instead of what is gone. Not through `scope`: that is a step the person took, and Back would lead to the gone page again.
     var leave: () -> Void
+    @State private var counts = KeptCounts()
     /// Whether the list on screen has its own capsule.
     private var hasCapsule: Bool { RuleSidebarItem.everyday.contains(scope) || scope == .proposed }
 
@@ -70,7 +71,8 @@ struct RulesSection: View {
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
         let on = scope == item
         // The counts follow what is typed in the search field. Suggested rules are not searched.
-        let count = RuleQuery.count(in: repository, item: item, search: item == .proposed ? "" : rulesScreen.search)
+        let count = counts.count(
+            item, in: repository, search: item == .proposed ? "" : rulesScreen.search, programs: rulesScreen.programsFound)
         return Button {
             scope = item
         } label: {

@@ -8,7 +8,15 @@ import OpenConnectionKit
     import DNSResolver
 #endif
 
-@main struct OpenConnectionApp: App {
+/// The start of the process. A copy that was started to draw the map for Home does that and ends, before anything of the app is built.
+@main enum Launch {
+    static func main() {
+        StillMapDrawer.drawIfAsked()
+        OpenConnectionApp.main()
+    }
+}
+
+struct OpenConnectionApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
     var body: some Scene { OpenConnectionScenes(graph: delegate.graph) }
 

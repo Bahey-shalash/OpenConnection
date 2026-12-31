@@ -1,5 +1,4 @@
 import Foundation
-import CryptoKit
 
 public struct DNSObservationScope: Hashable, Sendable {
     public let processInstanceID: String
@@ -73,8 +72,6 @@ public struct DNSAttributionProvenance: Sendable {
     public let question: DNSQuestion
     public let transactionID: UInt16
     public let resolver: DNSResolverEndpoint
-    public let querySHA256: String
-    public let responseSHA256: String
     public let receivedAt: Date
     public let resolverAssertedAuthenticatedData: Bool
 }
@@ -111,7 +108,6 @@ private struct DNSPendingQuery {
     let scope: DNSObservationScope
     let resolver: DNSResolverEndpoint
     let message: DNSMessage
-    let digest: String
     let sentAt: Date
     let expiresAt: Date
 }
@@ -188,7 +184,7 @@ public actor DNSHostnameCache {
         guard pending.count < maximumPending else { throw DNSCacheError.pendingCapacity }
         let token = DNSQueryToken(id: UUID())
         pending[token] = DNSPendingQuery(
-            scope: scope, resolver: resolver, message: message, digest: Self.digest(packet), sentAt: now, expiresAt: now.addingTimeInterval(queryTimeout))
+            scope: scope, resolver: resolver, message: message, sentAt: now, expiresAt: now.addingTimeInterval(queryTimeout))
         return token
     }
 
@@ -212,7 +208,7 @@ public actor DNSHostnameCache {
         let question = query.message.questions[0]
         let origin = DNSOrigin(scope: scope, question: DNSQuestionKey(name: question.name, type: question.type))
         let provenance = DNSAttributionProvenance(
-            question: question, transactionID: response.transactionID, resolver: resolver, querySHA256: query.digest, responseSHA256: Self.digest(packet),
+            question: question, transactionID: response.transactionID, resolver: resolver,
             receivedAt: now, resolverAssertedAuthenticatedData: response.resolverAssertedAuthenticatedData)
         // SERVFAIL/refusal/etc. do not erase valid cached attribution.
         guard response.responseCode == 0 || response.responseCode == 3 else {
@@ -369,5 +365,4 @@ public actor DNSHostnameCache {
             negative.removeValue(forKey: oldest.origin)
         }
     }
-    private static func digest(_ data: Data) -> String { SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() }
 }

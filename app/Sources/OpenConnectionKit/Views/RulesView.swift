@@ -20,6 +20,7 @@ struct RulesContentView: View {
     @State private var importingInto: String?
     @State private var importingFile: ImportedFile?
     @FocusState private var searching: Bool
+    @State private var kept = KeptRows()
 
     /// The sheet for a new rule, with what was dropped to make it.
     private struct NewRule: Identifiable {
@@ -41,8 +42,8 @@ struct RulesContentView: View {
     }
 
     var body: some View {
-        let list = screen.list(item)
-        let selection = screen.selection(item, list: list)
+        let list = kept.rows(item, of: screen)
+        let selection = screen.selection(item, rows: list)
         page(list, selection)
             .sheet(item: $newRule) { new in newRuleSheet(new) }
             .sheet(item: $importingFile) { file in ruleFileSheet(file) }
@@ -75,7 +76,7 @@ struct RulesContentView: View {
     }
 
     /// The list, the column beside it, and what stands in the window's title bar for them.
-    private func page(_ list: [RuleRow], _ selection: Set<String>) -> some View {
+    private func page(_ list: RuleRows, _ selection: Set<String>) -> some View {
         @Bindable var screen = screen
         // The inspector is a plain column: the system `.inspector` drew its own title-bar glass across the top of this view,
         // which blurred the sort row under the Rules scope bar.
@@ -97,10 +98,12 @@ struct RulesContentView: View {
         }
         .toolbar { toolbar(selection) }
     }
-    private func listColumn(_ list: [RuleRow], _ selection: Set<String>) -> some View {
-        VStack(spacing: 8) {
+    private func listColumn(_ list: RuleRows, _ selection: Set<String>) -> some View {
+        // No control over a blocklist reads its rows, so none is made for them.
+        let made = item.isBlocklist ? [] : list.made
+        return VStack(spacing: 8) {
             if named { RulesScopeHeader(actions: actions, importing: startImport) }
-            if item.hasControls(count: list.count) { RulesControlBar(actions: actions, list: list, selection: selection) }
+            if item.hasControls(count: list.count) { RulesControlBar(actions: actions, list: made, selection: selection) }
             RulesNotices()
             if !item.isBlocklist && item != .suggestion(.expiredTemporary) && !(repository.ruleGroups.isEmpty && repository.profiles.isEmpty) {
                 RuleShelf(actions: actions)
@@ -108,7 +111,7 @@ struct RulesContentView: View {
             if case .blocklist(let id) = item {
                 BlocklistTableView(actions: actions, groupID: id, list: list, selection: selection) { empty }
             } else {
-                RuleListView(actions: actions, list: list, selection: selection, drop: drop) { empty }
+                RuleListView(actions: actions, list: made, selection: selection, drop: drop) { empty }
             }
         }
         .padding([.horizontal, .top], Theme.Spacing.pt12)

@@ -9,7 +9,7 @@ struct BlocklistTableView<Empty: View>: View {
     @Environment(ConfigurationMirror.self) private var mirror
     let actions: RuleActions
     let groupID: String
-    let list: [RuleRow]
+    let list: RuleRows
     let selection: Set<String>
     @ViewBuilder let empty: Empty
     private var locked: Bool { settingsStore.editingLocked }
@@ -21,13 +21,13 @@ struct BlocklistTableView<Empty: View>: View {
         ScrollViewReader { scroll in
             table.scrollBounceBehavior(.always).accessibilityLabel("Entries")
                 .contextMenu(forSelectionType: String.self) { ids in
-                    if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
+                    if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list.rows(withIDs: ids)) }
                 } primaryAction: { _ in
                     screen.openEditor()
                 }
                 .onKeyPress(.space) {
                     guard !selection.isEmpty, !locked else { return .ignored }
-                    actions.switchOver(selection, in: list)
+                    actions.switchOver(selection, in: list.rows(withIDs: selection))
                     return .handled
                 }
                 .onDeleteCommand { if !locked { actions.delete(selection) } }
@@ -51,7 +51,7 @@ struct BlocklistTableView<Empty: View>: View {
     private var table: some View {
         let shown = sorted.rows(list, by: order)
         return Table(
-            of: RuleRow.self, selection: screen.selectionBinding(actions.item, list: list),
+            of: RuleRow.self, selection: selected,
             sortOrder: Binding(get: { order.comparators }, set: { order = BlocklistOrder($0) })
         ) {
             TableColumn("") { row in BlocklistEntrySwitch(row: row, locked: locked) { actions.setEnabled($0, [row.id]) } }.width(44)
@@ -70,8 +70,15 @@ struct BlocklistTableView<Empty: View>: View {
                     .foregroundStyle(.secondary)
             }.width(min: 60, ideal: 80)
         } rows: {
-            ForEach(shown) { row in TableRow(row).itemProvider { RowMark.entry.provider(.site(row.endpoint)) } }
+            // Over the places, not the rows: a row is made when the table shows it.
+            ForEach(shown.places) { place in
+                TableRow(shown[place.index]).itemProvider { RowMark.entry.provider(.site(shown.endpoint(at: place.index))) }
+            }
         }
+    }
+    private var selected: Binding<Set<String>> {
+        let (screen, item, list) = (screen, actions.item, list)
+        return Binding(get: { screen.selection(item, rows: list) }, set: { screen.select($0, in: item) })
     }
 }
 
