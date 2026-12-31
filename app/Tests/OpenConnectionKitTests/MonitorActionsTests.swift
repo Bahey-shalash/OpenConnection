@@ -88,4 +88,34 @@ import Testing
         #expect(rule.destination == Destination(.domain, "example.org"))
         #expect(graph.history.said?.text == MonitorActions.said(.allow, "curl → example.org", .permanent))
     }
+
+    /// A menu stays open while the list moves on: the connections of its row may have left the range by the time an entry is picked.
+    @Test("a verdict on a row whose connections have left the list never holds for every app", arguments: [MonitorHierarchy.domain, .process])
+    func verdictOnARowWhoseConnectionsHaveGone(hierarchy: MonitorHierarchy) async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var preferences = AppSettings.Monitor()
+        preferences.range = .all
+        preferences.hierarchy = hierarchy
+        graph.monitor.feed.readPreferences = { [preferences] in preferences }
+        let traffic = FakeTraffic()
+        traffic.rows = [try FakeTraffic.row("1", process: "/usr/bin/curl", host: "a.example.org", domain: "example.org", lastSeen: 1_800_000_000)]
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        let top = try #require(graph.monitor.rows.first)
+        let under = try #require(top.children?.first)
+        traffic.rows = []
+        await graph.monitor.refresh()
+        #expect(graph.monitor.rows.isEmpty)
+
+        graph.monitorActions.apply(.allow, to: under, for: .permanent)
+        let rule = try #require(graph.store.rules.first)
+        #expect(rule.process?.path == "/usr/bin/curl")
+        #expect(rule.destination == Destination(.domain, "example.org"))
+
+        // A site's own row names no app: without its connections nobody knows whether it was one app or many.
+        guard hierarchy == .domain else { return }
+        graph.monitorActions.apply(.deny, to: top, for: .permanent)
+        #expect(graph.store.rules.count == 1, "nothing is made from it")
+        #expect(graph.verdicts.lastError == errorText(StoreError.notFound))
+    }
 }

@@ -153,6 +153,9 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
     public var children: [MonitorRow]?
     /// Set on an "App via helper" row and the rows under it: rules made from them name the helper too.
     public var via: String?
+    /// The path of the program every connection of this row is from: set on an app's row and on the rows under it. A rule made from the row
+    /// takes it from here, since the connections may have left the list while its menu was open.
+    var program: String?
     /// Set on an app row listed under a server: the row is about that app and that server, and so are rules made from it.
     var server: Server?
     struct Server: Equatable, Sendable {

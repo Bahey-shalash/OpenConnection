@@ -40,6 +40,7 @@ import PolicyCore
             target = MonitorRow(id: row.id, level: server.level, title: server.title)
             target.flowIDs = row.flowIDs
             target.via = row.via
+            target.program = row.program
             what += " → " + server.title
         }
         let made = history.perform(Self.name(action), saying: Self.said(action, what, duration)) {

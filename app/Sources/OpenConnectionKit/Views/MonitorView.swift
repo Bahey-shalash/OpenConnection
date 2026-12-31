@@ -352,7 +352,8 @@ struct MonitorRowMenu: View {
             let apps = Set(records.map(\.processPath))
             let newest = records.max { $0.lastSeen < $1.lastSeen }
             SiteMenu(
-                [SiteTarget(host: row.title, app: apps.count == 1 ? apps.first : nil, ruleID: newest?.ruleID, level: row.level)], on: .activity,
+                [SiteTarget(host: row.title, app: row.program ?? (apps.count == 1 ? apps.first : nil), ruleID: newest?.ruleID, level: row.level)],
+                on: .activity,
                 why: newest.flatMap { connection in why.map { show in { show(connection) } } },
                 decided: { actions.remember($0, for: row) }
             ) { hide }

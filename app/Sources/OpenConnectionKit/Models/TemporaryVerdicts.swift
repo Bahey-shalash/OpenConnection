@@ -151,7 +151,16 @@ public struct Allowance: Equatable, Sendable {
     }
 
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
-        let connections = monitor.records(for: row)
+        var connections = monitor.records(for: row)
+        // What the row stood for may have left the list while its menu was open. A row of one program still names it; for a server's own row
+        // nobody can tell any more whether it was one program or many, and a rule without a program would hold for every one.
+        if connections.isEmpty, let program = row.program {
+            connections = [MonitorConnection(id: "row", processPath: program, remoteAddress: "", firstSeen: store.now)]
+        }
+        guard !connections.isEmpty, row.program != "" else {
+            lastError = row.program == "" ? tr("The application's path is unknown.") : errorText(StoreError.notFound)
+            return false
+        }
         return apply(action: action, connections: connections, level: row.level, title: row.title, via: row.via, duration: duration)
     }
     /// "Allow for 5 Minutes" on a denied connection: the denied host (else address) for the same process.
