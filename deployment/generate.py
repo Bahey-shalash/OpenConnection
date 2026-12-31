@@ -309,6 +309,9 @@ def launchd_job():
             LIFECYCLE_MACH_SERVICE: True,
         },
         'ProcessType': 'Interactive',
+        # The service runs all day after a start that reads whole lists and the history. macOS's space-saving allocator packs what stays more
+        # tightly, so fewer half-empty pages of that start remain.
+        'EnvironmentVariables': {'MallocSpaceEfficient': '1'},
         'KeepAlive': {'SuccessfulExit': False},
         # Without it launchd starts a job at most every 10 seconds, so a second crash would leave the filter without its service for that long. A
         # service that keeps ending early slows itself down (daemon-host/Sources/DaemonHost/StartGuard.swift).
