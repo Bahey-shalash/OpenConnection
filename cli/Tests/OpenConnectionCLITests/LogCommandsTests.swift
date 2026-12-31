@@ -201,6 +201,28 @@ struct LogCommandsTests {
         }
     }
 
+    @Test("the map summary finds a program whose connections were all refused, or were opened before the window")
+    func theMapSummaryFindsAProgramWhateverItsCounts() async {
+        let empty: [String: Any] = [
+            "windowSeconds": 3600, "groupBy": "location", "groups": [] as [Any], "totalConnections": 0, "truncated": false, "databaseAvailable": true
+        ]
+        func rank(_ name: String, bytes: UInt64, connections: UInt64) -> TrafficRank {
+            Wire.make(["name": name, "totals": Wire.totals(bytes, 0, connections, 0, connections)] as [String: Any])
+        }
+        let cases: [(typed: String, ranks: [TrafficRank], path: String)] = [
+            ("curl", [rank("/usr/bin/curl", bytes: 0, connections: 2)], "/usr/bin/curl"),
+            ("ssh", [rank("/usr/bin/ssh", bytes: 500, connections: 0)], "/usr/bin/ssh"),
+            ("/opt/curl", [rank("/opt/curl", bytes: 0, connections: 1), rank("/opt/curl-helper", bytes: 9, connections: 1)], "/opt/curl")
+        ]
+        for item in cases {
+            let s = service()
+            s.geo = Wire.make(empty) as TrafficGeoSummary
+            s.ranks = item.ranks
+            let r = await invoke(["log-traffic", "--geo", "--process", item.typed], service: s)
+            #expect(s.geoQueries.last?.process == item.path, "\(item.typed): \(r.err)")
+        }
+    }
+
     /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.
     @Test("totals and ranking refuse the options they ignore")
     func totalsAndRankingRefuseTheOptionsTheyIgnore() async {

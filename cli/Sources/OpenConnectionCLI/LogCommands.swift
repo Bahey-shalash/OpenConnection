@@ -317,8 +317,13 @@ enum LogCommands {
     }
     /// The service counts the map summary itself and knows a program by its whole path only: the recorded program that holds `text`.
     static func wholePath(_ text: String, window: Int64, _ service: any ServiceAPI) async throws -> String {
-        let programs = try await service.trafficTop(TrafficTopQuery(dimension: .process, windowSeconds: window, metric: .totalBytes, limit: 1000))
-        let names = programs.map(\.name)
+        // A ranking leaves out what counts nothing in its measure: by connections a program whose connections were all refused is listed, by
+        // bytes one whose connection was opened before the window.
+        var names = Set<String>()
+        for metric in [TrafficMetric.connections, .totalBytes] {
+            let ranks = try await service.trafficTop(TrafficTopQuery(dimension: .process, windowSeconds: window, metric: metric, limit: 1000))
+            names.formUnion(ranks.map(\.name))
+        }
         if names.contains(text) { return text }
         let found = names.filter { $0.localizedCaseInsensitiveContains(text) }.sorted()
         if found.count > 1 { throw CLIError.usage("--process fits several programs, give one path whole: \(found.joined(separator: ", "))") }

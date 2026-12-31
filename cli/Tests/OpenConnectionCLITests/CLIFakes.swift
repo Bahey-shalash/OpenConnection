@@ -214,7 +214,8 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
         lock.withLock {
             topQueries.append(query)
-            return ranks
+            // As the service ranks: an entry with nothing in the measure asked for is not listed.
+            return ranks.filter { query.metric == .connections ? $0.totals.connections > 0 : $0.totals.bytesIn + $0.totals.bytesOut > 0 }
         }
     }
     func trafficOverview() async throws -> TrafficOverview {
