@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import PolicyWire
 import PortsTestSupport
@@ -5,6 +6,19 @@ import SharedTestSupport
 import Testing
 
 @testable import FilterPlatform
+
+/// A clock on which every sleep ends as late as its tolerance allows, which macOS may do to any timer.
+private struct LateClock: WallClock {
+    let manual: ManualClock
+    func now() -> Date { manual.now() }
+    func uptime() -> TimeInterval { manual.uptime() }
+    func sleep(until deadline: Date, tolerance: TimeInterval) async throws {
+        try await manual.sleep(until: deadline.addingTimeInterval(tolerance), tolerance: 0)
+    }
+    func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws {
+        try await manual.sleep(untilUptime: deadline + tolerance, tolerance: 0)
+    }
+}
 
 /// A flow that waits for a person's answer: the bridge leaves one call open with the service instead of asking four times a second (R-30).
 extension XPCDecisionBridgeIntegrationTests {
@@ -84,5 +98,25 @@ extension XPCDecisionBridgeIntegrationTests {
         try await Task.sleep(for: .milliseconds(100))
         #expect(service.retired == [flow.id.uuidString])
         #expect(service.pollCount == 1)
+    }
+
+    /// The provider gives up on the bridge after 30 seconds and lets the flow go on, so a denial that comes with it or after it is lost.
+    @Test("a question nobody answered is denied well before the provider gives up, however late macOS fires the timer", .timeLimit(.minutes(1)))
+    func anUnansweredQuestionIsDeniedBeforeTheBackstop() async throws {
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        service.evaluate = .reply(try ScriptedProviderService.evaluation(state: "pending"), nil)
+        service.poll = .silent
+        let clock = ManualClock()
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: LateClock(manual: clock))
+        defer { bridge.stop() }
+        try await start(bridge)
+        let verdict = LockedBox<BridgeVerdict?>(nil)
+        bridge.decide(waitingFlow()) { verdict.value = $0.verdict }
+        await until("the bridge asks for the decision") { service.pollCount == 1 }
+        await clock.waitForSleepers()
+        clock.advance(by: FlowDecisionTable<CapturedFlow>.backstop(for: .tcp) - 0.5)
+        await until("the flow is denied") { verdict.value != nil }
+        #expect(verdict.value == .deny)
     }
 }

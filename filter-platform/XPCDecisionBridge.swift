@@ -222,7 +222,10 @@ final class XPCDecisionBridge: DecisionBridge {
                 return
             }
             let duration = flow.transport == .tcp ? self.tcpDuration : self.udpDuration
-            let timeout = ClockTimer(after: max(0, duration - wait.duration), clock: self.clock, queue: self.queue) { [weak self] in self?.timedOut(flow.id) }
+            // Hardly late: the provider's backstop comes one second later, and it lets through what is not decided by then.
+            let timeout = ClockTimer(after: max(0, duration - wait.duration), tolerance: 0.1, clock: self.clock, queue: self.queue) { [weak self] in
+                self?.timedOut(flow.id)
+            }
             self.pending[flow.id] = Pending(completion: completion, timeout: timeout, questionWasOpen: wait.questionWasOpen)
             self.proxy()?.evaluate(payload: payload) { [weak self] data, error in
                 self?.queue.async { [weak self] in self?.receive(data, error: error, id: flow.id) }
