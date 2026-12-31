@@ -285,6 +285,7 @@ extension DNSLogOutcome {
     }
     /// Empties the list. Entries seen so far stay hidden; new ones appear.
     public func clear() {
+        missed = 0
         clearedThrough = lastSequence
         clearedAt = entries.map(\.time).max() ?? clearedAt
         entries = []

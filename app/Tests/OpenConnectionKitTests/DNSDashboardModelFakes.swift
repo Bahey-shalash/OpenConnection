@@ -13,6 +13,7 @@ import Testing
 final class FakeDNS: DNSSource, @unchecked Sendable {
     private let lock = NSLock()
     private var entries: [DNSLogEntry] = []
+    private var lost = 0
     private var handler: (@Sendable (DNSPush) -> Void)?
     var subscribeCount = 0, unsubscribeCount = 0
     var filters: [DNSLogFilter] = []
@@ -69,19 +70,21 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         return try FakeBackend.decode(json)
     }
     func set(_ e: [DNSLogEntry]) { lock.withLock { entries = e } }
+    /// The next reads say that this many entries were gone before them.
+    func lose(_ count: Int) { lock.withLock { lost = count } }
     func deliver(_ push: DNSPush) { lock.withLock { handler }?(push) }
     var hasHandler: Bool { lock.withLock { handler != nil } }
 
     func metrics() async throws -> DNSMetricsSnapshot { snapshot }
     func log(filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult {
-        let (list, f): ([DNSLogEntry], (any Error)?) = lock.withLock {
+        let (list, f, gone): ([DNSLogEntry], (any Error)?, Int) = lock.withLock {
             filters.append(filter)
-            return (entries, failure)
+            return (entries, failure, lost)
         }
         if let f { throw f }
         let picked = Array(list.filter { $0.sequence > (filter.afterSequence ?? 0) }.suffix(limit))
         return try FakeBackend.decode([
-            "entries": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(picked)), "lastSequence": list.last?.sequence ?? 0, "missed": 0,
+            "entries": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(picked)), "lastSequence": list.last?.sequence ?? 0, "missed": gone,
             "loggingActive": true, "capacity": 2000
         ])
     }

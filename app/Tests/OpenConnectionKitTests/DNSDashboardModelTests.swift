@@ -185,6 +185,18 @@ import Testing
         #expect(m.entries.map(\.sequence) == [3])
     }
 
+    @Test("clearing also takes away the note about entries lost before")
+    func clearForgetsWhatWasLost() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1)])
+        await m.acquire()
+        fake.lose(2)
+        fake.set([try FakeDNS.entry(1), try FakeDNS.entry(4)])
+        await m.catchUp()
+        #expect(m.missed == 2)
+        m.clear()
+        #expect(m.missed == 0)
+    }
+
     @Test("the log of a restarted service, numbered from the start again, is listed and followed")
     func logOfARestartedServiceIsListedAndFollowed() async throws {
         let (m, fake) = try make([try FakeDNS.entry(1), try FakeDNS.entry(2), try FakeDNS.entry(3)])
