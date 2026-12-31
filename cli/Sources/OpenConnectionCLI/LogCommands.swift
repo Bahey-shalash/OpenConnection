@@ -98,7 +98,7 @@ enum LogCommands {
                 for e in entries { ctx.out(text(e, zone: ctx.env.timeZone)) }
             }
             polls += 1
-            if !stream || (maxPolls.map { polls >= $0 } ?? false) { break }
+            if !stream || ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
     }
@@ -268,7 +268,7 @@ enum LogCommands {
                 if json { ctx.out(try Format.json(r, pretty: false)) } else { ctx.out(row(r, zone: zone)) }
             }
             polls += 1
-            if maxPolls.map({ polls >= $0 }) ?? false { break }
+            if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
     }

@@ -102,7 +102,7 @@ enum DNSCommands {
                 }
                 break
             }
-            if maxPolls.map({ polls >= $0 }) ?? false { break }
+            if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
     }

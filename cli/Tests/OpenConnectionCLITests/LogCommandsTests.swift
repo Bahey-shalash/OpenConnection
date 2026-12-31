@@ -241,6 +241,24 @@ struct LogCommandsTests {
         }
     }
 
+    @Test("a stream ends with a failure once its output cannot be written")
+    func aStreamEndsWhenItsOutputFails() async {
+        let now = Date(timeIntervalSince1970: 1_793_200_000)
+        let s = service()
+        s.records = [Wire.record("f", path: "/a", host: "a.example", verdict: .allowed, rule: nil, at: now.addingTimeInterval(-5))]
+        s.rows = [Wire.row("f", first: 1_793_199_990, last: 1_793_199_995)]
+        s.dnsEntries = [Wire.dnsEntry(1, "a.example")]
+        for command in ["log", "log-traffic", "dns-log"] {
+            let sleeps = SleepLog()
+            let err = BufferSink()
+            var env = makeEnvironment(s, now: now, err: err, sleeps: sleeps)
+            env.stdout = FailedSink()
+            let status = await CLI.run([command, "-s", "--count", "4"], env: env)
+            #expect(status == 1 && err.text.contains("the output is not complete"), "\(command): \(status) \(err.text)")
+            #expect(sleeps.intervals.isEmpty, "\(command) went on polling: \(sleeps.intervals)")
+        }
+    }
+
     /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.
     @Test("totals and ranking refuse the options they ignore")
     func totalsAndRankingRefuseTheOptionsTheyIgnore() async {
