@@ -375,6 +375,7 @@
 		7B60F714941B864AE99455D5 /* ConfigurationService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B077B7EE510D0E1BCCABC25 /* ConfigurationService.swift */; };
 		7BD986282849E564C888C499 /* JournalCodec.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4357F9270A63F7E0242FD28B /* JournalCodec.swift */; };
 		7BEE6033A5FC26E409DDA265 /* StorageRepairs.swift in Sources */ = {isa = PBXBuildFile; fileRef = 552EDA4FA02592777780108A /* StorageRepairs.swift */; };
+		7C6CB6B129487AD9C366F595 /* RouterHardwareAddress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 044638822AB12DF89FEADD22 /* RouterHardwareAddress.swift */; };
 		7CB7DAC1F15DD5963625C8E5 /* BundleAdmission.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565A4192829258448386F12D /* BundleAdmission.swift */; };
 		7D7EBF9A1B7EFAFED045C698 /* NamelessTraffic.swift in Sources */ = {isa = PBXBuildFile; fileRef = DA7377E32DAD123299CC9F84 /* NamelessTraffic.swift */; };
 		7E03A60428579DA9205072D4 /* RuleFilterButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3182211CE8364641BAE4DDE8 /* RuleFilterButton.swift */; };
@@ -1563,6 +1564,7 @@
 		0359F24BD96098F947B7271D /* DNSWire.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSWire.swift; sourceTree = "<group>"; };
 		03A1BED9022F57F14590129B /* Kept.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Kept.swift; sourceTree = "<group>"; };
 		03E38B5C40184DDF0FEC6C18 /* AllowedSiteSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AllowedSiteSheet.swift; sourceTree = "<group>"; };
+		044638822AB12DF89FEADD22 /* RouterHardwareAddress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RouterHardwareAddress.swift; sourceTree = "<group>"; };
 		04531F8124253025042C4F9D /* SuggestedRulesView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedRulesView.swift; sourceTree = "<group>"; };
 		0516AA57C5E8C3C33117B6F9 /* Dragging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Dragging.swift; sourceTree = "<group>"; };
 		0553FDB2FC5523F6301E423B /* BackupViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackupViews.swift; sourceTree = "<group>"; };
@@ -3017,6 +3019,7 @@
 				F4C701BD76B6876272EFD29C /* PrivateFile.swift */,
 				7CF590A5EB4715EAC770FC9F /* PrecedenceEndpointComparator.swift */,
 				5DD0D1C5B168EFF787930504 /* PrecedenceRuleComparator.swift */,
+				044638822AB12DF89FEADD22 /* RouterHardwareAddress.swift */,
 				B39B4235C6E1717B55E058F6 /* Rule.swift */,
 				0C23042002FE627EC5371DF8 /* RuleActivity.swift */,
 				25A70341004DDEED8E3F8BB6 /* RuleIdentity.swift */,
@@ -5089,6 +5092,7 @@
 				03CF1BF08CAD09E4F2B183FD /* PrivateFile.swift in Sources */,
 				11BD90984B90B9B77C87B7D8 /* PrecedenceEndpointComparator.swift in Sources */,
 				C75174784446F2B6C9526912 /* PrecedenceRuleComparator.swift in Sources */,
+				7C6CB6B129487AD9C366F595 /* RouterHardwareAddress.swift in Sources */,
 				0DC4FF034260F43915713670 /* Rule.swift in Sources */,
 				797B93AB8EB991A144821231 /* RuleActivity.swift in Sources */,
 				0A049F290B2EA1770B6372C4 /* RuleIdentity.swift in Sources */,
