@@ -26,6 +26,8 @@ import Observation
     static let renewalAfterPanel: TimeInterval = 30
     /// Seconds between two looks for a quiet moment, and how long nobody has touched the Mac in one.
     static let retry: TimeInterval = 3, quiet: TimeInterval = 1
+    /// How long nobody has touched it after the panel or a question. The person just used the menu bar, and would see its item go and come back.
+    static let quietAfterPanel: TimeInterval = 60
     /// When a start without a window has settled and its footprint is measured.
     static let settled: TimeInterval = 15
     /// How long the new copy waits for the old one to leave.
@@ -49,6 +51,8 @@ import Observation
     private let switches: DevelopmentSwitches
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var isWindingDown = false
+    /// The pages' data went since the last closing. What closes later starts anew: the wait for a quiet moment can take hours.
+    @ObservationIgnored private var hasLetGo = false
 
     init(process: any AppProcess, notes: RenewalNoteFile, clock: any WallClock, predecessor: Int32?, switches: DevelopmentSwitches) {
         self.process = process
@@ -81,36 +85,38 @@ import Observation
             isResting = false
             onWindow()
         } else {
-            startWindingDown(renewsAfter: renewsAfter)
+            startWindingDown(renewsAfter: renewsAfter, quiet: Self.quiet)
         }
     }
     /// The panel, a question or another small window closed. With one of the app's own windows open, or closed just now, there is nothing to do.
     public func smallWindowClosed() {
-        guard !hasWindow, !isWindingDown else { return }
-        startWindingDown(renewsAfter: max(renewsAfter, Self.renewalAfterPanel))
+        guard !hasWindow, !isWindingDown || hasLetGo else { return }
+        startWindingDown(renewsAfter: max(renewsAfter, Self.renewalAfterPanel), quiet: Self.quietAfterPanel)
     }
     /// A window is about to open. Its content is there before the window is.
     func wake() { isResting = false }
 
-    private func startWindingDown(renewsAfter: TimeInterval) {
+    private func startWindingDown(renewsAfter: TimeInterval, quiet: TimeInterval) {
         work?.cancel()
-        isWindingDown = true
+        (isWindingDown, hasLetGo) = (true, false)
         work = Task { [weak self] in
-            await self?.windDown(renewsAfter: renewsAfter)
+            await self?.windDown(renewsAfter: renewsAfter, quiet: quiet)
             if !Task.isCancelled { self?.isWindingDown = false }
         }
     }
-    private func windDown(renewsAfter: TimeInterval) async {
+    private func windDown(renewsAfter: TimeInterval, quiet: TimeInterval) async {
         let release = min(Self.release, renewsAfter)
         guard (try? await clock.sleep(for: release)) != nil else { return }
         isResting = true
         onRest()
         process.letGoOfMemory()
+        hasLetGo = true
         guard (try? await clock.sleep(for: renewsAfter - release)) != nil else { return }
         while policy.isWorthIt(at: process.footprint) {
             // One try for each closing, whatever comes of it.
-            if process.secondsSinceInput >= Self.quiet, !isOccupied { return await renew() }
-            guard (try? await clock.sleep(for: Self.retry)) != nil else { return }
+            let untouched = process.secondsSinceInput
+            if untouched >= quiet, !isOccupied { return await renew() }
+            guard (try? await clock.sleep(for: max(Self.retry, quiet - untouched))) != nil else { return }
         }
     }
 
