@@ -60,7 +60,7 @@ struct AlertAnswer: Equatable {
         do {
             if let source {
                 // An app known by its location only has no signature to check later.
-                let stored = serviceStores ? rule : nil
+                let stored = serviceStores && !editingLocked ? rule : nil
                 outcome = try await source.respond(to: request, action: answer.action, rule: stored, rememberIdentity: stored.map { _ in !pathOnly })
             }
         } catch {
@@ -99,10 +99,12 @@ struct AlertAnswer: Equatable {
             return .answered(text, rule: rule, storedID: saved?.id)
         } catch { return .kept(tr("The rule was not saved: %@", errorText(error))) }
     }
+    /// Rule editing is turned off (Settings > Security). The service does not read that setting, so the app holds the rule back.
+    private var editingLocked: Bool { (context.authoring as? RuleRepository)?.settings.security.allowRuleEditing == false }
     /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text, and the saved rule's ID.
     private func keep(_ rule: Rule, of answer: AlertAnswer, serviceStores: Bool, outcome: PromptOutcome) -> (text: String, ruleID: String?) {
         let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
-        guard serviceStores else {
+        guard serviceStores, !editingLocked else {
             do {
                 var saved: Rule?
                 try context.recording(tr("Answer")) { saved = try context.authoring?.add(rule, approved: approved) }
