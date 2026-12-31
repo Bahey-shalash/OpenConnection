@@ -72,9 +72,12 @@ private struct SeveralRulesInspector: View {
             } icon: {
                 Image(systemName: "checklist")
             }
-            button("Enable", symbol: "checkmark.square") { actions.setEnabled(true, selection) }.disabled(locked)
-            button("Disable", symbol: "square") { actions.setEnabled(false, selection) }.disabled(locked)
-            button("Approve", symbol: "checkmark.seal") { actions.approve(selection) }.disabled(!screen.hasUnapproved(selection))
+            // A rule that ran out is not on or off any more.
+            if actions.item != .suggestion(.expiredTemporary) {
+                button("Enable", symbol: "checkmark.square") { actions.setEnabled(true, selection) }.disabled(locked)
+                button("Disable", symbol: "square") { actions.setEnabled(false, selection) }.disabled(locked)
+                button("Approve", symbol: "checkmark.seal") { actions.approve(selection) }.disabled(!screen.hasUnapproved(selection))
+            }
             button("Make Permanent", symbol: "infinity") { actions.makePermanent(Array(selection)) }.disabled(locked)
             button("Delete", symbol: "trash", role: .destructive) { actions.delete(selection) }.disabled(locked)
             Spacer()

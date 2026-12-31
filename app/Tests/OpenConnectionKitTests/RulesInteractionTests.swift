@@ -161,6 +161,20 @@ import Testing
         #expect(repository.rules.map(\.id) == ["a", "b", "c"])
     }
 
+    @Test("Make Permanent over several expired rules brings them all back")
+    func severalExpiredRulesAreMadePermanent() throws {
+        for id in ["t", "u"] {
+            var temporary = Self.allow(id)
+            temporary.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
+            try repository.add(temporary, approved: true)
+        }
+        clock.advance(by: 120)
+        _ = try repository.removeExpiredRules()
+        actions(.suggestion(.expiredTemporary)).makePermanent(["t", "u"])
+        #expect(repository.expiredTemporary.isEmpty)
+        #expect(repository.rules.count == 5)
+    }
+
     @Test("a dropped app and web address fill in the new rule")
     func droppedAppAndAddressFillTheRule() {
         var draft = RuleDraft(now: clock.now())

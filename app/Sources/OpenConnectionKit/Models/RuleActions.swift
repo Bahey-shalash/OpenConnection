@@ -55,6 +55,7 @@ import PolicyCore
         history.speak(on ? tr("On") : tr("Off"))
     }
     func makePermanent(_ ids: [String]) {
+        if item == .suggestion(.expiredTemporary) { return makeExpiredPermanent(ids) }
         perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: ids.count)) { try screen.makeSuggestedPermanent(ids) }
     }
     /// The same for rules that ran out already.
