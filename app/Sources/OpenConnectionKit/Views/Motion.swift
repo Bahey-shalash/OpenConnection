@@ -47,6 +47,22 @@ enum Motion {
             window.animator().setFrame(frame, display: true)
         }
     }
+    /// Moves a page up by some points.
+    @MainActor static func scroll(_ view: NSScrollView, by points: CGFloat) {
+        let clip = view.contentView
+        let target = NSPoint(x: clip.bounds.minX, y: clip.bounds.minY + points)
+        guard view.window?.isVisible == true, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            clip.scroll(to: target)
+            return view.reflectScrolledClipView(clip)
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.25
+            context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            clip.animator().setBoundsOrigin(target)
+        } completionHandler: {
+            MainActor.assumeIsolated { view.reflectScrolledClipView(clip) }
+        }
+    }
     /// Shows a window that says something in passing.
     @MainActor static func fadeIn(_ window: NSWindow) {
         window.alphaValue = 0

@@ -195,6 +195,8 @@ private struct DropPlace: ViewModifier {
             isTargeted = false
             if let address, let url = address.wanted(on: NSPasteboard(name: .drag)) {
                 address.take(url)
+                // A question about the address follows, and it would open behind the browser.
+                NSApp.activate()
                 return true
             }
             return info.read(accepting, take)

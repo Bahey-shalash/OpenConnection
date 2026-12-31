@@ -44,7 +44,8 @@ import PolicyCore
         self.controls = controls
         self.dnsSettings = dnsSettings
         let alertWindow = AlertWindowPresenter(
-            kind: { [alerts] in alerts.queue.nextKind }, arrivals: { [alerts] in alerts.arrivals }, willOpen: { [alerts] in alerts.keyboard.leave() },
+            kind: { [alerts] in alerts.queue.nextKind }, arrivals: { [alerts] in alerts.arrivals },
+            isMinimized: { [alerts] in alerts.queue.isMinimized }, willOpen: { [alerts] in alerts.keyboard.leave() },
             farewell: { [alerts] in await alerts.part() })
         self.alertWindow = alertWindow
         navigator.onWindowsAttached = { open, dismiss in alertWindow.attach(open: open, dismiss: dismiss) }

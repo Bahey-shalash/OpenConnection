@@ -1,10 +1,18 @@
+import AppKit
+import Clocks
 import SwiftUI
 
 /// How things answer the pointer: a row that can be clicked lights up under it, gives way while it is pressed and springs back.
 
-/// A fold whose whole row opens it, the words as well as the arrow.
+/// A fold whose whole row opens it, the words as well as the arrow. What it opens comes into view.
 struct WholeRowDisclosure: DisclosureGroupStyle {
-    func makeBody(configuration: Configuration) -> some View {
+    func makeBody(configuration: Configuration) -> some View { Fold(configuration: configuration) }
+}
+private struct Fold: View {
+    let configuration: DisclosureGroupStyleConfiguration
+    /// How often it was opened while it was on screen.
+    @State private var openings = 0
+    var body: some View {
         Button {
             Motion.run(.standard) { configuration.isExpanded.toggle() }
         } label: {
@@ -17,7 +25,44 @@ struct WholeRowDisclosure: DisclosureGroupStyle {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressableRow())  // VoiceOver knows it as a fold, and says by itself whether it is open
-        if configuration.isExpanded { configuration.content.transition(.card) }
+        .onChange(of: configuration.isExpanded) { _, isOpen in if isOpen { openings += 1 } }
+        if configuration.isExpanded { configuration.content.background { UnfoldReveal(openings: openings) }.transition(.card) }
+    }
+}
+/// Scrolls the page along while a fold at its lower edge opens. Without this only the arrow turned there, and nothing seemed to happen.
+struct UnfoldReveal: NSViewRepresentable {
+    /// A new number follows the opening once. A fold that is open when its page appears moves nothing.
+    let openings: Int
+
+    func makeNSView(context: Context) -> Follower { Follower() }
+    func updateNSView(_ view: Follower, context: Context) { view.follow(openings) }
+
+    final class Follower: NSView {
+        private var openings = 0
+        func follow(_ number: Int) {
+            guard number != openings else { return }
+            openings = number
+            Task { [weak self] in
+                // Once the page has its new height, and again when the fold has come to rest, for one whose height grew on the way.
+                for wait in [0.02, 0.3] {
+                    guard (try? await SystemClock().sleep(for: wait)) != nil else { return }
+                    self?.reveal()
+                }
+            }
+        }
+        /// As much of the fold as fits, with its own row still in sight.
+        private func reveal() {
+            guard let scroll = enclosingScrollView, let page = scroll.documentView else { return }
+            let step = Self.step(
+                to: convert(bounds, to: page), visible: scroll.documentVisibleRect, covered: scroll.contentInsets.top, end: page.bounds.maxY)
+            if step > 1 { Motion.scroll(scroll, by: step) }
+        }
+        /// How far the page moves up for what a fold opened: `covered` points on top lie under a toolbar, and the page ends at `end`.
+        static func step(to content: CGRect, visible: CGRect, covered: CGFloat, end: CGFloat) -> CGFloat {
+            let hidden = min(content.maxY + 12, end) - visible.maxY
+            let ownRow: CGFloat = 44
+            return max(0, min(hidden, content.minY - ownRow - visible.minY - covered))
+        }
     }
 }
 extension DisclosureGroupStyle where Self == WholeRowDisclosure {

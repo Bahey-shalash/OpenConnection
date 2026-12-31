@@ -37,7 +37,8 @@ import PolicyWire
     /// Set by the host so that a pushed prompt change makes the alert list refresh at once.
     public var onPromptsChanged: (() -> Void)?
 
-    @ObservationIgnored var knownRevision: UInt64 = 0
+    /// The service's rules as last read or changed here. Seen by views whose answer depends on the rules.
+    var knownRevision: UInt64 = 0
     /// The edits that wait to be sent, each with its operations. An edit is sent in one piece, so that it happens as a whole or not at all.
     @ObservationIgnored var pendingOps: [[ConfigurationOperation]] = []
     @ObservationIgnored let flushing = AsyncTurnstile()

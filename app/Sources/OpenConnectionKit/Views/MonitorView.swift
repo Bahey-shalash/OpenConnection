@@ -97,7 +97,11 @@ public struct MonitorWindowView: View {
             state.wrappedValue.chart.reset()
             Task { await monitor.refresh() }
         }
-        .onChange(of: monitor.geo.selection) { _, places in state.wrappedValue.list.placesPicked(places, rows: monitor.rows) }
+        .onChange(of: monitor.geo.selection) { _, places in
+            state.wrappedValue.list.placesPicked(places, rows: monitor.rows)
+            // The map keeps no keys, so after a click on it Escape would lead nowhere.
+            if focus != .search { focus = .list }
+        }
         .task {
             if let name = DevelopmentSwitches.current["OPENCONNECTION_MONITOR_SELECT"], list.selection == nil {
                 state.wrappedValue.list.selectWhenThere(name)
@@ -291,7 +295,7 @@ public struct MonitorWindowView: View {
     /// right side; selecting a row flies the camera to that row's servers.
     @ViewBuilder private func centrePane(_ selected: MonitorRow?) -> some View {
         if centre == .map {
-            let places = selected.map { Set(monitor.records(for: $0).compactMap(\.location)) } ?? []
+            let places = selected.map { Set(monitor.records(for: $0).compactMap { $0.location?.place }) } ?? []
             GeoMapView(
                 highlighted: places, closeUp: selected.map { $0.level != .process } ?? false,
                 trailingInset: showInspector ? Self.panelWidth + 16 : 0,

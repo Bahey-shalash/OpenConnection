@@ -5,6 +5,7 @@ import AgentClient
 @testable import OpenConnectionKit
 import PolicyWire
 import Foundation
+import Synchronization
 import Testing
 
 /// The DNS dashboard's model with a fake DNS source: the subscription, the log and the cards.
@@ -33,6 +34,35 @@ import Testing
         #expect(abs((m.cards[1].successRate ?? 0) - 0.75) <= 0.001)
         #expect(m.queriesByProtocol.map(\.name) == ["https", "tls"])
         #expect(m.routes.map(\.count) == [2, 8])
+    }
+
+    /// The page opened with "Connect the background service" for a moment, although it was there.
+    @Test("a page that opens is reading, and says that the service is missing only when it is")
+    func openingPageIsReading() async throws {
+        let (m, fake) = try make([])
+        #expect(!m.reading)
+        let seen = Mutex(false)
+        fake.whileSubscribing = {
+            let reading = await m.reading
+            seen.withLock { $0 = reading }
+        }
+        await m.acquire()
+        #expect(seen.withLock { $0 })
+        #expect(!m.reading)
+        let live = m.status
+        m.source = nil
+        #expect(m.status != live, "it no longer says that it is live")
+    }
+
+    @Test("the filters of the log are active until they are reset")
+    func logFiltersReset() throws {
+        let (m, _) = try make([])
+        #expect(!m.filtersActive)
+        m.errorsOnly = true
+        m.filterText = "example"
+        #expect(m.filtersActive)
+        m.resetFilters()
+        #expect(!m.filtersActive && m.filterText.isEmpty)
     }
 
     /// The page said "Nothing has been blocked here yet" under a count of two.

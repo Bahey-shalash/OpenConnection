@@ -25,7 +25,7 @@ public struct DestinationRow: Identifiable, Sendable {
     }
 }
 
-/// Which rows the Destinations list shows by what the rules say about them.
+/// Which rows the Destinations list shows: by what happened to the connections, as the sign in front of a row says, or those without a rule.
 public enum DestinationStatusFilter: String, CaseIterable, Identifiable, Sendable {
     case all, blocked, allowed, undecided
     public var id: String { rawValue }
@@ -113,8 +113,8 @@ public struct DestinationsScreenState {
             if let since, row.lastSeen < since { return false }
             switch statusFilter {
             case .all: break
-            case .blocked: if row.status?.kind != .blocked { return false }
-            case .allowed: if row.status?.kind != .allowed { return false }
+            case .blocked: if row.record.lastOutcome == .allowed { return false }
+            case .allowed: if row.record.lastOutcome == .denied { return false }
             case .undecided: if let k = row.status?.kind, k != .unknown { return false }
             }
             if let programFilter, row.record.processPath != programFilter { return false }
@@ -261,7 +261,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         f.append((tr("Received"), ByteFormat.file(r.bytesReceived)))
         f.append((tr("First seen"), r.firstSeen.formatted(date: .abbreviated, time: .standard)))
         f.append((tr("Last seen"), r.lastSeen.formatted(date: .abbreviated, time: .standard)))
-        f.append((tr("Last time"), Self.verdictText(r.lastOutcome)))
+        f.append((tr("What happened"), Self.verdictText(r.lastOutcome)))
         if let id = r.lastRuleID, let rule = repository.rule(id) { f.append((tr("Last rule"), RuleSummary.describe(rule))) }
         return f
     }
@@ -269,7 +269,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         switch outcome {
         case .allowed: tr("Allowed")
         case .denied: tr("Blocked")
-        case .unknown: tr("Unknown")
+        case .unknown: tr("Some allowed, some blocked")
         }
     }
 

@@ -109,9 +109,7 @@ extension ConfigurationMirror {
         do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
             throw StoreError.invalid(errorText(error))
         }
-        if deleteRules {
-            repository.groupMetadata.removeValue(forKey: info.descriptor.groupID)
-        } else {
+        if !deleteRules {
             repository.updateGroupMetadata(info.descriptor.groupID) {
                 $0.kind = .local
                 $0.subscriptionURL = nil
@@ -119,6 +117,8 @@ extension ConfigurationMirror {
         }
         await reloadConfiguration()
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        // The name goes last, so that nothing still shown loses it.
+        if deleteRules { repository.groupMetadata.removeValue(forKey: info.descriptor.groupID) }
         repository.persist()
     }
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {

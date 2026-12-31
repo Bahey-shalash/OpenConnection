@@ -88,6 +88,8 @@ public final class AgentClient: @unchecked Sendable {
     private var connection: NSXPCConnection?
     private var pending: [UUID: @Sendable (any Error) -> Void] = [:]
     private let timeout: TimeInterval
+    /// The service answers an update only once the list is downloaded, and gives a slow server 120 seconds.
+    static let downloadPatience: TimeInterval = 130
     private let maximumReplyBytes = 8 * 1024 * 1024
     public let principal: AgentPrincipal
     private let changeReceiver = ChangeReceiver()
@@ -257,7 +259,7 @@ public final class AgentClient: @unchecked Sendable {
     }
     public func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult {
         let payload = try WireCoding.encoder.encode(SubscriptionUpdateRequest(id: id, force: force))
-        return try await call { proxy, reply in proxy.updateSubscription(payload: payload, withReply: reply) }
+        return try await call(within: Self.downloadPatience) { proxy, reply in proxy.updateSubscription(payload: payload, withReply: reply) }
     }
     public func activeProfile() async throws -> ActiveProfileState { try await call { proxy, reply in proxy.activeProfile(withReply: reply) } }
     public func setActiveProfile(_ id: String?) async throws -> ActiveProfileState {
@@ -367,13 +369,20 @@ public final class AgentClient: @unchecked Sendable {
     }
 
     /// Sends one request, maps service error codes, and decodes the JSON reply with the service's coders.
-    func call<T: Decodable>(_ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> T {
+    /// `patience` is for a call that waits for more than the service itself.
+    func call<T: Decodable>(
+        within patience: TimeInterval? = nil, _ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void
+    ) async throws -> T {
         let data: Data
-        do { data = try await request(send) } catch AgentClientError.remote(let message) { throw AgentClientError.service(ServiceReplyError(wire: message)) }
+        do { data = try await request(within: patience, send) } catch AgentClientError.remote(let message) {
+            throw AgentClientError.service(ServiceReplyError(wire: message))
+        }
         do { return try WireCoding.decoder.decode(T.self, from: data) } catch { throw AgentClientError.malformedReply }
     }
 
-    private func request(_ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void) async throws -> Data {
+    private func request(
+        within patience: TimeInterval? = nil, _ send: @escaping @Sendable (any AgentRPC, @escaping @Sendable (Data?, String?) -> Void) -> Void
+    ) async throws -> Data {
         let id = UUID()
         let gate = ReplyGate { [weak self] in self?.remove(id) }
         return try await withTaskCancellationHandler {
@@ -389,7 +398,7 @@ public final class AgentClient: @unchecked Sendable {
                 }
                 let deadline = DispatchWorkItem { gate.finish(.failure(AgentClientError.timedOut)) }
                 gate.setTimer(deadline)
-                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + timeout, execute: deadline)
+                DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + (patience ?? timeout), execute: deadline)
                 guard !gate.isFinished else { return }
                 guard let proxy = connection.remoteObjectProxyWithErrorHandler({ gate.finish(.failure($0)) }) as? AgentRPC else {
                     gate.finish(.failure(AgentClientError.malformedReply))

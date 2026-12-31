@@ -7,7 +7,7 @@ import Testing
 struct GeoMapFocusTests {
     private func place(_ id: String) -> GeoMarker { GeoMapFakes.place(id) }
     private func focus(_ placed: [GeoMarker], highlighted: Set<TrafficLocation> = [], selection: Set<String> = [], closeUp: Bool = false) -> GeoMapFocus {
-        GeoMapFocus(placed: placed, highlighted: highlighted, selection: selection, closeUp: closeUp)
+        GeoMapFocus(placed: placed, highlighted: Set(highlighted.map(\.place)), selection: selection, closeUp: closeUp)
     }
     private func busy(_ i: Int) -> GeoMarker {
         let location = TrafficLocation(kind: .located, countryCode: "XX", city: "c\(i)", latitude: Double(i % 80), longitude: Double(i))

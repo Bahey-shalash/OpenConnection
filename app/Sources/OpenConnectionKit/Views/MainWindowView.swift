@@ -35,7 +35,10 @@ public struct MainWindowView: View {
                     ProtectionBanner(isAtParts: location.showsParts) { go(.status(.components)) }
                     BlockAllBanner()
                 }
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity).changeStrip()
+                // One pane, so nothing to split. Without it macOS (27.3) drops the keyboard focus that code gives to anything on a page that was
+                // not there when the window opened: a click picked a row for a blink, and the arrow keys and "the new row is picked" did nothing.
+                // Each page gets its own pane, because a pane hands on only the first title it was given.
+                VSplitView { detail.frame(maxWidth: .infinity, maxHeight: .infinity) }.id(location.section).changeStrip()
             }
             // The window is as low as it says below. Without this a page's own least height counts: a notice that wraps to one word a line at the
             // narrowest width made the Rules page higher than the window, which then slid the sidebar and the page's top out of sight.

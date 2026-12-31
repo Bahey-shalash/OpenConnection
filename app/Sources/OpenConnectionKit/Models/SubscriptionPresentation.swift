@@ -36,6 +36,21 @@ enum SubscriptionPresentation {
 struct CommandOutcome: Equatable, Sendable {
     let text: String
     let failed: Bool
+
+    /// Whether it says no more than the problem that is shown beside it anyway.
+    func repeats(_ problem: String?) -> Bool { failed && problem.map(text.contains) ?? false }
+}
+
+/// What a row said last. A row that is leaving is drawn on while what it names is gone already, and would turn into "Unnamed List".
+@MainActor final class RowMemory {
+    private var said: [String: String] = [:]
+    /// `look` while the thing is there, and after that what it said then.
+    func text(_ key: String, isThere: Bool, _ look: () -> String) -> String {
+        if !isThere, let last = said[key] { return last }
+        let text = look()
+        said[key] = text
+        return text
+    }
 }
 
 /// What the commands of the online lists are doing: which ones run, and what each said last. A command is filed under its list's ID, or

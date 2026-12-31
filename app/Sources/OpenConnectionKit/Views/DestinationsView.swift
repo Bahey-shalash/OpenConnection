@@ -203,7 +203,8 @@ struct DestinationsView: View {
         case .allowed: VerdictGlyph(action: .allow, size: 14).accessibilityLabel(Text("Allowed"))
         case .denied: VerdictGlyph(action: .deny, size: 14).accessibilityLabel(Text("Blocked"))
         case .unknown:
-            Image(systemName: "questionmark.circle").font(.system(size: Theme.FontSize.pt14)).foregroundStyle(.secondary).accessibilityLabel(Text("Unknown"))
+            Image(systemName: "circle.lefthalf.filled").font(.system(size: Theme.FontSize.pt14)).foregroundStyle(Theme.denyFill)
+                .accessibilityLabel(Text("Some allowed, some blocked")).help("Some allowed, some blocked")
         }
     }
     @ViewBuilder private func statusLabel(_ status: DestinationStatus?) -> some View {
@@ -213,7 +214,7 @@ struct DestinationsView: View {
                 Text(verbatim: status?.title ?? "")
             } icon: {
                 Image(systemName: "nosign")
-            }.foregroundStyle(Theme.deny).lineLimit(1)
+            }.foregroundStyle(Theme.denyFill).lineLimit(1)
         case .allowed?:
             Label {
                 Text(verbatim: status?.title ?? "")
@@ -263,7 +264,7 @@ struct DestinationsView: View {
         let rows = listedRows.map(\.record)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
-        panel.nameFieldStringValue = "destinations.csv"
+        panel.nameFieldStringValue = "OpenConnection " + tr("History") + ".csv"
         panel.canCreateDirectories = true
         panel.begin { response in
             guard response == .OK, let url = panel.url else { return }

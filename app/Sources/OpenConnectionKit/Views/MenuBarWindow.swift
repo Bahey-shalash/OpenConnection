@@ -55,7 +55,7 @@ import SwiftUI
         let anchor = button?.window?.frame ?? .zero
         let screen = button?.window?.screen ?? NSScreen.main
         panel.setFrame(Self.frame(for: content.fittingSize, under: anchor, on: screen?.visibleFrame ?? .zero), display: false)
-        panel.contentView = Self.ground(content)
+        panel.contentView = Self.ground(Self.hanging(content))
         shown = (kind, panel)
         if kind == .panel {
             panel.makeKeyAndOrderFront(nil)
@@ -93,6 +93,22 @@ import SwiftUI
         NotificationCenter.default.addObserver(self, selector: #selector(lostKeyboard), name: NSWindow.didResignKeyNotification, object: panel)
     }
     @objc private func lostKeyboard() { if shown?.panel.attachedSheet == nil { close() } }
+
+    /// Hangs `content` from the top edge. When it needs more room than the window has yet, its end is cut off for a moment, and not its top.
+    static func hanging(_ content: NSView) -> NSView {
+        let holder = NSView()
+        holder.clipsToBounds = true
+        content.translatesAutoresizingMaskIntoConstraints = false
+        holder.addSubview(content)
+        // Weaker than the window's wish to keep its size, which `WindowFit` changes.
+        let bottom = content.bottomAnchor.constraint(equalTo: holder.bottomAnchor)
+        bottom.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            content.topAnchor.constraint(equalTo: holder.topAnchor), content.leadingAnchor.constraint(equalTo: holder.leadingAnchor),
+            content.trailingAnchor.constraint(equalTo: holder.trailingAnchor), bottom
+        ])
+        return holder
+    }
 
     /// The material of the menus of the menu bar, with round corners.
     private static func ground(_ content: NSView) -> NSView {

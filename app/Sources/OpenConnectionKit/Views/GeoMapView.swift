@@ -64,7 +64,7 @@ struct GeoMapView: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(SettingsStore.self) private var settingsStore
     /// Places of the row selected in the connection list. Their arcs are drawn and the other pins fade.
-    var highlighted: Set<TrafficLocation> = []
+    var highlighted: Set<PlaceKey> = []
     /// The selected row is a domain, host or address rather than a program: the camera goes closer.
     var closeUp = false
     /// Width covered on the right by the floating inspector. The camera frames places in the part left uncovered.
@@ -576,7 +576,7 @@ struct GeoMapView: View {
     private func pins(_ names: [String: GeoLabelLayout.Side], focus: GeoMapFocus) -> [MapScene.Pin] {
         let hasFocus = focus.hasFocus
         return (focus.placed.filter { names[$0.id] == nil } + focus.placed.reversed().filter { names[$0.id] != nil }).compactMap { m in
-            let isChosen = geo.selection.contains(m.id) || highlighted.contains(m.location)
+            let isChosen = geo.selection.contains(m.id) || highlighted.contains(m.location.place)
             return MapScene.Pin(m, radius: radius(m), isChosen: isChosen, isFaded: hasFocus && !isChosen, name: names[m.id])
         }
     }

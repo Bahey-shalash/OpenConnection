@@ -31,6 +31,18 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     public var onlyDenied: Bool { denied > 0 && allowed == 0 }
 }
 
+/// What makes two locations one place: the city, as the service groups them. The database knows a city by several coordinates, so two servers in
+/// one city are at different ones.
+struct PlaceKey: Hashable, Sendable {
+    let kind: TrafficLocation.Kind
+    var country, region, city: String?
+}
+extension TrafficLocation {
+    var place: PlaceKey {
+        kind == .located ? PlaceKey(kind: kind, country: countryCode ?? "??", region: region ?? "", city: city ?? "") : PlaceKey(kind: kind)
+    }
+}
+
 /// Where connections went, from the service's `trafficGeoSummary`, for the Network Monitor's map.
 @MainActor @Observable public final class GeoMapModel {
     public var source: (any TrafficSource)?
@@ -84,8 +96,10 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     private static func isBusier(_ a: GeoMarker, _ b: GeoMarker) -> Bool { a.bytes != b.bytes ? a.bytes > b.bytes : a.title < b.title }
     /// The service's groups, from single connections. The keys are the service's too, so a picked place stays picked when a filter comes.
     static func markers(of connections: [MonitorConnection], databaseAvailable: Bool) -> [GeoMarker] {
-        Dictionary(grouping: connections) { $0.location ?? (databaseAvailable ? .unknown : nil) }.compactMap { place, those in
-            guard let place else { return nil }
+        let known = connections.compactMap { c in (c.location ?? (databaseAvailable ? .unknown : nil)).map { (location: $0, connection: c) } }
+        return Dictionary(grouping: known, by: \.location.place).values.compactMap { group in
+            guard let place = group.first?.location else { return nil }
+            let those = group.map(\.connection)
             return GeoMarker(
                 id: key(of: place), location: place, title: title(for: place), connections: those.count, active: those.filter { !$0.closed }.count,
                 allowed: those.filter { $0.outcome == .allowed }.count, denied: those.filter { $0.outcome == .denied }.count,
@@ -113,9 +127,9 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     public var maximumBytes: UInt64 { places.maximumBytes }
     func place(_ id: String) -> GeoMarker? { places.byID[id] }
 
-    /// The places the user selected, as locations, for filtering connection rows.
-    public var selectedLocations: Set<TrafficLocation> {
-        selection.isEmpty ? [] : Set(markers.filter { selection.contains($0.id) }.map(\.location))
+    /// The places the user selected, for filtering connection rows.
+    var selectedPlaces: Set<PlaceKey> {
+        selection.isEmpty ? [] : Set(markers.filter { selection.contains($0.id) }.map(\.location.place))
     }
     public var hasSelection: Bool { !selection.isEmpty }
     public func toggle(_ id: String, extend: Bool = false) {

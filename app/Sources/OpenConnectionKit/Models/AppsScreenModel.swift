@@ -265,6 +265,15 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     }
     public func allow(_ place: DestinationRecord) { act { try repository.allow(place, inProfile: nil) } }
     public func block(_ place: DestinationRecord) { act { try repository.blockForProgram(place) } }
+    /// The rule that decides about this app at this site alone, where the person made one.
+    public func decision(on place: DestinationRecord) -> Rule? {
+        placeStatuses[place.key]?.ruleID.flatMap { repository.rule($0) }.flatMap { repository.isOnly($0, about: place) ? $0 : nil }
+    }
+    /// The site does again what the app as a whole does.
+    public func forget(_ place: DestinationRecord) {
+        guard let rule = decision(on: place) else { return }
+        act { try repository.delete(ruleIDs: [rule.id]) }
+    }
     public func blockForEveryApp(_ place: DestinationRecord) { act { try repository.blockSite(place.destination) } }
     private func act(_ change: () throws -> Void) {
         do {

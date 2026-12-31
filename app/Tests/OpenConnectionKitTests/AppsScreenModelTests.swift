@@ -37,6 +37,23 @@ import Testing
         #expect(one.lastSeen.timeIntervalSince(one.firstSeen) == 890)
     }
 
+    @Test("a decision about one site can be forgotten, and a wider rule cannot be from there")
+    func decisionAboutASiteIsForgotten() async throws {
+        let (site, other) = (record("a.example.com", "/bin/one", first: 9, last: 8), record("b.example.com", "/bin/one", first: 9, last: 8))
+        let graph = graph([site, other])
+        let screen = graph.appsScreen
+        screen.block(site)
+        screen.blockForEveryApp(other)
+        await screen.evaluate(showing: "/bin/one")
+        #expect(screen.placeStatuses[site.key]?.kind == .blocked && screen.placeStatuses[other.key]?.kind == .blocked)
+        #expect(screen.decision(on: site) != nil && screen.decision(on: other) == nil)
+        screen.forget(other)
+        screen.forget(site)
+        await screen.evaluate(showing: "/bin/one")
+        #expect(screen.decision(on: site) == nil && screen.placeStatuses[site.key]?.kind != .blocked)
+        #expect(screen.placeStatuses[other.key]?.kind == .blocked)
+    }
+
     @Test("the search finds an app by its name and by a place it talks to")
     func searchFindsAnAppByNameAndPlace() {
         let entries = AppEntry.entries(of: [

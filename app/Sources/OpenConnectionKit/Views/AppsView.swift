@@ -171,10 +171,10 @@ struct AppDetailView: View {
         ScrollViewReader { scroll in
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
-                    header.id("top")
+                    header
                     access
                     changes
-                    PageCard("Places") {
+                    PageCard("Sites") {
                         Text(verbatim: tr("%@ in total", ByteFormat.file(entry.bytes))).font(.callout).foregroundStyle(.secondary)
                     } content: {
                         if entry.places.isEmpty { EmptyRow("It has not connected anywhere yet. What you choose above holds when it does.") }
@@ -184,7 +184,7 @@ struct AppDetailView: View {
                         }
                     }
                 }
-                .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
+                .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity).id("top")
             }
             .alive()
             .onChange(of: entry.path) { scroll.scrollTo("top", anchor: .top) }
@@ -352,6 +352,9 @@ struct AppDetailView: View {
         } else {
             Button("Allow for This App") { history.perform(tr("Allow")) { apps.allow(r) } }
             Button("Block for This App") { history.perform(tr("Block")) { apps.block(r) } }
+            if apps.decision(on: r) != nil {
+                Button("Forget This Decision") { history.perform(tr("Forget This Decision")) { apps.forget(r) } }
+            }
         }
         Divider()
         Button("Block for Every App") {

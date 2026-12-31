@@ -12,13 +12,13 @@ struct GeoMapFocus {
     /// Places with coordinates, busiest first.
     let placed: [GeoMarker]
     /// The places of the row selected in the connection list.
-    let highlighted: Set<TrafficLocation>
+    let highlighted: Set<PlaceKey>
     /// The keys of the pins that were clicked.
     let selection: Set<String>
     /// The selected row is a domain, host or address rather than a program: the camera goes closer.
     let closeUp: Bool
 
-    var highlightedMarkers: [GeoMarker] { highlighted.isEmpty ? [] : placed.filter { highlighted.contains($0.location) } }
+    var highlightedMarkers: [GeoMarker] { highlighted.isEmpty ? [] : placed.filter { highlighted.contains($0.location.place) } }
     var selectedMarkers: [GeoMarker] { placed.filter { selection.contains($0.id) } }
     /// The places that matter right now: the selected row's, else the pins that were clicked, else every place.
     var focus: [GeoMarker] {

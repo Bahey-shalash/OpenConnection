@@ -80,7 +80,7 @@ struct DestinationsScreenModelTests {
         #expect(facts[tr("Ports")] == nil)
         #expect(facts[tr("Connections")] == "5 (" + String(format: tr("%d blocked"), 2) + ")")
         #expect(facts[tr("Sent")] == ByteFormat.file(0))
-        #expect(facts[tr("Last time")] == tr("Blocked"))
+        #expect(facts[tr("What happened")] == tr("Blocked"))
         #expect(facts[tr("Last rule")] != nil)
         r.addresses = ["192.0.2.1"]
         r.ports = [443, 80]

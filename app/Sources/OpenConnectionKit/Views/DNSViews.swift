@@ -22,7 +22,9 @@ struct DNSDashboardView: View {
                     Text("What your apps looked up in the last 2 minutes.").font(.title3).foregroundStyle(.secondary)
                 }
                 if dns.stale { Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.") }
-                if dns.snapshot?.report == nil {
+                if dns.reading, dns.snapshot == nil {
+                    ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 240)
+                } else if dns.snapshot?.report == nil {
                     ContentUnavailableView {
                         Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
                     } description: {

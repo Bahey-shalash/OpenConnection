@@ -19,7 +19,9 @@ struct WhyButton: View {
                 WhyContent(connection: connection, reason: reason, problem: problem, way: way).padding(Theme.Spacing.pt16).frame(
                     width: 340, alignment: .leading
                 )
-                .task { await read() }
+                // Again after a change of the rules, which may come from the Allow menu right here.
+                .task(id: mirror.knownRevision) { await read() }
+                .motion(.standard, value: reason)
             }
     }
     private var way: WhyWay? {

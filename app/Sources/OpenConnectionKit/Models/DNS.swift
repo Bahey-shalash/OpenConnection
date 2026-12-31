@@ -91,7 +91,12 @@ extension DNSLogOutcome {
     public var source: (any DNSSource)? {
         didSet {
             connections += 1
-            if source == nil { subscribed = false } else { Task { await followPages() } }
+            if source == nil {
+                subscribed = false
+                status = Self.noService
+            } else {
+                Task { await followPages() }
+            }
         }
     }
     /// How often the service came or went.
@@ -104,7 +109,10 @@ extension DNSLogOutcome {
     public private(set) var loggingActive = false
     public private(set) var capacity = 0
     public private(set) var missed: UInt64 = 0
-    public private(set) var status = tr("Connect the background service to see DNS activity.")
+    public private(set) var status = noService
+    private static var noService: String { tr("Connect the background service to see DNS activity.") }
+    /// The first answer is on its way. The page says nothing yet, so that opening it does not begin with a false alarm.
+    public private(set) var reading = false
     public private(set) var subscribed = false
     public private(set) var lastSequence: UInt64 = 0
     /// Entries at or below this sequence were cleared by the user and stay hidden.
@@ -172,7 +180,8 @@ extension DNSLogOutcome {
     private func start() async {
         guard let source else { return }
         gate = true
-        defer { gate = false }
+        reading = snapshot == nil
+        defer { (gate, reading) = (false, false) }
         source.setUpdateHandler { [weak self] push in Task { @MainActor in self?.handle(push) } }
         do {
             let other = includeOtherUsers() ? true : nil
@@ -276,6 +285,10 @@ extension DNSLogOutcome {
         selection = []
         heldThrough = nil
     }
+
+    /// Whether a search or a button above the list hides some of it.
+    public var filtersActive: Bool { blockedOnly || errorsOnly || !filterText.trimmingCharacters(in: .whitespaces).isEmpty }
+    public func resetFilters() { (blockedOnly, errorsOnly, filterText) = (false, false, "") }
 
     // MARK: a list that holds still
 

@@ -27,10 +27,11 @@ enum AlertWindowPlacement {
 /// it the window actions at launch.
 @MainActor public final class AlertWindowPresenter {
     public static let windowID = AppWindow.alert.id
-    /// What the window should show, and how many questions have come so far.
+    /// What the window should show, whether as the small badge, and how many questions have come so far.
     struct News: Equatable {
         var kind: AlertKind?
         var arrivals = 0
+        var isMinimized = false
     }
     private let news: @MainActor () -> News
     private var open: ((String) -> Void)?
@@ -39,6 +40,7 @@ enum AlertWindowPlacement {
     private let bringForward: @MainActor () -> Void
     private let willOpen: @MainActor () -> Void
     private let farewell: @MainActor () async -> Void
+    private let keepInSight: @MainActor (Bool) -> Void
     private var last = News()
     private var observing = false
     /// The app the question came in front of. It gets the keyboard back after the last answer.
@@ -49,12 +51,16 @@ enum AlertWindowPlacement {
     /// question, and the window closes when it returns.
     /// `bringForward` runs after the window was opened. A hidden app (`open -j`, or hidden by the user) otherwise keeps the
     /// alert window hidden, and nobody sees the alert. The default shows the app and puts the alert window in front.
+    /// `keepInSight` holds the window over those of other apps, or lets it go again.
     public init(
         kind: @escaping @MainActor () -> AlertKind?, arrivals: @escaping @MainActor () -> Int = { 0 },
+        isMinimized: @escaping @MainActor () -> Bool = { false },
         isOpen: @escaping @MainActor () -> Bool = { AlertWindowPresenter.isOnScreen }, willOpen: @escaping @MainActor () -> Void = {},
-        farewell: @escaping @MainActor () async -> Void = {}, bringForward: @escaping @MainActor () -> Void = AlertWindowPresenter.showAlertWindow
+        farewell: @escaping @MainActor () async -> Void = {}, bringForward: @escaping @MainActor () -> Void = AlertWindowPresenter.showAlertWindow,
+        keepInSight: @escaping @MainActor (Bool) -> Void = AlertWindowPresenter.keepAlertWindowInSight
     ) {
-        news = { News(kind: kind(), arrivals: arrivals()) }
+        news = { News(kind: kind(), arrivals: arrivals(), isMinimized: isMinimized()) }
+        self.keepInSight = keepInSight
         self.isOpen = isOpen
         self.willOpen = willOpen
         self.farewell = farewell
@@ -62,6 +68,8 @@ enum AlertWindowPlacement {
     }
 
     public static var isOnScreen: Bool { window != nil }
+    /// Holds the alert window over those of other apps, or lets it go again.
+    public static func keepAlertWindowInSight(_ on: Bool) { window?.level = on ? .floating : .normal }
     /// The alert window while it is on screen.
     private static var window: NSWindow? { NSApp?.windows.first { $0.identifier?.rawValue.hasPrefix(windowID) == true && $0.isVisible } }
 
@@ -132,15 +140,19 @@ enum AlertWindowPlacement {
             if old.kind != nil { close() }
         } else if old.kind == nil || last.arrivals > old.arrivals && !isOpen() {
             openAlertWindow()
+        } else if last.isMinimized != old.isMinimized {
+            // The badge says that something waits, so it must not end up behind the app that gets the keyboard back.
+            keepInSight(last.isMinimized)
+            if last.isMinimized { giveBackKeyboard() }
         }
     }
     private func close() {
         // The line about the answer stays readable over the app that gets the keyboard back.
-        Self.window?.level = .floating
+        keepInSight(true)
         giveBackKeyboard()
         Task {
             await farewell()
-            Self.window?.level = .normal
+            keepInSight(false)
             // Another question may have come meanwhile, and shows in the same window.
             guard news().kind == nil else { return }
             // The person may have clicked "Change" on the answer.

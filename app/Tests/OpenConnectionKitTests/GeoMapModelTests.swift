@@ -185,11 +185,29 @@ import Testing
         #expect(geo.placed.prefix(8).map(\.id) == (0..<8).map { "P\(9 - $0)" }, "the busiest eight come first")
         #expect(geo.unplaced.map(\.id) == ["local"])
         geo.toggle("local")
-        #expect(geo.selectedLocations == [TrafficLocation.local])
+        #expect(geo.selectedPlaces == [TrafficLocation.local.place])
         geo.toggle("P9", extend: true)
         #expect(geo.selection == ["local", "P9"], "Command-click extends the selection")
         geo.toggle("P1")
         #expect(geo.selection == ["P1"], "a plain click replaces it")
+    }
+
+    @Test("two servers in one city are one place, for the map, the list and a picked row, though their coordinates differ")
+    func serversOfOneCityAreOnePlace() {
+        func at(_ latitude: Double, _ city: String = "Marseille") -> TrafficLocation {
+            TrafficLocation(kind: .located, countryCode: "FR", region: "Provence", city: city, latitude: latitude, longitude: 5.37)
+        }
+        #expect(at(43.30).place == at(43.29).place && at(43.30).place != at(43.30, "Aix").place)
+        #expect(TrafficLocation.local.place != TrafficLocation.unknown.place)
+        let connections = [at(43.30), at(43.29)].map { place in
+            var c = MonitorConnection(id: "\(place.latitude ?? 0)", processPath: "/bin/x", remoteAddress: "203.0.113.1", firstSeen: GeoMapFakes.now)
+            c.location = place
+            return c
+        }
+        let markers = GeoMapModel.markers(of: connections, databaseAvailable: true)
+        #expect(markers.map(\.connections) == [2])
+        let focus = GeoMapFocus(placed: markers, highlighted: [at(43.29).place], selection: [], closeUp: true)
+        #expect(focus.highlightedMarkers.count == 1)
     }
 
     @Test(

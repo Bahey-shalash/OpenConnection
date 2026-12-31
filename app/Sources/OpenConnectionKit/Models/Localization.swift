@@ -16,7 +16,8 @@ public enum Catalogue {
             text: { Bundle.main.localizedString(forKey: $0, value: $0, table: nil) },
             counted: { key, count, names in
                 let arguments: [CVarArg] = [count] + names
-                return String(format: Bundle.main.localizedString(forKey: key, value: key, table: nil), arguments: arguments)
+                // With the locale a count is grouped as everywhere else: "85,360 sites".
+                return String(format: Bundle.main.localizedString(forKey: key, value: key, table: nil), locale: .current, arguments: arguments)
             })
     }
     /// A lookup a test installs for its own scope only (`Catalogue.$scoped.withValue(...)`). It follows the task that set it and the tasks that task
@@ -37,6 +38,6 @@ public func tr(_ key: String, _ arguments: CVarArg...) -> String { String(format
 /// the names fill the `%@` after it.
 public func tr(_ key: String, count: Int, _ names: String...) -> String { Catalogue.lookup.counted(key, count, names) }
 
-/// A counted noun with the count shown the way the locale groups it ("12,345 entries"). A catalogue plural would print the count without
-/// grouping, so the singular is its own entry and the other form takes the grouped count as `%@`.
+/// A counted noun with the count shown the way the locale groups it ("12,345 entries"). The singular is its own
+/// entry and the other form takes the grouped count as `%@`.
 public func tr(count: Int, one: String, other: String) -> String { count == 1 ? tr(one) : tr(other, count.formatted()) }

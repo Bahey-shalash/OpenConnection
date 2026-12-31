@@ -52,6 +52,8 @@ struct RulesSection: View {
                 RulesContentView(item: scope, searchRequest: $searchRequest, showScope: { scope = $0 }).id(scope)
             }
         }
+        // Each list says its own title over this one. Without one that stays, the window kept the title of the list before (macOS 27.3).
+        .navigationTitle(tr("Rules"))
         .motion(.standard, value: repository.proposals.isEmpty)
         .onChange(of: gone, initial: true) { if gone { scope = .all } }
     }

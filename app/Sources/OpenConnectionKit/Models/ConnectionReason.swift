@@ -43,7 +43,8 @@ public struct ConnectionReason: Equatable, Sendable {
         var details: [String] = []
         if let alias = reply.lookup?.blockedAlias { details.append(tr("This site points to %@.", alias)) }
         if let source, source.isBlocklist, let entry = source.destination { details.append(tr("Entry in the list: %@", entry)) }
-        if source != nil, let other { details.append(tr("Without that: %@", other)) }
+        // Two entries of one list would say the same sentence twice.
+        if source != nil, let other, other != title { details.append(tr("Without that: %@", other)) }
         for item in reply.exceptions {
             let list = names.list(item.groupID) ?? item.groupName ?? item.groupID
             details.append(tr("The list “%@” leaves out %@ because you allowed it.", list, item.exception.name))

@@ -9,6 +9,7 @@ import Testing
     @MainActor @Observable final class Source {
         var kind: AlertKind?
         var arrivals = 0
+        var isMinimized = false
     }
 
     @Test("an alert already waiting at attach is brought forward")
@@ -47,6 +48,22 @@ import Testing
         source.arrivals += 1
         for _ in 0..<100 where opened < 2 { await Task.yield() }
         #expect(opened == (isOpen ? 1 : 2))
+    }
+
+    @Test("the small badge stays over the app that gets the keyboard back, and the question that comes back does not")
+    func minimizedQuestionStaysInSight() async {
+        let source = Source()
+        source.kind = .connection
+        var opened = 0
+        var inSight: [Bool] = []
+        let presenter = AlertWindowPresenter(
+            kind: { source.kind }, isMinimized: { source.isMinimized }, bringForward: {}, keepInSight: { inSight.append($0) })
+        presenter.attach(open: { _ in opened += 1 }, dismiss: { _ in })
+        source.isMinimized = true
+        await until("the badge is kept in sight") { inSight == [true] }
+        source.isMinimized = false
+        await until("the question is an ordinary window again") { inSight == [true, false] }
+        #expect(opened == 1)
     }
 
     @Test("the window stays until the farewell is over, and stays on when another question comes meanwhile", arguments: [false, true])

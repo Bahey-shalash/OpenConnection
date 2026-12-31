@@ -121,15 +121,15 @@ struct AdvancedPane: View {
             panel.allowedContentTypes = [.json]
             if panel.runModal() == .OK, let url = panel.url {
                 try data.write(to: url, options: .atomic)
-                saved = tr("Exported to %@.", url.lastPathComponent)
+                saved = tr("Saved to %@.", url.lastPathComponent)
             }
-        } catch { saved = tr("Export failed: %@", errorText(error)) }
+        } catch { saved = tr("Could not save the file: %@", errorText(error)) }
     }
     private func chooseRules() {
         if let url = OpenPanelByName.ask(for: ["json"]) { load(url) }
     }
     private func load(_ url: URL) {
-        loadProblem = nil
+        (loadProblem, saved) = (nil, nil)
         do {
             try backup.loadRules(Data(contentsOf: url), name: url.lastPathComponent)
         } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
@@ -278,6 +278,7 @@ private struct LoadResult: View {
     @Environment(BackupController.self) private var backup
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(Navigator.self) private var navigator
+    @Environment(ChangeHistory.self) private var history
     let loaded: LoadedRules
     @Binding var problem: String?
 
@@ -309,6 +310,8 @@ private struct LoadResult: View {
         do {
             if confirmed { try backup.confirmGoBack() } else { try backup.goBack() }
             problem = nil
+            // The line with the button goes away with it.
+            if backup.loaded == nil { history.say(tr("Everything is as it was before the file was loaded.")) }
         } catch { problem = errorText(error) }
     }
 }

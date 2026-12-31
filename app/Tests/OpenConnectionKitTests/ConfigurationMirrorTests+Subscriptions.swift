@@ -47,6 +47,17 @@ extension ConfigurationMirrorTests {
         #expect(calls.last?.hasSuffix(":true") == true)
     }
 
+    @Test("a row that is leaving still says what it said, and a failure is not told twice")
+    func leavingRowKeepsItsWords() {
+        let memory = RowMemory()
+        #expect(memory.text("name", isThere: false) { "Unnamed List" } == "Unnamed List")
+        #expect(memory.text("name", isThere: true) { "Ads" } == "Ads")
+        #expect(memory.text("name", isThere: false) { "Unnamed List" } == "Ads")
+        let failure = CommandOutcome(text: "Update failed: no answer.", failed: true)
+        #expect(failure.repeats("no answer") && !failure.repeats("another reason") && !failure.repeats(nil))
+        #expect(!CommandOutcome(text: "no answer", failed: false).repeats("no answer"))
+    }
+
     @Test(
         "an address that is not a plain HTTPS list address is refused before anything is sent",
         arguments: ["http://example.org/x", "https://u:p@example.org/x", "not a url", "https://example.org/x#f"])

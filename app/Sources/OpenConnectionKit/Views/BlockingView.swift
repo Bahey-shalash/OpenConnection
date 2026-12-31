@@ -24,7 +24,8 @@ struct BlockingView: View {
                 )
                 .task(id: page.lit) {
                     guard let first = page.lit.sorted().first else { return }
-                    Motion.run(.standard) { scroll.scrollTo(first) }
+                    // A list that was just added is still moving to its place. In the middle it is seen wherever it ends up.
+                    Motion.run(.standard) { scroll.scrollTo(first, anchor: first.hasPrefix("list:") ? .center : nil) }
                     guard await Linger.onNewRow() else { return }
                     Motion.run(.standard) { page.lit = [] }
                 }

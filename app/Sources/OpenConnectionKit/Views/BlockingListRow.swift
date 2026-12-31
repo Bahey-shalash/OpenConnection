@@ -16,6 +16,7 @@ struct BlockingListRow: View {
     @State private var isRenaming = false
     @State private var newName = ""
     @State private var isRemoving = false
+    @State private var memory = RowMemory()
     @FocusState private var nameFocused: Bool
 
     init(
@@ -41,7 +42,7 @@ struct BlockingListRow: View {
                 Spacer(minLength: 8)
                 controls
             }
-            if let outcome = commands.results[key] { OutcomeLine(outcome: outcome) }
+            if let outcome = commands.results[key], !outcome.repeats(sub?.lastError) { OutcomeLine(outcome: outcome) }
             if let imported, imported.list == g.id { OutcomeLine(outcome: imported.outcome) }
         }
         .contentShape(Rectangle())
@@ -50,7 +51,7 @@ struct BlockingListRow: View {
         .confirmationDialog(Text(verbatim: tr("Remove %@?", shortName)), isPresented: $isRemoving, titleVisibility: .visible) {
             removal
         } message: {
-            Text(verbatim: sub != nil ? tr("The list stops updating. You choose whether its entries stay.") : tr("Undo cannot bring this list back."))
+            Text(verbatim: sub.map(ListRemovalChoices.message) ?? tr("Undo cannot bring this list back."))
         }
     }
     private var names: some View {
@@ -64,7 +65,7 @@ struct BlockingListRow: View {
                 Text(verbatim: tr("Could not update: %@", problem)).font(.callout).foregroundStyle(Theme.deny).lineLimit(2)
             } else {
                 Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).lineLimit(2)
-                if let about = repository.groupMetadata[g.id]?.details, !about.isEmpty {
+                if !about.isEmpty {
                     Text(verbatim: about).font(.callout).foregroundStyle(.secondary).lineLimit(2).help(Text(verbatim: about))
                 }
             }
@@ -141,12 +142,11 @@ struct BlockingListRow: View {
     }
     @ViewBuilder private var removal: some View {
         if let sub {
-            Button("Remove and Delete \(sub.ruleCount) Rules", role: .destructive) { remove(sub, deleteRules: true) }
-            Button("Remove, Keep Rules as Ordinary Rules") { remove(sub, deleteRules: false) }
+            ListRemovalChoices(info: sub) { remove(sub, deleteRules: $0) }
         } else {
             Button("Remove Blocklist", role: .destructive, action: remove)
+            Button("Cancel", role: .cancel) {}
         }
-        Button("Cancel", role: .cancel) {}
     }
     private func remove() {
         changes.act(tr("Remove Blocklist"), saying: tr("%@ removed", shortName)) { try repository.deleteGroup(g.id, deleteRules: true) }
@@ -157,8 +157,11 @@ struct BlockingListRow: View {
     private func update(_ sub: SubscriptionInfo) {
         Task { await commands.update(sub.descriptor.id) { try await mirror.updateSubscription(sub, force: false) } }
     }
-    private var shortName: String { repository.shortName(ofBlocklist: g.id) }
-    private var detail: String {
+    private var isThere: Bool { repository.groups.contains { $0.id == g.id } }
+    private var shortName: String { memory.text("name", isThere: isThere) { repository.shortName(ofBlocklist: g.id) } }
+    private var about: String { memory.text("about", isThere: isThere) { repository.groupMetadata[g.id]?.details ?? "" } }
+    private var detail: String { memory.text("detail", isThere: isThere) { facts } }
+    private var facts: String {
         let sites = repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0)
         var parts = [BlocklistFacts.sizeText(sites: sites, isPaused: mirror.pausedLists.contains(g.id))]
         if let updated = sub?.lastSuccess { parts.append(tr("updated %@", updated.formatted(.relative(presentation: .named)))) }

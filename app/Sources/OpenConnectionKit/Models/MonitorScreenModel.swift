@@ -143,8 +143,8 @@ public enum MonitorCentre: Sendable { case map, log, none }
 
     public var records: [MonitorConnection] {
         keptRecords.value(for: asked) {
-            let places = geo.selectedLocations
-            return places.isEmpty ? beforePlaces : beforePlaces.filter { $0.location.map(places.contains) ?? false }
+            let places = geo.selectedPlaces
+            return places.isEmpty ? beforePlaces : beforePlaces.filter { $0.location.map { places.contains($0.place) } ?? false }
         }
     }
     /// The same before the places picked on the map narrow it further. The map shows these.

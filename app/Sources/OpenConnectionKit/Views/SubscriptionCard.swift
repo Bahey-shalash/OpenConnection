@@ -11,7 +11,11 @@ struct SubscriptionCard: View {
     /// Asks whether to remove it.
     let remove: () -> Void
 
-    private var name: String { repository.groupName(info.descriptor.groupID) }
+    @State private var memory = RowMemory()
+    private var name: String {
+        let id = info.descriptor.groupID
+        return memory.text("name", isThere: repository.groupMetadata[id] != nil) { repository.groupName(id) }
+    }
 
     var body: some View {
         ToolCard {
@@ -97,7 +101,7 @@ struct SubscriptionCard: View {
             Button("Update Without Cache") { update(force: true) }.named(tr("Update Without Cache"), for: name)
             if commands.isBusy(info.descriptor.id) {
                 ProgressView().controlSize(.small)
-            } else if let outcome = commands.results[info.descriptor.id] {
+            } else if let outcome = commands.results[info.descriptor.id], !outcome.repeats(info.lastError) {
                 Label {
                     Text(verbatim: outcome.text).fixedSize(horizontal: false, vertical: true)
                 } icon: {

@@ -24,21 +24,26 @@ struct DestinationsScreenStateTests {
         #expect(state.rows(of: [r]).first?.status?.kind == .blocked)
     }
 
-    @Test("the status filter keeps its kind and the undecided filter keeps unevaluated rows")
-    func statusFilterKeepsItsKindAndUndecidedKeepsUnevaluatedRows() {
+    @Test("the filter goes by what happened, as the sign of a row does, and the undecided filter keeps unevaluated rows")
+    func statusFilterGoesByWhatHappened() {
         var state = DestinationsScreenState()
         state.sortOrder = []
+        func row(_ server: String, _ outcome: MonitorOutcome, _ kind: DestinationStatus.Kind?) -> DestinationRow {
+            var r = record(server)
+            r.lastOutcome = outcome
+            return DestinationRow(record: r, status: kind.map(status))
+        }
+        // The first was let through before its list came. The third was let through once and blocked once.
         let rows = [
-            DestinationRow(record: record("a.example.com"), status: status(.blocked)),
-            DestinationRow(record: record("b.example.com"), status: status(.allowed)),
-            DestinationRow(record: record("c.example.com"), status: status(.unknown)), DestinationRow(record: record("d.example.com"), status: nil)
+            row("a.example.com", .allowed, .blocked), row("b.example.com", .denied, .allowed), row("c.example.com", .unknown, .unknown),
+            row("d.example.com", .allowed, nil)
         ]
         func kept() -> [String] { state.visible(rows).map(\.server) }
         #expect(kept().count == 4)
         state.statusFilter = .blocked
-        #expect(kept() == ["a.example.com"])
+        #expect(kept() == ["b.example.com", "c.example.com"])
         state.statusFilter = .allowed
-        #expect(kept() == ["b.example.com"])
+        #expect(kept() == ["a.example.com", "c.example.com", "d.example.com"])
         state.statusFilter = .undecided
         #expect(kept() == ["c.example.com", "d.example.com"])
     }

@@ -753,6 +753,17 @@
         }
       }
     },
+    "Could not save the file: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Datei konnte nicht gesichert werden: %@"
+          }
+        }
+      }
+    },
     "DNS Settings…": {
       "extractionState": "manual",
       "localizations": {
@@ -782,6 +793,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alle Websites, mit denen sich jede App verbunden hat"
+          }
+        }
+      }
+    },
+    "Everything is as it was before the file was loaded.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles ist wieder wie vor dem Laden der Datei."
           }
         }
       }
@@ -870,6 +892,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie verbindet sich mit denselben Websites wie vorher."
+          }
+        }
+      }
+    },
+    "No lookups yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Abfragen"
           }
         }
       }
@@ -973,6 +1006,110 @@
         }
       }
     },
+    "Remove List and Its %lld Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Liste und ihre %lld Regel entfernen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Liste und ihre %lld Regeln entfernen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Remove List and Its %lld Rule"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Remove List and Its %lld Rules"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Remove List and Its %lld Sites": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Liste und ihre %lld Website entfernen"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Liste und ihre %lld Websites entfernen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Remove List and Its %lld Site"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Remove List and Its %lld Sites"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Remove List, Keep Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste entfernen, Regeln behalten"
+          }
+        }
+      }
+    },
+    "Remove List, Keep Sites Blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste entfernen, Websites weiter blockieren"
+          }
+        }
+      }
+    },
     "Rules decide which apps may connect to which sites. Make one or answer a question.": {
       "extractionState": "manual",
       "localizations": {
@@ -991,6 +1128,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sichern und Laden"
+          }
+        }
+      }
+    },
+    "Saved to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichert als %@."
           }
         }
       }
@@ -1046,6 +1194,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Regeln zeigen"
+          }
+        }
+      }
+    },
+    "Show only failed lookups": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur fehlgeschlagene Abfragen anzeigen"
           }
         }
       }
@@ -1380,6 +1539,17 @@
         }
       }
     },
+    "Some allowed, some blocked": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Teils erlaubt, teils blockiert"
+          }
+        }
+      }
+    },
     "Start Over": {
       "extractionState": "manual",
       "localizations": {
@@ -1578,6 +1748,17 @@
         }
       }
     },
+    "The list is empty and stops updating.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste ist leer und wird nicht mehr aktualisiert."
+          }
+        }
+      }
+    },
     "The list of sites could not be read from the service. %@": {
       "extractionState": "manual",
       "localizations": {
@@ -1585,6 +1766,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Liste der Websites konnte nicht vom Dienst gelesen werden. %@"
+          }
+        }
+      }
+    },
+    "The list stops updating. You choose whether its rules stay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste wird nicht mehr aktualisiert. Sie entscheiden, ob ihre Regeln bleiben."
+          }
+        }
+      }
+    },
+    "The list stops updating. You choose whether its sites stay blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste wird nicht mehr aktualisiert. Sie entscheiden, ob ihre Websites blockiert bleiben."
           }
         }
       }
@@ -3101,17 +3304,6 @@
         }
       }
     },
-    "Change the search or turn off Errors.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ändern Sie die Suche oder schalten Sie „Fehler“ aus."
-          }
-        }
-      }
-    },
     "Change the time range or filters.": {
       "extractionState": "manual",
       "localizations": {
@@ -4501,7 +4693,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuerst gesehen"
+            "value": "Zuerst"
           }
         }
       }
@@ -5502,7 +5694,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Zuletzt gesehen"
+            "value": "Zuletzt"
           }
         }
       }
@@ -5525,17 +5717,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zuletzt verwendet"
-          }
-        }
-      }
-    },
-    "Last time": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuletzt"
           }
         }
       }
@@ -6406,17 +6587,6 @@
         }
       }
     },
-    "No DNS requests yet": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine DNS-Anfragen"
-          }
-        }
-      }
-    },
     "No DNS server": {
       "extractionState": "manual",
       "localizations": {
@@ -6523,17 +6693,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine passenden Verbindungen"
-          }
-        }
-      }
-    },
-    "No matching requests": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Keine passenden Anfragen"
           }
         }
       }
@@ -7018,6 +7177,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "OpenConnection ist auf dem neuesten Stand."
+          }
+        }
+      }
+    },
+    "What happened": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was geschah"
           }
         }
       }
@@ -7777,17 +7947,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Netzwerk entfernen"
-          }
-        }
-      }
-    },
-    "Remove, Keep Rules as Ordinary Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entfernen, Regeln als normale Regeln behalten"
           }
         }
       }
@@ -10037,17 +10196,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu"
-          }
-        }
-      }
-    },
-    "Unknown": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Unbekannt"
           }
         }
       }
@@ -17697,47 +17845,6 @@
         }
       }
     },
-    "Remove and Delete %lld Rules": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Remove and Delete %lld Rule"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "Remove and Delete %lld Rules"
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Regel entfernen und löschen"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Regeln entfernen und löschen"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Remove the remembered signature?": {
       "extractionState": "manual",
       "localizations": {
@@ -18130,17 +18237,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zusammenfassung zeigen"
-          }
-        }
-      }
-    },
-    "Show only failed requests": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur fehlgeschlagene Anfragen anzeigen"
           }
         }
       }
@@ -18735,17 +18831,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Einträge passen nicht zusammen in eine Regel."
-          }
-        }
-      }
-    },
-    "The list stops updating. You choose whether its entries stay.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste wird nicht mehr aktualisiert. Sie entscheiden, ob ihre Einträge bleiben."
           }
         }
       }

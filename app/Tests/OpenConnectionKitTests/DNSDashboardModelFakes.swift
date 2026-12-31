@@ -18,6 +18,8 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
     var filters: [DNSLogFilter] = []
     var subscriptions: [DNSSubscription] = []
     var failure: (any Error)?
+    /// Runs while the page waits for its first answer.
+    var whileSubscribing: (@Sendable () async -> Void)?
     /// Runs while the service is told that nobody looks any more.
     var whileUnsubscribing: (@Sendable () async -> Void)?
     var snapshot: DNSMetricsSnapshot
@@ -85,6 +87,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
     }
     func subscribe(_ s: DNSSubscription) async throws -> DNSSubscriptionReply {
         try Task.checkCancellation()  // as the connection to the service does
+        await whileSubscribing?()
         let (last, f): (UInt64, (any Error)?) = lock.withLock {
             subscribeCount += 1
             subscriptions.append(s)

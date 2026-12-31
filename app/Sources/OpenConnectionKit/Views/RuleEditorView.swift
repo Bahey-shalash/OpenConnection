@@ -385,10 +385,12 @@ private struct IdentityEditor: View {
         Picker(LocalizedStringKey(label), selection: $draft.mode.moving(.standard)) { ForEach(options) { Text($0.title).tag($0) } }
         switch draft.mode {
         case .path:
+            // A path is longer than the column is wide. In one line its end was cut off, and that is the part that names the program.
             if label == "Which app" {
-                TextField("Location of the program", text: $draft.path).focused(focus, equals: .path).named(tr(label), for: tr("Location of the program"))
+                TextField("Location of the program", text: $draft.path, axis: .vertical).focused(focus, equals: .path).named(
+                    tr(label), for: tr("Location of the program"))
             } else {
-                TextField("Location of the program", text: $draft.path).named(tr(label), for: tr("Location of the program"))
+                TextField("Location of the program", text: $draft.path, axis: .vertical).named(tr(label), for: tr("Location of the program"))
             }
         case .codeID:
             TextField("Code identifier", text: $draft.codeIdentifier, prompt: Text(verbatim: "com.example.app"))

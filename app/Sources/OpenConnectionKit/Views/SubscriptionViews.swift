@@ -121,19 +121,41 @@ struct SubscriptionsView: View {
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible
         ) {
             if let info = removing {
-                Button("Remove and Delete \(info.ruleCount) Rules", role: .destructive) {
-                    run(info.descriptor.id) { try await mirror.removeSubscription(info, deleteRules: true) }
+                ListRemovalChoices(info: info) { all in
+                    run(info.descriptor.id) { try await mirror.removeSubscription(info, deleteRules: all) }
                 }
-                Button("Remove, Keep Rules as Ordinary Rules") { run(info.descriptor.id) { try await mirror.removeSubscription(info, deleteRules: false) } }
-                Button("Cancel", role: .cancel) {}
             }
         } message: {
-            Text("The list stops updating. You choose whether its entries stay.")
+            if let info = removing { Text(verbatim: ListRemovalChoices.message(info)) }
         }
     }
 
     private func run(_ key: String, _ work: @escaping () async throws -> Void) {
         Task { await commands.run(key, work) }
+    }
+}
+
+/// The answers when a list from the web is about to be removed, the same on Blocking and on Online Lists.
+struct ListRemovalChoices: View {
+    let info: SubscriptionInfo
+    let remove: (_ withRules: Bool) -> Void
+
+    static func message(_ info: SubscriptionInfo) -> String {
+        if info.ruleCount == 0 { return tr("The list is empty and stops updating.") }
+        return info.descriptor.kind == .blocklist
+            ? tr("The list stops updating. You choose whether its sites stay blocked.") : tr("The list stops updating. You choose whether its rules stay.")
+    }
+    var body: some View {
+        if info.ruleCount == 0 {
+            Button("Remove", role: .destructive) { remove(true) }
+        } else if info.descriptor.kind == .blocklist {
+            Button("Remove List and Its \(info.ruleCount) Sites", role: .destructive) { remove(true) }
+            Button("Remove List, Keep Sites Blocked") { remove(false) }
+        } else {
+            Button("Remove List and Its \(info.ruleCount) Rules", role: .destructive) { remove(true) }
+            Button("Remove List, Keep Rules") { remove(false) }
+        }
+        Button("Cancel", role: .cancel) {}
     }
 }
 

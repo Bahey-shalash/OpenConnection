@@ -23,6 +23,8 @@ struct NewBlocklistSheet: View {
     @State private var adding: Task<Void, Never>?
     @State private var commands = SubscriptionCommands()
     @State private var choosingFile = false
+    /// The offers that were there already when the sheet opened. They come last, and a list that is added now stays where it is.
+    @State private var had: Set<String> = []
     @FocusState private var focus: Field?
     var onCreated: (RuleGroup) -> Void
 
@@ -71,15 +73,21 @@ struct NewBlocklistSheet: View {
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.plainText, .text, .data], allowsMultipleSelection: true) { result in
             if case .success(let urls) = result { importFiles(urls) }
         }
-        .onAppear { focus = searched == nil ? .search : .name }
+        .onAppear {
+            focus = searched == nil ? .search : .name
+            had = Set(ListOffers.builtIn(matching: "").filter { repository.builtInGroup($0.id) != nil }.map(\.id))
+                .union(SuggestedSubscription.Purpose.allCases.flatMap { ListOffers.suggestions(for: $0, matching: "") }.filter(repository.has).map(\.url))
+        }
         .onChange(of: search + url + name) { error = nil }
     }
 
     // MARK: the lists that are offered
 
     private var offers: some View {
-        let builtIn = ListOffers.builtIn(matching: search)
-        let web = SuggestedSubscription.Purpose.allCases.map { ($0, ListOffers.suggestions(for: $0, matching: search)) }.filter { !$0.1.isEmpty }
+        let builtIn = newFirst(ListOffers.builtIn(matching: search), key: \.id)
+        let web = SuggestedSubscription.Purpose.allCases.map { ($0, newFirst(ListOffers.suggestions(for: $0, matching: search), key: \.url)) }.filter {
+            !$0.1.isEmpty
+        }
         return ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if !builtIn.isEmpty { heading(tr("Comes with OpenConnection")) }
@@ -97,6 +105,9 @@ struct NewBlocklistSheet: View {
             .padding(.trailing, Theme.Spacing.pt10).frame(maxWidth: .infinity, alignment: .leading)
         }
         .alive().frame(height: 240)
+    }
+    private func newFirst<Offer>(_ offers: [Offer], key: (Offer) -> String) -> [Offer] {
+        offers.filter { !had.contains(key($0)) } + offers.filter { had.contains(key($0)) }
     }
     private func heading(_ text: String) -> some View {
         Text(verbatim: text).font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)

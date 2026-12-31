@@ -281,8 +281,10 @@ import Testing
     func menuOffersUndoWhileATextIsChanged() {
         let watch = TypingWatch()
         #expect(!watch.isTyping)
+        #expect(watch.title("Undo", "Undo Turn On List") == "Undo Turn On List" && watch.title("Undo", nil) == "Undo")
         NotificationCenter.default.post(name: NSText.didBeginEditingNotification, object: nil)
         #expect(watch.isTyping)
+        #expect(watch.title("Undo", "Undo Turn On List") == "Undo", "it acts on the text")
         NotificationCenter.default.post(name: NSText.didEndEditingNotification, object: nil)
         #expect(!watch.isTyping)
     }

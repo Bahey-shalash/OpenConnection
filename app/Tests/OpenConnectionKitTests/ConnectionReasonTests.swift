@@ -34,6 +34,14 @@ import Testing
         #expect(reason.details == ["Entry in the list: ads.example.com", "Without that: Blocked by the list “More”.", "Profile in use: Home"])
     }
 
+    @Test("a second entry of the same list is not told as another reason")
+    func sameListIsNotNamedTwice() {
+        let parent = ExplainedRule(ruleID: "p", action: .deny, groupID: "ads", isBlocklist: true, destination: "example.com")
+        let lookup = ExplainedLookup(blockingEnabled: true, blockedBy: entry, otherwiseBlockedBy: parent)
+        let reason = ConnectionReason(reply(ExplainedVerdict(action: .allow, reason: ""), lookup: lookup), names: names())
+        #expect(reason.details == ["Entry in the list: ads.example.com"])
+    }
+
     @Test("what decided is named, so that the person can be taken to it")
     func theDeciderIsNamed() {
         func decider(_ verdict: ExplainedVerdict, lookup: ExplainedLookup? = nil, profile: String? = nil) -> ConnectionReason.Decider? {

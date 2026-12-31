@@ -104,6 +104,9 @@ extension RuleRepository {
         }
     }
 
+    /// Whether a rule decides about this app at this site and about nothing else, so that it can go without changing more.
+    func isOnly(_ rule: Rule, about record: DestinationRecord) -> Bool { Self.pair(record, Self.exactDestination(record.destination))(rule) }
+
     /// The "My Blocklist" group, made on first use. An existing group of that name that is not a blocklist is an error (names are unique).
     @discardableResult public func myBlocklist() throws -> RuleGroup {
         if let g = groups.first(where: { $0.isBlocklist && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }) {

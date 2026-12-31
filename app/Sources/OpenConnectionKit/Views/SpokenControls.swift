@@ -86,25 +86,44 @@ extension View {
 /// A few choices side by side. It is made again only when one of them, or the choice, is another: made again with each refresh of the page
 /// around it, it called VoiceOver back from wherever its cursor was.
 struct SegmentedChoice<Value: Hashable>: View {
-    private let control: SegmentedControl<Value>
+    private let name: String
+    private let selection: Binding<Value>
+    private let options: [(value: Value, title: String)]
+    @State private var latest = LatestChoice<Value>()
+    /// How often something was picked. A pick that changed nothing brings the control back to what holds.
+    @State private var picks = 0
+
     init(_ name: String, selection: Binding<Value>, options: [(value: Value, title: String)]) {
-        control = SegmentedControl(name: name, now: selection.wrappedValue, values: options.map(\.value), titles: options.map(\.title), selection: selection)
+        (self.name, self.selection, self.options) = (name, selection, options)
     }
-    var body: some View { control.equatable() }
+    var body: some View {
+        latest.selection = selection
+        return SegmentedControl(name: name, now: selection.wrappedValue, values: options.map(\.value), titles: options.map(\.title), picks: picks) {
+            latest.selection?.wrappedValue = $0
+            picks += 1
+        }
+        .equatable()
+    }
 }
+
+/// What a pick changes at this moment. The control itself is not made again when another app with the same access takes the page, so it must
+/// not hold the change: "Block" then blocked the app that was on the page before.
+@MainActor private final class LatestChoice<Value> { var selection: Binding<Value>? }
 
 private struct SegmentedControl<Value: Hashable>: View, @preconcurrency Equatable {
     let name: String
-    /// The choice as it stands. The binding alone compares as equal, whatever it holds.
     let now: Value
     let values: [Value]
     let titles: [String]
-    @Binding var selection: Value
+    let picks: Int
+    let pick: (Value) -> Void
 
-    static func == (a: Self, b: Self) -> Bool { a.name == b.name && a.now == b.now && a.values == b.values && a.titles == b.titles }
+    static func == (a: Self, b: Self) -> Bool {
+        a.name == b.name && a.now == b.now && a.values == b.values && a.titles == b.titles && a.picks == b.picks
+    }
 
     var body: some View {
-        Picker(tr(name), selection: $selection) { ForEach(Array(zip(values, titles)), id: \.0) { Text(verbatim: $1).tag($0) } }
+        Picker(tr(name), selection: Binding(get: { now }, set: pick)) { ForEach(Array(zip(values, titles)), id: \.0) { Text(verbatim: $1).tag($0) } }
             .pickerStyle(.segmented).labelsHidden()
     }
 }

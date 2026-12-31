@@ -2,7 +2,7 @@ import PolicyWire
 import PolicyCore
 import SwiftUI
 
-/// The requests themselves. The list holds still while the pointer is on it or rows are picked, and says how many came in since.
+/// The lookups themselves. The list holds still while the pointer is on it or rows are picked, and says how many came in since.
 struct DNSLogTable: View {
     @Environment(DNSDashboardModel.self) private var dns
     @Environment(MonitorScreenModel.self) private var monitor
@@ -99,10 +99,18 @@ struct DNSLogTable: View {
         }
     }
 
-    private var nothingToShow: some View {
-        ContentUnavailableView(
-            dns.entries.isEmpty ? tr("No DNS requests yet") : tr("No matching requests"), systemImage: "list.bullet.rectangle",
-            description: Text(dns.entries.isEmpty ? dns.status : tr("Change the search or turn off Errors.")))
+    @ViewBuilder private var nothingToShow: some View {
+        if dns.reading {
+            ProgressView().controlSize(.small)
+        } else if dns.entries.isEmpty || !dns.filtersActive {
+            ContentUnavailableView("No lookups yet", systemImage: "list.bullet.rectangle", description: Text(verbatim: dns.status))
+        } else {
+            ContentUnavailableView {
+                Label("Nothing matches these filters", systemImage: "line.3.horizontal.decrease.circle")
+            } actions: {
+                Button("Reset Filters") { dns.resetFilters() }
+            }
+        }
     }
 
     @ViewBuilder private var newEntries: some View {

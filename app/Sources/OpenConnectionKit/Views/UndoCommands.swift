@@ -7,12 +7,12 @@ struct UndoCommands: Commands {
     @State private var watch = TypingWatch()
     var body: some Commands {
         CommandGroup(replacing: .undoRedo) {
-            Button(history.undoName.map { tr("Undo %@", $0) } ?? tr("Undo")) {
-                if let text = Self.typing { if text.canUndo { text.undo() } } else { history.undo() }
+            Button(watch.title(tr("Undo"), history.undoName.map { tr("Undo %@", $0) })) {
+                if watch.isTyping { if let text = Self.typing, text.canUndo { text.undo() } } else { history.undo() }
             }
             .keyboardShortcut("z", modifiers: .command).disabled(history.undoName == nil && !watch.isTyping)
-            Button(history.redoName.map { tr("Redo %@", $0) } ?? tr("Redo")) {
-                if let text = Self.typing { if text.canRedo { text.redo() } } else { history.redo() }
+            Button(watch.title(tr("Redo"), history.redoName.map { tr("Redo %@", $0) })) {
+                if watch.isTyping { if let text = Self.typing, text.canRedo { text.redo() } } else { history.redo() }
             }
             .keyboardShortcut("z", modifiers: [.command, .shift]).disabled(history.redoName == nil && !watch.isTyping)
         }
@@ -31,6 +31,8 @@ struct UndoCommands: Commands {
         center.addObserver(self, selector: #selector(began), name: NSText.didBeginEditingNotification, object: nil)
         center.addObserver(self, selector: #selector(ended), name: NSText.didEndEditingNotification, object: nil)
     }
+    /// What the menu says: `plain` while it acts on the text, the change of the rules by its name otherwise.
+    func title(_ plain: String, _ change: String?) -> String { isTyping ? plain : change ?? plain }
     @objc private func began() { isTyping = true }
     @objc private func ended() { isTyping = false }
 }

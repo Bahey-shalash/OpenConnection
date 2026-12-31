@@ -91,8 +91,9 @@ private struct LogRow: View {
                 minWidth: narrow ? nil : 64, alignment: .leading
             ).fixedSize()
             Text(c.processName).font(.system(.body, weight: .semibold)).lineLimit(1)
-                .frame(width: narrow ? 58 : 100, alignment: .leading)
-            if let u = c.userID, showUser || SystemAccounts.contains(u) {
+                .frame(width: 100, alignment: .leading).help(Text(verbatim: c.processPath))
+            // In a narrow pane the app's name needs the room more than the account of a part of macOS.
+            if let u = c.userID, showUser || (!narrow && SystemAccounts.contains(u)) {
                 Text(verbatim: CodeSignatureInfo.userName(u)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
             }
             Image(systemName: c.direction == .incoming ? "arrow.down.left" : "arrow.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)

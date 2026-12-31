@@ -145,6 +145,18 @@ import Testing
         #expect(MenuBarWindow.frame(for: size, under: CGRect(x: 900, y: 800, width: 30, height: 24), on: screen).maxX == 992)
     }
 
+    @Test("content that is taller than its window yet hangs from the top, and is not cut off there")
+    func contentHangsFromTheTop() {
+        let content = NSView()
+        content.heightAnchor.constraint(greaterThanOrEqualToConstant: 300).isActive = true
+        let holder = MenuBarWindow.hanging(content)
+        for height in [200.0, 400] {
+            holder.frame = CGRect(x: 0, y: 0, width: 340, height: height)
+            holder.layoutSubtreeIfNeeded()
+            #expect(content.frame.maxY == height && content.frame.height == max(300, height) && content.frame.width == 340)
+        }
+    }
+
     @Test("the shortcut opens the panel under the item, and a window without the item")
     func theShortcutOpensThePanelUnderTheItem() {
         let navigator = AppGraph.testing().navigator
