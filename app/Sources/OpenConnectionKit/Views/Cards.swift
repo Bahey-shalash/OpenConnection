@@ -4,10 +4,13 @@ import PolicyCore
 /// A titled block of a page: what it is about, an optional action on the right, and its content on a panel.
 struct PageCard<Content: View, Accessory: View>: View {
     let title: String
+    /// Rows are made when they are scrolled to. For a card with many of them.
+    let lazy: Bool
     @ViewBuilder let accessory: () -> Accessory
     @ViewBuilder let content: () -> Content
-    init(_ title: String, @ViewBuilder accessory: @escaping () -> Accessory, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: String, lazy: Bool = false, @ViewBuilder accessory: @escaping () -> Accessory, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
+        self.lazy = lazy
         self.accessory = accessory
         self.content = content
     }
@@ -18,13 +21,11 @@ struct PageCard<Content: View, Accessory: View>: View {
                 Spacer(minLength: 8)
                 accessory()
             }.frame(minHeight: 24)  // a card with a button and one without start at the same height
-            VStack(alignment: .leading, spacing: 0) {
-                Group(subviews: content()) { rows in
-                    // By the row's own identity: by its place, the row below one that leaves took that row's name and stood there twice while it left.
-                    ForEach(rows) { row in
-                        if row.id != rows.first?.id { Divider() }
-                        row.padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
-                    }
+            Group {
+                if lazy {
+                    LazyVStack(alignment: .leading, spacing: 0) { rows }
+                } else {
+                    VStack(alignment: .leading, spacing: 0) { rows }
                 }
             }
             .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt4)
@@ -32,9 +33,20 @@ struct PageCard<Content: View, Accessory: View>: View {
         }
         .onePart()
     }
+    private var rows: some View {
+        Group(subviews: content()) { rows in
+            // By the row's own identity: by its place, the row below one that leaves took that row's name and stood there twice while it left.
+            ForEach(rows) { row in
+                if row.id != rows.first?.id { Divider() }
+                row.padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
 }
 extension PageCard where Accessory == EmptyView {
-    init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.init(title, accessory: { EmptyView() }, content: content) }
+    init(_ title: String, lazy: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title, lazy: lazy, accessory: { EmptyView() }, content: content)
+    }
 }
 
 /// What a card says when it has nothing to list.

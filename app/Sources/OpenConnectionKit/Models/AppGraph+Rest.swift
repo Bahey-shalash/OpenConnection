@@ -30,7 +30,7 @@ extension AppGraph {
         monitor.geo.rest()
         dns.rest()
         appsScreen.rest()
-        destinationsScreen.state.forgetStatuses()
+        destinationsScreen.rest()
         IconCache.empty()
         CodeSignatureInfo.forgetAll()
         KnownPrograms.shared.forgetAll()

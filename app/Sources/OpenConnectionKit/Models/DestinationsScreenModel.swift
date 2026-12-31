@@ -72,6 +72,8 @@ public struct DestinationsScreenState {
     public var sortOrder = [KeyPathComparator(\DestinationRow.lastSeen, order: .reverse)] { didSet { heldOrder = nil } }
     public private(set) var statuses: [String: DestinationStatus] = [:]
     public private(set) var statusesReady = false
+    /// Counts what came and went of the statuses, so that rows made with them can be kept without comparing them.
+    private(set) var statusRevision = 0
     public var error: String?
     /// The rows' order while the person is on the list, so that nothing moves under the pointer.
     public private(set) var heldOrder: [String]?
@@ -88,12 +90,14 @@ public struct DestinationsScreenState {
     public mutating func receive(statuses: [String: DestinationStatus]) {
         self.statuses = statuses
         statusesReady = true
+        statusRevision += 1
     }
     /// Lets go of the statuses. The list says nothing about its places until they are worked out again.
     mutating func forgetStatuses() {
         statuses = [:]
         statusesReady = false
         heldOrder = nil
+        statusRevision += 1
     }
     /// Whether these statuses are other ones than the page shows. The page and all its rows are laid out again with each it receives.
     func isNews(_ new: [String: DestinationStatus]) -> Bool { !statusesReady || new != statuses }
@@ -154,6 +158,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public let log: DestinationLog
     public var state = DestinationsScreenState()
     public var selection = Set<String>()
+    @ObservationIgnored let kept = KeptDestinations()
     public var showsInspector = false
     /// Reads a program's signature. Set by tests, which have no programs to read.
     @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
@@ -181,6 +186,20 @@ public enum DestinationActionOutcome: Equatable, Sendable {
 
     /// The picked places among the listed ones. What a search or a filter hides is not acted on.
     public func listedSelection(_ rows: [DestinationRow]) -> [DestinationRecord] { rows.filter { selection.contains($0.id) }.map(\.record) }
+
+    // MARK: what the list shows
+
+    /// Every recorded place with its status, and what the page counts and offers from them.
+    var everything: DestinationTotals { kept.everything(of: log, state: state) }
+    /// The rows the list shows now.
+    var shown: [DestinationRow] { kept.shown(of: log, screen: self, now: repository.now) }
+    /// `listedSelection` of the rows shown.
+    var shownSelection: [DestinationRecord] { kept.picked(of: self, among: shown) }
+    /// No window is open: what was worked out goes with the statuses.
+    func rest() {
+        state.forgetStatuses()
+        kept.forget()
+    }
 
     // MARK: while the screen shows
 

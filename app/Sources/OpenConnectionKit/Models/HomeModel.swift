@@ -128,7 +128,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     // Home asks for each of these several times while it is laid out, and they go through every rule, place or connection.
     @ObservationIgnored private let keptNeeds = Kept<Bool, [HomeNeed]>()
-    @ObservationIgnored private let keptDay = Kept<Bool, (apps: Int, places: Int)>()
+    @ObservationIgnored private let keptDay = Kept<Bool, (apps: [Date], places: [Date])>()
     /// How often each was worked out. For tests.
     var timesWorkedOut: (needs: Int, day: Int) { (keptNeeds.timesWorkedOut, keptDay.timesWorkedOut) }
 
@@ -177,11 +177,24 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     /// How many apps talked to how many sites since yesterday at this time, from the recorded list.
     public var lastDay: (apps: Int, places: Int) {
-        keptDay.value {
-            let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
-            let recent = log.records.filter { $0.lastSeen >= cutoff }
-            return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
+        // The clock moves every few seconds: it only looks up a place in times that are kept until the list changes.
+        let seen = keptDay.value { (Self.latest(log.records, of: \.processPath), Self.latest(log.records) { $0.destination.lowercased() }) }
+        let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
+        return (Self.count(seen.apps, from: cutoff), Self.count(seen.places, from: cutoff))
+    }
+    /// When each name was seen last, the earliest first.
+    private static func latest(_ records: [DestinationRecord], of name: (DestinationRecord) -> String) -> [Date] {
+        Dictionary(records.map { (name($0), $0.lastSeen) }, uniquingKeysWith: max).values.sorted()
+    }
+    /// How many of these sorted times are `cutoff` or later.
+    private static func count(_ times: [Date], from cutoff: Date) -> Int {
+        var low = 0
+        var high = times.count
+        while low < high {
+            let middle = (low + high) / 2
+            if times[middle] < cutoff { low = middle + 1 } else { high = middle }
         }
+        return times.count - low
     }
     /// "14 apps, 212 sites, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers;
     /// nor are apps and sites while their list is on its way, or the caption would say for a moment that there were none.

@@ -16,7 +16,7 @@ struct AppsView: View {
 
     var body: some View {
         let all = apps.entries
-        let shown = apps.rows(of: all)
+        let shown = apps.listed
         HSplitView {
             list(all: all, shown: shown).frame(minWidth: 270, idealWidth: 320, maxWidth: 420, maxHeight: .infinity).focusSection()
             Group {
@@ -176,7 +176,7 @@ struct AppDetailView: View {
                     header
                     access
                     changes
-                    PageCard("Sites") {
+                    PageCard("Sites", lazy: true) {
                         Text(verbatim: tr("%@ in total", ByteFormat.file(entry.bytes))).font(.callout).foregroundStyle(.secondary)
                     } content: {
                         if entry.places.isEmpty { EmptyRow("It has not connected anywhere yet. What you choose above holds when it does.") }
