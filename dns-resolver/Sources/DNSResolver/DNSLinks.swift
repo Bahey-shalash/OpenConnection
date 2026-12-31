@@ -26,6 +26,11 @@ extension TLSVerificationContext {
     }
 }
 
+extension NWError {
+    /// Nothing listens there. Network.framework keeps such a connection waiting for the network to change instead of failing it.
+    var isConnectionRefused: Bool { self == .posix(.ECONNREFUSED) }
+}
+
 /// Splits the bytes of a DoT connection into DNS messages, each behind a two-byte length (RFC 1035 section 4.2.2).
 struct DNSStreamDecoder {
     private var storage = Data()
@@ -96,8 +101,9 @@ final class NWTLSLink: DNSLink {
                 self.handler?(.ready)
                 self.receive()
             case .failed(let error): self.fail(error)
-            // A refused handshake can leave the connection waiting to try again; it would be refused again.
-            case .waiting: if let refused = self.refusal.recorded { self.handler?(.failed(refused)) }
+            // A refused handshake or connection can leave it waiting to try again; it would be refused again.
+            case .waiting(let error):
+                if let refused = self.refusal.recorded { self.handler?(.failed(refused)) } else if error.isConnectionRefused { self.fail(error) }
             default: break
             }
         }

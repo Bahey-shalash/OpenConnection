@@ -100,6 +100,7 @@ final class NetworkExchange {
             switch state {
             case .ready: self.send()
             case .failed(let error): self.finish(.failure(ResolverError.transport(String(describing: error))))
+            case .waiting(let error) where error.isConnectionRefused: self.finish(.failure(ResolverError.transport(String(describing: error))))
             case .cancelled: self.finish(.failure(ResolverError.cancelled))
             default: break
             }

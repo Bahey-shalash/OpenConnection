@@ -32,6 +32,26 @@ final class SilentUDPPort: @unchecked Sendable {
     deinit { close(descriptor) }
 }
 
+/// A loopback TCP port that nothing listens on, so connections to it are refused: bound a moment ago to have a free number, and closed again.
+/// (A socket that stays bound without listening would not do: macOS drops its connections instead of refusing them.)
+func refusingTCPPort() throws -> UInt16 {
+    let handle = socket(AF_INET, SOCK_STREAM, 0)
+    defer { close(handle) }
+    var address = sockaddr_in()
+    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+    address.sin_family = sa_family_t(AF_INET)
+    address.sin_addr.s_addr = UInt32(0x7f00_0001).bigEndian
+    let bound = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(handle, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
+    }
+    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+    let named = withUnsafeMutablePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(handle, $0, &length) }
+    }
+    guard bound == 0, named == 0 else { throw ResolverError.invalidEndpoint }
+    return UInt16(bigEndian: address.sin_port)
+}
+
 /// Plain-DNS servers on loopback: TCP that answers in two pieces, and UDP that truncates, drops the first copy or sends a stray datagram first.
 
 final class LoopbackFixture: @unchecked Sendable {
