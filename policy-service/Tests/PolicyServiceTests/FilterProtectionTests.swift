@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import Synchronization
 import Testing
 
 @testable import PolicyService
@@ -114,5 +115,21 @@ struct FilterProtectionTests {
             return first
         }
         #expect(isWoken == true)
+    }
+
+    /// The app asks what to do without the saved state as soon as a filter says that it has none.
+    @Test("a filter that lost its saved state is announced, also when an earlier filter had one")
+    func aLostSavedStateIsAnnounced() async {
+        let changes = ServiceChangeHub()
+        let verifier = FilterVerifier(changes: changes)
+        verifier.recordAvailability(FilterAvailabilityReport(), failMode: .allow, at: Date(timeIntervalSince1970: 1))
+        let announced = Mutex(0)
+        changes.observe { kinds in if kinds.contains(.filterVerification) { announced.withLock { $0 += 1 } } }
+        var lost = FilterAvailabilityReport()
+        lost.savedStatePending = true
+        verifier.recordAvailability(lost, failMode: .allow, at: Date(timeIntervalSince1970: 2))
+        #expect(announced.withLock { $0 } == 1)
+        verifier.recordAvailability(lost, failMode: .allow, at: Date(timeIntervalSince1970: 3))
+        #expect(announced.withLock { $0 } == 1, "the same again is no news")
     }
 }
