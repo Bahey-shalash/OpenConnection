@@ -224,7 +224,7 @@ public enum AlertRuleBuilder {
         case .host: rule.destination = request.bestName.map { Destination(.host, $0) } ?? Destination(.ip, request.remoteAddress)
         case .domain:
             guard let domain = request.bestName.flatMap(registrableDomain) else {
-                throw StoreError.invalid(tr("This connection has no verified hostname to build a domain from."))
+                throw StoreError.invalid(tr("The name of this server is not known, so there is no domain to choose."))
             }
             rule.destination = Destination(.domain, domain)
         case .subnet:

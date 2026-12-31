@@ -160,7 +160,7 @@ struct AlertCardView: View {
                 Button("Cancel") { if siblings > 0 { confirmCancelAll = true } else { Task { await alerts.cancel(all: false) } } }.help(
                     Text("The app has quit. Cancel this attempt."))
             } else {
-                Button("Dismiss") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
+                Button("Dismiss") { alerts.dismissCurrent() }.help(Text("Closes the question without an answer. Nothing gets through."))
             }
             Spacer()
             if isInWindow {
@@ -260,7 +260,7 @@ struct AlertCardView: View {
             Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Cancel") { alerts.dismissCurrent() }.help(Text("Leave unanswered. The service applies its own timeout."))
+                Button("Cancel") { alerts.dismissCurrent() }.help(Text("Closes the question without an answer. Nothing gets through."))
                     .modifier(EscapeCancels(isOff: noteFieldFocused)).disabled(alerts.busy)
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature.")).disabled(alerts.busy)
                 Button("It Is Fine") { resolve(.acceptModification) }.disabled(!change.subjects.allSatisfy(\.acceptable))

@@ -114,7 +114,7 @@ extension AlertCoordinatorTests {
         let request = sampleRequest()
         let (c, _) = await make([request])
         c.dismissCurrent()
-        #expect(c.status == "Dismissed curl without an answer. The service decides when it expires.")
+        #expect(c.status == "The question about curl was closed without an answer. Nothing gets through.")
         let another = sampleRequest()
         c.enqueue(another)
         c.cancelCurrent()

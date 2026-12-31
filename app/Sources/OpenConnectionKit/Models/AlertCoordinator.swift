@@ -186,7 +186,7 @@ import PolicyWire
         status =
             request.isLate
             ? tr("Closed the question about %@.", request.processName)
-            : tr("Dismissed %@ without an answer. The service decides when it expires.", request.processName)
+            : tr("The question about %@ was closed without an answer. Nothing gets through.", request.processName)
         frontLeft()
     }
 

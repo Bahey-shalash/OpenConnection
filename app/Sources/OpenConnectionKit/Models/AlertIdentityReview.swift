@@ -32,7 +32,7 @@ import PolicyWire
         var outcome = Outcome()
         do {
             let r = try await source.resolveIdentityChange(request, action: action)
-            if let ruleError = r.ruleError { outcome.status = tr("The flow was blocked, but the block rule was not stored: %@.", ruleError) }
+            if let ruleError = r.ruleError { outcome.status = tr("The connection was blocked, but the rule could not be saved: %@.", ruleError) }
             if r.answered {
                 queue.remove([request.id])
                 let verdict =

@@ -4408,13 +4408,13 @@
         }
       }
     },
-    "Leave unanswered. The service applies its own timeout.": {
+    "Closes the question without an answer. Nothing gets through.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Unbeantwortet lassen. Der Dienst wendet seine eigene Frist an."
+            "value": "Schließt die Frage ohne Antwort. Nichts wird durchgelassen."
           }
         }
       }
@@ -14122,13 +14122,13 @@
         }
       }
     },
-    "Dismissed %@ without an answer. The service decides when it expires.": {
+    "The question about %@ was closed without an answer. Nothing gets through.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ohne Antwort geschlossen. Der Dienst entscheidet, wann dies abläuft."
+            "value": "Die Frage zu %@ wurde ohne Antwort geschlossen. Nichts wird durchgelassen."
           }
         }
       }
@@ -17824,13 +17824,13 @@
         }
       }
     },
-    "The flow was blocked, but the block rule was not stored: %@.": {
+    "The connection was blocked, but the rule could not be saved: %@.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Verbindung wurde blockiert, aber die Blockieren-Regel wurde nicht gespeichert: %@."
+            "value": "Die Verbindung wurde blockiert, aber die Regel konnte nicht gesichert werden: %@."
           }
         }
       }
@@ -18470,13 +18470,13 @@
         }
       }
     },
-    "This connection has no verified hostname to build a domain from.": {
+    "The name of this server is not known, so there is no domain to choose.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Verbindung hat keinen überprüften Hostnamen, aus dem sich eine Domain bilden ließe."
+            "value": "Der Name dieses Servers ist nicht bekannt, daher gibt es keine Domain zur Auswahl."
           }
         }
       }
