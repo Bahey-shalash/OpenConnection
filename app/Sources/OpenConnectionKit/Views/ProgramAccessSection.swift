@@ -16,8 +16,7 @@ struct ProgramAccessSection: View {
                     Other programs can see the status, your rules and your settings, and they can suggest a rule. Anything more is up to you. Access given \
                     here ends by itself.
                     """)
-                CheckBlock("Commands in Terminal", detail: "Lets the openconnection command do more, whichever program starts it.", isOn: terminal).disabled(
-                    locked)
+                terminalSwitch
                 CheckBlock(
                     "Scripts",
                     detail: "Lets scripts do more. A script program is recognised by its location, not by its signature.", isOn: scripting
@@ -49,6 +48,13 @@ struct ProgramAccessSection: View {
             }
             .motion(.standard, value: access.until != nil).motion(.standard, value: access.confirming)
         }
+    }
+    private static let commandPath = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/openconnection").path
+    /// With the command's place under it: no search path leads to the command.
+    @ViewBuilder private var terminalSwitch: some View {
+        CheckBlock("Commands in Terminal", detail: "Lets the openconnection command do more, whichever program starts it.", isOn: terminal).disabled(locked)
+        Text(verbatim: Self.commandPath).font(.callout.monospaced()).foregroundStyle(.secondary).textSelection(.enabled)
+            .fixedSize(horizontal: false, vertical: true).padding(.leading, Theme.Spacing.pt22)
     }
     /// Apart from the access above, which ends by itself.
     private var answersSwitch: some View {
