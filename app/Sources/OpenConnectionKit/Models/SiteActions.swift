@@ -31,8 +31,10 @@ public struct SiteTarget: Equatable, Sendable {
     }
     /// Whether "Allow" can change anything: without an app only the lists' word can be taken away, not a rule's.
     func canAllow(_ targets: [SiteTarget]) -> Bool {
-        targets.contains { $0.app != nil || repository.siteAccess(of: $0.host, blockedBy: $0.ruleID) != .ownRule }
+        targets.contains { isAllowable($0) && ($0.app != nil || repository.siteAccess(of: $0.host, blockedBy: $0.ruleID) != .ownRule) }
     }
+    /// A list's exception names a site. An address can only be given a rule, and that names the app.
+    private func isAllowable(_ target: SiteTarget) -> Bool { target.app != nil || !IPAddressSyntax.isValid(target.host) }
     /// Whether a rule of the person's own is behind this site, for "Show Rule". An entry of a list is not one.
     func ownRule(_ target: SiteTarget) -> Bool {
         if repository.siteAccess(of: target.host, blockedBy: target.ruleID) == .ownRule { return true }
@@ -42,11 +44,12 @@ public struct SiteTarget: Equatable, Sendable {
 
     /// `.fiveMinutes` or `.permanent`: for the app where one is known, else for every app.
     func allow(_ targets: [SiteTarget], for duration: VerdictDuration) {
+        let targets = targets.filter(isAllowable)
         guard let first = targets.first else { return }
         let said = targets.count == 1 ? MonitorActions.said(.allow, first.host, duration) : tr("%lld sites are allowed", count: targets.count)
         perform(tr("Allow"), saying: said) {
             for target in targets {
-                if target.app == nil || isListed(target) {
+                if target.app == nil || isListed(target) && !IPAddressSyntax.isValid(target.host) {
                     let end = duration == .permanent ? nil : repository.now.addingTimeInterval(TemporaryVerdicts.duration)
                     try repository.allowSite(target.host, includesSubdomains: target.level == .domain, until: end)
                 } else if duration == .permanent, target.level != .domain {

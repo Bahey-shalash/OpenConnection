@@ -53,4 +53,16 @@ struct SiteActionsTests {
         #expect(!actions.canAllow([target]))
         #expect(actions.ownRule(target))
     }
+
+    @Test("\"Allow\" on an address that a list stops makes a rule for the app, and is not offered without one")
+    func allowOnAListedAddress() throws {
+        try graph.store.repository.blockSite("203.0.113.7")
+        let listed = try #require(graph.store.repository.rules.last)
+        #expect(!actions.canAllow([SiteTarget(host: "203.0.113.7", ruleID: listed.id, level: .address)]), "a list cannot leave an address out")
+        actions.allow([SiteTarget(host: "203.0.113.7", app: "/bin/app", ruleID: listed.id, level: .address)], for: .permanent)
+        let rule = try #require(graph.store.repository.rules.first { $0.action == .allow })
+        #expect(rule.process?.path == "/bin/app")
+        #expect(rule.destination == Destination(.ip, "203.0.113.7"))
+        #expect(graph.history.said?.text == MonitorActions.said(.allow, "203.0.113.7", .permanent))
+    }
 }
