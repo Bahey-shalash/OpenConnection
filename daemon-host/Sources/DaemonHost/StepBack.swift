@@ -12,6 +12,10 @@ enum StepBack {
         }
     }
 
+    /// Whether the settings stay as they are: also when the service would run the same with the earlier ones. The rest is the app's (how it looks, what
+    /// it asked already), so it cannot have crashed the service, and nobody should be told to check what was lost.
+    static func keeps(_ current: ServiceSettings, over earlier: ServiceSettings) -> Bool { current == earlier || opens(current, earlier) }
+
     static func opens(_ current: ServiceSettings, _ earlier: ServiceSettings) -> Bool {
         (current.blockAllTraffic && !earlier.blockAllTraffic) || (current.filterEnabled && !earlier.filterEnabled)
     }

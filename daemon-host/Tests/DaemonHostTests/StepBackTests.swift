@@ -32,4 +32,11 @@ struct StepBackTests {
         #expect(!StepBack.opens(settings(#""blockAllTraffic":false"#), settings(#""blockAllTraffic":true"#)))
         #expect(!StepBack.opens(settings(#""filterFailMode":"allow""#), settings("")))
     }
+
+    @Test("settings go back only when that changes what the service does")
+    func sameSettingsStay() {
+        #expect(StepBack.keeps(settings(#""showMenuBarExtra":false"#), over: settings("")))
+        #expect(StepBack.keeps(settings(#""blockAllTraffic":true"#), over: settings("")))
+        #expect(!StepBack.keeps(settings(#""allowApplePrograms":false"#), over: settings("")))
+    }
 }

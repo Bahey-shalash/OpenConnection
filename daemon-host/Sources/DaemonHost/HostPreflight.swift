@@ -100,7 +100,7 @@ struct HostPreflight {
         let file = URL(fileURLWithPath: settings.resolvedSettingsPath)
         defer { environment.starts?.willRead(file) }
         guard plan.changesGoBack, !isProven(file),
-            try await settings.settingsStore(keys: keys).goBack(unless: { StepBack.opens(ServiceSettings(json: $0), ServiceSettings(json: $1)) })
+            try await settings.settingsStore(keys: keys).goBack(unless: { StepBack.keeps(ServiceSettings(json: $0), over: ServiceSettings(json: $1)) })
         else { return }
         Log.error(.config, "The service crashed several times, so the settings before the last change are in force")
         environment.starts?.tookBack(settings: true)

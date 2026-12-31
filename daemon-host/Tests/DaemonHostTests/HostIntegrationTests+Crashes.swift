@@ -37,7 +37,9 @@ extension HostIntegrationTests {
     @Test("after two crashes the last change is taken back once, told, and kept aside")
     func theLastChangeIsTakenBack() async throws {
         let f = try await fixture(rules: [Rule(id: "first", action: .deny)])
-        try await change(f, .upsertRule(Rule(id: "second", action: .allow)), settings: #"{"schema":1}"#, #"{"schema":1,"settings":{}}"#)
+        try await change(
+            f, .upsertRule(Rule(id: "second", action: .allow)), settings: #"{"schema":1}"#, #"{"schema":1,"settings":{"general":{"allowApplePrograms":false}}}"#
+        )
         for _ in 0..<2 { #expect(await (try next(f)).runtime.configuration.revisions().repairs == nil) }
         let third = try await next(f)
         let told = StorageRepairs(rules: true, settings: true, emptiedLists: [], afterCrashes: true)
@@ -61,7 +63,9 @@ extension HostIntegrationTests {
         f.network.reset { _ in names }
         try await #require(f.runtime.subscriptionUpdater).add(subscription)
         #expect(await f.runtime.subscriptions?.updateNow(id: "ads").applied == true)
-        try await change(f, .upsertRule(Rule(id: "second", action: .allow)), settings: #"{"schema":1}"#, #"{"schema":1,"settings":{}}"#)
+        try await change(
+            f, .upsertRule(Rule(id: "second", action: .allow)), settings: #"{"schema":1}"#, #"{"schema":1,"settings":{"general":{"allowApplePrograms":false}}}"#
+        )
         try await last(next(f).starts, f)
         // Also after one that was ended on purpose in between, and a crash.
         try await next(f).starts.takeBack()
@@ -75,7 +79,9 @@ extension HostIntegrationTests {
     @Test("a change made after the last lasting start is taken back, and what that start has read is not", .timeLimit(.minutes(1)))
     func aChangeSinceTheLastingStartIsTakenBack() async throws {
         let f = try await fixture(rules: [Rule(id: "first", action: .deny)])
-        try await change(f, .upsertRule(Rule(id: "second", action: .allow)), settings: #"{"schema":1}"#, #"{"schema":1,"settings":{}}"#)
+        try await change(
+            f, .upsertRule(Rule(id: "second", action: .allow)), settings: #"{"schema":1}"#, #"{"schema":1,"settings":{"general":{"allowApplePrograms":false}}}"#
+        )
         try await last(next(f).starts, f)
         try await change(f, .upsertRule(Rule(id: "third", action: .allow)))
         for _ in 0..<2 { _ = try await next(f) }
@@ -92,6 +98,17 @@ extension HostIntegrationTests {
         await f.clock.manual.waitForSleepers(sleepers + 1)
         f.clock.advance(StartGuard.lastingTime)
         while !lasted.withLock({ $0 }) { await Task.yield() }
+    }
+
+    @Test("settings that mean the same to the service stay, and nobody is told to check them")
+    func whatOnlyTheAppUsesStays() async throws {
+        let f = try await fixture(rules: [Rule(id: "first", action: .deny)])
+        let looks = #"{"schema":1,"settings":{"general":{"showMenuBarExtra":false}}}"#
+        try await change(f, settings: #"{"schema":1}"#, looks)
+        for _ in 0..<4 {
+            let configuration = try await next(f).runtime.configuration
+            #expect(await configuration.revisions() == ConfigurationRevisions(revision: 1, settingsRevision: 2))
+        }
     }
 
     @Test("Block Everything and Block mode are not taken back")
