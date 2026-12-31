@@ -98,7 +98,7 @@ final class RowFacts: Sendable, Hashable {
 }
 
 /// Equal texts, name lists and row facts of one partition, so that each is in memory once. Only a way to share storage: nothing is read
-/// from it, and what it holds is rebuilt from the history (`shareValuesAnew`) so that what left the history leaves memory too.
+/// from it, and what it holds is rebuilt from the history now and then (`shareValuesAnew`), so that what left the history leaves memory too.
 struct SharedValues: Sendable {
     private var strings: Set<String> = []
     /// The list of one name, under the name: most rows have one verified name.
@@ -146,6 +146,17 @@ struct SharedValues: Sendable {
             nameLists[string(name)] = detail.verifiedHostnames
         } else {
             for name in detail.verifiedHostnames { _ = string(name) }
+        }
+    }
+
+    /// Lets go of a row's facts and their texts, except for `names`. Rows that hold an equal text keep theirs; only the next one brings its own.
+    mutating func drop(_ value: RowFacts, keeping names: Set<String>) {
+        facts.remove(value)
+        var texts = [value.codeIdentity, value.host, value.domain, value.address, value.ruleID, value.via]
+        texts += [value.detail?.processInstanceID, value.detail?.assertedHostname]
+        for text in texts.compactMap({ $0 }) + (value.detail?.verifiedHostnames ?? []) where !names.contains(text) {
+            strings.remove(text)
+            nameLists.removeValue(forKey: text)
         }
     }
 }
@@ -208,6 +219,17 @@ extension UserTrafficHistory {
     mutating func noteRowsGone(_ count: Int) {
         shared.rowsGone += count
         if shared.rowsGone > max(Self.rowsGoneBeforeSharingAnew, connections.count / 4) { shareValuesAnew() }
+    }
+
+    /// Nothing of a hidden row stays in the shared values, except the names that others are counted under. Without building them anew: a rule
+    /// can hide connections every second.
+    mutating func stopSharing(_ hidden: Set<RowFacts>) {
+        for facts in hidden {
+            let named: [(CounterKind, String?)] = [
+                (.process, facts.codeIdentity), (.host, facts.host), (.domain, facts.domain), (.rule, facts.ruleID)
+            ]
+            shared.drop(facts, keeping: Set(named.compactMap { kind, name in name.flatMap { lookup(kind, $0) == nil ? nil : $0 } }))
+        }
     }
 
     /// Builds the shared values from what the history holds now. Nothing else is left in them afterwards.

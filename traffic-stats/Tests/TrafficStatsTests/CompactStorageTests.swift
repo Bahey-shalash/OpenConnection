@@ -95,6 +95,25 @@ struct CompactStorageTests {
         #expect(history.connectionCount == 0 && history.shared.rowsGone == 0, "the shared values were built anew")
     }
 
+    @Test("hiding a row does not build the shared values anew, and leaves the names of other rows shared")
+    func hidingARowLeavesTheRestShared() throws {
+        var history = try history()
+        let host = "a-server-with-a-long-name.example.com"
+        for id in ["hidden", "stays"] { history.apply(open(id, host: host, at: Self.start)) }
+        // Building anew sets this to zero.
+        history.shared.rowsGone = 1
+        for index in 0..<20 {
+            history.apply(open("own-\(index)", host: "server-number-\(index).example.com", at: Self.start + 1))
+            #expect(history.hide(connectionIDs: ["own-\(index)"]) == 1)
+        }
+        #expect(history.hide(connectionIDs: ["hidden"]) == 1)
+        #expect(history.shared.rowsGone == 1)
+        // The name counts for the row that stays, so a new row takes it from there.
+        history.apply(open("next", host: String(repeating: "a", count: 1) + host.dropFirst(), at: Self.start + 2))
+        let (stays, next) = (try #require(history.connections["stays"]?.host), try #require(history.connections["next"]?.host))
+        #expect(Self.address(of: next) == Self.address(of: stays))
+    }
+
     private static func address(of text: String) -> UnsafeRawPointer? {
         var text = text
         return text.withUTF8 { UnsafeRawPointer($0.baseAddress) }

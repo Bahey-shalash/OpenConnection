@@ -220,7 +220,12 @@ actor TrafficRecorder {
     }
 
     /// Hides connections in the live store; the caller hides them in the persistent one. Returns the ones it held.
-    func hideLive(_ ids: [String], scope: UserScope) -> [String] { ids.filter { (live?.hide(connectionIDs: [$0], scope: scope) ?? 0) > 0 } }
+    func hideLive(_ ids: [String], scope: UserScope) -> [String] {
+        // Read in place: a copy of the store would make hiding in it copy its rows.
+        let held = live?.connectionIDs(among: ids, scope: scope) ?? []
+        live?.hide(connectionIDs: held, scope: scope)
+        return held
+    }
 
     private func process(_ job: Job) async {
         if case .recording(let on) = job {

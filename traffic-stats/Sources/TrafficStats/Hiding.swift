@@ -10,9 +10,11 @@ extension UserTrafficHistory {
         var n = 0
         var emptyPairs = Set<DestinationTable.Key>()
         var emptyKeys = Set<UInt32>()
+        var hiddenFacts = Set<RowFacts>()
         for id in connectionIDs {
             guard let conn = connections.removeValue(forKey: id) else { continue }
             n += 1
+            hiddenFacts.insert(conn.facts)
             let keys = [conn.processKey, conn.hostKey, conn.domainKey, conn.ruleKey].filter { $0 != Self.none }
             for (t, c) in conn.ledger {
                 guard let p = place(t) else { continue }
@@ -35,7 +37,7 @@ extension UserTrafficHistory {
         }
         forget(pairs: emptyPairs, keys: emptyKeys)
         // Nothing of a hidden connection stays in memory either.
-        if n > 0 { shareValuesAnew() }
+        stopSharing(hiddenFacts)
         return n
     }
 
@@ -75,6 +77,11 @@ extension UserTrafficHistory {
 }
 
 extension TrafficHistory {
+    /// Those of `ids` that have a row in the partitions of `scope`, each once.
+    public func connectionIDs(among ids: [String], scope: UserScope) -> [String] {
+        let rows = users.filter(scope.contains).compactMap { partitions[$0]?.connections }
+        return Set(ids).filter { id in rows.contains { $0.index(forKey: id) != nil } }
+    }
     /// Every program that a connection or a total of any user names.
     public var programs: Set<String> {
         partitions.values.reduce(into: []) { found, user in
