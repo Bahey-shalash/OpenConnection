@@ -264,6 +264,46 @@ struct SubscriptionSchedulerTests {
         #expect(await hosts("second") == ["new.example.com"])
     }
 
+    // MARK: the service stops
+
+    /// The history is written after the schedulers stopped, and macOS waits for a service a minute only.
+    @Test("a service that stops does not wait for a list that is still being downloaded", arguments: [false, true])
+    func stopEndsADownload(askedFor: Bool) async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        served(h)
+        for id in ["ads", "more"] {
+            _ = try await manager.add(
+                SubscriptionDescriptor(id: id, url: "https://lists.example.com/\(id).txt", kind: .blocklist, groupID: id, updateIntervalSeconds: 3600))
+        }
+        let (downloading, stopped) = (Occurrence(), Occurrence())
+        let clock = h.clock.manual
+        h.transport.meanwhile.value = {
+            downloading.fulfill()
+            try await clock.sleep(for: 120)
+        }
+        let asked = askedFor ? Task { _ = await scheduler.updateNow(id: "ads") } : nil
+        if !askedFor { await scheduler.start() }
+        await downloading.wait()
+        let stop = Task {
+            await scheduler.stop()
+            await asked?.value
+            stopped.fulfill()
+        }
+        await stopped.wait()
+        h.transport.meanwhile.value = nil
+        h.clock.advance(120)
+        await stop.value
+
+        #expect(await scheduler.updateNow(id: "more").outcome == .failed("The service is stopping"))
+        #expect(h.network.requestCount == 0, "no other list was begun")
+        for list in try await manager.list() {
+            #expect(list.lastError == nil, "a cancelled download is no failure of its list")
+            #expect(list.consecutiveFailures == 0)
+        }
+    }
+
     // MARK: a clock that was ahead
 
     @Test("a pass made while the clock was ahead does not hold the next one back")

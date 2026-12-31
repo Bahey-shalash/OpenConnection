@@ -73,6 +73,8 @@ public actor SubscriptionScheduler {
     private var lastPass = Date.distantPast
     private var pokeRequested = false
     private var inFlight: [String: Task<Run, Never>] = [:]
+    /// No update begins any more.
+    private var isStopped = false
     /// Called after every pass or manual update that touched a subscription's state, so the host can announce it.
     private var changeHandler: (@Sendable () -> Void)?
     public private(set) var history: [Run] = []
@@ -93,8 +95,17 @@ public actor SubscriptionScheduler {
 
     public func setChangeHandler(_ handler: (@Sendable () -> Void)?) { changeHandler = handler }
     public var isRunning: Bool { loop.isRunning }
-    public func start() { loop.start { await self.runLoop() } }
-    public func stop() async { await loop.stop() }
+    public func start() {
+        isStopped = false
+        loop.start { await self.runLoop() }
+    }
+    /// Ends the downloads too: a slow server would hold the service up until macOS kills it, with the history not written yet. A cancelled
+    /// download is no failure of its list, which stays due. Rules that arrived are still written.
+    public func stop() async {
+        isStopped = true
+        for update in inFlight.values { update.cancel() }
+        await loop.stop()
+    }
     /// Re-read the schedule now, for example after a subscription was added or switched on.
     public func poke() {
         pokeRequested = true
@@ -210,6 +221,9 @@ public actor SubscriptionScheduler {
 
     private func runOne(id: String, force: Bool, asked: Bool) async -> (Run, started: Bool) {
         if let running = inFlight[id] { return (await running.value, false) }
+        guard !isStopped else {
+            return (Run(subscriptionID: id, outcome: .failed("The service is stopping"), applied: false, revision: nil, applyError: nil), false)
+        }
         let task = Task { await self.perform(id: id, force: force, asked: asked) }
         inFlight[id] = task
         let run = await task.value
@@ -234,8 +248,10 @@ public actor SubscriptionScheduler {
         let result: UpdateResult
         do { result = try await updater.prepare(id: id, policy: base, force: force, asked: asked) } catch {
             // Apart from a cancel, only the list store can make this throw: the attempt could not be recorded.
-            if !Task.isCancelled { noteUnsaved(id, error) }
-            Log.error(.subscriptions, "Online list update failed and could not be recorded", detail: "\(id): \(error)")
+            if !Task.isCancelled {
+                noteUnsaved(id, error)
+                Log.error(.subscriptions, "Online list update failed and could not be recorded", detail: "\(id): \(error)")
+            }
             return Run(subscriptionID: id, outcome: .failed("\(error)"), applied: false, revision: nil, applyError: nil)
         }
         if case .failed(let message) = result.outcome {
