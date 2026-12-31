@@ -29,6 +29,10 @@ public enum CLI {
         Command(spec: ModelCommands.restoreSpec, run: ModelCommands.restore),
         Command(spec: SettingsCommands.restrictionsSpec, run: SettingsCommands.restrictions),
         Command(spec: ManagementCommands.ruleGroupSpec, run: ManagementCommands.ruleGroup),
+        Command(spec: RuleCommand.spec, run: RuleCommand.run),
+        Command(spec: ProtectionCommands.modeSpec, run: ProtectionCommands.mode),
+        Command(spec: ProtectionCommands.pauseSpec, run: ProtectionCommands.pause),
+        Command(spec: ProtectionCommands.resumeSpec, run: ProtectionCommands.resume),
         Command(spec: StatusCommand.spec, run: StatusCommand.run),
         Command(spec: ManagementCommands.updateSpec, run: ManagementCommands.updateRuleGroups),
         Command(spec: SettingsCommands.writeSpec, run: SettingsCommands.write)

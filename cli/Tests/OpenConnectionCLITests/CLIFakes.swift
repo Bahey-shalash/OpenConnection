@@ -86,6 +86,7 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     private let lock = NSLock()
     var configuration: Configuration
     var revision: UInt64 = 7
+    var operationMode: OperationMode?
     var settingsData = Data()
     var settingsRevision: UInt64 = 0
     var callerIsWriter: Bool?
@@ -139,26 +140,41 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
                 revision += 1
             }
             guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
-            for op in change.operations {
-                switch op {
-                case .replaceConfiguration(let c): configuration = c
-                case .upsertGroup(let g):
-                    var groups = configuration.policy.groups ?? []
-                    if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
-                    configuration.policy.groups = groups
-                case .replaceNameList(let g, let names):
-                    configuration.policy.groups = (configuration.policy.groups ?? []).filter { $0.id != g.id } + [g]
-                    configuration.policy.rules.removeAll { $0.groupID == g.id }
-                    configuration.policy.rules += BlocklistParser.rules(for: names, groupID: g.id)
-                case .deleteGroup(let id, true):
-                    configuration.policy.rules.removeAll { $0.groupID == id }
-                    configuration.policy.groups?.removeAll { $0.id == id }
-                case .upsertProfile(let p): configuration.profiles.append(p)
-                default: throw AgentClientError.service(.invalid("unexpected operation in fake"))
-                }
-            }
+            for operation in change.operations { try apply(operation) }
             revision += 1
             return Wire.make(["revision": revision, "effectiveMode": "interactive", "removedRuleIDs": [String]()] as [String: Any])
+        }
+    }
+    /// One operation of a change, as the service would carry it out. Call with `lock` held.
+    private func apply(_ op: ConfigurationOperation) throws {
+        switch op {
+        case .replaceConfiguration(let c): configuration = c
+        case .upsertGroup(let g):
+            var groups = configuration.policy.groups ?? []
+            if let i = groups.firstIndex(where: { $0.id == g.id }) { groups[i] = g } else { groups.append(g) }
+            configuration.policy.groups = groups
+        case .replaceNameList(let g, let names):
+            configuration.policy.groups = (configuration.policy.groups ?? []).filter { $0.id != g.id } + [g]
+            configuration.policy.rules.removeAll { $0.groupID == g.id }
+            configuration.policy.rules += BlocklistParser.rules(for: names, groupID: g.id)
+        case .deleteGroup(let id, true):
+            configuration.policy.rules.removeAll { $0.groupID == id }
+            configuration.policy.groups?.removeAll { $0.id == id }
+        case .upsertProfile(let p):
+            configuration.profiles.removeAll { $0.id == p.id }
+            configuration.profiles.append(p)
+        case .upsertRule(let rule):
+            configuration.policy.rules.removeAll { $0.id == rule.id }
+            configuration.policy.rules += [rule]
+        case .deleteRule(let id): configuration.policy.rules.removeAll { $0.id == id }
+        case .setRuleEnabled(let id, let enabled):
+            configuration.policy.rules = configuration.policy.rules.mapIndividual { rule in
+                var copy = rule
+                if copy.id == id { copy.enabled = enabled ? nil : false }
+                return copy
+            }
+        case .setOperationMode(let mode): operationMode = mode
+        default: throw AgentClientError.service(.invalid("unexpected operation in fake"))
         }
     }
     func settings() async throws -> SettingsSnapshot {

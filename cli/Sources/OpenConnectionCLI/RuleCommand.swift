@@ -1,0 +1,143 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+
+/// `rule`: list, add, remove and switch the rules that are not entries of a blocklist. The service decides what this caller may change.
+enum RuleCommand {
+    static let spec = CommandSpec(
+        "rule", summary: "List, add, remove, enable or disable rules.",
+        options: [
+            OptionSpec("a", "app", value: "path", help: "With add: the program the rule is about, an app or an executable."),
+            OptionSpec("s", "subdomains", help: "With add: include the names below the host name."),
+            OptionSpec("p", "port", value: "port", help: "With add: only this port."), OptionSpec("t", "tcp", help: "With add: only TCP."),
+            OptionSpec("u", "udp", help: "With add: only UDP."),
+            OptionSpec(nil, "for", value: "time", help: "With add: the rule ends after this long, such as 30m, 2h or 1d."),
+            OptionSpec(nil, "all-users", help: "With add: a rule for every user of this Mac, not only yours."),
+            OptionSpec("j", "json", help: "With list: print JSON.")
+        ],
+        positionals: [PositionalSpec("list|add|remove|enable|disable"), PositionalSpec("argument", variadic: true)],
+        notes: [
+            "list (the default) shows the rules without the entries of blocklists.",
+            "add takes allow, deny or ask, then a host name, an address, a range such as 10.0.0.0/8, or 'any' (only with --app).",
+            "remove, enable and disable take rule IDs. If one is unknown, nothing changes.",
+            "Changing needs the permission to change rules, and a change that lets more through also the one to reduce the protection "
+                + "(see: openconnection restrictions).",
+            "Example: 'rule add deny ads.example.com --subdomains', then 'rule remove <ID>'."
+        ])
+
+    private static let addOptions = ["app", "subdomains", "port", "tcp", "udp", "for", "all-users"]
+
+    static func run(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let verb = args.positionals.first ?? "list"
+        let rest = Array(args.positionals.dropFirst())
+        if verb != "add" { try LogCommands.refuse(args, addOptions, for: "rule \(verb)") }
+        if verb != "list" { try LogCommands.refuse(args, ["json"], for: "rule \(verb)") }
+        switch verb {
+        case "list":
+            guard rest.isEmpty else { throw CLIError.usage("rule list takes no argument") }
+            try await list(args, ctx)
+        case "add": try await add(rest, args, ctx)
+        case "remove", "enable", "disable": try await change(verb, rest, ctx)
+        default: throw CLIError.usage("give list, add, remove, enable or disable")
+        }
+    }
+
+    private static func list(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        let snapshot = try await ctx.service().configuration(includeBlocklistRules: false)
+        let blocklists = Set((snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
+        let rules = snapshot.configuration.policy.rules.filter { !($0.groupID.map(blocklists.contains) ?? false) }
+        if args.flag("json") { return ctx.out(try Format.json(rules)) }
+        if rules.isEmpty { return ctx.out("No rules.") }
+        let groups = try await GroupNames.load(from: try ctx.service(), for: snapshot.configuration.policy.groups ?? [])
+        ctx.out(
+            Format.table(
+                ["ID", "ACTION", "STATE", "DESTINATION", "PORTS", "USER", "GROUP", "PROGRAM"],
+                rules.map { row($0, groups) }))
+    }
+    private static func row(_ rule: Rule, _ groups: GroupNames) -> [String] {
+        let ports = rule.ports?.map { $0.lower == $0.upper ? "\($0.lower)" : "\($0.lower)-\($0.upper)" }.joined(separator: ",")
+        return [
+            rule.id, rule.action.rawValue, rule.enabled == false ? "disabled" : "enabled", destination(rule.destination), ports ?? "any",
+            rule.userID.map(String.init) ?? "all", rule.groupID.map(groups.title) ?? "-", rule.process?.path ?? "any"
+        ]
+    }
+    private static func destination(_ destination: Destination?) -> String {
+        guard let destination else { return "any" }
+        let value = destination.values?.joined(separator: ",") ?? destination.value
+        return value.map { destination.kind == .domain ? "\($0) and below" : $0 } ?? destination.kind.rawValue
+    }
+
+    // MARK: adding
+
+    private static func add(_ words: [String], _ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        guard words.count == 2, let action = Action(rawValue: words[0]) else {
+            throw CLIError.usage("give 'rule add' allow, deny or ask and then a host name, an address, a range or 'any'")
+        }
+        var rule = Rule(id: UUID().uuidString.lowercased(), action: action, destination: try destination(words[1], args))
+        rule.direction = .outgoing
+        rule.transport = try transport(args)
+        if let text = args.value("port") {
+            guard let port = UInt16(text), port > 0 else { throw CLIError.usage("'\(text)' is not a port") }
+            rule.ports = [PortRange(port)]
+        }
+        if let text = args.value("for") {
+            rule.lifetime = Lifetime(.untilDate, deadline: ctx.env.now().addingTimeInterval(try Format.parseDuration(text)))
+        }
+        rule.process = try args.value("app").map { try pattern(of: ctx.env.programIdentity($0)) }
+        let service = try ctx.service()
+        rule.userID = args.flag("all-users") ? nil : service.principal.userID
+        let revision = try await service.revisions().revision
+        _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(rule)]))
+        ctx.out("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
+    }
+    /// nil for 'any', which needs a program: without one it would decide about everything this Mac does.
+    private static func destination(_ text: String, _ args: ParsedArguments) throws -> Destination? {
+        if text == "any" {
+            guard args.value("app") != nil, !args.flag("subdomains") else {
+                throw CLIError.usage("'any' needs --app and goes without --subdomains; for every program use 'mode' or Block All")
+            }
+            return nil
+        }
+        let address = Destination(text.contains("/") ? .cidr : .ip, text)
+        if PolicyValidator.isValid(address) {
+            guard !args.flag("subdomains") else { throw CLIError.usage("--subdomains goes with a host name") }
+            return address
+        }
+        guard !text.contains("/"), let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne) else {
+            throw CLIError.usage("'\(text)' is not a host name, an address or a range")
+        }
+        return Destination(args.flag("subdomains") ? .domain : .host, name)
+    }
+    private static func transport(_ args: ParsedArguments) throws -> Transport? {
+        switch (args.flag("tcp"), args.flag("udp")) {
+        case (true, true): throw CLIError.usage("--tcp and --udp exclude each other; without either the rule covers both")
+        case (true, false): .tcp
+        case (false, true): .udp
+        case (false, false): nil
+        }
+    }
+    /// The program as a rule names it: by path, and by signature where it has one.
+    private static func pattern(of process: ProcessIdentity) -> IdentityPattern {
+        IdentityPattern(
+            path: process.path, codeIdentifier: process.codeIdentifier, teamIdentifier: process.teamIdentifier,
+            requireTrustedSignature: process.teamIdentifier == nil ? nil : true)
+    }
+
+    // MARK: removing and switching
+
+    private static func change(_ verb: String, _ ids: [String], _ ctx: CommandContext) async throws {
+        guard !ids.isEmpty else { throw CLIError.usage("rule \(verb) needs a rule ID (see: openconnection rule list)") }
+        let service = try ctx.service()
+        let snapshot = try await service.configuration(includeBlocklistRules: false)
+        let known = Set(snapshot.configuration.policy.rules.map(\.id))
+        let missing = ids.filter { !known.contains($0) }
+        guard missing.isEmpty else { throw CLIError.failure("no rule with ID " + missing.joined(separator: ", ")) }
+        var seen = Set<String>()
+        let operations: [ConfigurationOperation] = ids.filter { seen.insert($0).inserted }.map {
+            verb == "remove" ? .deleteRule(id: $0) : .setRuleEnabled(id: $0, enabled: verb == "enable")
+        }
+        _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
+        let done = verb == "remove" ? "Removed" : verb == "enable" ? "Enabled" : "Disabled"
+        ctx.out("\(done) \(operations.count) \(operations.count == 1 ? "rule" : "rules").")
+    }
+}
