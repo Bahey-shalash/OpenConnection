@@ -231,13 +231,8 @@ struct BlocklistInspector: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(enabled && !isPaused ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
-                        Text(
-                            isPaused
-                                ? "The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list."
-                                : enabled
-                                    ? "\(count.formatted()) entries are blocked in every profile, except those below that switch it off."
-                                    : "No entry of this list is checked."
-                        ).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: BlocklistFacts.blockingText(entries: count, enabled: enabled, isPaused: isPaused))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).disabled(settingsStore.editingLocked)
             }

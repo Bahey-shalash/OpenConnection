@@ -374,6 +374,17 @@
         }
       }
     },
+    "1 entry is blocked in every profile, except those below that switch it off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Eintrag wird in jedem Profil blockiert, außer in den unten aufgeführten, die dies ausschalten."
+          }
+        }
+      }
+    },
     "1 month": {
       "extractionState": "manual",
       "localizations": {

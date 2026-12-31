@@ -12,6 +12,17 @@ enum BlocklistFacts {
     static func sizeText(sites: Int, isPaused: Bool) -> String { isPaused ? pausedText : tr("%lld sites", count: sites) }
     static var pausedText: String { tr("Off until you update it or restart the Mac") }
 
+    /// What the switch of a list does now, below it.
+    static func blockingText(entries: Int, enabled: Bool, isPaused: Bool) -> String {
+        if isPaused {
+            return tr("The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list.")
+        }
+        guard enabled else { return tr("No entry of this list is checked.") }
+        return tr(
+            count: entries, one: "1 entry is blocked in every profile, except those below that switch it off.",
+            other: "%@ entries are blocked in every profile, except those below that switch it off.")
+    }
+
     /// Why the last update by the app failed. What the service fetches has its own status, which names a problem only while there is one.
     static func problem(meta: GroupMetadata?, online: SubscriptionInfo?) -> String? { online == nil ? meta?.lastError : nil }
 

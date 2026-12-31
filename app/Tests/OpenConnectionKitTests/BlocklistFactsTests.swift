@@ -107,4 +107,12 @@ struct BlocklistFactsTests {
         #expect(checked(nil) == t0.formatted(date: .abbreviated, time: .shortened), "without the service the app fetches the list and notes it")
         #expect(BlocklistFacts.problem(meta: meta, online: nil) == "Update failed: no network.")
     }
+
+    @Test("a list with one entry says so in the singular", .shippedCatalogue("de"))
+    func oneEntryIsSingular() {
+        func text(_ count: Int, enabled: Bool = true) -> String { BlocklistFacts.blockingText(entries: count, enabled: enabled, isPaused: false) }
+        #expect(text(1).hasPrefix("1 Eintrag wird in jedem Profil blockiert"))
+        #expect(text(2).hasPrefix("2 Einträge werden in jedem Profil blockiert"))
+        #expect(text(2, enabled: false) == "Kein Eintrag dieser Liste wird geprüft.")
+    }
 }
