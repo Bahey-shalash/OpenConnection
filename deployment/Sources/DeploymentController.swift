@@ -70,9 +70,11 @@ import PolicyWire
 
     /// Learns what is already installed (after an app relaunch every step starts idle): the extension's state from macOS, whether
     /// the saved filter and DNS proxy configurations exist and are enabled, and the daemon's registration. A request in flight is never
-    /// overwritten. A configuration that was on is read again: the person can turn it off in System Settings.
-    func refreshInstalledState() async {
-        if extensionStep == .idle, let found = await extensionState(extensionIdentifier) {
+    /// overwritten. A configuration that was on is read again: the person can turn it off in System Settings. Returns whether an extension that waited
+    /// for the person was allowed, which macOS tells only the launch of the app that had asked.
+    @discardableResult func refreshInstalledState() async -> Bool {
+        let waited = extensionStep == .awaitingApproval && activation == nil
+        if extensionStep == .idle || waited, let found = await extensionState(extensionIdentifier) {
             if found.isEnabled && !found.isUninstalling {
                 extensionStep = .completed
             } else if found.isAwaitingUserApproval {
@@ -84,6 +86,7 @@ import PolicyWire
         // An approval can have been given since, or taken back in System Settings: look again. Other steps are requests in flight or failed.
         if daemonStep == .idle || daemonStep == .awaitingApproval, let found = daemon.step { daemonStep = found }
         if daemonStep == .completed { daemonStep = daemon.step ?? .idle }
+        return waited && extensionStep == .completed
     }
     /// An update of the app brings a new filter, but macOS keeps running the installed one until it is asked to replace it. Only an enabled,
     /// older version is replaced: nothing is installed that the user has not approved before, and macOS asks nothing again.

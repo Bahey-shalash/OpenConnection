@@ -182,9 +182,12 @@ import ServiceManagement
     }
     func setOpensAtLogin(_ opens: Bool) async throws { try await controller.setOpensAtLogin(opens) }
     func refreshState() async {
-        await controller.refreshInstalledState()
+        let isAllowedNow = await controller.refreshInstalledState()
         await controller.renewOutdatedDaemon()
         await controller.replaceOutdatedFilter()
+        guard isAllowedNow else { return }
+        // The app was quit while the setup waited for the person, and they have allowed it since: finish what they asked for.
+        for part in [ActivationComponent.filterExtension, .dnsProxy] where state(of: part) == .turnedOff { _ = await activate(part) }
     }
     func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
         await controller.uninstallAll(beforeServiceLeaves: beforeServiceLeaves)

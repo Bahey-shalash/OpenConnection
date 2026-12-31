@@ -58,6 +58,32 @@ struct DeploymentActivatorTests {
         #expect(controller.dnsProxySettings == nil)
     }
 
+    /// Found in the test VM: the app was replaced while macOS waited, and said "Not Set Up" for good after the filter was allowed.
+    @Test("a setup that waited for the person when the app was quit is finished once they have allowed it")
+    func aSetupAllowedInALaterLaunchIsFinished() async throws {
+        let identifier = ServiceNames.filterBundleIdentifier
+        extensions.installed[identifier] = [ExtensionState(isEnabled: false, isUninstalling: false, isAwaitingUserApproval: true)]
+        await activator.refreshState()
+        await activator.refreshState()
+        #expect(activator.state(of: .filterExtension) == .awaitingUserApproval && dnsProxy.saved.isEmpty)
+        extensions.installed[identifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]
+        let refresh = Task { await activator.refreshState() }
+        for _ in 0..<2 {
+            await clock.waitForSleepers()
+            clock.advance(by: 1)
+        }
+        await refresh.value
+        #expect(activator.state(of: .filterExtension) == .active && activator.state(of: .dnsProxy) == .active)
+        #expect(extensions.submitted.isEmpty, "macOS has it already")
+    }
+
+    @Test("parts that are off without having waited stay off")
+    func partsThatAreOffStayOff() async {
+        extensions.installed[ServiceNames.filterBundleIdentifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]
+        await activator.refreshState()
+        #expect(activator.state(of: .filterExtension) == .turnedOff && activator.state(of: .dnsProxy) == .turnedOff)
+    }
+
     @Test("a restart of the DNS proxy switches it off and on, and its stored settings are never taken away")
     func restartingTheProxyKeepsItsSettings() async throws {
         extensions.installed[ServiceNames.filterBundleIdentifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]

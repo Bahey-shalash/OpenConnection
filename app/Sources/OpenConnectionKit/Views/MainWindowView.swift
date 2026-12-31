@@ -49,7 +49,7 @@ public struct MainWindowView: View {
         }
         .frame(minWidth: WindowLayout.main, minHeight: 640)
         .sheet(isPresented: $location.showTour) { WelcomeTourView() }
-        .modifier(DamagedStateQuestion())
+        .modifier(DamagedStateQuestion()).modifier(SetupContinues())
         .onChange(of: navigator.pending) { _, _ in navigator.deliverPending(to: &location) }
         .onChange(of: location, initial: true) { _, now in
             navigator.leftAt = now
@@ -129,6 +129,16 @@ public struct MainWindowView: View {
         }
         // A sidebar draws its sections as folds. Our own fold would give them arrows and another inset.
         .listStyle(.sidebar).disclosureGroupStyle(.automatic).motion(.standard, value: alerts.queue.pending.isEmpty)
+    }
+}
+
+/// On whatever page the person left for System Settings to allow the parts, the setup goes on when they come back.
+private struct SetupContinues: ViewModifier {
+    @Environment(ActivationModel.self) private var activation
+    func body(content: Content) -> some View {
+        content.onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if !activation.isSetUp { Task { await activation.refreshFromSystem() } }
+        }
     }
 }
 
