@@ -40,7 +40,8 @@ public struct OpenConnectionScenes: Scene {
         Window("OpenConnection", id: AppWindow.main.id) {
             // Opens where it was left. A link is taken here and not by the content, which is gone while the window is closed.
             released { MainWindowView(location: graph.navigator.leftAt ?? MainLocation(start: start)) }
-                .onOpenURL { graph.navigator.handle($0) }
+                // A turn later: macOS brings the window that takes the link to the front, over the Settings the link has just opened.
+                .onOpenURL { [navigator = graph.navigator] url in Task { navigator.handle(url) } }
         }
         .defaultSize(width: 1180, height: 720)
         .commands {

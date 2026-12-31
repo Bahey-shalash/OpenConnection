@@ -62,4 +62,19 @@ struct DirectoryBackupVaultTests {
         let attrs = try FileManager.default.attributesOfItem(atPath: kept[0].path)
         #expect((attrs[.posixPermissions] as? NSNumber)?.intValue == 0o600)
     }
+
+    /// With a 150,000-name list one pair was 100 MB, and eight of them were kept.
+    @Test("large copies are kept only up to a total size, and always the newest two")
+    func largeCopiesAreLimited() throws {
+        for (limit, expected) in [(350, 3), (10, 2)] {
+            let vault = DirectoryBackupVault(directory: folder.appendingPathComponent("\(limit)"), mostBytes: limit)
+            for i in 0..<6 {
+                _ = try vault.saveCopy(
+                    lsbackup: Data(repeating: 1, count: 90), appState: Data(repeating: 2, count: 10),
+                    now: Date(timeIntervalSince1970: 1_800_000_000 + Double(i) * 10))
+            }
+            #expect(vault.copies().count == expected)
+            #expect(try FileManager.default.contentsOfDirectory(atPath: vault.directory.path).count == 2 * expected, "both files of a pair go")
+        }
+    }
 }

@@ -36,7 +36,7 @@ public struct SystemAdminAuthorizer: AdminAuthorizing {
     }
 }
 
-/// Keeps a copy of the current configuration before a restore replaces it, newest eight.
+/// Keeps a copy of the current configuration before a restore replaces it: the newest eight, or fewer when long lists make them large.
 public protocol BackupVaulting: Sendable {
     func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL
     func copies() -> [URL]
@@ -44,10 +44,15 @@ public protocol BackupVaulting: Sendable {
 public struct DirectoryBackupVault: BackupVaulting {
     public let directory: URL
     public let keep: Int
+    /// The newest two copies are kept whatever they take, older ones only as long as all together stay below this. One copy of 150,000 names
+    /// is 60 MB.
+    let mostBytes: Int
+    private static let endings = [".lsbackup", ".app-state.json"]
     private let fileSystem: any FileSystem
-    public init(directory: URL, keep: Int = 8, fileSystem: any FileSystem = LiveFileSystem()) {
+    public init(directory: URL, keep: Int = 8, mostBytes: Int = 150_000_000, fileSystem: any FileSystem = LiveFileSystem()) {
         self.directory = directory
         self.keep = keep
+        self.mostBytes = mostBytes
         self.fileSystem = fileSystem
     }
     private static func stamp(_ now: Date) -> String {
@@ -69,17 +74,26 @@ public struct DirectoryBackupVault: BackupVaulting {
         try fileSystem.replace(main, with: lsbackup, mode: 0o600, durable: false)
         let state = directory.appendingPathComponent(base + ".app-state.json")
         try fileSystem.replace(state, with: appState, mode: 0o600, durable: false)
-        for suffix in [".lsbackup", ".app-state.json"] {
-            let old = copiesWithSuffix(suffix)
-            for url in old.dropFirst(keep) { try? fileSystem.remove(url) }
-        }
+        removeOldCopies()
         return main
     }
-    private func copiesWithSuffix(_ suffix: String) -> [URL] {
-        let all = (try? fileSystem.list(directory)) ?? []
-        return all.filter { $0.lastPathComponent.hasPrefix("before-restore-") && $0.lastPathComponent.hasSuffix(suffix) }.sorted {
-            $0.lastPathComponent > $1.lastPathComponent
+    private func removeOldCopies() {
+        let files = kept()
+        let pairs = Dictionary(grouping: files) { url in Self.endings.reduce(url.path) { $0.hasSuffix($1) ? String($0.dropLast($1.count)) : $0 } }
+        var bytes = 0
+        for (index, name) in pairs.keys.sorted(by: >).enumerated() {
+            let pair = pairs[name] ?? []
+            bytes += pair.reduce(0) { $0 + Int((try? fileSystem.attributes($1).size) ?? 0) }
+            guard index >= keep || (index >= 2 && bytes > mostBytes) else { continue }
+            for url in pair { try? fileSystem.remove(url) }
         }
     }
-    public func copies() -> [URL] { copiesWithSuffix(".lsbackup") }
+    private func kept() -> [URL] {
+        ((try? fileSystem.list(directory)) ?? []).filter { url in
+            url.lastPathComponent.hasPrefix("before-restore-") && Self.endings.contains { url.lastPathComponent.hasSuffix($0) }
+        }
+    }
+    public func copies() -> [URL] {
+        kept().filter { $0.lastPathComponent.hasSuffix(".lsbackup") }.sorted { $0.lastPathComponent > $1.lastPathComponent }
+    }
 }
