@@ -67,8 +67,7 @@ Such a key starts with `path.`. A rule written with a plain absolute path is con
 5. If the names disagree, the operation mode decides. The same goes for an `ask` winner and for no matching rule: interactive asks, silent
    allow allows, silent deny denies.
 
-The order follows Little Snitch's, worked out by studying how it behaves and how its program compares rules, so that imported rules act the
-same. Between two rules, the first difference in this list decides:
+The order follows Little Snitch's, so that imported rules act the same as far as possible. Between two rules, the first difference in this list decides:
 
 1. Higher priority.
 2. Narrower kind of destination: IP address or block, host, domain, broadcast, multicast, Bonjour, local network, any.
@@ -152,7 +151,7 @@ rules. Priorities above `high` are clamped, and that is reported.
 
 ### `.lsbackup` backups
 
-`LSBackup` reads and writes Little Snitch's JSON backup format (the replicated-log and legacy configuration files are refused). Only JSON
+`LSBackup` reads and writes Little Snitch's JSON backup format (its own configuration files are refused). Only JSON
 backups are interchange; the encrypted configuration stays the primary store.
 
 ```swift
@@ -217,7 +216,7 @@ win against each other are compared in pairs, so a very large ordinary group cos
 ## Limits
 
 - BPF and list endpoints are not matched.
-- The order of rules that compare as equal in Little Snitch is not known; see the unresolved answers above.
+- Rules that compare as equal may be ordered differently in Little Snitch; see the unresolved answers above.
 - How ICMP relates to port-restricted rules is assumed: a rule with ports does not match.
 
 ## Command line

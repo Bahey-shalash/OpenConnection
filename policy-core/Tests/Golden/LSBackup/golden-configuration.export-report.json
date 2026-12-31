@@ -93,7 +93,7 @@
       "count" : 4,
       "key" : "lifetime",
       "kind" : "lossy",
-      "message" : "a rule tied to a process, login session or boot is written without its token; Little Snitch's start-up sweep removes such rules, and this codec's import does too",
+      "message" : "a rule tied to a process, login session or boot is written without its token, so an import leaves the rule out",
       "path" : "rule r-quit",
       "ruleSkipped" : false
     },

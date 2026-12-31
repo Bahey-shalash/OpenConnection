@@ -2,7 +2,7 @@ import Foundation
 
 /// Explicit public identifying-property syntax. It does not manufacture code-signature trust.
 ///
-/// A process offers a set of keys, as in Little Snitch. The path-like executable property has pattern rank 1,
+/// A process offers a set of keys. The path-like executable property has pattern rank 1,
 /// `"identifier." + combined identifier` has rank 2 and the application-group key (`appGroup.macOS`, `appGroup.simulator`)
 /// has rank 3. An executable of type 2 gets no group key (the adapter leaves `ProcessIdentity.appGroup` nil).
 enum ExecutableIdentifyingProperty {

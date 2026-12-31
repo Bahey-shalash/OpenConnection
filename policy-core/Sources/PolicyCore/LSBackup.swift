@@ -37,7 +37,7 @@ public struct LSBackupFinding: Equatable, Codable, Sendable, CustomStringConvert
         case lossy
         /// A whole rule was left out because carrying it would change what it matches.
         case omittedRule
-        /// A temporary rule that Little Snitch's own start-up clean-up would remove as well (token-bound or expired lifetime).
+        /// A temporary rule that has ended (token-bound or expired lifetime).
         case sweptTemporary
         /// The decoder read an unspecified representation as a best guess (an enum spelling, a missing owner).
         case assumption
@@ -126,7 +126,7 @@ public struct LSBackupUserSummary: Equatable, Sendable {
 
 public enum LSBackupFormat: String, Sendable {
     case json
-    /// `ODREPLOG.0000000`: Little Snitch's replicated-log `configuration*.xpl` (possibly encrypted).
+    /// `ODREPLOG.0000000`: Little Snitch's own `configuration*.xpl` (possibly encrypted).
     case replicatedLog
     /// `LTSN` header, or a 16-byte header followed by `bplist`.
     case legacy

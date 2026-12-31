@@ -12,16 +12,16 @@ public struct PolicyEngine {
     public struct Options: Sendable {
         /// The name macOS reports for the connection (`Flow.assertedHostname`) is evaluated too, and only a deny is taken
         /// from it. It needs no DNS verification: a program that claims a denied name only blocks itself. Requiring a verified
-        /// name, as Little Snitch does, let a connection through here whenever macOS answered the lookup from its cache.
+        /// name let a connection through here whenever macOS answered the lookup from its cache.
         public var adoptAssertedNameOnlyToDeny = true
         /// Default off: when the adapter reports a stored code requirement for the app or helper that
         /// is not satisfied, Allow, Ask and no-match results go to the alert in every mode (including Silent Allow).
         /// Deny still applies.
         public var alertOnUnsatisfiedStoredRequirement = false
-        /// For Little Snitch `example.com.` is another name than `example.com`. They are the same host, and the filter reports a
-        /// name as the program wrote it, so here a program cannot step around a rule by adding the dot. `significant` is Little Snitch's way.
+        /// `example.com.` and `example.com` are the same host, and the filter reports a
+        /// name as the program wrote it, so a program cannot step around a rule by adding the dot. `significant` tells the two apart.
         public var trailingDot: HostnameNormalizer.TrailingDot = .stripOne
-        /// Little Snitch's local-network test does not use adapter or interface information. Set true to also
+        /// The local-network test looks at the address alone. Set true to also
         /// treat `Flow.isLocalNetwork == true` as local.
         public var adapterLocalNetworkFlagCounts = false
         public init() {}

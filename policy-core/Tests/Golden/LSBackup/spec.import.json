@@ -245,7 +245,7 @@
         "count" : 1,
         "key" : "lifetime",
         "kind" : "sweptTemporary",
-        "message" : "rule left out: lifetime 4 (untilLogout) is tied to a process, login session or boot that no longer exists; Little Snitch's start-up sweep removes it too",
+        "message" : "rule left out: lifetime 4 (untilLogout) is tied to a process, login session or boot that no longer exists",
         "path" : "rules[3]",
         "ruleSkipped" : true
       },

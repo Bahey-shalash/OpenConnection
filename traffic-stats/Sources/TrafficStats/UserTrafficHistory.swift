@@ -9,7 +9,7 @@ import CryptoKit
 /// Multi-resolution traffic history. A value type: the persistence actor owns the live copy and hands out
 /// immutable copies for queries.
 ///
-/// Storage model (the tier sizes follow the names of Little Snitch's traffic files):
+/// Storage model:
 /// every sample lives in exactly one tier. New data lands in the finest tier whose retention still covers it.
 /// When a bucket's whole interval is older than its tier's retention it is folded into the next coarser
 /// tier (roll-up), and dropped when it ages out of the last tier, unless that tier keeps its buckets forever.

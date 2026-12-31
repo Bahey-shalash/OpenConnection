@@ -8,7 +8,7 @@ public enum DestinationKind: String, Codable, Sendable { case any, host, domain,
 /// Rule lifetimes. Little Snitch's lifetimes and their stored values are Permanent 0 (`forever`), UntilQuit 1
 /// (`untilProcessExit`), UntilExpiryDate 2 (`untilDate`), UntilLogin 3 (`untilLogin`), UntilLogout 4 (`untilLogout`)
 /// and UntilRestart 5 (`untilRestart`); see `LifetimeKind.vendorStoredValue`. `untilLogin` is a separate stored value
-/// that Little Snitch's menus do not offer (the menu entry "Until Logout" is stored as 4), so it is kept for imported data but
+/// that no menu offers (the menu entry "Until Logout" is stored as 4), so it is kept for imported data but
 /// must not be offered for new rules (`LifetimeKind.selectableKinds`, `LifetimeOption`). `once` is OpenConnection's own
 /// alert reply: in Little Snitch "Once" creates no rule, and ended rules are removed instead of being checked while matching.
 public enum LifetimeKind: String, Codable, Sendable { case forever, once, untilDate, untilProcessExit, untilLogout, untilRestart, untilLogin }

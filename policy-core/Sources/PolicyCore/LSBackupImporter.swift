@@ -447,15 +447,14 @@ struct LSBackupImporter {
         case 2:
             guard let deadline = source.expiryDate else { return skip(path, "expiryDate", "lifetime 2 (until expiry date) without an expiry date") }
             if deadline < options.now {
-                return skip(.sweptTemporary, path, "expiryDate", "it has expired (\(deadline)); Little Snitch's cleanup removes it too")
+                return skip(.sweptTemporary, path, "expiryDate", "it has expired (\(deadline))")
             }
             rule.lifetime = Lifetime(.untilDate, deadline: deadline)
         case 1, 3, 4, 5:
             let kind = LifetimeKind(vendorStoredValue: source.lifetime)!
             return skip(
                 .sweptTemporary, path, "lifetime",
-                "lifetime \(source.lifetime) (\(kind.rawValue)) is tied to a process, login session or boot that no longer exists; Little Snitch's "
-                    + "start-up sweep removes it too"
+                "lifetime \(source.lifetime) (\(kind.rawValue)) is tied to a process, login session or boot that no longer exists"
             )
         default: return skip(.unsupported, path, "lifetime", "unknown lifetime value \(source.lifetime)")
         }

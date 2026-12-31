@@ -27,7 +27,7 @@ struct TrafficHistoryTests {
         h.apply(.event(.close(at: base + 4, connectionID: "a2")))
     }
 
-    @Test("default tiers match Little Snitch's file names")
+    @Test("the default tiers")
     func defaultTiersMatchLittleSnitchFileNames() throws {
         let t = HistoryConfiguration().tiers
         #expect(t.map(\.bucketSeconds) == [1, 10, 60, 600])

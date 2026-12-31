@@ -340,8 +340,8 @@ struct LSBackupExporter {
                 } else {
                     findings.add(
                         .lossy, path: path, key: "lifetime", scope: "lifetime.token",
-                        "a rule tied to a process, login session or boot is written without its token; Little Snitch's start-up sweep removes such "
-                            + "rules, and this codec's import does too"
+                        "a rule tied to a process, login session or boot is written without its token, so an "
+                            + "import leaves the rule out"
                     )
                 }
             } else {

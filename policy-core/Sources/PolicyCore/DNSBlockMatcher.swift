@@ -14,8 +14,8 @@ public struct DNSBlockDecision: Equatable, Sendable {
     }
 }
 
-/// Decides whether the DNS proxy may answer a name itself instead of resolving it. Little Snitch has no such step: it blocks the
-/// connection after resolution. Built from an effective policy (profile already resolved, see `Configuration.policy(forProfile:)`
+/// Decides whether the DNS proxy may answer a name itself instead of resolving it.
+/// Built from an effective policy (profile already resolved, see `Configuration.policy(forProfile:)`
 /// and the service's `ConfigurationProjection`), so a group switched off for the active profile is a disabled group here.
 ///
 /// It owns no matching or ranking of its own: whether a rule is a switched-on filter rule, which names it
