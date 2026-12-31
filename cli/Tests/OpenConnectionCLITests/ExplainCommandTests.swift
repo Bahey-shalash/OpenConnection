@@ -141,6 +141,22 @@ struct ExplainCommandTests {
         #expect(s.explainRequests.isEmpty)
     }
 
+    /// The filter names a running program by the file it runs from, so a rule that names a link or `/tmp` would never match.
+    @Test("a program is named by its real file, whatever path leads to it")
+    func aProgramIsNamedByItsRealFile() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oc-cli-program-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let link = folder.appendingPathComponent("tool").path
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: "/usr/bin/true")
+        #expect(try ProgramIdentity.read(path: link).path == "/usr/bin/true")
+        // The temporary folder is under /var, which is a link to /private/var.
+        let script = folder.appendingPathComponent("script").path
+        try Data("#!/bin/sh\n".utf8).write(to: URL(fileURLWithPath: script))
+        let real = try ProgramIdentity.read(path: script).path
+        #expect(real.hasPrefix("/private/var/") && real.hasSuffix("/script"), "\(real)")
+    }
+
     @Test("a program on disk is named by its main executable and its signature")
     func aProgramOnDiskIsNamed() throws {
         let tool = try ProgramIdentity.read(path: "/usr/bin/true")
