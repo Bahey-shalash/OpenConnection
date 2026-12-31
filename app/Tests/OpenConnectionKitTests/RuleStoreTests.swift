@@ -122,6 +122,15 @@ import Testing
         #expect(store.blocklists.count == 1 && store.rules(inGroup: list.group.id).count == 1)
     }
 
+    @Test("a download that arrives after its blocklist was removed does not bring it back")
+    func aLateRefreshOfARemovedListChangesNothing() throws {
+        let store = makeStore()
+        let list = try store.importBlocklist(Data("a.example.com\n".utf8), name: "List")
+        try store.repository.deleteGroup(list.group.id, deleteRules: true)
+        #expect(throws: StoreError.notFound) { try store.importBlocklist(Data("a.example.com\n".utf8), name: "List", into: list.group.id) }
+        #expect(store.blocklists.isEmpty && store.rules.isEmpty)
+    }
+
     @Test("blocklist entries start unapproved when the setting says so")
     func blocklistEntriesStartUnapprovedWhenTheSettingSaysSo() throws {
         let store = makeStore()

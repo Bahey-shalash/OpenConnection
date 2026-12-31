@@ -100,6 +100,8 @@ extension RuleRepository {
             throw StoreError.invalid(tr("The service sent only part of this blocklist, so it cannot be refreshed from here."))
         }
         let known = groups.first { $0.id == existing && $0.isBlocklist }
+        // The list was removed while its new entries were on the way.
+        if existing != nil && known == nil { throw StoreError.notFound }
         let kind = subscriptionURL == nil ? GroupKind.imported : .subscribed
         let group = known ?? RuleGroup(id: UUID().uuidString, enabled: true, isBlocklist: true)
         let title = try known == nil ? freeGroupName(name) : name
