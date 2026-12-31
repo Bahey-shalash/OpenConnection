@@ -31,8 +31,10 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private var networkWatch: AnyObject?
     /// When the running proxy was last given the system resolvers; nil when it has yet to get them all.
     private var resolversReadAt: TimeInterval?
-    /// macOS says when they change (`networkWatch`). Its NetworkExtension view may follow a little later, so new flows read them again after this
-    /// time: a page opens dozens of flows at once, and each reading asks macOS twice.
+    /// Until when a reading may still give the resolvers of the network before.
+    private var resolversSettleAt: TimeInterval = 0
+    /// macOS says when they change (`networkWatch`), and new flows share a reading for this long: a page opens dozens of flows at once, and each
+    /// reading asks macOS twice. The NetworkExtension view may follow a change a little later, so for as long after one every flow reads them.
     static let resolversStayFresh: TimeInterval = 5
     private var watcher: DNSActiveProfileWatcher?
     private var reporter: DNSTelemetryReporter?
@@ -290,14 +292,11 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
 
     /// The OS can change the system resolvers with the network; the system route and the exceptions to it follow, for flows already open too.
     private func followSystemResolvers() {
+        guard let router = lock.withLock({ router }) else { return }
         let now = clock.uptime()
-        let current = lock.withLock { () -> DNSRoutedUpstream? in
-            if router != nil { resolversReadAt = now }
-            return router
-        }
-        guard let router = current else { return }
         let (resolvers, scoped) = systemResolvers()
         router.setSystemResolvers(resolvers, scoped: scoped, network: DNSProxySystemResolvers.ofNetwork(besides: resolvers))
+        lock.withLock { resolversReadAt = resolvers != nil && now >= resolversSettleAt ? now : nil }
     }
     /// For a new flow: only when they were not read just now. Without a watch every flow reads them.
     func followSystemResolversForNewFlow() {
@@ -306,6 +305,8 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         if !areFresh { followSystemResolvers() }
     }
     private func networkChanged(_ network: Bool) {
+        let settled = clock.uptime() + Self.resolversStayFresh
+        lock.withLock { resolversSettleAt = settled }
         followSystemResolvers()
         if network { lock.withLock { transport }?.networkChanged() }
     }

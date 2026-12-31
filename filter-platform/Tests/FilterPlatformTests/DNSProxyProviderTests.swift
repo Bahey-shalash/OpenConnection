@@ -116,14 +116,19 @@ struct DNSProxyProviderTests {
     @Test("a burst of flows reads the system resolvers once, and every flow does when macOS tells of no changes", arguments: [true, false])
     func flowsShareOneReadingOfTheResolvers(isWatching: Bool) async throws {
         final class Watch {}
+        let changed = Mutex<(@Sendable (Bool) -> Void)?>(nil)
+        let known = Mutex<ResolverEndpoint?>(try ResolverEndpoint(kind: .udp, host: "192.0.2.1"))
         let clock = ManualClock()
         let reads = Mutex(0)
         let provider = provider()
         provider.clock = clock
-        provider.watchNetwork = { _ in isWatching ? Watch() : nil }
+        provider.watchNetwork = { change in
+            changed.withLock { $0 = change }
+            return isWatching ? Watch() : nil
+        }
         provider.systemResolvers = {
             reads.withLock { $0 += 1 }
-            return (nil, scoped: [])
+            return (known.withLock { $0 }.map { ($0, nil) }, scoped: [])
         }
         var settings = DNSProxySettings(source: .system)
         settings.recordAttribution = false
@@ -137,6 +142,14 @@ struct DNSProxyProviderTests {
         #expect(readings(ofFlows: 20) == (isWatching ? 0 : 20))
         clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
         #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "they are read again after a while")
+        // macOS may still name the servers of the network before.
+        changed.withLock { $0 }?(true)
+        #expect(readings(ofFlows: 20) == 20, "every flow reads them right after a change")
+        clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
+        #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "the change has settled")
+        known.withLock { $0 = nil }
+        clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
+        #expect(readings(ofFlows: 20) == 20, "none known yet")
         await stop(provider)
     }
 
