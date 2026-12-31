@@ -1,4 +1,5 @@
 import PolicyCore
+import PolicyWire
 @testable import OpenConnectionKit
 import Foundation
 import Testing
@@ -86,5 +87,24 @@ struct BlocklistFactsTests {
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .imported) == "Imported list")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .builtIn) == "Built-in list")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .local) == "Your own list")
+    }
+
+    @Test("a list the service updates shows the service's last look and problem, not an old note of the app's")
+    func onlineListShowsWhatTheServiceKnows() {
+        var meta = GroupMetadata(name: "Ads", kind: .subscribed, subscriptionURL: "https://lists.example.org/ads.txt")
+        (meta.lastChecked, meta.lastError) = (t0, "Update failed: no network.")
+        func checked(_ online: SubscriptionInfo?) -> String? {
+            let rows = BlocklistFacts.rows(entries: RuleList([]), meta: meta, builtIn: nil, notLoaded: nil, online: online, metadata: [:])
+            return rows.first { $0.0 == "Checked" }?.1
+        }
+        let list = SubscriptionDescriptor(
+            id: "s", url: "https://lists.example.org/ads.txt", kind: .blocklist, groupID: "g", updateIntervalSeconds: 86_400, disableNewAllowRules: true,
+            active: true)
+        let later = t0.addingTimeInterval(5 * 86_400)
+        let online = SubscriptionInfo(descriptor: list, phase: .neverUpdated, lastSuccess: later, lastAttempt: later)
+        #expect(checked(online) == later.formatted(date: .abbreviated, time: .shortened))
+        #expect(BlocklistFacts.problem(meta: meta, online: online) == nil)
+        #expect(checked(nil) == t0.formatted(date: .abbreviated, time: .shortened), "without the service the app fetches the list and notes it")
+        #expect(BlocklistFacts.problem(meta: meta, online: nil) == "Update failed: no network.")
     }
 }

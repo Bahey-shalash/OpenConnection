@@ -245,7 +245,7 @@ struct BlocklistInspector: View {
             Section("Details") {
                 RuleFactsGrid(facts: facts(entries))
                 SubscriptionStatusLine(groupID: groupID)
-                if let e = meta?.lastError { Banner(text: e) }
+                if let e = BlocklistFacts.problem(meta: meta, online: mirror.subscription(forGroup: groupID)) { Banner(text: e) }
             }
             Section("Actions") {
                 if let item = builtIn {
@@ -297,7 +297,7 @@ struct BlocklistInspector: View {
     private func facts(_ entries: RuleList) -> [(String, String)] {
         BlocklistFacts.rows(
             entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID],
-            isPaused: mirror.pausedLists.contains(groupID), metadata: repository.ruleMetadata)
+            isPaused: mirror.pausedLists.contains(groupID), online: mirror.subscription(forGroup: groupID), metadata: repository.ruleMetadata)
     }
 
     private func update() async {
@@ -305,12 +305,7 @@ struct BlocklistInspector: View {
             updating = true
             defer { updating = false }
             do {
-                let r = try await mirror.updateSubscription(info, force: false)
-                repository.updateGroupMetadata(groupID) {
-                    $0.lastChecked = repository.now
-                    $0.lastError = r.outcome == .failed ? SubscriptionText.outcome(r) : nil
-                }
-                history.say(SubscriptionText.outcome(r))
+                history.say(SubscriptionText.outcome(try await mirror.updateSubscription(info, force: false)))
             } catch { self.error = errorText(error) }
             return
         }

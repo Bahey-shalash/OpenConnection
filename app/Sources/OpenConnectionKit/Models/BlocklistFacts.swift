@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 
 /// The facts the blocklist inspector lists about one list, and how it names the list's origin.
 enum BlocklistFacts {
@@ -10,6 +11,9 @@ enum BlocklistFacts {
     /// here to be counted, so its row says when it comes back.
     static func sizeText(sites: Int, isPaused: Bool) -> String { isPaused ? pausedText : tr("%lld sites", count: sites) }
     static var pausedText: String { tr("Off until you update it or restart the Mac") }
+
+    /// Why the last update by the app failed. What the service fetches has its own status, which names a problem only while there is one.
+    static func problem(meta: GroupMetadata?, online: SubscriptionInfo?) -> String? { online == nil ? meta?.lastError : nil }
 
     /// Where the list comes from: the shipped file, the web, an imported file or the person's own list.
     static func originText(builtIn: BuiltInBlocklist?, kind: GroupKind) -> String {
@@ -24,9 +28,10 @@ enum BlocklistFacts {
 
     /// The Details section: address or file, how many entries (and how many were not loaded), how many are off or unapproved, when the list
     /// was last checked, how often its entries were used and when last. `notLoaded` is how many entries only the service has. `metadata` is what
-    /// is written down about rules: most entries of a long list have nothing, and those are not gone through.
+    /// is written down about rules: most entries of a long list have nothing, and those are not gone through. `online` is what the service knows
+    /// about a list it fetches: it looks for news by itself, and the app's own note of a check is old.
     static func rows(
-        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, isPaused: Bool = false,
+        entries: RuleList, meta: GroupMetadata?, builtIn: BuiltInBlocklist?, notLoaded: Int?, isPaused: Bool = false, online: SubscriptionInfo? = nil,
         metadata: [String: RuleMetadata]
     ) -> [(String, String)] {
         var out: [(String, String)] = []
@@ -37,7 +42,8 @@ enum BlocklistFacts {
         out.append((tr("Disabled"), entriesText(entries.switchedOffIDs.count)))
         let known = entries.rules(withIDs: Set(metadata.keys)).compactMap { metadata[$0.id] }
         out.append((tr("New"), entriesText(known.count { !$0.approved })))
-        out.append((tr("Checked"), meta?.lastChecked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
+        let checked = online == nil ? meta?.lastChecked : online?.lastAttempt
+        out.append((tr("Checked"), checked.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never")))
         let used = known.reduce(0) { $0 + $1.useCount }
         out.append((tr("Used"), tr("%@×", used.formatted())))
         if let last = known.compactMap(\.lastUsedAt).max() {
