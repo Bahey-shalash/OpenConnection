@@ -75,23 +75,29 @@ private struct ActivityStrip: View {
     let totalSent: UInt64, totalReceived: UInt64
     let bits: Bool
     var body: some View {
-        Canvas { context, size in
-            let n = max(sent.count, 1)
-            let w = size.width / CGFloat(n)
-            let mid = size.height / 2
-            context.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height)), with: .color(.secondary.opacity(0.10)))
-            func h(_ v: UInt64) -> CGFloat { v == 0 || peak == 0 ? 0 : max(1, CGFloat(log1p(Double(v)) / log1p(Double(peak))) * (mid - 0.5)) }
-            for i in 0..<sent.count {
-                let x = CGFloat(i) * w + 0.5
-                let bw = max(1, w - 1)
-                let up = h(sent[i])
-                let down = h(i < received.count ? received[i] : 0)
-                if up > 0 { context.fill(Path(CGRect(x: x, y: mid - up, width: bw, height: up)), with: .color(Theme.sent)) }
-                if down > 0 { context.fill(Path(CGRect(x: x, y: mid, width: bw, height: down)), with: .color(Theme.received)) }
-            }
+        // Shapes and not a `Canvas`: one in every row took 200 to 300 MB of graphics memory for a moment with each poll.
+        ZStack {
+            Rectangle().fill(.secondary.opacity(0.10))
+            Bars(values: sent, peak: peak, pointUp: true).fill(Theme.sent)
+            Bars(values: received, peak: peak, pointUp: false).fill(Theme.received)
         }
         .frame(width: 48, height: 16).clipShape(RoundedRectangle(cornerRadius: Theme.Radius.pt3))
         .help("↑ \(ByteFormat.string(totalSent, bits: bits))  ↓ \(ByteFormat.string(totalReceived, bits: bits))")
+    }
+}
+/// One bar for each step of time, from the middle up or down.
+private struct Bars: Shape {
+    let values: [UInt64], peak: UInt64
+    let pointUp: Bool
+    func path(in rect: CGRect) -> Path {
+        let step = rect.width / CGFloat(max(values.count, 1))
+        let middle = rect.midY
+        return Path { path in
+            for (i, value) in values.enumerated() where value > 0 && peak > 0 {
+                let height = max(1, CGFloat(log1p(Double(value)) / log1p(Double(peak))) * (rect.height / 2 - 0.5))
+                path.addRect(CGRect(x: CGFloat(i) * step + 0.5, y: pointUp ? middle - height : middle, width: max(1, step - 1), height: height))
+            }
+        }
     }
 }
 
