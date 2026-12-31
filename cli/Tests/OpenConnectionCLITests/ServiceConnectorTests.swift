@@ -133,6 +133,13 @@ struct ServiceConnectorTests {
         #expect(throws: (any Error).self) { try ServiceConnector.makeConfiguration(o) }
     }
 
+    @Test("a mistyped hash is reported as such, also when no service is named")
+    func mistypedHashIsReportedFirst() {
+        var o = ConnectionOptions()
+        o.codeHash = "12"
+        #expect(throws: CLIError.usage("--code-hash needs 40 hex digits")) { try ServiceConnector.makeConfiguration(o) }
+    }
+
     /// BUG-CLI-02 at the place it is read: a code hash is 40 ASCII hex digits. Other text is a usage error, not a crash, and a pair
     /// such as `+f` is refused rather than read as a byte.
     @Test("code hash must be forty ASCII hex digits")

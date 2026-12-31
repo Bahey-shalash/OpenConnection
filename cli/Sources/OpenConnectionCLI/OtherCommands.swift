@@ -85,8 +85,8 @@ enum OtherCommands {
         positionals: [PositionalSpec("categoryName", variadic: true)],
         notes: [
             "Without an option the categories and their levels are listed (named categories only, if any are given). The default level is notice.",
-            "Changing a level needs an administrator, and is allowed from a terminal or scripting host only when the settings permit it. Levels "
-                + "apply to the running service and return to the default when it restarts."
+            "Listing and changing need an administrator. From a terminal or scripting host they also need the permission to change settings "
+                + "(see: openconnection restrictions). Levels apply to the running service and return to the default when it restarts."
         ])
     static let defaultLevel = LogLevel.notice
     static func debug(_ args: ParsedArguments, _ ctx: CommandContext) async throws {

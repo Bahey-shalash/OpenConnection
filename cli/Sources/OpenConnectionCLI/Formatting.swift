@@ -85,7 +85,8 @@ public enum Format {
             case .unauthorizedReply: return "the service reply did not belong to this user"
             case .invalidConfiguration: return "invalid connection settings or request"
             case .invalidAction: return "invalid action"
-            case .remote(let m): return "service error: \(m)"
+            // Calls that hand over raw data, the history among them, leave a refusal as the service's own word.
+            case .remote(let m): return describe(ServiceReplyError(wire: m))
             }
         }
         if let reply = error as? ServiceReplyError { return describe(reply) }

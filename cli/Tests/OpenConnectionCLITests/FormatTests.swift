@@ -1,4 +1,6 @@
+import AgentClient
 import Foundation
+import PolicyWire
 import Testing
 
 @testable import OpenConnectionCLI
@@ -25,5 +27,14 @@ struct FormatTests {
         #expect(Format.bytes(1536) == "1.5 KiB")
         #expect(Format.bytes(5 * 1024 * 1024) == "5.0 MiB")
         #expect(Format.table(["A", "BB"], [["xxx", "1"], ["y", "22"]]) == "A    BB\nxxx  1\ny    22")
+    }
+}
+
+/// The history is handed over as raw data, so its refusal arrives as the service's own word.
+struct RawRefusalTests {
+    @Test("a refused history call reads like every other refusal")
+    func rawRefusalIsExplained() {
+        #expect(Format.describe(AgentClientError.remote("unauthorized")) == Format.describe(ServiceReplyError.unauthorized))
+        #expect(Format.describe(AgentClientError.remote("History unavailable")) == "service error: History unavailable")
     }
 }

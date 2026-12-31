@@ -56,6 +56,8 @@ public enum ServiceConnector {
     /// Builds the pinned client from explicit options. A pin is required: either developer team plus bundle identifier,
     /// or an exact code-directory hash. There is no default that would accept an arbitrary peer.
     public static func makeConfiguration(_ options: ConnectionOptions) throws -> AgentServiceConfiguration {
+        // Before the service name: a hash typed wrong also switches the installed service off, and that is not what to report.
+        if let hash = options.codeHash { _ = try codeHashBytes(hash) }
         guard let name = options.serviceName, !name.isEmpty else {
             throw CLIError.usage("no service named; use --service <mach name> or OPENCONNECTION_SERVICE")
         }
