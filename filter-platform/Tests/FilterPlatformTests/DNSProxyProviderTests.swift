@@ -113,6 +113,33 @@ struct DNSProxyProviderTests {
         #expect(watch == nil)
     }
 
+    @Test("a burst of flows reads the system resolvers once, and every flow does when macOS tells of no changes", arguments: [true, false])
+    func flowsShareOneReadingOfTheResolvers(isWatching: Bool) async throws {
+        final class Watch {}
+        let clock = ManualClock()
+        let reads = Mutex(0)
+        let provider = provider()
+        provider.clock = clock
+        provider.watchNetwork = { _ in isWatching ? Watch() : nil }
+        provider.systemResolvers = {
+            reads.withLock { $0 += 1 }
+            return (nil, scoped: [])
+        }
+        var settings = DNSProxySettings(source: .system)
+        settings.recordAttribution = false
+        #expect(await start(provider, settings.dictionary()) == nil)
+        func readings(ofFlows count: Int) -> Int {
+            reads.withLock { $0 = 0 }
+            for _ in 0..<count { provider.followSystemResolversForNewFlow() }
+            return reads.withLock { $0 }
+        }
+        #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "the first flow of a new proxy reads them")
+        #expect(readings(ofFlows: 20) == (isWatching ? 0 : 20))
+        clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
+        #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "they are read again after a while")
+        await stop(provider)
+    }
+
     @Test("only a new network, not a new resolver, makes open connections suspect")
     func whatCountsAsANetworkChange() {
         #expect(NetworkChangeWatch.isNetworkChange(["State:/Network/Global/DNS", "State:/Network/Global/IPv4"]))
