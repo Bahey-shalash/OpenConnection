@@ -16,8 +16,20 @@ public struct SecurityKeychainItemRemover: KeychainItemRemoving {
             kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account,
             kSecAttrSynchronizable as String: false
         ]
-        let status = SecItemDelete(item as CFDictionary)
+        var status = SecItemDelete(item as CFDictionary)
+        if status == errSecInvalidOwnerEdit { status = removeForeign(item) }
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeyProviderError.unexpectedStatus(status) }
+    }
+    /// `SecItemDelete` leaves an item alone that another program made, also for root: the DNS proxy made the key of its saved settings. The file
+    /// keychain's own call has no such rule (macOS 27.3), and nothing newer replaces it for a system keychain.
+    private func removeForeign(_ item: [String: Any]) -> OSStatus {
+        var query = item
+        query[kSecReturnRef as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var found: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &found)
+        guard status == errSecSuccess, let found, CFGetTypeID(found) == SecKeychainItemGetTypeID() else { return status }
+        return SecKeychainItemDelete(unsafeDowncast(found, to: SecKeychainItem.self))
     }
 }
 
