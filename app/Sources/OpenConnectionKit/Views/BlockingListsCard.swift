@@ -26,10 +26,8 @@ struct BlockingListsCard: View {
 
     private var listGroups: [RuleGroup] {
         // The person's own list of sites has a card of its own.
-        repository.shownBlocklists.filter {
-            let note = repository.groupMetadata[$0.id]
-            return note?.name != RuleRepository.myBlocklistName || note?.kind != .local
-        }
+        let own = repository.ownBlocklist?.id
+        return repository.shownBlocklists.filter { $0.id != own }
     }
     var body: some View {
         PageCard("Lists") {

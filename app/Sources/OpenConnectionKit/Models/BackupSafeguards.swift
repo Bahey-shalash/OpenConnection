@@ -289,7 +289,8 @@ extension RuleRepository {
         }
         let shipped = carriedShippedLists(in: result)
         let groups = incoming.groups ?? []
-        let notes = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, described($0, restoring: incoming.rules, carried: shipped)) })
+        var notes = Dictionary(uniqueKeysWithValues: groups.map { ($0.id, described($0, restoring: incoming.rules, carried: shipped)) })
+        if let own = ownList(among: groups, notes: notes) { notes[own]?.kind = .local }
         try commit(incoming, profiles: result.configuration.profiles)
         let now = self.now
         ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now, approved: !new.contains($0.id))) })

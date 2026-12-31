@@ -302,8 +302,11 @@ import PolicyWire
         }
         let groupIDs = Set(groups.map(\.id))
         groupMetadata = groupMetadata.filter { groupIDs.contains($0.key) }
-        for g in groups where groupMetadata[g.id] == nil {
-            groupMetadata[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .subscribed : .local)
+        let new = groups.filter { groupMetadata[$0.id] == nil }
+        let own = new.isEmpty ? nil : ownList(among: groups, notes: groupMetadata)
+        for g in new {
+            let kind = g.isBlocklist && g.id != own ? GroupKind.subscribed : .local
+            groupMetadata[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: kind)
         }
         for id in unapprovedWhenSeen where rule(id) != nil {
             var m = ruleMetadata[id] ?? RuleMetadata(createdAt: now)

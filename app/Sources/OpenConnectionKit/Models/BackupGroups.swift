@@ -46,9 +46,6 @@ extension RuleRepository {
         }
         if let name = group.name { note.name = name }
         if let details = group.descriptionText { note.details = details }
-        // On another Mac nothing tells that this is the person's own list of sites, which "Block for Every App" looks for, but its name and that it
-        // came with a description. A list from a file has none.
-        if held == nil, group.isBlocklist, note.name == Self.myBlocklistName, !note.details.isEmpty { note.kind = .local }
         if let url = onlineLists[group.id] { (note.kind, note.subscriptionURL) = (.subscribed, url) }
         return note
     }
@@ -60,6 +57,15 @@ extension RuleRepository {
         let now = Set(rules(inGroup: held).compactMap { $0.destination?.value })
         let lost = now.subtracting(back)
         return read.filter { !lost.contains($0) } + back.intersection(dropped).subtracting(now).subtracting(read).sorted()
+    }
+    /// On another Mac nothing tells that a list is the person's own list of sites, which "Block for Every App" looks for, but its name and that
+    /// it came with a description. A list from a file has none. Nil when `notes` have an own list already: a second one would show nowhere.
+    func ownList(among groups: [RuleGroup], notes: [String: GroupMetadata]) -> String? {
+        let named = groups.filter { $0.isBlocklist && (notes[$0.id]?.name ?? $0.name) == Self.myBlocklistName }
+        guard !named.contains(where: { notes[$0.id]?.kind == .local }) else { return nil }
+        let online = onlineLists
+        let new = named.filter { groupMetadata[$0.id] == nil && online[$0.id] == nil && $0.descriptionText?.isEmpty == false }
+        return (new.first { $0.descriptionText == tr("Sites you blocked for every app.") } ?? new.first)?.id
     }
     /// The group with the name and description the pages show, for a backup: they live beside the rules, not in them.
     func named(_ group: RuleGroup) -> RuleGroup {

@@ -109,6 +109,43 @@ extension BackupControllerTests {
         #expect(wizard.preview?.configuration.policy.rules.individual.count { $0.isApproved == false } == 3)
         #expect(wizard.newRules == 1)
     }
+
+    /// The person's own list, and one from elsewhere that is called the same and has a description.
+    private func twoListsOfOneName(ownFirst: Bool) throws -> RuleStore {
+        let store = makeStore()
+        if ownFirst { try store.repository.blockSite("one.example") }
+        let other = try store.importBlocklist(Data("two.example\n".utf8), name: ownFirst ? "Other" : "My Blocklist").group.id
+        store.repository.updateGroupMetadata(other) { ($0.name, $0.details) = ("My Blocklist", "From a friend") }
+        if !ownFirst { try store.repository.blockSite("one.example") }
+        return store
+    }
+
+    @Test("of two lists with the name of the person's own one, only that becomes theirs on another Mac", arguments: [true, false])
+    func onlyOneListBecomesMine(ownFirst: Bool) throws {
+        let target = makeStore()
+        try restore(backup(of: twoListsOfOneName(ownFirst: ownFirst)), into: target)
+        let own = try #require(target.repository.ownBlocklist)
+        #expect(target.rules(inGroup: own.id).compactMap { $0.destination?.value } == ["one.example"])
+        let kinds = target.repository.blocklists.filter { $0.id != own.id }.map { target.repository.groupMetadata[$0.id]?.kind }
+        #expect(kinds == [.imported], "the other one is a list like any other")
+    }
+
+    /// The command line restores only the configuration, so the app finds groups it has noted nothing about.
+    @Test("after a restore on the command line the person's own list is theirs too, and only that")
+    func theOwnListIsFoundInAConfigurationWithoutNotes() throws {
+        let store = makeStore()
+        try restore(backup(of: twoListsOfOneName(ownFirst: false)), into: store)
+        store.repository.groupMetadata = [:]
+        store.repository.reconcileMetadata()
+        let own = try #require(store.repository.ownBlocklist)
+        #expect(store.rules(inGroup: own.id).compactMap { $0.destination?.value } == ["one.example"])
+        #expect(store.repository.groupMetadata.values.map(\.kind).sorted { $0.rawValue < $1.rawValue } == [.local, .subscribed])
+        // One that turns up while there is an own list stays a list like any other.
+        let other = try #require(store.repository.blocklists.first { $0.id != own.id }).id
+        store.repository.groupMetadata[other] = nil
+        store.repository.reconcileMetadata()
+        #expect(store.repository.groupMetadata[other]?.kind == .subscribed)
+    }
 }
 
 private struct NoVault: BackupVaulting {
