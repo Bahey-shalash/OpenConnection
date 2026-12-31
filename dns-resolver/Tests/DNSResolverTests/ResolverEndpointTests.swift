@@ -53,3 +53,14 @@ extension ResolverEndpointTests {
         #expect(try DoHRequestTarget(url: plain).authority == "[2001:db8::1]")
     }
 }
+
+extension ResolverEndpointTests {
+    @Test(
+        "a DoH URL is accepted however its scheme and name are written",
+        arguments: [("HTTPS://resolver.test/dns-query", "resolver.test"), ("https://bücher.example/dns-query", "xn--bcher-kva.example")])
+    func writtenForms(text: String, ascii: String) throws {
+        let url = try #require(URL(string: text))
+        #expect(throws: Never.self) { try ResolverEndpoint(kind: .https, host: try #require(url.host), url: url) }
+        #expect(try DoHRequestTarget(url: url).authority == ascii)
+    }
+}

@@ -23,11 +23,11 @@ struct DoHRequestTarget: Equatable, Sendable {
     let pathAndQuery: String
 
     init(url: URL) throws {
-        guard let parts = URLComponents(url: url.withoutDNSTemplate, resolvingAgainstBaseURL: false), parts.scheme == "https", let host = parts.host,
-            !host.isEmpty
+        guard let parts = URLComponents(url: url.withoutDNSTemplate, resolvingAgainstBaseURL: false), url.scheme?.lowercased() == "https",
+            let host = url.host, !host.isEmpty
         else { throw ResolverError.invalidEndpoint }
         let port = parts.port.map { $0 == 443 ? "" : ":\($0)" } ?? ""
-        authority = host.lowercased() + port
+        authority = (host.contains(":") ? "[\(host.lowercased())]" : host.lowercased()) + port
         var path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
         if let query = parts.percentEncodedQuery { path += "?" + query }
         guard path.utf8.allSatisfy({ $0 > 32 && $0 < 127 }) else { throw ResolverError.invalidEndpoint }
