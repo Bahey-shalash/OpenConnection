@@ -170,6 +170,7 @@ import Testing
         see("b")
         #expect(calls.count == 1)
         #expect(graph.home.lastDay == (2, 2))
+        #expect(graph.home.daySummary.contains(tr("%lld sites", count: 2)), "a place is a city on the map, and this counts names")
         try graph.store.repository.add(Rule(id: "new", action: .allow), approved: false)
         #expect(graph.home.needs.map(\.id) == ["rules"])
         read()

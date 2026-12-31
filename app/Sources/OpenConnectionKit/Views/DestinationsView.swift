@@ -137,13 +137,13 @@ struct DestinationsView: View {
                     AppIcon(path: row.record.processPath, size: 18)
                     Text(verbatim: row.program).lineLimit(1)
                 }.help(row.record.processPath)
-            }.width(min: 80, ideal: 116).customizationID("app")
+            }.width(min: 80, ideal: 110).customizationID("app")
             TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
                 min: 110, ideal: 160
             ).customizationID("site")
             TableColumn("Location", value: \.place) { row in location(row) }.width(min: 80, ideal: 110).customizationID("location")
             TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
-                min: 56, ideal: 70
+                min: 56, ideal: 88
             ).customizationID("connections")
             TableColumn("Blocked", value: \.denied) { row in
                 Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
@@ -155,7 +155,7 @@ struct DestinationsView: View {
             TableColumn("Last seen", value: \.lastSeen) { row in
                 Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }.width(min: 80, ideal: 92).customizationID("lastSeen")
-            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 80, ideal: 92)
+            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 72, ideal: 80)
                 .customizationID("rules")
         } rows: {
             draggable(rows)

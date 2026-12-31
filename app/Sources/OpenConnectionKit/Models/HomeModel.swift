@@ -175,7 +175,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         return controls.protection == .protected ? controls.operationMode.promise : controls.protectionDetail
     }
 
-    /// How many apps talked to how many places since yesterday at this time, from the recorded list.
+    /// How many apps talked to how many sites since yesterday at this time, from the recorded list.
     public var lastDay: (apps: Int, places: Int) {
         keptDay.value {
             let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
@@ -183,10 +183,10 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
             return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
         }
     }
-    /// "14 apps, 212 places, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers.
+    /// "14 apps, 212 sites, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers.
     public var daySummary: String {
         let day = lastDay
-        var parts = [tr("%lld apps", count: day.apps), tr("%lld places", count: day.places)]
+        var parts = [tr("%lld apps", count: day.apps), tr("%lld sites", count: day.places)]
         if monitor.feed.hasData { parts.append(tr("%lld blocked", count: monitor.feed.daily.denied)) }
         return tr("Last 24 hours: %@", parts.joined(separator: " · "))
     }
