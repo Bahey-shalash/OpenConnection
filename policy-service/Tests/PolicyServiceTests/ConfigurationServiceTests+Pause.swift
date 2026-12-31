@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import PortsTestSupport
 import Testing
 
 @testable import PolicyService
@@ -62,5 +63,44 @@ extension ConfigurationServiceTests {
         try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: fixture.directory.path)
         #expect(await fixture.service.endPauseIfDue() == nil)
         #expect(await fixture.service.enforcedSettings().filterEnabled)
+    }
+
+    @Test("a pause lasts as long as it was meant to when the clock is set back meanwhile")
+    func aClockSetBackDoesNotStretchAPause() async throws {
+        let clock = ManualClock(now: now)
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:31:40Z"), clock: clock)
+        #expect(await fixture.service.endPauseIfDue() == Date(timeIntervalSince1970: 1_900))
+        clock.advance(by: 300)
+        clock.setWallClock(to: now.addingTimeInterval(-86_400))
+        #expect(await fixture.service.endPauseIfDue() == clock.now().addingTimeInterval(600), "a third of it is over")
+        #expect(await fixture.coordinator.currentControls().filterEnabled == false)
+        clock.advance(by: 600)
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        #expect(await fixture.service.enforcedSettings().filterEnabled)
+        #expect(await fixture.coordinator.currentControls().filterEnabled)
+    }
+
+    @Test("a pause ends at its date when the clock is set forward past it")
+    func aClockSetForwardEndsAPause() async throws {
+        let clock = ManualClock(now: now)
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:31:40Z"), clock: clock)
+        #expect(await fixture.service.endPauseIfDue() == Date(timeIntervalSince1970: 1_900))
+        clock.setWallClock(to: Date(timeIntervalSince1970: 1_900))
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        #expect(await fixture.coordinator.currentControls().filterEnabled)
+    }
+
+    @Test("a pause that the person makes longer is measured anew")
+    func aLongerPauseIsNotCutShort() async throws {
+        let clock = ManualClock(now: now)
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:31:40Z"), clock: clock)
+        _ = await fixture.service.endPauseIfDue()
+        clock.advance(by: 800)
+        let longer = SettingsChange(expectedRevision: await fixture.service.settings().revision, data: Data(paused(until: "1970-01-01T01:00:00Z").utf8))
+        _ = try await fixture.service.updateSettings(longer)
+        #expect(await fixture.service.endPauseIfDue() == Date(timeIntervalSince1970: 3_600))
+        clock.advance(by: 100)
+        #expect(await fixture.service.endPauseIfDue() == Date(timeIntervalSince1970: 3_600))
+        #expect(await fixture.coordinator.currentControls().filterEnabled == false)
     }
 }

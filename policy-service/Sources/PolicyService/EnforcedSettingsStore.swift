@@ -15,6 +15,8 @@ final class EnforcedSettingsStore {
 
     /// The saved object was damaged and the one before it is in force.
     private(set) var restored = false
+    /// The pause that `endPauseIfDue` last saw. Not saved: uptime means nothing after a restart of the Mac.
+    var pause: PauseInForce?
 
     init(store: EncryptedSettingsStore?) { self.store = store }
 

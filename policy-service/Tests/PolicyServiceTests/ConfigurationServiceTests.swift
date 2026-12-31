@@ -24,7 +24,9 @@ struct ConfigurationServiceTests {
     }
 
     /// A service over fresh stores. `savedSettings` is written to the settings file before the service starts.
-    func fixture(_ configuration: Configuration? = nil, savedSettings: String? = nil, observer: (any DecisionObserver)? = nil) async throws -> Fixture {
+    func fixture(
+        _ configuration: Configuration? = nil, savedSettings: String? = nil, observer: (any DecisionObserver)? = nil, clock: ManualClock? = nil
+    ) async throws -> Fixture {
         let directory = try scratch.privateDirectory()
         let store = EncryptedConfigurationStore(url: directory.appendingPathComponent("configuration.enc"), keys: keys)
         let initial =
@@ -40,8 +42,8 @@ struct ConfigurationServiceTests {
         let stored = try await store.load()
         let loaded = try #require(stored)
         let coordinator = try PolicyCoordinator(
-            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil), clock: ManualClock(now: now),
-            observer: observer, appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
+            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil),
+            clock: clock ?? ManualClock(now: now), observer: observer, appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
         let service = try await ConfigurationService(
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, stateStore: state)
         return Fixture(service: service, coordinator: coordinator, store: store, settings: settings, directory: directory)

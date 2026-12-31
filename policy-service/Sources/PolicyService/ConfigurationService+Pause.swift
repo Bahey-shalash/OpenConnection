@@ -9,13 +9,22 @@ extension ConfigurationService {
     ///
     /// Nobody asks for this but the settings themselves, so there is no caller to authorize. If they cannot be saved the filter is on all the
     /// same, and the next look tries again: a full disk must not leave the Mac without protection.
+    ///
+    /// The end is a date, so a clock that is set back would stretch the pause by as much. It is therefore over as well when it has lasted as long
+    /// as it was meant to when this service first saw it. The date to look at next takes that into account.
     public func endPauseIfDue() async -> Date? {
         await acquire()
         defer { release() }
         let now = coordinator.currentTime
-        guard let end = enforced.settings.filterResumesAt else { return nil }
+        guard let end = enforced.settings.filterResumesAt else {
+            enforced.pause = nil
+            return nil
+        }
         let wasOff = !enforced.settings.filterEnabled
-        if wasOff, end > now { return end }
+        if wasOff {
+            let left = pauseLeft(until: end, now: now)
+            if left > 0 { return now.addingTimeInterval(left) }
+        }
         var resumed = TrafficControls(enforced.settings)
         resumed.filterEnabled = true
         await coordinator.setControls(resumed)
@@ -26,9 +35,18 @@ extension ConfigurationService {
             Log.error(.config, "Protection is on, but the end of its pause could not be saved", detail: "\(error)")
             return now.addingTimeInterval(60)
         }
+        enforced.pause = nil
         changes?.publish(.settings)
         if wasOff { Log.notice(.config, "Protection is on again after its pause (settings revision \(enforced.revision))") }
         return nil
+    }
+    /// The seconds until `end`, or until the pause has lasted its time if that comes first. It is measured anew when the person picks another end.
+    private func pauseLeft(until end: Date, now: Date) -> TimeInterval {
+        let uptime = coordinator.currentUptime
+        let left = end.timeIntervalSince(now)
+        let pause = enforced.pause.flatMap { $0.end == end ? $0 : nil } ?? PauseInForce(end: end, isOverAtUptime: uptime + left)
+        enforced.pause = pause
+        return min(left, pause.isOverAtUptime - uptime)
     }
     /// The saved object with the filter on and nothing else changed, also what only a newer app knows.
     private static func withoutPause(_ data: Data) throws -> Data {
@@ -41,4 +59,12 @@ extension ConfigurationService {
         root["settings"] = settings
         return try JSONSerialization.data(withJSONObject: root, options: .sortedKeys)
     }
+}
+
+/// A pause that goes on, in a time that nobody can set.
+struct PauseInForce {
+    /// The saved end.
+    let end: Date
+    /// The uptime at which it is over, whatever the clock says then.
+    let isOverAtUptime: TimeInterval
 }
