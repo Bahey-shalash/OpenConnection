@@ -171,8 +171,11 @@ enum ModelCommands {
         let options = LSBackupExportOptions(
             exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
             globalDefaults: defaults, failOnLoss: args.flag("strict"))
+        var configuration = snapshot.configuration
+        let names = try GroupNames(settings: settings.data, groups: configuration.policy.groups ?? [])
+        configuration.policy.groups = configuration.policy.groups?.map(names.described)
         let result: LSBackupExportResult
-        do { result = try LSBackup.export(snapshot.configuration, options: options) } catch LSBackupError.lossy(let findings) {
+        do { result = try LSBackup.export(configuration, options: options) } catch LSBackupError.lossy(let findings) {
             throw CLIError.failure("not exported: information would be lost (\(findings.count)):", lines: findings.map { "  - \($0)" })
         } catch let error as LSBackupError {
             throw CLIError.failure("not exported: \(error)")

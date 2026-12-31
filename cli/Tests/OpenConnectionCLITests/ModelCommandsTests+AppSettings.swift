@@ -51,6 +51,21 @@ extension ModelCommandsTests {
         #expect(settings.lookup("update.lastChecked") == .number(86_400), "seconds since 2001, as a plain encoder writes a date")
     }
 
+    /// The app keeps a group's name and description in the settings. A backup has them on the group itself, as the app writes it.
+    @Test("an exported backup carries the names the app gave the groups")
+    func anExportCarriesTheGroupNames() async throws {
+        let source = FakeService(configuration: sampleConfiguration())
+        source.settingsData = Data(#"{"schema":1,"groups":{"apple":{"name":"Work tools","details":"For work","kind":"local"}}}"#.utf8)
+        let files = MemoryFiles()
+        let run = await invoke(["export-model", "--format", "lsbackup", "/tmp/b"], service: source, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        let options = LSBackupImportOptions(now: Date(timeIntervalSince1970: 1_800_000_000))
+        let groups = try LSBackup.import(try #require(files["/tmp/b"]), options: options).configuration.policy.groups ?? []
+        let renamed = try #require(groups.first { $0.name == "Work tools" }, "\(groups)")
+        #expect(renamed.descriptionText == "For work")
+        #expect(groups.contains { $0.name == "Ad Blocklist" }, "a group without a note keeps its own name: \(groups)")
+    }
+
     @Test("a file with no settings of ours writes none to a service that has none")
     func foreignDefaultsDoNotStandInForSettings() async throws {
         let target = FakeService(configuration: sampleConfiguration())
