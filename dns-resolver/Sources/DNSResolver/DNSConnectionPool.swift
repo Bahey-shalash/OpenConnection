@@ -168,7 +168,7 @@ final class DNSConnectionPool {
     }
     /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept, and the server did not wait.
     private func isStale(_ server: DNSPooledServer) -> Bool {
-        server.idleSince.map { clock.now().timeIntervalSince($0) > idleTimeout } ?? false
+        server.idleSince.map { clock.hasPassed(idleTimeout, since: $0) } ?? false
     }
     private func isSilent(_ server: DNSPooledServer) -> Bool { server.silentSince.map { clock.uptime() - $0 >= Self.silenceLimit } ?? false }
 }

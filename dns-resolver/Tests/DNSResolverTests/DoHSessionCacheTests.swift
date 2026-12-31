@@ -168,7 +168,7 @@ struct DoHSessionCacheTests {
         #expect(sessions.count == 2, "the idle session was invalidated, so its connection is closed")
     }
 
-    @Test("a session that slept and one from before a network change are replaced", arguments: ["sleep", "network change"])
+    @Test("a session that slept and one from before a network change are replaced", arguments: ["sleep", "sleep, then the clock set back", "network change"])
     func anOutdatedSessionIsReplaced(event: String) async throws {
         CountingURLProtocol.reset(answer)
         let sessions = SessionCounter()
@@ -176,7 +176,11 @@ struct DoHSessionCacheTests {
         defer { transport.closeConnections() }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         await clock.waitForSleepers(1)  // the session's idle timer
-        if event == "sleep" { clock.setWallClock(to: clock.now().addingTimeInterval(3600)) } else { transport.networkChanged() }
+        switch event {
+        case "network change": transport.networkChanged()
+        case "sleep": clock.setWallClock(to: clock.now().addingTimeInterval(3600))
+        default: clock.setWallClock(to: clock.now().addingTimeInterval(-3600))
+        }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         #expect(sessions.count == 2)
     }

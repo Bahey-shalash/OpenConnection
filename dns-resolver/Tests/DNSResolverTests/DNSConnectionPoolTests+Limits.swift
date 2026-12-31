@@ -118,13 +118,14 @@ extension DNSConnectionPoolTests {
     }
 
     /// The idle timer counts uptime, which stands still during sleep, so only the wall clock tells that the server has long hung up.
-    @Test("after a sleep an idle connection is not used again")
-    func afterASleepAnIdleConnectionIsNotUsedAgain() async throws {
+    /// A clock that was set back in the meantime tells nothing about the time that passed.
+    @Test("after a sleep an idle connection is not used again", arguments: [3600.0, -3600])
+    func afterASleepAnIdleConnectionIsNotUsedAgain(clockMovedBy change: TimeInterval) async throws {
         let server = ScriptedDNSServer()
         let pool = pool(server)
         _ = try await ask(pool, id: 1)
         await until("the idle timer alone") { clock.sleeperCount == 1 }
-        clock.setWallClock(to: clock.now().addingTimeInterval(3600))
+        clock.setWallClock(to: clock.now().addingTimeInterval(change))
         #expect(try await ask(pool, id: 2) == answer(2))
         #expect(server.links.map(\.asked.count) == [1, 1])
         #expect(server.links[0].isClosed)

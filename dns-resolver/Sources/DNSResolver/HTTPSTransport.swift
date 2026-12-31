@@ -128,7 +128,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     /// Wall time. The idle timer stands still while the Mac sleeps, and the server does not wait.
     private var idleSince: Date?
     /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept.
-    fileprivate var isStale: Bool { idleSince.map { cache.clock.now().timeIntervalSince($0) > cache.idleTimeout } ?? false }
+    fileprivate var isStale: Bool { idleSince.map { cache.clock.hasPassed(cache.idleTimeout, since: $0) } ?? false }
 
     init(cache: DoHSessionCache, key: String, endpoint: ResolverEndpoint) {
         self.cache = cache

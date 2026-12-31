@@ -8,14 +8,15 @@ import Testing
 /// Connections that lead nowhere any more: the Mac slept, or it is on another network now.
 extension DoHConnectionPoolTests {
     /// The idle timer counts uptime, which stands still during sleep, so only the wall clock tells that the server has long hung up.
-    @Test("after a sleep an idle connection is not used again", arguments: ["h2", "http/1.1"])
-    func afterASleepAnIdleConnectionIsNotUsedAgain(applicationProtocol: String) async throws {
+    /// A clock that was set back in the meantime tells nothing about the time that passed.
+    @Test("after a sleep an idle connection is not used again", arguments: ["h2", "http/1.1"], [3600.0, -3600])
+    func afterASleepAnIdleConnectionIsNotUsedAgain(applicationProtocol: String, clockMovedBy change: TimeInterval) async throws {
         let network = ScriptedNetwork(applicationProtocol: applicationProtocol)
         let transport = transport(network)
         defer { transport.closeConnections() }
         _ = try await ask(transport, id: 1)
         await clock.waitForSleepers(1)
-        clock.setWallClock(to: clock.now().addingTimeInterval(3600))
+        clock.setWallClock(to: clock.now().addingTimeInterval(change))
         #expect(!network.links[0].closedByClient, "nothing happens while nobody asks")
         #expect(try await ask(transport, id: 2) == queryPacket(id: 2, response: true))
         #expect(network.links[0].closedByClient)

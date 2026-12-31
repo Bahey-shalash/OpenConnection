@@ -231,7 +231,7 @@ final class DoHPooledConnection {
         }
     }
     /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept.
-    fileprivate var isStale: Bool { isIdle && idleSince.map { pool.clock.now().timeIntervalSince($0) > pool.idleTimeout } ?? false }
+    fileprivate var isStale: Bool { isIdle && idleSince.map { pool.clock.hasPassed(pool.idleTimeout, since: $0) } ?? false }
     /// Nothing came back for `silenceLimit` after a query, not even a word about the connection itself: it is taken for dead. An HTTP/1.1
     /// connection needs no such check, because it is closed with the query that is given up on it.
     fileprivate var isSilent: Bool { silentSince.map { pool.clock.uptime() - $0 >= DNSConnectionPool.silenceLimit } ?? false }
