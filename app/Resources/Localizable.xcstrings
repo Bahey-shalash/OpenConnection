@@ -12,6 +12,39 @@
         }
       }
     },
+    "%@ needs an https address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ braucht eine https-Adresse"
+          }
+        }
+      }
+    },
+    "%@ without a digest": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ohne Kennung"
+          }
+        }
+      }
+    },
+    "%@ without a name": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ohne Namen"
+          }
+        }
+      }
+    },
     "%d blocked": {
       "extractionState": "manual",
       "localizations": {
@@ -843,6 +876,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verlauf exportieren …"
+          }
+        }
+      }
+    },
+    "filter %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter %@"
           }
         }
       }
