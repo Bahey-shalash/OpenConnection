@@ -51,6 +51,13 @@ extension BlocklistParserTests {
         #expect(r.unrepresentableExceptions == 1)
     }
 
+    @Test("an important exception removes an important block")
+    func anImportantExceptionRemovesAnImportantBlock() throws {
+        let list = "||example.com^$important\n||a.other.example^$important\n@@||example.com^$important\n@@||other.example^$document,important\n||z.example^\n"
+        let result = try BlocklistParser.parse(Data(list.utf8))
+        #expect(result.domains == ["z.example"])
+        #expect(result.domainsRemovedByExceptions == 2)
+    }
     /// BUG-SUB-04: an ordinary exception does not remove a `$important` block, and still removes an ordinary one.
     @Test("an exception does not remove an important block")
     func exceptionDoesNotRemoveAnImportantBlock() throws {
