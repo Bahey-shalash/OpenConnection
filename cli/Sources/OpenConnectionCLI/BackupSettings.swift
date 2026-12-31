@@ -10,7 +10,8 @@ enum BackupSettings {
     /// review page) and the date of the last update check.
     private static let kept = [
         "general.filterEnabled", "general.filterResumesAt", "general.blockAllTraffic", "general.allowApplePrograms", "general.filterFailMode",
-        "general.filterDamagedStateDefault", "monitor.recordHistory", "security", "update.lastChecked"
+        "general.filterDamagedStateDefault", "dns.dnsBlocking", "alert.timeoutEnabled", "alert.timeoutAction", "monitor.recordHistory", "security",
+        "update.lastChecked"
     ]
 
     /// The copy of the service's settings that goes under the app's key.

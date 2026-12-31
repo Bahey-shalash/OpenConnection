@@ -37,6 +37,25 @@ extension ModelCommandsTests {
         }
     }
 
+    /// Questions that answer themselves with Allow, and names looked up in spite of the lists, let through what is stopped now.
+    @Test("an app backup neither allows unanswered questions nor stops the blocking of names", arguments: [true, false])
+    func anAppBackupLetsNothingMoreThrough(isDefault: Bool) async throws {
+        let settings =
+            ##"{"alert":{"timeoutEnabled":true,"timeoutAction":"allow","timeoutSeconds":45},"dns":{"dnsBlocking":false,"testDomain":"example.net"}}"##
+        let files = try file(globalDefaults: ["openconnection-settings": PolicyCore.JSONValue(parsing: Data(settings.utf8))])
+        let target = FakeService(configuration: sampleConfiguration())
+        let live = ##"{"settings":{"alert":{"timeoutEnabled":true,"timeoutAction":"deny"},"dns":{"dnsBlocking":true}}}"##
+        target.settingsData = Data((isDefault ? ##"{"settings":{}}"## : live).utf8)
+        let run = await invoke(["restore-model", "/tmp/app.lsbackup"], service: target, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        let stored = ServiceSettings(json: target.settingsData)
+        #expect(stored.dnsBlocking)
+        #expect(stored.automaticAllow == nil)
+        let all = try JSONValue.parse(target.settingsData)
+        #expect(all.lookup("settings.alert.timeoutSeconds") == .number(45), "the rest of the section is restored")
+        #expect(all.lookup("settings.dns.testDomain") == .string("example.net"))
+    }
+
     @Test("a backup made here carries the settings where the app looks for them")
     func anExportCarriesTheSettingsForTheApp() async throws {
         let source = FakeService(configuration: sampleConfiguration())
