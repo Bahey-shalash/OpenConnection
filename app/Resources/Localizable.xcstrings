@@ -28417,13 +28417,13 @@
         }
       }
     },
-    "Switch lists on and off, block sites of your own, and let a site through again when a page needs it. An app that looks up names in its own encrypted way can sometimes get around a list.": {
+    "Most ads are stopped when their name is looked up, and History shows them. Switch lists on and off, block your own sites, or allow one that a page needs. An app with its own encrypted lookups can get around a list.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Schalten Sie Listen ein und aus, blockieren Sie eigene Websites, und lassen Sie eine Website wieder durch, wenn eine Seite sie braucht. Eine App, die Namen auf eigenem, verschlüsseltem Weg abfragt, kann eine Liste manchmal umgehen."
+            "value": "Die meiste Werbung wird gestoppt, wenn ihr Name nachgeschlagen wird. Der Verlauf zeigt sie. Schalten Sie Listen ein und aus, blockieren Sie eigene Websites, oder erlauben Sie eine, die eine Seite braucht. Apps mit eigenen verschlüsselten Abfragen können eine Liste umgehen."
           }
         }
       }
@@ -28549,13 +28549,13 @@
         }
       }
     },
-    "It lists every place each app has connected to. Search or sort the list, and block a place you do not like. Under Settings > History you can stop the recording or erase it.": {
+    "It lists the places your apps connected to, and the ones that were blocked, ads too. Search or sort the list, and block a place you do not like. Under Settings > History you can stop the recording or erase it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier steht jeder Ort, mit dem sich jede App verbunden hat. Durchsuchen oder sortieren Sie die Liste, und blockieren Sie einen Ort, der Ihnen nicht gefällt. Unter Einstellungen > Verlauf können Sie das Aufzeichnen ausschalten oder alles löschen."
+            "value": "Hier stehen die Orte, mit denen sich Ihre Apps verbunden haben, und die blockierten, auch Werbung. Durchsuchen oder sortieren Sie die Liste, und blockieren Sie einen Ort, der Ihnen nicht gefällt. Unter Einstellungen > Verlauf können Sie das Aufzeichnen ausschalten oder alles löschen."
           }
         }
       }
@@ -28582,13 +28582,13 @@
         }
       }
     },
-    "It shows how many names your apps looked up, and which were blocked. Under Log you see each one, and can allow or block it. You can encrypt the lookups under Settings > DNS.": {
+    "It counts the names your apps look up. Most ads are stopped at that moment, and History shows them. Under Log you can allow or block each name. Encryption is under Settings > DNS.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie sehen, wie viele Namen Ihre Apps gerade nachgeschlagen haben und welche blockiert wurden. Unter „Protokoll“ sehen Sie jeden einzelnen und können ihn erlauben oder blockieren. Verschlüsseln können Sie die Abfragen unter Einstellungen > DNS."
+            "value": "Hier sehen Sie, wie viele Namen Ihre Apps nachschlagen. Die meiste Werbung wird dabei schon gestoppt, und der Verlauf zeigt sie. Unter „Protokoll“ können Sie jeden Namen erlauben oder blockieren. Die Verschlüsselung finden Sie unter Einstellungen > DNS."
           }
         }
       }

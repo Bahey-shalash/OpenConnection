@@ -130,8 +130,8 @@ extension HelpTopic {
             blocklistAnswer,
             use: tr(
                 """
-                Switch lists on and off, block sites of your own, and let a site through again when a page needs it. An app that looks up names in \
-                its own encrypted way can sometimes get around a list.
+                Most ads are stopped when their name is looked up, and History shows them. Switch lists on and off, block your own sites, or \
+                allow one that a page needs. An app with its own encrypted lookups can get around a list.
                 """))
     }
     private static var onlineListsText: Explanation {
@@ -186,8 +186,8 @@ extension HelpTopic {
                 """),
             use: tr(
                 """
-                It lists every place each app has connected to. Search or sort the list, and block a place you do not like. Under Settings > History \
-                you can stop the recording or erase it.
+                It lists the places your apps connected to, and the ones that were blocked, ads too. Search or sort the list, and block a place you do \
+                not like. Under Settings > History you can stop the recording or erase it.
                 """))
     }
     private static var dnsText: Explanation {
@@ -200,8 +200,8 @@ extension HelpTopic {
                 """),
             use: tr(
                 """
-                It shows how many names your apps looked up, and which were blocked. Under Log you see each one, and can allow or block it. You can \
-                encrypt the lookups under Settings > DNS.
+                It counts the names your apps look up. Most ads are stopped at that moment, and History shows them. Under Log you can allow or \
+                block each name. Encryption is under Settings > DNS.
                 """),
             way: [
                 .init(symbol: "laptopcomputer", name: tr("Your Mac")), .init(symbol: "character.book.closed", name: tr("Phone book")),
