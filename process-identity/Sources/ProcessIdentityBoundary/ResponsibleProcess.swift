@@ -72,15 +72,16 @@ public enum ResponsibleProcess {
                 resolve: { resolved($0, by: resolver, at: clock.now()) })
         }
 
-        /// A program that deleted its own file is still the one responsible, and is named by the path it had.
+        /// A program that deleted its own file is still the one responsible, named by the path it had or, when nobody saw it before, by none. One
+        /// that ended meanwhile, as the app of a helper may, is not such a program.
         private static func resolved(_ token: Data, by resolver: any ProcessIdentityResolving, at time: Date) -> ResolvedProcessIdentity? {
             do {
                 return try resolver.resolve(auditToken: token)
             } catch {
                 logger.notice("Responsible process identity lookup failed: \(String(describing: error), privacy: .public)")
-                guard case .guestLookupFailed(let status) = error, let path = resolver.lastKnownPath(auditToken: token),
-                    let subject = try? AuditProcessIdentity.inspectToken(token)
-                else { return nil }
+                guard case .guestLookupFailed(let status) = error, let subject = try? AuditProcessIdentity.inspectToken(token) else { return nil }
+                let path = resolver.lastKnownPath(auditToken: token)
+                guard path != nil || SecurityCodeSigning.shared.kernelCodeStatus(auditToken: token) != nil else { return nil }
                 return .unidentified(subject: subject, executablePath: path, status: status, resolvedAt: time)
             }
         }

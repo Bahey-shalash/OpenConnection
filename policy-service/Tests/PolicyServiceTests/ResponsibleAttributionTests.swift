@@ -34,7 +34,7 @@ struct ResponsibleAttributionTests {
     let webKit = "/System/Library/Frameworks/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.Networking.xpc/Contents/MacOS/com.apple.WebKit.Networking"
     let safari = "/Applications/Safari.app/Contents/MacOS/Safari"
 
-    @Test("the responsible app is promoted unless it is the owner itself, launchd, or has no usable path")
+    @Test("the responsible app is promoted unless it is the owner itself or launchd, also when nobody knows its path")
     func promotionDecision() throws {
         let owner = try identity(token(pid: 200), webKit)
         let app = try identity(token(pid: 100), safari)
@@ -43,8 +43,11 @@ struct ResponsibleAttributionTests {
         #expect(ResponsibleAttribution.promoted(socketOwner: owner, responsible: owner) == nil, "itself")
         #expect(try ResponsibleAttribution.promoted(socketOwner: owner, responsible: identity(token(pid: 201), webKit)) == nil, "same executable")
         #expect(try ResponsibleAttribution.promoted(socketOwner: owner, responsible: identity(token(pid: 1), "/sbin/launchd")) == nil, "launchd")
-        #expect(try ResponsibleAttribution.promoted(socketOwner: owner, responsible: identity(token(pid: 100), nil)) == nil, "no path")
-        #expect(try ResponsibleAttribution.promoted(socketOwner: owner, responsible: identity(token(pid: 100), "relative/app")) == nil, "relative path")
+        #expect(try ResponsibleAttribution.promoted(socketOwner: owner, responsible: identity(token(pid: 1), nil)) == nil, "launchd without a path")
+        // Dropped before, which left the owner to be judged alone. They are unknown programs now.
+        #expect(try ResponsibleAttribution.promoted(socketOwner: owner, responsible: identity(token(pid: 100), nil))?.subject.pid == 100, "no path")
+        let relative = try identity(token(pid: 100), "relative/app")
+        #expect(ResponsibleAttribution.promoted(socketOwner: owner, responsible: relative)?.subject.pid == 100, "relative path")
         #expect(try ResponsibleAttribution.promoted(socketOwner: identity(token(pid: 200), nil), responsible: app) == nil, "owner path unknown")
     }
 }
