@@ -72,6 +72,19 @@ import Testing
         #expect(!graph.menuBar.look.tip.contains("Click to"))
     }
 
+    /// The command line tool can leave the switch off while everything is blocked, and the filter goes on blocking when the service leaves.
+    @Test("a filter that holds everything blocked without the service is not shown as protection that is off")
+    func aMacThatIsHeldClosedIsNotShownAsOff() async throws {
+        let graph = try await protected()
+        graph.controls.filterRuns = { true }
+        graph.controls.blockAllTraffic = true
+        graph.store.settings.general.filterEnabled = false
+        graph.store.mirror.suspendRemote()
+        #expect(graph.controls.isHeldClosed)
+        #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .flat))
+        #expect(graph.menuBar.look.name.contains(tr("Everything Blocked")))
+    }
+
     @Test("two fingers, the keyboard and a screen reader open the panel")
     func theOtherWaysOpenThePanel() async throws {
         let graph = try await protected()
