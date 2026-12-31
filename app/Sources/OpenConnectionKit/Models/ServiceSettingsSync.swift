@@ -48,7 +48,9 @@ struct SettingsEnvelope: Codable {
     }
     /// With the notes on as many rules as fit. The service takes no larger object, and the settings must still get there. What still waits for a
     /// look is noted first, then what changed last: a rule without a note counts as looked at and old.
-    func encoded(within limit: Int) throws -> Data {
+    func encoded(within maximum: Int) throws -> Data {
+        // Room stays for what another client writes into the same object, or a setting that grows.
+        let limit = maximum - 16 * 1024
         var data = try encoded()
         guard data.count > limit else { return data }
         let order = rules.sorted { a, b in

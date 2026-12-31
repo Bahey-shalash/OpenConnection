@@ -150,6 +150,8 @@ extension ConfigurationMirrorTests {
         #expect(saved.rules[rules[0].id]?.approved == false, "what still waits for a look is noted first")
         #expect(saved.rules[rules[2_999].id] != nil, "then the latest")
         #expect(saved.rules[rules[1].id] == nil)
+        let room = await ConfigurationWire.maximumSettingsBytes - backend.settingsData.count
+        #expect(room >= 16 * 1024, "a longer setting written by another client still fits")
     }
 
     @Test("settings saved before the subscription stands appear without a poll and are not seeded over", arguments: [false, true])
