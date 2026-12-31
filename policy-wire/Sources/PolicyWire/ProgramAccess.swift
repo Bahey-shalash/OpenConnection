@@ -55,11 +55,17 @@ extension ServiceSettings {
     /// Whether these settings let connections or names through that `current` stops. Who answers the lookups counts too: a rule for a site
     /// holds for the addresses its name leads to. What automatic switching can lead to depends on the profiles (`ProtectionState`).
     public func reducesProtection(of current: ServiceSettings) -> Bool {
-        (current.filterEnabled && !filterEnabled) || (current.dnsBlocking && !dnsBlocking) || (current.blockAllTraffic && !blockAllTraffic)
-            || filterFailMode.strictness < current.filterFailMode.strictness || (allowApplePrograms && !current.allowApplePrograms)
-            || (current.filterDamagedStateDefault == .block && filterDamagedStateDefault != .block)
+        (current.filterEnabled && !filterEnabled) || prolongsPause(of: current) || (current.dnsBlocking && !dnsBlocking)
+            || (current.blockAllTraffic && !blockAllTraffic) || filterFailMode.strictness < current.filterFailMode.strictness
+            || (allowApplePrograms && !current.allowApplePrograms) || (current.filterDamagedStateDefault == .block && filterDamagedStateDefault != .block)
             || !Set(additionalLocalRanges).isSubset(of: current.additionalLocalRanges) || dnsProxy != current.dnsProxy || dnsChoices != current.dnsChoices
             || (allowGlobalRuleEditing && !current.allowGlobalRuleEditing) || (allowProfileSwitching && !current.allowProfileSwitching)
+    }
+
+    /// Whether the filter, off in both, would come on later than in `current`, or never.
+    private func prolongsPause(of current: ServiceSettings) -> Bool {
+        guard !filterEnabled, !current.filterEnabled, let end = current.filterResumesAt else { return false }
+        return filterResumesAt.map { $0 > end } ?? true
     }
 }
 
