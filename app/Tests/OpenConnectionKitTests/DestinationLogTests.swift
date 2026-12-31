@@ -174,6 +174,22 @@ import Testing
         #expect(traffic.destinationRows.count == 1)
     }
 
+    @Test("a read that was under way when the history was erased brings no row back")
+    func aReadUnderWayBringsNothingBackAfterForget() async throws {
+        let traffic = service([row("secret.example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        let (held, open) = AsyncStream.makeStream(of: Void.self)
+        traffic.beforeDestinationsAnswer = { for await _ in held {} }
+        let read = Task { await log.refresh() }
+        await until("the read has its rows") { traffic.destinationQueries.count == 1 }
+        log.forget()
+        open.finish()
+        await read.value
+        #expect(log.records.isEmpty)
+        #expect(log.lastRefreshed == nil, "the next look reads again")
+    }
+
     @Test("reading and showing write no file: no places file is created by default")
     func readingWritesNoFile() async throws {
         let files = InMemoryFileSystem()

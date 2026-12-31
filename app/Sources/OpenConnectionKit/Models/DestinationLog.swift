@@ -83,6 +83,8 @@ extension DestinationRecord {
     private let leftoverFile: URL?
     private let fileSystem: any FileSystem
     @ObservationIgnored private var reading: Task<Void, Never>?
+    /// Counts the calls of `forget`: what a read that began before one brings is not shown.
+    @ObservationIgnored private var forgotten = 0
 
     public init(clock: any WallClock = SystemClock(), leftoverFile: URL? = nil, fileSystem: any FileSystem = LiveFileSystem()) {
         self.clock = clock
@@ -109,6 +111,7 @@ extension DestinationRecord {
     }
     private func read(from service: any TrafficSource) async {
         defer { reading = nil }
+        let before = forgotten
         do {
             var rows: [TrafficDestinationRow] = []
             while rows.count < Self.maximumRecords {
@@ -117,9 +120,11 @@ extension DestinationRecord {
                 rows += next
                 if next.count < page { break }
             }
+            guard before == forgotten else { return }
             show(rows.map(DestinationRecord.init(row:)))
             lastError = nil
         } catch {
+            guard before == forgotten else { return }
             lastError = tr("The list of sites could not be read from the service. %@", errorText(error))
         }
         lastRefreshed = clock.now()
@@ -165,6 +170,7 @@ extension DestinationRecord {
 
     /// Forgets the rows in memory. The service's list is not touched: erase the history for that.
     public func forget() {
+        forgotten += 1
         records = []
         lastRefreshed = nil
         lastError = nil
