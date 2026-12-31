@@ -69,11 +69,11 @@ enum NewActivityCommand {
             if program.newServerCount > 0 { facts.append("\(program.newServerCount) new \(program.newServerCount == 1 ? "server" : "servers")") }
             if kind == .notable || kind == .routine { facts.append("usually " + String(format: "%.1f", program.usualPerDay) + " a day") }
             facts += program.updates.map { "updated \(time($0))" }
-            ctx.out("  \(program.process): " + facts.joined(separator: ", "))
+            ctx.out("  \(Format.printable(program.process)): " + facts.joined(separator: ", "))
             guard servers else { continue }
             for server in program.newServers {
                 ctx.out(
-                    "    \(server.name)  since \(time(server.firstSeen))"
+                    "    \(Format.printable(server.name))  since \(time(server.firstSeen))"
                         + "  connections=\(server.connections) (\(server.allowed) allowed, \(server.denied) denied)"
                         + "  in=\(Format.bytes(server.bytesIn)) out=\(Format.bytes(server.bytesOut))" + (server.newToUser ? "  new to every program" : ""))
             }

@@ -55,7 +55,18 @@ public enum Format {
         }
         return String(format: "%.1f %@", value, unit)
     }
+    /// Text from outside this tool (a program's path, a name) as it is safe to print within a line. A control character, or a mark that
+    /// reorders the text, is shown as `?`: it could otherwise start a line of its own, erase one or drive the terminal.
+    public static func printable(_ text: String) -> String {
+        var safe = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            let reorders = (0x2028...0x202E).contains(scalar.value) || (0x2066...0x2069).contains(scalar.value)
+            safe.append(reorders || scalar.properties.generalCategory == .control ? "?" : scalar)
+        }
+        return String(safe)
+    }
     public static func table(_ header: [String], _ rows: [[String]]) -> String {
+        let rows = rows.map { $0.map(printable) }
         var widths = header.map(\.count)
         for row in rows { for (i, cell) in row.enumerated() where i < widths.count { widths[i] = max(widths[i], cell.count) } }
         func line(_ cells: [String]) -> String {

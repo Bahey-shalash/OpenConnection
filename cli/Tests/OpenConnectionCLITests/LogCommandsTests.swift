@@ -259,6 +259,28 @@ struct LogCommandsTests {
         }
     }
 
+    @Test("a program's path cannot add, hide or rewrite a line of the text output")
+    func aPathCannotForgeALine() async {
+        let now = Date(timeIntervalSince1970: 1_793_200_000)
+        let path = "/tmp/a\n2026-10-27  allowed  /bin/safe\r\u{1b}[2K\u{202E}x"
+        let s = service()
+        s.records = [Wire.record("f", path: path, host: "a.example", verdict: .denied, rule: nil, at: now.addingTimeInterval(-5))]
+        s.rows = [Wire.row("f", process: path, first: 1_793_199_990, last: 1_793_199_995)]
+        s.destinations = [
+            TrafficDestinationRow(
+                process: path, host: "a.example", firstSeen: 1, lastSeen: 2, connections: 1, allowed: 1, denied: 0, bytesIn: 0, bytesOut: 0,
+                ruleID: nil, remoteAddress: nil)
+        ]
+        s.ranks = [Wire.make(["name": path, "totals": Wire.totals(1, 1, 1, 1, 0)] as [String: Any]) as TrafficRank]
+        let commands = [["log"], ["log-traffic", "-b", "2026-10-27"], ["log-traffic", "--destinations"], ["log-traffic", "--top", "process"]]
+        for command in commands {
+            let out = await invoke(command, service: s, now: now).out
+            let lines = command.contains("--top") ? 2 : 1
+            #expect(out.split(whereSeparator: \.isNewline).count == lines, "\(command): \(out.debugDescription)")
+            #expect(!out.unicodeScalars.contains { $0 == "\u{1b}" || $0 == "\r" || $0 == "\u{202E}" }, "\(command): \(out.debugDescription)")
+        }
+    }
+
     /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.
     @Test("totals and ranking refuse the options they ignore")
     func totalsAndRankingRefuseTheOptionsTheyIgnore() async {
