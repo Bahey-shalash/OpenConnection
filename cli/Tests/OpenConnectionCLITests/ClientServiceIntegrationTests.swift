@@ -144,7 +144,7 @@ struct ClientServiceIntegrationTests {
     }
 
     /// Pins invariants.md K11 and X47: `dns-log`, `dns-log -m` and the geo summary reach the real service through `ClientService` and
-    /// `AgentClient` (BUG-CLI-01, fixed in wave 0). None of them answers "not supported" when the service has the calls.
+    /// `AgentClient` (fixed in wave 0). None of them answers "not supported" when the service has the calls.
     @Test("the DNS and geo calls reach the real service through ClientService")
     func dnsAndGeoCallsReachTheRealServiceThroughClientService() async throws {
         let h = try await makeHarness(dnsTelemetry: DNSTelemetryHub())

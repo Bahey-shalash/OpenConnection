@@ -2,7 +2,7 @@ import Foundation
 import PolicyCore
 import PolicyWire
 
-/// The backup file written by `export-model`. A plain JSON document: original format, not the vendor's.
+/// The backup file written by `export-model`. A plain JSON document: our own format, not Little Snitch's.
 public struct ModelFile: Codable {
     public static let formatName = "OpenConnection.Model"
     public var format: String
@@ -25,16 +25,17 @@ enum ModelCommands {
             OptionSpec("f", "force", help: "Replace the output file if it exists."),
             OptionSpec(
                 nil, "format", value: "model|lsbackup",
-                help: "model (default): this tool's own lossless file. lsbackup: the vendor's JSON backup format, for interchange."),
+                help: "model (default): this tool's own lossless file. lsbackup: Little Snitch's JSON backup format, for interchange."),
             OptionSpec(
-                nil, "clone-extensions", help: "With --format lsbackup: add x-openconnection keys so a restore here loses nothing the format has no key for."),
+                nil, "openconnection-extensions",
+                help: "With --format lsbackup: add x-openconnection keys so a restore here loses nothing the format has no key for."),
             OptionSpec(nil, "strict", help: "With --format lsbackup: refuse to write if anything would be lost.")
         ],
         positionals: [PositionalSpec("output file")],
         notes: [
             "Without an output file the JSON goes to standard output. Files are created with owner-only permissions.",
             "The model is read through the service; it is a snapshot at one configuration revision.",
-            "--format lsbackup writes what the vendor's backup contains as far as it is known (build 8015). Rules the format cannot state are left "
+            "--format lsbackup writes Little Snitch's backup format as far as it is known (build 8015). Rules it cannot state are left "
                 + "out and everything dropped is listed on standard error."
         ])
 
@@ -48,7 +49,9 @@ enum ModelCommands {
     static func export(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let format = try format(args, allowed: ["model", "lsbackup"], default: "model")
         if format == "model" {
-            for option in ["clone-extensions", "strict"] where args.flag(option) { throw CLIError.usage("--\(option) only applies to --format lsbackup") }
+            for option in ["openconnection-extensions", "strict"] where args.flag(option) {
+                throw CLIError.usage("--\(option) only applies to --format lsbackup")
+            }
         }
         let service = try ctx.service()
         let snapshot = try await service.completeConfiguration()
@@ -75,7 +78,7 @@ enum ModelCommands {
     }
 
     static let restoreSpec = CommandSpec(
-        "restore-model", summary: "Replace the current data model with a backup made by export-model (or a vendor-format .lsbackup).",
+        "restore-model", summary: "Replace the current data model with a backup made by export-model (or a Little Snitch .lsbackup).",
         options: [
             OptionSpec("l", "list-users", help: "Do not restore; list the users that own rules in the file."),
             OptionSpec(
@@ -98,8 +101,8 @@ enum ModelCommands {
                 + "refused and nothing changes.",
             "The restore needs the service's write permission (see: openconnection restrictions).",
             ".lsbackup files are validated through the codec first. Anything the file holds that this stack cannot represent is listed on standard "
-                + "error (and fails the restore with --strict). The file's global defaults are merged key by key over the current settings; vendor "
-                + "encrypted configuration files are not read. A file written by a different build than 8015 is read and the difference is reported."
+                + "error (and fails the restore with --strict). The file's global defaults are merged key by key over the current settings; Little "
+                + "Snitch's encrypted configuration files are not read. A file written by a different build than 8015 is read and the difference is reported."
         ])
 
     static func parseUserMap(_ texts: [String]) throws -> [UInt32: UInt32] {
@@ -136,7 +139,7 @@ enum ModelCommands {
             }
             return "model"
         }
-        // ODREPLOG / LTSN / bplist files are the vendor's other formats: the backup reader names them in its error.
+        // ODREPLOG / LTSN / bplist files are Little Snitch's other formats: the backup reader names them in its error.
         return LSBackup.sniff(data) == .unknown ? "model" : "lsbackup"
     }
 
@@ -165,7 +168,7 @@ enum ModelCommands {
             defaults = members
         }
         let options = LSBackupExportOptions(
-            exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
+            exportDate: ctx.env.now(), includeCloneExtensions: args.flag("openconnection-extensions"), additionalUserIDs: [userID],
             globalDefaults: defaults, failOnLoss: args.flag("strict"))
         let result: LSBackupExportResult
         do { result = try LSBackup.export(snapshot.configuration, options: options) } catch let error as LSBackupError {
@@ -227,7 +230,7 @@ enum ModelCommands {
         let sniffed = LSBackup.sniff(data)
         if sniffed == .replicatedLog || sniffed == .legacy {
             throw CLIError.unsupported(
-                "this is the vendor's own configuration file (\(sniffed == .legacy ? "legacy" : "configuration*.xpl")), which may be encrypted; "
+                "this is Little Snitch's own configuration file (\(sniffed == .legacy ? "legacy" : "configuration*.xpl")), which may be encrypted; "
                     + "only JSON backups (.lsbackup) are read"
             )
         }
@@ -333,7 +336,7 @@ enum ModelCommands {
         ctx.out(line)
     }
 
-    /// The vendor daemon copies the current configuration aside before applying a backup. Here the client does it, through the service.
+    /// Little Snitch copies the current configuration aside before applying a backup. Here the client does it, through the service.
     static func saveCurrent(to path: String, service: any ServiceAPI, _ ctx: CommandContext) async throws {
         let snapshot = try await service.completeConfiguration()
         let settings = try await service.settings()

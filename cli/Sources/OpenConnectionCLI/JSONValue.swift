@@ -63,7 +63,7 @@ public enum JSONValue: Codable, Equatable, Sendable {
             return [(path, o[key]!)]
         }
     }
-    /// An exact top-level key wins over a dotted path (vendor preference names are flat and may contain dots).
+    /// An exact top-level key wins over a dotted path (preference names, as in Little Snitch, are flat and may contain dots).
     public func lookup(_ key: String) -> JSONValue? {
         guard case .object(let o) = self else { return nil }
         if let direct = o[key] { return direct }

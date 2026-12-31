@@ -4,7 +4,7 @@ import Testing
 
 @testable import OpenConnectionCLI
 
-/// Faults found by going through every command (31 December 2026).
+/// Faults found by going through every command.
 struct AuditRegressionTests {
     private func service() -> FakeService { FakeService(configuration: sampleConfiguration()) }
 

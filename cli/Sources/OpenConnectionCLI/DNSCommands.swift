@@ -2,7 +2,7 @@ import Foundation
 import PolicyWire
 
 /// `dns-log`: the DNS proxy's recent queries and the dashboard numbers, from the service's in-memory buffer (nothing is stored anywhere).
-/// No vendor equivalent on the command line; the vendor shows the same data in its DNS Encryption dashboard and log windows.
+/// Little Snitch has no command line equivalent: it shows the same data in its DNS Encryption dashboard and log windows.
 enum DNSCommands {
     static let spec = CommandSpec(
         "dns-log", summary: "Print recent DNS queries handled by the DNS proxy, or the dashboard metrics.",

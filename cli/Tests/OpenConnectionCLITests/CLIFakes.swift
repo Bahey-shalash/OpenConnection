@@ -261,7 +261,7 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
                 revision: outcome == .updated ? 99 : nil)
         }
     }
-    // Re-encryption, log categories, DNS (added 27 October 2026).
+    // Re-encryption, log categories, DNS.
     var keyIdentifier = "k1"
     var failRecryptWith: ServiceReplyError?
     var logLevels: [String: LogLevel] = Dictionary(
@@ -333,7 +333,7 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
         hook?(dnsFilters.count)
         return result
     }
-    // The destination list and the history erase (added 30 October 2026).
+    // The destination list and the history erase.
     /// The pairs `trafficDestinations` answers from; nil makes the call answer "not supported", as a service without it would.
     var destinations: [TrafficDestinationRow]?
     private(set) var destinationQueries: [TrafficDestinationsQuery] = []

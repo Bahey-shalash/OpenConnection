@@ -8,7 +8,7 @@ import Testing
 
 @testable import OpenConnectionCLI
 
-/// `export-model` and `restore-model`. The vendor format is in `ModelCommandsTests+BackupFormat.swift`.
+/// `export-model` and `restore-model`. Little Snitch's format is in `ModelCommandsTests+BackupFormat.swift`.
 struct ModelCommandsTests {
     private func service() -> FakeService { FakeService(configuration: sampleConfiguration()) }
 

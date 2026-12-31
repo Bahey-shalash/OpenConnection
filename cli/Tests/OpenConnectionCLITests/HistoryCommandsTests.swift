@@ -9,7 +9,7 @@ import Testing
 
 @testable import OpenConnectionCLI
 
-/// `log-traffic --destinations` and `erase-history` (history-store-design.md, section 9, answers 2 and 4).
+/// `log-traffic --destinations` and `erase-history` (history-store-design.md).
 struct HistoryCommandsTests {
     private let now = Date(timeIntervalSince1970: 1_793_200_000)
 

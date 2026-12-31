@@ -70,7 +70,7 @@ public enum CLI {
     }
 
     /// Whether a global-option token takes the next argument as its value: `--user`, or a short cluster whose last letter is a
-    /// valued option with nothing attached, such as `-u` or `-vu`. `-uroot` and `--user=root` carry their own value (BUG-CLI-05).
+    /// valued option with nothing attached, such as `-u` or `-vu`. `-uroot` and `--user=root` carry their own value.
     static func takesNextArgument(_ token: String) -> Bool {
         if token.hasPrefix("--") {
             return globalOptions.contains { $0.value != nil && "--" + $0.long == token }

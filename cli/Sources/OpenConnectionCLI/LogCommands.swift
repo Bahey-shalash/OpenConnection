@@ -35,7 +35,7 @@ enum LogCommands {
         notes: [
             "The history is the calling user's own. An administrator also gets the connections of root and the service accounts, marked user=<id>; "
                 + "the connections of other people are never returned here.",
-            "There is no framework or debug log to read; the vendor options for frameworks, debug and predicates are not offered."
+            "There is no framework or debug log to read; Little Snitch's options for frameworks, debug and predicates are not offered."
         ])
 
     public struct LogEntry: Codable, Equatable {
@@ -143,7 +143,7 @@ enum LogCommands {
         return q
     }
     /// Reads up to `limit` rows in pages of at most 500. `--end-date` is applied here, to the last time seen: the service
-    /// bounds the first time seen only (BUG-CLI-06).
+    /// bounds the first time seen only.
     static func fetch(
         _ args: ParsedArguments, _ service: any ServiceAPI, filters: Filters, since: Date?, sort: TrafficConnectionsQuery.Sort, end: Date?, limit: Int
     ) async throws -> [TrafficConnectionRow] {
@@ -159,7 +159,7 @@ enum LogCommands {
         }
         return rows
     }
-    /// Options that a mode does not use are refused rather than ignored (BUG-CLI-04).
+    /// Options that a mode does not use are refused rather than ignored.
     static func refuse(_ args: ParsedArguments, _ names: [String], for mode: String) throws {
         for name in names where args.flag(name) || args.value(name) != nil {
             throw CLIError.usage("--\(name) does not apply to \(mode)")
@@ -248,7 +248,7 @@ enum LogCommands {
         var known: [String: UInt64] = [:]
         var polls = 0
         repeat {
-            // Newest activity first: a connection that starts now is on the first page however many older ones match (BUG-CLI-03).
+            // Newest activity first: a connection that starts now is on the first page however many older ones match.
             let page = try await fetch(
                 args, service, filters: filters, since: begin ?? ctx.env.now().addingTimeInterval(-60), sort: .lastSeenDescending, end: nil, limit: limit)
             for r in page {

@@ -140,7 +140,7 @@ struct ServiceConnectorTests {
         #expect(throws: CLIError.usage("--code-hash needs 40 hex digits")) { try ServiceConnector.makeConfiguration(o) }
     }
 
-    /// BUG-CLI-02 at the place it is read: a code hash is 40 ASCII hex digits. Other text is a usage error, not a crash, and a pair
+    /// A code hash, checked at the place it is read, is 40 ASCII hex digits. Other text is a usage error, not a crash, and a pair
     /// such as `+f` is refused rather than read as a byte.
     @Test("code hash must be forty ASCII hex digits")
     func codeHashMustBeFortyASCIIHexDigits() throws {

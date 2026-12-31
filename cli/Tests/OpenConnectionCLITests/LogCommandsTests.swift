@@ -152,7 +152,7 @@ struct LogCommandsTests {
         #expect(out.text.split(separator: "\n").count == 2, "printed once, then again when its bytes changed, then not again: \(out.text)")
     }
 
-    /// BUG-CLI-06: `--end-date` means last seen before the time, as its help says. A connection that started before the end and was
+    /// `--end-date` means last seen before the time, as its help says. A connection that started before the end and was
     /// still active after it is left out; one that ended before it stays.
     @Test("end date means last seen before")
     func endDateMeansLastSeenBefore() async throws {
@@ -171,7 +171,7 @@ struct LogCommandsTests {
         #expect(last.seenUntil == nil)
     }
 
-    /// BUG-CLI-03: a stream with an old `--begin-date` still shows a connection that starts after 500 older ones. The newest activity
+    /// A stream with an old `--begin-date` still shows a connection that starts after 500 older ones. The newest activity
     /// is asked for first, so the new connection is on the first page.
     @Test("stream shows a new connection behind older ones")
     func streamShowsANewConnectionBehindOlderOnes() async {
@@ -193,7 +193,7 @@ struct LogCommandsTests {
         #expect(out.text.contains("fresh.example:443"), "\(out.text)")
     }
 
-    /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.
+    /// The totals and `--top` do not use the list filters, so those options are refused rather than ignored.
     @Test("totals and ranking refuse the options they ignore")
     func totalsAndRankingRefuseTheOptionsTheyIgnore() async {
         let s = service()

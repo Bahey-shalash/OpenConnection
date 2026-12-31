@@ -73,7 +73,7 @@ public enum ServiceConnector {
             return try AgentServiceConfiguration(serviceName: name, peerPin: pin, privileged: options.privileged, timeoutSeconds: options.timeoutSeconds)
         } catch let error as CLIError { throw error } catch { throw CLIError.usage("invalid service identity or name (\(error))") }
     }
-    /// 40 ASCII hex digits as 20 bytes. Anything else, including non-ASCII text, is a usage error (BUG-CLI-02): the digits are
+    /// 40 ASCII hex digits as 20 bytes. Anything else, including non-ASCII text, is a usage error: the digits are
     /// checked as bytes before they are paired, so no pair can run past the end of the text.
     public static func codeHashBytes(_ hash: String) throws -> Data {
         let ascii = Array(hash.utf8)

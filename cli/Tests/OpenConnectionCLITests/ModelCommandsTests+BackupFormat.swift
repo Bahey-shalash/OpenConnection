@@ -8,7 +8,7 @@ import Testing
 
 @testable import OpenConnectionCLI
 
-/// `export-model` / `restore-model` with `--format lsbackup`: the vendor-format backup written from the service snapshot
+/// `export-model` / `restore-model` with `--format lsbackup`: the backup in Little Snitch's format written from the service snapshot
 /// and restored through the codec and the existing configuration RPC with its revision check.
 extension ModelCommandsTests {
 
@@ -23,8 +23,8 @@ extension ModelCommandsTests {
         return (files, run)
     }
 
-    @Test("export writes the vendor shape and reports losses")
-    func exportWritesTheVendorShapeAndReportsLosses() async throws {
+    @Test("export writes Little Snitch's shape and reports losses")
+    func exportWritesTheLittleSnitchShapeAndReportsLosses() async throws {
         let (files, run) = await exported()
         #expect(run.status == 0, "\(run.err)")
         #expect(run.err.contains("Exported revision 7 as .lsbackup: 3 of 3 rules, 2 groups, 2 profiles -> /tmp/b.lsbackup"), "\(run.err)")
@@ -55,7 +55,7 @@ extension ModelCommandsTests {
 
     @Test("restore detects the format and restores through the revision check")
     func restoreDetectsTheFormatAndRestoresThroughTheRevisionCheck() async throws {
-        let (files, _) = await exported(["--clone-extensions"])
+        let (files, _) = await exported(["--openconnection-extensions"])
         let target = FakeService()
         target.revision = 20
         target.settingsRevision = 5
@@ -63,7 +63,7 @@ extension ModelCommandsTests {
         let run = await invoke(["restore-model", "/tmp/b.lsbackup"], service: target, files: files)
         #expect(run.status == 0, "\(run.err)")
         #expect(run.out.contains("Restored 3 rules, 2 groups, 2 profiles, settings; configuration revision 21"), "\(run.out)")
-        #expect(target.configuration.policy.rules.map(\.id) == ["r1", "r2", "r3"], "clone extensions keep the rule IDs")
+        #expect(target.configuration.policy.rules.map(\.id) == ["r1", "r2", "r3"], "our extension keys keep the rule IDs")
         #expect(target.configuration.profiles.first { $0.id == "cafe" }?.mode == .silentDeny)
         #expect(target.revision == 21)
         #expect(target.calls == ["updateConfiguration(20)", "updateSettings(5)"], "each write names the revision read just before")
@@ -155,8 +155,8 @@ extension ModelCommandsTests {
         #expect(target.configuration.policy.rules.count == 3, "an older build is still read")
     }
 
-    @Test("vendor configuration files and garbage are refused")
-    func vendorConfigurationFilesAndGarbageAreRefused() async {
+    @Test("Little Snitch configuration files and garbage are refused")
+    func littleSnitchConfigurationFilesAndGarbageAreRefused() async {
         let files = MemoryFiles()
         let target = FakeService()
         files["/tmp/log"] = Data("ODREPLOG.0000000 and then some more bytes".utf8)
@@ -181,7 +181,7 @@ extension ModelCommandsTests {
         let (files, _) = await exported()
         let exit3 = await invoke(["export-model", "--format", "bogus"], service: backupService()).status
         #expect(exit3 == 2)
-        let exit4 = await invoke(["export-model", "--clone-extensions"], service: backupService()).status
+        let exit4 = await invoke(["export-model", "--openconnection-extensions"], service: backupService()).status
         #expect(exit4 == 2)
         let exit5 = await invoke(["export-model", "--strict"], service: backupService()).status
         #expect(exit5 == 2)
@@ -277,7 +277,7 @@ extension ModelCommandsTests {
     @Test("help mentions the new options")
     func helpMentionsTheNewOptions() async {
         let export = await invoke(["export-model", "--help"], service: backupService())
-        #expect(export.out.contains("--format <model|lsbackup>") && export.out.contains("--clone-extensions") && export.out.contains("--strict"))
+        #expect(export.out.contains("--format <model|lsbackup>") && export.out.contains("--openconnection-extensions") && export.out.contains("--strict"))
         let restore = await invoke(["restore-model", "--help"], service: backupService())
         #expect(restore.out.contains("--format <auto|model|lsbackup>") && restore.out.contains("--backup-current") && restore.out.contains("--list-users"))
     }

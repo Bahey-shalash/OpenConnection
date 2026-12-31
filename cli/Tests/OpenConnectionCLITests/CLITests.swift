@@ -62,7 +62,7 @@ struct CLITests {
         #expect(ghost.status == 2)
     }
 
-    /// BUG-CLI-05: a global cluster that ends in a valued option takes the next argument, as `-u root` does.
+    /// A global cluster that ends in a valued option takes the next argument, as `-u root` does.
     @Test("global cluster ending in a valued option takes its value")
     func globalClusterEndingInAValuedOptionTakesItsValue() async {
         let s = service()
@@ -91,23 +91,23 @@ struct CLITests {
         #expect(r.err.contains("could not save"))
     }
 
-    @Test("every vendor command exists with vendor option names")
-    func everyVendorCommandExistsWithVendorOptionNames() {
-        let vendor: [String: [String]] = [
+    @Test("every Little Snitch command exists with its option names")
+    func everyLittleSnitchCommandExistsWithItsOptionNames() {
+        let littleSnitch: [String: [String]] = [
             "capture-traffic": ["via", "pcap"], "debug-categories": ["add", "delete", "set", "factory-reset"], "export-model": [],
             "list-preferences": ["global-only", "user-only"], "log": ["last", "stream", "json"], "log-traffic": ["begin-date", "end-date", "stream"],
             "profile": ["activate", "deactivate-all"], "read-preference": [], "recrypt-config": ["current-password", "password"],
             "restore-model": ["list-users", "map-users", "password", "preserve-terminal-access"], "restrictions": [],
             "rulegroup": ["enable", "disable"], "update-rule-groups": ["apple-apps", "third-party-apps"], "write-preference": ["remove"]
         ]
-        for (name, options) in vendor {
+        for (name, options) in littleSnitch {
             guard let c = CLI.commands.first(where: { $0.spec.name == name }) else {
                 Issue.record("missing \(name)")
                 continue
             }
             for o in options { #expect(c.spec.options.contains { $0.long == o }, "\(name) lacks --\(o)") }
         }
-        #expect(CLI.commands.count == vendor.count + 13, "the vendor commands plus the clone's own")
+        #expect(CLI.commands.count == littleSnitch.count + 13, "Little Snitch's commands plus our own")
         #expect(CLI.commands.contains { $0.spec.name == "list-exception" })
         #expect(CLI.commands.contains { $0.spec.name == "accept-statistics-rollback" })
         #expect(CLI.commands.contains { $0.spec.name == "dns-log" })

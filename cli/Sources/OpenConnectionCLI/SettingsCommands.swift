@@ -139,7 +139,7 @@ enum SettingsCommands {
         var notes: [String]
     }
     /// What the service's authorization table (`ServiceAuthorization`, `AgentOperation.authority`) says for these settings and this
-    /// client, read from the table rather than a copy of its rules (SRP-CLI-05).
+    /// client, read from the table rather than a copy of its rules.
     static func restrictionNotes(_ s: ServiceSettings, origin: ClientOrigin, permitted: Set<ProgramAccess>, isWriter: Bool?) -> [String] {
         var notes: [String] = []
         if permitted.isEmpty {

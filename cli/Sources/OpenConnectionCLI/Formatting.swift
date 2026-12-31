@@ -31,7 +31,7 @@ public enum Format {
         }
         throw CLIError.usage("cannot read date '\(text)'; use YYYY-MM-DD HH:MM:SS")
     }
-    /// `<number>[s|m|h|d]`; a bare number counts minutes (the vendor's `log --last` default unit is minutes).
+    /// `<number>[s|m|h|d]`; a bare number counts minutes (minutes are the default unit of `log --last` in Little Snitch).
     public static func parseDuration(_ text: String) throws -> TimeInterval {
         var body = text.trimmingCharacters(in: .whitespaces)
         var unit: Double = 60

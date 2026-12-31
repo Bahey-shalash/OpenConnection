@@ -20,9 +20,8 @@ public protocol ServiceAPI: Sendable {
     func setActiveProfile(_ id: String?) async throws -> ActiveProfileState
     func subscriptions() async throws -> [SubscriptionInfo]
     func updateSubscription(id: String, force: Bool) async throws -> SubscriptionUpdateResult
-    /// Seconds between automatic updates (at least 3600), or 0 for "only when asked". Added 28 October 2026.
+    /// Seconds between automatic updates (at least 3600), or 0 for "only when asked".
     func setSubscriptionSchedule(id: String, seconds: Double) async throws -> SubscriptionInfo
-    // Added 27 October 2026.
     func recryptConfiguration(expectedRevision: UInt64, newKeyIdentifier: String) async throws -> RecryptResult
     func logCategories() async throws -> [LogCategoryInfo]
     func setLogCategory(name: String, level: LogLevel) async throws -> [LogCategoryInfo]
@@ -30,16 +29,16 @@ public protocol ServiceAPI: Sendable {
     func dnsMetrics() async throws -> DNSMetricsSnapshot
     func dnsLog(_ filter: DNSLogFilter, limit: Int) async throws -> DNSLogResult
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
-    /// The destination list and the history erase (added 30 October 2026); the defaults below answer "not supported".
+    /// The destination list and the history erase; the defaults below answer "not supported".
     func trafficDestinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
     func eraseHistory(includeRuleUsage: Bool) async throws -> EraseHistoryResult
     func acceptStatisticsRollback() async throws -> TrafficStoreStatus
     func subscriptionStoreStatus() async throws -> SubscriptionStoreStatus
     func filterVerification() async throws -> FilterVerificationStatus
-    /// Which rule decides about a connection now (added 29 December 2026); the default below answers "not supported".
+    /// Which rule decides about a connection now; the default below answers "not supported".
     func explain(_ request: ExplainRequest) async throws -> ExplainReply
     func trafficNewActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
-    /// Suggests a rule for the owner to decide about (added 30 December 2026); the default below answers "not supported".
+    /// Suggests a rule for the owner to decide about; the default below answers "not supported".
     func proposeRule(_ proposal: RuleProposal) async throws -> RuleProposalResult
 }
 extension ServiceAPI {

@@ -1,6 +1,6 @@
 // swift-tools-version: 6.0
 import PackageDescription
-// Original command line client for the OpenConnection policy service. No swift-argument-parser: the parser is small and local.
+// Command line client for the OpenConnection policy service. No swift-argument-parser: the parser is small and local.
 // The client and the messages come from the wire package; the tests also run the real service, so only they depend on it.
 let package = Package(
     name: "OpenConnectionCLI", platforms: [.macOS(.v15)],

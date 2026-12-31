@@ -3,7 +3,7 @@ import PolicyCore
 import PolicyWire
 
 /// `log-traffic --destinations` (which program talked to which server, kept for good) and `erase-history`
-/// (history-store-design.md, section 9, answers 2 and 4).
+/// (history-store-design.md).
 extension LogCommands {
     /// One pair on one line: when it was last seen, program, server, its counters, when it was first seen, its latest rule and address.
     static func line(_ d: TrafficDestinationRow, zone: TimeZone) -> String {

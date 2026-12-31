@@ -11,7 +11,7 @@ enum OtherCommands {
         positionals: [PositionalSpec("process path", required: true), PositionalSpec("output file")],
         notes: [
             "Not supported: this stack has no packet capture. The filter sees flow metadata and byte counts, and the service exposes no capture "
-                + "call. The command accepts the vendor's arguments, then exits with status 3."
+                + "call. The command accepts Little Snitch's arguments, then exits with status 3."
         ])
     static func capture(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         throw CLIError.unsupported(
@@ -37,7 +37,7 @@ enum OtherCommands {
         notes: [
             "The service rewrites its own configuration, settings, state and code-requirement files, each atomically; if one fails the earlier "
                 + "ones are rewritten under the old key. Administrator only.",
-            "Key material never passes through this tool: it sends an identifier, not a password. The vendor command copies named files; this one "
+            "Key material never passes through this tool: it sends an identifier, not a password. Little Snitch's command copies named files; this one "
                 + "takes no file paths, because this tool never reads configuration files."
         ])
     static func recrypt(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
