@@ -5,16 +5,15 @@ import Testing
 
 /// The face of the octopus in the menu bar: what is most urgent wins.
 struct MenuBarStatusTests {
-    private let now = Date(timeIntervalSince1970: 1_000_000)
     private func status(
         filter: Bool = true, protection: ProtectionState? = nil, warning: Bool = true, pending: Bool = false, mode: OperationMode = .interactive,
         silentSymbol: Bool = true, flash: Bool = true,
-        denied: TimeInterval? = nil
+        denied: Bool = false
     ) -> MenuBarStatus {
         MenuBarStatus(
             protection: protection ?? (filter ? .protected : .off), inactivityWarning: warning, hasPendingAlert: pending, operationMode: mode,
             silentModeSymbol: silentSymbol,
-            flashOnBlocked: flash, lastDeniedAt: denied.map { now.addingTimeInterval(-$0) }, now: now)
+            flashOnBlocked: flash, justBlocked: denied)
     }
 
     @Test("the face says the most urgent thing")
@@ -35,7 +34,7 @@ struct MenuBarStatusTests {
         #expect(status(protection: .namesUnchecked).face.eyes == .winking, "half of it works")
         #expect(status(protection: .namesUnchecked).accessibilityDescription == "OpenConnection, Partly Protected")
         #expect(status(protection: .namesUnchecked, pending: true).face.eyes == .asking)
-        #expect(status(pending: true, mode: .silentAllow, denied: 1).face.eyes == .asking, "a question outranks the mode and a denial")
+        #expect(status(pending: true, mode: .silentAllow, denied: true).face.eyes == .asking, "a question outranks the mode and a denial")
     }
 
     @Test("everything blocked has flat eyes, also over a waiting question and a filter that is off, but not over a broken one")
@@ -43,7 +42,7 @@ struct MenuBarStatusTests {
         func blocked(_ protection: ProtectionState, pending: Bool = false) -> MenuBarStatus {
             MenuBarStatus(
                 protection: protection, inactivityWarning: true, hasPendingAlert: pending, operationMode: .interactive, silentModeSymbol: true,
-                flashOnBlocked: true, lastDeniedAt: now, now: now, everythingBlocked: true)
+                flashOnBlocked: true, justBlocked: true, everythingBlocked: true)
         }
         for status in [blocked(.protected), blocked(.protected, pending: true), blocked(.off)] {
             #expect(status.face == Octopus.Pose(eyes: .flat), "the service blocks everything whether the filter is on or off")
@@ -52,13 +51,11 @@ struct MenuBarStatusTests {
         #expect(blocked(.noService).face.eyes == .alarmed)
     }
 
-    @Test("a denial shows for ten seconds")
-    func denialShowsForTenSeconds() {
-        #expect(status(denied: 0).face.eyes == .squinting)
-        #expect(status(denied: 9.9).face.eyes == .squinting)
-        #expect(status(denied: 10).face.eyes == .awake, "ten seconds is over")
-        #expect(status(flash: false, denied: 1).face.eyes == .awake, "the setting turns it off")
-        #expect(status(mode: .silentDeny, denied: 1).face.eyes == .squinting)
+    @Test("a denial shows unless the setting is off")
+    func denialShows() {
+        #expect(status(denied: true).face.eyes == .squinting)
+        #expect(status(flash: false, denied: true).face.eyes == .awake, "the setting turns it off")
+        #expect(status(mode: .silentDeny, denied: true).face.eyes == .squinting)
     }
 
     @Test("it turns red when nothing is checked, and for a filter that is off only when wanted")
@@ -66,7 +63,7 @@ struct MenuBarStatusTests {
         #expect(status(filter: false).isWarning)
         #expect(!status(filter: false, warning: false).isWarning)
         #expect(status(protection: .noService, warning: false).isWarning)
-        #expect(!status().isWarning && !status(pending: true).isWarning && !status(denied: 1).isWarning && !status(protection: .starting).isWarning)
+        #expect(!status().isWarning && !status(pending: true).isWarning && !status(denied: true).isWarning && !status(protection: .starting).isWarning)
     }
 
     @Test("a screen reader hears what the item says")

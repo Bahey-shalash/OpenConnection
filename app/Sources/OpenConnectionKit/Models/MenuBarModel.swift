@@ -71,11 +71,10 @@ import PolicyCore
 
     var look: Look {
         let choices = settings.settings.controlCenter
-        let denial = home.lastUnexpectedDenial(now: repository.now)
         let status = MenuBarStatus(
             protection: controls.protection, inactivityWarning: choices.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
             operationMode: controls.operationMode, silentModeSymbol: choices.silentModeSymbol, flashOnBlocked: choices.flashOnBlocked,
-            lastDeniedAt: denial == seen ? nil : denial, now: repository.now, everythingBlocked: controls.everythingBlocked)
+            justBlocked: newDenial != nil, everythingBlocked: controls.everythingBlocked)
         return Look(status: status, figures: figures(choices), tip: tip)
     }
     private func figures(_ choices: AppSettings.ControlCenter) -> [String] {
@@ -122,9 +121,20 @@ import PolicyCore
         }
     }
 
+    /// The last denial while it is news, which counts from when the app hears of it: with no window open that is up to `idleFullRefresh` seconds
+    /// later. One that is older than that, such as from before the app started, is no news.
+    private var newDenial: Date? {
+        let now = repository.now
+        guard let denial = home.lastUnexpectedDenial(now: now),
+            now.timeIntervalSince(denial) < monitor.feed.idleFullRefresh + MenuBarStatus.flashSeconds
+        else { return nil }
+        // An older one can be the last again, when the one after it was hidden. After the clock was set back `seen` says nothing.
+        if let seen, denial == seen || denial < seen && seen <= now { return nil }
+        return denial
+    }
     /// Ends the look of a new denial when its moment is over.
     func followDenials() {
-        guard let denial = home.lastUnexpectedDenial(now: repository.now), denial != seen, denial != flash?.denial else { return }
+        guard let denial = newDenial, denial != flash?.denial else { return }
         flash?.end.cancel()
         flash = (
             denial,

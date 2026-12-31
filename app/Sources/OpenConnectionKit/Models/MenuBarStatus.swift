@@ -25,10 +25,9 @@ public struct MenuBarStatus: Equatable, Sendable {
 
     public init(
         protection: ProtectionState, inactivityWarning: Bool, hasPendingAlert: Bool, operationMode: OperationMode, silentModeSymbol: Bool, flashOnBlocked: Bool,
-        lastDeniedAt: Date?, now: Date, everythingBlocked: Bool = false
+        justBlocked: Bool, everythingBlocked: Bool = false
     ) {
         let isOff = (protection == .off || protection == .notSetUp) && !everythingBlocked
-        let justBlocked = flashOnBlocked && (lastDeniedAt.map { now.timeIntervalSince($0) < Self.flashSeconds } ?? false)
         let eyes: Octopus.Eyes =
             if protection.isAlarm {
                 .alarmed
@@ -38,7 +37,7 @@ public struct MenuBarStatus: Equatable, Sendable {
                 .crossed
             } else if hasPendingAlert {
                 .asking
-            } else if justBlocked {
+            } else if justBlocked && flashOnBlocked {
                 .squinting
             } else if protection == .namesUnchecked {
                 .winking

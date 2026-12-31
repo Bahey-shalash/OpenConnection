@@ -98,22 +98,54 @@ import Testing
         #expect(graph.menuBar.look.tip == graph.home.headline)
     }
 
-    @Test("the look after a denial ends by itself on a quiet Mac")
-    func theLookAfterADenialEnds() async throws {
+    private func denial(_ id: String, at date: Date) throws -> TrafficConnectionRow {
+        try FakeTraffic.row(
+            id, process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: Int64(date.timeIntervalSince1970))
+    }
+
+    /// With no window open the connections are read every half minute, so most denials are older than the look lasts when the app hears of them.
+    @Test("a denial shows for ten seconds from when the app hears of it, and only once", arguments: [0, 12, 29])
+    func aDenialShowsForTenSeconds(age: Int) async throws {
         let clock = ManualClock()
         let graph = try await protected(clock: clock)
+        // The settings are saved a moment after they came. Only the look is to be timed below.
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
         let traffic = FakeTraffic()
-        traffic.rows = [
-            try FakeTraffic.row(
-                "1", process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: Int64(clock.now().timeIntervalSince1970))
-        ]
+        traffic.rows = [try denial("1", at: clock.now().addingTimeInterval(-TimeInterval(age)))]
         graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        graph.menuBar.followDenials()
+        await clock.waitForNextWake(in: MenuBarStatus.flashSeconds)
+        clock.advance(by: MenuBarStatus.flashSeconds - 0.1)
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        clock.advance(by: 0.1)
+        await until("the face is calm") { graph.menuBar.look.status.face.eyes == .awake }
+        await graph.monitor.refresh()
+        #expect(graph.menuBar.look.status.face.eyes == .awake, "read again it is no news")
+        traffic.rows.insert(try denial("2", at: clock.now()), at: 0)
         await graph.monitor.refresh()
         #expect(graph.menuBar.look.status.face.eyes == .squinting)
         graph.menuBar.followDenials()
-        await clock.waitForSleepers()
+        await clock.waitForNextWake(in: MenuBarStatus.flashSeconds)
         clock.advance(by: MenuBarStatus.flashSeconds)
         await until("the face is calm") { graph.menuBar.look.status.face.eyes == .awake }
+        traffic.rows.removeFirst()
+        await graph.monitor.refresh()
+        #expect(graph.menuBar.look.status.face.eyes == .awake, "the one before is no news again when the last one was hidden")
+    }
+
+    @Test("a denial from before the app ran is no news")
+    func anOldDenialIsNoNews() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        traffic.rows = [try denial("1", at: clock.now().addingTimeInterval(-60))]
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        #expect(graph.monitor.recentlyDenied(now: clock.now()).count == 1)
+        #expect(graph.menuBar.look.status.face.eyes == .awake)
     }
 
     @Test("the speed stands beside the octopus only when wanted, and is part of its name")
