@@ -219,6 +219,26 @@ extension AlertCoordinatorTests {
         #expect(r.alerts.queue.pending.isEmpty)
     }
 
+    @Test("the line about an answer stays its whole time, also when the answer before was given a moment ago")
+    func theLineAboutAnAnswerStaysItsWholeTime() async {
+        let r = await rig([sampleRequest()])
+        await r.alerts.submit(.deny)
+        let first = Task { await r.alerts.part() }
+        await r.clock.waitForSleepers()
+        r.clock.advance(by: AlertCoordinator.partingTime - 1)
+        r.alerts.context.source = FakeSource([sampleRequest(host: "b.example.org")])
+        await r.alerts.refresh()
+        await r.alerts.submit(.allow)
+        let second = Task { await r.alerts.part() }
+        await r.clock.waitForSleepers(2)
+        r.clock.advance(by: 1)
+        await first.value
+        #expect(r.alerts.parting?.place == "b.example.org", "it has shown for one second")
+        r.clock.advance(by: AlertCoordinator.partingTime)
+        await second.value
+        #expect(r.alerts.parting == nil)
+    }
+
     /// Holds the answer until the test lets it go, and can then fail it.
     private actor HeldSource: PromptSource {
         let requests: [AlertRequest]

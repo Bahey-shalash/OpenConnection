@@ -42,6 +42,7 @@ enum AlertWindowPlacement {
     private let farewell: @MainActor () async -> Void
     private let keepInSight: @MainActor (Bool) -> Void
     private var last = News()
+    private var closes = 0
     private var observing = false
     /// The app the question came in front of. It gets the keyboard back after the last answer.
     private var interrupted: NSRunningApplication?
@@ -150,8 +151,12 @@ enum AlertWindowPlacement {
         // The line about the answer stays readable over the app that gets the keyboard back.
         keepInSight(true)
         giveBackKeyboard()
+        closes += 1
+        let mine = closes
         Task {
             await farewell()
+            // A later answer has a farewell of its own, which ends the window.
+            guard mine == closes else { return }
             keepInSight(false)
             // Another question may have come meanwhile, and shows in the same window.
             guard news().kind == nil else { return }

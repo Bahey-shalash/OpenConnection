@@ -25,6 +25,7 @@ import PolicyWire
     /// The pointer is on that line: it may not go away under it.
     @ObservationIgnored var holdsParting = false
     static let partingTime: TimeInterval = 4
+    @ObservationIgnored private var partings = 0
     /// Counts the questions that came, so that a window the person closed opens again for a new one.
     private(set) var arrivals = 0
     /// When the last answers were given, for `isFlooded`.
@@ -101,7 +102,11 @@ import PolicyWire
     /// Keeps the line about the last answer for a moment. Returns when the window may close.
     func part() async {
         guard parting != nil else { return }
+        partings += 1
+        let mine = partings
         repeat { try? await context.clock.sleep(for: Self.partingTime) } while holdsParting && queue.nextKind == nil
+        // A later answer's line has its own time, which this one must not cut short.
+        guard mine == partings else { return }
         parting = nil
     }
     /// The rules changed: late questions they answer by now go.
