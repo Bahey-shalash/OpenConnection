@@ -226,11 +226,11 @@ struct DNSSettingsConversionTests {
         #expect(isInvalidResolver(error))
     }
 
-    /// A preset skips the app's own check of the pin, so this is the only place that can notice it.
+    /// For a server of one's own only: a public one takes no pin, and what its stored choice still holds is not read.
     @Test("a pin that cannot be read is refused, never dropped")
     func unreadablePinIsRefused() {
         var app = enabled()
-        app.primary = DNSResolverChoice(preset: "Cloudflare", dnsProtocol: .tls, spkiBase64: "not base64!")
+        app.primary = DNSResolverChoice(dnsProtocol: .tls, host: "dot.corp.example", spkiBase64: "not base64!")
         let error = #expect(throws: DNSSettingsConversionError.self) { try DNSProxySettings(appSettings: app) }
         #expect(isInvalidResolver(error))
     }
@@ -262,5 +262,21 @@ struct DNSSettingsConversionTests {
         many.exceptions = (0...DNSSettings.maximumExceptions).map { DNSException(domain: "d\($0).example") }
         #expect(throws: DNSProxySettingsError.self) { try DNSProxySettings(appSettings: many) }
         #expect(!many.problems().isEmpty, "and the page has words for it")
+    }
+
+    /// A stored choice can still hold what was typed for a server of one's own: no control shows it while a public one is chosen.
+    @Test("a public server is used as published, whatever else the stored choice still holds")
+    func aPublicServerIgnoresWhatWasTypedForAnother() throws {
+        for kind in [DNSProtocolChoice.https, .tls, .quic] {
+            var app = enabled()
+            app.primary = DNSResolverChoice()
+            app.primary.preset = "Quad9"
+            app.primary.dnsProtocol = kind
+            let published = try DNSProxySettings(appSettings: app)
+            app.primary.port = 8853
+            app.primary.spkiBase64 = Data(repeating: 7, count: 32).base64EncodedString()
+            app.primary.bootstrapAddress = "192.0.2.77"
+            #expect(try DNSProxySettings(appSettings: app).source == published.source, "\(kind)")
+        }
     }
 }
