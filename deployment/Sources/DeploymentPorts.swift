@@ -2,7 +2,7 @@ import Foundation
 
 // The platform calls `DeploymentController` makes, as ports this layer owns (DIP-DEP-02). `DeploymentPlatform.swift` holds the adapters that call
 // SystemExtensions, NetworkExtension, ServiceManagement and the main bundle; the controller and its tests see only these types. Every port is
-// main-actor: the controller is, and the system's own completions are delivered on the main queue.
+// main-actor: the controller is, and an adapter hands on every answer of the system on the main queue.
 
 /// One request to the system-extension service. The controller makes the value and records it before it submits it, so a service that answers
 /// at once still finds the request recorded; the service names the same value in each answer.

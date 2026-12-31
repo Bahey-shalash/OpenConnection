@@ -23,28 +23,36 @@ extension DeploymentController {
 
 /// `OSSystemExtensionManager.shared`. It turns the controller's requests into `OSSystemExtensionRequest`s and the system's answers back into the
 /// delegate's calls, and keeps each request until it has ended.
-@MainActor final class SystemExtensionManagerService: NSObject, SystemExtensionService, @preconcurrency OSSystemExtensionRequestDelegate {
+///
+/// Every request has a queue of its own. macOS asks for the administrator's password on the request's queue and blocks it until the user has
+/// answered: on the main queue the whole app stood still that long, the menu bar item included, and still said "Protected" with the filter off.
+@MainActor final class SystemExtensionManagerService: NSObject, SystemExtensionService {
     weak var delegate: (any SystemExtensionServiceDelegate)?
+    private let send: (OSSystemExtensionRequest) -> Void
     private var submitted: [ObjectIdentifier: (request: SystemExtensionRequest, system: OSSystemExtensionRequest)] = [:]
-    private var propertyLookups: [(request: OSSystemExtensionRequest, done: CheckedContinuation<[ExtensionState]?, Never>)] = []
+    private var propertyLookups: [ObjectIdentifier: (request: OSSystemExtensionRequest, done: CheckedContinuation<[ExtensionState]?, Never>)] = [:]
+
+    init(send: @escaping (OSSystemExtensionRequest) -> Void = { OSSystemExtensionManager.shared.submitRequest($0) }) {
+        self.send = send
+    }
 
     func submit(_ request: SystemExtensionRequest) {
         let system: OSSystemExtensionRequest
         switch request.kind {
-        case .activation: system = .activationRequest(forExtensionWithIdentifier: request.identifier, queue: .main)
-        case .deactivation: system = .deactivationRequest(forExtensionWithIdentifier: request.identifier, queue: .main)
+        case .activation: system = .activationRequest(forExtensionWithIdentifier: request.identifier, queue: Self.requestQueue())
+        case .deactivation: system = .deactivationRequest(forExtensionWithIdentifier: request.identifier, queue: Self.requestQueue())
         }
         system.delegate = self
         submitted[ObjectIdentifier(system)] = (request, system)
-        OSSystemExtensionManager.shared.submitRequest(system)
+        send(system)
     }
 
     func installedStates(ofExtension identifier: String) async -> [ExtensionState]? {
         await withCheckedContinuation { done in
-            let request = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: identifier, queue: .main)
+            let request = OSSystemExtensionRequest.propertiesRequest(forExtensionWithIdentifier: identifier, queue: Self.requestQueue())
             request.delegate = self
-            propertyLookups.append((request, done))
-            OSSystemExtensionManager.shared.submitRequest(request)
+            propertyLookups[ObjectIdentifier(request)] = (request, done)
+            send(request)
         }
     }
 
@@ -53,47 +61,63 @@ extension DeploymentController {
         return Bundle(url: url)?.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     }
 
-    /// The lookup that was waiting for `request`, taken out of the list.
-    private func takeLookup(_ request: OSSystemExtensionRequest) -> CheckedContinuation<[ExtensionState]?, Never>? {
-        guard let index = propertyLookups.firstIndex(where: { $0.request === request }) else { return nil }
-        return propertyLookups.remove(at: index).done
-    }
+    private static func requestQueue() -> DispatchQueue { DispatchQueue(label: "local.openconnection.system-extension-request") }
 
-    func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
-        takeLookup(request)?.resume(
-            returning: properties.map {
-                ExtensionState(
-                    isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval, version: $0.bundleVersion)
-            })
+    /// Ends the lookup that was waiting for the request `id`. False when `id` is no lookup.
+    @discardableResult private func endLookup(_ id: ObjectIdentifier, with states: [ExtensionState]?) -> Bool {
+        guard let lookup = propertyLookups.removeValue(forKey: id) else { return false }
+        lookup.done.resume(returning: states)
+        return true
     }
-    func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
-        guard let known = submitted[ObjectIdentifier(request)]?.request else { return }
-        delegate?.systemExtensionNeedsUserApproval(known)
-    }
-    func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
-        if let lookup = takeLookup(request) {
-            lookup.resume(returning: nil)
-            return
+}
+
+/// The system's answers, each on its request's own queue. They reach the main queue in the order the system gave them.
+extension SystemExtensionManagerService: OSSystemExtensionRequestDelegate {
+    nonisolated func request(_ request: OSSystemExtensionRequest, foundProperties properties: [OSSystemExtensionProperties]) {
+        let id = ObjectIdentifier(request)
+        let states = properties.map {
+            ExtensionState(
+                isEnabled: $0.isEnabled, isUninstalling: $0.isUninstalling, isAwaitingUserApproval: $0.isAwaitingUserApproval, version: $0.bundleVersion)
         }
-        guard let known = submitted.removeValue(forKey: ObjectIdentifier(request))?.request else { return }
-        delegate?.systemExtension(known, didFailWithMessage: errorText(error))
+        DispatchQueue.main.async { self.endLookup(id, with: states) }
     }
-    func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
-        if let lookup = takeLookup(request) {
-            lookup.resume(returning: nil)
-            return
+    nonisolated func requestNeedsUserApproval(_ request: OSSystemExtensionRequest) {
+        let id = ObjectIdentifier(request)
+        DispatchQueue.main.async {
+            guard let known = self.submitted[id]?.request else { return }
+            self.delegate?.systemExtensionNeedsUserApproval(known)
         }
-        guard let known = submitted.removeValue(forKey: ObjectIdentifier(request))?.request else { return }
-        delegate?.systemExtension(known, didFinishWith: result == .completed ? .completed : .needsRestart)
     }
-    func request(
+    nonisolated func request(_ request: OSSystemExtensionRequest, didFailWithError error: Error) {
+        let id = ObjectIdentifier(request)
+        DispatchQueue.main.async {
+            if self.endLookup(id, with: nil) { return }
+            guard let known = self.submitted.removeValue(forKey: id)?.request else { return }
+            self.delegate?.systemExtension(known, didFailWithMessage: errorText(error))
+        }
+    }
+    nonisolated func request(_ request: OSSystemExtensionRequest, didFinishWithResult result: OSSystemExtensionRequest.Result) {
+        let id = ObjectIdentifier(request)
+        DispatchQueue.main.async {
+            if self.endLookup(id, with: nil) { return }
+            guard let known = self.submitted.removeValue(forKey: id)?.request else { return }
+            self.delegate?.systemExtension(known, didFinishWith: result == .completed ? .completed : .needsRestart)
+        }
+    }
+    /// The system waits for this answer, so the request's queue waits for the main one. The main queue never waits for a request's queue.
+    nonisolated func request(
         _ request: OSSystemExtensionRequest, actionForReplacingExtension existing: OSSystemExtensionProperties, withExtension ext: OSSystemExtensionProperties
     ) -> OSSystemExtensionRequest.ReplacementAction {
-        guard let known = submitted[ObjectIdentifier(request)]?.request, let delegate else { return .cancel }
-        switch delegate.systemExtension(known, replacing: existing.bundleIdentifier, with: ext.bundleIdentifier) {
-        case .replace: return .replace
-        case .cancel: return .cancel
+        let id = ObjectIdentifier(request)
+        let (installed, replacement) = (existing.bundleIdentifier, ext.bundleIdentifier)
+        let decision = DispatchQueue.main.sync {
+            MainActor.assumeIsolated { self.decision(for: id, replacing: installed, with: replacement) }
         }
+        return decision == .replace ? .replace : .cancel
+    }
+    private func decision(for id: ObjectIdentifier, replacing existing: String, with replacement: String) -> ReplacementDecision {
+        guard let known = submitted[id]?.request, let delegate else { return .cancel }
+        return delegate.systemExtension(known, replacing: existing, with: replacement)
     }
 }
 

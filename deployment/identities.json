@@ -57,6 +57,7 @@
     "local.openconnection.network-services",
     "local.openconnection.policy.hang-watch",
     "local.openconnection.policy.stop-limit",
-    "local.openconnection.provider-xpc-client"
+    "local.openconnection.provider-xpc-client",
+    "local.openconnection.system-extension-request"
   ]
 }
