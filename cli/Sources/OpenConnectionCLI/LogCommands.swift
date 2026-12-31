@@ -82,9 +82,10 @@ enum LogCommands {
         let service = try ctx.service()
         var seen = Set<String>()
         var polls = 0
+        // Fixed when the command starts: a cutoff that moved with each poll would skip what lies between two polls further apart than it.
+        let cutoff = ctx.env.now().addingTimeInterval(-window)
         repeat {
             let snapshot = try await service.history()
-            let cutoff = ctx.env.now().addingTimeInterval(-window)
             let entries = snapshot.connections.map(entry).filter { $0.time >= cutoff && matches($0, filters) && !seen.contains($0.flowID) }.sorted {
                 $0.time < $1.time
             }
@@ -253,10 +254,13 @@ enum LogCommands {
         let maxPolls = try args.value("count").map { try count($0, "--count") }
         var known: [String: UInt64] = [:]
         var polls = 0
+        // Each poll looks back to a minute before the one before it, however long ago that was; the minute covers late recording.
+        var from = ctx.env.now().addingTimeInterval(-60)
         repeat {
+            let asked = ctx.env.now()
             // Newest activity first: a connection that starts now is on the first page however many older ones match (BUG-CLI-03).
-            let page = try await fetch(
-                args, service, filters: filters, since: begin ?? ctx.env.now().addingTimeInterval(-60), sort: .lastSeenDescending, end: nil, limit: limit)
+            let page = try await fetch(args, service, filters: filters, since: begin ?? from, sort: .lastSeenDescending, end: nil, limit: limit)
+            from = asked.addingTimeInterval(-60)
             for r in page {
                 let total = r.bytesIn &+ r.bytesOut &+ (r.closedAt == nil ? 0 : 1)
                 if known[r.connectionID] == total { continue }

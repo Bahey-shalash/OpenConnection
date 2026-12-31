@@ -220,6 +220,27 @@ struct LogCommandsTests {
         #expect(s.geoQueries.last?.process == "/usr/bin/curl", "the map summary is counted by the service, which knows whole paths only")
     }
 
+    @Test("a stream shows what happened between two polls that lie further apart than it looks back")
+    func aStreamMissesNothingBetweenPolls() async {
+        let now = Date(timeIntervalSince1970: 1_793_200_000)
+        for command in [["log", "-l", "1m"], ["log-traffic"]] {
+            let s = service()
+            let sleeps = SleepLog()
+            let out = BufferSink()
+            var env = makeEnvironment(s, now: now, out: out, sleeps: sleeps)
+            env.now = { now.addingTimeInterval(sleeps.intervals.reduce(0, +)) }
+            // A short connection just after the first poll; the second poll comes five minutes later.
+            sleeps.onSleep = { n in
+                guard n == 1 else { return }
+                s.records = [Wire.record("f", path: "/a", host: "short.example", verdict: .allowed, rule: nil, at: now.addingTimeInterval(5))]
+                s.rows = [Wire.row("f", host: "short.example", first: 1_793_200_005, last: 1_793_200_006, closed: 1_793_200_006)]
+            }
+            let status = await CLI.run(command + ["-s", "--interval", "300", "--count", "2"], env: env)
+            #expect(status == 0)
+            #expect(out.text.contains("short.example"), "\(command): \(out.text)")
+        }
+    }
+
     /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.
     @Test("totals and ranking refuse the options they ignore")
     func totalsAndRankingRefuseTheOptionsTheyIgnore() async {
