@@ -235,7 +235,9 @@ actor ProviderFlowSession {
     func filterAvailability(_ report: FilterAvailabilityReport) async throws -> FilterAvailabilityReply {
         guard gate.begin() else { throw ServiceError.stopped }
         defer { gate.end() }
-        let mode = await failMode?() ?? .allow
+        // Protection that is off blocks nothing while the service is away either. The filter puts Block Everything, in `protection`, first.
+        let isOn = await admission.currentControls().filterEnabled
+        let mode = isOn ? await failMode?() ?? .allow : .allow
         let protection = await protection?()
         let damaged = await damagedStateDefault?()
         verifier?.recordAvailability(report, failMode: mode, at: admission.currentTime)

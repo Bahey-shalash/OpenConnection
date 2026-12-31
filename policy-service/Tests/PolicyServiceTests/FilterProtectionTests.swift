@@ -52,6 +52,28 @@ struct FilterProtectionTests {
         }
     }
 
+    /// With "Block the connection" a service that went away during a pause took the whole Mac offline, with protection switched off.
+    @Test("protection that is switched off blocks nothing without a decision either, and what was chosen for that holds again with it")
+    func protectionThatIsOffBlocksNothingWithoutADecision() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let report = try WireCoding.encoder.encode(FilterAvailabilityReport())
+        let steps: [(general: String, mode: FilterFailMode, protection: FilterProtection)] = [
+            (#""filterEnabled":true"#, .denyAll, .ask), (#""filterEnabled":false"#, .allow, .open),
+            (#""filterEnabled":false,"blockAllTraffic":true"#, .allow, .closed), (#""filterEnabled":true"#, .denyAll, .ask)
+        ]
+        for step in steps {
+            let settings = Data(#"{"schema":1,"settings":{"general":{"filterFailMode":"denyAll",\#(step.general)}}}"#.utf8)
+            let revision = await h.configuration.settings().revision
+            _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: revision, data: settings))
+            let answer = try await h.providerCall(provider) { $0.filterAvailability(payload: report, withReply: $1) }
+            let reply = try WireCoding.decoder.decode(FilterAvailabilityReply.self, from: answer)
+            #expect(reply.failMode == step.mode, "\(step.general)")
+            #expect(await h.configuration.filterProtection() == step.protection, "\(step.general)")
+        }
+    }
+
     /// The filter is called when a pause ends and asks at once, while the settings are still being saved.
     @Test("after a pause the filter hears the protection that is on again, also when that cannot be saved")
     func aPauseThatEndedIsNotOpenAnyMore() async throws {
