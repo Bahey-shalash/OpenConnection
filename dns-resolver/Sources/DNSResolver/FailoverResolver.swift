@@ -1,5 +1,6 @@
 import Clocks
 import Foundation
+import Synchronization
 
 public struct Resolution: Sendable {
     public let response: Data
@@ -24,18 +25,22 @@ public struct FailoverResolver: Sendable {
         try DNSValidation.timeout(timeout)
         try Task.checkCancellation()
         let deadline = clock.uptime() + timeout
+        // A server that failed authentication, so that the deadline does not report it as merely slow.
+        let refusal = Refusal()
         return try await withThrowingTaskGroup(of: Resolution.self) { group in
-            group.addTask { try await resolveWithinBudget(query, primary: primary, secondary: secondary, timeout: timeout) }
+            group.addTask { try await resolveWithinBudget(query, primary: primary, secondary: secondary, timeout: timeout, refusal: refusal) }
             group.addTask {
                 try await clock.sleep(untilUptime: deadline)
-                throw ResolverError.timeout
+                throw refusal.error ?? ResolverError.timeout
             }
             guard let result = try await group.next() else { throw ResolverError.allResolversFailed }
             group.cancelAll()
             return result
         }
     }
-    private func resolveWithinBudget(_ query: Data, primary: ResolverEndpoint, secondary: ResolverEndpoint?, timeout: TimeInterval) async throws -> Resolution {
+    private func resolveWithinBudget(
+        _ query: Data, primary: ResolverEndpoint, secondary: ResolverEndpoint?, timeout: TimeInterval, refusal: Refusal
+    ) async throws -> Resolution {
         let query = Data(query)
         try DNSValidation.query(query)
         try primary.validate()
@@ -72,12 +77,14 @@ public struct FailoverResolver: Sendable {
                         return Resolution(response: response, endpoint: primary, usedSecondary: false)
                     }
                     primaryFailure = result.failure ?? ResolverError.responseMismatch
+                    refusal.note(primaryFailure)
                 case .secondary(let result):
                     if case .success(let response) = result, (try? DNSValidation.response(response, for: query)) != nil {
                         group.cancelAll()
                         return Resolution(response: response, endpoint: secondary, usedSecondary: true)
                     }
                     secondaryFailure = result.failure ?? ResolverError.responseMismatch
+                    refusal.note(secondaryFailure)
                 case .startSecondary: break
                 }
                 if !secondaryStarted {
@@ -100,10 +107,21 @@ public struct FailoverResolver: Sendable {
     /// When every resolver failed: a failed authentication (trust, name or pin) is reported as such, the primary's first, so a
     /// resolver that may be intercepted is not hidden behind "all resolvers failed" (BUG-RES-01); otherwise the combined failure.
     static func combinedFailure(_ primary: Error?, _ secondary: Error?) -> ResolverError {
-        for failure in [primary, secondary] {
-            if let typed = failure as? ResolverError, [.trustFailure, .pinMismatch, .invalidCertificate].contains(typed) { return typed }
-        }
-        return .allResolversFailed
+        authenticationFailure(primary) ?? authenticationFailure(secondary) ?? .allResolversFailed
+    }
+    static func authenticationFailure(_ error: Error?) -> ResolverError? {
+        guard let typed = error as? ResolverError, [.trustFailure, .pinMismatch, .invalidCertificate].contains(typed) else { return nil }
+        return typed
+    }
+}
+
+/// The first authentication failure of one resolution.
+private final class Refusal: Sendable {
+    private let state = Mutex<ResolverError?>(nil)
+    var error: ResolverError? { state.withLock { $0 } }
+    func note(_ failure: Error?) {
+        guard let typed = FailoverResolver.authenticationFailure(failure) else { return }
+        state.withLock { $0 = $0 ?? typed }
     }
 }
 

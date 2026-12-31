@@ -130,3 +130,16 @@ struct FailoverResolverTests {
         #expect(cancellations == 1)
     }
 }
+
+extension FailoverResolverTests {
+    /// Whoever intercepts the first server can keep the second one silent. The deadline must not turn the refusal into "timed out".
+    @Test("a refused primary is still reported when the secondary never answers")
+    func authenticationFailureOutlivesTheDeadline() async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(["primary": .failWith(.pinMismatch), "secondary": .reply(milliseconds: 60_000, malformed: false)], clock: clock)
+        let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 0.05, clock: clock), kind: .tls)
+        await clock.waitForSleepers(3)  // the deadline, the secondary delay, the secondary's reply
+        clock.advance(by: 5)
+        await #expect(throws: ResolverError.pinMismatch) { try await task.value }
+    }
+}
