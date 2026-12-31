@@ -693,6 +693,17 @@
         }
       }
     },
+    "Apps from Apple are allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps von Apple sind erlaubt"
+          }
+        }
+      }
+    },
     "Apps you have not decided about": {
       "extractionState": "manual",
       "localizations": {

@@ -194,4 +194,40 @@ import Testing
         sim.flows = []
         #expect(sim.entries.isEmpty)
     }
+
+    @Test("a rule that knows the app by its developer's signature decides, as it does for a real connection")
+    func aRuleBySignatureDecides() throws {
+        let model = AppGraph.testing()
+        let sim = model.simulation
+        let signature = CodeSignatureInfo(identifier: "com.example.browser", teamIdentifier: "ABCDE12345")
+        sim.readSignature = { $0 == "/Applications/Browser" ? signature : nil }
+        var rule = domainRule(.deny, "example.com", id: "sig")
+        rule.process = AppSubject(path: "/Applications/Browser", signature: signature).pattern(pathOnly: false)
+        try model.store.add(rule)
+        sim.processPath = "/Applications/Browser"
+        sim.simulate()
+        #expect(sim.entries.first?.decision.ruleID == "sig")
+        sim.processPath = "/Applications/Other"
+        sim.simulate()
+        #expect(sim.entries.first?.decision.ruleID == nil, "another app is asked about")
+        #expect(sim.entries.first?.decision.action == .ask)
+    }
+
+    @Test("an app from Apple is let through as the setting says, unless a rule decides or it runs other people's scripts")
+    func anAppFromAppleIsLetThrough() throws {
+        let model = AppGraph.testing()
+        let sim = model.simulation
+        sim.readSignature = { _ in CodeSignatureInfo(identifier: "com.apple.tool", appleSigned: true, platformBinary: true) }
+        for path in ["/usr/bin/curl", "/usr/libexec/tool"] {
+            sim.processPath = path
+            sim.simulate()
+        }
+        #expect(sim.entries.map(\.decision.action) == [.allow, .ask], "curl does what any script tells it")
+        #expect(sim.entries.map(\.allowedAsApple) == [true, false])
+        model.store.settings.general.allowApplePrograms = false
+        #expect(sim.entries.map(\.decision.action) == [.ask, .ask])
+        model.store.settings.general.allowApplePrograms = true
+        try model.store.add(domainRule(.deny, "example.com", id: "no"))
+        #expect(sim.entries.map(\.decision.action) == [.deny, .deny])
+    }
 }

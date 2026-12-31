@@ -152,5 +152,8 @@ extension Simulation.Entry {
         case .ask: tr("Would ask you")
         }
     }
-    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for apps without a rule applies") : tr("One of your rules decided this") }
+    fileprivate var why: String {
+        if allowedAsApple { return tr("Apps from Apple are allowed") }
+        return decision.ruleID == nil ? tr("The choice for apps without a rule applies") : tr("One of your rules decided this")
+    }
 }

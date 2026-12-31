@@ -8,6 +8,8 @@ import PolicyCore
     public struct Entry: Identifiable, Sendable {
         public let flow: Flow
         public let decision: Decision
+        /// No rule decided, and "Allow Apple apps automatically" lets it through.
+        public var allowedAsApple = false
         public var id: String { flow.id }
     }
     private struct Answers {
@@ -25,6 +27,11 @@ import PolicyCore
     private var failure: String?
     /// Asked again when the connections, the rules, the mode or the profile change, and only while somebody looks.
     @ObservationIgnored private let answers = Kept<Bool, Answers>()
+
+    /// The signature of a program, which rules made from a question name it by. Tests give their own.
+    @ObservationIgnored var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+    /// The programs tried that are Apple's own.
+    @ObservationIgnored private var applePrograms: Set<String> = []
 
     /// The made-up connections are this user's, so that rules for one user are tried as they would work.
     private let userID: UInt32
@@ -86,11 +93,15 @@ import PolicyCore
         failure = portProblem
         guard let remotePort = UInt16(port) else { return }
         let program = RuleDraft.programPath(processPath)
+        let subject = AppSubject(path: program, signature: program.isEmpty ? nil : readSignature(program))
+        if subject.isApple { applePrograms.insert(program) }
+        var process = subject.process
+        process.instanceID = "sim-instance-\(program)"
         let siteAddress = site.flatMap { IPAddressSyntax.isValid($0) ? $0 : nil }
         let names = siteAddress != nil || hostname.isEmpty ? [] : [site ?? hostname]
         var flow = Flow(
-            id: UUID().uuidString, process: ProcessIdentity(path: program, instanceID: "sim-instance-\(program)"), userID: userID, direction: .outgoing,
-            transport: .tcp, remoteAddress: siteAddress ?? address, remotePort: remotePort, verifiedHostnames: names,
+            id: UUID().uuidString, process: process, userID: userID, direction: .outgoing, transport: .tcp,
+            remoteAddress: siteAddress ?? address, remotePort: remotePort, verifiedHostnames: names,
             profileID: store.activeProfileID, timestamp: store.now)
         flow.loginSessionID = "sim-session"
         flow.bootID = "sim-boot"
@@ -104,7 +115,17 @@ import PolicyCore
             let ranges = store.settings.monitor.additionalLocalRanges
             let policy = try store.configuration.enforcedPolicy(forProfile: store.activeProfileID, localRanges: ranges)
             var engine = try PolicyEngine(policy: policy)
-            return Answers(entries: flows.map { Entry(flow: $0, decision: engine.evaluate($0)) })
+            let allowsApple = store.settings.general.allowApplePrograms
+            return Answers(
+                entries: flows.map { flow in
+                    var decision = engine.evaluate(flow)
+                    // As the service does it, which leaves out the tools that run somebody else's script.
+                    let isLetThrough =
+                        allowsApple && decision.noRuleMatched == true && decision.action != .allow && applePrograms.contains(flow.process.path)
+                        && !flow.process.isScriptingTool
+                    if isLetThrough { decision.action = .allow }
+                    return Entry(flow: flow, decision: decision, allowedAsApple: isLetThrough)
+                })
         } catch { return Answers(problem: errorText(error)) }
     }
 }
