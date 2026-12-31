@@ -46,7 +46,7 @@ public struct HTTPSDNSTransport: DNSExchangeTransport {
         try DNSValidation.timeout(timeout)
         try DNSValidation.query(query)
         try Task.checkCancellation()
-        guard endpoint.kind == .https, let url = endpoint.url else { throw ResolverError.invalidEndpoint }
+        guard endpoint.kind == .https, let url = endpoint.url?.withoutDNSTemplate else { throw ResolverError.invalidEndpoint }
         var wire = query
         wire[0] = 0
         wire[1] = 0
