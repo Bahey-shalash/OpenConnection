@@ -128,6 +128,32 @@ import Testing
         }
     }
 
+    @Test("the speed stands there only while it is measured")
+    func aSpeedNobodyMeasuresIsNotShown() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        graph.store.settings.controlCenter.contents = .total
+        #expect(graph.menuBar.look.figures == ["–/s"], "nothing was read yet")
+        let traffic = FakeTraffic()
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh(background: true)
+        let measured = graph.menuBar.look.figures
+        #expect(measured != ["–/s"])
+        traffic.seriesFailure = StoreError.invalid("damaged")
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.figures == ["–/s"], "the last speed is not the one of now")
+        traffic.seriesFailure = nil
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.figures == measured)
+        graph.controls.serviceLeft()
+        graph.store.mirror.suspendRemote()
+        #expect(graph.menuBar.look.figures == measured, "a restart of the service takes a second")
+        await clock.waitForSleepers()
+        clock.advance(by: QuickControls.returnTime)
+        await until("the loss is said") { graph.controls.protection == .noService }
+        #expect(graph.menuBar.look.figures == ["–/s"])
+    }
+
     @Test("dragging the octopus out of the menu bar is the same as the setting")
     func draggingItOutIsTheSetting() {
         let graph = AppGraph.testing()

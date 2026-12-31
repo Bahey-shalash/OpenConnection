@@ -13,6 +13,7 @@ public struct MenuBarContent: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
+    @Environment(MenuBarModel.self) private var menuBar
     @Environment(\.dismiss) private var dismiss
     /// The line the arrow keys picked; Return opens it.
     @State private var selected: String?
@@ -199,18 +200,15 @@ public struct MenuBarContent: View {
 
     private var talking: some View {
         let apps = apps
-        let rate = MenuBarRates.current(monitor.feed.recent, now: repository.now)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 heading("Last 5 Minutes")
                 Spacer(minLength: 8)
-                Text(verbatim: "↑ " + ByteFormat.string(rate.sent, bits: bits) + "/s  ↓ " + ByteFormat.string(rate.received, bits: bits) + "/s")
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityLabel(
-                        Text(
-                            verbatim: tr(
-                                "Sending %@ and receiving %@ per second", ByteFormat.string(rate.sent, bits: bits), ByteFormat.string(rate.received, bits: bits)
-                            )))
+                if let rate = menuBar.rate {
+                    let (sent, received) = (ByteFormat.string(rate.sent, bits: bits), ByteFormat.string(rate.received, bits: bits))
+                    Text(verbatim: "↑ " + sent + "/s  ↓ " + received + "/s").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityLabel(Text(verbatim: tr("Sending %@ and receiving %@ per second", sent, received)))
+                }
             }
             if apps.isEmpty { EmptyRow("No app used the network in the last 5 minutes.") }
             ForEach(apps) { app($0).transition(.card) }

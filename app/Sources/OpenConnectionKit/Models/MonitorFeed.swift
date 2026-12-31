@@ -164,7 +164,10 @@ import PolicyWire
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             guard before == hides else { return }
             await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
-        } catch { failed(error) }
+        } catch {
+            recent = []
+            failed(error)
+        }
     }
     private func failed(_ error: any Error) {
         say(tr("The statistics could not be read. %@", errorText(error)))
@@ -172,8 +175,10 @@ import PolicyWire
     }
     /// What the app needs with no view watching.
     private func refreshLight(traffic: any TrafficSource, now: Date) async {
-        if showsRate(), let points = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) {
-            recent = MonitorAggregator.chart(points)
+        if showsRate() {
+            // Without an answer the speed is not known. The last one must not stand still for the one of now.
+            let points = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
+            recent = points.map(MonitorAggregator.chart) ?? []
         }
         guard !hasData || abs(now.timeIntervalSince(lastFull)) >= idleFullRefresh else { return }
         lastFull = now

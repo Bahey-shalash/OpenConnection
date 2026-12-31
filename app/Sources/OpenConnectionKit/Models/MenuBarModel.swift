@@ -80,10 +80,16 @@ import PolicyCore
     }
     private func figures(_ choices: AppSettings.ControlCenter) -> [String] {
         guard choices.showsRate else { return [] }
-        let rate = MenuBarRates.current(monitor.feed.recent, now: repository.now)
+        let rate = rate
         let bits = choices.rateUnit == .bits
-        func perSecond(_ bytes: UInt64) -> String { ByteFormat.string(bytes, bits: bits) + "/s" }
-        return choices.menuBarStyle == .rates ? ["↑ " + perSecond(rate.sent), "↓ " + perSecond(rate.received)] : [perSecond(rate.sent + rate.received)]
+        func perSecond(_ bytes: UInt64?) -> String { (bytes.map { ByteFormat.string($0, bits: bits) } ?? "–") + "/s" }
+        return choices.menuBarStyle == .rates
+            ? ["↑ " + perSecond(rate?.sent), "↓ " + perSecond(rate?.received)] : [perSecond(rate.map { $0.sent + $0.received })]
+    }
+    /// The bytes per second of now, or nil while nobody measures them: only the service does.
+    var rate: (sent: UInt64, received: UInt64)? {
+        guard controls.protection != .noService, !monitor.feed.recent.isEmpty else { return nil }
+        return MenuBarRates.current(monitor.feed.recent, now: repository.now)
     }
     private var tip: String {
         let click =
