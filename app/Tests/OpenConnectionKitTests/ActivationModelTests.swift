@@ -67,6 +67,9 @@ import Testing
         var restarts: [ActivationComponent] = []
         var afterRestart = ActivationState.active
         var listed = ActivationState.active
+        /// What the next look at macOS finds, when it finds something else than before.
+        var found: ActivationState?
+        func refreshState() async { listed = found ?? listed }
         func state(of c: ActivationComponent) -> ActivationState { listed }
         func activate(_ c: ActivationComponent) async -> ActivationState { .active }
         func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
@@ -105,6 +108,22 @@ import Testing
         answer.yield()
         for _ in 0..<1000 where m.shownState(.dnsProxy, protection: .namesUnchecked) == .active { await Task.yield() }
         #expect(m.shownState(.dnsProxy, protection: .namesUnchecked) == .notAnswering)
+    }
+
+    /// macOS takes a DNS proxy's place within a second of its start, when another app has one too.
+    @Test("a DNS proxy that was just turned on or started again is looked at once more after it had time to answer")
+    func aDNSProxyIsLookedAtAgain() async {
+        let listed = Listed()
+        let m = ActivationModel(activator: listed)
+        listed.found = .unavailable("taken")
+        m.waitForAnswer = { _ in }
+        await m.restart(.dnsProxy)
+        #expect(m.state(.dnsProxy) == .unavailable("taken"))
+
+        listed.listed = .active
+        await m.activate(.dnsProxy)
+        for _ in 0..<1000 where m.state(.dnsProxy) == .active { await Task.yield() }
+        #expect(m.state(.dnsProxy) == .unavailable("taken"))
     }
 
     @Test("a restart keeps the part busy until it answers")

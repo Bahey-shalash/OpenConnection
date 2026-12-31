@@ -226,6 +226,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         var s = await realActivator().restart(c)
         if s.isActive {
             await waitForAnswer?(c)
+            await lookAgain(c)
             // It can have been turned off in System Settings meanwhile.
             s = activator.state(of: c)
         }
@@ -247,8 +248,15 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         settling.insert(c)
         Task {
             await waitForAnswer(c)
+            await lookAgain(c)
             settling.remove(c)
         }
+    }
+    /// macOS runs one DNS proxy at a time: another app's can take the place of one that was just started.
+    private func lookAgain(_ c: ActivationComponent) async {
+        guard c == .dnsProxy, !uninstalling else { return }
+        await activator.refreshState()
+        readStates()
     }
     /// The state to show for a part. macOS can list a part as on that is not there, so what the service and the filter say counts more.
     func shownState(_ c: ActivationComponent, protection: ProtectionState) -> ActivationState {

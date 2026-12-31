@@ -528,6 +528,17 @@
         }
       }
     },
+    "Another app's DNS proxy, for example of a VPN, has taken its place, or it was switched off in System Settings. macOS runs one DNS proxy at a time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy einer anderen App, etwa eines VPN, hat seinen Platz eingenommen, oder er wurde in den Systemeinstellungen ausgeschaltet. macOS betreibt nur einen DNS-Proxy gleichzeitig."
+          }
+        }
+      }
+    },
     "Answers and Timing": {
       "extractionState": "manual",
       "localizations": {

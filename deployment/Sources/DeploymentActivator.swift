@@ -102,7 +102,7 @@ import ServiceManagement
     func state(of component: ActivationComponent) -> ActivationState {
         switch component {
         case .filterExtension: return extensionPart(controller.filterConfigurationStep)
-        case .dnsProxy: return extensionPart(controller.dnsProxyConfigurationStep)
+        case .dnsProxy: return dnsProxyPart
         case .policyDaemon: return Self.map(controller.daemonStep)
         }
     }
@@ -112,6 +112,16 @@ import ServiceManagement
     private func extensionPart(_ configuration: DeploymentStep) -> ActivationState {
         guard controller.extensionStep == .completed else { return Self.map(controller.extensionStep) }
         return configuration == .idle ? .turnedOff : Self.map(configuration)
+    }
+
+    /// Said of a DNS proxy the person had turned on. Turning it off here takes its stored settings away, so theirs are still there.
+    static let displacedProxy = """
+        Another app's DNS proxy, for example of a VPN, has taken its place, or it was switched off in System Settings. macOS runs one DNS proxy at a time.
+        """
+    private var dnsProxyPart: ActivationState {
+        let part = extensionPart(controller.dnsProxyConfigurationStep)
+        guard part == .turnedOff, controller.dnsProxyIsSwitchedOff, publishedProxySettings() != nil else { return part }
+        return .unavailable(tr(Self.displacedProxy))
     }
 
     func activate(_ component: ActivationComponent) async -> ActivationState {

@@ -23,6 +23,8 @@ import PolicyWire
     @Published private(set) var endpointSecurityStatus = "Endpoint Security extension has not been requested."
     @Published private(set) var filterConfigurationStep = DeploymentStep.idle
     @Published private(set) var dnsProxyConfigurationStep = DeploymentStep.idle
+    /// The DNS proxy's configuration is saved and macOS has it switched off, as of the last look.
+    @Published private(set) var dnsProxyIsSwitchedOff = false
     /// Resolver choice for the DNS proxy. There is deliberately no default resolver: the host UI must set this
     /// (explicit resolvers or `.system`) before activation, or call `configureDNSProxy(_:)` afterwards.
     var dnsProxySettings: DNSProxySettings?
@@ -83,6 +85,7 @@ import PolicyWire
         }
         await readAgain(\.filterConfigurationStep, from: filterConfiguration)
         await readAgain(\.dnsProxyConfigurationStep, from: dnsProxyConfiguration)
+        dnsProxyIsSwitchedOff = dnsProxyConfiguration.isConfigured && !dnsProxyConfiguration.isEnabled
         // An approval can have been given since, or taken back in System Settings: look again. Other steps are requests in flight or failed.
         if daemonStep == .idle || daemonStep == .awaitingApproval, let found = daemon.step { daemonStep = found }
         if daemonStep == .completed { daemonStep = daemon.step ?? .idle }
