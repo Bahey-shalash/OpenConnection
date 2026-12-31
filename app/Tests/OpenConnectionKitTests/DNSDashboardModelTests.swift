@@ -59,6 +59,23 @@ import Testing
         #expect(!m.subscribed && fake.subscribeCount == fake.unsubscribeCount)
     }
 
+    @Test("a page that opens while the one before still says goodbye gets the live data")
+    func thePageAfterAnotherIsLive() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1)])
+        let (goodbye, said) = AsyncStream<Void>.makeStream()
+        fake.whileUnsubscribing = { for await _ in goodbye { return } }
+        await m.acquire()
+        let leaving = Task { await m.release() }
+        await until("the page before says goodbye") { !fake.hasHandler }
+        let coming = Task { await m.acquire() }
+        await Task.yield()
+        said.yield()
+        await leaving.value
+        await coming.value
+        #expect(m.subscribed && fake.hasHandler, "the log stayed empty until the page was opened again")
+        #expect(fake.subscribeCount == 2 && fake.unsubscribeCount == 1)
+    }
+
     @Test("other users are asked for only when the monitor scope is all")
     func otherUsersAreAskedForOnlyWhenTheMonitorScopeIsAll() async throws {
         let (m, fake) = try make()

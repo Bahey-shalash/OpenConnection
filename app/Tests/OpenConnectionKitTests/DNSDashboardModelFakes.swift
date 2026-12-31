@@ -18,6 +18,8 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
     var filters: [DNSLogFilter] = []
     var subscriptions: [DNSSubscription] = []
     var failure: (any Error)?
+    /// Runs while the service is told that nobody looks any more.
+    var whileUnsubscribing: (@Sendable () async -> Void)?
     var snapshot: DNSMetricsSnapshot
     init() throws { snapshot = try Self.snapshot(queries: 10) }
 
@@ -93,6 +95,9 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
             "metrics": try JSONSerialization.jsonObject(with: WireCoding.encoder.encode(snapshot)), "lastLogSequence": last, "capacity": 2000
         ])
     }
-    func unsubscribe() async throws { lock.withLock { unsubscribeCount += 1 } }
+    func unsubscribe() async throws {
+        await whileUnsubscribing?()
+        lock.withLock { unsubscribeCount += 1 }
+    }
     func setUpdateHandler(_ h: (@Sendable (DNSPush) -> Void)?) { lock.withLock { handler = h } }
 }

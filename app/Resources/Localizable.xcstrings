@@ -4430,13 +4430,13 @@
         }
       }
     },
-    "Live. The service keeps DNS activity in memory only.": {
+    "Live. Lookups are listed only while you look, and kept only in memory.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Live. Der Dienst hält die DNS-Aktivität nur im Arbeitsspeicher."
+            "value": "Live. Abfragen werden nur aufgelistet, während Sie zusehen, und nur im Arbeitsspeicher gehalten."
           }
         }
       }

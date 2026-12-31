@@ -88,7 +88,14 @@ extension DNSLogOutcome {
 
 @MainActor @Observable public final class DNSDashboardModel {
     /// A window that opened before the service connected subscribes as soon as the source arrives.
-    public var source: (any DNSSource)? { didSet { if source == nil { subscribed = false } else if users > 0, !subscribed { Task { await start() } } } }
+    public var source: (any DNSSource)? {
+        didSet {
+            connections += 1
+            if source == nil { subscribed = false } else { Task { await followPages() } }
+        }
+    }
+    /// How often the service came or went.
+    private var connections = 0
     /// Whether other users' entries are asked for. The service honours it only for an administrator while hiding is off.
     public var includeOtherUsers: () -> Bool = { false }
     public private(set) var snapshot: DNSMetricsSnapshot?
@@ -104,6 +111,8 @@ extension DNSLogOutcome {
     private var clearedThrough: UInt64 = 0
     private var users = 0
     private var gate = false
+    /// Opens or closes the subscription at this moment.
+    private var change: Task<Void, Never>?
     public var clock: any WallClock
     public static let entryLimit = 2000
     public static let sampleLimit = 120
@@ -130,20 +139,38 @@ extension DNSLogOutcome {
     /// A window that shows DNS data calls this when it appears and `release` when it goes. The subscription lives while any is open.
     public func acquire() async {
         users += 1
-        // In a task of its own: leaving the page cancels the page's, and the next page would find no subscription.
-        if !subscribed { await Task { await startWhileUsed() }.value }
+        await followPages()
     }
     public func release() async {
         users = max(0, users - 1)
-        if users == 0 && !gate { await stop() }
+        await followPages()
     }
-    private func startWhileUsed() async {
-        await start()
-        // The last page went while it started.
-        if users == 0 && !gate { await stop() }
+    /// Returns once the subscription is as the open pages want it. One change at a time: a page often comes while the service still hears that
+    /// the one before is gone. In a task of its own, because leaving a page cancels the page's, and the next one would find no subscription.
+    private func followPages() async {
+        let running =
+            change
+            ?? Task {
+                await openOrClose()
+                change = nil
+            }
+        change = running
+        await running.value
     }
-    func start() async {
-        guard let source, !subscribed, !gate else { return }
+    private func openOrClose() async {
+        while source != nil, (users > 0) != subscribed {
+            guard users > 0 else {
+                await stop()
+                continue
+            }
+            let asked = connections
+            await start()
+            // The service refused. The page says so, and the next page or the next connection tries again.
+            if !subscribed, asked == connections { return }
+        }
+    }
+    private func start() async {
+        guard let source else { return }
         gate = true
         defer { gate = false }
         source.setUpdateHandler { [weak self] push in Task { @MainActor in self?.handle(push) } }
@@ -160,15 +187,15 @@ extension DNSLogOutcome {
             lastSequence = max(lastSequence, initial.lastSequence)
             loggingActive = initial.loggingActive
             capacity = initial.capacity
-            status = tr("Live. The service keeps DNS activity in memory only.")
+            status = tr("Live. Lookups are listed only while you look, and kept only in memory.")
         } catch {
             status = tr("DNS activity could not be read: %@", errorText(error))
         }
     }
-    func stop() async {
+    private func stop() async {
         guard let source else { return }
         source.setUpdateHandler(nil)
-        if subscribed { try? await source.unsubscribe() }
+        try? await source.unsubscribe()
         subscribed = false
     }
 
