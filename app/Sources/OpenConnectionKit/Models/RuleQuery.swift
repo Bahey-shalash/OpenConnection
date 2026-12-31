@@ -216,14 +216,17 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
                 return p.codeIdentifier == nil && p.teamIdentifier == nil && p.requireTrustedSignature != true
             }
         case .redundant:
-            // Of identical rules, keep the oldest enabled copy (the one in force), or the oldest copy when none is enabled.
-            // Every other copy is listed: removing it changes no enforcement.
+            // Of identical rules, keep the oldest of those in force in the most places. Every other copy is listed when removing it changes
+            // no enforcement: one that holds in a profile where no kept copy does stays.
             let sorted = ordinary.sorted(by: { store.metadata(for: $0.id).createdAt < store.metadata(for: $1.id).createdAt })
             let keys = sorted.map(equivalenceKey)
-            var kept: [String: Int] = [:]
-            for (i, r) in sorted.enumerated() where r.enabled != false && kept[keys[i]] == nil { kept[keys[i]] = i }
-            for i in sorted.indices where kept[keys[i]] == nil { kept[keys[i]] = i }
-            return sorted.indices.filter { kept[keys[$0]] != $0 }.map { sorted[$0] }
+            let reaches = places(where: sorted, in: store)
+            var kept: [String: Set<String?>] = [:]
+            var listed: Set<Int> = []
+            for i in sorted.indices.sorted(by: { (reaches[$0].count, $1) > (reaches[$1].count, $0) }) {
+                if let held = kept[keys[i]], reaches[i].isSubset(of: held) { listed.insert(i) } else { kept[keys[i], default: []].formUnion(reaches[i]) }
+            }
+            return sorted.indices.filter(listed.contains).map { sorted[$0] }
         case .unused:
             let cutoff = store.now.addingTimeInterval(-unusedPeriod.rawValue)
             return ordinary.filter { r in
@@ -231,6 +234,17 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
                 if let used = m.lastUsedAt { return used < cutoff }
                 return m.createdAt < cutoff
             }
+        }
+    }
+    /// The profiles each rule holds in, nil standing for none: what its switch, its profile and its group leave of them.
+    @MainActor private static func places(where rules: [Rule], in store: RuleRepository) -> [Set<String?>] {
+        let all: [String?] = [nil] + store.profiles.map(\.id)
+        let groups = Dictionary((store.policy.groups ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rules.map { rule in
+            let group = rule.groupID.flatMap { groups[$0] }
+            guard rule.enabled != false, group?.enabled != false else { return [] }
+            let off = Set(group?.disabledInProfiles ?? [])
+            return Set(all.filter { (rule.profileID == nil || rule.profileID == $0) && !($0.map(off.contains) ?? false) })
         }
     }
     /// Canonical form of a rule without its identity, enabled state and group, for finding duplicates.
