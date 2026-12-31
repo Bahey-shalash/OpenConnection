@@ -98,7 +98,7 @@ public struct ParsedArguments: Equatable, Sendable {
 
 public enum ArgumentParser {
     /// Parses `arguments` (without the command name) against `spec`. Supports `--long value`, `--long=value`,
-    /// `-x value`, `-xVALUE`, clustered flags (`-ab`), and `--` to end options. `-h/--help` stops parsing.
+    /// `-x value`, `-xVALUE`, clustered flags (`-ab`), negative numbers as arguments, and `--` to end options. `-h/--help` stops parsing.
     public static func parse(_ arguments: [String], spec: CommandSpec) throws -> ParsedArguments {
         try parse(arguments, options: spec.options, positionals: spec.positionals)
     }
@@ -119,7 +119,8 @@ public enum ArgumentParser {
         while index < arguments.count {
             let arg = arguments[index]
             index += 1
-            if optionsEnded || arg == "-" || !arg.hasPrefix("-") {
+            // A number below zero is a value: no option is a digit.
+            if optionsEnded || arg == "-" || !arg.hasPrefix("-") || arg.dropFirst().first?.isNumber == true && Double(arg) != nil {
                 result.positionals.append(arg)
                 continue
             }
