@@ -373,6 +373,7 @@ enum ModelCommands {
                 restored = .object(base.merging(incoming) { _, new in new })
             }
             keepProgramAccess(of: current, in: &restored, terminalStaysOn: args.flag("preserve-terminal-access"))
+            BackupSettings.keepWhatTheAppAloneChanges(of: current, in: &restored)
             // The app cannot read a settings object without its `settings`: other programs' keys do not make one on a service that has none.
             if !prepared.mergeSettings || restored.lookup("settings") != nil { settingsToWrite = restored }
         }

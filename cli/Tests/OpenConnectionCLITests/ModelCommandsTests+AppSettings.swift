@@ -93,4 +93,28 @@ extension ModelCommandsTests {
         #expect(run.status == 0, "\(run.err)")
         #expect(target.settingsData.isEmpty, "the app cannot read an object without its settings: \(String(decoding: target.settingsData, as: UTF8.self))")
     }
+
+    /// The service refuses all settings when these come from a program, and the rest of the file would be lost with them.
+    @Test("a restored file changes nothing that only the app may change")
+    func aRestoredFileLeavesWhatTheAppAloneChanges() async throws {
+        let allows = ##""alert":{"timeoutEnabled":true,"timeoutAction":"allow","timeoutSeconds":20}"##
+        let denies = ##""alert":{"timeoutEnabled":true,"timeoutAction":"deny","timeoutSeconds":30}"##
+        for (file, live) in [(allows, denies), (denies, allows), (allows, ##""alert":{"timeoutEnabled":true,"timeoutAction":"allow"}"##), (allows, "")] {
+            for suggested in ["", ##""expiredRules":[{"id":"new"}],"##] {
+                let source = FakeService(configuration: sampleConfiguration())
+                source.settingsData = Data("{\"expiredRules\":[{\"id\":\"old\"}],\"settings\":{\"monitor\":{\"recordHistory\":false},\(file)}}".utf8)
+                let files = MemoryFiles()
+                _ = await invoke(["export-model", "/tmp/m.json"], service: source, files: files)
+                let target = FakeService()
+                target.settingsData = Data("{\(suggested)\"settings\":{\(live)}}".utf8)
+                let before = ServiceSettings(json: target.settingsData)
+                #expect(await invoke(["restore-model", "/tmp/m.json"], service: target, files: files).status == 0)
+                let after = ServiceSettings(json: target.settingsData)
+                #expect(!after.recordHistory, "the rest is restored")
+                #expect(after.suggestedRules == before.suggestedRules)
+                #expect(!after.answersMoreQuestions(than: before))
+                #expect(file == allows || after.automaticAllow == nil, "a file may switch the automatic answer off")
+            }
+        }
+    }
 }
