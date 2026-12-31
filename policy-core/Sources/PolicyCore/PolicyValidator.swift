@@ -9,7 +9,7 @@ public enum PolicyError: Error, CustomStringConvertible {
     }
 }
 
-/// A policy that passed `PolicyValidator`, with the indexes the matcher and the ranking read, built once (SRP-CORE-03).
+/// A policy that passed `PolicyValidator`, with the indexes the matcher and the ranking read, built once.
 /// `PolicyEngine` and `DNSBlockMatcher` are built from one, so both judge the same validated rules the same way.
 public struct CompiledPolicy: Sendable {
     public let policy: Policy
@@ -25,7 +25,7 @@ public struct CompiledPolicy: Sendable {
     /// Lowercase ACE host and domain values by rule ID, for the rules whose values are written another way (`names(of:)`).
     fileprivate let aceValues: [String: [String]]
     let disabledEntries: [String: DisabledEntries]
-    /// Address rules of a blocklist group that has some of their values switched off (row 9, BUG-CORE-09): the remaining values as a set,
+    /// Address rules of a blocklist group that has some of their values switched off: the remaining values as a set,
     /// or nil when every value is off. A value is off when its addresses lie inside one disabled range, however either is written.
     let enabledAddressValues: [String: IPAddressSet?]
     /// The names each blocklist leaves out, for the profile the policy was resolved for.
@@ -74,7 +74,7 @@ public enum PolicyValidator {
             }
         }
         try policy.rules.forEachIndividual { _, rule in
-            guard Int32(exactly: rule.priority ?? 0) != nil else { throw PolicyError.invalid("Priority outside recovered Int32 domain for \(rule.id)") }
+            guard Int32(exactly: rule.priority ?? 0) != nil else { throw PolicyError.invalid("Priority outside the Int32 range for \(rule.id)") }
             try validateProtocol(rule)
             if rule.groupID.flatMap({ groups[$0]?.isBlocklist }) == true { try validateBlocklistEntry(rule) }
         }
@@ -163,7 +163,7 @@ public enum PolicyValidator {
     }
 
     /// `transport` may be nil, a named transport, or `.other` with an explicit raw IP protocol number.
-    /// A raw number is the transport's own number when both are given; 0 is the recovered "any protocol" value.
+    /// A raw number is the transport's own number when both are given; 0 stands for any protocol.
     private static func validateProtocol(_ rule: Rule) throws {
         if let number = rule.protocolNumber {
             guard (1...255).contains(number) else { throw PolicyError.invalid("IP protocol number outside 1...255 for \(rule.id)") }
@@ -186,7 +186,7 @@ public enum PolicyValidator {
         }
     }
 
-    /// Row 7: a blocklist entry is an unscoped deny of a host, domain or address, as the recovered blocklist tree represents it.
+    /// A blocklist entry is an unscoped deny of a host, domain or address; the blocklist lookup holds nothing else.
     private static func validateBlocklistEntry(_ rule: Rule) throws {
         guard rule.action == .deny, rule.presentation == nil, let kind = rule.destination?.kind, [.host, .domain, .ip, .cidr].contains(kind) else {
             throw PolicyError.invalid("Blocklist entries require deny and a host, domain or IP destination")
@@ -197,11 +197,11 @@ public enum PolicyValidator {
             rule.lifetime == nil || rule.lifetime?.kind == .forever,
             rule.hideFromMonitor != true, rule.notify != true, rule.playSound != true
         else {
-            throw PolicyError.invalid("Scoped or priority-bearing blocklist entries are not represented by the recovered blocklist tree")
+            throw PolicyError.invalid("Scoped or priority-bearing blocklist entries cannot be kept in a blocklist")
         }
     }
 
-    /// Row 9: the entries each blocklist group switches off, names as lowercase ACE and ranges as written.
+    /// The entries each blocklist group switches off, names as lowercase ACE and ranges as written.
     private static func disabledEntries(_ groups: [RuleGroup], options: PolicyEngine.Options) throws -> [String: CompiledPolicy.DisabledEntries] {
         func names(_ values: [String]?) -> Set<String> {
             Set((values ?? []).map { HostnameNormalizer.aceName($0, trailingDot: options.trailingDot) ?? $0.lowercased() })

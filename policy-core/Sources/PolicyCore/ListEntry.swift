@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a blocklist entry says besides its ID and its group: an unscoped deny of one name or address (`PolicyValidator` row 7).
+/// What a blocklist entry says besides its ID and its group: an unscoped deny of one name or address (`PolicyValidator`).
 struct ListEntry: Equatable, Sendable {
     /// The numbers are bits of `ListEntries.marks` and never leave the process.
     enum Kind: UInt8, CaseIterable, Sendable {

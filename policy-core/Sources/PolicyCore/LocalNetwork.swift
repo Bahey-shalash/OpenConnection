@@ -1,8 +1,8 @@
 import Foundation
 
-/// Which addresses are on the local network, as the engine's "Local Network" destination decides it (parity spec rows 15 and 25): the
-/// built-in set plus the policy's additional ranges. The engine's matcher, the service's map labels and the app's monitor all ask this type,
-/// so a label or a filter cannot drift from what a "Local Network" rule matches (SRP-MDL-05, BUG-MDL-06, BUG-SVC-04).
+/// Which addresses are on the local network, as the engine's "Local Network" destination decides it: the built-in set plus the policy's
+/// additional ranges. The engine's matcher, the service's map labels and the app's monitor all ask this type, so a label or a filter cannot
+/// drift from what a "Local Network" rule matches.
 public struct LocalNetwork: Sendable {
     private let additional: IPAddressSet?
 

@@ -1,8 +1,8 @@
 import Foundation
 import CryptoKit
 
-/// Maps an `LSBackupDocument` to the clone's `Configuration`. Nothing is guessed silently: a rule that cannot be carried
-/// faithfully is left out and reported, a field with no model counterpart is dropped and reported. Original code.
+/// Maps an `LSBackupDocument` to OpenConnection's `Configuration`. Nothing is guessed silently: a rule that cannot be carried
+/// faithfully is left out and reported, a field with no model counterpart is dropped and reported.
 struct LSBackupImporter {
     let document: LSBackupDocument
     let options: LSBackupImportOptions
@@ -31,7 +31,7 @@ struct LSBackupImporter {
         for key in stateKeys.sorted() {
             findings.add(
                 .lossy, path: "groups", key: key,
-                "group state \"\(key)\" (online list, update or bookkeeping data) has no counterpart in the clone's group and was dropped")
+                "group state \"\(key)\" (online list, update or bookkeeping data) has no counterpart in an OpenConnection group and was dropped")
         }
 
         // Profiles and networks.
@@ -54,14 +54,14 @@ struct LSBackupImporter {
         if ignoredLists {
             findings.add(
                 .lossy, path: "profiles", key: "ruleGroupsToActivate",
-                "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: a clone profile only "
+                "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: an OpenConnection profile only "
                     + "selects the rules that name it"
             )
         }
         if ignoredDNS {
             findings.add(
                 .lossy, path: "profiles", key: "dnsEncryptionExceptions",
-                "per-profile DNS encryption exceptions are not part of the clone's profile and were dropped")
+                "per-profile DNS encryption exceptions are not part of an OpenConnection profile and were dropped")
         }
         let profileIDs = Set(profiles.map(\.id))
         for (index, trigger) in document.networkTriggers.enumerated() {
@@ -76,7 +76,7 @@ struct LSBackupImporter {
             guard match.isWellFormed else {
                 findings.add(
                     .unsupported, path: path, key: "networkTriggers", scope: "networkTriggers.empty",
-                    "the trigger has none of the four conditions the clone can match (interface, fingerprint, SSID, VPN host); dropped")
+                    "the trigger has none of the four conditions OpenConnection can match (interface, fingerprint, SSID, VPN host); dropped")
                 continue
             }
             profiles[profiles.firstIndex { $0.id == id }!].networks.append(match)
@@ -84,7 +84,8 @@ struct LSBackupImporter {
         if !document.networkTriggers.isEmpty {
             findings.add(
                 .assumption, path: "networkTriggers", key: "networkTriggers",
-                "network trigger fields are not in the spec; read as profile plus interface, fingerprint, SSID and VPN host under several likely names")
+                "the fields of a network trigger are not known for certain; "
+                    + "read as profile plus interface, fingerprint, SSID and VPN host under several likely names")
         }
 
         // Policy-level state.
@@ -125,7 +126,7 @@ struct LSBackupImporter {
             rules.append(rule)
         }
 
-        // A blocklist group whose members are not plain global denies cannot stay a blocklist in the recovered model.
+        // A blocklist group whose members are not plain global denies cannot stay a blocklist in this model.
         for index in groups.indices where groups[index].isBlocklist {
             let members = rules.filter { $0.groupID == groups[index].id }
             if (try? PolicyValidator.validate(Policy(rules: members, groups: [groups[index]]))) == nil {
@@ -199,7 +200,8 @@ struct LSBackupImporter {
         if !document.globalDefaults.isEmpty {
             findings.add(
                 .note, path: "globalDefaults", key: "globalDefaults",
-                "\(document.globalDefaults.count) global default key(s) are returned unchanged; the clone does not interpret vendor setting names")
+                "\(document.globalDefaults.count) global default key(s) are returned unchanged; "
+                    + "OpenConnection does not interpret Little Snitch's setting names")
         }
         if document.blocklistStatistics != nil {
             findings.add(.lossy, path: "blocklistStatistics", key: "blocklistStatistics", "blocklist usage statistics are not kept")
@@ -222,7 +224,7 @@ struct LSBackupImporter {
         if document.factoryRuleSetVersion != 0 {
             findings.add(
                 .metadata, path: "factoryRuleSetVersion", key: "factoryRuleSetVersion",
-                "factory rule set version \(document.factoryRuleSetVersion) is not kept (the clone has no factory rules)")
+                "factory rule set version \(document.factoryRuleSetVersion) is not kept (OpenConnection has no factory rules)")
         }
         if let users = options.userMapping, !users.isEmpty {
             findings.add(.note, path: "users", key: "users", "user mapping applied: rules of users that are not in the mapping were not restored")
@@ -233,7 +235,7 @@ struct LSBackupImporter {
         names.compactMap { HostnameNormalizer.aceName($0, trailingDot: .significant) ?? $0.lowercased() }
     }
 
-    /// Guess (spec: the key `silentModeChange` is listed next to the profile coder and nothing more).
+    /// The values of `silentModeChange` are not known, so this reading is an assumption.
     private mutating func interpretSilentMode(_ value: JSONValue?, path: String) -> OperationMode? {
         guard let value, value != .null else { return nil }
         var mode: OperationMode?
@@ -260,7 +262,7 @@ struct LSBackupImporter {
         if mode != nil {
             findings.add(
                 .assumption, path: path, key: "silentModeChange", scope: "silentModeChange",
-                "silentModeChange was read as the operation mode (allow, deny or interactive); the spec lists the key but not its values")
+                "silentModeChange was read as the operation mode (allow, deny or interactive); its values are a guess")
         } else {
             findings.add(
                 .unsupported, path: path, key: "silentModeChange", scope: "silentModeChange.unknown",
@@ -327,7 +329,7 @@ struct LSBackupImporter {
         case .playSound:
             presentation = .playSound
             action = .allow
-        case .none: return skip(.unsupported, path, "action", "action None has no behaviour in the clone")
+        case .none: return skip(.unsupported, path, "action", "action None has no counterpart in OpenConnection")
         }
 
         // Endpoint.
@@ -338,7 +340,7 @@ struct LSBackupImporter {
         case .multicast: destination = Destination(.multicast)
         case .broadcast: destination = Destination(.broadcast)
         case .bonjour: destination = Destination(.bonjour)
-        case .bpf: return skip(.unsupported, path, "remote", "a BPF target has no destination in the clone model")
+        case .bpf: return skip(.unsupported, path, "remote", "a BPF target has no destination in OpenConnection")
         case .list: return skip(.unsupported, path, "remote-list", "a list endpoint (remote-list) has an unknown shape")
         case .hosts(let names), .domains(let names):
             var canonical: [String] = []
@@ -388,7 +390,7 @@ struct LSBackupImporter {
             if source.notificationActionCondition != nil {
                 findings.add(
                     .assumption, path: path, key: "notificationActionCondition", scope: "notifcond",
-                    "notificationActionCondition 1 and 2 were read as allowed only and denied only (the spec gives no values)")
+                    "notificationActionCondition 1 and 2 were read as allowed only and denied only (the values are a guess)")
             }
         }
 
@@ -444,13 +446,15 @@ struct LSBackupImporter {
         case 0: break
         case 2:
             guard let deadline = source.expiryDate else { return skip(path, "expiryDate", "lifetime 2 (until expiry date) without an expiry date") }
-            if deadline < options.now { return skip(.sweptTemporary, path, "expiryDate", "it has expired (\(deadline)); the vendor's cleanup removes it too") }
+            if deadline < options.now {
+                return skip(.sweptTemporary, path, "expiryDate", "it has expired (\(deadline)); Little Snitch's cleanup removes it too")
+            }
             rule.lifetime = Lifetime(.untilDate, deadline: deadline)
         case 1, 3, 4, 5:
             let kind = LifetimeKind(vendorStoredValue: source.lifetime)!
             return skip(
                 .sweptTemporary, path, "lifetime",
-                "lifetime \(source.lifetime) (\(kind.rawValue)) is tied to a process, login session or boot that no longer exists; the vendor's "
+                "lifetime \(source.lifetime) (\(kind.rawValue)) is tied to a process, login session or boot that no longer exists; Little Snitch's "
                     + "start-up sweep removes it too"
             )
         default: return skip(.unsupported, path, "lifetime", "unknown lifetime value \(source.lifetime)")
@@ -479,9 +483,11 @@ struct LSBackupImporter {
             rule.profileID = profile
         }
 
-        // Fields the clone does not keep.
+        // Fields OpenConnection does not keep.
         if source.customName != nil {
-            findings.add(.lossy, path: path, key: "customName", scope: "rules.customName", "the rule's custom name has no field in the clone and was dropped")
+            findings.add(
+                .lossy, path: path, key: "customName", scope: "rules.customName",
+                "the rule's custom name has no field in OpenConnection and was dropped")
         }
         if source.logging != 0 {
             findings.add(.lossy, path: path, key: "logging", scope: "rules.logging", "the per-rule logging setting (on/off) has no counterpart and was dropped")
@@ -537,7 +543,7 @@ struct LSBackupImporter {
                 kept.append(rule)
             } catch {
                 findings.add(
-                    .omittedRule, path: "rule \(rule.id)", key: nil, scope: "invalid.\(error)", "rule left out: the clone model rejects it (\(error))",
+                    .omittedRule, path: "rule \(rule.id)", key: nil, scope: "invalid.\(error)", "rule left out: OpenConnection rejects it (\(error))",
                     ruleSkipped: true)
             }
         }

@@ -66,7 +66,7 @@ struct ConfigurationGoldenTests {
         #expect(Set(try #require(profiles.first).keys) == ["id", "name", "mode", "priority", "networks"])
     }
 
-    /// Pins invariants.md D10: every stored raw string of the model's enumerations, and the vendor's stored lifetime values.
+    /// Pins invariants.md D10: every stored raw string of the model's enumerations, and Little Snitch's stored lifetime values.
     @Test("enumeration raw strings match the golden")
     func enumerationRawStringsMatchTheGolden() throws {
         struct Enumerations: Codable, Equatable {
@@ -86,10 +86,10 @@ struct ConfigurationGoldenTests {
         let decoded = try JSONDecoder().decode(Enumerations.self, from: try GoldenFile.read(Self.topic, "enumerations.json"))
         #expect(decoded == produced, "every committed raw string still decodes")
         for (name, value) in decoded.vendorStoredLifetime { #expect(LifetimeKind(vendorStoredValue: value)?.rawValue == name) }
-        #expect(LifetimeKind.once.vendorStoredValue == nil, "once is never stored by the vendor")
+        #expect(LifetimeKind.once.vendorStoredValue == nil, "once is never stored")
     }
 
-    /// Pins TST-CORE-02 (`Examples/demo.json`, a hand-written policy file of the CLI): it still decodes and evaluates as documented.
+    /// `Examples/demo.json`, a hand-written policy file of the CLI, still decodes and evaluates as documented.
     @Test("the demo policy file still decodes and evaluates as documented")
     func theDemoPolicyFileStillDecodesAndEvaluatesAsDocumented() throws {
         struct Input: Decodable {

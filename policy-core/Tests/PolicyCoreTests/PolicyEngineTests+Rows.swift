@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Builders for the rows of `private research notes` that `PolicyEngineTests` pins. Each test names the row it covers.
+/// Builders shared by the `PolicyEngineTests` files.
 extension PolicyEngineTests {
     func rowFlow(_ ip: String = "203.0.113.5", names: [String]? = ["api.example.com"], id: String = "f1") -> Flow {
         Flow(

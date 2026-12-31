@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec row 15: the Bonjour, multicast, broadcast and local network address sets.
+/// The Bonjour, multicast, broadcast and local network address sets.
 extension PolicyEngineTests {
     @Test("bonjour is an address set and not local names")
     func bonjourIsAnAddressSetAndNotLocalNames() throws {
@@ -30,7 +30,7 @@ extension PolicyEngineTests {
         ] {
             #expect(e.evaluate(rowFlow(address, names: nil)).action == .ask, "\(address)")
         }
-        // Rows 15 and 25: the adapter flag and interface subnets are not the source of truth.
+        // The adapter flag and interface subnets are not the source of truth.
         var adapter = rowFlow("203.0.113.77", names: nil)
         adapter.isLocalNetwork = true
         #expect(e.evaluate(adapter).action == .ask)
@@ -46,5 +46,5 @@ extension PolicyEngineTests {
         #expect(throws: (any Error).self) { try makeEngine([], local: ["not-an-address"]) }
     }
 
-    // MARK: Rows 1, 2 and 20
+    // MARK: Presentation rules
 }

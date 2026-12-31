@@ -1,29 +1,28 @@
 import Foundation
 
-/// Original matcher using recovered comparator fields and the verified ordinary/blocklist gateway.
-/// Rule matching and lifecycle remain independently implemented; unresolved orderings stay explicit.
-/// Behaviour is labelled with the rows of `private research notes` in `policy-core/README.md`.
+/// Matches a flow against the rules. The order of precedence follows Little Snitch's, so that imported rules act the same;
+/// where that order is not known, the engine says so instead of guessing.
 ///
-/// The engine assembles the decision from parts that each own one question (SRP-CORE-01): `PolicyValidator` (is the policy valid,
+/// The engine assembles the decision from parts that each own one question: `PolicyValidator` (is the policy valid,
 /// and its indexes), `RuleMatcher` (does a rule apply), `CandidateRanking` (which applicable rule is credited), `NameEvaluation`
 /// (one name's result), `Verdict` (the names combined under the mode), `PresentationMatcher` (hide, notify, sound) and
 /// `LifetimeLedger` (once-rules). `DNSBlockMatcher` is built from the same matcher and ranking.
 public struct PolicyEngine {
-    /// Choices for behaviour the evidence leaves open. Defaults are the documented best guesses.
+    /// Choices where behaviour is uncertain. The defaults are our best guesses.
     public struct Options: Sendable {
-        /// Row 12, Medium: the name macOS reports for the connection (`Flow.assertedHostname`) is evaluated too, and only a deny is taken
-        /// from it. It needs no DNS verification: a program that claims a denied name only blocks itself. The vendor also wants it to be a
-        /// verified name; here that let a connection through whenever macOS answered the lookup from its cache.
+        /// The name macOS reports for the connection (`Flow.assertedHostname`) is evaluated too, and only a deny is taken
+        /// from it. It needs no DNS verification: a program that claims a denied name only blocks itself. Requiring a verified
+        /// name, as Little Snitch does, let a connection through here whenever macOS answered the lookup from its cache.
         public var adoptAssertedNameOnlyToDeny = true
-        /// Row 21, Medium (default off): when the adapter reports a stored code requirement for the app or helper that
+        /// Default off: when the adapter reports a stored code requirement for the app or helper that
         /// is not satisfied, Allow, Ask and no-match results go to the alert in every mode (including Silent Allow).
-        /// Deny still applies. The vendor's exact outcome table is runtime-only and unverified (differential test T4).
+        /// Deny still applies.
         public var alertOnUnsatisfiedStoredRequirement = false
-        /// Rows 11 and 24: for the vendor `example.com.` is another name than `example.com`. They are the same host, and the filter reports a
-        /// name as the program wrote it, so here a program cannot step around a rule by adding the dot. `significant` is the vendor's way.
+        /// For Little Snitch `example.com.` is another name than `example.com`. They are the same host, and the filter reports a
+        /// name as the program wrote it, so here a program cannot step around a rule by adding the dot. `significant` is Little Snitch's way.
         public var trailingDot: HostnameNormalizer.TrailingDot = .stripOne
-        /// Rows 15 and 25: the vendor's local-network test does not use adapter or interface information. Set true to also
-        /// treat `Flow.isLocalNetwork == true` as local (the clone's pre-spec behaviour).
+        /// Little Snitch's local-network test does not use adapter or interface information. Set true to also
+        /// treat `Flow.isLocalNetwork == true` as local.
         public var adapterLocalNetworkFlagCounts = false
         public init() {}
     }
@@ -50,9 +49,9 @@ public struct PolicyEngine {
         return decision
     }
 
-    /// The decision for `flow` and the once-rule it consumes. Records nothing (SRP-CORE-02). `omission` leaves rules out, for an explanation.
+    /// The decision for `flow` and the once-rule it consumes. Records nothing. `omission` leaves rules out, for an explanation.
     func decide(_ flow: Flow, leavingOut omission: RuleOmission? = nil) -> (decision: Decision, consumes: String?) {
-        // Row 14: with the filter off everything is allowed and no rule is looked at.
+        // With the filter off everything is allowed and no rule is looked at.
         guard compiled.policy.filterEnabled != false else {
             return (.filterDisabled(flowID: flow.id), nil)
         }
@@ -69,13 +68,13 @@ public struct PolicyEngine {
             return (makeDecision(flow, evaluations, verdict, presentation, matcher), consumes)
         } catch {
             let decision = Decision(
-                flowID: flow.id, action: .ask, ruleID: nil, matchingRuleIDs: [], reason: "Recovered selection could not be evaluated", hideFromMonitor: false,
+                flowID: flow.id, action: .ask, ruleID: nil, matchingRuleIDs: [], reason: "The rules could not be ranked", hideFromMonitor: false,
                 notify: false, playSound: false, selectionStatus: .unresolved, unresolvedRuleIDs: [], limitations: [String(describing: error)])
             return (decision, nil)
         }
     }
 
-    /// One evaluation per name (row 12). The asserted name, or without one a suspected name, is adopted only if it yields a deny. A TCP
+    /// One evaluation per name. The asserted name, or without one a suspected name, is adopted only if it yields a deny. A TCP
     /// connection may mean any of the sites at its address, so it is denied by suspicion only when every name known there is denied.
     private func nameEvaluations(
         _ flow: Flow, names: [String?], matcher: RuleMatcher, lifetime: LifetimeFacts, leavingOut omission: RuleOmission?

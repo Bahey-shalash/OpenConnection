@@ -1,70 +1,44 @@
-import CryptoKit
 import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `LSRulesImporter` and its strict reader: what the documentation promises, what a bad file reports, address syntax and merging into a
+/// `LSRulesImporter` and its strict reader: what the format promises, what a bad file reports, address syntax and merging into a
 /// group. The topics are in the `LSRulesImporterTests+...` files.
 struct LSRulesImporterTests {
-    @Test("the saved documentation pages match their recorded hashes")
-    func theSavedDocumentationPagesMatchTheirRecordedHashes() throws {
-        struct Sources: Decodable {
-            struct Item: Decodable {
-                var file: String
-                var sha256: String
-            }
-            var sources: [Item]
+    /// A complete file of the kind a person writes: one rule for one program, and the short form list.
+    private static let updates = #"""
+        {
+          "name": "Updates", "description": "Lets the example app look for updates.",
+          "rules": [{"process": "/Applications/Example.app/Contents/MacOS/Example", "remote-hosts": "updates.example.com", "action": "allow"}],
+          "denied-remote-domains": ["ads.example.net"]
         }
-        let manifest = try JSONDecoder().decode(Sources.self, from: Data(contentsOf: LSRulesFixture.sourcesDirectory.appendingPathComponent("sources.json")))
-        #expect(manifest.sources.count == 4)
-        for item in manifest.sources {
-            let bytes = try Data(contentsOf: LSRulesFixture.sourcesDirectory.appendingPathComponent(item.file))
-            #expect(SHA256.hash(data: bytes).map { String(format: "%02x", $0) }.joined() == item.sha256, "\(item.file)")
-        }
+        """#
+
+    @Test("a complete file imports and its rules match only what they name")
+    func completeFileImportsAndItsRulesMatchOnlyWhatTheyName() throws {
+        let result = try LSRulesFixture.importText(Self.updates, LSRulesFixture.options("updates"))
+        #expect(result.group.name == "Updates")
+        #expect(result.group.descriptionText == "Lets the example app look for updates.")
+        #expect(!result.group.isBlocklist)
+        #expect(!result.report.hasLoss)
+        #expect(result.rules.count == 2)
+
+        var engine = try PolicyEngine(policy: Policy(rules: result.rules, groups: [result.group]))
+        let app = ProcessIdentity(path: "/Applications/Example.app/Contents/MacOS/Example")
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["updates.example.com"], process: app)).action == .allow)
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["updates.example.com"])).action == .ask)
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["other.example.com"], process: app)).action == .ask)
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["www.ads.example.net"])).action == .deny)
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["notads.example.net"])).action == .ask)
     }
 
-    @Test("both complete examples in the documentation import exactly")
-    func bothCompleteExamplesInTheDocumentationImportExactly() throws {
-        let examples = try LSRulesFixture.htmlExamples()
-        #expect(examples.count == 2, "the page shows exactly two complete files")
-
-        let launchBar = try LSRulesFixture.importText(examples[0], LSRulesFixture.options("launchbar"))
-        #expect(launchBar.group.name == "Example Updates")
-        #expect(launchBar.group.descriptionText == "Lets the example app look for updates.")
-        #expect(!launchBar.report.hasLoss)
-        let rule = try #require(launchBar.rules.first)
-        #expect(launchBar.rules.count == 1)
-        #expect(rule.action == .allow)
-        #expect(rule.process?.identifyingProperty == "/Applications/LaunchBar.app/Contents/MacOS/LaunchBar")
-        #expect(rule.process?.path == "/Applications/LaunchBar.app/Contents/MacOS/LaunchBar")
-        #expect(rule.destination?.kind == .host)
-        #expect(rule.destination?.value == "sw-update.obdev.at")
-        #expect(rule.direction == .outgoing, "documented default")
-        #expect(rule.ports == nil)
-        #expect(rule.transport == nil)
-        #expect(rule.enabled == nil)
-
-        // The rule really matches LaunchBar's update check and nothing else.
-        var engine = try PolicyEngine(policy: Policy(rules: launchBar.rules, groups: [launchBar.group]))
-        let bar = ProcessIdentity(path: "/Applications/LaunchBar.app/Contents/MacOS/LaunchBar")
-        #expect(engine.evaluate(LSRulesFixture.flow(names: ["sw-update.obdev.at"], process: bar)).action == .allow)
-        #expect(engine.evaluate(LSRulesFixture.flow(names: ["sw-update.obdev.at"])).action == .ask)
-        #expect(engine.evaluate(LSRulesFixture.flow(names: ["other.obdev.at"], process: bar)).action == .ask)
-
-        let social = try LSRulesFixture.importText(examples[1], LSRulesFixture.options("social"))
-        #expect(social.group.name == "Social Media Blocklist")
-        #expect(social.rules.count == 3)
-        #expect(social.rules.allSatisfy { $0.action == .deny && $0.process == nil && $0.destination?.kind == .domain && $0.direction == .outgoing })
-        #expect(social.rules.compactMap(\.destination?.value).sorted() == ["facebook.com", "twitter.com", "youtube.com"])
-        #expect(!social.report.hasLoss)
-        #expect(!social.group.isBlocklist)
-
-        // The same file as a blocklist group uses the recovered blocklist tree.
-        let blocklist = try LSRulesFixture.importText(examples[1], LSRulesFixture.options("social", blocklist: true))
-        #expect(blocklist.group.isBlocklist)
-        var blockEngine = try PolicyEngine(policy: Policy(rules: blocklist.rules, groups: [blocklist.group]))
-        #expect(blockEngine.evaluate(LSRulesFixture.flow(names: ["www.facebook.com"])).action == .deny)
-        #expect(blockEngine.evaluate(LSRulesFixture.flow(names: ["notfacebook.com"])).action == .ask)
+    @Test("a list imported as a blocklist group blocks a domain and everything below it")
+    func listImportedAsABlocklistGroupBlocksADomainAndEverythingBelowIt() throws {
+        let list = try LSRulesFixture.importText(#"{"denied-remote-domains": ["ads.example.net"]}"#, LSRulesFixture.options("ads", blocklist: true))
+        #expect(list.group.isBlocklist)
+        var engine = try PolicyEngine(policy: Policy(rules: list.rules, groups: [list.group]))
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["www.ads.example.net"])).action == .deny)
+        #expect(engine.evaluate(LSRulesFixture.flow(names: ["notads.example.net"])).action == .ask)
     }
 
     @Test("a process key becomes the process, helper or identifying property it names")
@@ -122,8 +96,8 @@ struct LSRulesImporterTests {
         #expect(try LSRulesFixture.importRule(#""process": "any", "remote": "any", "notes": "why""#).notes == "why")
     }
 
-    @Test("a rule without optional keys takes the documented defaults")
-    func aRuleWithoutOptionalKeysTakesTheDocumentedDefaults() throws {
+    @Test("a rule without optional keys takes the format's defaults")
+    func aRuleWithoutOptionalKeysTakesTheFormatsDefaults() throws {
         let rule = try LSRulesFixture.importRule(#""process": "any", "remote": "any""#)
         #expect(rule.action == .ask)
         #expect(rule.direction == .outgoing)

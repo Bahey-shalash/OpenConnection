@@ -2,8 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// The vendor's lifetime menu (`LifetimeOption`) and its preset durations (`private research notes` section 1,
-/// `private research notes`). Verdict on `.untilLogin`: a distinct stored value (3) that no menu offers.
+/// The lifetime menu (`LifetimeOption`) and its preset durations. `.untilLogin` is a distinct stored value (3) that no menu offers.
 struct LifetimeOptionTests {
     @Test("until login is a distinct value that no menu offers")
     func untilLoginIsADistinctValueThatNoMenuOffers() {

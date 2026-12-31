@@ -4,7 +4,7 @@ import Testing
 @testable import PolicyCore
 
 /// `.lsbackup` import and export against committed files: the configuration and report a hand-written backup becomes, and the exact
-/// bytes the exporter writes for the golden configuration, with and without the OpenConnection extension keys (CC-CORE-06).
+/// bytes the exporter writes for the golden configuration, with and without the OpenConnection extension keys.
 struct LSBackupGoldenTests {
     private static let topic = "LSBackup"
 

@@ -70,7 +70,7 @@ struct BlocklistParserTests {
         #expect(throws: (any Error).self) { try BlocklistParser.parse(Data(repeating: UInt8(ascii: "a"), count: 16 * 1024 * 1024 + 1)) }
     }
 
-    /// BUG-SUB-02: CRLF and CR lists number their lines like LF lists.
+    /// CRLF and CR lists number their lines like LF lists.
     @Test("rejected line numbers are the same for LF, CRLF and CR", arguments: ["\n", "\r\n", "\r"])
     func rejectedLineNumbersAreTheSameForLFCRLFAndCR(separator: String) throws {
         let lines = ["ok.example", "bad_name.example", "also.example", "bad_two.example"]

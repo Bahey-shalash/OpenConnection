@@ -1,6 +1,6 @@
 import Foundation
 
-/// The once-rules flows have consumed and the decisions repeats of those flows get (row 19). Whether a lifetime is in effect for one flow is
+/// The once-rules flows have consumed and the decisions repeats of those flows get. Whether a lifetime is in effect for one flow is
 /// `RuleMatcher.lifetimeInEffect`.
 struct LifetimeLedger: Sendable {
     private(set) var consumedOnceRules: Set<String> = []

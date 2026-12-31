@@ -1,17 +1,16 @@
 import Foundation
 
-// Typed form of the vendor `.lsbackup` JSON document (Little Snitch 7.0 beta, build 8015).
+// Typed form of Little Snitch's `.lsbackup` JSON backup, as written by Little Snitch 7.
 //
-// Source of truth: `private research notes`. The 21 top-level keys (section 3) and the 38 rule keys
-// (section 4) are the evidenced names. Where the spec marks a shape as unknown (inner group, profile, network
-// trigger and user fields, enum spelling), the types below carry the codec's *best guess*, labelled "guess" in the
-// comments. The decoder (`LSBackupReader`) is tolerant of those; this writer follows the guess. Original code.
+// The key names are known. Where the shape of a value is not (inner group, profile, network trigger and user fields, some
+// enum spellings), the types below carry a best guess, labelled "guess" in the comments. The decoder (`LSBackupReader`) is
+// tolerant of those; this writer follows the guess.
 
-/// Spec section 4: the action enum. Our encoder writes the three `.lsrules` words for filter rules (the code is
-/// shared with `.lsrules` export, so those spellings are likely) and a guess for the presentation actions.
+/// A rule's action. Our encoder writes the three `.lsrules` words for filter rules (those spellings are likely, not certain)
+/// and a guess for the presentation actions.
 public enum LSBackupAction: Equatable, Sendable {
     case none, allow, deny, ask, hideFromMonitor, notify, playSound
-    /// Vendor raw values (private research notes): None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, Notify 5, PlaySound 6.
+    /// Little Snitch's raw values: None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, Notify 5, PlaySound 6.
     public init?(rawValue: Int) {
         switch rawValue {
         case 0: self = .none
@@ -53,10 +52,10 @@ public enum LSBackupAction: Equatable, Sendable {
 
 public enum LSBackupDirection: String, Equatable, Sendable { case outgoing, incoming, both }
 
-/// The endpoint of a rule (spec section 4, keys `remote`, `remote-hosts`, `remote-domains`, `remote-addresses`, `remote-list`).
+/// The endpoint of a rule (keys `remote`, `remote-hosts`, `remote-domains`, `remote-addresses`, `remote-list`).
 public enum LSBackupRemote: Equatable, Sendable {
     case any, localNet, multicast, broadcast, bonjour
-    /// Documented keyword, but the expression's key is not in the spec and the clone model has no BPF destination.
+    /// A known keyword, but the key of its expression is not known and this model has no BPF destination.
     case bpf
     /// `remote: "list"` with the content of `remote-list` (shape unknown, kept opaque).
     case list(JSONValue?)
@@ -66,7 +65,7 @@ public enum LSBackupRemote: Equatable, Sendable {
     case addresses([String])
 }
 
-/// One entry of `rules` (`LSRule`, spec section 4). Fields default to the value the vendor omits.
+/// One entry of `rules`. Fields default to the value Little Snitch omits.
 public struct LSBackupRule: Equatable, Sendable {
     public var creationDate: Date?
     public var modificationDate: Date?
@@ -92,14 +91,14 @@ public struct LSBackupRule: Equatable, Sendable {
     public var ports: String?
     /// IP protocol number; nil means any.
     public var protocolNumber: Int?
-    /// `LSRuleLifetime` raw value, see `LifetimeKind.vendorStoredValue`.
+    /// Little Snitch's stored lifetime value, see `LifetimeKind.vendorStoredValue`.
     public var lifetime = 0
     public var expiryDate: Date?
     public var origin: Int?
     public var logging = 0
     public var factoryID = 0
     public var isProtected = false
-    /// The vendor writes `approved` only when it is false; a missing key means approved.
+    /// Little Snitch writes `approved` only when it is false; a missing key means approved.
     public var approved = true
     public var hidden = false
     public var overrideDueToCodeSignatureIssue = false
@@ -110,16 +109,16 @@ public struct LSBackupRule: Equatable, Sendable {
     public var profile: String?
     public var lastUsed: Int?
     public var useCount: Int?
-    /// Clone extension (never read by the vendor): the rule's OpenConnection ID.
+    /// OpenConnection extension (not a Little Snitch key): the rule's OpenConnection ID.
     public var cloneID: String?
-    /// Clone extension: the stricter local identity check, which `.lsbackup` cannot express.
+    /// OpenConnection extension: the stricter local identity check, which `.lsbackup` cannot express.
     public var cloneRequiresLocalIdentityBaseline: Bool?
     /// Reasons the reader could not read a field faithfully (never written). The importer leaves such a rule out.
     public var problems: [String] = []
     public init() {}
 }
 
-/// `LSRuleGroup` in the dictionary `groups` (guess: keys taken from the NSCoder names in `private research notes`).
+/// One group in the dictionary `groups` (guess: the inner key names).
 public struct LSBackupGroup: Equatable, Sendable {
     public var userProvidedName: String?
     public var userProvidedDescription: String?
@@ -137,15 +136,15 @@ public struct LSBackupGroup: Equatable, Sendable {
     }
 }
 
-/// `LSProfile` (guess: only `name` is written; the other keys are read tolerantly).
+/// One profile (guess: only `name` is written; the other keys are read tolerantly).
 public struct LSBackupProfile: Equatable, Sendable {
     public var name: String?
-    /// How the profile changes silent mode (spec lists the key only). Read as a guess, see `LSBackupReader`.
+    /// How the profile changes silent mode (only the key is known). Read as a guess, see `LSBackupReader`.
     public var silentModeChange: JSONValue?
     public var ruleGroupsToActivate: [String] = []
     public var ruleGroupsToDeactivate: [String] = []
     public var dnsEncryptionExceptions: JSONValue?
-    /// Clone extensions: operation mode word and priority.
+    /// OpenConnection extensions: operation mode word and priority.
     public var cloneMode: OperationMode?
     public var clonePriority: Int?
     public var unmappedKeys: [String] = []
@@ -186,9 +185,9 @@ public struct LSBackupUser: Equatable, Sendable {
     }
 }
 
-/// Clone-only extension object (`x-openconnection`), written only when requested. It carries state `.lsbackup`
-/// has no key for, so a restore into OpenConnection is lossless. The vendor ignores unknown keys when decoding
-/// Codable data, but that was not verified, so the default export leaves it out.
+/// The OpenConnection extension object (`x-openconnection`), written only when requested. It carries state `.lsbackup`
+/// has no key for, so a restore into OpenConnection is lossless. Whether Little Snitch ignores unknown keys was not
+/// verified, so the default export leaves it out.
 public struct LSBackupCloneExtension: Equatable, Sendable {
     public var mode: OperationMode?
     public var filterEnabled: Bool?
@@ -211,7 +210,7 @@ public struct LSBackupCloneExtension: Equatable, Sendable {
     }
 }
 
-/// The whole document (`LSDataModel`, spec section 3).
+/// The whole document.
 public struct LSBackupDocument: Equatable, Sendable {
     /// Writer's build number. nil when the file has none.
     public var bundleVersion: Int?
@@ -221,7 +220,7 @@ public struct LSBackupDocument: Equatable, Sendable {
     public var noProfilePseudoProfile = LSBackupProfile(name: "No Profile")
     public var groups: [String: LSBackupGroup] = [:]
     public var networkTriggers: [LSBackupNetworkTrigger] = []
-    /// Shapes not traced: kept opaque.
+    /// Shapes not known: kept opaque.
     public var codeRequirements: JSONValue = .object([:])
     public var lastSeenExecutableByCodeIdentifier: JSONValue = .object([:])
     public var developerTeamNames: JSONValue = .object([:])
@@ -234,7 +233,7 @@ public struct LSBackupDocument: Equatable, Sendable {
     public var statisticsModelCreationDate: Int?
     public var blocklistStatistics: JSONValue?
     public var knownNEs: [JSONValue] = []
-    /// Decode only: never written by the vendor encoder.
+    /// Decode only: never written by Little Snitch.
     public var massDeploymentLicenseKey: String?
     public var massDeploymentLicenseOwner: String?
     public var cloneExtension: LSBackupCloneExtension?
@@ -243,14 +242,14 @@ public struct LSBackupDocument: Equatable, Sendable {
 
 /// Key names, for tests and tools.
 public enum LSBackupKeys {
-    /// The 21 `LSDataModel` coding keys in declaration order (spec section 3).
+    /// The 21 top-level keys, in Little Snitch's order.
     public static let topLevel = [
         "bundleVersion", "factoryRuleSetVersion", "rules", "profiles", "noProfilePseudoProfile", "groups", "networkTriggers",
         "codeRequirements", "lastSeenExecutableByCodeIdentifier", "developerTeamNames", "defaultProfile", "globalDefaults", "users",
         "disabledDomainsInLists", "disabledHostNamesInLists", "disabledIPAddressRangesInLists", "statisticsModelCreationDate", "blocklistStatistics",
         "knownNEs", "massDeploymentLicenseKey", "massDeploymentLicenseOwner"
     ]
-    /// The 38 `LSRule` coding keys in declaration order (spec section 4).
+    /// The 38 rule keys, in Little Snitch's order.
     public static let rule = [
         "creationDate", "modificationDate", "owner", "uid", "action", "notificationActionCondition", "soundIdentifier", "bundlePathHint",
         "process", "via", "viaBundlePathHint", "customName", "remote", "remote-hosts", "remote-domains", "remote-addresses", "remote-list", "direction",
@@ -258,7 +257,7 @@ public enum LSBackupKeys {
         "disabled", "ports", "protocol", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected", "approved", "hidden",
         "overrideDueToCodeSignatureIssue", "requiresTrustedSignatureForAnyProcess", "factoryHelpText", "notes", "group", "profile", "lastUsed", "useCount"
     ]
-    /// Clone extension keys (never counted among the vendor's).
+    /// OpenConnection extension keys (never counted among Little Snitch's).
     public static let cloneTopLevel = "x-openconnection"
     public static let cloneRuleID = "x-openconnection-id"
     public static let cloneRuleBaseline = "x-openconnection-identity-baseline"
@@ -309,7 +308,7 @@ struct OpaqueJSON: Encodable {
 }
 
 extension LSBackupRule: Encodable {
-    /// Spec section 4 write conditions, with `isCodingForBackup == true`.
+    /// Which keys are written in a backup.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: BackupKey.self)
         func put<T: Encodable>(_ value: T?, _ key: String) throws { if let value { try c.encode(value, forKey: BackupKey(key)) } }
@@ -376,7 +375,7 @@ extension LSBackupRule: Encodable {
         default: String(priority)
         }
     }
-    /// Spec: "icmp" (1), "tcp" (6), "udp" (17), else a decimal string.
+    /// "icmp" (1), "tcp" (6), "udp" (17), else a decimal string.
     static func protocolWord(_ number: Int) -> String {
         switch number {
         case 1: "icmp"
@@ -447,7 +446,7 @@ extension LSBackupCloneExtension: Encodable {
 }
 
 extension LSBackupDocument: Encodable {
-    /// Spec section 3 write conditions. Keys 19 and 20 (mass deployment) are decode only and never written.
+    /// The write conditions of the top-level keys. Keys 19 and 20 (mass deployment) are decode only and never written.
     public func encode(to encoder: Encoder) throws {
         var c = encoder.container(keyedBy: BackupKey.self)
         try c.encode(bundleVersion ?? LSBackup.writerBundleVersion, forKey: BackupKey("bundleVersion"))

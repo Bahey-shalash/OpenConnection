@@ -1,6 +1,6 @@
 import Foundation
 
-/// Rows 1 and 20: the hide, notify and sound matchers. Every matching rule counts; there is no winner.
+/// The hide, notify and sound matchers. Every matching rule counts; there is no winner.
 /// Legacy flags on filter rules behave like separate rules with the same criteria and no condition.
 struct PresentationMatcher {
     struct Matches {

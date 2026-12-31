@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Internationalised and underscore names in `.lsrules` files (spec row 10).
+/// Internationalised and underscore names in `.lsrules` files.
 extension LSRulesImporterTests {
     @Test("the importer accepts internationalised names")
     func theImporterAcceptsInternationalisedNames() throws {

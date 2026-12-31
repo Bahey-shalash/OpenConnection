@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// The recovered selection rules of `PolicyEngine`: which rule is credited when several match, and what an unknown fact does.
+/// The selection rules of `PolicyEngine`: which rule is credited when several match, and what an unknown fact does.
 extension PolicyEngineTests {
     private struct Corpus: Decodable { let cases: [Case] }
     fileprivate struct Case: Decodable, Sendable, CustomTestStringConvertible {
@@ -26,11 +26,11 @@ extension PolicyEngineTests {
             id: "flow", process: ProcessIdentity(path: "/app", codeIdentifier: "example.app"), userID: 501, direction: .outgoing, transport: .tcp,
             remoteAddress: "203.0.113.5", remotePort: 443, verifiedHostnames: ["api.example.com"], timestamp: Date(timeIntervalSince1970: 1_800_000_000))
     }
-    @Test("the recovered selection corpus holds twelve cases")
+    @Test("the selection corpus holds twelve cases")
     func precedenceSelectionCorpusHoldsTwelveCases() {
         #expect(Case.all.count == 12)
     }
-    @Test("the recovered selection corpus picks the same rule in both input orders", arguments: Case.all)
+    @Test("the selection corpus picks the same rule in both input orders", arguments: Case.all)
     fileprivate func precedenceSelectionCorpusPicksTheSameRuleInBothInputOrders(test: Case) throws {
         for rules in [test.rules, Array(test.rules.reversed())] {
             var engine = try PolicyEngine(policy: Policy(rules: rules, groups: test.groups ?? []))
@@ -49,11 +49,11 @@ extension PolicyEngineTests {
             var engine = try PolicyEngine(policy: Policy(rules: rules))
             let result = engine.evaluate(precedenceFlow())
             #expect(result.action == .allow)
-            #expect(result.ruleID == rules[0].id, "the first rule in list order is credited, as the vendor did (T1c), not the lower ID")
+            #expect(result.ruleID == rules[0].id, "the first rule in list order is credited, as Little Snitch does, not the lower ID")
             #expect(result.selectionStatus == .ambiguousAttribution)
             #expect(result.unresolvedRuleIDs == ["a", "z"])
-            // Parity rows 1 and 20: a presentation flag is a separate matcher entry that fires whenever its rule
-            // matches, so it no longer depends on winning the filter decision (this expectation was `false` before).
+            // A presentation flag is a separate matcher entry that fires whenever its rule matches, so it does not depend on
+            // winning the filter decision.
             #expect(result.hideFromMonitor)
             #expect(result.hidingRuleIDs == ["a"])
         }
@@ -85,7 +85,7 @@ extension PolicyEngineTests {
     }
     @Test("a known trusted signature makes the allow an ordinary candidate")
     func aKnownTrustedSignatureMakesTheAllowAnOrdinaryCandidate() throws {
-        // Parity row 6: with `signatureTrusted == true` the allow is an ordinary candidate (was: forced Ask).
+        // With `signatureTrusted == true` the allow is an ordinary candidate.
         var input = precedenceFlow()
         input.process.signatureTrusted = true
         var rule = Rule(id: "trusted", action: .allow)
@@ -116,8 +116,7 @@ extension PolicyEngineTests {
     }
     @Test("names that disagree go to the operation mode with a warning")
     func namesThatDisagreeGoToTheOperationModeWithAWarning() throws {
-        // Parity row 12: one name matches an allow rule, the other matches nothing. The old expectation was an
-        // unresolved Ask; the vendor result is "contradictory", which mode handling decides.
+        // One name matches an allow rule, the other matches nothing. That is a contradiction, which mode handling decides.
         var input = precedenceFlow()
         input.verifiedHostnames?.append("other.example")
         var engine = try PolicyEngine(

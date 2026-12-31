@@ -2,11 +2,8 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Shared helpers for the `.lsrules` suites: the committed sources directory, import helpers and a flow builder.
+/// Shared helpers for the `.lsrules` suites: sample files, import helpers and a flow builder.
 enum LSRulesFixture {
-    static let sourcesDirectory = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
-        .appendingPathComponent("InteroperabilitySources")
-
     static func options(_ group: String = "g", unknown: LSRulesImportOptions.UnknownKeys = .reject, blocklist: Bool = false, failOnLoss: Bool = false)
         -> LSRulesImportOptions
     {
@@ -67,18 +64,4 @@ enum LSRulesFixture {
           "denied-remote-notes": "Blocked by Everything: %REMOTE%"
         }
         """
-    static func htmlExamples() throws -> [String] {
-        let html = try String(contentsOf: sourcesDirectory.appendingPathComponent("lsrules7.html"), encoding: .utf8)
-        var examples: [String] = []
-        var rest = html[...]
-        while let start = rest.range(of: "<pre><code class=\"language-json\">"),
-            let end = rest.range(of: "</code></pre>", range: start.upperBound..<rest.endIndex)
-        {
-            examples.append(
-                String(rest[start.upperBound..<end.lowerBound]).replacingOccurrences(of: "&quot;", with: "\"").replacingOccurrences(of: "&amp;", with: "&")
-                    .replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">"))
-            rest = rest[end.upperBound...]
-        }
-        return examples
-    }
 }

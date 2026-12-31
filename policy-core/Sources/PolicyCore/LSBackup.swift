@@ -1,7 +1,7 @@
 import Foundation
 
-// `.lsbackup` codec: reads and writes the vendor's JSON backup (build 8015) and maps it to and from the
-// OpenConnection `Configuration`. Evidence and field tables: `private research notes`. Original code.
+// `.lsbackup` codec: reads and writes Little Snitch's JSON backup format and maps it to and from the
+// OpenConnection `Configuration`.
 //
 //   data --LSBackupReader--> LSBackupDocument --LSBackupImporter--> Configuration (+ report)
 //   Configuration --LSBackupExporter--> LSBackupDocument --JSONEncoder--> data (+ report)
@@ -27,25 +27,25 @@ public enum LSBackupError: Error, CustomStringConvertible, Sendable {
 /// and the path of the first occurrence.
 public struct LSBackupFinding: Equatable, Codable, Sendable, CustomStringConvertible {
     public enum Kind: String, Codable, Sendable {
-        /// A key the spec does not list (top level, rule) or that the guessed inner shapes do not know. Ignored.
+        /// A key that is not part of the format (top level, rule) or that the guessed inner shapes do not know. Ignored.
         case unknownKey
         /// A known key holds a value of the wrong type or an unknown value. Ignored.
         case wrongType
-        /// A feature or value that the clone model cannot represent. Ignored.
+        /// A feature or value that this model cannot represent. Ignored.
         case unsupported
         /// A model field with no `.lsbackup` key (export) or no model field (import) was dropped; the rule itself was carried.
         case lossy
         /// A whole rule was left out because carrying it would change what it matches.
         case omittedRule
-        /// A temporary rule the vendor's own start-up sweep would remove as well (token-bound or expired lifetime).
+        /// A temporary rule that Little Snitch's own start-up clean-up would remove as well (token-bound or expired lifetime).
         case sweptTemporary
         /// The decoder read an unspecified representation as a best guess (an enum spelling, a missing owner).
         case assumption
         /// A value was rewritten to the model's canonical form.
         case normalized
-        /// Bookkeeping that the clone does not keep (creation date, origin, usage counters, factory markers).
+        /// Bookkeeping that OpenConnection does not keep (creation date, origin, usage counters, factory markers).
         case metadata
-        /// The writer's build differs from 8015 or is missing. The file is still read.
+        /// The writer's build differs from the one this codec follows, or is missing. The file is still read.
         case versionMismatch
         /// A repeated rule was dropped.
         case duplicate
@@ -126,7 +126,7 @@ public struct LSBackupUserSummary: Equatable, Sendable {
 
 public enum LSBackupFormat: String, Sendable {
     case json
-    /// `ODREPLOG.0000000`: the vendor's replicated-log `configuration*.xpl` (possibly encrypted).
+    /// `ODREPLOG.0000000`: Little Snitch's replicated-log `configuration*.xpl` (possibly encrypted).
     case replicatedLog
     /// `LTSN` header, or a 16-byte header followed by `bplist`.
     case legacy
@@ -134,11 +134,11 @@ public enum LSBackupFormat: String, Sendable {
 }
 
 public struct LSBackupExportOptions: Sendable {
-    /// Written as creation and modification date of every rule (the clone keeps neither).
+    /// Written as creation and modification date of every rule (OpenConnection keeps neither).
     public var exportDate: Date
     /// Add the `x-openconnection*` keys that carry what `.lsbackup` cannot, so a restore into OpenConnection is lossless.
     public var includeCloneExtensions: Bool
-    /// `factoryRuleSetVersion`. The clone has no factory rules, so the default 0 means "none installed".
+    /// `factoryRuleSetVersion`. OpenConnection has no factory rules, so the default 0 means "none installed".
     public var factoryRuleSetVersion: Int
     /// The `defaultProfile` (automatic profile switching default). nil leaves the key out.
     public var defaultProfileID: String?
@@ -186,7 +186,7 @@ public struct LSBackupExportResult: Sendable {
 public struct LSBackupImportResult: Sendable {
     public var document: LSBackupDocument
     public var configuration: Configuration
-    /// The backup's `globalDefaults`, unchanged. The clone does not interpret vendor keys.
+    /// The backup's `globalDefaults`, unchanged. OpenConnection does not interpret Little Snitch's setting names.
     public var globalDefaults: [String: JSONValue]
     /// The backup's `defaultProfile` if it names a profile that was carried over.
     public var defaultProfileID: String?
@@ -200,7 +200,7 @@ public enum LSBackup {
     /// Largest file read (a backup that holds large blocklists is big).
     public static let maximumBytes = 512 * 1024 * 1024
 
-    /// Mirrors the daemon loader's order (spec section 5.3): `ODREPLOG.0000000` header, then `LTSN` / `bplist`, then a leading `{`.
+    /// Tells the formats apart by their first bytes: the `ODREPLOG.0000000` header, then `LTSN` or `bplist`, then a leading `{`.
     public static func sniff(_ data: Data) -> LSBackupFormat {
         let bytes = [UInt8](data.prefix(22))
         if data.count > 21, bytes.starts(with: Array("ODREPLOG.0000000".utf8)) { return .replicatedLog }
@@ -215,7 +215,7 @@ public enum LSBackup {
         case .json: break
         case .replicatedLog:
             throw LSBackupError.format(
-                "This is the vendor's replicated-log configuration file (configuration*.xpl), which may be encrypted. Only JSON backups (.lsbackup) are read.")
+                "This is Little Snitch's own configuration file (configuration*.xpl), which may be encrypted. Only JSON backups (.lsbackup) are read.")
         case .legacy: throw LSBackupError.format("This is a legacy configuration file. Only JSON backups (.lsbackup) are read.")
         case .unknown: throw LSBackupError.format("Unknown file format: a .lsbackup file is a JSON document that starts with '{'.")
         }
@@ -229,7 +229,7 @@ public enum LSBackup {
         return (document, report)
     }
 
-    /// Reads a backup and maps it to the clone's model. The report merges the reader's and the mapper's findings.
+    /// Reads a backup and maps it to OpenConnection's model. The report merges the reader's and the mapper's findings.
     public static func `import`(_ data: Data, options: LSBackupImportOptions) throws -> LSBackupImportResult {
         let (document, readReport) = try decode(data)
         return try map(document, readerReport: readReport, options: options)
@@ -247,7 +247,7 @@ public enum LSBackup {
         return result
     }
 
-    /// Maps the clone's model to a backup document and serialises it (pretty printed, sorted keys, unescaped slashes, ISO 8601 dates).
+    /// Maps OpenConnection's model to a backup document and serialises it (pretty printed, sorted keys, unescaped slashes, ISO 8601 dates).
     public static func export(_ configuration: Configuration, options: LSBackupExportOptions) throws -> LSBackupExportResult {
         var exporter = LSBackupExporter(configuration: configuration, options: options)
         let (document, report) = try exporter.run()
@@ -255,7 +255,7 @@ public enum LSBackup {
         return LSBackupExportResult(document: document, data: try encode(document), report: report)
     }
 
-    /// The vendor writer's settings: `[.prettyPrinted, .withoutEscapingSlashes, .sortedKeys]`, dates as ISO 8601.
+    /// Little Snitch's writer settings: `[.prettyPrinted, .withoutEscapingSlashes, .sortedKeys]`, dates as ISO 8601.
     public static func encode(_ document: LSBackupDocument) throws -> Data {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .withoutEscapingSlashes, .sortedKeys]

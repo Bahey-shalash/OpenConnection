@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec row 9: disabled blocklist entries.
+/// Disabled blocklist entries.
 extension PolicyEngineTests {
     @Test("a disabled domain skips only that suffix")
     func aDisabledDomainSkipsOnlyThatSuffix() throws {
@@ -46,7 +46,7 @@ extension PolicyEngineTests {
         #expect(throws: (any Error).self) { try makeEngine([], groups: [RuleGroup(id: "plain", disabledDomains: ["x.example"])]) }
     }
 
-    /// BUG-CORE-09: disabled address ranges are compared as parsed intervals, and a list-valued rule keeps its enabled values.
+    /// Disabled address ranges are compared as parsed intervals, and a list-valued rule keeps its enabled values.
     @Test("disabled IP ranges match by interval and per value")
     func disabledIPRangesMatchByIntervalAndPerValue() throws {
         func action(_ values: [String], disabled: [String], address: String) throws -> Action {
@@ -70,5 +70,5 @@ extension PolicyEngineTests {
         #expect(try action(["203.0.113.5"], disabled: ["192.0.2.0/24"], address: "203.0.113.5") == .deny)
     }
 
-    // MARK: Row 19
+    // MARK: Lifetimes
 }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec rows 6, 14 and 21 and the runtime comparison T1 and T2: the operation mode, the filter switch and unverified signatures.
+/// The operation mode, the filter switch and unverified signatures.
 extension PolicyEngineTests {
     @Test("an ask winner follows the silent modes and allow and deny rules do not")
     func anAskWinnerFollowsTheSilentModesAndAllowAndDenyRulesDoNot() throws {
@@ -34,9 +34,9 @@ extension PolicyEngineTests {
         e = try makeEngine([hostRule("deny", .deny, "api.example.com")], filterEnabled: true)
         #expect(e.evaluate(rowFlow()).action == .deny)
     }
-    // MARK: Runtime comparison against Little Snitch 8015 (VM, 27 October 2026)
+    // MARK: Behaviour matched to Little Snitch
 
-    /// T1a/b: two rules identical except the action → the deny rule decides (the allow rule was never credited).
+    /// Two rules identical except the action: the deny rule decides.
     @Test("two rules identical except the action deny")
     func twoRulesIdenticalExceptTheActionDeny() throws {
         var e = try makeEngine([hostRule("allow", .allow, "api.example.com"), hostRule("deny", .deny, "api.example.com")], mode: .silentAllow)
@@ -44,8 +44,8 @@ extension PolicyEngineTests {
         e = try makeEngine([hostRule("deny", .deny, "api.example.com"), hostRule("allow", .allow, "api.example.com")], mode: .silentAllow)
         #expect(e.evaluate(rowFlow()).action == .deny, "order does not matter")
     }
-    /// T2: an ICMP flow (no port) to an address with "deny port 443" and "allow any port" is allowed by the any-port rule; the
-    /// port-restricted rule does not match a portless flow. A deny-any rule does apply to ICMP (T2c).
+    /// An ICMP flow (no port) to an address with "deny port 443" and "allow any port" is allowed by the any-port rule; the
+    /// port-restricted rule does not match a portless flow. A deny-any rule does apply to ICMP.
     @Test("a portless ICMP flow skips port restricted rules")
     func aPortlessICMPFlowSkipsPortRestrictedRules() throws {
         var deny443 = Rule(id: "deny443", action: .deny, destination: Destination(.ip, "192.0.2.1"))
@@ -72,8 +72,8 @@ extension PolicyEngineTests {
         #expect(e.evaluate(input).action == .allow)
         var on = PolicyEngine.Options()
         on.alertOnUnsatisfiedStoredRequirement = true
-        // T4 (Little Snitch 8015 in the VM): changed code hash under an allow rule → identity alert in Alert and Silent Allow,
-        // silent denial in Silent Deny.
+        // As in Little Snitch: a changed code hash under an allow rule gives an identity alert in Alert and Silent Allow,
+        // and a silent denial in Silent Deny.
         for (rules, mode, expected, label) in [
             ([hostRule("allow", .allow, "api.example.com")], OperationMode.silentAllow, Action.ask, "allow rule, silent allow"),
             ([hostRule("allow", .allow, "api.example.com")], .interactive, .ask, "allow rule, alert mode"),
@@ -145,5 +145,5 @@ extension PolicyEngineTests {
         #expect(e.evaluate(input).selectionStatus == .unresolved, "unknown trust stays unresolved")
     }
 
-    // MARK: Row 15
+    // MARK: Address sets
 }

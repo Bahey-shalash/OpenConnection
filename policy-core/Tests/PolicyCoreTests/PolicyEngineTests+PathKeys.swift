@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec row 13: a rule written for a translocated or temporary path still matches the moved app.
+/// A rule written for a translocated or temporary path still matches the moved app.
 extension PolicyEngineTests {
     @Test("a rule matches a translocated app by its canonical or raw path")
     func ruleMatchesATranslocatedAppByItsCanonicalOrRawPath() throws {

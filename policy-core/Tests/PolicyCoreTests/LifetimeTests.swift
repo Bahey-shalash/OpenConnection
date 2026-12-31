@@ -2,12 +2,11 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `Lifetime`: when a date has passed and which lifetimes end by themselves. The engine and the app read the same test
-/// (OCP-CORE-03, SRP-MDL-05).
+/// `Lifetime`: when a date has passed and which lifetimes end by themselves. The engine and the app read the same test.
 struct LifetimeTests {
     static let now = Date(timeIntervalSince1970: 2_000)
 
-    /// Row 19: a deadline equal to now is still live; the engine and the app's checks read this one test.
+    /// A deadline equal to now is still live; the engine and the app's checks read this one test.
     @Test("a date has passed only when it is earlier than now")
     func dateHasPassedOnlyWhenItIsEarlierThanNow() {
         let lifetime = Lifetime(.untilDate, deadline: Self.now)

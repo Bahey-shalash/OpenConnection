@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec rows 1, 2, 20, 22 and 23: hide, notify and sound rules, BPF targets and unapproved rules.
+/// Hide, notify and sound rules, BPF targets and unapproved rules.
 extension PolicyEngineTests {
     @Test("hide rules are a separate matcher")
     func hideRulesAreASeparateMatcher() throws {
@@ -81,7 +81,7 @@ extension PolicyEngineTests {
         #expect(throws: (any Error).self) { try makeEngine([rule], groups: [RuleGroup(id: "list", isBlocklist: true)]) }
     }
 
-    // MARK: Rows 10 and 11
+    // MARK: Host names
 
     @Test("BPF target rules are excluded from every matcher")
     func bpfTargetRulesAreExcludedFromEveryMatcher() throws {
@@ -122,5 +122,5 @@ extension PolicyEngineTests {
         #expect(result.blocklistHit?.kind == .domain)
     }
 
-    // MARK: Row 13 and 27
+    // MARK: Identifying properties
 }

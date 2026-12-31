@@ -30,8 +30,8 @@ struct PrecedenceEndpointComparatorTests {
         let small = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: 1)
         let huge = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: 3.402823669209385e38)
         #expect(try PrecedenceEndpointComparator.compare(small, huge) == .above)
-        let missingSetObservedZero = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: 0)
-        #expect(try PrecedenceEndpointComparator.compare(missingSetObservedZero, small) == .above)
+        let missingSetCountedZero = PrecedenceEndpointFields(rawKind: 1, ipAddressCount: 0)
+        #expect(try PrecedenceEndpointComparator.compare(missingSetCountedZero, small) == .above)
         #expect(throws: (any Error).self) { try PrecedenceEndpointComparator.compare(PrecedenceEndpointFields(rawKind: 1), small) }
         #expect(throws: (any Error).self) { try PrecedenceEndpointComparator.compare(PrecedenceEndpointFields(rawKind: 1, ipAddressCount: .nan), small) }
     }

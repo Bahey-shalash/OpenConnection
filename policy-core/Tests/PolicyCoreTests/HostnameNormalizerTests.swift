@@ -2,13 +2,13 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `HostnameNormalizer`: the ACE form of a name (spec row 10) and the plain ASCII name a setting takes verbatim (SRP-CFG-06).
+/// `HostnameNormalizer`: the ACE form of a name and the plain ASCII name a setting takes verbatim.
 struct HostnameNormalizerTests {
     @Test(
-        "a name is written in ACE form as the recovered vectors say",
+        "a name is written in ACE form as the test vectors say",
         arguments: [
             ("bücher.example", "xn--bcher-kva.example"),
-            // Row 24: the trailing dot is kept.
+            // The trailing dot is kept.
             ("MÜNCHEN.de.", "xn--mnchen-3ya.de."),
             // IDNA-2003 folds the sharp s.
             ("Straße.example", "strasse.example"),

@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec rows 5, 16 and 17: the limits on values imported from the vendor formats.
+/// The limits on values imported from Little Snitch's formats.
 struct VendorValueLimitsTests {
-    @Test("imported values are held to the vendor limits")
-    func importedValuesAreHeldToTheVendorLimits() throws {
+    @Test("imported values are held to Little Snitch's limits")
+    func importedValuesAreHeldToLittleSnitchsLimits() throws {
         #expect(VendorValueLimits.priorityRange == 0...4)
         #expect(!VendorValueLimits.isVendorInternalPriority(1))
         #expect(VendorValueLimits.isVendorInternalPriority(2))

@@ -11,7 +11,7 @@ public struct LSRulesImportOptions: Sendable {
     /// Identifier of the PolicyCore rule group that receives the rules.
     public var groupID: String
     public var unknownKeys: UnknownKeys
-    /// Create a blocklist group (recovered blocklist semantics) instead of an ordinary one. Only valid for
+    /// Create a blocklist group, ranked as blocklists are, instead of an ordinary one. Only valid for
     /// files that consist of `denied-remote-*` entries, because blocklist entries are global outgoing denies.
     public var asBlocklistGroup: Bool
     /// Throw `LSRulesError.lossy` instead of returning a report that contains lost information.

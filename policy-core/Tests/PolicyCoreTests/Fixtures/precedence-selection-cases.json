@@ -1,12 +1,4 @@
 {
-  "source": {
-    "artifact_sha256": "n/a",
-    "comparator": "n/a",
-    "endpoint_comparator": "n/a",
-    "ordinary_callbacks": ["n/a", "n/a"],
-    "blocklist_gateway": "n/a",
-    "note": "Expected winners for pairs of rules, as regression fixtures."
-  },
   "cases": [
     {"name":"action-deny-outranks-allow-without-ID-tie", "rules":[{"id":"a-allow","action":"allow"},{"id":"z-deny","action":"deny"}], "expectedRuleID":"z-deny", "expectedAction":"deny"},
     {"name":"narrower-port-union-before-owner-specificity", "rules":[{"id":"owner","action":"deny","ports":[{"lower":400,"upper":500}],"userID":501},{"id":"port","action":"allow","ports":[{"lower":443,"upper":443}]}], "expectedRuleID":"port", "expectedAction":"allow"},

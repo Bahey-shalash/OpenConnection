@@ -3,9 +3,9 @@ import Testing
 
 struct PrecedenceRuleComparatorTests {
     @Test(
-        "the endpoint primary rank follows the observed table",
+        "the endpoint primary rank follows the table",
         arguments: zip([UInt8](0...13), [0, 10, 7, 6, 2, 0, 0, 4, 0, 0, 5, 3, 0, 1]))
-    func endpointPrimaryRankFollowsTheObservedTable(rawKind: UInt8, rank: Int) throws {
+    func endpointPrimaryRankFollowsTheTable(rawKind: UInt8, rank: Int) throws {
         #expect(try PrecedenceRuleComparator.endpointPrimaryRank(rawKind: rawKind) == rank)
     }
     @Test("a list endpoint ranks by whether its IP ranges are empty and an unknown kind is refused")
@@ -42,8 +42,8 @@ struct PrecedenceRuleComparatorTests {
         #expect(try PrecedenceRuleComparator.processPrecedence(primary: 3, via: 2) == 14)
         #expect(throws: (any Error).self) { try PrecedenceRuleComparator.processPrecedence(primary: 4, via: 0) }
     }
-    @Test("a specific user, a direction and the action rank in the observed order")
-    func aSpecificUserADirectionAndTheActionRankInTheObservedOrder() throws {
+    @Test("a specific user, a direction and the action rank in order")
+    func aSpecificUserADirectionAndTheActionRankInOrder() throws {
         var left = PrecedenceRuleFields(userID: 501)
         var right = PrecedenceRuleFields()
         #expect(try PrecedenceRuleComparator.compare(left, right, endpointOrdering: .equal) == .above)

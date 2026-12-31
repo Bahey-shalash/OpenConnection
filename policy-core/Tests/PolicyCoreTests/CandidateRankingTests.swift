@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `CandidateRanking.credit`, the one credit walk the engine and `DNSBlockMatcher` share (BUG-CORE-02, SRP-CORE-01). Candidates
+/// `CandidateRanking.credit`, the one credit walk the engine and `DNSBlockMatcher` share. Candidates
 /// here are plain list positions, so each case states the ranking it assumes.
 struct CandidateRankingTests {
     struct Hit {

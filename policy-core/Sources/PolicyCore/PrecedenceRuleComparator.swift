@@ -30,10 +30,10 @@ public struct PrecedenceRuleFields: Sendable {
 /// Compares two rules by the order of precedence.
 /// It does not establish how callers choose winners or combine rule trees.
 public enum PrecedenceRuleComparator {
-    /// Observed primary rank table only; equal ranks still need type-specific comparison.
+    /// Primary rank table only; equal ranks still need type-specific comparison.
     public static func endpointPrimaryRank(rawKind: UInt8, ipAddressRangesEmpty: Bool? = nil) throws -> Int {
         if rawKind == 14 {
-            guard let ipAddressRangesEmpty else { throw PolicyError.invalid("List endpoint requires observed ipAddressRanges emptiness") }
+            guard let ipAddressRangesEmpty else { throw PolicyError.invalid("List endpoint needs to know whether it has address ranges") }
             return ipAddressRangesEmpty ? 8 : 9
         }
         let ranks = [0, 10, 7, 6, 2, 0, 0, 4, 0, 0, 5, 3, 0, 1]
@@ -51,8 +51,7 @@ public enum PrecedenceRuleComparator {
         return (0...6).contains(raw) ? ranks[Int(raw)] : -1
     }
 
-    /// endpointOrdering must come from endpoint comparison evidence. Its secondary logic
-    /// is deliberately not guessed here. options bit 0 skips priority.
+    /// `endpointOrdering` is the result of the endpoint comparison, which is not decided here. Options bit 0 skips priority.
     public static func compare(_ lhs: PrecedenceRuleFields, _ rhs: PrecedenceRuleFields, endpointOrdering: PrecedenceRuleOrdering, options: UInt64 = 0) throws
         -> PrecedenceRuleOrdering
     {

@@ -1,21 +1,14 @@
 import Foundation
 
-// Rule lifetimes as the vendor stores and offers them.
+// The lifetimes a rule can be given, the menu entries for them and the values they are stored as (Little Snitch's, so
+// that backups keep their meaning).
 //
-// Evidence: `private research notes` (stored `LSRuleLifetime` values, from the CFString table behind the
-// rule description: Permanent 0, UntilQuit 1, UntilExpiryDate 2, UntilLogin 3, UntilLogout 4, UntilRestart 5) and
-// `private research notes` (the menus the Agent and Settings show, and the option-to-stored-value mapping).
-// Original code; no vendor code is used.
-//
-// Verdict on `.untilLogin` (27 October 2026): it is **not** the vendor's "Until Logout" and not a modelling mistake.
-// The vendor has two separate stored values, UntilLogin = 3 and UntilLogout = 4. The menus only ever create 4: the
-// alert and Settings option called "Until Logout" is stored as 4 and "Until Restart" as 5. Value 3 is never offered
-// by any menu, but a data model (and so a `.lsbackup` file) can contain it, the daemon's start-up sweep removes it
-// like the others, and the client-connection routine collects it. The clone keeps `.untilLogin` as that distinct,
-// non-offered stored value. A user interface must not list it; use `LifetimeOption.alertOptions` / `settingsOptions`.
+// `.untilLogin` is not "Until Logout". There are two stored values, UntilLogin = 3 and UntilLogout = 4, and the menus
+// only ever create 4; "Until Restart" is 5. Value 3 can still arrive in a `.lsbackup` file, so it stays as a distinct
+// stored value. A user interface must not list it; use `LifetimeOption.alertOptions` / `settingsOptions`.
 
 extension LifetimeKind {
-    /// The vendor's stored `LSRuleLifetime` raw value, or nil for `once`, which the vendor never stores
+    /// Little Snitch's stored lifetime value, or nil for `once`, which is never stored there
     /// (its "Once" menu entry answers the connection without creating a rule).
     public var vendorStoredValue: Int? {
         switch self {
@@ -29,7 +22,7 @@ extension LifetimeKind {
         }
     }
 
-    /// The kind stored under a vendor raw value. nil for a value outside 0...5.
+    /// The kind stored under a stored value. nil for a value outside 0...5.
     public init?(vendorStoredValue value: Int) {
         switch value {
         case 0: self = .forever
@@ -42,12 +35,12 @@ extension LifetimeKind {
         }
     }
 
-    /// The lifetimes a rule editor may offer for a new rule: every vendor menu lifetime plus an absolute date.
+    /// The lifetimes a rule editor may offer for a new rule: every menu lifetime plus an absolute date.
     /// `untilLogin` and `once` are left out (see the file comment).
     public static let selectableKinds: [LifetimeKind] = [.forever, .untilProcessExit, .untilLogout, .untilRestart, .untilDate]
 
     /// What a token-bound lifetime is tied to, or nil for a lifetime with no token. The one table of which lifetimes carry a token:
-    /// the engine, the validator and the editors read it (OCP-CORE-03).
+    /// the engine, the validator and the editors read it.
     public var tokenBinding: LifetimeTokenBinding? {
         switch self {
         case .untilProcessExit: .processInstance
@@ -67,7 +60,7 @@ public enum LifetimeTokenBinding: Sendable { case processInstance, loginSession,
 
 extension Lifetime {
     /// Whether the deadline of a date lifetime has passed at `now`. A rule is live until its deadline is earlier than `now`, so it is
-    /// still live when they are equal (High confidence, row 19). False for every other lifetime and for a date lifetime without a date.
+    /// still live when they are equal. False for every other lifetime and for a date lifetime without a date.
     /// The engine and the app's expiry texts and removal all decide expiry here.
     public func hasExpired(at now: Date) -> Bool { kind == .untilDate && (deadline.map { $0 < now } ?? false) }
 
@@ -75,7 +68,7 @@ extension Lifetime {
     public var isTemporary: Bool { kind != .forever }
 }
 
-/// The vendor's six preset durations in seconds (Agent static dictionary at `n/a`, main `n/a`).
+/// The six preset durations in seconds.
 public enum LifetimeDuration {
     public static let oneMinute: TimeInterval = 60
     public static let tenMinutes: TimeInterval = 600
@@ -83,16 +76,16 @@ public enum LifetimeDuration {
     public static let oneDay: TimeInterval = 86_400
     public static let sevenDays: TimeInterval = 604_800
     public static let thirtyDays: TimeInterval = 2_592_000
-    /// Ascending, as the vendor sorts them.
+    /// Ascending.
     public static let presets: [TimeInterval] = [oneMinute, tenMinutes, twoHours, oneDay, sevenDays, thirtyDays]
 }
 
-/// One entry of the vendor's lifetime menu (the alert pop-up and the Settings default pop-up).
+/// One entry of the lifetime menu (the alert pop-up and the Settings default pop-up).
 public enum LifetimeOption: Hashable, Sendable {
     case forever, untilQuit, untilLogout, untilRestart
-    /// One of `LifetimeDuration.presets`. Other values are not offered by the vendor.
+    /// One of `LifetimeDuration.presets`. Other values are not offered.
     case duration(TimeInterval)
-    /// Answers this one connection and creates no rule (clone: a `LifetimeKind.once` rule, consumed per flow).
+    /// Answers this one connection and creates no rule in Little Snitch; here a `LifetimeKind.once` rule, consumed per flow.
     case once
 
     /// Alert pop-up, top to bottom: Forever | Until Quit, Until Logout, Until Restart | 1 min ... 30 days | Once.
@@ -126,7 +119,7 @@ public enum LifetimeOption: Hashable, Sendable {
         }
     }
 
-    /// The menu-item tag, which the vendor also stores in the user default `defaultRuleLifetimeForCreatingRulesInAlert`:
+    /// The menu tag, numbered as in Little Snitch's default rule lifetime setting:
     /// Forever 0, Until Quit 1, Until Logout 2, Until Restart 3, Once 100, a duration -(seconds / 60).
     public var menuTag: Int {
         switch self {
@@ -139,7 +132,7 @@ public enum LifetimeOption: Hashable, Sendable {
         }
     }
 
-    /// The option for a stored menu tag; nil for a tag the vendor does not decode (including a negative tag whose
+    /// The option for a stored menu tag; nil for an unknown tag (including a negative tag whose
     /// duration is not one of the six presets).
     public init?(menuTag tag: Int) {
         switch tag {
@@ -158,7 +151,7 @@ public enum LifetimeOption: Hashable, Sendable {
     }
 
     /// The stored lifetime kind: Until Logout is `untilLogout` (stored 4), Until Restart `untilRestart` (5), a
-    /// duration `untilDate` (2). `once` maps to the clone-only kind (the vendor stores nothing).
+    /// duration `untilDate` (2). `once` maps to our own kind (Little Snitch stores nothing).
     public var kind: LifetimeKind {
         switch self {
         case .forever: .forever
@@ -170,7 +163,7 @@ public enum LifetimeOption: Hashable, Sendable {
         }
     }
 
-    /// The `LSRuleLifetime` raw value the vendor would store; nil for Once.
+    /// The value Little Snitch would store; nil for Once.
     public var vendorStoredValue: Int? { kind.vendorStoredValue }
 
     /// Builds the lifetime of a new rule. A duration becomes an absolute deadline `seconds` after `now`. Until Quit,

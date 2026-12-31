@@ -13,9 +13,9 @@ public enum PrivateFile {
     }
 
     /// Writes `data` to a temporary file in the same folder that is created with mode 0600, puts it on the disk and renames it over `url`.
-    /// The file never exists with a wider mode, not even for an instant (invariants D03, BUG-CORE-08), and a power cut leaves the old file or
-    /// the new one, never an empty one. A thrown error always means the old file is still in place: no step that can fail follows the rename
-    /// (BUG-SVC-07). A file that only repeats another need not be `isDurable`. `beforeRename` runs on the finished temporary file.
+    /// The file never exists with a wider mode, not even for an instant (invariants D03), and a power cut leaves the old file or
+    /// the new one, never an empty one. A thrown error always means the old file is still in place: no step that can fail follows the rename.
+    /// A file that only repeats another need not be `isDurable`. `beforeRename` runs on the finished temporary file.
     public static func write(_ data: Data, to url: URL, isDurable: Bool = true, beforeRename: (URL) throws -> Void = { _ in }) throws {
         let folder = url.deletingLastPathComponent()
         let temporary = folder.appendingPathComponent(".\(url.lastPathComponent).\(UUID().uuidString).tmp")

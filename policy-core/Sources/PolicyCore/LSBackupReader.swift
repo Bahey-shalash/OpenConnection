@@ -2,7 +2,7 @@ import Foundation
 
 /// Tolerant reader: strict JSON syntax (via `StrictJSON`), then a lenient walk over the tree. Unknown keys, values of
 /// the wrong type and unspecified enum spellings are recorded in the findings instead of failing the read. Only a
-/// document that is not an object, or has none of the known top-level keys, is refused. Original code.
+/// document that is not an object, or has none of the known top-level keys, is refused.
 struct LSBackupReader {
     var findings = LSBackupFindings()
     var versionMismatch: LSBackupVersionMismatch?
@@ -16,7 +16,7 @@ struct LSBackupReader {
     private static let topKeys = Set(LSBackupKeys.topLevel).union([LSBackupKeys.cloneTopLevel])
     private static let ruleKeys = Set(LSBackupKeys.rule).union([LSBackupKeys.cloneRuleID, LSBackupKeys.cloneRuleBaseline])
     private static let groupKeys: Set<String> = ["userProvidedName", "userProvidedDescription", "factoryName", "factoryDescription", "isActive", "isBlocklist"]
-    /// Group keys named in the spec (section 4) and the NSCoder evidence that carry subscription and bookkeeping state.
+    /// Group keys that carry subscription and bookkeeping state.
     private static let groupStateKeys: Set<String> = [
         "type", "creationDate", "loadFromURL", "redirectedToURL", "updateInterval", "updateStatus", "lastSuccessfulUpdate", "lastFailedUpdate",
         "lastUpdateError", "lastUpdateInvalidDomainsCount", "lastModifyingUpdate", "lastModifyingUpdateModification", "lastModifyingUpdateRulesAddedCount",
@@ -42,7 +42,7 @@ struct LSBackupReader {
         for key in object.keys.sorted() where !known.contains(key) && !mappedElsewhere.contains(key) {
             findings.add(
                 .unknownKey, path: path.isEmpty ? key : path + "." + key, key: key, scope: scope + "." + key,
-                "\"\(key)\" is not a key of this part of the format as far as the spec records; ignored")
+                "\"\(key)\" is not a known key of this part of the format; ignored")
         }
     }
     private mutating func string(_ o: [String: JSONValue], _ key: String, path: String, scope: String) -> String? {
@@ -85,8 +85,8 @@ struct LSBackupReader {
         }
         return result
     }
-    /// ISO 8601 text (the vendor's strategy). A number is read as seconds since 2001-01-01, which is what an encoder without
-    /// the `.iso8601` strategy writes (guess, reported as an assumption).
+    /// ISO 8601 text, as Little Snitch writes it. A number is read as seconds since 2001-01-01, which is what an encoder without
+    /// the `.iso8601` strategy writes (an assumption, and reported as one).
     private mutating func date(_ o: [String: JSONValue], _ key: String, path: String, scope: String) -> Date? {
         guard let value = o[key] else { return nil }
         switch value {
@@ -97,7 +97,7 @@ struct LSBackupReader {
             if let seconds = Double(text) {
                 findings.add(
                     .assumption, path: path + "." + key, key: key, scope: scope + "." + key,
-                    "a number was read as seconds since 2001-01-01 (the spec says dates are ISO 8601 strings)")
+                    "a number was read as seconds since 2001-01-01 (dates should be ISO 8601 strings)")
                 return Date(timeIntervalSinceReferenceDate: seconds)
             }
         default:
@@ -190,7 +190,7 @@ struct LSBackupReader {
         }
         document.massDeploymentLicenseKey = string(top, "massDeploymentLicenseKey", path: "", scope: "")
         document.massDeploymentLicenseOwner = string(top, "massDeploymentLicenseOwner", path: "", scope: "")
-        if let members = object(top[LSBackupKeys.cloneTopLevel], path: LSBackupKeys.cloneTopLevel, what: "the clone extension") {
+        if let members = object(top[LSBackupKeys.cloneTopLevel], path: LSBackupKeys.cloneTopLevel, what: "OpenConnection's own part") {
             var ext = LSBackupCloneExtension()
             if let word = string(members, "mode", path: LSBackupKeys.cloneTopLevel, scope: "ext") { ext.mode = OperationMode(rawValue: word) }
             ext.filterEnabled = bool(members, "filterEnabled", path: LSBackupKeys.cloneTopLevel, scope: "ext")
@@ -350,7 +350,7 @@ struct LSBackupReader {
                     rule.action = action
                     findings.add(
                         .assumption, path: path + ".action", key: "action", scope: scope + ".action#int",
-                        "action given as a number was read with the recovered raw values (None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, "
+                        "action given as a number was read with the known raw values (None 0, Allow 1, Deny 2, Ask 3, HideFromMonitor 4, "
                             + "Notify 5, PlaySound 6)"
                     )
                 } else {
@@ -369,7 +369,9 @@ struct LSBackupReader {
                 rule.problems.append("unreadable action")
             }
         } else {
-            findings.add(.assumption, path: path, key: "action", scope: scope + ".action#missing", "no action key (the vendor always writes it); read as ask")
+            findings.add(
+                .assumption, path: path, key: "action", scope: scope + ".action#missing",
+                "no action key (Little Snitch always writes it); read as ask")
         }
         if let raw = o["notificationActionCondition"] {
             if let integer = Self.integer(raw), (0...2).contains(integer) {
@@ -405,7 +407,7 @@ struct LSBackupReader {
             }
             findings.add(
                 .assumption, path: path + ".direction", key: "direction", scope: scope + ".direction#int",
-                "direction given as a number was read with the recovered raw values (Incoming 0, Outgoing 1, Both 2)")
+                "direction given as a number was read with the known raw values (Incoming 0, Outgoing 1, Both 2)")
         }
         if let raw = o["priority"] {
             if let integer = Self.integer(raw), (0...4).contains(integer) {
@@ -519,7 +521,7 @@ struct LSBackupReader {
             if case .string? = o[key] {
                 findings.add(
                     .assumption, path: path + "." + key, key: key, scope: scope + "." + key + "#string",
-                    "a string was read as a list (the spec says these keys carry arrays)")
+                    "a string was read as a list (these keys should carry arrays)")
             }
             if let word = string(o, "remote", path: path, scope: scope), word != "any" { rule.problems.append("both remote \"\(word)\" and \(key)") }
             return

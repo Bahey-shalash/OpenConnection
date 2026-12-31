@@ -21,7 +21,7 @@ extension LSRulesImporterTests {
         "an address is written in its canonical form",
         arguments: [
             ("2001:0DB8:0:0:0:0:0:1", "2001:db8::1"), ("::1", "::1"),
-            // An IPv4-mapped address is the IPv4 address it carries (BUG-CORE-05).
+            // An IPv4-mapped address is the IPv4 address it carries.
             ("::ffff:192.0.2.1", "192.0.2.1"), (" 10.0.0.1 ", "10.0.0.1")
         ])
     func addressIsWrittenInItsCanonicalForm(text: String, value: String) throws {

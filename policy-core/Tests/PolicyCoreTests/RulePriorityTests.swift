@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `RulePriority`: the named priorities and the one the engine needs for an allow to beat a blocklist hit (row 7).
+/// `RulePriority`: the named priorities and the one the engine needs for an allow to beat a blocklist hit.
 struct RulePriorityTests {
     private func decide(allowPriority: Int, allow destination: Destination) throws -> Decision {
         var entry = Rule(id: "entry", action: .deny, destination: Destination(.domain, "tracker.example"))

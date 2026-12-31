@@ -9,8 +9,8 @@ struct LSBackupExporterTests {
     private func sampleConfiguration() -> Configuration { LSBackupFixture.sampleConfiguration() }
     private let now = LSBackupFixture.now
 
-    @Test("the writer follows the format of the specification")
-    func theWriterFollowsTheFormatOfTheSpecification() throws {
+    @Test("the writer follows the backup format")
+    func theWriterFollowsTheBackupFormat() throws {
         let exported = try LSBackup.export(sampleConfiguration(), options: LSBackupExportOptions(exportDate: Date(timeIntervalSince1970: 1_790_000_000)))
         let text = String(decoding: exported.data, as: UTF8.self)
         #expect(text.hasPrefix("{\n  \""), "pretty printed")
@@ -29,7 +29,7 @@ struct LSBackupExporterTests {
         let rules = try #require(top["rules"] as? [[String: Any]])
         #expect(rules.count == 9, "7 rules plus the hide and sound entries of the legacy flags")
         for rule in rules {
-            #expect(Set(rule.keys).isSubset(of: Set(LSBackupKeys.rule)), "only spec keys: \(rule.keys)")
+            #expect(Set(rule.keys).isSubset(of: Set(LSBackupKeys.rule)), "only known keys: \(rule.keys)")
             #expect(rule["creationDate"] != nil)
             #expect(rule["modificationDate"] != nil)
             #expect(rule["origin"] != nil)
@@ -68,7 +68,7 @@ struct LSBackupExporterTests {
         #expect(groups["ads"]?["isBlocklist"] as? Bool == true)
         #expect(top["disabledDomainsInLists"] as? [String] == ["off.example"])
         #expect((top["users"] as? [[String: Any]])?.compactMap { $0["uid"] as? Int } == [501])
-        #expect(top["x-openconnection"] == nil, "clone extensions are off by default")
+        #expect(top["x-openconnection"] == nil, "extension keys are off by default")
         #expect((top["networkTriggers"] as? [[String: Any]])?.count == 2)
     }
 
@@ -146,7 +146,7 @@ struct LSBackupExporterTests {
         #expect(throws: (any Error).self) {
             try LSBackup.export(Configuration(policy: Policy(rules: rules)), options: LSBackupExportOptions(exportDate: Date(), failOnLoss: true))
         }
-        // Baseline survives with clone extensions on.
+        // Baseline survives with the extension keys on.
         let withExtensions = try LSBackup.export(
             Configuration(policy: Policy(rules: [rule("baseline") { $0.requiresLocalIdentityBaseline = true }])),
             options: LSBackupExportOptions(exportDate: Date(), includeCloneExtensions: true))
@@ -176,7 +176,7 @@ struct LSBackupExporterTests {
 
     // MARK: Unknown keys and versions
 
-    /// BUG-CORE-04: a default export has no key for it, so the group's profiles are reported as loss; a profile the backup does not
+    /// A default export has no key for it, so the group's profiles are reported as loss; a profile the backup does not
     /// have, or a group it does not have, is dropped from the extension with a finding.
     @Test("a group switched off for a profile is reported without the extension")
     func aGroupSwitchedOffForAProfileIsReportedWithoutTheExtension() throws {

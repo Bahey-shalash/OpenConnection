@@ -14,11 +14,11 @@ public struct DNSBlockDecision: Equatable, Sendable {
     }
 }
 
-/// Decides whether the DNS proxy may answer a name itself instead of resolving it. Clone-only feature; the vendor product blocks the
+/// Decides whether the DNS proxy may answer a name itself instead of resolving it. Little Snitch has no such step: it blocks the
 /// connection after resolution. Built from an effective policy (profile already resolved, see `Configuration.policy(forProfile:)`
 /// and the service's `ConfigurationProjection`), so a group switched off for the active profile is a disabled group here.
 ///
-/// It owns no matching or ranking of its own (ISP-CORE-01, BUG-CORE-02): whether a rule is a switched-on filter rule, which names it
+/// It owns no matching or ranking of its own: whether a rule is a switched-on filter rule, which names it
 /// matches and whether its lifetime is in effect come from `RuleMatcher`; which rule ranks above which, the blocklist gateway and the
 /// credit walk come from `CandidateRanking`, as for the engine. What is its own is the projection onto the facts a query carries.
 ///
@@ -37,7 +37,7 @@ public struct DNSBlockDecision: Equatable, Sendable {
 ///   every ask rule for the name, that may apply to the query. Such a rule may apply unless the query shows it cannot (another
 ///   process or user, a lifetime that has ended); its ports, transport, helper and profile are unknown here, so they do not rule it out.
 ///   Allow and ask rules with an address destination (IP, CIDR, local network, multicast, broadcast, Bonjour) are not consulted:
-///   they match by the address the answer would give, which the query does not carry (a documented exception to engine parity).
+///   they match by the address the answer would give, which the query does not carry (a known difference from the engine).
 /// - Credit: when several deny rules block a name, the one credited is the one the engine credits, through the same walk
 ///   (`CandidateRanking.credit`): ordinary winners, the strongest blocklist hits, the gateway between them, then list order.
 /// Lookup is by dictionary over the name's label suffixes, so a list of hundreds of thousands of entries costs a few hash probes.

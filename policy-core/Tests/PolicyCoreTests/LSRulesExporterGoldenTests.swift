@@ -4,7 +4,7 @@ import Testing
 @testable import PolicyCore
 
 /// `.lsrules` import and export against committed files: what a hand-written file becomes in the model (with its report),
-/// and the exact bytes the exporter writes for it (CC-CORE-06: one golden per direction before the converters are merged).
+/// and the exact bytes the exporter writes for it.
 struct LSRulesExporterGoldenTests {
     private static let topic = "LSRules"
 

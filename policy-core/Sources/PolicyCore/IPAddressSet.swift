@@ -1,7 +1,7 @@
 import Foundation
 
 /// A union of inclusive IPv4/IPv6 intervals. Cardinality is computed from exact byte subtraction
-/// before conversion to Double, matching the recovered comparator's numeric representation.
+/// before conversion to Double, the numeric form in which list sizes are compared.
 struct IPAddressSet {
     struct Interval: Hashable {
         var low: [UInt8]

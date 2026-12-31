@@ -3,7 +3,7 @@ import Darwin
 
 struct IPAddress: Equatable {
     let bytes: [UInt8]
-    /// An IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is read as the IPv4 address it carries (BUG-CORE-05), so every caller sees one form.
+    /// An IPv4-mapped IPv6 address (`::ffff:a.b.c.d`) is read as the IPv4 address it carries, so every caller sees one form.
     init?(_ value: String) {
         guard let raw = Self.rawBytes(value) else { return nil }
         bytes = Self.isMapped(raw) ? Array(raw[12...]) : raw
@@ -38,12 +38,12 @@ struct IPAddress: Equatable {
     var isMulticast: Bool { bytes.count == 4 ? (224...239).contains(bytes[0]) : bytes[0] == 255 }
     /// 127.0.0.0/8 and ::1.
     var isLoopback: Bool { bytes.count == 4 ? bytes[0] == 127 : bytes == [UInt8](repeating: 0, count: 15) + [1] }
-    /// Bonjour address set (parity spec row 15, High): 169.254.0.0/16 and fe80::/10.
+    /// Bonjour address set: 169.254.0.0/16 and fe80::/10.
     var isBonjourAddress: Bool {
         bytes.count == 4 ? (bytes[0] == 169 && bytes[1] == 254) : (bytes[0] == 0xfe && bytes[1] & 0xc0 == 0x80)
     }
-    /// Built-in local-network set (spec row 25, High): 224.0.0.0/24, IPv6 multicast scopes ff01::/16, ff02::/15 and
-    /// ff05::/16 (the site scope is the Medium part), RFC 1918, fd00::/8 and the Bonjour link-local ranges.
+    /// Built-in local-network set: 224.0.0.0/24, IPv6 multicast scopes ff01::/16, ff02::/15 and ff05::/16, RFC 1918, fd00::/8
+    /// and the Bonjour link-local ranges.
     var isBuiltInLocalNetwork: Bool {
         if isBonjourAddress { return true }
         if bytes.count == 4 {
@@ -52,7 +52,7 @@ struct IPAddress: Equatable {
         }
         return (bytes[0] == 0xff && [1, 2, 3, 5].contains(bytes[1])) || bytes[0] == 0xfd
     }
-    /// 255.255.255.255 and 127.255.255.255 (spec row 25).
+    /// 255.255.255.255 and 127.255.255.255.
     var isBuiltInBroadcast: Bool { bytes == [255, 255, 255, 255] || bytes == [127, 255, 255, 255] }
 }
 

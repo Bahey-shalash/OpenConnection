@@ -1,13 +1,13 @@
 import Foundation
 
-/// Rule precedence (rows 3 to 9): the recovered comparator between two rules, the blocklist gateway between an ordinary winner and a
-/// blocklist hit, and the walk that credits rules among the candidates for one name. The engine and `DNSBlockMatcher` rank and credit
-/// only through this type, so the DNS proxy cannot block a name the filter would allow for a different reason (BUG-CORE-02).
+/// Rule precedence: the comparison of two rules, the blocklist gateway between an ordinary winner and a blocklist hit, and the walk that
+/// credits rules among the candidates for one name. The engine and `DNSBlockMatcher` rank and credit only through this type, so the DNS
+/// proxy cannot block a name the filter would allow for a different reason.
 struct CandidateRanking: Sendable {
     let compiled: CompiledPolicy
 
-    /// How strong a blocklist hit is (rows 7 and 9): an IP hit beats a host hit beats a domain hit, and among domain hits the longest
-    /// matching suffix wins. The vendor's numeric tags do not represent this order, so the category order is explicit.
+    /// How strong a blocklist hit is: an IP hit beats a host hit beats a domain hit, and among domain hits the longest matching suffix
+    /// wins. The numeric tags do not follow this order, so the category order is explicit.
     struct HitStrength: Comparable {
         let tier: Int
         let suffixLength: Int
@@ -27,7 +27,7 @@ struct CandidateRanking: Sendable {
         /// Ordinary candidates that no other ordinary candidate outranks for certain.
         let winners: [Candidate]
         /// Each winner, or the strongest blocklist hits that replace it; the strongest hits when there is no winner. In rule-list order,
-        /// so a tie of identical verdicts credits the first rule, as the vendor did in the runtime comparison (T1c).
+        /// so a tie of identical verdicts credits the first rule, as Little Snitch does.
         let outcomes: [Candidate]
     }
 
@@ -64,7 +64,7 @@ struct CandidateRanking: Sendable {
     /// Whether `lhs` ranks above `rhs` for every possible executable-pattern class: the test that drops an ordinary candidate.
     func outranksForCertain(_ lhs: Rule, _ rhs: Rule) throws -> Bool { try possibleOrderings(lhs, rhs) == [.above] }
 
-    /// Whether a blocklist hit of this destination kind replaces the ordinary winner (the recovered gateway, rows 7 and 9).
+    /// Whether a blocklist hit of this destination kind replaces the ordinary winner (the gateway).
     func blocklistHitReplaces(_ winner: Rule, hitKind: DestinationKind?) throws -> Bool {
         // Sentinel rank differs from every supported ordinary endpoint, so unknown
         // executable-pattern classification cannot affect this gateway comparison.
@@ -101,7 +101,7 @@ struct CandidateRanking: Sendable {
         return (left.map { [$0] } ?? [1, 2, 3], right.map { [$0] } ?? [1, 2, 3])
     }
 
-    /// The vendor's blocklist result tag: 2 for addresses, 0 for hosts, 1 for domains.
+    /// The blocklist result tag: 2 for addresses, 0 for hosts, 1 for domains.
     static func blocklistTag(_ kind: DestinationKind?) -> UInt8 {
         switch kind {
         case .ip, .cidr: 2
@@ -117,7 +117,7 @@ struct CandidateRanking: Sendable {
         }
     }
 
-    // MARK: Projection onto the recovered fields
+    // MARK: Projection onto the compared fields
 
     private func projection(_ rule: Rule, primary: UInt8, via: UInt8) throws -> PrecedenceRuleCandidate {
         let endpoint = try endpoint(rule)

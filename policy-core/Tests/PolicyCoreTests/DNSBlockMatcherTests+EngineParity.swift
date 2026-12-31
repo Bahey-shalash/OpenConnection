@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// TST-CORE-01: `DNSBlockMatcher` against `PolicyEngine` over the same effective policy. For a query and an outgoing TCP connection to
+/// `DNSBlockMatcher` against `PolicyEngine` over the same effective policy. For a query and an outgoing TCP connection to
 /// a public address with the queried name verified, the matcher blocks the name exactly when the engine denies the connection, except
 /// where the matcher is conservative by design. Each such case names its `Divergence`, and the test asserts that the two disagree there.
 extension DNSBlockMatcherTests {
@@ -20,7 +20,7 @@ extension DNSBlockMatcherTests {
         return (blocked, engine.evaluate(flow))
     }
 
-    /// Pins TST-CORE-01, invariants.md F21, F23, F24, N10, N11, N12 and K12: the table of matcher and engine results, agreeing except
+    /// Pins invariants.md F21, F23, F24, N10, N11, N12 and K12: the table of matcher and engine results, agreeing except
     /// where a named divergence says the matcher is conservative by design.
     @Test("the matcher blocks exactly what the engine denies except where it is conservative by design", arguments: Parity.cases)
     func matcherBlocksExactlyWhatTheEngineDeniesExceptWhereItIsConservativeByDesign(testCase: Parity.Case) throws {
@@ -36,7 +36,7 @@ extension DNSBlockMatcherTests {
         }
     }
 
-    /// Pins TST-CORE-01 and invariants.md K12 over generated policies: a blocked name is always one the engine denies (unless an address
+    /// Pins invariants.md K12 over generated policies: a blocked name is always one the engine denies (unless an address
     /// allow decides the connection), and a name the engine denies through a name rule is blocked unless a named divergence applies.
     @Test("over generated policies the matcher never blocks what the engine allows")
     func overGeneratedPoliciesTheMatcherNeverBlocksWhatTheEngineAllows() throws {

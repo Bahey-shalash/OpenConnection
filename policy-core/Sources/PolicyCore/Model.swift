@@ -5,28 +5,27 @@ public enum Transport: String, Codable, Sendable { case tcp, udp, icmp, other }
 public enum Action: String, Codable, Sendable, CaseIterable { case allow, deny, ask }
 public enum OperationMode: String, Codable, Sendable, CaseIterable { case interactive, silentAllow, silentDeny }
 public enum DestinationKind: String, Codable, Sendable { case any, host, domain, ip, cidr, localNetwork, multicast, broadcast, bonjour }
-/// Rule lifetimes. Vendor lifetimes and their stored values are Permanent 0 (`forever`), UntilQuit 1
+/// Rule lifetimes. Little Snitch's lifetimes and their stored values are Permanent 0 (`forever`), UntilQuit 1
 /// (`untilProcessExit`), UntilExpiryDate 2 (`untilDate`), UntilLogin 3 (`untilLogin`), UntilLogout 4 (`untilLogout`)
 /// and UntilRestart 5 (`untilRestart`); see `LifetimeKind.vendorStoredValue`. `untilLogin` is a separate stored value
-/// that no vendor menu offers (the menu entry "Until Logout" is stored as 4), so it is kept for imported data but
-/// must not be offered for new rules (`LifetimeKind.selectableKinds`, `LifetimeOption`). `once` is a **clone-only**
-/// alert-reply feature with no vendor counterpart: the vendor's "Once" creates no rule, and its matcher never
-/// reads lifetimes (the daemon removes rules instead).
+/// that Little Snitch's menus do not offer (the menu entry "Until Logout" is stored as 4), so it is kept for imported data but
+/// must not be offered for new rules (`LifetimeKind.selectableKinds`, `LifetimeOption`). `once` is OpenConnection's own
+/// alert reply: in Little Snitch "Once" creates no rule, and ended rules are removed instead of being checked while matching.
 public enum LifetimeKind: String, Codable, Sendable { case forever, once, untilDate, untilProcessExit, untilLogout, untilRestart, untilLogin }
 
-/// Which application group key a process offers (spec row 13). The adapter derives it from the executable type;
+/// Which application group key a process offers. The adapter derives it from the executable type;
 /// an executable of type 2 offers none.
 public enum AppGroupKind: String, Codable, Sendable { case macOS, simulator }
 
-/// The state of a stored code requirement (`LSCodeRequirement`) for one process, as reported by the trusted adapter
-/// (spec row 21, Medium). A process with no stored requirement has `nil`. This engine never checks signatures itself.
+/// The state of a stored code requirement for one process, as reported by the trusted adapter. A process with no stored
+/// requirement has `nil`. This engine never checks signatures itself.
 public enum CodeRequirementState: String, Codable, Sendable { case satisfied, unsatisfied }
 
-/// A rule's role. Spec rows 1, 2 and 20: the vendor keeps Allow/Deny/Ask, HideFromMonitor and Notify/PlaySound
-/// rules in three separate matchers. `nil` on `Rule.presentation` means an ordinary filter rule.
+/// A rule's role. Allow/Deny/Ask, hide and notify/sound rules are matched separately, as in Little Snitch.
+/// `nil` on `Rule.presentation` means an ordinary filter rule.
 public enum PresentationKind: String, Codable, Sendable { case hideFromMonitor, notify, playSound }
 
-/// Notify and sound rules only fire for some verdicts (spec row 20, Medium: the meaning of the argument is inferred).
+/// Notify and sound rules only fire for some verdicts.
 public enum NotificationCondition: String, Codable, Sendable { case always, allowedOnly, deniedOnly }
 
 /// Trusted adapters must supply identity and network facts; claimed names are kept separate.
@@ -39,7 +38,7 @@ public struct ProcessIdentity: Codable, Equatable, Sendable {
     public var combinedIdentifier: String? = nil
     /// Application group key offered to rules (`appGroup.macOS` or `appGroup.simulator`). nil offers none.
     public var appGroup: AppGroupKind? = nil
-    /// Result of checking this process against a requirement stored for it; nil when none is stored (spec row 21).
+    /// Result of checking this process against a requirement stored for it; nil when none is stored.
     public var storedRequirement: CodeRequirementState? = nil
     /// Starts the path of a program macOS can no longer identify; its process number follows. No file has such a path.
     public static let unknownProgramPrefix = "/Unknown Program "
@@ -75,7 +74,7 @@ public struct Flow: Codable, Equatable, Sendable {
     public var localPort: UInt16? = nil
     /// The IP protocol number of a connection that is neither TCP nor UDP, as macOS reports it; nil when the transport says it all.
     public var protocolNumber: UInt32? = nil
-    /// The name the application connected with (spec row 12). When set it is the only name evaluated.
+    /// The name the application connected with. When set it is the only name evaluated.
     /// The adapter must set it only from a source it trusts; this engine does not verify it.
     public var connectName: String? = nil
     /// `timestamp` is what `untilDate` rules are judged against. Every caller passes its own clock's time; there is no default, so
@@ -148,16 +147,16 @@ public struct RuleGroup: Codable, Equatable, Sendable {
     /// Display name and description of the group, as carried by the `.lsrules` `name` and `description` keys.
     public var name: String? = nil
     public var descriptionText: String? = nil
-    /// Per-list disabled entries for blocklist groups (spec row 9, High for domains and hosts). A disabled
+    /// Per-list disabled entries for blocklist groups. A disabled
     /// domain is skipped only for that exact suffix: shorter enabled suffixes in the list still block.
     /// Names are compared as lowercase ACE; address ranges as the text used in the rule's destination.
     public var disabledDomains: [String]? = nil
     public var disabledHosts: [String]? = nil
     public var disabledIPRanges: [String]? = nil
-    /// Clone addition (not in the vendor model): profiles in which this group does not apply, for example a telemetry blocklist
+    /// Our own addition (Little Snitch has none): profiles in which this group does not apply, for example a telemetry blocklist
     /// that a "Work" profile lets through. The group applies in every other profile and when no profile is active.
     public var disabledInProfiles: [String]? = nil
-    /// Clone addition: names this blocklist does not block, each for chosen profiles and until a date if it says so.
+    /// Our own addition: names this blocklist does not block, each for chosen profiles and until a date if it says so.
     public var exceptions: [ListException]? = nil
     public init(
         id: String, enabled: Bool = true, isBlocklist: Bool = false, name: String? = nil, descriptionText: String? = nil,
@@ -177,12 +176,12 @@ public struct Policy: Codable, Sendable {
     public var rules: RuleList
     public var groups: [RuleGroup]?
     public var mode: OperationMode?
-    /// nil or true: filtering is on. False: every flow is allowed and no rule is evaluated (spec row 14).
+    /// nil or true: filtering is on. False: every flow is allowed and no rule is evaluated.
     public var filterEnabled: Bool? = nil
-    /// The user's extra local-network addresses (`additionalLocalnetAddresses`, spec rows 15 and 25). Address, range or CIDR.
+    /// The user's extra local-network addresses. Address, range or CIDR.
     /// They are added to the built-in set: RFC 1918, fd00::/8, link-local, 224.0.0.0/24 and the IPv6 multicast scopes.
     public var localNetworkAddresses: [String]? = nil
-    /// Each interface's broadcast address, supplied by the adapter (spec row 25). 255.255.255.255 and 127.255.255.255 are built in.
+    /// Each interface's broadcast address, supplied by the adapter. 255.255.255.255 and 127.255.255.255 are built in.
     public var broadcastAddresses: [String]? = nil
     public init(
         rules: some Sequence<Rule>, groups: [RuleGroup] = [], mode: OperationMode = .interactive, filterEnabled: Bool? = nil,
@@ -196,16 +195,16 @@ public struct Policy: Codable, Sendable {
         self.broadcastAddresses = broadcastAddresses
     }
 }
-/// Status of this implementation's selection evidence, not a claim of complete vendor parity.
+/// How certain the rule selection is.
 public enum SelectionStatus: String, Codable, Sendable { case mappedComparator, ambiguousAttribution, unresolved, operationMode, filterDisabled }
 
-/// Result category of one filter evaluation (spec rows 12 and 14). `unresolved` is clone-specific.
+/// Result category of one filter evaluation. `unresolved` is OpenConnection's own.
 public enum EvaluationKind: String, Codable, Sendable { case allow, deny, ask, noMatch, unresolved }
 
 public enum DecisionWarning: String, Codable, Sendable {
-    /// The per-name results disagreed (spec row 12: `LSContradictoryRuleMatchingResults`); the operation mode decided.
+    /// The per-name results disagreed; the operation mode decided.
     case contradictoryHostnameResults
-    /// A stored code requirement is unsatisfied and `Options.alertOnUnsatisfiedStoredRequirement` routed the flow to an alert (spec row 21).
+    /// A stored code requirement is unsatisfied and `Options.alertOnUnsatisfiedStoredRequirement` routed the flow to an alert.
     case identityRequirementUnsatisfied
 }
 
@@ -216,7 +215,7 @@ public struct NameResult: Codable, Equatable, Sendable {
     public var ruleID: String?
 }
 
-/// A blocklist hit (spec row 7): reported as a deny with the hit kind and list, not as a user rule.
+/// A blocklist hit: reported as a deny with the hit kind and list, not as a user rule.
 public struct BlocklistHit: Codable, Equatable, Sendable {
     public enum Kind: String, Codable, Sendable { case host, domain, ip }
     public var kind: Kind
@@ -235,13 +234,13 @@ public struct Decision: Codable, Sendable {
     public var selectionStatus: SelectionStatus? = nil
     public var unresolvedRuleIDs: [String]? = nil
     public var limitations: [String]? = nil
-    /// Allow rules that required a trusted signature, failed the check and so could not win (spec row 6).
+    /// Allow rules that required a trusted signature, failed the check and so could not win.
     /// Set only for Ask and no-match results; at most two, best first.
     public var alternateRuleIDs: [String]? = nil
     public var warnings: [DecisionWarning]? = nil
     /// Per-name results, present when a flow was evaluated against more than one name.
     public var nameResults: [NameResult]? = nil
-    /// Presentation matchers (spec rows 1 and 20): every matching rule, not a single winner.
+    /// Presentation matchers: every matching rule, not a single winner.
     public var hidingRuleIDs: [String]? = nil
     public var notifyingRuleIDs: [String]? = nil
     public var soundRuleIDs: [String]? = nil

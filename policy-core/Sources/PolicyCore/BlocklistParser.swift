@@ -81,7 +81,7 @@ public enum BlocklistParser {
             }
         }
         // An exception takes out its name and all below it, except an `$important` block: in Adblock lists an ordinary exception does not
-        // override that one (BUG-SUB-04).
+        // override that one.
         let kept = excepted.isEmpty ? blocked : blocked.filter { important.contains($0) || !covers(excepted, $0) }
         result.domainsRemovedByExceptions = blocked.count - kept.count
         result.unrepresentableExceptions = excepted.count { !kept.contains($0) && covers(kept, $0) }
@@ -175,7 +175,7 @@ public enum BlocklistParser {
         return name
     }
 
-    /// Splits on CRLF, LF and CR, one break each (BUG-SUB-02). `components(separatedBy: .newlines)` splits the CR and the LF of a CRLF apart,
+    /// Splits on CRLF, LF and CR, one break each. `components(separatedBy: .newlines)` splits the CR and the LF of a CRLF apart,
     /// which doubles every later line number.
     public static func splitLines(_ text: String) -> [String] {
         var lines: [String] = []

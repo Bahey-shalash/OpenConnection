@@ -2,12 +2,12 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// The hand-written backup and the sample configuration the `.lsbackup` suites share. The synthetic backup is written by hand from
-/// `private research notes` (not produced by this codec), so reading it checks the reader against the spec rather than itself.
+/// The hand-written backup and the sample configuration the `.lsbackup` suites share. The synthetic backup is written by hand
+/// (not produced by this codec), so reading it checks the reader against the format rather than itself.
 enum LSBackupFixture {
     static let farFuture = "2999-01-01T00:00:00Z"
 
-    /// A hand-written backup using all 21 top-level keys and every rule key the spec lists.
+    /// A hand-written backup using all 21 top-level keys and every rule key.
     static let specBackup = """
         {
           "bundleVersion" : 8015,

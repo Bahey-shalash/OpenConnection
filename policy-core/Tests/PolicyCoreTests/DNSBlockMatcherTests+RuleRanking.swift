@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// BUG-CORE-02 (K12): the DNS proxy blocks a name only when the engine's own ranking lets the deny win for the querying process.
+/// The DNS proxy blocks a name only when the engine's own ranking lets the deny win for the querying process (invariants.md K12).
 extension DNSBlockMatcherTests {
     static let rankingFirefox = ProcessIdentity(
         path: "/Applications/Firefox.app/Contents/MacOS/firefox", codeIdentifier: "org.mozilla.firefox",
@@ -111,8 +111,8 @@ extension DNSBlockMatcherTests {
         ports.transport = .tcp
         #expect(try rankingBlocked([ports, rankingRule("ads", .deny, .domain, "ads.example", group: "list")], "ads.example", Self.rankingCurl) == nil)
     }
-    /// TST-CORE-01 in small: over generated pairs of an allow or ask with an any destination and a deny for the name, the matcher blocks
-    /// exactly when the engine denies the connection.
+    /// Over generated pairs of an allow or ask with an any destination and a deny for the name, the matcher blocks exactly when the
+    /// engine denies the connection.
     @Test("over generated rule pairs the matcher blocks exactly when the engine denies")
     func overGeneratedRulePairsTheMatcherBlocksExactlyWhenTheEngineDenies() throws {
         var checked = 0

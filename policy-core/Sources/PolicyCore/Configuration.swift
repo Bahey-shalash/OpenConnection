@@ -144,7 +144,7 @@ public struct Configuration: Codable, Sendable {
         }
     }
 
-    /// Clone-specific deterministic selection: priority, most constrained network match, stable ID.
+    /// Deterministic selection: priority, most constrained network match, stable ID.
     public func automaticProfile(for network: NetworkContext) -> Profile? {
         profiles.compactMap { profile -> (Profile, Int)? in
             guard let specificity = profile.networks.filter({ $0.matches(network) }).map(\.specificity).max() else { return nil }

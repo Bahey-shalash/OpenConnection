@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `RuleActivity` (SRP-MDL-05, SRP-CFG-06): one answer, with its reasons, to "is this rule in effect", shared with the matcher.
+/// `RuleActivity`: one answer, with its reasons, to "is this rule in effect", shared with the matcher.
 struct RuleActivityTests {
     private static let now = Date(timeIntervalSince1970: 5_000)
 
@@ -54,7 +54,7 @@ struct RuleActivityTests {
             ])
     }
 
-    /// Row 19: a date rule is live while the deadline is not earlier than now, so a deadline equal to now is still live.
+    /// A date rule is live while the deadline is not earlier than now, so a deadline equal to now is still live.
     @Test("a date rule is live until its deadline is earlier than now")
     func aDateRuleIsLiveUntilItsDeadlineIsEarlierThanNow() {
         var rule = Rule(id: "r", action: .allow)

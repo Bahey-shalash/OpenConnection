@@ -1,8 +1,8 @@
 import Foundation
 
-/// Maps the clone's `Configuration` to an `LSBackupDocument`. A rule is carried only if the backup can state it
+/// Maps OpenConnection's `Configuration` to an `LSBackupDocument`. A rule is carried only if the backup can state it
 /// without changing what it matches; otherwise it is omitted and reported. Fields with no `.lsbackup` key are dropped
-/// with a report entry (unless clone extensions are requested). Original code.
+/// with a report entry (unless OpenConnection's extension keys are requested).
 struct LSBackupExporter {
     let configuration: Configuration
     let options: LSBackupExportOptions
@@ -78,7 +78,7 @@ struct LSBackupExporter {
         if !configuration.profiles.isEmpty {
             findings.add(
                 .assumption, path: "networkTriggers", key: "networkTriggers",
-                "the inner fields of a network trigger are not in the spec; written as the profile ID plus the four network conditions (a guess)")
+                "the inner fields of a network trigger are not known; written as the profile ID plus the four network conditions (a guess)")
         }
         if ext {
             document.noProfilePseudoProfile.cloneMode = policy.mode ?? .interactive
@@ -144,11 +144,12 @@ struct LSBackupExporter {
         document.globalDefaults = options.globalDefaults
         if !document.rules.isEmpty {
             findings.add(
-                .metadata, path: "rules", key: "creationDate", "creation and modification dates are not kept by the clone; every rule was given the export date"
+                .metadata, path: "rules", key: "creationDate",
+                "creation and modification dates are not kept by OpenConnection; every rule was given the export date"
             )
             findings.add(
                 .assumption, path: "rules", key: "owner",
-                "owner scope 1 is written for rules that belong to every user (a guess: the spec gives only the write condition)")
+                "owner scope 1 is written for rules that belong to every user (a guess)")
         }
         let report = LSBackupReport(
             findings: findings.items, sourceRuleCount: policy.rules.count, carriedRuleCount: policy.rules.count - omitted, omittedRuleCount: omitted,
@@ -269,7 +270,7 @@ struct LSBackupExporter {
                 blockers.append(("requiresLocalIdentityBaseline", "the stricter identity check has no .lsbackup key, so the rule would match more processes"))
             }
         }
-        if rule.bpfTarget == true { blockers.append(("bpfTarget", "the BPF expression has no key in the spec")) }
+        if rule.bpfTarget == true { blockers.append(("bpfTarget", "the format has no known key for a BPF expression")) }
 
         // Endpoint
         switch rule.destination?.kind ?? .any {
@@ -304,7 +305,7 @@ struct LSBackupExporter {
         if VendorValueLimits.priorityRange.contains(priority) {
             out.priority = priority
         } else {
-            blockers.append(("priority", "priority \(priority) is outside the vendor range 0...4"))
+            blockers.append(("priority", "priority \(priority) is outside Little Snitch's range 0...4"))
         }
         out.disabled = rule.enabled == false
         if let ports = rule.ports {
@@ -312,7 +313,7 @@ struct LSBackupExporter {
             if ranges.count == 1, ranges[0].lower == 0, ranges[0].upper == 65535 {
                 findings.add(
                     .normalized, path: path, key: "ports", scope: "ports.full",
-                    "an explicit 0-65535 equals the vendor's \"any port\" and is not written, so a flow without a port now matches this rule as well")
+                    "an explicit 0-65535 equals Little Snitch's \"any port\" and is not written, so a flow without a port now matches this rule as well")
             } else {
                 out.ports = ranges.map { $0.lower == $0.upper ? String($0.lower) : "\($0.lower)-\($0.upper)" }.joined(separator: ",")
             }
@@ -339,12 +340,12 @@ struct LSBackupExporter {
                 } else {
                     findings.add(
                         .lossy, path: path, key: "lifetime", scope: "lifetime.token",
-                        "a rule tied to a process, login session or boot is written without its token; the vendor's start-up sweep removes such "
+                        "a rule tied to a process, login session or boot is written without its token; Little Snitch's start-up sweep removes such "
                             + "rules, and this codec's import does too"
                     )
                 }
             } else {
-                blockers.append(("lifetime", "the clone-only \"once\" lifetime has no vendor value (the vendor's Once creates no rule)"))
+                blockers.append(("lifetime", "the \"once\" lifetime has no counterpart (Once in Little Snitch creates no rule)"))
             }
         }
         if rule.isApproved == false { out.approved = false }
@@ -357,7 +358,7 @@ struct LSBackupExporter {
             return nil
         }
         var result = [out]
-        // Legacy presentation flags are separate entries with the same criteria (spec row 1).
+        // Legacy presentation flags are separate entries with the same criteria.
         if rule.presentation == nil {
             for (flag, extra) in [(rule.hideFromMonitor, LSBackupAction.hideFromMonitor), (rule.notify, .notify), (rule.playSound, .playSound)]
             where flag == true {
@@ -369,7 +370,7 @@ struct LSBackupExporter {
                 result.append(entry)
                 findings.add(
                     .note, path: path, key: extra.word, scope: "legacy.\(extra.word)",
-                    "the \(extra.word) flag was written as a separate rule with the same criteria, as the vendor model has it")
+                    "the \(extra.word) flag was written as a separate rule with the same criteria, as Little Snitch does")
             }
         }
         return result

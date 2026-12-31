@@ -189,7 +189,7 @@
         "count" : 1,
         "key" : "loadFromURL",
         "kind" : "lossy",
-        "message" : "group state \"loadFromURL\" (online list, update or bookkeeping data) has no counterpart in the clone's group and was dropped",
+        "message" : "group state \"loadFromURL\" (online list, update or bookkeeping data) has no counterpart in an OpenConnection group and was dropped",
         "path" : "groups",
         "ruleSkipped" : false
       },
@@ -197,7 +197,7 @@
         "count" : 1,
         "key" : "updateInterval",
         "kind" : "lossy",
-        "message" : "group state \"updateInterval\" (online list, update or bookkeeping data) has no counterpart in the clone's group and was dropped",
+        "message" : "group state \"updateInterval\" (online list, update or bookkeeping data) has no counterpart in an OpenConnection group and was dropped",
         "path" : "groups",
         "ruleSkipped" : false
       },
@@ -205,7 +205,7 @@
         "count" : 1,
         "key" : "ruleGroupsToActivate",
         "kind" : "lossy",
-        "message" : "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: a clone profile only selects the rules that name it",
+        "message" : "profiles that switch rule groups on or off (ruleGroupsToActivate, ruleGroupsToDeactivate) cannot be kept: an OpenConnection profile only selects the rules that name it",
         "path" : "profiles",
         "ruleSkipped" : false
       },
@@ -213,7 +213,7 @@
         "count" : 1,
         "key" : "networkTriggers",
         "kind" : "assumption",
-        "message" : "network trigger fields are not in the spec; read as profile plus interface, fingerprint, SSID and VPN host under several likely names",
+        "message" : "the fields of a network trigger are not known for certain; read as profile plus interface, fingerprint, SSID and VPN host under several likely names",
         "path" : "networkTriggers",
         "ruleSkipped" : false
       },
@@ -245,7 +245,7 @@
         "count" : 1,
         "key" : "lifetime",
         "kind" : "sweptTemporary",
-        "message" : "rule left out: lifetime 4 (untilLogout) is tied to a process, login session or boot that no longer exists; the vendor's start-up sweep removes it too",
+        "message" : "rule left out: lifetime 4 (untilLogout) is tied to a process, login session or boot that no longer exists; Little Snitch's start-up sweep removes it too",
         "path" : "rules[3]",
         "ruleSkipped" : true
       },
@@ -269,7 +269,7 @@
         "count" : 1,
         "key" : "notificationActionCondition",
         "kind" : "assumption",
-        "message" : "notificationActionCondition 1 and 2 were read as allowed only and denied only (the spec gives no values)",
+        "message" : "notificationActionCondition 1 and 2 were read as allowed only and denied only (the values are a guess)",
         "path" : "rules[5]",
         "ruleSkipped" : false
       },
@@ -277,7 +277,7 @@
         "count" : 1,
         "key" : "customName",
         "kind" : "lossy",
-        "message" : "the rule's custom name has no field in the clone and was dropped",
+        "message" : "the rule's custom name has no field in OpenConnection and was dropped",
         "path" : "rules[6]",
         "ruleSkipped" : false
       },
@@ -309,7 +309,7 @@
         "count" : 1,
         "key" : "remote",
         "kind" : "unsupported",
-        "message" : "rule left out: a BPF target has no destination in the clone model",
+        "message" : "rule left out: a BPF target has no destination in OpenConnection",
         "path" : "rules[7]",
         "ruleSkipped" : true
       },
@@ -325,7 +325,7 @@
         "count" : 1,
         "key" : "globalDefaults",
         "kind" : "note",
-        "message" : "2 global default key(s) are returned unchanged; the clone does not interpret vendor setting names",
+        "message" : "2 global default key(s) are returned unchanged; OpenConnection does not interpret Little Snitch's setting names",
         "path" : "globalDefaults",
         "ruleSkipped" : false
       },
@@ -373,7 +373,7 @@
         "count" : 1,
         "key" : "factoryRuleSetVersion",
         "kind" : "metadata",
-        "message" : "factory rule set version 42 is not kept (the clone has no factory rules)",
+        "message" : "factory rule set version 42 is not kept (OpenConnection has no factory rules)",
         "path" : "factoryRuleSetVersion",
         "ruleSkipped" : false
       }

@@ -1,6 +1,6 @@
 import Foundation
 
-/// The filter's result for one of a flow's names (rows 3 to 9 and 12): the applicable candidates, the rules the ranking credits, the
+/// The filter's result for one of a flow's names: the applicable candidates, the rules the ranking credits, the
 /// failed-trust alternates, and whether the result is unresolved. `PolicyEngine` combines one of these per name.
 struct NameEvaluation {
     var name: String?
@@ -12,7 +12,7 @@ struct NameEvaluation {
 
     private enum TrustStatus { case notRequired, trusted, failed, unknown }
 
-    /// `rules` are the ones that can match, each with its index in the rule list: the order that credits a tie (T1c).
+    /// `rules` are the ones that can match, each with its index in the rule list: the order that credits a tie.
     init(
         _ flow: Flow, name: String?, rules: [(position: Int, rule: Rule)], matcher: RuleMatcher, ranking: CandidateRanking, lifetime: LifetimeFacts
     ) throws {
@@ -21,7 +21,7 @@ struct NameEvaluation {
         var blocklist: [Rule] = []
         var failedTrust: [Rule] = []
         let excepting = matcher.compiled.exceptions.groups(excepting: name, at: flow.timestamp)
-        // Allow rules handle a required trusted signature separately (row 6); other actions keep the clone's conjunction.
+        // Allow rules handle a required trusted signature separately; other actions require it like any other condition.
         for (position, rule) in rules
         where matcher.isEnabled(rule, for: flow, lifetime: lifetime) && matcher.identityMatches(rule, flow, ignoringTrust: rule.action == .allow)
             && matcher.destinationMatches(rule, flow, name: name) && !matcher.isExcepted(rule, groups: excepting)
@@ -30,7 +30,7 @@ struct NameEvaluation {
             if matcher.isBlocklistEntry(rule) {
                 blocklist.append(rule)
             } else if rule.action == .allow && Self.trustStatus(rule, flow) == .failed {
-                failedTrust.append(rule)  // row 6: non-matching, kept as alternate
+                failedTrust.append(rule)  // non-matching, kept as alternate
             } else {
                 ordinary.append(rule)
             }
@@ -47,7 +47,7 @@ struct NameEvaluation {
         (kind, outcomes, limitations) = Self.classify(credit, flow, mode: matcher.compiled.policy.mode ?? .interactive)
     }
 
-    /// Row 9: the longest of the rule's enabled domain values that `name` equals or lies below.
+    /// The longest of the rule's enabled domain values that `name` equals or lies below.
     private static func suffixLength(_ rule: Rule, name: String, _ matcher: RuleMatcher) -> Int {
         matcher.destinationNames(rule).filter { name == $0 || name.hasSuffix("." + $0) }.map(\.count).max() ?? 0
     }
@@ -67,7 +67,7 @@ struct NameEvaluation {
         return !required ? .notRequired : (unknown ? .unknown : .trusted)
     }
 
-    /// Alternates (row 6, Medium): failed-trust allows that would have outranked every winner, best two.
+    /// Alternates: failed-trust allows that would have outranked every winner, best two.
     private static func alternates(_ failedTrust: [Rule], winners: [Rule], ranking: CandidateRanking) -> [Rule] {
         guard !failedTrust.isEmpty else { return [] }
         let live = failedTrust.filter { failed in !winners.contains { (try? ranking.outranksForCertain($0, failed)) == true } }
@@ -90,14 +90,14 @@ struct NameEvaluation {
         var limitations: [String] = []
         if unknownTrust { limitations.append("Trusted-signature information is missing; an allow requirement cannot be treated as satisfied") }
         if actions.count > 1 {
-            limitations.append("Comparator-equal or unclassified executable-pattern candidates disagree; vendor Set tie order is not established")
+            limitations.append("Comparator-equal or unclassified executable-pattern candidates disagree; their order is not defined")
         }
         if tiedOnce { limitations.append("A tied once-rule cannot be consumed without a unique selected rule") }
         if credit.winners.contains(where: {
             ($0.process != nil && ExecutableIdentifyingProperty.rank($0.process) == nil)
                 || ($0.helper != nil && ExecutableIdentifyingProperty.rank($0.helper) == nil)
         }) {
-            limitations.append("Executable identifying-property classes are unavailable in this schema; possible recovered pattern ranks were retained")
+            limitations.append("Executable identifying-property classes are unavailable in this schema; every possible rank was kept")
         }
         if mode != .interactive, outcomes.count > 1, let (kind, rules) = settledSilently(outcomes, unknownTrust: unknownTrust) {
             return (kind, rules, limitations)

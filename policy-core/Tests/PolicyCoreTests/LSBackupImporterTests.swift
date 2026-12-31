@@ -2,15 +2,15 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `.lsbackup` import: reading a backup written from the specification, its report, tolerant decoding and what the model cannot carry.
+/// `.lsbackup` import: reading a hand-written backup, its report, tolerant decoding and what the model cannot carry.
 struct LSBackupImporterTests {
     private func data(_ text: String) -> Data { LSBackupFixture.data(text) }
     private func object(_ data: Data) throws -> [String: Any] { try LSBackupFixture.object(data) }
     private func sampleConfiguration() -> Configuration { LSBackupFixture.sampleConfiguration() }
     private let now = LSBackupFixture.now
 
-    @Test("a backup written from the specification decodes and maps to the model")
-    func aBackupWrittenFromTheSpecificationDecodesAndMapsToTheModel() throws {
+    @Test("a hand-written backup decodes and maps to the model")
+    func aHandWrittenBackupDecodesAndMapsToTheModel() throws {
         let result = try LSBackup.import(data(LSBackupFixture.specBackup), options: LSBackupImportOptions(now: now))
         #expect(result.report.versionMismatch == nil)
         #expect(result.document.bundleVersion == 8015)
@@ -175,8 +175,8 @@ struct LSBackupImporterTests {
 
     // MARK: Format sniffing and errors
 
-    @Test("tolerant enums and dates are read as the vendor writes them")
-    func tolerantEnumsAndDatesAreReadAsTheVendorWritesThem() throws {
+    @Test("tolerant enums and dates are read as Little Snitch writes them")
+    func tolerantEnumsAndDatesAreReadAsLittleSnitchWritesThem() throws {
         let text = """
             {"bundleVersion": 8015, "rules": [
               {"action": 2, "owner": "anyone", "remote-hosts": "h.example", "direction": 0, "priority": 2, "protocol": 17, "creationDate": \
@@ -319,7 +319,7 @@ struct LSBackupImporterTests {
         #expect(result.report.omittedRuleCount == 5)
     }
 
-    /// Pins invariants.md M04: of the vendor lifetimes 0 to 5 only Forever and a date that has not passed are restored; an expired
+    /// Pins invariants.md M04: of the stored lifetimes 0 to 5 only Forever and a date that has not passed are restored; an expired
     /// date and every rule bound to a process, login session or boot are reported as swept.
     @Test("only live lifetimes survive the import")
     func onlyLiveLifetimesSurviveTheImport() throws {

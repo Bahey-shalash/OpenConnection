@@ -78,7 +78,7 @@ struct DNSBlockMatcherTests {
                 deny("sub", .domain, "sub.example.com", group: "list"), deny("top", .domain, "example.com", group: "list"),
                 deny("host", .host, "h.example.net", group: "list"), deny("other", .host, "o.example.net", group: "list")
             ], groups: [group])
-        // The disabled suffix is skipped but the shorter enabled one still blocks (spec row 9).
+        // The disabled suffix is skipped but the shorter enabled one still blocks.
         #expect(blocked(m, "a.sub.example.com") == "top")
         #expect(blocked(m, "h.example.net") == nil)
         #expect(blocked(m, "o.example.net") == "other")

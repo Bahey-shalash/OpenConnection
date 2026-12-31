@@ -162,7 +162,7 @@ struct DNSHostnameCacheTests {
         #expect(names.first?.hostname == "app.example")
         #expect(names.first?.expiresAt == now.addingTimeInterval(5))
     }
-    /// BUG-CORE-07: a hostname with an underscore (a query name, a CNAME target) becomes a verified hostname like any other.
+    /// A hostname with an underscore (a query name, a CNAME target) becomes a verified hostname like any other.
     @Test("a hostname with an underscore is attributed")
     func aHostnameWithAnUnderscoreIsAttributed() async throws {
         let cache = try DNSHostnameCache()
@@ -179,7 +179,7 @@ struct DNSHostnameCacheTests {
         #expect(DNSName(labels: [Data("-bad".utf8)]).canonicalHostname == nil, "the hyphen rules stay")
         #expect(DNSName(labels: [Data("a b".utf8)]).canonicalHostname == nil, "other characters stay refused")
     }
-    /// BUG-CORE-05: an address the resolver returned in IPv4-mapped form is found by the dotted address and the mapped one alike.
+    /// An address the resolver returned in IPv4-mapped form is found by the dotted address and the mapped one alike.
     @Test("a mapped address in a response is found in either form", arguments: ["203.0.113.9", "::ffff:203.0.113.9"])
     func mappedAddressInAResponseIsFoundInEitherForm(address: String) async throws {
         let cache = try DNSHostnameCache()

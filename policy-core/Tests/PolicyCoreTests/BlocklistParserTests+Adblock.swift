@@ -51,7 +51,7 @@ extension BlocklistParserTests {
         #expect(r.unrepresentableExceptions == 1)
     }
 
-    /// BUG-SUB-04: an ordinary exception does not remove a `$important` block, and still removes an ordinary one.
+    /// An ordinary exception does not remove a `$important` block, and still removes an ordinary one.
     @Test("an exception does not remove an important block")
     func exceptionDoesNotRemoveAnImportantBlock() throws {
         let list = "||locked.example.com^$important\n||plain.example.com^\n@@||locked.example.com^\n@@||plain.example.com^\n"
@@ -123,7 +123,7 @@ extension BlocklistParserTests {
         #expect(r.rejectedLineNumbers.isEmpty)
         let rules = BlocklistParser.rules(from: r, groupID: "g1")
         #expect(rules.allSatisfy { $0.destination?.kind == .domain }, "all of them cover the names below")
-        // Pins invariants.md D14 and BUG-SUB-03: a list that changes its format keeps the rules of the names it keeps.
+        // Pins invariants.md D14: a list that changes its format keeps the rules of the names it keeps.
         let ids = try ["ads.example.com", "||ads.example.com^", "0.0.0.0 ads.example.com"].map {
             BlocklistParser.rules(from: try BlocklistParser.parse(data($0)), groupID: "g1").map(\.id)
         }
@@ -137,7 +137,7 @@ extension BlocklistParserTests {
         #expect(r.cosmeticRuleCount == 1)
     }
 
-    /// BUG-SUB-02: CRLF and CR lists number their lines like LF lists.
+    /// CRLF and CR lists number their lines like LF lists.
     @Test("line numbers are the same for LF, CRLF and CR", arguments: ["\n", "\r\n", "\r"])
     func lineNumbersAreTheSameForCRLFAndCR(separator: String) throws {
         let lines = ["||ok.example.com^", "||bad_domain^", "||also.example.com^", "||bad2_domain^"]

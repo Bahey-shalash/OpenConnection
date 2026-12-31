@@ -2,9 +2,8 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `LifetimeKind`: which kinds carry a token (OCP-CORE-03, SRP-MDL-05), the vendor's stored values and the raw strings. Verdict on
-/// `.untilLogin`: a distinct stored value (3) that no menu offers (`private research notes` section 1,
-/// `private research notes`).
+/// `LifetimeKind`: which kinds carry a token, Little Snitch's stored values and the raw strings. `.untilLogin` is a distinct
+/// stored value (3) that no menu offers.
 struct LifetimeKindTests {
     static let all: [LifetimeKind] = [.forever, .once, .untilDate, .untilProcessExit, .untilLogout, .untilRestart, .untilLogin]
 
@@ -21,18 +20,18 @@ struct LifetimeKindTests {
     }
 
     @Test(
-        "the stored value of a kind matches the vendor table",
+        "the stored value of a kind matches the table",
         arguments: [
             (LifetimeKind.forever, 0 as Int?), (.untilProcessExit, 1), (.untilDate, 2), (.untilLogin, 3), (.untilLogout, 4), (.untilRestart, 5),
             (.once, nil)
         ])
-    func storedValueOfAKindMatchesTheVendorTable(kind: LifetimeKind, value: Int?) {
+    func storedValueOfAKindMatchesTheTable(kind: LifetimeKind, value: Int?) {
         #expect(kind.vendorStoredValue == value)
         if let value { #expect(LifetimeKind(vendorStoredValue: value) == kind) }
     }
 
-    @Test("a stored value outside the vendor table is refused and the six values are distinct")
-    func storedValueOutsideTheVendorTableIsRefusedAndTheSixValuesAreDistinct() {
+    @Test("a stored value outside the table is refused and the six values are distinct")
+    func storedValueOutsideTheTableIsRefusedAndTheSixValuesAreDistinct() {
         #expect(LifetimeKind(vendorStoredValue: 6) == nil)
         #expect(LifetimeKind(vendorStoredValue: -1) == nil)
         #expect(Set(Self.all.compactMap(\.vendorStoredValue)).count == 6, "six distinct stored values")
@@ -45,7 +44,7 @@ struct LifetimeKindTests {
             try JSONDecoder().decode(
                 [LifetimeKind].self, from: Data("[\"untilLogout\",\"untilRestart\",\"untilDate\",\"untilProcessExit\",\"once\",\"forever\"]".utf8))
                 == [.untilLogout, .untilRestart, .untilDate, .untilProcessExit, .once, .forever])
-        // untilLogin still needs a token (spec row 19).
+        // untilLogin still needs a token.
         var rule = Rule(id: "login", action: .allow)
         rule.lifetime = Lifetime(.untilLogin, token: "s")
         #expect(throws: Never.self) { try PolicyEngine(policy: Policy(rules: [rule])) }

@@ -2,7 +2,7 @@ import Foundation
 
 /// Whether a rule is in effect right now and, when it is not, why. The facts a rule's switches, group, profile and date decide, outside
 /// any one flow: the engine's matcher asks the same predicates per flow, and the app asks this type for its "Active" filter, the
-/// notification and sound gates and the editor's "Inactive because ..." line (SRP-MDL-05, SRP-CFG-06).
+/// notification and sound gates and the editor's "Inactive because ..." line.
 public enum RuleActivity {
     /// Every reason a rule is not in effect, in the order they are checked.
     public enum InactiveReason: Equatable, Sendable {

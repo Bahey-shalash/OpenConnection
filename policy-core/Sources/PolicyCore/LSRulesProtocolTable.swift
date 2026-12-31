@@ -1,6 +1,6 @@
 // Names and numbers of the IANA protocol registry as shipped in the macOS /etc/protocols file.
-// The .lsrules page says a protocol may be given by its name "as defined in /etc/protocols".
-// Number 0 ("ip") is excluded: the recovered comparator uses 0 for "any protocol".
+// `.lsrules` files may give a protocol by its name in /etc/protocols.
+// Number 0 ("ip") is excluded: 0 stands for "any protocol", as in Little Snitch.
 enum LSRulesProtocolTable {
     static let numbersByName: [String: UInt8] = [
         "icmp": 1,

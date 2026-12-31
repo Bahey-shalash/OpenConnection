@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec rows 10, 11, 12 and 24: which host name the engine evaluates, how names are compared and what a contradiction does.
+/// Which host name the engine evaluates, how names are compared and what a contradiction does.
 extension PolicyEngineTests {
     @Test("the connect name is the only name evaluated")
     func theConnectNameIsTheOnlyNameEvaluated() throws {
@@ -152,7 +152,7 @@ extension PolicyEngineTests {
         #expect(site.evaluate(input).deniedHostname == nil, "a name no rule refused stays a claim")
     }
 
-    // MARK: Row 14
+    // MARK: Operation mode
 
     @Test("rules match on ACE strings")
     func rulesMatchOnACEStrings() throws {
@@ -160,7 +160,7 @@ extension PolicyEngineTests {
         #expect(e.evaluate(rowFlow(names: ["shop.bücher.example"])).action == .deny)
         #expect(e.evaluate(rowFlow(names: ["SHOP.XN--BCHER-KVA.EXAMPLE"])).action == .deny, "unicode and punycode spellings are the same name")
         #expect(e.evaluate(rowFlow(names: ["shop.bücher.example."])).action == .deny, "the root dot does not make it another host")
-        #expect(e.evaluate(rowFlow(names: ["badbücher.example"])).action == .ask, "row 11: suffix match needs a dot boundary")
+        #expect(e.evaluate(rowFlow(names: ["badbücher.example"])).action == .ask, "suffix match needs a dot boundary")
         #expect(e.evaluate(rowFlow(names: ["xn--bcher-kva.example.evil.test"])).action == .ask)
         e = try makeEngine([hostRule("underscore", .allow, "_dmarc.example.com")])
         #expect(e.evaluate(rowFlow(names: ["_DMARC.example.com"])).ruleID == "underscore")
@@ -180,17 +180,17 @@ extension PolicyEngineTests {
         input.connectName = "b.example.com."
         #expect(e.evaluate(input).action == .deny)
     }
-    @Test("a trailing dot is significant in the vendor's way of matching")
-    func aTrailingDotIsSignificantInTheVendorsWayOfMatching() throws {
-        var vendor = PolicyEngine.Options()
-        vendor.trailingDot = .significant
-        var e = try makeEngine([Rule(id: "plain", action: .deny, destination: Destination(.domain, "example.com"))], options: vendor)
+    @Test("a trailing dot is significant in Little Snitch's way of matching")
+    func aTrailingDotIsSignificantInLittleSnitchsWayOfMatching() throws {
+        var significant = PolicyEngine.Options()
+        significant.trailingDot = .significant
+        var e = try makeEngine([Rule(id: "plain", action: .deny, destination: Destination(.domain, "example.com"))], options: significant)
         #expect(e.evaluate(rowFlow(names: ["a.example.com"])).action == .deny)
         #expect(e.evaluate(rowFlow(names: ["a.example.com."])).action == .ask, "example.com. is not example.com")
-        e = try makeEngine([Rule(id: "dotted", action: .deny, destination: Destination(.domain, "Example.com."))], options: vendor)
+        e = try makeEngine([Rule(id: "dotted", action: .deny, destination: Destination(.domain, "Example.com."))], options: significant)
         #expect(e.evaluate(rowFlow(names: ["a.example.com."])).action == .deny)
         #expect(e.evaluate(rowFlow(names: ["a.example.com"])).action == .ask)
-        e = try makeEngine([hostRule("host", .allow, "api.example.com.")], options: vendor)
+        e = try makeEngine([hostRule("host", .allow, "api.example.com.")], options: significant)
         #expect(e.evaluate(rowFlow(names: ["API.example.com."])).ruleID == "host")
         #expect(e.evaluate(rowFlow(names: ["api.example.com"])).action == .ask)
         e = try makeEngine([Rule(id: "plain", action: .deny, destination: Destination(.domain, "example.com."))])
@@ -201,5 +201,5 @@ extension PolicyEngineTests {
         }
     }
 
-    // MARK: Rows 22 and 23
+    // MARK: BPF targets and unapproved rules
 }

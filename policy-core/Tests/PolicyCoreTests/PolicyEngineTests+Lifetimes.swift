@@ -2,10 +2,10 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec row 19: lifetimes, expiry and the events that remove token rules.
+/// Lifetimes, expiry and the events that remove token rules.
 extension PolicyEngineTests {
-    @Test("until login follows its session and once is not a vendor lifetime")
-    func untilLoginFollowsItsSessionAndOnceIsNotAVendorLifetime() throws {
+    @Test("until login follows its session and once is not a Little Snitch lifetime")
+    func untilLoginFollowsItsSessionAndOnceIsNotALittleSnitchLifetime() throws {
         var rule = Rule(id: "login", action: .allow)
         rule.lifetime = Lifetime(.untilLogin, token: "session-1")
         var input = rowFlow()
@@ -19,5 +19,5 @@ extension PolicyEngineTests {
         #expect(!LifetimeKind.once.isVendorLifetime)
         for kind in [LifetimeKind.forever, .untilDate, .untilProcessExit, .untilLogout, .untilRestart, .untilLogin] { #expect(kind.isVendorLifetime) }
     }
-    // MARK: Rows 5, 16 and 17
+    // MARK: Imported value limits
 }

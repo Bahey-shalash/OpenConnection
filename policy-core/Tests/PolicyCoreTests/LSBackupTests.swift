@@ -104,7 +104,8 @@ struct LSBackupTests {
     @Test(
         "a file that is not a JSON backup is refused naming its format",
         arguments: [
-            ("ODREPLOG.0000000xxxxxxxxxxxxx", "replicated-log"), ("LTSN....", "legacy"), ("<xml/>", "Unknown file format"), ("[1,2]", "Unknown file format"),
+            ("ODREPLOG.0000000xxxxxxxxxxxxx", "own configuration file"), ("LTSN....", "legacy"), ("<xml/>", "Unknown file format"),
+            ("[1,2]", "Unknown file format"),
             ("{\"a\": 1}", "none of the keys"), ("{\"rules\": [}", "not valid JSON")
         ])
     func fileThatIsNotAJSONBackupIsRefusedNamingItsFormat(input: String, word: String) {
@@ -133,7 +134,7 @@ struct LSBackupTests {
 
     // MARK: Characterization (wave 2)
 
-    /// Pins invariants.md K14 (BUG-CORE-04): a group switched off for a profile is still off there after a lossless
+    /// Pins invariants.md K14: a group switched off for a profile is still off there after a lossless
     /// export and restore.
     @Test("a group switched off for a profile survives a lossless round trip")
     func aGroupSwitchedOffForAProfileSurvivesALosslessRoundTrip() throws {

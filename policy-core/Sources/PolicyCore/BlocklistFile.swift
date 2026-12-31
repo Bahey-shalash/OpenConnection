@@ -2,7 +2,7 @@ import CryptoKit
 import Foundation
 
 /// The bytes of one large blocklist on disk: one line per rule, so a list of hundreds of thousands of names is written and read without
-/// the JSON of a rule for each. A list entry is an unscoped deny of one name or address (`PolicyValidator` row 7), so its line holds
+/// the JSON of a rule for each. A list entry is an unscoped deny of one name or address (`PolicyValidator`), so its line holds
 /// what differs: whether it is switched on, its ID, the kind and the value. A rule that says anything more is kept whole, as JSON on
 /// its line, so that nothing is ever lost.
 enum BlocklistFile {

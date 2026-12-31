@@ -207,9 +207,9 @@ enum LSRulesSyntax {
 
     // Hostnames
 
-    /// Canonical form: lowercase ACE (punycode for internationalised names, spec row 10) with one trailing root dot
-    /// removed (a clone choice, spec row 24: the vendor keeps the dot). nil when not an acceptable hostname. Underscores are kept, because
-    /// vendor rules can hold them.
+    /// Canonical form: lowercase ACE (punycode for internationalised names) with one trailing root dot removed (our choice for
+    /// imports: Little Snitch keeps the dot). nil when not an acceptable hostname. Underscores are kept, because Little Snitch
+    /// rules can hold them.
     static func canonicalHostname(_ raw: String) -> String? {
         guard let name = HostnameNormalizer.aceName(raw, trailingDot: .stripOne), IPAddress(name) == nil else { return nil }
         return name
@@ -310,7 +310,7 @@ enum LSRulesSyntax {
         if !value.isEmpty, value.utf8.allSatisfy({ (48...57).contains($0) }) {
             guard let parsed = UInt8(value) else {
                 throw PolicyError.invalid(
-                    "protocol number \"\(value)\" is outside 0...255 (the vendor would store a protocol above 255 as any protocol, so it is "
+                    "protocol number \"\(value)\" is outside 0...255 (Little Snitch would store a protocol above 255 as any protocol, so it is "
                         + "rejected instead of silently widened)"
                 )
             }
@@ -322,7 +322,7 @@ enum LSRulesSyntax {
         } else {
             throw PolicyError.invalid("\"\(value)\" is neither a protocol number nor a protocol name from /etc/protocols")
         }
-        guard number != 0 else { throw PolicyError.invalid("protocol 0 stands for any protocol in the recovered comparator; omit the key instead") }
+        guard number != 0 else { throw PolicyError.invalid("protocol 0 stands for any protocol; omit the key instead") }
         return number
     }
     static func protocolString(_ number: UInt8) -> String { LSRulesProtocolTable.name(for: number) ?? String(number) }

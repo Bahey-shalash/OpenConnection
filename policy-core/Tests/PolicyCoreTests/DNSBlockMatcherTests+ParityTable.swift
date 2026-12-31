@@ -87,7 +87,7 @@ extension DNSBlockMatcherTests {
                     label: "IDN domain deny, ACE query", rules: [deny(.domain, "b\u{FC}cher.example")], name: "xn--bcher-kva.example", blockedBy: "d",
                     engine: .deny
                 ),
-                // Blocklist entries and the recovered gateway.
+                // Blocklist entries and the gateway.
                 Case(label: "blocklist entry", rules: [rule("bl", .deny, .domain, "ads.example", group: "list")], blockedBy: "bl", engine: .deny),
                 Case(
                     label: "blocklist entry beats an allow-any at priority 0",

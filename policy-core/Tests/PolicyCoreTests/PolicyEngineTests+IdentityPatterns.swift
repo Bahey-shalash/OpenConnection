@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec rows 13 and 27: process, helper, app group and identifier keys.
+/// Process, helper, app group and identifier keys.
 extension PolicyEngineTests {
     @Test("a rule matches by its process and helper pair")
     func aRuleMatchesByItsProcessAndHelperPair() throws {
@@ -28,7 +28,7 @@ extension PolicyEngineTests {
         }
     }
 
-    // MARK: Row 13
+    // MARK: Identifying properties
 
     @Test("app group and identifier keys match the executable")
     func appGroupAndIdentifierKeysMatchTheExecutable() throws {

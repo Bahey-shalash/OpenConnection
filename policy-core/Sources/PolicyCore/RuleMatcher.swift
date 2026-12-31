@@ -41,19 +41,19 @@ struct LifetimeFacts {
     }
 }
 
-/// Whether a rule applies (ISP-CORE-01): switched on, in scope for the flow, in effect, the identity and the destination. The one
+/// Whether a rule applies: switched on, in scope for the flow, in effect, the identity and the destination. The one
 /// owner of these tests for the engine, the presentation matchers and `DNSBlockMatcher`, so a change to any of them reaches all three.
 struct RuleMatcher: Sendable {
     let compiled: CompiledPolicy
 
     // MARK: Facts of the rule alone
 
-    /// Rows 2 and 22: presentation rules and BPF-target rules are not filter rules.
+    /// Presentation rules and BPF-target rules are not filter rules.
     func isFilterRule(_ rule: Rule) -> Bool { rule.presentation == nil && rule.bpfTarget != true }
     /// The rule and its group are switched on.
     func isSwitchedOn(_ rule: Rule) -> Bool { RuleActivity.isSwitchedOn(rule, group: rule.groupID.flatMap { compiled.groups[$0] }) }
     func isBlocklistEntry(_ rule: Rule) -> Bool { rule.groupID.flatMap { compiled.groups[$0]?.isBlocklist } == true }
-    /// Host or domain values of a rule that are not disabled in their blocklist group (row 9), as lowercase ACE.
+    /// Host or domain values of a rule that are not disabled in their blocklist group, as lowercase ACE.
     func destinationNames(_ rule: Rule) -> [String] {
         let values = compiled.names(of: rule)
         guard let id = rule.groupID, let disabled = compiled.disabledEntries[id] else { return values }
@@ -69,12 +69,12 @@ struct RuleMatcher: Sendable {
 
     // MARK: Names
 
-    /// Lowercase ACE form (rows 10 and 11). A name that cannot be encoded keeps its lowercase text, so it never equals a valid rule value.
+    /// Lowercase ACE form. A name that cannot be encoded keeps its lowercase text, so it never equals a valid rule value.
     func normalize(_ name: String) -> String { Self.normalize(name, trailingDot: compiled.options.trailingDot) }
     static func normalize(_ name: String, trailingDot: HostnameNormalizer.TrailingDot) -> String {
         HostnameNormalizer.aceName(name, trailingDot: trailingDot) ?? name.lowercased()
     }
-    /// Row 12: the names to evaluate. A known connect name is the only one; inbound flows get one evaluation
+    /// The names to evaluate. A known connect name is the only one; inbound flows get one evaluation
     /// without a name; otherwise every distinct DNS-verified name is evaluated separately, in order.
     func evaluationNames(_ flow: Flow) -> [String?] {
         if let connect = flow.connectName, !connect.isEmpty { return [normalize(connect)] }
@@ -95,7 +95,7 @@ struct RuleMatcher: Sendable {
     }
 
     /// The process and helper patterns; an unknown trust state matches. `ignoringTrust` leaves a required trusted signature to the
-    /// caller (the filter does so for allow rules, row 6).
+    /// caller (the filter does so for allow rules).
     func identityMatches(_ rule: Rule, _ flow: Flow, ignoringTrust ignoreTrust: Bool) -> Bool {
         Self.patternMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
             && (rule.helper == nil
@@ -111,7 +111,7 @@ struct RuleMatcher: Sendable {
                 || (permitUnknownTrust && actual.signatureTrusted == nil))
     }
 
-    /// Row 19: lifetimes are a compatibility check. The vendor removes rules instead (here the service does, `ConfigurationService.removeEndedRules`).
+    /// Lifetimes are a compatibility check. Ended rules are removed by the service (`ConfigurationService.removeEndedRules`).
     /// A rule is live until its deadline is earlier than now, so it is still live when they are equal.
     static func lifetimeInEffect(_ lifetime: Lifetime?, of ruleID: String, _ facts: LifetimeFacts) -> Bool {
         guard let lifetime else { return true }
@@ -159,13 +159,13 @@ struct RuleMatcher: Sendable {
             if let set = compiled.addressSets[rule.id] { return set.contains(flow.remoteAddress) }
             return destination.value.flatMap(IPAddress.init) == IPAddress(flow.remoteAddress)
         case .localNetwork:
-            // Rows 15 and 25: built-in set plus the user's additional ranges. Interface subnets are not used.
+            // Built-in set plus the user's additional ranges. Interface subnets are not used.
             if compiled.options.adapterLocalNetworkFlagCounts && flow.isLocalNetwork == true { return true }
             return compiled.localNetwork.contains(flow.remoteAddress)
         case .multicast: return IPAddress(flow.remoteAddress)?.isMulticast == true
         case .broadcast:
             return IPAddress(flow.remoteAddress)?.isBuiltInBroadcast == true || compiled.additionalBroadcast?.contains(flow.remoteAddress) == true
-        case .bonjour: return IPAddress(flow.remoteAddress)?.isBonjourAddress == true  // row 15: address set, not ".local" names
+        case .bonjour: return IPAddress(flow.remoteAddress)?.isBonjourAddress == true  // an address set, not ".local" names
         }
     }
 }

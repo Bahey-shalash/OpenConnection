@@ -2,8 +2,8 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `PolicyValidator` (SRP-CORE-03): validation without an engine, one compiled policy that the engine and the DNS matcher share, and the
-/// check an editor makes on a destination before a rule exists (SRP-MDL-05, SRP-CFG-06).
+/// `PolicyValidator`: validation without an engine, one compiled policy that the engine and the DNS matcher share, and the
+/// check an editor makes on a destination before a rule exists.
 struct PolicyValidatorTests {
     static let curl = ProcessIdentity(path: "/usr/bin/curl", signatureTrusted: true, instanceID: "pid-curl")
 

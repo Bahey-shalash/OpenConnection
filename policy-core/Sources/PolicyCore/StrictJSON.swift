@@ -24,7 +24,7 @@ public indirect enum JSONValue: Equatable, Sendable {
 
 /// Strict RFC 8259 JSON reader. Unlike `JSONSerialization` it rejects duplicate object keys, comments,
 /// trailing commas, lone surrogates, raw control characters in strings, trailing content and excessive nesting,
-/// and it distinguishes booleans from numbers. This is original code; it implements the public JSON grammar.
+/// and it distinguishes booleans from numbers. It implements the public JSON grammar.
 public enum StrictJSON {
     public static let maximumBytes = 16 * 1024 * 1024
     public static let maximumDepth = 64

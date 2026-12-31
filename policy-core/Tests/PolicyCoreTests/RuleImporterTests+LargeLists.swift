@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// BUG-CORE-01: `RuleImporter.merge` used to re-encode every rule of the group for every incoming rule (quadratic).
+/// `RuleImporter.merge` must not re-encode every rule of the group for every incoming rule (quadratic).
 extension RuleImporterTests {
     private func domainRule(_ id: String, _ domain: String, group: String = "list", enabled: Bool? = nil) -> Rule {
         var rule = Rule(id: id, action: .deny, destination: Destination(.domain, domain))
@@ -59,7 +59,7 @@ extension RuleImporterTests {
         }
     }
 
-    /// Pins invariants.md K02 and M16 (BUG-CORE-01, fixed in wave 0): a 100,000-rule list merges into a 100,000-rule group with each
+    /// Pins invariants.md K02 and M16: a 100,000-rule list merges into a 100,000-rule group with each
     /// strategy in linear time, keeping the strategy semantics.
     @Test("merging one hundred thousand rules with each strategy stays linear", arguments: RuleImporterTests.strategyNames)
     func mergingOneHundredThousandRulesWithEachStrategyStaysLinear(name: String) throws {

@@ -1,7 +1,7 @@
 @testable import PolicyCore
 
 extension LSBackupKeys {
-    /// Rule keys the vendor writes only into backups (the "B" column of spec section 4).
+    /// Rule keys Little Snitch writes only into backups.
     static let backupOnlyRule = [
         "creationDate", "modificationDate", "owner", "uid", "lifetime", "expiryDate", "origin", "logging", "factoryID", "protected",
         "approved", "hidden", "overrideDueToCodeSignatureIssue", "factoryHelpText", "group", "profile", "lastUsed", "useCount"

@@ -3,7 +3,7 @@ import Foundation
 
 /// The content-derived rule IDs: of the two importers, and of the entries of a blocklist.
 public enum RuleIdentity {
-    /// An encoding failure throws instead of hashing empty data, which would give every rule the same ID (BUG-CORE-06).
+    /// An encoding failure throws instead of hashing empty data, which would give every rule the same ID.
     static func id(prefix: String, seed: Data = Data(), encoding: () throws -> Data) throws -> String {
         var input = seed
         input.append(try encoding())

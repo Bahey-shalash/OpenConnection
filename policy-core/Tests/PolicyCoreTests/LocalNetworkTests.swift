@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// `LocalNetwork` (SRP-MDL-05, BUG-MDL-06): the one classifier behind the engine's "Local Network" destination, the map labels and the
+/// `LocalNetwork`: the one classifier behind the engine's "Local Network" destination, the map labels and the
 /// monitor's "include local network" switch. The engine and the classifier must agree on every address.
 struct LocalNetworkTests {
     static let builtIn = [
@@ -59,7 +59,7 @@ struct LocalNetworkTests {
         #expect(!LocalNetwork(additionalRanges: ["bogus"]).contains("198.51.100.1"))
     }
 
-    /// BUG-MDL-06: the monitor's "local" is the engine's set plus this machine, broadcast and the user's ranges, not four address prefixes.
+    /// The monitor's "local" is the engine's set plus this machine, broadcast and the user's ranges, not four address prefixes.
     @Test(
         "local traffic adds this machine, broadcast and the user's ranges to the engine's set",
         arguments: LocalNetworkTests.builtIn + ["127.0.0.1", "127.8.9.10", "::1", "255.255.255.255", "203.0.113.4", "::ffff:127.0.0.1"])

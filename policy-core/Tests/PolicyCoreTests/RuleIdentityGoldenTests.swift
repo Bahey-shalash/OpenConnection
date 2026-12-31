@@ -6,7 +6,7 @@ import Testing
 
 /// Generated rule IDs (`lsrules-`, `lsbackup-`, `b-`) as literal values. Usage counters, history rows, per-rule
 /// metadata and a subscription's disabled entries are keyed by them, so any change to a recipe or to `Rule`'s `Codable`
-/// layout must fail here first (CC-CORE-05).
+/// layout must fail here first.
 struct RuleIdentityGoldenTests {
     private static let topic = "RuleIDs"
 
@@ -121,7 +121,7 @@ struct RuleIdentityGoldenTests {
         #expect(Set(ids).count == ids.count)
     }
 
-    /// BUG-CORE-06: a failed encode is an error, not the hash of empty data that every rule would share.
+    /// A failed encode is an error, not the hash of empty data that every rule would share.
     @Test("a failed encode throws instead of giving every rule the same ID")
     func aFailedEncodeThrowsInsteadOfGivingEveryRuleTheSameID() throws {
         struct Unencodable: Error {}

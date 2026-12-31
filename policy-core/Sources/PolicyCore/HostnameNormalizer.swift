@@ -1,16 +1,15 @@
 import Foundation
 
-/// Lowercase ACE (IDNA "A-label") hostnames. Parity spec rows 10, 11 and 24.
+/// Lowercase ACE (IDNA "A-label") hostnames.
 ///
-/// Original implementation of RFC 3492 Punycode plus a small IDNA-2003 style mapping step per label, written to
-/// match the *shape* the spec recovered (ASCII input stays as is, other labels are mapped, then prefixed with
-/// `xn--`): compatibility normalization (NFKC), lowercasing with the nameprep folds for sharp s and final sigma,
-/// label separators U+3002/U+FF0E/U+FF61 read as ".", and the characters nameprep maps to nothing removed. The
-/// vendor uses its own "loose nameprep"; its exact table is **unverified**, and no bidi or prohibited-character
+/// RFC 3492 Punycode plus a small IDNA-2003 style mapping step per label (ASCII input stays as is, other labels are mapped,
+/// then prefixed with `xn--`): compatibility normalization (NFKC), lowercasing with the nameprep folds for sharp s and final
+/// sigma, label separators U+3002/U+FF0E/U+FF61 read as ".", and the characters nameprep maps to nothing removed. Little
+/// Snitch's own mapping table is not known, so some names may be written differently there. No bidi or prohibited-character
 /// tables are applied beyond rejecting anything that is not a letter, digit, hyphen or underscore after encoding.
 public enum HostnameNormalizer {
-    /// Spec rows 11 and 24 (High): the vendor keeps a trailing dot, so `example.com.` and `example.com` are different keys.
-    /// `stripOne` is **this clone's own choice** for importers, where a user typing a root dot almost certainly means the plain name.
+    /// Little Snitch keeps a trailing dot, so there `example.com.` and `example.com` are different names.
+    /// `stripOne` is our own choice for importers, where a user typing a root dot almost certainly means the plain name.
     public enum TrailingDot: Sendable { case significant, stripOne }
 
     /// Human-readable record of the mapping options in effect.
@@ -21,7 +20,7 @@ public enum HostnameNormalizer {
     public static let maximumLabelBytes = 63
 
     /// Returns the lowercase ACE form, or nil when the input cannot be a hostname.
-    /// ASCII labels keep letters, digits, hyphen and underscore (vendor rules can hold underscores).
+    /// ASCII labels keep letters, digits, hyphen and underscore (Little Snitch rules can hold underscores).
     public static func aceName(_ input: String, trailingDot: TrailingDot = .significant) -> String? {
         if isPlainName(input) { return input }
         var mapped = String.UnicodeScalarView()
@@ -80,7 +79,7 @@ public enum HostnameNormalizer {
 
     /// The lowercase name of a hostname given only in ASCII (an international name must already be its punycode form), with spaces and tabs
     /// around it and one trailing dot dropped, or nil when it is not one: no IDNA mapping is applied, so a name with another character is
-    /// refused instead of rewritten. For settings that take a name verbatim, such as the DNS proxy's domain exceptions (SRP-MDL-05).
+    /// refused instead of rewritten. For settings that take a name verbatim, such as the DNS proxy's domain exceptions.
     public static func asciiName(_ input: String) -> String? {
         let text = input.trimmingCharacters(in: .whitespaces)
         guard text.unicodeScalars.allSatisfy(\.isASCII) else { return nil }

@@ -60,7 +60,7 @@ struct EncryptedConfigurationStoreTests {
         await #expect(throws: ConfigurationStoreError.unsupportedVersion(999), "an unknown version must throw") { _ = try await store.load() }
     }
 
-    /// BUG-CORE-08: the file is created with mode 0600 from the start. With an open umask the temporary file would be world-readable
+    /// The file is created with mode 0600 from the start. With an open umask the temporary file would be world-readable
     /// if its mode came from the umask, so the mode is read on the finished temporary file just before the rename.
     @Test("the file never exists wider than 0600")
     func theFileNeverExistsWiderThan0600() throws {

@@ -172,7 +172,7 @@ struct LSRulesExporterTests {
         #expect(result.report.findings.contains { $0.kind == .note && $0.key == "direction" })
     }
 
-    /// Pins invariants.md K13 and M15 (BUG-CORE-03): a notify, sound, hide or BPF rule is left out of the file with a
+    /// Pins invariants.md K13 and M15: a notify, sound, hide or BPF rule is left out of the file with a
     /// finding; it never becomes an ordinary allow rule.
     @Test("presentation and BPF rules are never written as allow rules")
     func presentationAndBPFRulesAreNeverWrittenAsAllowRules() throws {
@@ -192,7 +192,7 @@ struct LSRulesExporterTests {
         #expect(Set(result.report.findings.filter { $0.kind == .omittedRule }.map(\.path)) == ["rule notify", "rule sound", "rule hide", "rule bpf"])
     }
 
-    /// Pins invariants.md K13 through the path the defect report traces: a backup's notify rule exported to `.lsrules`.
+    /// Pins invariants.md K13 for a backup's notify rule exported to `.lsrules`.
     @Test("a backup notify rule exported to LS rules gives no allow rule")
     func aBackupNotifyRuleExportedToLSRulesGivesNoAllowRule() throws {
         let backup = """
@@ -207,7 +207,7 @@ struct LSRulesExporterTests {
         #expect(exported.report.findings.contains { $0.kind == .omittedRule })
     }
 
-    /// Pins invariants.md K14 (BUG-CORE-04): blocklist entries switched off in the group are reported as loss, one finding
+    /// Pins invariants.md K14: blocklist entries switched off in the group are reported as loss, one finding
     /// each, because the short form cannot say that an entry is off.
     @Test("disabled blocklist entries are reported as loss")
     func disabledBlocklistEntriesAreReportedAsLoss() throws {
@@ -219,7 +219,7 @@ struct LSRulesExporterTests {
         #expect(Set(result.report.lossFindings.map(\.key)) == ["disabledDomains"])
     }
 
-    /// BUG-CORE-04: disabled hosts and ranges are reported too, and so is a group that is switched off for a profile.
+    /// Disabled hosts and ranges are reported too, and so is a group that is switched off for a profile.
     @Test("group state the file cannot say is reported")
     func groupStateTheFileCannotSayIsReported() throws {
         let rules = [

@@ -40,7 +40,7 @@ struct PolicyEngineTests {
     func aDomainRuleMatchesOnALabelBoundaryAndAlsoDeniesAnAssertedName() throws {
         var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "domain", action: .deny, destination: Destination(.domain, "EXAMPLE.com"))]))
         #expect(engine.evaluate(flow()).action == .deny)
-        // A clone choice against parity rows 11 and 24: the dotted spelling is the same name.
+        // Our own choice, unlike Little Snitch: the dotted spelling is the same name.
         engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "dotted", action: .deny, destination: Destination(.domain, "EXAMPLE.com."))]))
         #expect(engine.evaluate(flow()).action == .deny)
         #expect(engine.evaluate(flow(host: "badexample.com")).action == .ask)
@@ -92,10 +92,10 @@ struct PolicyEngineTests {
         input.helper = ProcessIdentity(path: "/usr/bin/helper")
         input.profileID = "work"
         var engine = try PolicyEngine(policy: Policy(rules: [rule]))
-        #expect(engine.evaluate(input).action == .allow, "Parity row 6: a trusted signature makes the allow a normal candidate (was: unresolved)")
+        #expect(engine.evaluate(input).action == .allow, "a trusted signature makes the allow a normal candidate")
         input.process.signatureTrusted = false
         let failed = engine.evaluate(input)
-        #expect(failed.action == .ask, "Parity row 6: a failed signature check makes the allow non-matching")
+        #expect(failed.action == .ask, "a failed signature check makes the allow non-matching")
         #expect(failed.alternateRuleIDs == ["specific"])
         #expect(failed.selectionStatus != .unresolved)
         input.process.signatureTrusted = true
@@ -128,7 +128,7 @@ struct PolicyEngineTests {
         #expect(engine.evaluate(flow()).action == .allow, "Same flow callback must be idempotent")
         #expect(engine.evaluate(flow(id: "f2")).action == .ask)
         rule.lifetime = Lifetime(.untilDate, deadline: Date(timeIntervalSince1970: 100))
-        // Parity row 19: a rule is live until deadline < now, so it is still live when they are equal (was: expired).
+        // A rule is live until deadline < now, so it is still live when they are equal.
         engine = try PolicyEngine(policy: Policy(rules: [rule]))
         #expect(engine.evaluate(flow()).action == .allow)
         rule.lifetime = Lifetime(.untilDate, deadline: Date(timeIntervalSince1970: 99))
@@ -211,7 +211,7 @@ struct PolicyEngineTests {
         var testDescription: String { "\(rule.id) rule with \(dotted)" }
     }
 
-    /// Pins invariants.md K25 (BUG-CORE-05): an IPv4-mapped IPv6 remote address matches IPv4 rules and address sets
+    /// Pins invariants.md K25: an IPv4-mapped IPv6 remote address matches IPv4 rules and address sets
     /// exactly as the dotted address does.
     @Test(
         "an IPv4-mapped IPv6 address matches like the dotted address",
@@ -237,7 +237,7 @@ struct PolicyEngineTests {
         return engine.evaluate(flow(address)).action
     }
 
-    /// BUG-CORE-05: a mapped CIDR keeps its meaning (`::ffff:10.0.0.0/104` is `10.0.0.0/8`), and the address list form and the
+    /// A mapped CIDR keeps its meaning (`::ffff:10.0.0.0/104` is `10.0.0.0/8`), and the address list form and the
     /// range form see the mapped address as the dotted one.
     @Test("a mapped address matches IPv4 rules and address lists in either spelling", arguments: ["10.1.2.3", "::ffff:10.1.2.3"])
     func mappedAddressMatchesIPv4RulesAndAddressListsInEitherSpelling(address: String) throws {
@@ -249,7 +249,7 @@ struct PolicyEngineTests {
         #expect(try action(list, address) == .deny)
     }
 
-    /// BUG-CORE-05: a short mapped prefix stays an IPv6 block, and a mapped address outside an IPv4 rule does not match it.
+    /// A short mapped prefix stays an IPv6 block, and a mapped address outside an IPv4 rule does not match it.
     @Test("a mapped address outside an IPv4 rule does not match and an IPv6 block keeps its meaning")
     func mappedAddressOutsideAnIPv4RuleDoesNotMatchAndAnIPv6BlockKeepsItsMeaning() throws {
         #expect(try action(Destination(.cidr, "10.0.0.0/8"), "::ffff:11.0.0.1") == .ask)

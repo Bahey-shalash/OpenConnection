@@ -102,7 +102,7 @@ public struct Rule: Codable, Equatable, Sendable {
         set { change(clearing: newValue == nil) { $0.lifetime = newValue } }
     }
     /// Legacy presentation flags. Each one behaves like a separate presentation rule with this rule's own
-    /// criteria and no notification condition (spec rows 1 and 20): it fires whenever this rule matches,
+    /// criteria and no notification condition: it fires whenever this rule matches,
     /// whether or not this rule wins the filter decision.
     public var hideFromMonitor: Bool? {
         get { details.isEmpty ? nil : details[0].hideFromMonitor }
@@ -117,18 +117,18 @@ public struct Rule: Codable, Equatable, Sendable {
         set { change(clearing: newValue == nil) { $0.playSound = newValue } }
     }
     /// When set, this rule belongs to the hide, notify or sound matcher instead of the filter matcher and
-    /// `action` is ignored (spec rows 1, 2 and 20).
+    /// `action` is ignored.
     public var presentation: PresentationKind? {
         get { details.isEmpty ? nil : details[0].presentation }
         set { change(clearing: newValue == nil) { $0.presentation = newValue } }
     }
-    /// Review flag only (spec rows 1 and 23, Medium-high): the matcher never reads it, so unapproved rules and
+    /// Review flag only: the matcher never reads it, so unapproved rules and
     /// unapproved blocklist entries still match and block.
     public var isApproved: Bool? {
         get { details.isEmpty ? nil : details[0].isApproved }
         set { change(clearing: newValue == nil) { $0.isApproved = newValue } }
     }
-    /// A rule whose target is a BPF expression (spec row 22, High). It belongs to a separate path and is excluded
+    /// A rule whose target is a BPF expression. It belongs to a separate path and is excluded
     /// from the filter, hide and notify matchers. The `.lsrules` importer does not create these (it skips `bpf` rules).
     public var bpfTarget: Bool? {
         get { details.isEmpty ? nil : details[0].bpfTarget }
