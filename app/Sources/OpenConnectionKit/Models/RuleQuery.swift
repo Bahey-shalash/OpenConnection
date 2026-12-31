@@ -233,8 +233,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         switch kind {
         case .invalid:
             return ordinary.filter { r in
-                guard let path = r.process?.path ?? r.helper?.path, path.hasPrefix("/") else { return false }
-                return !fileExists(path)
+                [r.process?.path, r.helper?.path].compactMap { $0 }.contains { $0.hasPrefix("/") && !fileExists($0) }
             }
         case .noIdentityCheck:
             return ordinary.filter { r in
