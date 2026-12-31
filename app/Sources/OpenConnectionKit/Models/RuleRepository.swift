@@ -111,6 +111,9 @@ import PolicyWire
     }
     static var serviceAwayMessage: String { tr("The background service is not reachable, so rules cannot be changed until it reconnects.") }
     func commit(_ candidate: Policy, profiles newProfiles: [Profile]? = nil) throws {
+        var candidate = candidate
+        // The filter is switched in the settings only. A switch of its own, as a file can carry, would turn filtering off unseen.
+        candidate.filterEnabled = nil
         do { try Configuration(policy: candidate, profiles: newProfiles ?? profiles).validate() } catch { throw StoreError.invalid(errorText(error)) }
         policy = candidate
         if let newProfiles { profiles = newProfiles }

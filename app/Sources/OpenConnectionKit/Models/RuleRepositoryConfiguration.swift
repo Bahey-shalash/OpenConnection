@@ -73,6 +73,7 @@ extension RuleRepository {
         let state = try decoder.decode(PersistedState.self, from: data)
         do { try state.configuration.validate() } catch { throw StoreError.invalid(errorText(error)) }
         policy = state.configuration.policy
+        policy.filterEnabled = nil
         profiles = state.configuration.profiles
         ruleMetadata = state.ruleMetadata
         groupMetadata = state.groupMetadata
