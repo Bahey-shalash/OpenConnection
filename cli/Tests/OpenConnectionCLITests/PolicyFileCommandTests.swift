@@ -137,6 +137,20 @@ struct PolicyFileCommandTests {
         #expect(twice.status == 0 && files["twice/ads.txt"] != nil, "a list named twice is written once: \(twice.err)")
     }
 
+    @Test("an exported list holds no public suffix, which a list file refuses")
+    func anExportLeavesPublicSuffixesOut() async {
+        service.configuration.policy.groups?.append(RuleGroup(id: "imported", isBlocklist: true, name: "Imported"))
+        for (id, name) in [("s1", "co.uk"), ("s2", "tracker.example")] {
+            var rule = Rule(id: id, action: .deny, destination: Destination(.domain, name))
+            rule.groupID = "imported"
+            service.configuration.policy.rules.append(rule)
+        }
+        let export = await run("out/policy.json", "--export", "--list", "imported")
+        #expect(export.status == 0 && export.err.contains("1 name that a list file cannot hold"), "\(export.err)")
+        #expect(await run("out/policy.json").status == 0, "the folder just written can be read")
+        #expect(await run("out/policy.json", "--name", "shop.co.uk").out.contains("No list of the folder blocks"))
+    }
+
     @Test("a name that gets through only in a profile needs the same agreement")
     func aNameThatGetsThroughInAProfileNeedsAgreement() async {
         write()

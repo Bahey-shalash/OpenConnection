@@ -52,11 +52,13 @@ enum PolicyFileCommand {
     private static func read(_ path: String, _ ctx: CommandContext) throws -> Folder {
         let directory = (path as NSString).deletingLastPathComponent
         do {
-            let isPublicSuffix = ctx.env.publicSuffixTest() ?? { _ in false }
-            let contents = try PolicyFolder(try ctx.env.readFile(path), isPublicSuffix: isPublicSuffix) { try ctx.env.readListFile($0, directory) }
+            let contents = try PolicyFolder(try ctx.env.readFile(path), isPublicSuffix: isPublicSuffix(ctx)) { try ctx.env.readListFile($0, directory) }
             return Folder(path: path, contents: contents)
         } catch let error as PolicyFileError { throw CLIError.failure("\(path) cannot be used:", lines: error.problems) }
     }
+
+    /// Whether a name is one that stands for every site under it, as far as this copy of the tool can tell.
+    private static func isPublicSuffix(_ ctx: CommandContext) -> @Sendable (String) -> Bool { ctx.env.publicSuffixTest() ?? { _ in false } }
 
     /// The lines of a list that were not used, with the reason where one is known.
     static func rejected(_ list: PolicyFileList) -> [String] {
@@ -186,7 +188,7 @@ enum PolicyFileCommand {
             throw CLIError.failure("the changed lists are too long to send in one change (8 MiB)")
         }
         let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
-        let previous = try PolicyFile.exporting(managed, of: snapshot.configuration)
+        let previous = try PolicyFile.exporting(managed, of: snapshot.configuration, isPublicSuffix: isPublicSuffix(ctx))
         let previousPath = (folder.directory as NSString).appendingPathComponent(PolicyFolder.previousPath)
         try write(previous, to: PolicyFolder.previousPath, in: folder.directory, replacing: true, ctx)
         let result = try await service.updateConfiguration(change)
@@ -220,7 +222,9 @@ enum PolicyFileCommand {
         guard !chosen.isEmpty else { throw CLIError.failure("no list came from a policy file; name blocklists with --list") }
         let export: PolicyFile.Export
         let titles = Dictionary(chosen.map { ($0, names.title($0)) }, uniquingKeysWith: { first, _ in first })
-        do { export = try PolicyFile.exporting(chosen, of: snapshot.configuration, titles: titles) } catch let error as PolicyFileError {
+        do {
+            export = try PolicyFile.exporting(chosen, of: snapshot.configuration, titles: titles, isPublicSuffix: isPublicSuffix(ctx))
+        } catch let error as PolicyFileError {
             throw CLIError.failure(error.problems.first ?? "", lines: Array(error.problems.dropFirst()))
         }
         let folder = (path as NSString).deletingLastPathComponent
