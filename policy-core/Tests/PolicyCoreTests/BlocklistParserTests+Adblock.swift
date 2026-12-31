@@ -58,6 +58,19 @@ extension BlocklistParserTests {
         #expect(result.domains == ["z.example"])
         #expect(result.domainsRemovedByExceptions == 2)
     }
+    @Test("an important exception lifts an important block only for its own name")
+    func anImportantExceptionLiftsAnImportantBlockOnlyForItsOwnName() throws {
+        let list = """
+            ||example.com^$important
+            ||a.example.com^$important
+            ||b.example.com^$important
+            ||nota.example.com^$important
+            @@||a.example.com^$important
+            """
+        let result = try BlocklistParser.parse(Data(list.utf8))
+        #expect(result.domains == ["b.example.com", "example.com", "nota.example.com"])
+        #expect(result.unrepresentableExceptions == 1, "the block of the parent still covers the name")
+    }
     /// BUG-SUB-04: an ordinary exception does not remove a `$important` block, and still removes an ordinary one.
     @Test("an exception does not remove an important block")
     func exceptionDoesNotRemoveAnImportantBlock() throws {
