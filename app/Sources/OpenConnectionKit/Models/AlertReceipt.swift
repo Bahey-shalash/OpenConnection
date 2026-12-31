@@ -13,6 +13,8 @@ public struct AlertReceipt: Equatable, Sendable {
     let ruleID: String?
     /// False for "Block This App", which is not to be turned into an "allow everything" by one click.
     let reversible: Bool
+    /// Why the answer left no rule although it was to, or nil.
+    var unsaved: String?
 
     /// The saved rule, while it is there.
     @MainActor func rule(in repository: RuleRepository) -> Rule? { ruleID.flatMap(repository.rule) }

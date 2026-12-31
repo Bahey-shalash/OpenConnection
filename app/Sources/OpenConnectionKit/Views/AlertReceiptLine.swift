@@ -31,7 +31,7 @@ struct AlertReceiptLine: View {
                     .menuStyle(.button).controlSize(.small).fixedSize().disabled(settingsStore.editingLocked)
                 }
             }
-            if let problem { ProblemText(problem) }
+            if let problem = problem ?? receipt.unsaved { ProblemText(problem) }
         }
         .font(.callout).motion(.word, value: action).accessibilityElement(children: .contain)
     }

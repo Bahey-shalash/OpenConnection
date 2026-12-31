@@ -202,14 +202,14 @@ import PolicyWire
         case .stale(let message):
             frontLeft()
             status = message
-        case .answered(let message, let rule, let storedID):
+        case .answered(let message, let rule, let storedID, let unsaved):
             status = message
             if let rule, storedID != nil { queue.answerSaved(rule, to: request) }
             queue.dropSettled()
             frontLeft()
             receipt = AlertReceipt(
                 app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
-                reversible: answer.priority == 0)
+                reversible: answer.priority == 0, unsaved: unsaved)
             if queue.current == nil { parting = receipt }
             answersGiven += 1
             countAnswer()
