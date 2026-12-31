@@ -27438,13 +27438,13 @@
         }
       }
     },
-    "Your choice goes before your Focus and the network.": {
+    "Your choice goes first, until you join another network you have decided on.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ihre Wahl geht Ihrem Fokus und dem Netzwerk vor."
+            "value": "Ihre Wahl geht vor, bis Sie sich mit einem anderen Netzwerk verbinden, für das Sie etwas festgelegt haben."
           }
         }
       }

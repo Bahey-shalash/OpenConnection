@@ -41,7 +41,7 @@ struct ProfilesPane: View {
                         }
                     }
                 }
-                if let question = network.question { NetworkQuestionSection(ssid: question.ssid) }
+                if let question = network.question { NetworkQuestionSection(name: SettingsText.networkTitle(question)) }
                 RememberedNetworksSection()
                 FocusSection()
                 CardSection("Right Now") { NetworkStatusSection() }
@@ -86,11 +86,11 @@ private struct NetworkQuestionSection: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
     @State private var problem: String?
-    let ssid: String?
+    let name: String
     var body: some View {
         CardSection("A Network It Does Not Know") {
             VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: SettingsText.networkName(ssid: ssid))
+                Text(verbatim: name)
                 Text(verbatim: network.questionText).fixedSize(horizontal: false, vertical: true)
             }
             Button("Do Nothing") { network.doNothing() }
@@ -145,7 +145,7 @@ struct NetworkStatusSection: View {
                 value: SettingsText.activeProfileLine(name: controls.activeProfileName, source: mirror.status.activeProfileState?.source))
             // Without either there is nothing the choice goes before.
             if mirror.status.activeProfileState?.chosenByHand == true, settings.settings.profiles.automaticSwitching || mirror.status.focus?.changedAt != nil {
-                Note("Your choice goes before your Focus and the network.")
+                Note("Your choice goes first, until you join another network you have decided on.")
                 Button("Let Focus and Network Choose") { Task { await mirror.releaseProfileChoice() } }
             }
             if mirror.status.activeProfileState?.persisted == false {
