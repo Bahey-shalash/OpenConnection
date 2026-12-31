@@ -193,10 +193,16 @@
     "%lld of %lld rules, %lld profiles and %lld rule groups can be restored.": {
       "extractionState": "manual",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rules that can be restored: %lld of %lld. Profiles: %lld. Rule groups: %lld."
+          }
+        },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%lld von %lld Regeln, %lld Profile und %lld Regelgruppen können wiederhergestellt werden."
+            "value": "Wiederherstellbare Regeln: %lld von %lld. Profile: %lld. Regelgruppen: %lld."
           }
         }
       }

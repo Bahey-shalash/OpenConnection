@@ -19,6 +19,18 @@ extension CatalogueTests {
         #expect(tr("%lld connections", count: 5) == "5 Verbindungen")
     }
 
+    /// A backup with one profile read "1 profiles". The counts stand after their nouns, so every number fits.
+    @Test("what a backup holds reads right for one of each", arguments: ["en", "de"])
+    func whatABackupHoldsReadsRightForOneOfEach(language: String) throws {
+        let lookup = try ShippedCatalogue.cached().lookup(language: language)
+        let text = String(format: lookup.text("%lld of %lld rules, %lld profiles and %lld rule groups can be restored."), 1, 1, 1, 1)
+        #expect(
+            text
+                == (language == "en"
+                    ? "Rules that can be restored: 1 of 1. Profiles: 1. Rule groups: 1."
+                    : "Wiederherstellbare Regeln: 1 von 1. Profile: 1. Regelgruppen: 1."))
+    }
+
     @Test("without a catalogue the key is filled in")
     func withoutACatalogueTheKeyIsFilledIn() {
         #expect(tr("%lld things", count: 4) == "4 things")
