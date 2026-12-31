@@ -100,7 +100,7 @@ import Testing
         #expect(model.store.rules.isEmpty)
         let front = try #require(model.alerts.queue.current)
         #expect(!AlertRuleBuilder.lifetimes(for: front).contains(.once), "there is no connection left to allow once")
-        #expect(AlertPresentation.warnings(for: front).first?.hasPrefix("Your Focus was on") == true, "the card names the reason")
+        #expect(AlertPresentation.lateNotice(for: front)?.hasPrefix("Your Focus was on") == true, "the card names the reason")
         // A second end of the Focus brings nothing twice.
         clock.advance(by: 1)
         await model.focus.changed(to: FocusChoice())

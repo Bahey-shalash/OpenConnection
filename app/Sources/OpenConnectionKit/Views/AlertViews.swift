@@ -71,6 +71,9 @@ struct AlertCardView: View {
                     .accessibilityHidden(true)  // the line above says it
             }
             .motion(.quick, value: remaining)
+        } else if let notice = AlertPresentation.lateNotice(for: request) {
+            // It comes while the person is about to click. Here it takes the place of the time that was left, and moves nothing they aim at.
+            Banner(text: notice)
         }
     }
 
@@ -90,6 +93,8 @@ struct AlertCardView: View {
                     scopeRows
                 }
                 .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
+                // A click meant for the question before must not choose something here.
+                .allowsHitTesting(!alerts.isSettling)
                 otherButtons.background(shortcuts)
             }.disabled(alerts.busy)
         }

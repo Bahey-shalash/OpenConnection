@@ -130,7 +130,7 @@ extension AlertCoordinator {
         var texts = [AlertRuleBuilder.summary(for: request)]
         if cancellation.isTerminated(request) { texts.append(tr("This app has quit.")) }
         if let issue = request.signatureIssue { texts.append(issue.headline) }
-        texts += AlertPresentation.warnings(for: request)
+        texts += [AlertPresentation.lateNotice(for: request)].compactMap(\.self) + AlertPresentation.warnings(for: request)
         if let seconds = countdown.remainingSeconds {
             let action = AlertPresentation.automaticAction(for: request, configured: context.settings().timeoutAction)
             texts.append(AlertPresentation.countdownText(action, seconds: seconds))
