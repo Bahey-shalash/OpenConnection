@@ -10570,6 +10570,28 @@
         }
       }
     },
+    "Not Set Up": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht eingerichtet"
+          }
+        }
+      }
+    },
+    "OpenConnection is not set up on this Mac, so nothing is checked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "OpenConnection ist auf diesem Mac nicht eingerichtet, daher wird nichts geprüft."
+          }
+        }
+      }
+    },
     "Service Not Running": {
       "extractionState": "manual",
       "localizations": {
@@ -20605,6 +20627,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einige Websites kommen noch durch, weil ein Teil von OpenConnection nicht läuft."
+          }
+        }
+      }
+    },
+    "Set Up…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einrichten …"
           }
         }
       }

@@ -26,6 +26,8 @@ struct MenuBarStatusTests {
             #expect(status(protection: broken, warning: false, pending: true).face.eyes == .alarmed, "nothing is filtered: that comes first")
             #expect(status(protection: broken).accessibilityDescription.contains(broken.title))
         }
+        #expect(status(protection: .notSetUp).face == status(filter: false).face, "nothing is wrong, and nothing is checked")
+        #expect(status(protection: .notSetUp).accessibilityDescription == "OpenConnection, Not Set Up")
         #expect(status(filter: false, pending: true).face.eyes == .crossed, "a filter that is off outranks a waiting question")
         #expect(status(mode: .silentAllow).face.eyes == .smiling)
         #expect(status(mode: .silentDeny).face.eyes == .frowning)

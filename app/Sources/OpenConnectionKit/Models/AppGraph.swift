@@ -187,6 +187,8 @@ public struct AppPorts {
         store.mirror.onStrictBeforeService = { [history, store] in history.use(.strict, in: store.repository) }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
+        controls.isSetUp = { [activation] in activation.isSetUp }
+        activation.onServiceInstalled = { [controls] in controls.beginStart() }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
         controls.switchFilterOff = { [activation] in await activation.deactivate(.filterExtension) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }

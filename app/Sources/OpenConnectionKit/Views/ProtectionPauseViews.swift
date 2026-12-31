@@ -50,7 +50,7 @@ struct ProtectionMenuItems: View {
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         if controls.protection.isBroken {
-            Button("Fix It…") {
+            Button(controls.protection.repairTitle) {
                 navigator.activator()
                 navigator.open(.status())
             }

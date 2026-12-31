@@ -33,7 +33,7 @@ extension ProtectionState {
         switch self {
         case .off, .starting: .secondary
         case .noService, .filterMissing: Theme.deny
-        case .namesUnchecked: Theme.ask
+        case .notSetUp, .namesUnchecked: Theme.ask
         case .protected: Theme.allow
         }
     }
@@ -105,7 +105,7 @@ struct BlockEverythingButton: View {
 private struct WindowStrip: View {
     let symbol: String
     let text: String
-    /// A key of the catalogue.
+    /// Its words, already in the language of the app.
     let button: String
     /// Red for something that keeps the Mac from being online or protected.
     let isAlarm: Bool
@@ -115,7 +115,7 @@ private struct WindowStrip: View {
             Image(systemName: symbol).foregroundStyle(isAlarm ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.secondary)).accessibilityHidden(true)
             Text(verbatim: text).font(.callout.weight(.medium)).lineLimit(2).truncationMode(.middle)
             Spacer()
-            Button(tr(button), action: action).controlSize(.small).fixedSize().named(tr(button), for: text)
+            Button(button, action: action).controlSize(.small).fixedSize().named(button, for: text)
         }
         .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt7)
         .background(isAlarm ? AnyShapeStyle(Theme.deny.opacity(0.14)) : AnyShapeStyle(.quaternary))
@@ -130,7 +130,9 @@ struct ProtectionBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             if controls.protection.isBroken {
-                WindowStrip(symbol: controls.protection.symbol, text: controls.protectionDetail, button: "Fix It…", isAlarm: true, action: openSetup)
+                WindowStrip(
+                    symbol: controls.protection.symbol, text: controls.protectionDetail, button: controls.protection.repairTitle,
+                    isAlarm: controls.protection.isAlarm, action: openSetup)
             }
         }
         .clipped().motion(.standard, value: controls.protection.isBroken)
@@ -143,7 +145,7 @@ struct LinkBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             if let message = navigator.linkMessage {
-                WindowStrip(symbol: "link", text: message, button: "Dismiss", isAlarm: false) { navigator.dismissLinkMessage() }
+                WindowStrip(symbol: "link", text: message, button: tr("Dismiss"), isAlarm: false) { navigator.dismissLinkMessage() }
                     .spoken(message)
             }
         }
@@ -157,7 +159,7 @@ struct BlockAllBanner: View {
     var body: some View {
         VStack(spacing: 0) {
             if controls.everythingBlocked {
-                WindowStrip(symbol: "hand.raised.fill", text: tr("Every new connection is blocked"), button: "Unblock Everything", isAlarm: true) {
+                WindowStrip(symbol: "hand.raised.fill", text: tr("Every new connection is blocked"), button: tr("Unblock Everything"), isAlarm: true) {
                     controls.blockAllTraffic = false
                 }
             }

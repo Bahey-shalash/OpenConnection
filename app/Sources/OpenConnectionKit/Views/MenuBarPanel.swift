@@ -145,7 +145,7 @@ public struct MenuBarContent: View {
         }
     }
     @ViewBuilder private var repairButtons: some View {
-        Button("Fix It…") { navigator.open(.status()) }.buttonStyle(.borderedProminent).fixedSize()
+        Button(controls.protection.repairTitle) { navigator.open(.status()) }.buttonStyle(.borderedProminent).fixedSize()
         if controls.isHeldClosed { LetEverythingThroughButton().fixedSize() }
     }
 

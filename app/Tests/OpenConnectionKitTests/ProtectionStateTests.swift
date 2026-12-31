@@ -26,7 +26,8 @@ import Testing
         #expect(state(reported(filter: false, proxy: true)) == .filterMissing)
         #expect(state(reported(filter: true, proxy: false)) == .namesUnchecked)
         #expect(state(reported(filter: true, proxy: false), needsDNSProxy: false) == .protected)
-        #expect(ProtectionState.allCases.filter(\.isBroken) == [.noService, .filterMissing])
+        #expect(ProtectionState.allCases.filter(\.isBroken) == [.notSetUp, .noService, .filterMissing])
+        #expect(ProtectionState.allCases.filter(\.isAlarm) == [.noService, .filterMissing], "a Mac that was never set up has no fault")
         #expect(ProtectionState.allCases.filter(\.isFiltering) == [.namesUnchecked, .protected], "off and broken let everything through")
     }
 
@@ -115,6 +116,50 @@ import Testing
         controls.serviceLeft()
         #expect(controls.protection == .noService, "another try that fails is no new loss")
         await until("the message") { graph.store.syncMessage == RuleRepository.serviceAwayMessage }
+    }
+
+    /// A Mac on which macOS lists these parts as installed.
+    private final class Parts: SystemExtensionActivating {
+        var installed: Set<ActivationComponent> = []
+        func state(of component: ActivationComponent) -> ActivationState { installed.contains(component) ? .active : .notInstalled }
+        func activate(_ component: ActivationComponent) async -> ActivationState {
+            installed.insert(component)
+            return .active
+        }
+        func deactivate(_ component: ActivationComponent) async -> ActivationState {
+            installed.remove(component)
+            return .notInstalled
+        }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
+            installed = []
+            return "Removed."
+        }
+        func refreshState() async {}
+    }
+
+    @Test("a Mac without the parts is not set up: said at once, without an alarm, before the setup and after an uninstall")
+    func aMacWithoutThePartsIsNotSetUp() async {
+        let parts = Parts()
+        let graph = AppGraph.testing(activator: parts)
+        let (controls, activation) = (graph.controls, graph.activation)
+        controls.beginStart()
+        #expect(controls.protection == .starting, "nobody has looked yet")
+        await activation.refreshFromSystem()
+        #expect(controls.protection == .notSetUp && !controls.isHeldClosed)
+        #expect(graph.home.headline == tr("Your Mac is not protected"))
+        #expect(controls.protection.repairTitle == tr("Set Up…"))
+        await activation.activate(.filterExtension)
+        #expect(controls.protection == .starting, "the filter runs without its service")
+        await activation.activate(.policyDaemon)
+        #expect(controls.protection == .starting, "the service was just added and may take a moment")
+        await activation.uninstallAll()
+        #expect(controls.protection == .notSetUp)
+        controls.serviceLeft()
+        #expect(controls.protection == .notSetUp, "the parts went because they were to go")
+        parts.installed = [.filterExtension]
+        await activation.refreshFromSystem()
+        #expect(controls.protection == .noService, "a filter that lost its service is a fault")
     }
 
     @Test("nothing is shown as chosen until the service has said what is set")

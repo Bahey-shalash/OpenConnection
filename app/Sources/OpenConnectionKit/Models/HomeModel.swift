@@ -162,7 +162,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         switch controls.protection {
         case .off: return tr("Protection is off")
         case .starting: return tr("Starting up…")
-        case .noService, .filterMissing: return tr("Your Mac is not protected")
+        case .notSetUp, .noService, .filterMissing: return tr("Your Mac is not protected")
         case .namesUnchecked: return tr("Your Mac is partly protected")
         case .protected: return tr("Your Mac is protected")
         }

@@ -49,8 +49,8 @@ import PolicyCore
         let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
         let now = ProtectionState(
             filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
-            needsDNSProxy: dns.enabled || listsNeedNames, isStarting: isStarting)
-        guard let beforeLoss, now != .off, now != .protected else { return now }
+            needsDNSProxy: dns.enabled || listsNeedNames, isSetUp: isSetUp(), isStarting: isStarting)
+        guard let beforeLoss, now != .off, now != .notSetUp, now != .protected else { return now }
         return beforeLoss
     }
     /// The service went away a moment ago and is expected back at once.
@@ -63,11 +63,13 @@ import PolicyCore
     /// The switches do something now. The service carries them out, so while it is away they would only say what is not so.
     public var canSwitch: Bool { !store.mirror.serviceAway && !isHeldClosed && !isReading }
     /// The app has just started and the service has not said yet what is set. What this app has in its own file can be something else.
-    private var isReading: Bool { isStarting && !store.mirror.isRemote && expectsService() }
+    private var isReading: Bool { isStarting && !store.mirror.isRemote && expectsService() && isSetUp() }
     /// What happens to a new app, or nil while that is not known.
     var knownMode: OperationMode? { isReading ? nil : operationMode }
     /// There is a background service to ask. Set by the graph.
     @ObservationIgnored var expectsService: () -> Bool = { false }
+    /// The parts are on this Mac, or were not looked for yet. Set by the graph.
+    @ObservationIgnored var isSetUp: () -> Bool = { true }
     /// What is wrong with the protection, or what it does.
     public var protectionDetail: String {
         isHeldClosed ? tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") : protection.detail

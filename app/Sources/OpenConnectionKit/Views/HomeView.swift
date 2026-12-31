@@ -305,7 +305,7 @@ struct ProtectionCard: View {
                 .motion(.word, value: home.headline)
                 Spacer(minLength: 16)
                 if controls.isHeldClosed { LetEverythingThroughButton().controlSize(.large) }
-                if controls.protection.isBroken { Button("Fix It…", action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
+                if controls.protection.isBroken { Button(controls.protection.repairTitle, action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
                 NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).controlSize(.large)
                     .help("Turn all checking on or off").disabled(!controls.canSwitch)
             }
@@ -324,6 +324,6 @@ struct ProtectionCard: View {
             .padding(.horizontal, Theme.Spacing.pt20).padding(.vertical, Theme.Spacing.pt12)
         }
         .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt14))
-        .overlay { if controls.protection.isBroken { RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Theme.deny.opacity(0.6)) } }
+        .overlay { if controls.protection.isAlarm { RoundedRectangle(cornerRadius: Theme.Radius.pt14).strokeBorder(Theme.deny.opacity(0.6)) } }
     }
 }

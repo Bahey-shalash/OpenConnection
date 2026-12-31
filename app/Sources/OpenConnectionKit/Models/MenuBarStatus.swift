@@ -27,10 +27,10 @@ public struct MenuBarStatus: Equatable, Sendable {
         protection: ProtectionState, inactivityWarning: Bool, hasPendingAlert: Bool, operationMode: OperationMode, silentModeSymbol: Bool, flashOnBlocked: Bool,
         lastDeniedAt: Date?, now: Date, everythingBlocked: Bool = false
     ) {
-        let isOff = protection == .off && !everythingBlocked
+        let isOff = (protection == .off || protection == .notSetUp) && !everythingBlocked
         let justBlocked = flashOnBlocked && (lastDeniedAt.map { now.timeIntervalSince($0) < Self.flashSeconds } ?? false)
         let eyes: Octopus.Eyes =
-            if protection.isBroken {
+            if protection.isAlarm {
                 .alarmed
             } else if everythingBlocked {
                 .flat
@@ -46,7 +46,7 @@ public struct MenuBarStatus: Equatable, Sendable {
                 .awake
             }
         face = Octopus.Pose(eyes: eyes, isUnlocked: isOff)
-        isWarning = protection.isBroken || isOff && inactivityWarning
+        isWarning = protection.isAlarm || isOff && inactivityWarning
         if !protection.isBroken, everythingBlocked {
             accessibilityDescription = tr("OpenConnection, %@", tr("Everything Blocked"))
         } else if protection.isBroken || protection == .starting || isOff {

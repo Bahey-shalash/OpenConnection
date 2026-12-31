@@ -8,6 +8,8 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     case off
     /// The app or the service has only just started: what is missing may still be on its way.
     case starting
+    /// The parts are not on this Mac: a new copy that is not set up yet, or one that was just uninstalled. Nothing is wrong with it.
+    case notSetUp
     /// The background service is not there, so no rule is applied.
     case noService
     /// The service runs, but no filter asks it.
@@ -18,10 +20,13 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
 
     /// - Parameter connected: the app talks to the service now. The last status is worth nothing without it.
     /// - Parameter needsDNSProxy: something the user has switched on works only through the DNS proxy.
+    /// - Parameter isSetUp: the parts were installed, or it is not known yet that they were not.
     /// - Parameter isStarting: the app or the service started a moment ago, so a missing part is no fault yet.
-    init(filterEnabled: Bool, connected: Bool, status: FilterVerificationStatus?, needsDNSProxy: Bool, isStarting: Bool = false) {
+    init(filterEnabled: Bool, connected: Bool, status: FilterVerificationStatus?, needsDNSProxy: Bool, isSetUp: Bool = true, isStarting: Bool = false) {
         if !filterEnabled {
             self = .off
+        } else if !connected, !isSetUp {
+            self = .notSetUp
         } else if !connected {
             self = isStarting ? .starting : .noService
         } else if status?.filterConnected != true {
@@ -32,7 +37,11 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     }
 
     /// Connections pass although the filter is switched on. The app must say so wherever it would say "Protected".
-    public var isBroken: Bool { self == .noService || self == .filterMissing }
+    public var isBroken: Bool { isAlarm || self == .notSetUp }
+    /// Something that was set up does not work. That is said in red.
+    public var isAlarm: Bool { self == .noService || self == .filterMissing }
+    /// The button that leads to the parts, where they are turned on or started again.
+    var repairTitle: String { self == .notSetUp ? tr("Set Up…") : tr("Fix It…") }
 
     /// The part that should run and does not answer: the one to start again.
     var silentPart: ActivationComponent? {
@@ -40,7 +49,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
         case .noService: .policyDaemon
         case .filterMissing: .filterExtension
         case .namesUnchecked: .dnsProxy
-        case .off, .starting, .protected: nil
+        case .off, .starting, .notSetUp, .protected: nil
         }
     }
 
@@ -51,6 +60,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
         switch self {
         case .off: tr("Protection is off")
         case .starting: tr("Starting Up…")
+        case .notSetUp: tr("Not Set Up")
         case .noService: tr("Service Not Running")
         case .filterMissing: tr("Filter Not Connected")
         case .namesUnchecked: tr("Partly Protected")
@@ -61,6 +71,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
         switch self {
         case .off: tr("Nothing is filtered. Switch on to check every connection.")
         case .starting: tr("The background service and the filter are starting. That takes less than a minute.")
+        case .notSetUp: tr("OpenConnection is not set up on this Mac, so nothing is checked.")
         case .noService: tr("The background service is not answering, so your rules are not applied.")
         case .filterMissing: tr("The network filter is not connected to the service, so your rules are not applied.")
         case .namesUnchecked: tr("Connections are checked. The DNS proxy is not connected, so blocked names still resolve and encrypted DNS is off.")
@@ -71,6 +82,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
         switch self {
         case .off: "shield.slash"
         case .starting: "hourglass"
+        case .notSetUp: "shield"
         case .noService, .filterMissing: "exclamationmark.shield.fill"
         case .namesUnchecked: "shield.lefthalf.filled"
         case .protected: "checkmark.shield.fill"
