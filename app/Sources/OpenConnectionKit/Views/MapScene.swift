@@ -45,10 +45,11 @@ struct MapScene: Equatable {
             self.name = name
         }
     }
-    /// A place without coordinates (Local Network, Unknown Location) or Private Relay, as a pill that selects like a pin.
+    /// A place without coordinates (Local Network, Unknown Location) or Private Relay, as a pill that selects like a pin. How many connections it
+    /// has is not part of the scene: every lookup on the local network counts one more, and the whole map was drawn again for each.
     struct Pill: Identifiable, Equatable {
         static let relayID = "relay"
-        let id: String, title: String, symbol: String?, count: Int, isChosen: Bool, isDenied: Bool
+        let id: String, title: String, symbol: String?, isChosen: Bool, isDenied: Bool
         let coordinate: MyLocation
     }
 
@@ -283,6 +284,8 @@ struct MapPill: View {
     let rounded: Bool
     let bits: Bool
     let monitor: MonitorScreenModel
+    /// Read here, so that only this pill is made again when it changes.
+    private var count: Int { pill.id == MapScene.Pill.relayID ? monitor.privateRelayCount : monitor.geo.place(pill.id)?.connections ?? 0 }
     private var help: String {
         if pill.id == MapScene.Pill.relayID {
             return tr("Connections through iCloud Private Relay. Where they really go is hidden from this Mac. Click to list only them.")
@@ -291,7 +294,7 @@ struct MapPill: View {
     }
     private var spoken: String {
         guard pill.id != MapScene.Pill.relayID, let place = monitor.geo.place(pill.id) else {
-            return pill.title + ", " + tr("%lld connections", count: pill.count)
+            return pill.title + ", " + tr("%lld connections", count: count)
         }
         return GeoPlaceText.accessibilityLabel(place, bytes: ByteFormat.string(place.bytes, bits: bits))
     }
@@ -312,7 +315,7 @@ struct MapPill: View {
             HStack(spacing: 5) {
                 if let symbol = pill.symbol { Image(systemName: symbol).font(.caption) }
                 Text(verbatim: pill.title).font(.callout.weight(.semibold)).lineLimit(1)
-                Text("\(pill.count)").font(.caption.monospacedDigit()).opacity(0.75)
+                Text("\(count)").font(.caption.monospacedDigit()).opacity(0.75)
             }
             .foregroundStyle(.white).padding(.horizontal, rounded ? Theme.Spacing.pt12 : 0).padding(.leading, rounded ? 0 : Theme.Spacing.pt8)
             .padding(.trailing, rounded ? 0 : Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt4)

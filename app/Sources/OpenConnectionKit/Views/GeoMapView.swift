@@ -130,8 +130,8 @@ struct GeoMapView: View {
     private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
     /// Places that cannot be drawn (local network, unknown), docked at the left edge of the map.
     private var docked: [GeoMarker] { geo.unplaced }
-    /// Kept here by `RelayCountReader`, see there.
-    @State private var relayCount = 0
+    /// Whether anything goes through Private Relay. Kept here by `RelayReader`, see there.
+    @State private var hasRelay = false
 
     // MARK: body
 
@@ -164,7 +164,7 @@ struct GeoMapView: View {
         }
         .onChange(of: monitor.myLocation) { _, _ in monitor.here.refresh() }
         .background { WindowOpenReader(isOpen: $onScreen) }
-        .background { if !preview { RelayCountReader(count: $relayCount) } }
+        .background { if !preview { RelayReader(hasRelay: $hasRelay) } }
         .onAppear { monitor.here.refresh() }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
     }
@@ -209,19 +209,18 @@ struct GeoMapView: View {
     private var dockItems: [MapScene.Pill] {
         guard !preview else { return [] }
         var items: [MapScene.Pill] = []
-        func add(_ id: String, _ title: String, symbol: String? = nil, count: Int, isChosen: Bool, isDenied: Bool) {
+        func add(_ id: String, _ title: String, symbol: String? = nil, isChosen: Bool, isDenied: Bool) {
             let c = dockCoordinate(items.count)
             items.append(
                 MapScene.Pill(
-                    id: id, title: title, symbol: symbol, count: count, isChosen: isChosen, isDenied: isDenied,
+                    id: id, title: title, symbol: symbol, isChosen: isChosen, isDenied: isDenied,
                     coordinate: MyLocation(latitude: c.latitude, longitude: c.longitude, city: "")))
         }
-        let relay = relayCount
-        if relay > 0 || monitor.onlyPrivateRelay {
+        if hasRelay || monitor.onlyPrivateRelay {
             add(
-                MapScene.Pill.relayID, tr("Private Relay"), symbol: "lock.icloud.fill", count: relay, isChosen: monitor.onlyPrivateRelay, isDenied: false)
+                MapScene.Pill.relayID, tr("Private Relay"), symbol: "lock.icloud.fill", isChosen: monitor.onlyPrivateRelay, isDenied: false)
         }
-        for m in docked { add(m.id, m.title, count: m.connections, isChosen: geo.selection.contains(m.id), isDenied: m.onlyDenied) }
+        for m in docked { add(m.id, m.title, isChosen: geo.selection.contains(m.id), isDenied: m.onlyDenied) }
         return items
     }
     /// The place of hanging pill `index` on the map, straight below (or above) My Location.
@@ -520,7 +519,9 @@ struct GeoMapView: View {
         if box == nil {
             for (i, item) in dockItems.enumerated() {
                 let at = project(dockCoordinate(i))
-                let pill = PinName.size("\(item.title) \(item.count)", style: .callout)
+                // Room for as many digits, whatever they are: the names beside it must not move with each connection.
+                let digits = String(geo.place(item.id)?.connections ?? 1_000).count
+                let pill = PinName.size(item.title + " " + String(repeating: "0", count: digits), style: .callout)
                 taken.append(CGRect(x: at.x - pill.width / 2 - 14, y: dockBelow ? at.y : at.y - 28, width: pill.width + 28, height: 28))
             }
         }
@@ -586,12 +587,12 @@ enum PinVerdict: CaseIterable {
     }
 }
 
-/// Reads how many connections go through Private Relay. The count is worked out from every connection, which changes with every poll of the
-/// service; read by the map itself, it had the whole map built again each time. Here only a changed count reaches it.
-private struct RelayCountReader: View {
+/// Reads whether connections go through Private Relay. That is worked out from every connection, which changes with every poll of the
+/// service; read by the map itself, it had the whole map built again each time. Here only another answer reaches it.
+private struct RelayReader: View {
     @Environment(MonitorScreenModel.self) private var monitor
-    @Binding var count: Int
-    var body: some View { Color.clear.onChange(of: monitor.privateRelayCount, initial: true) { _, now in if now != count { count = now } } }
+    @Binding var hasRelay: Bool
+    var body: some View { Color.clear.onChange(of: monitor.privateRelayCount > 0, initial: true) { _, now in if now != hasRelay { hasRelay = now } } }
 }
 
 /// The places of the monitor as a list: the part of the inspector that replaces the list under the old map. Clicking a place selects it.
