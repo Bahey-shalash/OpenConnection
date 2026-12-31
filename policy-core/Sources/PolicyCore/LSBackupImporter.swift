@@ -413,6 +413,8 @@ struct LSBackupImporter {
                     "the trusted-signature flag appeared together with a process; it was applied to that process")
             }
         }
+        if let exact = source.cloneProcess { rule.process = exact }
+        if let exact = source.cloneHelper { rule.helper = exact }
         if source.cloneRequiresLocalIdentityBaseline == true { rule.requiresLocalIdentityBaseline = true }
 
         // Ports and protocol.

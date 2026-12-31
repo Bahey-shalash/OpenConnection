@@ -75,6 +75,91 @@
   },
   "rules" : [
     {
+      "action" : "allow",
+      "approved" : false,
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "expiryDate" : "2030-03-17T17:46:40Z",
+      "group" : "mine",
+      "lifetime" : 2,
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "notes" : "Web / API, café",
+      "origin" : 0,
+      "ports" : "443,8000-8100",
+      "priority" : "high",
+      "process" : "identifier.-/-",
+      "profile" : "home",
+      "protocol" : "tcp",
+      "remote-domains" : [
+        "example.com",
+        "example.org"
+      ],
+      "uid" : 501,
+      "via" : "identifier.ABCDE12345/org.example.helper",
+      "x-openconnection-id" : "r-full",
+      "x-openconnection-identity-baseline" : true,
+      "x-openconnection-process" : {
+        "identifyingProperty" : "/Applications/Example.app/Contents/MacOS/Example",
+        "path" : "/Applications/Example.app/Contents/MacOS/Example",
+        "requireTrustedSignature" : true
+      }
+    },
+    {
+      "action" : "hide-from-monitor",
+      "approved" : false,
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "expiryDate" : "2030-03-17T17:46:40Z",
+      "group" : "mine",
+      "lifetime" : 2,
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "notes" : "Web / API, café",
+      "origin" : 0,
+      "ports" : "443,8000-8100",
+      "priority" : "high",
+      "process" : "identifier.-/-",
+      "profile" : "home",
+      "protocol" : "tcp",
+      "remote-domains" : [
+        "example.com",
+        "example.org"
+      ],
+      "uid" : 501,
+      "via" : "identifier.ABCDE12345/org.example.helper",
+      "x-openconnection-identity-baseline" : true,
+      "x-openconnection-process" : {
+        "identifyingProperty" : "/Applications/Example.app/Contents/MacOS/Example",
+        "path" : "/Applications/Example.app/Contents/MacOS/Example",
+        "requireTrustedSignature" : true
+      }
+    },
+    {
+      "action" : "play-sound",
+      "approved" : false,
+      "creationDate" : "2026-09-21T14:13:20Z",
+      "expiryDate" : "2030-03-17T17:46:40Z",
+      "group" : "mine",
+      "lifetime" : 2,
+      "modificationDate" : "2026-09-21T14:13:20Z",
+      "notes" : "Web / API, café",
+      "origin" : 0,
+      "ports" : "443,8000-8100",
+      "priority" : "high",
+      "process" : "identifier.-/-",
+      "profile" : "home",
+      "protocol" : "tcp",
+      "remote-domains" : [
+        "example.com",
+        "example.org"
+      ],
+      "uid" : 501,
+      "via" : "identifier.ABCDE12345/org.example.helper",
+      "x-openconnection-identity-baseline" : true,
+      "x-openconnection-process" : {
+        "identifyingProperty" : "/Applications/Example.app/Contents/MacOS/Example",
+        "path" : "/Applications/Example.app/Contents/MacOS/Example",
+        "requireTrustedSignature" : true
+      }
+    },
+    {
       "action" : "notify",
       "creationDate" : "2026-09-21T14:13:20Z",
       "direction" : "both",
@@ -207,7 +292,9 @@
     }
   ],
   "users" : [
-
+    {
+      "uid" : 501
+    }
   ],
   "x-openconnection" : {
     "broadcastAddresses" : [

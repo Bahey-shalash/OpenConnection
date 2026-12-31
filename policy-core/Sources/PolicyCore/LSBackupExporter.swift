@@ -246,20 +246,19 @@ struct LSBackupExporter {
             rule.process.map {
                 $0.requireTrustedSignature == true && $0.path == nil && $0.codeIdentifier == nil && $0.teamIdentifier == nil && $0.identifyingProperty == nil
             } ?? false
-        if trustedOnly {
-            if action == .allow {
-                out.requiresTrustedSignatureForAnyProcess = true
-            } else {
-                blockers.append(("process", "the trusted-signature requirement can only be stated for an allow rule"))
-            }
+        if trustedOnly, action == .allow {
+            out.requiresTrustedSignatureForAnyProcess = true
         } else {
             switch Self.processString(rule.process) {
             case .success(let value): out.process = value
-            case .failure(let problem): blockers.append(("process", problem.reason))
+            case .failure where options.includeCloneExtensions: (out.process, out.cloneProcess) = (LSBackupKeys.noProgram, rule.process)
+            case .failure(let problem):
+                blockers.append(("process", trustedOnly ? "the trusted-signature requirement can only be stated for an allow rule" : problem.reason))
             }
         }
         switch Self.processString(rule.helper) {
         case .success(let value): out.via = value
+        case .failure where options.includeCloneExtensions: (out.via, out.cloneHelper) = (LSBackupKeys.noProgram, rule.helper)
         case .failure(let problem): blockers.append(("helper", problem.reason))
         }
         if rule.requiresLocalIdentityBaseline == true {
@@ -362,7 +361,7 @@ struct LSBackupExporter {
             for (flag, extra) in [(rule.hideFromMonitor, LSBackupAction.hideFromMonitor), (rule.notify, .notify), (rule.playSound, .playSound)]
             where flag == true {
                 // Without the signature the entry would hide or announce the connections of every program.
-                guard !trustedOnly else {
+                guard !trustedOnly || options.includeCloneExtensions else {
                     findings.add(
                         .lossy, path: path, key: extra.word, scope: "trusted.\(extra.word)",
                         "the \(extra.word) flag was dropped: such an entry cannot say that it is only for programs with a trusted signature")
@@ -372,6 +371,10 @@ struct LSBackupExporter {
                 entry.action = extra
                 entry.notificationActionCondition = nil
                 entry.cloneID = nil
+                if trustedOnly {
+                    entry.requiresTrustedSignatureForAnyProcess = nil
+                    (entry.process, entry.cloneProcess) = (LSBackupKeys.noProgram, rule.process)
+                }
                 result.append(entry)
                 findings.add(
                     .note, path: path, key: extra.word, scope: "legacy.\(extra.word)",

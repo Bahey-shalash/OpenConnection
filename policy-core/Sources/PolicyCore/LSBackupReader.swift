@@ -14,7 +14,9 @@ struct LSBackupReader {
     }()
 
     private static let topKeys = Set(LSBackupKeys.topLevel).union([LSBackupKeys.cloneTopLevel])
-    private static let ruleKeys = Set(LSBackupKeys.rule).union([LSBackupKeys.cloneRuleID, LSBackupKeys.cloneRuleBaseline])
+    private static let ruleKeys = Set(LSBackupKeys.rule).union([
+        LSBackupKeys.cloneRuleID, LSBackupKeys.cloneRuleBaseline, LSBackupKeys.cloneRuleProcess, LSBackupKeys.cloneRuleHelper
+    ])
     private static let groupKeys: Set<String> = ["userProvidedName", "userProvidedDescription", "factoryName", "factoryDescription", "isActive", "isBlocklist"]
     /// Group keys named in the spec (section 4) and the NSCoder evidence that carry subscription and bookkeeping state.
     private static let groupStateKeys: Set<String> = [
@@ -479,6 +481,11 @@ struct LSBackupReader {
         rule.useCount = int(o, "useCount", path: path, scope: scope)
         rule.cloneID = string(o, LSBackupKeys.cloneRuleID, path: path, scope: scope)
         rule.cloneRequiresLocalIdentityBaseline = bool(o, LSBackupKeys.cloneRuleBaseline, path: path, scope: scope)
+        for (key, field) in [(LSBackupKeys.cloneRuleProcess, \LSBackupRule.cloneProcess), (LSBackupKeys.cloneRuleHelper, \.cloneHelper)] {
+            guard let value = o[key] else { continue }
+            rule[keyPath: field] = try? JSONDecoder().decode(IdentityPattern.self, from: value.jsonData)
+            if rule[keyPath: field] == nil { rule.problems.append("unreadable \(key)") }
+        }
         return rule
     }
 

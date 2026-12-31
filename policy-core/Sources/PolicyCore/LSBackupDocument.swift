@@ -114,6 +114,9 @@ public struct LSBackupRule: Equatable, Sendable {
     public var cloneID: String?
     /// Clone extension: the stricter local identity check, which `.lsbackup` cannot express.
     public var cloneRequiresLocalIdentityBaseline: Bool?
+    /// Clone extension: the program and the helper exactly, where `process` and `via` cannot state them.
+    public var cloneProcess: IdentityPattern?
+    public var cloneHelper: IdentityPattern?
     /// Reasons the reader could not read a field faithfully (never written). The importer leaves such a rule out.
     public var problems: [String] = []
     public init() {}
@@ -262,6 +265,11 @@ public enum LSBackupKeys {
     public static let cloneTopLevel = "x-openconnection"
     public static let cloneRuleID = "x-openconnection-id"
     public static let cloneRuleBaseline = "x-openconnection-identity-baseline"
+    public static let cloneRuleProcess = "x-openconnection-process"
+    public static let cloneRuleHelper = "x-openconnection-helper"
+    /// Stands in `process` or `via` for a program only our own keys can state. It fits no program, so for any other reader the rule is as good
+    /// as left out and never applies to more than it should.
+    public static let noProgram = "identifier.-/-"
 }
 
 // MARK: - Writing
@@ -364,6 +372,8 @@ extension LSBackupRule: Encodable {
         try put(useCount, "useCount")
         try put(cloneID, LSBackupKeys.cloneRuleID)
         try put(cloneRequiresLocalIdentityBaseline, LSBackupKeys.cloneRuleBaseline)
+        try put(cloneProcess, LSBackupKeys.cloneRuleProcess)
+        try put(cloneHelper, LSBackupKeys.cloneRuleHelper)
     }
 
     /// Guess for 2 to 4; "high" is the `.lsrules` word.

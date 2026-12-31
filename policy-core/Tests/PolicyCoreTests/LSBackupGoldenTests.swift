@@ -76,7 +76,11 @@ struct LSBackupGoldenTests {
         // Rules bound to a process, login session or boot are carried but not restored (M04): that process, session or boot is gone.
         let tokenBound = Set(
             original.policy.rules.filter { [.untilProcessExit, .untilLogout, .untilLogin, .untilRestart].contains($0.lifetime?.kind) }.map(\.id))
-        #expect(Set(restored.configuration.policy.rules.map(\.id)) == carried.subtracting(tokenBound), "every other rule comes back under its own ID")
+        let returned = Set(restored.configuration.policy.rules.map(\.id))
+        #expect(returned.isSuperset(of: carried.subtracting(tokenBound)), "every other rule comes back under its own ID")
+        // The hide and sound switches of `r-full` are entries of their own in the file, without an ID.
+        #expect(returned.subtracting(carried).count == exported.document.rules.count { $0.cloneID == nil })
+        #expect(restored.configuration.policy.rules.first { $0.id == "r-full" }?.process == original.policy.rules.first { $0.id == "r-full" }?.process)
         #expect(restored.report.findings(of: .sweptTemporary).map(\.count).reduce(0, +) == carried.intersection(tokenBound).count)
         #expect(restored.configuration.policy.mode == original.policy.mode)
         #expect(restored.configuration.policy.localNetworkAddresses == original.policy.localNetworkAddresses)
