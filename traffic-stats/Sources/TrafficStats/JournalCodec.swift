@@ -4,8 +4,9 @@ import Foundation
 ///
 /// An event's tag is a base for its form plus the event kind (1 open, 2 data, 3 close). The plain forms are 16 (user 0) and 32
 /// (a user ID follows the tag); an open event with a helper is 48 and 64, and an open event with connection detail is 80 and 96,
-/// which also carries the helper; 112 and 128 are the same for a connection that was counted before. The other operations are 1 (advance), 2 and 3 (rule match), and 4 and 5 (report state). Every
-/// number keeps its meaning, so earlier journals still read, and an operation is written in the oldest form that can hold it.
+/// which also carries the helper; 112 and 128 are the same for a connection that was counted before. The other operations are
+/// 1 (advance), 2 and 3 (rule match), and 4 and 5 (report state). Every number keeps its meaning, so earlier journals still
+/// read, and an operation is written in the oldest form that can hold it.
 struct JournalTag: Equatable, Sendable {
     enum Operation: Equatable, Sendable { case advance, ruleMatch, report, event(TrafficEvent.Kind) }
     /// What an open event carries after its outcome.
