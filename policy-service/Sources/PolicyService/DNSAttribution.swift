@@ -74,8 +74,8 @@ public actor DNSAttributionService {
             throw error
         }
         switch outcome {
-        case .positive(let chain, let addresses): confirmations.record(chain: chain, addresses: addresses, at: now)
-        case .alias(let chain): confirmations.record(chain: chain, addresses: [], at: now)
+        case .positive(let chain, let addresses): confirmations.record(chain: chain, addresses: addresses, at: now, isRetold: envelope.secondsAgo != nil)
+        case .alias(let chain): confirmations.record(chain: chain, addresses: [], at: now, isRetold: envelope.secondsAgo != nil)
         case .negative, .uncacheable: break
         }
         return outcome

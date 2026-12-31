@@ -24,9 +24,10 @@ struct NameConfirmations {
     static let maximumNames = 32
 
     /// Takes in one answer: the queried name, the aliases it led through in order, and the addresses of the last one (none when the
-    /// resolver gave only the aliases).
-    mutating func record(chain: [String], addresses: Set<String>, at now: Date) {
+    /// resolver gave only the aliases). One that is told again after a restart does not replace what a newer one said.
+    mutating func record(chain: [String], addresses: Set<String>, at now: Date, isRetold: Bool = false) {
         for (name, target) in zip(chain, chain.dropFirst()) {
+            if isRetold, let known = aliases[name], known.seen > now { continue }
             if let old = aliases[name]?.target, old != target { Self.remove(name, under: old, from: &sourcesByTarget) }
             aliases[name] = Alias(target: target, seen: now)
             sourcesByTarget[target, default: []].insert(name)
@@ -34,7 +35,9 @@ struct NameConfirmations {
         // The queried name keeps its own link too: a site that rotates between aliases stays confirmed for the addresses it gave before.
         for name in Set([chain.first, chain.last].compactMap { $0 }) {
             for address in addresses {
-                places[Place(name: name, address: address)] = now
+                let place = Place(name: name, address: address)
+                if isRetold, let known = places[place], known > now { continue }
+                places[place] = now
                 namesByAddress[address, default: []].insert(name)
             }
         }

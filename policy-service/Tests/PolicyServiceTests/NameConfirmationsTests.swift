@@ -61,6 +61,36 @@ struct NameConfirmationsTests {
         #expect(many.count == NameConfirmations.maximumNames && many.first == "s99.example")
     }
 
+    /// The answers kept from before a restart of the service are told again while new ones come in.
+    @Test("an older answer that is told again does not replace a newer one")
+    func anOlderAnswerDoesNotReplaceANewerOne() {
+        var names = NameConfirmations()
+        names.record(chain: ["www.example", "new.cdn.example"], addresses: ["192.0.2.2"], at: now)
+        let earlier = now.addingTimeInterval(60 - NameConfirmations.lifetime)
+        names.record(chain: ["www.example", "old.cdn.example"], addresses: ["192.0.2.1", "192.0.2.2"], at: earlier, isRetold: true)
+        names.record(chain: ["new.cdn.example"], addresses: ["192.0.2.3"], at: now)
+        #expect(names.confirms("www.example", at: "192.0.2.3", now: now), "the newer alias is still followed")
+        #expect(names.names(at: "192.0.2.3", now: now) == ["www.example"])
+        #expect(names.confirms("www.example", at: "192.0.2.2", now: now.addingTimeInterval(120)), "the newer answer still counts for its day")
+        #expect(names.confirms("www.example", at: "192.0.2.1", now: now), "what only the older answer says counts too")
+        names.record(chain: ["www.example", "next.cdn.example"], addresses: [], at: earlier)
+        names.record(chain: ["next.cdn.example"], addresses: ["192.0.2.4"], at: earlier)
+        #expect(names.confirms("www.example", at: "192.0.2.4", now: earlier), "a new answer counts after the clock was set back")
+    }
+
+    @Test("a newer answer replaces an older one that was told again after a restart", arguments: [false, true])
+    func aNewerAnswerReplacesAnOlderOneToldAgain(isRetold: Bool) {
+        var names = NameConfirmations()
+        let earlier = now.addingTimeInterval(60 - NameConfirmations.lifetime)
+        names.record(chain: ["old.cdn.example"], addresses: ["192.0.2.1"], at: earlier, isRetold: true)
+        names.record(chain: ["www.example", "old.cdn.example"], addresses: ["192.0.2.2"], at: earlier, isRetold: true)
+        #expect(names.confirms("www.example", at: "192.0.2.1", now: now))
+        names.record(chain: ["www.example", "new.cdn.example"], addresses: ["192.0.2.2"], at: now, isRetold: isRetold)
+        #expect(!names.confirms("www.example", at: "192.0.2.1", now: now), "the site has left the old alias")
+        #expect(names.names(at: "192.0.2.1", now: now) == ["old.cdn.example"])
+        #expect(names.confirms("www.example", at: "192.0.2.2", now: now.addingTimeInterval(120)), "the address counts from the newer answer on")
+    }
+
     @Test("an answer counts for a day, and a full table gives up its oldest quarter")
     func answersEndAndTheTableIsBounded() {
         var names = NameConfirmations()
