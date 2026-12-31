@@ -207,13 +207,16 @@ public actor ConfigurationService: ActiveProfileProviding {
 
     /// Replaces the rules of one group, for subscription updates. Unlike `apply` it works on whatever the latest
     /// revision is: the subscription's content is authoritative for its group, and nothing else is touched. An
-    /// existing group keeps its own flags; a missing one is created from `creating`. A rule the user disabled
-    /// stays disabled when the same rule ID comes back.
+    /// existing group keeps its own flags; a missing one is created from `creating`. A rule that is switched off
+    /// stays off when the same rule ID comes back, unless `base`, the group as the new rules were worked out from it,
+    /// shows that its switch has not changed since (see `ConfigurationEdits.replacingGroupRules`).
     @discardableResult
-    public func replaceGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup? = nil) async throws -> UInt64 {
+    public func replaceGroupRules(
+        groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup? = nil, since base: RuleList? = nil
+    ) async throws -> UInt64 {
         await acquire()
         defer { release() }
-        return try await setGroupRules(groupID: groupID, rules: rules, creating: group)
+        return try await setGroupRules(groupID: groupID, rules: rules, creating: group, since: base)
     }
     /// Creates a group that is not there yet, without rules. One that is there keeps its rules and flags.
     public func createGroupIfMissing(_ group: RuleGroup) async throws {
@@ -223,8 +226,10 @@ public actor ConfigurationService: ActiveProfileProviding {
         _ = try await setGroupRules(groupID: group.id, rules: [], creating: group)
     }
     /// The change itself. The caller holds the turn (`acquire`).
-    private func setGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup?) async throws -> UInt64 {
-        var candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration)
+    private func setGroupRules(
+        groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup?, since base: RuleList? = nil
+    ) async throws -> UInt64 {
+        var candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, since: base, in: configuration)
         candidate.policy.rules.switchOff(await switchedOffIDs(inPausedList: groupID))
         return try await replaceRules(with: candidate)
     }

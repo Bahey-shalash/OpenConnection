@@ -143,6 +143,92 @@ struct SubscriptionSchedulerTests {
         #expect(await policy(h).rules.count == 1)
     }
 
+    // MARK: who switched a rule
+
+    private static let teamList = SubscriptionDescriptor(
+        id: "team", url: "https://lists.example.com/team.lsrules", kind: .ruleGroup, groupID: "team-group")
+
+    /// A rule group naming `hosts`, those in `off` switched off; `ok.example` is allowed and every other one denied.
+    private func serveTeam(_ h: SubscriptionHost, _ hosts: [String], off: Set<String>) {
+        let rules = hosts.map { host in
+            let action = host == "ok.example" ? "allow" : "deny"
+            let disabled = off.contains(host) ? #","disabled":true"# : ""
+            return #"{"action":"\#(action)","process":"any","remote-domains":"\#(host)"\#(disabled)}"#
+        }
+        let body = #"{"name":"Team","rules":[\#(rules.joined(separator: ","))]}"#
+        h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8)) }
+    }
+
+    /// What the person does with a rule's switch.
+    private func setSwitch(_ h: SubscriptionHost, _ host: String, to enabled: Bool) async throws {
+        let configuration = h.runtime.configuration
+        let current = await configuration.currentConfiguration()
+        let rule = try #require(current.configuration.policy.rules.first { $0.destination?.value == host })
+        try await configuration.apply(
+            ConfigurationChange(expectedRevision: current.revision, operations: [.setRuleEnabled(id: rule.id, enabled: enabled)]), as: .internal)
+    }
+
+    private func switchedOn(_ h: SubscriptionHost) async -> Set<String> {
+        Set(await policy(h).rules.filter { $0.enabled != false }.compactMap(\.destination?.value))
+    }
+
+    /// The service used to keep every switched-off rule off, which undid what the updater had switched on again.
+    @Test("a publisher can switch a rule on again, but not an allow rule, and what the person switched stays as they left it")
+    func updateKeepsThePersonsSwitchesAndFollowsThePublishers() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(Self.teamList)
+        let hosts = ["pub.example", "mine.example", "during.example", "ok.example"]
+
+        serveTeam(h, hosts, off: ["pub.example", "ok.example"])
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        #expect(await switchedOn(h) == ["mine.example", "during.example"])
+        try await setSwitch(h, "mine.example", to: false)
+
+        serveTeam(h, hosts, off: ["mine.example"])
+        h.transport.meanwhile.value = { try await setSwitch(h, "during.example", to: false) }
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        h.transport.meanwhile.value = nil
+        #expect(await switchedOn(h) == ["pub.example"])
+
+        serveTeam(h, hosts, off: [])
+        await scheduler.updateNow(id: "team", force: false)
+        #expect(await switchedOn(h) == ["pub.example"], "the person's two stay off, and an allow rule waits for the person")
+
+        // Switched on by the person while the download is under way, it stays on, and afterwards too.
+        serveTeam(h, hosts, off: ["ok.example"])
+        h.transport.meanwhile.value = { try await setSwitch(h, "ok.example", to: true) }
+        await scheduler.updateNow(id: "team", force: false)
+        h.transport.meanwhile.value = nil
+        #expect(await switchedOn(h) == ["pub.example", "ok.example"])
+        serveTeam(h, hosts, off: [])
+        await scheduler.updateNow(id: "team", force: false)
+        #expect(await switchedOn(h) == ["pub.example", "ok.example"])
+    }
+
+    @Test("a switch made while downloaded rules are held back is kept when they are written")
+    func switchMadeWhileRulesAreHeldBackIsKept() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(Self.teamList)
+        serveTeam(h, ["mine.example"], off: [])
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        func lock(_ on: Bool) throws {
+            try FileManager.default.setAttributes([.posixPermissions: on ? 0o500 : 0o700], ofItemAtPath: h.folder.path)
+        }
+        defer { try? lock(false) }
+        try lock(true)
+        serveTeam(h, ["mine.example", "new.example"], off: [])
+        #expect(await scheduler.updateNow(id: "team", force: false).applyError != nil)
+        try lock(false)
+        try await setSwitch(h, "mine.example", to: false)
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        #expect(h.network.requestCount == 1, "the held rules were written, not downloaded again")
+        #expect(await switchedOn(h) == ["new.example"])
+    }
+
     // MARK: a clock that was ahead
 
     @Test("a pass made while the clock was ahead does not hold the next one back")

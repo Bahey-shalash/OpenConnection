@@ -13,8 +13,8 @@ import PolicyWire
 ///   `sleep(until:)`, which notices a wall-clock step. Tests drive a `ManualClock` and use a stub fetcher, so no network.
 /// - The updater works on a copy of the saved policy, and its network wait does not hold the configuration. The
 ///   result is applied with `replaceGroupRules`, which touches only that subscription's group on the latest
-///   revision. Edits made while the download was running are therefore not lost. A rule the user disabled stays
-///   disabled.
+///   revision. Edits made while the download was running are therefore not lost: a switch the user changed since the
+///   download began stays as they left it.
 /// - The updater records a download as the live version only when this scheduler commits it, after `replaceGroupRules`
 ///   succeeded. If applying fails (for example a validation error), the fetched rules and their pending record are kept in
 ///   memory and retried on the next pass, so they are not downloaded again; the stored state still names the old version,
@@ -31,6 +31,8 @@ public actor SubscriptionScheduler {
         var groupID: String
         var kind: SubscriptionKind
         var rules: RuleList
+        /// The group's rules that `rules` were worked out from: a switch changed since then, even while they were held back, stays.
+        var base: RuleList
         var pending: PendingUpdate
         /// The group was missing already when the download began, so writing the rules may create it. One that was there and is missing at
         /// the write was deleted meanwhile, with the list or by hand.
@@ -242,20 +244,21 @@ public actor SubscriptionScheduler {
         let rules = result.policy.rules.rules(inGroup: groupID)
         guard let pending = result.pending else { return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil) }
         let held = Unapplied(
-            groupID: groupID, kind: record.config.kind, rules: rules, pending: pending, createsGroup: !(base.groups ?? []).contains { $0.id == groupID })
+            groupID: groupID, kind: record.config.kind, rules: rules, base: base.rules.rules(inGroup: groupID), pending: pending,
+            createsGroup: !(base.groups ?? []).contains { $0.id == groupID })
         switch result.outcome {
         case .updated:
             return await apply(id: id, held: held, outcome: result.outcome)
         case .notModified:
-            return await settleNotModified(id: id, held: held, before: base.rules.rules(inGroup: groupID))
+            return await settleNotModified(id: id, held: held)
         case .failed, .skipped:
             return Run(subscriptionID: id, outcome: result.outcome, applied: false, revision: nil, applyError: nil)
         }
     }
 
     /// A 304: the updater restores last-good rules when the policy lost them, so they are applied only when they differ from what is there.
-    private func settleNotModified(id: String, held: Unapplied, before: RuleList) async -> Run {
-        if Self.differ(held.rules, before) { return await apply(id: id, held: held, outcome: .notModified) }
+    private func settleNotModified(id: String, held: Unapplied) async -> Run {
+        if Self.differ(held.rules, held.base) { return await apply(id: id, held: held, outcome: .notModified) }
         do {
             try await updater.commit(held.pending)
             unsaved[id] = nil
@@ -278,7 +281,8 @@ public actor SubscriptionScheduler {
         }
         let group = RuleGroup(id: held.groupID, enabled: true, isBlocklist: held.kind == .blocklist)
         do {
-            let revision = try await configuration.replaceGroupRules(groupID: held.groupID, rules: held.rules, creating: held.createsGroup ? group : nil)
+            let revision = try await configuration.replaceGroupRules(
+                groupID: held.groupID, rules: held.rules, creating: held.createsGroup ? group : nil, since: held.base)
             unapplied.removeValue(forKey: id)
             Log.notice(.subscriptions, "Online list applied: \(held.rules.count) rules in group (revision \(revision))", detail: id)
             // The rules are live. If the record cannot be saved, the list is still due and is fetched again, which re-applies the same rules.

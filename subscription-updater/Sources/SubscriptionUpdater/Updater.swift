@@ -200,7 +200,13 @@ public actor SubscriptionUpdater {
         let rules = parsed.rules
         if !force, record.state.isMuchSmaller(rules.count) { throw FetchError.muchSmaller(entries: rules.count, previous: record.state.ruleCount) }
         // An unreadable copy of the last version only means that every switched-off rule stays off.
-        let merged = try apply(rules, since: (try? lastGood(record.config)) ?? nil, config: record.config, to: policy)
+        let previous = (try? lastGood(record.config)) ?? nil
+        let merged = try apply(rules, since: previous, config: record.config, to: policy)
+        // Where the publisher now switches off what the person had switched off already, the copy kept still says "on": the switch is the
+        // person's, and the publisher switching its own back on must not take it along.
+        var kept = rules
+        let theirs = policy.rules.rules(inGroup: record.config.groupID).switchedOffIDs.subtracting(previous?.switchedOffIDs ?? [])
+        kept.setEnabled(nil, of: theirs.intersection(kept.switchedOffIDs))
         let state = record.state.recordingSuccess(
             at: now, nextDue: record.config.nextScheduledUpdate(after: now),
             download: SubscriptionDownload(
@@ -208,7 +214,7 @@ public actor SubscriptionUpdater {
                 parseCounts: parsed.counts, publicSuffixExamples: parsed.publicSuffixExamples))
         return UpdateResult(
             policy: merged, status: SubscriptionStatus(record.config, state), outcome: .updated(ruleCount: rules.count),
-            pending: PendingUpdate(id: record.config.id, state: state, lastGood: rules))
+            pending: PendingUpdate(id: record.config.id, state: state, lastGood: kept))
     }
 
     // MARK: internals
@@ -355,7 +361,9 @@ public actor SubscriptionUpdater {
         let existing = base.rules.rules(inGroup: config.groupID)
         var incoming = imported
         let off = existing.switchedOffIDs
-        let publisherOff = previous?.switchedOffIDs ?? []
+        var publisherOff = previous?.switchedOffIDs ?? []
+        // Where new allow rules wait for the person, one that is off waits too: a publisher cannot ship it switched off and switch it on later.
+        if config.disableNewAllowRules { publisherOff.subtract(existing.individual.filter { $0.action == .allow && off.contains($0.id) }.map(\.id)) }
         incoming.switchOff(off.subtracting(publisherOff))
         if !publisherOff.isEmpty { incoming.setEnabled(true, of: publisherOff.subtracting(off).intersection(existing.map(\.id))) }
         if config.disableNewAllowRules, incoming.individual.contains(where: { $0.action == .allow }) {

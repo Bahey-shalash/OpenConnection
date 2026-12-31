@@ -82,6 +82,25 @@ extension SubscriptionUpdaterTests {
         #expect(try on("b.example", in: policy), "the person switched it on")
     }
 
+    @Test("an allow rule that came switched off waits for the person, whatever the publisher does with the switch")
+    func allowRuleThatCameSwitchedOffWaitsForThePerson() async throws {
+        func serve(off: Bool) {
+            let body = #"{"name":"x","rules":[{"action":"allow","process":"any","remote-domains":"ok.example"\#(off ? #","disabled":true"# : "")}]}"#
+            net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8)) }
+        }
+        serve(off: true)
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        try await updater.add(config(kind: .ruleGroup))
+        var policy = try await updater.update(id: "s1", policy: Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true)])).policy
+        serve(off: false)
+        policy = try await updater.update(id: "s1", policy: policy, force: true).policy
+        #expect(policy.rules.first?.enabled == false)
+        // Switched on by the person, it is not switched off again by the next update.
+        policy.rules[0].enabled = true
+        policy = try await updater.update(id: "s1", policy: policy, force: true).policy
+        #expect(policy.rules.first?.enabled != false)
+    }
+
     @Test("an injected .lsrules parser is used and new allow rules arrive disabled")
     func lsrulesInjectedParserAndNewAllowRulesDisabled() async throws {
         let group = LockedBox<String?>(nil)

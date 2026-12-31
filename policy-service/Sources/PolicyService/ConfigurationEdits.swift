@@ -59,9 +59,12 @@ enum ConfigurationEdits {
     }
 
     /// The configuration with the rules of one group replaced, for subscription updates. An existing group keeps its own flags; a
-    /// missing one is created from `creating`. A rule the user disabled stays disabled when the same rule ID comes back.
+    /// missing one is created from `creating`. A rule that is switched off stays off when the same rule ID comes back. With `base`, the
+    /// group as it was when the new rules were worked out from it, that holds for a switch changed since, in either direction; one still
+    /// as it was there is the caller's to set, so that a publisher can switch its own rule on again.
     static func replacingGroupRules(
-        of groupID: String, with rules: some Sequence<Rule>, creating group: RuleGroup?, in configuration: Configuration
+        of groupID: String, with rules: some Sequence<Rule>, creating group: RuleGroup?, since base: RuleList? = nil,
+        in configuration: Configuration
     ) throws -> Configuration {
         var candidate = configuration
         var groups = candidate.policy.groups ?? []
@@ -71,7 +74,13 @@ enum ConfigurationEdits {
         }
         candidate.policy.groups = groups
         var replacement = RuleList(rules, inGroup: groupID)
-        replacement.switchOff(candidate.policy.rules.rules(inGroup: groupID).switchedOffIDs)
+        let current = candidate.policy.rules.rules(inGroup: groupID)
+        let off = current.switchedOffIDs
+        let wasOff = base?.switchedOffIDs ?? []
+        replacement.switchOff(off.subtracting(wasOff))
+        let switchedOn = wasOff.subtracting(off)
+        // Only what is still there: every entry of a long list makes a rule here, so it is asked for when something was switched on.
+        if !switchedOn.isEmpty { replacement.setEnabled(true, of: switchedOn.intersection(current.map(\.id))) }
         candidate.policy.rules.removeRules(inGroup: groupID)
         candidate.policy.rules.append(replacement)
         try PolicyValidator.validateNewIDs(of: rules, besides: configuration.policy.rules)
