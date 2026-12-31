@@ -126,6 +126,12 @@ public struct LoadedRules: Equatable, Sendable {
             exportDate: clock.now(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
         var configuration = store.configuration
         configuration.policy.groups = configuration.policy.groups?.map(store.repository.named)
+        // What was approved is noted beside the rules, and the file has a place for it in each rule.
+        configuration.policy.rules = configuration.policy.rules.mapIndividual { rule in
+            var rule = rule
+            rule.isApproved = store.repository.metadata(for: rule.id).approved ? nil : false
+            return rule
+        }
         let result = try LSBackup.export(configuration, options: options)
         lastExportMessage =
             tr("%lld / %lld rules are in the file.", result.report.carriedRuleCount, result.report.sourceRuleCount)
@@ -312,6 +318,8 @@ public struct LoadedRules: Equatable, Sendable {
     }
 
     public var loss: [LSBackupFinding] { preview?.report.lossFindings ?? [] }
+    /// Rules of the file that nobody has approved yet. They stay new.
+    public var newRules: Int { preview?.configuration.policy.rules.individual.count { $0.isApproved == false } ?? 0 }
     public var notes: [LSBackupFinding] { (preview?.report.findings ?? []).filter { !$0.isLoss } }
 
     /// Authorizes, keeps a copy of what is there, then replaces the configuration through the same revision-checked path an

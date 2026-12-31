@@ -98,6 +98,27 @@ extension BackupControllerTests {
         #expect(names() == ["a.example", "b.example", "mine.example"], "the next version of the app")
     }
 
+    @Test("a rule nobody has approved yet stays new through a restore, and the review page says how many there are", arguments: [true, false])
+    func restoreKeepsRulesNew(lossless: Bool) async throws {
+        let store = makeStore()
+        try store.repository.add(domainRule(.allow, "new.example", id: "new"), approved: false)
+        try store.repository.add(domainRule(.deny, "old.example", id: "old"), approved: true)
+        // A file without the additions of this app gives every rule a new identifier.
+        func id(_ site: String) throws -> String { try #require(store.rules.individual.first { $0.destination?.value == site }).id }
+        func isNew(_ site: String) throws -> Bool { !store.repository.metadata(for: try id(site)).approved }
+        let backup = try wizard(store).exportBackup(lossless: lossless).data
+        let wizard = wizard(store)
+        wizard.choose(data: backup, name: "mine.lsbackup")
+        #expect(wizard.newRules == 1)
+        await wizard.performImport()
+        #expect(try isNew("new.example") && !isNew("old.example"))
+        store.repository.approve(ruleIDs: [try id("new.example")])
+        wizard.choose(data: try wizard.exportBackup(lossless: lossless).data, name: "later.lsbackup")
+        #expect(wizard.newRules == 0, "approved after the restore, so approved in the next backup")
+        await wizard.performImport()
+        #expect(try !isNew("new.example"))
+    }
+
     /// Version 1.0 wrote no names into its backups.
     @Test("a backup without names keeps the names this Mac has")
     func aBackupWithoutNamesKeepsTheNamesHeld() throws {

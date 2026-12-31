@@ -98,6 +98,7 @@ struct BackupWizardView: View {
                         \((preview.configuration.policy.groups ?? []).count) rule groups can be restored.
                         """
                     ).fixedSize(horizontal: false, vertical: true)
+                    if controller.newRules > 0 { ToolNote(tr("Rules you have not approved yet, which stay new: %lld.", controller.newRules)) }
                     ForEach(controller.ownerNotes, id: \.self) { ToolNote($0, tint: Theme.ask) }
                     if controller.mayTakeOver {
                         @Bindable var choice = backup

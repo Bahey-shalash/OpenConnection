@@ -25823,6 +25823,17 @@
         }
       }
     },
+    "Rules you have not approved yet, which stay new: %lld.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln, die Sie noch nicht freigegeben haben und die neu bleiben: %lld."
+          }
+        }
+      }
+    },
     "This was not accepted, because part of it is not valid. (%@)": {
       "extractionState": "manual",
       "localizations": {

@@ -277,11 +277,18 @@ extension RuleRepository {
         try guardEditing()
         try requireCompleteForReplacement()
         let before = settings
-        let incoming = keepingOnlineLists(in: result.configuration.policy, profiles: result.configuration.profiles)
+        var incoming = keepingOnlineLists(in: result.configuration.policy, profiles: result.configuration.profiles)
+        // Noted beside the rules here, where approving one later is noted too.
+        let new = Set(incoming.rules.individual.filter { $0.isApproved == false }.map(\.id))
+        incoming.rules = incoming.rules.mapIndividual { rule in
+            var rule = rule
+            rule.isApproved = nil
+            return rule
+        }
         let notes = (incoming.groups ?? []).map { ($0.id, described($0, restoring: incoming.rules)) }
         try commit(incoming, profiles: result.configuration.profiles)
         let now = self.now
-        ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
+        ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now, approved: !new.contains($0.id))) })
         groupMetadata = Dictionary(uniqueKeysWithValues: notes)
         if let carried = carriedSettings(in: result) {
             settings = before.taking(carried, protectedToo: applyProtectedSettings)
