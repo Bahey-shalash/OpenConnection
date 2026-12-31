@@ -65,7 +65,9 @@ extension RuleRepository {
         if readable { encoder.outputFormatting = [.prettyPrinted, .sortedKeys] }
         return try encoder.encode(snapshot())
     }
-    public func importBackup(_ data: Data) throws {
+    /// - Parameter chosenFile: the person picked the file. Its settings are taken, but not the text the DNS proxy runs with: this Mac writes
+    ///   that from the DNS settings, and no page shows it.
+    public func importBackup(_ data: Data, chosenFile: Bool = false) throws {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
         try guardEditing()
@@ -78,7 +80,7 @@ extension RuleRepository {
         ruleMetadata = state.ruleMetadata
         groupMetadata = state.groupMetadata
         activeProfileID = state.activeProfileID
-        settings = state.settings.keepingProgramAccess(of: settings)
+        settings = chosenFile ? settings.taking(state.settings, protectedToo: true) : state.settings.keepingProgramAccess(of: settings)
         emit([.replaceConfiguration(configuration)])
         persist()
         onReplaced()

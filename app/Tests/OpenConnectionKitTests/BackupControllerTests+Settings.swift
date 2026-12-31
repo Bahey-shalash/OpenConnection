@@ -175,6 +175,20 @@ extension BackupControllerTests {
         #expect(target.settings.dnsProxy == #"{"source":"here"}"#)
     }
 
+    @Test("loading a chosen file never hands the DNS proxy the settings text of the file")
+    func loadingAFileNeverHandsTheProxyItsSettings() throws {
+        let source = makeStore()
+        source.settings.dnsProxy = #"{"source":"file"}"#
+        source.settings.alert.timeoutSeconds = 61
+        let target = makeStore()
+        target.settings.dnsProxy = #"{"source":"here"}"#
+        let wizard = BackupController(
+            store: target, authorizer: FixedAuthorizer(true), vault: NoVault(), clock: ManualClock(now: FixedAppState.created))
+        try wizard.loadRules(try source.exportBackup(), name: "rules.json")
+        #expect(target.settings.alert.timeoutSeconds == 61, "the file's settings are taken")
+        #expect(target.settings.dnsProxy == #"{"source":"here"}"#)
+    }
+
     /// The service goes on updating an online list whatever a restore brings, and where a list comes from is in no backup.
     @Test("a restore keeps the online lists of this Mac, with their names and addresses")
     func restoreKeepsOnlineLists() async throws {

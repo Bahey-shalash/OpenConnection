@@ -267,7 +267,7 @@ public struct LoadedRules: Equatable, Sendable {
         _ = try keepCopy()
         let before = store.settings
         let count = store.rules.count
-        try store.repository.importBackup(data)
+        try store.repository.importBackup(data, chosenFile: true)
         beforeLoad = state
         afterLoad = contents
         goBackCopyPath = nil
