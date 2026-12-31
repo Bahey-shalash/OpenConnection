@@ -26,6 +26,7 @@ final class RecentAnswers: Sendable {
     }
     /// Oldest first.
     private let entries = Mutex<[Entry]>([])
+    private let teller = Mutex<(@Sendable (Data) -> Void)?>(nil)
 
     func keep(_ envelope: DNSObservationEnvelope, at now: Date) {
         let new = Entry(envelope: envelope, seen: now)
@@ -42,6 +43,11 @@ final class RecentAnswers: Sendable {
             entries.removeFirst(gone)
         }
     }
+    /// Hands an answer the proxy could not tell the service to the filter, which is connected again sooner after the service was away.
+    func passOn(_ payload: Data) { teller.withLock { $0 }?(payload) }
+    /// Who tells the service then.
+    func setTeller(_ tell: @escaping @Sendable (Data) -> Void) { teller.withLock { $0 = tell } }
+
     /// What was kept, oldest first, each with its age: an answer must not count for longer because it is told twice.
     func all(at now: Date) -> [DNSObservationEnvelope] {
         entries.withLock { $0 }.map { entry in

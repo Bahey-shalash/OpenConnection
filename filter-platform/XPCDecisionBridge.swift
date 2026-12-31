@@ -165,6 +165,7 @@ final class XPCDecisionBridge: DecisionBridge {
             fail(XPCBridgeError.handshakeRejected)
             return
         }
+        answers.setTeller { [weak self] payload in self?.queue.async { [weak self] in self?.tell(payload) } }
         tellAnswers()
     }
     /// The service may just have started: it learns the names of the last lookups before it is asked about a connection. Those that take longer
@@ -184,6 +185,10 @@ final class XPCDecisionBridge: DecisionBridge {
                 }
             }
         }
+    }
+    private func tell(_ payload: Data) {
+        guard phase != .stopped else { return }
+        proxy()?.observeDNS(payload: payload) { _ in }
     }
     private func run() {
         guard phase == .starting else { return }

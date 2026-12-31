@@ -38,6 +38,24 @@ extension XPCDecisionBridgeIntegrationTests {
         #expect(await decide(bridge, claimedFlow(token, host: "192.0.2.77")) == .allow)
     }
 
+    /// After a restart of the service the DNS proxy waits up to two seconds between its attempts. The filter was connected already, and the
+    /// connections of that time were asked about by their bare address.
+    @Test("the filter tells the service what the proxy cannot", .timeLimit(.minutes(1)))
+    func theFilterTellsTheServiceWhatTheProxyCannot() async throws {
+        let answers = RecentAnswers()
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, answers: answers)
+        defer { bridge.stop() }
+        try await start(bridge)
+        let refusing = ScriptedProviderService(ready: false)
+        defer { refusing.invalidate() }
+        let sink = XPCDNSObservationSink(endpoint: refusing.endpoint, daemonPin: pin, clock: ManualClock(), answers: answers)
+        defer { sink.invalidate() }
+        #expect(await sink.record(lookup("www.example")) == false)
+        await until("the answer arrives through the filter") { service.observations.count == 1 }
+    }
+
     @Test("a service that does not take the names is asked about connections all the same", .timeLimit(.minutes(1)))
     func namesDoNotHoldUpConnections() async throws {
         let service = ScriptedProviderService()

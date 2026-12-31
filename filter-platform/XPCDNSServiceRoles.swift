@@ -26,8 +26,10 @@ extension XPCDNSObservationSink {
     func record(_ observation: DNSExchangeObservation) async -> Bool {
         guard let envelope = Self.envelope(observation), let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 262_144 else { return false }
         answers.keep(envelope, at: clock.now())
-        guard let connection = await connectionAfterHandshake()
-        else { return false }
+        guard let connection = await connectionAfterHandshake() else {
+            answers.passOn(payload)
+            return false
+        }
         return await exchange(connection) { $0.observeDNS(payload: payload, withReply: $1) }
     }
 }
