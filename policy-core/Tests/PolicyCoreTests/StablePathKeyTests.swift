@@ -2,20 +2,14 @@ import Foundation
 import Testing
 @testable import PolicyCore
 
-/// Spec row 13, build 8015: the ordered path-key table (private research notes).
+/// Programs that move with every start or every version keep one key.
 struct StablePathKeyTests {
-    @Test("the table has the five recovered entries and each compiles")
-    func tableHasTheFivePrecedenceEntriesAndEachCompiles() {
-        #expect(StablePathKey.table.count == 5)
-        for entry in StablePathKey.table { #expect(throws: Never.self) { try NSRegularExpression(pattern: entry.pattern) } }
-    }
-
     @Test(
         "a temporary bundle keeps the bundle and its inner path",
         arguments: [
             ("/private/tmp/AppTranslocation/3F2A/d/Foo.app/Contents/MacOS/Foo", "path.private/tmp/*/Foo.app/Contents/MacOS/Foo"),
             ("/private/var/folders/xy/abc123/T/Bar.xpc/Contents/MacOS/Bar", "path.private/var/folders/*/Bar.xpc/Contents/MacOS/Bar"),
-            // Lazy directory skipping: the first bundle component wins over a nested one.
+            // The outermost bundle counts, not one inside it.
             (
                 "/private/tmp/x/Outer.app/Contents/Frameworks/Inner.framework/Contents/MacOS/Inner",
                 "path.private/tmp/*/Outer.app/Contents/Frameworks/Inner.framework/Contents/MacOS/Inner"
@@ -30,7 +24,7 @@ struct StablePathKeyTests {
         arguments: [
             ("/private/tmp/build-42/tool", "path.private/tmp/*/tool"), ("/private/tmp/tool", "path.private/tmp/*/tool"),
             ("/private/var/folders/xy/abc/T/helper", "path.private/var/folders/*/helper"),
-            // A bundle without Contents/ falls through to the plain-file entry.
+            // A bundle without Contents is treated like a plain file.
             ("/private/tmp/x/Foo.app", "path.private/tmp/*/Foo.app")
         ])
     func temporaryPlainFileKeepsOnlyItsName(path: String, key: String) {
@@ -57,8 +51,8 @@ struct StablePathKeyTests {
         #expect(StablePathKey.key(forPath: path) == key)
     }
 
-    @Test("the vendor table only knows brew and homebrew prefixes")
-    func vendorTableOnlyKnowsBrewAndHomebrewPrefixes() {
+    @Test("only folders named brew or homebrew count as Homebrew")
+    func onlyFoldersNamedBrewOrHomebrewCount() {
         let linuxbrew = "/Users/sam/.linuxbrew/Cellar/jq/1.7/bin/jq"
         #expect(StablePathKey.key(forPath: linuxbrew) == linuxbrew)
     }
