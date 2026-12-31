@@ -40,6 +40,10 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
     @ObservationIgnored public private(set) var busy = false
     /// Group keys the user selected on the map or in the list. The connection list shows only these places.
     public private(set) var selection: Set<String> = []
+    /// The places with a connection open now or within `lingers`. Most connections are over in a second: their line would flash, or never show, and
+    /// each change of a line has MapKit draw the map again.
+    public private(set) var live: Set<String> = []
+    static let lingers: TimeInterval = 10
     /// The map panel is shown.
     public var visible = false
     public var clock: any WallClock
@@ -164,6 +168,9 @@ public struct GeoMarker: Identifiable, Equatable, Sendable {
             let result = try await source.geoSummary(query)
             // Only what changed is set. The map polls every few seconds, and setting the same places again made MapKit draw them again.
             if result != summary { summary = result }
+            let since = clock.now().addingTimeInterval(-Self.lingers)
+            let active = Set(placed.filter { $0.active > 0 || $0.lastSeen > since }.map(\.id))
+            if active != live { live = active }
             let kept = selection.filter { key in result.groups.contains { $0.key == key } }
             if kept != selection { selection = kept }
             let text = Self.statusText(result)

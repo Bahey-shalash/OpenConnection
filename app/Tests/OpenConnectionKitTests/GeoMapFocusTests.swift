@@ -30,13 +30,20 @@ struct GeoMapFocusTests {
         #expect(limits == [3, 8])
     }
 
-    @Test("thin arcs go to the first hundred and fifty places except the thick ones")
-    func thinArcsGoToTheFirstHundredAndFiftyPlacesExceptTheThickOnes() {
+    @Test("thin arcs go to the first hundred and fifty places, also under the thick ones")
+    func thinArcsGoToTheFirstHundredAndFiftyPlaces() {
         let f = focus(many)
-        #expect(f.thinTargets.count == 147, "150 places, three of them thick")
-        #expect(!f.thinTargets.contains { $0.id == "p0" })
-        #expect(f.thinTargets.contains { $0.id == "p3" })
+        #expect(f.thinTargets.count == 150)
+        #expect(f.thinTargets.map(\.id) == focus(many, selection: ["p7"]).thinTargets.map(\.id), "whichever are thick")
         #expect(!f.thinTargets.contains { $0.id == "p150" }, "the 151st place gets no thin arc")
+    }
+
+    @Test("a place whose connection ended a moment ago keeps its thick arc")
+    func aPlaceThatWasJustBusyKeepsItsArc() {
+        let f = GeoMapFocus(placed: many, highlighted: [], selection: [], closeUp: false, live: ["p1", "p9", "gone"])
+        #expect(f.strongTargets.map(\.id) == ["p0", "p1", "p2"])
+        let quiet = GeoMapFocus(placed: Array(many.dropFirst(5)), highlighted: [], selection: [], closeUp: false, live: ["p1", "p9", "gone"])
+        #expect(quiet.strongTargets.map(\.id) == ["p9"])
     }
 
     @Test("a selection is framed with up to forty thick arcs and twelve names")
@@ -46,7 +53,6 @@ struct GeoMapFocusTests {
         #expect(f.focus.count == 50)
         #expect(f.strongTargets.count == 40)
         #expect(f.nameLimit == 12)
-        #expect(f.thinTargets.count == 150 - 40, "the thick ones among the first 150 are left out of the thin ones")
     }
 
     @Test("a selected row outranks clicked pins, and flying to it needs its places on the map")

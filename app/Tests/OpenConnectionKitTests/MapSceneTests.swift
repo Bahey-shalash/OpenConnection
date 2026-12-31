@@ -39,9 +39,9 @@ struct MapSceneTests {
         #expect(pins(before) != pins([place("a", bytes: 1_000), place("b", bytes: 10, denied: 1)]), "its ring turned orange")
         #expect(arcs(before) != arcs([place("a", bytes: 1_000, active: 1), place("b", bytes: 10)]), "a connection opened, so its line is thick")
         #expect(arcs(before) != arcs(before + [place("c", bytes: 1)]))
-        let mixed = arcs([place("a", bytes: 1, denied: 1, active: 1)]).first
+        let mixed = arcs([place("a", bytes: 1, denied: 1, active: 1)]).last
         #expect(mixed?.isMixed == true && mixed?.isDenied == false)
-        #expect(arcs([place("a", bytes: 1, denied: 3, active: 1)]).first?.isDenied == true)
+        #expect(arcs([place("a", bytes: 1, denied: 3, active: 1)]).last?.isDenied == true)
     }
 
     @Test("the size of a pin moves in half points")

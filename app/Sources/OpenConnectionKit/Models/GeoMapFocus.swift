@@ -17,6 +17,8 @@ struct GeoMapFocus {
     let selection: Set<String>
     /// The selected row is a domain, host or address rather than a program: the camera goes closer.
     let closeUp: Bool
+    /// The places that had a connection open a moment ago (`GeoMapModel.live`).
+    var live: Set<String> = []
 
     var highlightedMarkers: [GeoMarker] { highlighted.isEmpty ? [] : placed.filter { highlighted.contains($0.location) } }
     var selectedMarkers: [GeoMarker] { placed.filter { selection.contains($0.id) } }
@@ -27,15 +29,14 @@ struct GeoMapFocus {
         return placed
     }
     var hasFocus: Bool { !highlightedMarkers.isEmpty || !selectedMarkers.isEmpty }
-    /// The places whose arcs are drawn thick and bright: the focus, or with no selection the busiest places with a connection open now.
+    /// The places whose arcs are drawn thick and bright: the focus, or with no selection the busiest places with a connection open now or a
+    /// moment ago.
     var strongTargets: [GeoMarker] {
-        hasFocus ? Array(focus.prefix(Self.selectedArcLimit)) : Array(placed.filter { $0.active > 0 }.prefix(Self.idleArcLimit))
+        hasFocus ? Array(focus.prefix(Self.selectedArcLimit)) : Array(placed.filter { $0.active > 0 || live.contains($0.id) }.prefix(Self.idleArcLimit))
     }
-    /// The places that get a thin pale arc: the busiest ones up to the limit, except those with a thick arc.
-    var thinTargets: [GeoMarker] {
-        let strong = Set(strongTargets.map(\.id))
-        return placed.prefix(Self.thinArcLimit).filter { !strong.contains($0.id) }
-    }
+    /// The places that get a thin pale arc: the busiest ones up to the limit. Those with a thick arc keep it underneath, where it cannot be seen, so
+    /// that a connection that opens or ends draws one line and not all of them.
+    var thinTargets: ArraySlice<GeoMarker> { placed.prefix(Self.thinArcLimit) }
     /// How many places show their name.
     var nameLimit: Int { hasFocus ? Self.selectedPillLimit : Self.idlePillLimit }
     /// The places whose name is worth showing, most important first. More than the limit, because not every name finds room.
