@@ -21,6 +21,7 @@ struct FeatureHost {
     var source: FakePathSource
     var routers: FakeRouters
     var services: FakeNetworkServices
+    var logins: FakeLoginSessions
     var keys: KeychainKeyProvider
     var listeners: ListenerOverride?
 }
@@ -73,13 +74,15 @@ extension DaemonRuntimeIntegrationTests {
         environment.wifiNames = FakeWiFi(names: wifi)
         environment.routers = routers
         environment.networkServices = services
+        let logins = FakeLoginSessions()
+        environment.loginSessions = logins
         (environment.liveness, environment.onHang) = (liveness, onHang)
         environment.generationCounter = counter ?? InMemoryGenerationCounter()
         environment.originClassifier = FixedClientOrigin(.direct)
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: environment)
         var result = FeatureHost(
             folder: folder, settings: opts, runtime: runtime, clock: clock, network: network, source: source, routers: routers,
-            services: services, keys: keys, listeners: nil)
+            services: services, logins: logins, keys: keys, listeners: nil)
         if start {
             let listeners = try overrideListeners()
             try await runtime.start(listeners: listeners)

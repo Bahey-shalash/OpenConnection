@@ -115,6 +115,21 @@ extension ConfigurationService {
         }
         return await focusStatus(of: userID)
     }
+    /// Who is logged in now, from macOS. The Focus of anyone else ends for macOS's own services, and comes back with that person.
+    public func loginsChanged(_ people: Set<UInt32>?) async {
+        await acquire()
+        defer { release() }
+        var inputs = profiles.inputs
+        inputs.loggedIn = people
+        if inputs.assignment == profiles.inputs.assignment {
+            profiles.update(inputs)
+        } else {
+            do { _ = try await take(inputs, source: nil, for: .internal) } catch {
+                Log.error(.config, "The profile could not be changed after someone logged in or out", detail: "\(error)")
+            }
+        }
+        await coordinator.setQuestionHolders(profiles.inputs.questionHolders)
+    }
     private func mayChooseProfile(_ actor: ConfigurationActor) -> Bool { (try? authorizer.authorize(.setActiveProfile, as: actor)) != nil }
     func focusStatus(of userID: UInt32) async -> FocusStatus {
         let last = profiles.inputs.focus(of: userID)

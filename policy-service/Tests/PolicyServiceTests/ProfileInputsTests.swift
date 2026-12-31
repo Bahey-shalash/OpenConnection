@@ -57,6 +57,27 @@ struct ProfileInputsTests {
         #expect(inputs.effective(for: me).profileID == "vpn", "not the profile from before the Focus")
     }
 
+    @Test("macOS's own services follow the Focus of someone who is logged in, and who is saved nowhere")
+    func onlyALoggedInPersonsFocusCountsForTheMac() throws {
+        var inputs = ProfileInputs(startup: "start")
+        _ = inputs.take(focus("work", at: 1, holds: true), now: 100)
+        _ = inputs.take(focus("reading", at: 2, of: other, holds: true), now: 100)
+        #expect(inputs.forTheMac.profileID == "reading", "macOS has not said who is there")
+        inputs.loggedIn = [me, other]
+        #expect(inputs.forTheMac.profileID == "reading", "also behind a fast user switch")
+        #expect(inputs.questionHolders == [me: true, other: false])
+        inputs.loggedIn = [me]
+        #expect(inputs.forTheMac.profileID == "work", "the last of those who are there")
+        inputs.loggedIn = []
+        #expect(inputs.forTheMac.profileID == "start")
+        #expect(inputs.questionHolders == [me: false, other: false])
+        #expect(inputs.effective(for: me).profileID == "work", "their own programs still follow it")
+        let saved = try WireCoding.decoder.decode(ProfileInputs.self, from: WireCoding.encoder.encode(inputs))
+        #expect(saved.loggedIn == nil)
+        inputs.loggedIn = nil
+        #expect(saved == inputs)
+    }
+
     @Test("a choice by hand ends with the network's next decision and not with the same one again")
     func aChoiceByHandEnds() {
         var inputs = ProfileInputs(startup: nil)

@@ -71,6 +71,8 @@ public struct HostEnvironment: Sendable {
     public var wifiNames: (any WiFiNetworkNaming)?
     public var routers: (any RouterIdentifying)?
     public var networkServices: (any NetworkServiceSource)?
+    /// Who is logged in. Default: the dynamic store.
+    public var loginSessions: (any LoginSessionSource)?
     /// Decides whether a prompt's process has ended. Default: the audit-token check.
     public var liveness: (any ProcessLivenessChecking)?
     /// Anti-rollback counter for the statistics. Default: from the daemon settings (outside the directory when configured).
@@ -99,7 +101,7 @@ public struct HostEnvironment: Sendable {
         clock: any WallClock, fileSystem: any FileSystem, transport: any HTTPTransport, codeSigning: any CodeSigningInspecting,
         groupMembership: any GroupMembership, fetcher: (any SubscriptionFetching)? = nil,
         networkSource: (any NetworkPathSource)? = nil, wifiNames: (any WiFiNetworkNaming)? = nil, routers: (any RouterIdentifying)? = nil,
-        networkServices: (any NetworkServiceSource)? = nil,
+        networkServices: (any NetworkServiceSource)? = nil, loginSessions: (any LoginSessionSource)? = nil,
         liveness: (any ProcessLivenessChecking)? = nil,
         generationCounter: (any GenerationCounterStore)? = nil, originClassifier: (any ClientOriginClassifying)? = nil,
         persistConfigurationKey: (@Sendable (String) async throws -> Void)? = nil,
@@ -122,6 +124,7 @@ public struct HostEnvironment: Sendable {
         self.wifiNames = wifiNames
         self.routers = routers
         self.networkServices = networkServices
+        self.loginSessions = loginSessions
         self.liveness = liveness
         self.generationCounter = generationCounter
         self.originClassifier = originClassifier

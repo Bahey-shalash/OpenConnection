@@ -32,16 +32,22 @@ struct ProfileInputs: Codable, Equatable {
     private var chosenIn: NetworkSnapshot?
     private var startup: Choice?
     private(set) var focus: [PersonFocus] = []
+    /// Who has a login session now, also behind another person's after a fast user switch; nil while macOS has not said. Never saved: a
+    /// restart ends every login.
+    var loggedIn: Set<UInt32>?
+
+    private enum CodingKeys: CodingKey { case byHand, network, provisional, decidedNetwork, chosenIn, startup, focus }
 
     init(startup profileID: String?) { startup = Choice(profileID: profileID) }
 
     // MARK: what is in force
 
     /// The profile of the Mac: of macOS's own services, of the DNS proxy, and of everybody unless a Focus of their own says otherwise. Services
-    /// work for whoever uses the Mac, so they follow the Focus that changed last.
+    /// work for whoever uses the Mac, so they follow the Focus that changed last of those who are logged in.
     var forTheMac: (profileID: String?, source: ActiveProfileSource?) {
-        effective(focus: focus.filter { $0.choice.profileID != nil }.max { $0.changedAt < $1.changedAt })
+        effective(focus: focus.filter { $0.choice.profileID != nil && isLoggedIn($0.userID) }.max { $0.changedAt < $1.changedAt })
     }
+    private func isLoggedIn(_ userID: UInt32) -> Bool { loggedIn?.contains(userID) ?? true }
     /// The profile for the programs of one person. A Focus is that person's alone.
     func effective(for userID: UInt32) -> (profileID: String?, source: ActiveProfileSource?) {
         SystemAccounts.contains(userID) ? forTheMac : effective(focus: focus(of: userID))
@@ -68,9 +74,10 @@ struct ProfileInputs: Codable, Equatable {
             everyoneElse: withoutFocus)
     }
 
-    /// Whose questions wait for the end of a Focus, and whether that person is an administrator.
+    /// Whose questions wait for the end of a Focus, and whether those of macOS's own services wait with them: for an administrator who is
+    /// logged in, as nobody would see them otherwise.
     var questionHolders: [UInt32: Bool] {
-        Dictionary(focus.filter(\.choice.holdsQuestions).map { ($0.userID, $0.isAdministrator) }, uniquingKeysWith: { $1 })
+        Dictionary(focus.filter(\.choice.holdsQuestions).map { ($0.userID, $0.isAdministrator && isLoggedIn($0.userID)) }, uniquingKeysWith: { $1 })
     }
 
     // MARK: changes

@@ -30,6 +30,30 @@ extension ConfigurationServiceTests {
         }
     }
 
+    @Test("a Focus ends for macOS's own services when its person logs out, and is there again with the next login")
+    func aFocusOfSomeoneLoggedOut() async throws {
+        let f = try await fixture(profiles)
+        let choices = [FocusChoice(profileID: "shut"), FocusChoice(holdsQuestions: true)]
+        /// The answer for a new connection of `user`; nil is a question.
+        func answer(_ user: UInt32) async throws -> Action? {
+            var flow = flow(UUID().uuidString)
+            flow.userID = user
+            let agent = AgentPrincipal(userID: user, sessionID: principal.sessionID)
+            guard case .decided(let decision) = try await f.coordinator.evaluate(flow, principal: agent) else { return nil }
+            return decision.action
+        }
+        for (time, choice) in choices.enumerated() {
+            _ = try await f.service.setFocus(FocusChange(choice, at: TimeInterval(time + 1)), as: administrator())
+            await f.service.loginsChanged([me, 502])
+            #expect(try await answer(0) == .deny, "\(choice)")
+            await f.service.loginsChanged([502])
+            #expect(try await answer(0) == nil, "nobody is there who could see what it holds or blocks: \(choice)")
+            #expect(try await answer(me) == .deny, "what still runs for that person follows it as before: \(choice)")
+            await f.service.loginsChanged([me])
+            #expect(try await answer(0) == .deny, "\(choice)")
+        }
+    }
+
     @Test("a program cannot make the open profile of one person's Focus the profile of everybody")
     func anOpenFocusIsNotSpread() async throws {
         let f = try await focused(first: nil, last: "open")

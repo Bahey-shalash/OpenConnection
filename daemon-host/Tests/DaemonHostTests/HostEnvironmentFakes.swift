@@ -67,7 +67,8 @@ extension HostEnvironment {
     static func testing(clock: TestClock = TestClock(), network: StubNetwork = StubNetwork(), admins: Set<UInt32> = [geteuid()]) -> HostEnvironment {
         HostEnvironment(
             clock: clock.manual, fileSystem: LiveFileSystem(), transport: network.transport, codeSigning: SecurityCodeSigning.shared,
-            groupMembership: FixedGroupMembership.admins(admins), routers: FakeRouters(), networkServices: FakeNetworkServices())
+            groupMembership: FixedGroupMembership.admins(admins), routers: FakeRouters(), networkServices: FakeNetworkServices(),
+            loginSessions: FakeLoginSessions())
     }
 
     /// `testing` with the seams every host test replaces: no network monitor, no Wi-Fi names, an in-memory generation counter and a
@@ -227,6 +228,17 @@ final class FakeRouters: RouterIdentifying {
 }
 
 /// The network services as a test sets them.
+final class FakeLoginSessions: LoginSessionSource {
+    private let handler = Mutex<(@Sendable (Set<UInt32>?) -> Void)?>(nil)
+    func start(_ handler: @escaping @Sendable (Set<UInt32>?) -> Void) {
+        self.handler.withLock { $0 = handler }
+        handler(nil)
+    }
+    func cancel() { handler.withLock { $0 = nil } }
+    func emit(_ people: Set<UInt32>) { handler.withLock { $0 }?(people) }
+    var isFollowed: Bool { handler.withLock { $0 != nil } }
+}
+
 final class FakeNetworkServices: NetworkServiceSource {
     private struct State {
         var current: NetworkServices
