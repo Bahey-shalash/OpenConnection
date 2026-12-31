@@ -170,7 +170,8 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     }
     /// Apps first seen in the last day, newest first. Empty while everything is new, because then the word says nothing.
     public func newApps(within seconds: TimeInterval = 86_400) -> [AppEntry] {
-        let all = entries
+        // An app that was only added to the list by hand never connected.
+        let all = entries.filter { !$0.places.isEmpty }
         let cutoff = repository.now.addingTimeInterval(-seconds)
         guard all.contains(where: { $0.firstSeen < cutoff }) else { return [] }
         return all.filter { $0.firstSeen >= cutoff }.sorted { $0.firstSeen > $1.firstSeen }

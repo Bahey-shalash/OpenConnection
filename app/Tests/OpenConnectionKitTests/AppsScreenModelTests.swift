@@ -89,6 +89,9 @@ import Testing
         let new = record("b.example.com", "/bin/new", first: 3600, last: 60)
         #expect(graph([old, new]).appsScreen.newApps().map(\.name) == ["new"])
         #expect(graph([new]).appsScreen.newApps().isEmpty, "on the first day the word says nothing")
+        let screen = graph([old]).appsScreen
+        #expect(screen.show(app: "/usr/bin/curl") != nil && screen.entries.count == 2)
+        #expect(screen.newApps().isEmpty, "brought by hand, and it never connected")
     }
 
     @Test("what is new since an update shows only for an app whose update was seen")
