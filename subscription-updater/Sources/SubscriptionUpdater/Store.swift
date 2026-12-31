@@ -55,11 +55,15 @@ public final class SubscriptionStore: Sendable {
         }
         return envelope
     }
-    /// A failed rename throws, and nothing is written over the file.
+    /// A failed rename throws, and nothing is written over the file. A failed write puts the file back, or the next start would find none and
+    /// say nothing about the lists that are gone.
     private func setAsideLocked() throws -> Envelope {
         let kept = try fileSystem.moveAside(recordsURL, suffix: "unreadable")
         let empty = Envelope(version: Self.formatVersion, records: [], unreadableCopy: kept?.lastPathComponent)
-        try write(empty, to: recordsURL)
+        do { try write(empty, to: recordsURL) } catch {
+            if let kept { try? fileSystem.move(kept, to: recordsURL) }
+            throw error
+        }
         return empty
     }
 

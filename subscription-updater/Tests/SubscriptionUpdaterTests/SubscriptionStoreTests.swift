@@ -81,6 +81,18 @@ struct SubscriptionStoreTests {
         #expect(try fileSystem.read(URL(fileURLWithPath: "/lists/subscriptions.json.unreadable")) == Data("first".utf8))
     }
 
+    @Test("a damaged store that cannot be replaced on a full disk is still named once there is room")
+    func damagedStoreOnAFullDiskIsStillNamedLater() throws {
+        let damaged = Data("[".utf8)
+        fileSystem.seed(recordsFile, damaged)
+        let full = FileSystemError.io("no space left on device", code: 28)
+        fileSystem.failNext(.replace, at: recordsFile, with: full)
+        #expect(throws: full) { try store().load() }
+        #expect(try store().load().isEmpty)
+        #expect(try store().unreadableCopy() == "subscriptions.json.unreadable")
+        #expect(try fileSystem.read(URL(fileURLWithPath: "/lists/subscriptions.json.unreadable")) == damaged)
+    }
+
     @Test("a store that cannot be read is reported and neither moved nor replaced")
     func unreadableFileIsReported() throws {
         fileSystem.seed(recordsFile, Data("{}".utf8))
