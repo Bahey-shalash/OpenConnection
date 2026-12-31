@@ -6,12 +6,19 @@ enum SiteEntry {
     static func host(in text: String) -> String? {
         let typed = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
         if IPAddressSyntax.isValid(typed) { return typed }
-        guard !typed.isEmpty, !typed.contains(where: \.isWhitespace) else { return nil }
+        // Taken for a web address, 10.0.0.0/8 would be the one address 10.0.0.0.
+        guard !typed.isEmpty, !isRange(typed), !typed.contains(where: \.isWhitespace) else { return nil }
         let address = typed.contains("://") ? typed : "https://" + typed
         guard let host = URL(string: address)?.host(percentEncoded: false)?.trimmingCharacters(in: CharacterSet(charactersIn: ".")) else { return nil }
         if IPAddressSyntax.isValid(host) { return host }
         // A single word is no site: blocking "com" would block most of the web.
         return host.contains(".") ? host : nil
+    }
+
+    /// A range of addresses, like 10.0.0.0/8 or 2001:db8::/32.
+    private static func isRange(_ typed: String) -> Bool {
+        let parts = typed.split(separator: "/", omittingEmptySubsequences: false)
+        return parts.count == 2 && IPAddressSyntax.isValid(String(parts[0])) && UInt8(parts[1]) != nil
     }
 
     /// What was pasted may name several sites, with line ends, commas or spaces between them. `others` names what is no site.
@@ -46,6 +53,9 @@ enum SiteEntry {
     /// blocks a host.
     static func problem(in text: String, covering: (String) -> String?) -> String? {
         let (hosts, others) = severalToBlock(in: text)
+        if hosts.isEmpty, others.count == 1, isRange(others[0]) {
+            return tr("%@ is a range of addresses, not a site. A rule on the Rules page can block an IP range.", others[0])
+        }
         if !others.isEmpty {
             return hosts.isEmpty && others.count == 1
                 ? tr("Enter a site with a dot in it, like example.com.") : tr("Not a site: %@", others.joined(separator: ", "))

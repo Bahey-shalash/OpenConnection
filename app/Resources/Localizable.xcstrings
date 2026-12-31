@@ -21678,6 +21678,17 @@
         }
       }
     },
+    "%@ is a range of addresses, not a site. A rule on the Rules page can block an IP range.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist ein Adressbereich und keine Website. Eine Regel auf der Seite „Regeln“ kann einen IP-Bereich blockieren."
+          }
+        }
+      }
+    },
     "Show All in History": {
       "extractionState": "manual",
       "localizations": {
