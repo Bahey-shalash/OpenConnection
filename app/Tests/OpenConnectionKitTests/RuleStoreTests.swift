@@ -243,4 +243,25 @@ import Testing
         try store.add(domainRule(.deny, "other.example", id: "b"))
         #expect(store.rules.map(\.id) == ["a", "b"])
     }
+
+    @Test("a rule of a missing profile never takes the place of the same rule for every profile")
+    func strayRuleNeverTakesTheWayOfAGlobalOne() throws {
+        var stray = domainRule(.deny, "x.com", id: "stray")
+        stray.profileID = "elsewhere"
+        let same = domainRule(.deny, "x.com", id: "same")
+        for strategy in [RuleImportStrategy.retainExisting, .preferImported, .replaceGroup] {
+            for file in [[stray], [stray, same], [same, stray]] {
+                let store = makeStore()
+                let group = try store.addGroup(name: "Mine")
+                var kept = domainRule(.deny, "x.com", id: "kept")
+                kept.groupID = group.id
+                try store.add(kept)
+                try store.repository.importRules(file, intoGroup: group.id, strategy: strategy)
+                // Replacing with a file that only has the stray rule replaces: its rule cannot hold here.
+                let replacedByTheStray = strategy == .replaceGroup && file.count == 1
+                let holding = store.rules.filter { $0.enabled != false && $0.profileID == nil }
+                #expect(holding.count == (replacedByTheStray ? 0 : 1), "\(strategy) \(file.map(\.id))")
+            }
+        }
+    }
 }

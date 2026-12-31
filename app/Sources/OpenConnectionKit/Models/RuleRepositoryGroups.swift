@@ -119,22 +119,28 @@ extension RuleRepository {
         // A rule of a profile that is not here would spoil every later change. As when a profile is deleted it is kept switched off:
         // for every profile it would hold for more than it was made for.
         let known = Set(profiles.map(\.id))
-        var strays = Set<String>()
-        let incoming = rules.map { rule in
-            guard let profile = rule.profileID, !known.contains(profile) else { return rule }
-            var rule = rule
+        var incoming: [Rule] = []
+        var strays: [Rule] = []
+        for var rule in rules {
+            guard let profile = rule.profileID, !known.contains(profile) else {
+                incoming.append(rule)
+                continue
+            }
             (rule.profileID, rule.enabled) = (nil, false)
-            strays.insert(rule.id)
-            return rule
+            strays.append(rule)
         }
-        do { policy = try RuleImporter.merge(incoming, into: policy, groupID: id, strategy: strategy) } catch {
-            throw StoreError.invalid(errorText(error))
-        }
+        do {
+            var merged = try RuleImporter.merge(incoming, into: policy, groupID: id, strategy: strategy)
+            // Without its profile a stray can look like a rule for every profile. It is added after the others and never takes such a rule's place.
+            if !strays.isEmpty { merged = try RuleImporter.merge(strays, into: merged, groupID: id, strategy: .retainExisting) }
+            policy = merged
+        } catch { throw StoreError.invalid(errorText(error)) }
+        let unplaced = Set(strays.map(\.id))
         let changed = self.rules(inGroup: id).filter { had[$0.id] != $0 }
         for r in changed {
             var meta = before.contains(r.id) ? metadata(for: r.id) : RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved)
             meta.modifiedAt = now
-            if strays.contains(r.id) { meta.approved = false }
+            if unplaced.contains(r.id) { meta.approved = false }
             ruleMetadata[r.id] = meta
         }
         let after = Set(policy.rules.map(\.id))
