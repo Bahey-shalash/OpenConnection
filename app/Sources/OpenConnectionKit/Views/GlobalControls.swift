@@ -100,11 +100,13 @@ struct BlockEverythingButton: View {
             controls.blockAllTraffic.toggle()
         } label: {
             Label {
-                // As wide as the longer of the two, so the button does not move when the word changes.
-                ZStack {
+                // As wide as the longer of the two, so the button does not move when the word changes. Both start beside the symbol: from
+                // the middle, the shorter one would jump before its letters move.
+                ZStack(alignment: .leading) {
                     Text(verbatim: tr("Block Everything")).hidden()
                     Text(verbatim: tr("Unblock Everything")).hidden()
-                    MorphingText(isOn ? tr("Unblock Everything") : tr("Block Everything"))
+                    // With a colour of its own: on the glass of the menu bar panel, letters drawn in a button without one do not show.
+                    MorphingText(isOn ? tr("Unblock Everything") : tr("Block Everything")).foregroundStyle(Color.primary)
                 }
             } icon: {
                 Image(systemName: isOn ? "play.fill" : "hand.raised.fill").contentTransition(.symbolEffect(.replace))

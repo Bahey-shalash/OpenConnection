@@ -55,7 +55,7 @@ import SwiftUI
         button?.toolTip = look.tip
         // The button drops a name given to itself. Its cell keeps it.
         button?.cell?.setAccessibilityLabel(look.name)
-        if window.isShowing(.callout), let said, !model.stillHolds(said) { window.close() }
+        if window.isShowing(.callout), let said, !model.stillHolds(said) { window.close(atOnce: true) }
     }
 
     // MARK: the item
@@ -135,7 +135,7 @@ import SwiftUI
     }
     private func answer(_ click: MenuBarModel.Click) {
         let answer = model.answer(to: click)
-        window.close()
+        window.close(atOnce: window.isShowing(.callout))
         model.carryOut(answer)
         switch answer {
         case .turnOff, .unblock:
