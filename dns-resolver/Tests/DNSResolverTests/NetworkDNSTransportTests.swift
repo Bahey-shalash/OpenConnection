@@ -34,6 +34,17 @@ struct NetworkDNSTransportTests {
         #expect(counts.1 == 1)
     }
 
+    @Test("a truncated UDP answer that is cut inside a record still falls back to TCP")
+    func cutTruncatedUDPAnswerFallsBackToTCP() async throws {
+        let fixture = try LoopbackFixture()
+        defer { fixture.stop() }
+        let port = try await fixture.start(cutUDP: true)
+        let response = try await NetworkDNSTransport().exchangeWithEvidence(
+            queryPacket(), endpoint: ResolverEndpoint(kind: .udp, host: "127.0.0.1", port: port), timeout: 2)
+        #expect(response.response == queryPacket(response: true))
+        #expect(response.attempts.map(\.endpoint.kind) == [.udp, .tcp])
+    }
+
     @Test("a lost UDP query is sent again within the deadline")
     func lostUDPQueryIsSentAgainWithinTheDeadline() async throws {
         let fixture = try LoopbackFixture()

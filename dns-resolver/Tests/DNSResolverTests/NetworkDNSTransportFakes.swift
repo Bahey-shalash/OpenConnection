@@ -50,10 +50,13 @@ final class LoopbackFixture: @unchecked Sendable {
     var dropFirstUDP = false
     /// Plain UDP server that sends a datagram that is not the answer (another transaction ID) before the real answer.
     var strayFirstUDP = false
-    func start(udpTruncation: Bool = false, lossyUDP: Bool = false, strayUDP: Bool = false) async throws -> UInt16 {
+    /// Plain UDP server that cuts its truncated answer in the middle of a record, as servers that simply cut at their size limit do.
+    var cutUDPRecord = false
+    func start(udpTruncation: Bool = false, lossyUDP: Bool = false, strayUDP: Bool = false, cutUDP: Bool = false) async throws -> UInt16 {
         dropFirstUDP = lossyUDP
         strayFirstUDP = strayUDP
-        guard udpTruncation || lossyUDP || strayUDP else { return try await startTCP() }
+        cutUDPRecord = cutUDP
+        guard udpTruncation || lossyUDP || strayUDP || cutUDP else { return try await startTCP() }
         // The system picks a port that is free for TCP; another program may hold the same number for UDP. Then take another one.
         for _ in 1..<Self.portAttempts {
             let port = try await startTCP()
@@ -148,6 +151,10 @@ final class LoopbackFixture: @unchecked Sendable {
                 var response = data
                 response[2] = self.dropFirstUDP || self.strayFirstUDP ? 0x81 : 0x83
                 response[3] = 0x80
+                if self.cutUDPRecord {
+                    response[7] = 1  // one answer record, of which only the start arrives
+                    response += Data([0xc0, 12, 0, 1, 0])
+                }
                 if self.strayFirstUDP {
                     var stray = response
                     stray[0] ^= 0xff
