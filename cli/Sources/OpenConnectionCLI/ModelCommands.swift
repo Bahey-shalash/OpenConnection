@@ -287,6 +287,14 @@ enum ModelCommands {
         setSwitch("allowGUIScripting", flat: "allowGUIScripting", now.allowGUIScripting && file.allowGUIScripting)
     }
 
+    /// On a new Mac or another account a person has another number, and rules for a number nobody there has apply to nobody.
+    private static func noteRulesOfAnotherUser(_ configuration: Configuration, me: UInt32, _ ctx: CommandContext) {
+        let people = Set(configuration.policy.rules.compactMap(\.userID).filter { (500...UInt32(Int32.max)).contains($0) })
+        guard me >= 500, let first = people.min(), !people.contains(me) else { return }
+        let numbers = people.sorted().map { "user \($0)" }.joined(separator: ", ")
+        ctx.err("note: the file has no rules for you (user \(me)), only for \(numbers); --map-users '\(first) > \(me)' makes those of \(first) yours")
+    }
+
     /// The service goes on updating a subscribed list whatever a restore brings. Without its rules, what the list blocks would get through until
     /// the next update makes its group again. So a list the file lacks stays, as in a restore in the app. Returns the names of those kept.
     private static func keepSubscribedLists(in configuration: inout Configuration, service: any ServiceAPI) async throws -> [String] {
@@ -331,6 +339,7 @@ enum ModelCommands {
         configuration.policy.filterEnabled = nil
 
         let service = try ctx.service()
+        if userMap.isEmpty { noteRulesOfAnotherUser(configuration, me: service.principal.userID, ctx) }
         let current = try await service.revisions()
         if let expected = args.value("expect-revision") {
             guard let n = UInt64(expected) else { throw CLIError.usage("--expect-revision needs a number") }

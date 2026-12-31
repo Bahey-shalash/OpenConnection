@@ -232,6 +232,23 @@ struct ModelCommandsTests {
         #expect(run.out.contains("4 rules, 3 groups"), "\(run.out)")
     }
 
+    /// On a new Mac or another account a person has another number, and rules for a number nobody there has apply to nobody.
+    @Test("a restore says when the file has no rules for the user who restores it")
+    func rulesForAnotherUserAreSaid() async throws {
+        var foreign = sampleConfiguration()
+        foreign.policy.rules = RuleList(foreign.policy.rules.filter { $0.userID != 501 })
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "/tmp/m.json"], service: FakeService(configuration: foreign), files: files)
+        let run = await invoke(["restore-model", "-n", "/tmp/m.json"], service: service(), files: files)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(run.err.contains("user 502") && run.err.contains("--map-users '502 > 501'"), "\(run.err)")
+        let mapped = await invoke(["restore-model", "-n", "-m", "502 > 501", "/tmp/m.json"], service: service(), files: files)
+        #expect(!mapped.err.contains("--map-users"), "\(mapped.err)")
+        _ = await invoke(["export-model", "-f", "/tmp/m.json"], service: service(), files: files)
+        let own = await invoke(["restore-model", "-n", "/tmp/m.json"], service: service(), files: files)
+        #expect(!own.err.contains("--map-users"), "\(own.err)")
+    }
+
     @Test("restore reports service refusal")
     func restoreReportsServiceRefusal() async {
         let source = service()
