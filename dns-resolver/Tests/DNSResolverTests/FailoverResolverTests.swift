@@ -143,3 +143,82 @@ extension FailoverResolverTests {
         await #expect(throws: ResolverError.pinMismatch) { try await task.value }
     }
 }
+
+/// A server that answers without having looked: a company's server for names outside, or a router whose own servers are out of reach.
+extension FailoverResolverTests {
+    /// Server failure, not implemented and refused, as RFC 1035 numbers them.
+    static let refusals: [UInt8] = [2, 4, 5]
+
+    @Test("a server that refuses to look a name up starts the secondary at once", arguments: refusals)
+    func refusedLookupGoesToTheSecondary(code: UInt8) async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .answer(code: code, milliseconds: 1), "secondary": .reply(milliseconds: 1, malformed: false)], clock: clock)
+        let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 1, clock: clock))
+        await clock.waitForSleepers(3)  // the deadline, the secondary delay, the primary's reply
+        clock.advance(by: 0.001)
+        // Without a secondary in flight only the two timers are left, and this ends with the primary's refusal.
+        async let result = task.value
+        await clock.waitForSleepers(3)
+        clock.advance(by: 0.001)
+        #expect(try await result.usedSecondary)
+        #expect(clock.uptime() < 1)
+    }
+
+    @Test("a name that does not exist, and an answer without addresses, are answers", arguments: [UInt8(0), 3])
+    func anAnswerEndsTheRace(code: UInt8) async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .answer(code: code, milliseconds: 0), "secondary": .reply(milliseconds: 0, malformed: false)], clock: clock)
+        let result = try await resolve(try FailoverResolver(transport: transport, secondaryDelay: 1, clock: clock)).value
+        #expect(!result.usedSecondary)
+        #expect(result.response[3] & 15 == code)
+        #expect(await transport.calls == ["primary"])
+    }
+
+    @Test(
+        "the refusal is the answer when no other server has a better one",
+        arguments: [ScriptedTransport.Behavior.answer(code: 5, milliseconds: 0), .fail, .failWith(.pinMismatch)])
+    func theRefusalIsKept(secondary: ScriptedTransport.Behavior) async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(["primary": .answer(code: 2, milliseconds: 0), "secondary": secondary], clock: clock)
+        let result = try await resolve(try FailoverResolver(transport: transport, secondaryDelay: 1, clock: clock)).value
+        #expect(!result.usedSecondary)
+        #expect(result.response[3] & 15 == 2)
+    }
+
+    @Test("the refusal is the answer when the other server stays silent until the deadline")
+    func theRefusalOutlivesTheDeadline() async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .answer(code: 5, milliseconds: 0), "secondary": .reply(milliseconds: 60_000, malformed: false)], clock: clock)
+        let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 10, clock: clock))
+        async let result = task.value
+        await clock.waitForSleepers(3)  // the deadline, the secondary delay, the secondary's reply
+        clock.advance(by: 5)
+        #expect(try await result.response[3] & 15 == 5)
+    }
+
+    @Test("a refusal of the secondary does not end the wait for a slow primary")
+    func refusalOfTheSecondaryWaitsForThePrimary() async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(
+            ["primary": .reply(milliseconds: 300, malformed: false), "secondary": .answer(code: 5, milliseconds: 20)], clock: clock)
+        let task = resolve(try FailoverResolver(transport: transport, secondaryDelay: 0.2, clock: clock))
+        await clock.waitForSleepers(3)
+        clock.advance(by: 0.2)
+        await clock.waitForSleepers(3)
+        clock.advance(by: 0.1)
+        let result = try await task.value
+        #expect(!result.usedSecondary)
+        #expect(result.response[3] & 15 == 0)
+    }
+
+    @Test("a refusal of the only server reaches the program as it is", arguments: refusals)
+    func refusalOfTheOnlyServer(code: UInt8) async throws {
+        let clock = ManualClock()
+        let transport = ScriptedTransport(["primary": .answer(code: code, milliseconds: 0)], clock: clock)
+        let result = try await resolve(try FailoverResolver(transport: transport, clock: clock), secondary: false).value
+        #expect(result.response[3] & 15 == code)
+    }
+}
