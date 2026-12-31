@@ -35,8 +35,8 @@ import Testing
         #expect(!process.hasQuit, why)
     }
 
-    @Test("a minute after the last window closed the pages' data goes, and it is back before a window opens")
-    func aMinuteAfterTheClosingThePagesDataGoes() async {
+    @Test("seconds after the last window closed the pages' data goes, and it is back before a window opens")
+    func secondsAfterTheClosingThePagesDataGoes() async {
         let rest = makeRest()
         var rested = 0
         rest.onRest = { rested += 1 }
@@ -97,7 +97,7 @@ import Testing
 
     @Test("memory that came back by itself needs no fresh copy, and nothing keeps ticking")
     func memoryThatCameBackNeedsNoFreshCopy() async {
-        process.footprint = 50 << 20
+        process.footprint = 30 << 20
         await closeAndWait(makeRest())
         await expectNothingStarted("the footprint is that of a fresh start")
         #expect(clock.sleeperCount == 0)
@@ -106,7 +106,7 @@ import Testing
     @Test("it waits for a quiet moment: nobody at the Mac, no dialog and nothing under way")
     func itWaitsForAQuietMoment() async {
         process.footprint = 115 << 20
-        process.secondsSinceInput = 5
+        process.secondsSinceInput = 0.2
         let rest = makeRest()
         var isBusy = true
         rest.isBusy = { isBusy }
@@ -221,12 +221,58 @@ import Testing
         #expect(!rest.isInCharge)
     }
 
+    /// 130 MB for a menu bar item, seen by the owner on 31 December 2026: the change came five minutes later, and only once the Mac was left alone.
+    @Test("the memory is back within ten seconds, also for someone who goes on working")
+    func theMemoryIsBackWithinSeconds() async {
+        process.footprint = 130 << 20
+        process.secondsSinceInput = 1.5
+        let rest = makeRest()
+        let closed = clock.uptime()
+        await closeAndWait(rest)
+        await until("the new copy took over") { process.hasQuit }
+        #expect(clock.uptime() - closed <= 10)
+    }
+
+    @Test("the panel's memory comes back too, a little later")
+    func thePanelsMemoryComesBack() async {
+        let rest = makeRest()
+        rest.startedWithoutWindow()
+        await pass(BackgroundRest.settled)
+        await until("it was measured") { rest.policy.fresh != nil }
+        process.footprint = 60 << 20
+        rest.smallWindowClosed()
+        rest.smallWindowClosed()
+        await pass(BackgroundRest.release)
+        await until("the pages' data went") { rest.isResting }
+        await pass(BackgroundRest.renewal)
+        await expectNothingStarted("the person may click again")
+        clock.advance(by: BackgroundRest.renewalAfterPanel)
+        await until("the new copy took over") { process.hasQuit }
+        #expect(process.starts.count == 1)
+    }
+
+    @Test("a small window that closes beside an open one changes nothing, nor does one that closes with the last")
+    func aSmallWindowBesideAnOpenOneChangesNothing() async {
+        process.footprint = 115 << 20
+        let rest = makeRest()
+        rest.smallWindowClosed()
+        clock.advance(by: 3600)
+        await expectNothingStarted("a window is open")
+        rest.windowsChanged(open: false)
+        rest.smallWindowClosed()
+        await pass(BackgroundRest.release)
+        await until("the pages' data went") { rest.isResting }
+        await pass(BackgroundRest.renewal - BackgroundRest.release)
+        await until("no longer wait than after the window") { process.hasQuit }
+    }
+
     @Test("a check in a test machine can shorten the wait")
     func aCheckCanShortenTheWait() async {
         process.footprint = 115 << 20
         let rest = makeRest(environment: ["OPENCONNECTION_RENEW_AFTER": "20"])
         rest.windowsChanged(open: false)
-        await pass(20)
+        await pass(BackgroundRest.release)
+        await pass(20 - BackgroundRest.release)
         await until("the new copy took over") { process.hasQuit }
     }
 }

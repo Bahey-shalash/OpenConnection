@@ -18,6 +18,8 @@ import AppKit
     private let show: @MainActor (Bool) -> Void
     /// Told when the first of these windows opened (true) or the last one closed (false).
     public var onChange: @MainActor (Bool) -> Void = { _ in }
+    /// Told when any window closed while none of these is open: the panel, a question.
+    public var onSmallClose: @MainActor () -> Void = {}
     private var isShown = true
     private var observers: [any NSObjectProtocol] = []
 
@@ -57,7 +59,10 @@ import AppKit
         observers = changes.map { name in
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 // A closing window is still visible while this is sent, so look a turn later.
-                Task { @MainActor in self?.update() }
+                Task { @MainActor in
+                    self?.update()
+                    if name == NSWindow.willCloseNotification { self?.closed() }
+                }
             }
         }
     }
@@ -67,6 +72,8 @@ import AppKit
         guard !isHidden() else { return }
         set(windows().contains(where: Self.counts))
     }
+
+    func closed() { if !isShown { onSmallClose() } }
 
     private static func counts(_ window: WindowFacts) -> Bool {
         let comesByItself = [AppWindow.alert, .controlCenter].contains { window.identifier?.hasPrefix($0.id) == true }

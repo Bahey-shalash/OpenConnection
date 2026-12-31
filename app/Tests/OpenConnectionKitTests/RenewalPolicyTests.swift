@@ -11,20 +11,20 @@ struct RenewalPolicyTests {
         var policy = RenewalPolicy()
         policy.measured(fresh: megabytes(24))
         #expect(policy.isWorthIt(at: megabytes(115)))
-        #expect(!policy.isWorthIt(at: megabytes(60)))
+        #expect(!policy.isWorthIt(at: megabytes(35)))
     }
 
     @Test("a start with a window has no measured figure and goes by the assumed one")
     func aStartWithAWindowGoesByTheAssumedFigure() {
         #expect(RenewalPolicy().isWorthIt(at: megabytes(115)))
-        #expect(!RenewalPolicy().isWorthIt(at: megabytes(70)))
+        #expect(!RenewalPolicy().isWorthIt(at: megabytes(39)))
     }
 
     @Test("long blocklists make every start large, which no renewal helps")
     func longBlocklistsMakeEveryStartLarge() {
         var policy = RenewalPolicy()
         policy.measured(fresh: megabytes(200))
-        #expect(!policy.isWorthIt(at: megabytes(230)))
+        #expect(!policy.isWorthIt(at: megabytes(210)))
     }
 
     @Test("a renewal that brought nothing is the last one")

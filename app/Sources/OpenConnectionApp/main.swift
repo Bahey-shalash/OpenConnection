@@ -53,6 +53,7 @@ import OpenConnectionKit
         dock.start(withoutWindow: withoutWindow)
         if withoutWindow { graph.rest.startedWithoutWindow() }
         dock.onChange = { [graph] in graph.rest.windowsChanged(open: $0) }
+        dock.onSmallClose = { [graph] in graph.rest.smallWindowClosed() }
         if takesOver { Task { await graph.takeOver() } } else { graph.launch(atLogin: atLogin) }
     }
     /// Opening the app while it runs without a window (a click in the Dock, Finder or Spotlight) shows the main window.

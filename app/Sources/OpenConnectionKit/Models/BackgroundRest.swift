@@ -5,10 +5,11 @@ import Observation
 /// Brings the app back to the cost of a fresh start after its last window closed. It runs all day for the menu bar item and the questions, and
 /// needs no pages, maps or lists for that.
 ///
-/// A minute after the closing it lets go of what the pages showed. Some minutes later, if macOS still charges it for much more than a fresh
-/// start, a new copy of the app takes its place (`RenewalPolicy`): at a moment when nobody touches the Mac and nothing is under way, without
-/// a window and without coming to the front. Protection does not notice: it is in the background service, which keeps a question that arrives
-/// in between for its half minute and hands it to the new copy.
+/// Seconds after the closing it lets go of what the pages showed. Then, if macOS still charges it for more than a fresh start, a new copy of
+/// the app takes its place (`RenewalPolicy`): between two keystrokes, when nothing is under way, without a window and without coming to the
+/// front. The panel, a question and the word after a click cost memory too, so the same happens a little after they closed. Protection does
+/// not notice: it is in the background service, which keeps a question that arrives in between for its half minute and hands it to the new
+/// copy.
 @MainActor @Observable public final class BackgroundRest {
     /// Closed windows drop their content while this is true. It is built again when a window opens.
     public private(set) var isResting = false
@@ -20,11 +21,13 @@ import Observation
     public let predecessor: Int32?
 
     /// Seconds after the closing until the pages' data goes, and until a renewal is considered.
-    static let release: TimeInterval = 60, renewal: TimeInterval = 300
+    static let release: TimeInterval = 3, renewal: TimeInterval = 6
+    /// The same after the panel or a question closed: the person may well click the item again, which is gone for a moment during the change.
+    static let renewalAfterPanel: TimeInterval = 30
     /// Seconds between two looks for a quiet moment, and how long nobody has touched the Mac in one.
-    static let retry: TimeInterval = 60, quiet: TimeInterval = 30
+    static let retry: TimeInterval = 3, quiet: TimeInterval = 1
     /// When a start without a window has settled and its footprint is measured.
-    static let settled: TimeInterval = 60
+    static let settled: TimeInterval = 15
     /// How long the new copy waits for the old one to leave.
     static let patience: TimeInterval = 20
 
@@ -45,6 +48,7 @@ import Observation
     private let clock: any WallClock
     private let switches: DevelopmentSwitches
     @ObservationIgnored private var work: Task<Void, Never>?
+    @ObservationIgnored private var isWindingDown = false
 
     init(process: any AppProcess, notes: RenewalNoteFile, clock: any WallClock, predecessor: Int32?, switches: DevelopmentSwitches) {
         self.process = process
@@ -71,18 +75,32 @@ import Observation
     public func windowsChanged(open: Bool) {
         guard open != hasWindow else { return }
         hasWindow = open
-        work?.cancel()
         if open {
+            work?.cancel()
+            isWindingDown = false
             isResting = false
             onWindow()
         } else {
-            work = Task { [weak self] in await self?.windDown() }
+            startWindingDown(renewsAfter: renewsAfter)
         }
+    }
+    /// The panel, a question or another small window closed. With one of the app's own windows open, or closed just now, there is nothing to do.
+    public func smallWindowClosed() {
+        guard !hasWindow, !isWindingDown else { return }
+        startWindingDown(renewsAfter: max(renewsAfter, Self.renewalAfterPanel))
     }
     /// A window is about to open. Its content is there before the window is.
     func wake() { isResting = false }
 
-    private func windDown() async {
+    private func startWindingDown(renewsAfter: TimeInterval) {
+        work?.cancel()
+        isWindingDown = true
+        work = Task { [weak self] in
+            await self?.windDown(renewsAfter: renewsAfter)
+            if !Task.isCancelled { self?.isWindingDown = false }
+        }
+    }
+    private func windDown(renewsAfter: TimeInterval) async {
         let release = min(Self.release, renewsAfter)
         guard (try? await clock.sleep(for: release)) != nil else { return }
         isResting = true

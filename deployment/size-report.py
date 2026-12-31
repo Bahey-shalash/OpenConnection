@@ -33,7 +33,7 @@ GROWTH_ALLOWED = 1.2
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REGISTER = os.path.join(ROOT, "docs", "standards", "size-review.md")
 # Build products and package caches are not source.
-SKIPPED_DIRECTORIES = {".git", ".build", "build", ".cache", "DerivedData", "xcuserdata"}
+SKIPPED_DIRECTORIES = {".git", ".claude", ".build", "build", ".cache", "DerivedData", "xcuserdata"}
 
 TYPE_DECL = re.compile(r"\b(class|struct|enum|actor|extension|protocol)\s+([A-Za-z_][\w.]*)")
 FUNC_DECL = re.compile(r"\b(func\s+([^\s(<]+)|(init)\??\s*[(<]|(deinit)\b|(subscript)\s*[(<])")

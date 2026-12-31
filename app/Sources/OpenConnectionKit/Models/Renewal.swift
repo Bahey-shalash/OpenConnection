@@ -8,11 +8,11 @@ import PolicyCore
 /// window is open.
 struct RenewalPolicy: Equatable, Sendable {
     /// How far above a fresh start the app has to be.
-    static let excess: UInt64 = 40 << 20
+    static let excess: UInt64 = 12 << 20
     /// What a renewal has to bring to be worth another one.
-    static let worthwhile: UInt64 = 20 << 20
-    /// A fresh start's footprint until this Mac's own was measured. Long blocklists make it larger.
-    static let assumedFresh: UInt64 = 40 << 20
+    static let worthwhile: UInt64 = 8 << 20
+    /// A fresh start's footprint until this Mac's own was measured. Where it is larger, the first renewal finds out and stays the only one.
+    static let assumedFresh: UInt64 = 28 << 20
 
     /// What this process used shortly after a start without a window.
     private(set) var fresh: UInt64?
