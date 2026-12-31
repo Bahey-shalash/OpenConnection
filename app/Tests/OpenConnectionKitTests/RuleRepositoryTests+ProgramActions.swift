@@ -181,4 +181,12 @@ extension RuleRepositoryTests {
         #expect(store.rule("incoming") != nil)
         #expect(store.rule("theirs") != nil)
     }
+
+    @Test("a list from a file that is called like the own one holds no site the person blocked")
+    func aForeignListOfTheOwnNameIsNotTheOwnOne() throws {
+        let repository = makeStore().repository
+        _ = try repository.importBlocklist(Data("ads.example.com\n".utf8), name: RuleRepository.myBlocklistName)
+        #expect(repository.myBlockedRules.isEmpty)
+        #expect(repository.blockedSite(covering: "ads.example.com") == nil)
+    }
 }

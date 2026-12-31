@@ -109,11 +109,13 @@ extension RuleRepository {
     /// Whether a rule decides about this app at this site and about nothing else, so that it can go without changing more.
     func isOnly(_ rule: Rule, about record: DestinationRecord) -> Bool { Self.pair(record, Self.exactDestination(record.destination))(rule) }
 
+    /// The list "My Blocklist", when there is one. A list from a file or the web may have the same name.
+    var ownBlocklist: RuleGroup? {
+        blocklists.first { groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }
+    }
     /// The "My Blocklist" group, made on first use. An existing group of that name that is not a blocklist is an error (names are unique).
     @discardableResult public func myBlocklist() throws -> RuleGroup {
-        if let g = groups.first(where: { $0.isBlocklist && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }) {
-            return g
-        }
+        if let ownBlocklist { return ownBlocklist }
         return try addGroup(
             name: Self.myBlocklistName, details: tr("Sites you blocked for every app."), kind: .local, isBlocklist: true)
     }
@@ -128,12 +130,12 @@ extension RuleRepository {
     }
     /// The entries of "My Blocklist" by name, without making the list.
     public var myBlockedRules: [Rule] {
-        guard let g = blocklists.first(where: { groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return [] }
+        guard let g = ownBlocklist else { return [] }
         return rules(inGroup: g.id).sorted { ($0.destination?.value ?? "") < ($1.destination?.value ?? "") }
     }
     /// The site of "My Blocklist" that already blocks `host`: itself, or a domain above it. None while an exception lets `host` through now.
     public func blockedSite(covering host: String) -> String? {
-        guard let list = blocklists.first(where: { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName }),
+        guard let list = ownBlocklist, list.enabled,
             !exceptions(covering: host, inList: list.id).contains(where: { !$0.hasExpired(at: now) && $0.holds(inProfile: activeProfileID) })
         else { return nil }
         return myBlockedRules.lazy.compactMap { rule -> String? in
@@ -221,7 +223,7 @@ extension RuleRepository {
     /// `text`, and after it the domains left out of the lists that blocking `sites` closes again as a whole, because an entry of
     /// "My Blocklist" stays over them. Ask before blocking.
     public func saying(_ text: String, blocking sites: [String]) -> String {
-        guard let list = blocklists.first(where: { groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return text }
+        guard let list = ownBlocklist else { return text }
         let entries = rules(inGroup: list.id).filter { $0.enabled != false }.compactMap(\.destination)
         var ended: Set<String> = []
         for site in sites {
