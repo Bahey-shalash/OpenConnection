@@ -116,4 +116,17 @@ import Testing
         #expect(repository.allowedSites.map(\.name) == ["both.ads.example.com"])
         #expect(repository.allowedSites.first?.profiles == ["work"])
     }
+
+    @Test("deleting a profile drops its unfinished DNS server, which would stop every later DNS change, and keeps a finished one")
+    func deletingAProfileDropsItsUnfinishedDNSServer() throws {
+        let repository = try repository(lists: 1)
+        try repository.commit(repository.policy, profiles: [Profile(id: "home", name: "Home"), Profile(id: "work", name: "Work")])
+        repository.settings.dns.setMode(.ownResolver, forProfile: "home")
+        repository.settings.dns.setMode(.ownResolver, forProfile: "work")
+        repository.settings.dns.profileResolvers["home"]?.primary = DNSResolverChoice(dnsProtocol: .https)
+        try repository.deleteProfile("home", deleteRules: false)
+        try repository.deleteProfile("work", deleteRules: false)
+        #expect(repository.settings.dns.profileResolvers["home"] == nil)
+        #expect(repository.settings.dns.profileResolvers["work"] != nil)
+    }
 }

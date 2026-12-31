@@ -51,8 +51,17 @@ extension RuleRepository {
         let ofRules: [ConfigurationOperation] =
             deleteRules ? members.map { .deleteRule(id: $0) } : members.compactMap { m in rule(m).map { .upsertRule($0) } }
         emit(ofRules + changed.map { .upsertGroup($0) } + [.deleteProfile(id: id)])
+        dropUnfinishedDNSServer(ofProfile: id)
         if activeProfileID == id { activeProfileID = nil }
         persist()
+    }
+
+    /// A server of its own that was never finished would stop every later DNS change, and no page shows it once the profile is gone.
+    private func dropUnfinishedDNSServer(ofProfile id: String) {
+        guard let own = settings.dns.profileResolvers[id],
+            [own.primary, own.secondary].compactMap({ $0 }).contains(where: { !$0.encryptionProblems().isEmpty })
+        else { return }
+        settings.dns.setMode(.base, forProfile: id)
     }
 
     // MARK: whole-policy operations
