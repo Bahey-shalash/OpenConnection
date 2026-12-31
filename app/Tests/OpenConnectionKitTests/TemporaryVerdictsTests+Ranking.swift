@@ -6,9 +6,9 @@ import Testing
 @testable import OpenConnectionKit
 
 /// Which rule wins after a verdict: the new one over what decided the connection, and no further than the person asked.
-@MainActor struct TemporaryVerdictsRankingTests {
-    private let codium = "/Applications/VSCodium.app/Contents/MacOS/Electron"
-    private let ssh = "/usr/bin/ssh"
+extension TemporaryVerdictsTests {
+    private var codium: String { "/Applications/VSCodium.app/Contents/MacOS/Electron" }
+    private var ssh: String { "/usr/bin/ssh" }
 
     private func connection() -> MonitorConnection {
         MonitorConnection(
@@ -95,8 +95,8 @@ import Testing
         #expect(try verdict(asked, store) != .allow, "the editor itself got no rule")
     }
 
-    private let tool = "/Applications/Tool.app/Contents/MacOS/Tool"
-    private let signature = CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345")
+    private var tool: String { "/Applications/Tool.app/Contents/MacOS/Tool" }
+    private var signature: CodeSignatureInfo { CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345") }
 
     /// A store with a rule about the whole of `tool`, a site the person blocked and a blocklist, and the verdicts over it.
     private func blocked(_ action: Action = .deny, priority: Int, bySignature: Bool) throws -> (RuleStore, TemporaryVerdicts) {
@@ -259,6 +259,18 @@ import Testing
         #expect(try verdict(toolFlow(to: "other.example.org", store), store) == .allow)
         #expect(try verdict(toolFlow(to: "tracked.example.com", store), store) == .deny)
         #expect(try verdict(toolFlow(to: "ads.example.net", store), store) == .deny)
+    }
+
+    @Test("blocking an app for good closes a place a helper of it was allowed above the block")
+    func blockingAnAppForGoodClosesWhatAHelperWasAllowed() throws {
+        let (store, v) = try blocked(.allow, priority: 0, bySignature: false)
+        var through = place(.allow, "files.example.org", priority: 2, id: "allow-via")
+        through.helper = IdentityPattern(path: ssh)
+        try store.add(through)
+        #expect(give(.deny, v, .permanent))
+        var asked = toolFlow(to: "files.example.org", store)
+        asked.helper = ProcessIdentity(path: ssh)
+        #expect(try verdict(asked, store) == .deny)
     }
 
     @Test("verdicts for one place replace each other instead of piling up")
