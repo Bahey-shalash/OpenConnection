@@ -55,7 +55,7 @@ struct ApplicationIdentityGuardTests {
             signing.register(code, auditToken: ApplicationIdentityGuardTests.token)
             applicationGuard = ApplicationIdentityGuard(store: try await CodeRequirementStore(), codeSigning: signing, clock: clock)
             _ = await connect()
-            #expect(try await applicationGuard.remember(flowID: "0").count == 1)
+            #expect(try await applicationGuard.remember(await applicationGuard.requirements(flowID: "0")).count == 1)
             await applicationGuard.forget(flowID: "0")
         }
 

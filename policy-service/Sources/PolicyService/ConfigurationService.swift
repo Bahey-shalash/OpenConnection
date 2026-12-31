@@ -382,10 +382,12 @@ public actor ConfigurationService: ActiveProfileProviding {
         try authorizer.authorizeReply(rule: offered, as: actor)
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal, administrator: actor.isAdministrator)
         let (rule, storeIt) = try ConfigurationEdits.replyRule(offered, for: prompt, action: reply.action)
-        let candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
+        var candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
+        let outlived = storeIt ? await outlivedAllows(answered: prompt.flow, with: rule, as: actor) : []
+        candidate.policy.rules.removeRules(withIDs: outlived)
         let projected = try project(candidate, profiles.activeProfileID)
-        var remembered: [String]?
-        if storeIt, reply.rememberIdentity != false { remembered = await rememberRequirements(of: prompt) }
+        // Taken while the flow's guard state exists: the provider retires it soon after the answer.
+        let requirements = storeIt && reply.rememberIdentity != false ? await requirements(of: prompt.flow, under: candidate) : nil
         let decision = try await coordinator.respond(
             token: reply.token, action: reply.action, principal: principal, administrator: actor.isAdministrator, ruleID: storeIt ? rule.id : nil)
         guard storeIt else { return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil) }
@@ -395,24 +397,14 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         configuration = projected.configuration
         revision = newRevision
+        let remembered = await remember(requirements)
+        if !outlived.isEmpty { traffic?.forgetRules(outlived.sorted()) }
         // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it (BUG-SVC-08).
         var applyError: String?
         do { try await enforce(projected) } catch { applyError = ServiceReplyError.wire(for: error) }
         changes?.publish(.configuration)
         return PromptReplyResult(
             decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: applyError, codeRequirementsStored: remembered)
-    }
-
-    /// Application change protection: takes the requirement while the flow's guard state exists (the provider retires it soon after
-    /// the answer). nil without a guard; empty when it could not be stored.
-    private func rememberRequirements(of prompt: Prompt) async -> [String]? {
-        guard let guardian = coordinator.identityGuard else { return nil }
-        let allows = configuration.policy.rules.individual.filter { $0.action == .allow }
-        let paths = Set(allows.flatMap { [$0.process?.path, $0.helper?.path].compactMap { $0 } })
-        do { return try await guardian.remember(flowID: prompt.flow.id, allowed: paths).map(\.path) } catch {
-            Log.error(.config, "Could not store a code requirement")
-            return []
-        }
     }
 
     // MARK: re-encryption

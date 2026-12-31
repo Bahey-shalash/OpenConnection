@@ -119,22 +119,26 @@ public actor ApplicationIdentityGuard {
 
     // MARK: storing
 
-    /// After a rule was stored for the flow: remember the designated requirement of each process that does not have one.
-    /// Unsigned and invalid code has none to remember. Returns the records that were added.
-    /// - Parameter allowed: the paths that allow rules named before. An app that macOS runs from a new folder at every start shares its record
-    ///   with every app of the same name, and an allow follows whoever meets it. So none is stored for one that such a rule names in another
-    ///   folder: the rule may be meant for another app. The person is then asked again at the next start.
-    @discardableResult
-    public func remember(flowID: String, allowed: Set<String> = []) async throws -> [CodeRequirementRecord] {
+    /// The designated requirement of each process of the flow, for `remember` once the rule that answers it is saved. Unsigned and invalid code
+    /// has none.
+    /// - Parameter allowed: the paths that allow rules name. An app that macOS runs from a new folder at every start shares its record with every
+    ///   app of the same name, and an allow follows whoever meets it. So there is none for one that such a rule names in another folder: the rule
+    ///   may be meant for another app. The person is then asked again at the next start.
+    func requirements(flowID: String, allowed: Set<String> = []) async -> [CodeRequirementRecord] {
         guard let state = flows[flowID] else { return [] }
-        var added: [CodeRequirementRecord] = []
+        var found: [CodeRequirementRecord] = []
         for observed in [state.process] + (state.helper.map { [$0] } ?? []) {
             if allowed.contains(where: { $0 != observed.path && StablePathKey.isSameProgram($0, observed.path) }) { continue }
             var report = observed.report
             if report == nil { report = await inspect(observed.token, checker) }
-            guard let report, let record = makeRecord(path: observed.path, report: report) else { continue }
-            if try await store.insertIfAbsent(record) { added.append(record) }
+            if let report, let record = makeRecord(path: observed.path, report: report) { found.append(record) }
         }
+        return found
+    }
+    /// Stores the requirements of programs that have none yet. Returns the records that were added.
+    func remember(_ requirements: [CodeRequirementRecord]) async throws -> [CodeRequirementRecord] {
+        var added: [CodeRequirementRecord] = []
+        for record in requirements where try await store.insertIfAbsent(record) { added.append(record) }
         if !added.isEmpty { Log.info(.config, "Stored \(added.count) code requirement(s)", detail: added.map(\.path).joined(separator: ", ")) }
         return added
     }

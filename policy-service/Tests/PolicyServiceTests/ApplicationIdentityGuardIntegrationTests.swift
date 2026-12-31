@@ -311,7 +311,7 @@ struct ApplicationIdentityGuardIntegrationTests {
                     observedAt: clock.now()))
             return id.uuidString
         }
-        let stored = try await guardian.remember(flowID: try await connect(first))
+        let stored = try await guardian.remember(await guardian.requirements(flowID: try await connect(first)))
         #expect(Set(stored.map { "\($0.path) \($0.identifier ?? "")" }) == ["\(paths[0]) terminal-v1.bin", "\(paths[1]) first-tool-v1.bin"])
         let other = await guardian.assessment(forFlow: try await connect(second))
         #expect(other == ApplicationIdentityGuard.Assessment(process: .satisfied))

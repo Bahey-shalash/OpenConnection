@@ -155,6 +155,16 @@ enum ConfigurationEdits {
         return candidate
     }
 
+    /// The allows that name one of `paths` as macOS ran it from another folder. One for a developer's signed program is not among them: it follows
+    /// the program.
+    static func allows(forEarlierFoldersOf paths: Set<String>, in rules: RuleList) -> [Rule] {
+        func isOutlived(_ pattern: IdentityPattern?) -> Bool {
+            guard let pattern, let path = pattern.path, pattern.teamIdentifier == nil || pattern.codeIdentifier == nil else { return false }
+            return paths.contains { $0 != path && StablePathKey.isSameProgram(path, $0) }
+        }
+        return rules.individual.filter { $0.action == .allow && (isOutlived($0.process) || isOutlived($0.helper)) }
+    }
+
     /// The deny rule of "Deny Any Connection" after an application change: the changed program, for this user unless a writer
     /// or the service asks.
     static func identityDenyRule(for change: IdentityChange, as actor: ConfigurationActor) throws -> Rule {
