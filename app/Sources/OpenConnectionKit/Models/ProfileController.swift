@@ -75,7 +75,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public func addNetwork(_ match: NetworkMatch, to id: String, confirming current: NetworkContext? = nil) throws {
         guard var p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
         if let current { p.networks.removeAll { $0.mayMean(current) } }
-        p.networks.append(match)
+        if !p.networks.contains(match) { p.networks.append(match) }
         try store.updateProfile(p)
     }
     public func removeNetwork(at index: Int, from id: String) throws {
