@@ -45,7 +45,9 @@ extension RuleRepository {
             names.count == 1
             ? String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), names[0])
             : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), names.count)
-        try act(tr("Block Site"), saying: said, history: history) { for name in names { try repository.blockSite(name) } }
+        // Asked before blocking, which changes what there is to say.
+        let saying = repository.saying(said, blocking: names)
+        try act(tr("Block Site"), saying: saying, history: history) { for name in names { try repository.blockSite(name) } }
     }
     /// The names of these log entries that "Allow" or "Block" would change. None while editing is locked.
     static func changeable(_ entries: [DNSLogEntry], block: Bool, in repository: RuleRepository, locked: Bool) -> [String] {
