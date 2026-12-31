@@ -28,7 +28,6 @@ struct GroupInspector: View {
     @Binding var error: String?
     @State private var name = ""
     @State private var details = ""
-    @State private var importStrategy: RuleImportStrategy?
     @State private var confirmDelete = false
     @FocusState private var typing: Bool
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
@@ -61,9 +60,9 @@ struct GroupInspector: View {
             Section("Rules") {
                 LabeledContent("Import rules") {
                     Menu("Choose File…") {
-                        Button("Merge, Prefer Existing") { importStrategy = .retainExisting }
-                        Button("Merge, Prefer Imported") { importStrategy = .preferImported }
-                        Button("Replace Existing Rules") { importStrategy = .replaceGroup }
+                        Button("Merge, Prefer Existing") { importFile(.retainExisting) }
+                        Button("Merge, Prefer Imported") { importFile(.preferImported) }
+                        Button("Replace Existing Rules") { importFile(.replaceGroup) }
                     }.fixedSize().disabled(settingsStore.editingLocked)
                 }
                 Button("Export Rules…") { export() }
@@ -79,17 +78,6 @@ struct GroupInspector: View {
         .onChange(of: typing) { if !typing { commit() } }
         .onDisappear(perform: commit)
         .onChange(of: repository.groupMetadata[groupID]) { load() }
-        .choosesFile(for: $importStrategy, allowedContentTypes: [.json]) { strategy, result in
-            do {
-                guard let rules = RuleFile.rules(at: try result.get()) else {
-                    error = tr("This file holds no rules.")
-                    return
-                }
-                try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
-                    _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy)
-                }
-            } catch { self.error = tr("Import failed: %@", errorText(error)) }
-        }
         .confirmationDialog("Delete \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
             Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
@@ -119,6 +107,18 @@ struct GroupInspector: View {
             self.error = errorText(error)
             load()
         }
+    }
+    private func importFile(_ strategy: RuleImportStrategy) {
+        guard let url = OpenPanelByName.ask(for: ["json"]) else { return }
+        do {
+            guard let rules = RuleFile.rules(at: url) else {
+                error = tr("This file holds no rules.")
+                return
+            }
+            try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
+                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy)
+            }
+        } catch { self.error = tr("Import failed: %@", errorText(error)) }
     }
     private func export() {
         do {
