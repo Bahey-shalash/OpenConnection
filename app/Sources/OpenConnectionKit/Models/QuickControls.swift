@@ -123,6 +123,13 @@ import PolicyCore
             do { try profiles.setModeInForce(newValue) } catch { notice = errorText(error) }
         }
     }
+    /// New apps are decided without a question from now on, and the questions that wait are closed. A reason when the mode cannot be changed: then
+    /// apps go on asking, and the questions stay.
+    func stopAsking(_ mode: OperationMode, closing alerts: AlertCoordinator) -> String? {
+        do { try profiles.setModeInForce(mode) } catch { return errorText(error) }
+        alerts.stopAsking()
+        return nil
+    }
     /// The service took a change, or refused it. A refusal stays in the panel until the next change goes through.
     func serviceAnswered(_ problem: String?) {
         if let problem { notice = problem } else if notice == refusal { notice = nil }

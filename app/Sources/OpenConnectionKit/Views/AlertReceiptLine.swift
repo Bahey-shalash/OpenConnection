@@ -67,7 +67,6 @@ struct StopAsking: View {
     private func stop(_ mode: OperationMode) {
         problem = mode == .silentAllow ? alerts.refusal(of: .current()) : nil
         guard problem == nil else { return }
-        controls.operationMode = mode
-        alerts.stopAsking()
+        problem = controls.stopAsking(mode, closing: alerts)
     }
 }

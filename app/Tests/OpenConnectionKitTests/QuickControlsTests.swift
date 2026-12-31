@@ -59,6 +59,19 @@ import Testing
         #expect(!graph.controls.isHeldClosed, "with the filter off nothing blocks")
     }
 
+    @Test("the questions are closed only when apps really stop asking")
+    func questionsStayWhenAppsGoOnAsking() throws {
+        let graph = AppGraph.testing()
+        graph.controls.activateProfile(try graph.profiles.create(name: "Work").id)
+        graph.alerts.enqueue(sampleRequest())
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) != nil, "the mode of a profile is locked with the rules")
+        #expect(graph.controls.operationMode == .interactive && graph.alerts.queue.pending.count == 1)
+        graph.store.settings.security.allowRuleEditing = true
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
+        #expect(graph.controls.operationMode == .silentDeny && graph.alerts.queue.pending.isEmpty)
+    }
+
     @Test("protection that is switched off for a while says when it is on again")
     func aPauseSaysWhenItEnds() {
         let clock = ManualClock()
