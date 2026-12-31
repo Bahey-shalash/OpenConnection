@@ -67,7 +67,7 @@ extension MonitorScreenModelTests {
         traffic.base.geo = try GeoMapFakes.standard()
         let model = polled(traffic)
         let poll = Task { await model.refresh(background: true) }
-        await traffic.asked.wait()
+        await traffic.asked.wait(timeout: .seconds(60))
         model.range = .hour
         let asked = Task { await model.refresh() }
         for _ in 0..<200 { await Task.yield() }
@@ -76,5 +76,22 @@ extension MonitorScreenModelTests {
         await asked.value
         #expect(traffic.rowsSince.last == 1_000_000 - 3600)
         #expect(traffic.placeWindows.last == 3600)
+    }
+
+    @Test("connections that were just hidden do not come back with a poll that began before")
+    func hiddenConnectionsStayHidden() async throws {
+        let traffic = HeldTraffic(.rows)
+        traffic.base.rows = [
+            try FakeTraffic.row("secret", process: "/usr/bin/curl", host: "secret.example", domain: nil, outcome: .denied, lastSeen: 999_990),
+            try FakeTraffic.row("other", process: "/usr/bin/curl", host: "other.example", domain: nil, lastSeen: 999_990)
+        ]
+        let model = polled(traffic)
+        let poll = Task { await model.refresh(background: true) }
+        await traffic.asked.wait(timeout: .seconds(60))
+        await model.feed.hide(flowIDs: ["secret"])
+        traffic.gate.continuation.finish()
+        await poll.value
+        #expect(model.feed.connections.map(\.id) == ["other"])
+        #expect(model.feed.denials.isEmpty)
     }
 }

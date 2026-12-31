@@ -33,6 +33,8 @@ import PolicyWire
     /// The regular poll is under way. Not observed: it starts and ends every few seconds, and each time every view that reads `busy` (the
     /// monitor with its map) would be laid out again for nothing.
     @ObservationIgnored private var polling = false
+    /// Counts the hides. What was asked for before one may still hold what it hid, and is thrown away.
+    @ObservationIgnored private var hides = 0
     var refreshing: Bool { busy || polling }
     /// The last five minutes for the Control Center chart: sent above the axis, received below, denied marked.
     public private(set) var recent: [ChartPoint] = []
@@ -151,6 +153,7 @@ import PolicyWire
         if light { return await refreshLight(traffic: traffic, now: now) }
         lastFull = now
         let preferences = readPreferences()
+        let before = hides
         do {
             let query = Self.connectionsQuery(preferences, since: preferences.range.seconds.map { now.addingTimeInterval(-$0) })
             async let rows = traffic.connections(query)
@@ -159,6 +162,7 @@ import PolicyWire
             async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
+            guard before == hides else { return }
             await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
         } catch { failed(error) }
     }
@@ -178,8 +182,10 @@ import PolicyWire
         // The first reading catches up on the time before the app ran. A later one goes back far enough to miss nothing.
         let since =
             connectionsReadAt.map { min($0, now.addingTimeInterval(-Self.panelSeconds)) } ?? preferences.range.seconds.map { now.addingTimeInterval(-$0) }
+        let before = hides
         do {
             let list = try await traffic.connections(Self.connectionsQuery(preferences, since: since)).map(MonitorConnection.init(traffic:))
+            guard before == hides else { return }
             connectionsReadAt = now
             onConnections?(list)
             take(Self.forPanel(list, before: connections, now: now))
@@ -216,7 +222,10 @@ import PolicyWire
         connectionsReadAt = now
         onConnections?(connections)
         // Written once: a day without its blocked count first would be two changes for the views, even with the same numbers as before.
+        let before = hides
         let blocked = await dayDenials(from: traffic, deniedInADay: day.denied, now: now, mayReuse: mayReuse)
+        // Hidden while the blocked ones were being read: what they are and what was kept of them go.
+        guard before == hides else { return lastDenials = nil }
         day.blocked = blocked?.byLists ?? blockedCount(now: now)
         denials = blocked?.newest ?? Self.newestOfEachPlace(connections, since: now.addingTimeInterval(-86_400))
         daily = day
@@ -327,6 +336,7 @@ import PolicyWire
     func hide(flowIDs: [String]) async {
         busy = true
         defer { busy = false }
+        hides += 1
         do {
             if let trafficSource {
                 let r = try await trafficSource.hide(flowIDs: flowIDs)
