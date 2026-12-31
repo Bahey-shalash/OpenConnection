@@ -75,7 +75,7 @@ struct UserTrafficHistoryTests {
                 for slot in slots { bucket[UserTrafficHistory.key(kind, UInt32(slot) * 997 % 100_000)] = big }
             }
             var tier = TierBuckets()
-            tier.buckets[1] = bucket
+            tier.buckets[1] = CounterMap(bucket)
             var w = ByteWriter()
             tier.encode(into: &w)
             let perBucket = Double(w.bytes.count)

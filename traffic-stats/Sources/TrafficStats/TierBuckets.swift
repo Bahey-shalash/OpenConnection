@@ -11,7 +11,7 @@ struct TierBuckets: Sendable, Equatable {
         case perKind(Int)
     }
 
-    var buckets: [Int64: [UInt32: Counters]] = [:]
+    var buckets: [Int64: CounterMap<UInt32>] = [:]
     /// Buckets up to this index have aged out of the tier.
     var evictedThrough: Int64 = .min
 
@@ -23,12 +23,12 @@ struct TierBuckets: Sendable, Equatable {
         if let bucket = buckets[index], bucket[key] == nil, let kind = UserTrafficHistory.kindOf(key), Self.isFull(bucket, for: kind, cap: cap) {
             key = UserTrafficHistory.otherKey(of: key)
         }
-        buckets[index, default: [:]][key, default: Counters()].add(c)
+        buckets[index, default: CounterMap()][key, default: Counters()].add(c)
         return key
     }
 
     /// Whether a bucket has no room for another named key of `kind`.
-    static func isFull(_ bucket: [UInt32: Counters], for kind: CounterKind, cap: KeyCap) -> Bool {
+    static func isFull(_ bucket: CounterMap<UInt32>, for kind: CounterKind, cap: KeyCap) -> Bool {
         switch cap {
         case .perBucket(let limit): return bucket.count >= limit
         case .perKind(let limit):
@@ -37,7 +37,7 @@ struct TierBuckets: Sendable, Equatable {
         }
     }
 
-    static func namedKeys(of kind: CounterKind, in bucket: [UInt32: Counters]) -> Int {
+    static func namedKeys(of kind: CounterKind, in bucket: CounterMap<UInt32>) -> Int {
         bucket.keys.reduce(0) { $0 + (UserTrafficHistory.kindOf($1) == kind && UserTrafficHistory.isNamed($1) ? 1 : 0) }
     }
 
@@ -63,7 +63,7 @@ struct TierBuckets: Sendable, Equatable {
     }
 
     /// Removes and returns, oldest first, every bucket up to `threshold` that has not aged out yet.
-    mutating func takeAged(through threshold: Int64) -> [(index: Int64, entries: [UInt32: Counters])] {
+    mutating func takeAged(through threshold: Int64) -> [(index: Int64, entries: CounterMap<UInt32>)] {
         guard threshold > evictedThrough else { return [] }
         let from = evictedThrough
         var victims: [Int64] = []
@@ -83,14 +83,14 @@ struct TierBuckets: Sendable, Equatable {
     /// Credits the entries of an aged finer bucket to bucket `index`. When they may not all fit, they enter in order of score
     /// (total bytes, then connections, highest first) and then key, so a journal replay fills the bucket exactly as the live store
     /// did; what does not fit goes to its kind's "(other)" key. Nothing is lost either way.
-    mutating func rollIn(_ entries: [UInt32: Counters], at index: Int64, cap: KeyCap) {
+    mutating func rollIn(_ entries: CounterMap<UInt32>, at index: Int64, cap: KeyCap) {
         let limit: Int
         switch cap {
         case .perBucket(let n), .perKind(let n): limit = n
         }
         // With room for every entry the order cannot matter.
         guard (buckets[index]?.count ?? 0) + entries.count > limit else {
-            for (k, c) in entries { buckets[index, default: [:]][k, default: Counters()].add(c) }
+            buckets[index, default: CounterMap()].add(entries)
             return
         }
         let ordered = entries.sorted { a, b in
@@ -98,7 +98,8 @@ struct TierBuckets: Sendable, Equatable {
             let y = (b.value.totalBytes, b.value.connections)
             return x != y ? x > y : a.key < b.key
         }
-        var bucket = buckets[index] ?? [:]
+        var bucket: [UInt32: Counters] = [:]
+        for (k, c) in buckets[index] ?? CounterMap() { bucket[k] = c }
         var named: [CounterKind: Int] = [:]
         for k in bucket.keys where UserTrafficHistory.isNamed(k) { if let kind = UserTrafficHistory.kindOf(k) { named[kind, default: 0] += 1 } }
         for (k, c) in ordered {
@@ -114,7 +115,7 @@ struct TierBuckets: Sendable, Equatable {
             }
             bucket[target, default: Counters()].add(c)
         }
-        buckets[index] = bucket
+        buckets[index] = CounterMap(bucket)
     }
 
     /// Credits every key of `swept` to its kind's "(other)" key, in every bucket (the name sweep).
@@ -126,7 +127,7 @@ struct TierBuckets: Sendable, Equatable {
                 let target = swept.contains(k) ? UserTrafficHistory.otherKey(of: k) : k
                 folded[target, default: Counters()].add(c)
             }
-            buckets[index] = folded
+            buckets[index] = CounterMap(folded)
         }
     }
 
@@ -152,7 +153,7 @@ struct TierBuckets: Sendable, Equatable {
         for (b, d) in buckets.sorted(by: { $0.key < $1.key }) {
             w.iv(b)
             w.uv(UInt64(d.count))
-            for (k, c) in d.sorted(by: { $0.key < $1.key }) {
+            for (k, c) in d {
                 w.uv(UInt64(k))
                 w.counters(c)
             }
@@ -169,7 +170,7 @@ struct TierBuckets: Sendable, Equatable {
             let b = try r.iv()
             let ne = try r.count(minBytes: 6)
             guard b >= 0, ne <= maxEntries else { throw TrafficStatsError.corrupt("bucket") }
-            var d: [UInt32: Counters] = [:]
+            var d = CounterMap<UInt32>()
             d.reserveCapacity(ne)
             for _ in 0..<ne {
                 let k = try r.uv()
