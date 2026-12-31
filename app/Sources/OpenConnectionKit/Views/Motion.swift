@@ -38,9 +38,17 @@ enum Motion {
     @MainActor static func run(_ motion: Motion, _ change: () -> Void, then: @escaping () -> Void) {
         withAnimation(motion.curve(reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion), completionCriteria: .removed, change, completion: then)
     }
-    /// Brings a window to another size or place, together with a `standard` change of what is in it.
+    /// Brings a window to another size or place, together with a `standard` change of what is in it. Where it grows it has the room at once:
+    /// growing along, it came after its content and cut off the buttons at its lower edge. Where it shrinks it closes behind the content.
     @MainActor static func move(_ window: NSWindow, to frame: NSRect) {
-        guard window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else { return window.setFrame(frame, display: true) }
+        guard window.isVisible, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !WindowFitting.needsRoom(window.frame, for: frame) else {
+            // Ends a movement that is still going on, which would take the window from here.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                window.animator().setFrame(frame, display: true)
+            }
+            return window.setFrame(frame, display: true)
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.25
             context.timingFunction = CAMediaTimingFunction(name: .easeOut)
