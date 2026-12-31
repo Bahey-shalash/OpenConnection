@@ -20,8 +20,10 @@ import PolicyWire
     func entriesNotLoaded(in groupID: String) -> Int?
     /// Queues operations for the service. Local mode ignores them.
     func send(_ operations: [ConfigurationOperation])
-    /// The operation mode was set here.
+    /// The operation mode was set here: the one that holds while no profile is on.
     func modeChanged(to mode: OperationMode)
+    /// The profile that is on got another mode here.
+    func activeProfileModeChanged(to mode: OperationMode)
     /// The active profile was chosen here.
     func requestActiveProfile(_ id: String?)
     /// Settings or metadata changed here while the service holds them.

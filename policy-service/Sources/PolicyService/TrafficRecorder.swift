@@ -21,12 +21,13 @@ struct FlowReport: Sendable {
 }
 
 /// Feeds the statistics store in arrival order (SRP-SVC-09): the coordinator's final decisions, the filter's accepted reports, the
-/// flows a provider connection leaves open, DNS-proxy rule matches, deleted rules and the recording switch.
+/// flows a provider connection leaves open, lookups the DNS proxy refused, deleted rules and the recording switch.
 ///
 /// - A decision opens the connection with its detail; only when the store refuses the open is the rule match recorded on its own,
 ///   so a decision is counted once in the rule usage.
 /// - A report becomes one journal record: its bytes, its close and its report state. A report with no new bytes keeps a quiet flow's
 ///   row alive with a zero-byte data event, at most once an hour (BUG-MON-03).
+/// - A blocked lookup is a denied row without an address, so what a list stops before it is a connection is in the history too (`BlockedLookups`).
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
 ///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes.
 /// - "Hide from monitor" rules hide their connections at the next `settle()`. The files follow at most once in `hideWriteInterval` and at a
@@ -41,11 +42,12 @@ actor TrafficRecorder {
         case close(userID: UInt32, flowIDs: [String], at: Int64)
         case forgetRules([String])
         case ruleMatch(ruleID: String, userID: UInt32, at: Int64)
+        case blockedLookup(BlockedLookup, at: Int64)
         case recording(Bool)
 
         var isAboutConnections: Bool {
             switch self {
-            case .decision, .report, .close, .ruleMatch: true
+            case .decision, .report, .close, .ruleMatch, .blockedLookup: true
             case .forgetRules, .recording: false
             }
         }
@@ -92,6 +94,7 @@ actor TrafficRecorder {
     private var pumping = false
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastData: [FlowKey: Int64] = [:]
+    private var lookups = BlockedLookups(run: UUID().uuidString)
     private var failedJobs = 0
     private var batch = Batch()
     /// Jobs that could not be recorded (storage error, too many users, unusable store, full queue).
@@ -185,6 +188,7 @@ actor TrafficRecorder {
     func forgetFlows() {
         pendingHides.removeAll()
         lastData.removeAll()
+        lookups.forget()
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
     }
 
@@ -206,6 +210,7 @@ actor TrafficRecorder {
         case .report(let report, let at): record(report, at: at)
         case .close(let userID, let ids, let at): close(ids, userID: userID, at: at)
         case .ruleMatch(let ruleID, let userID, let at): batch.operations.append(.ruleMatch(ruleID: ruleID, at: at, userID: userID))
+        case .blockedLookup(let lookup, let at): record(lookup, at: at)
         case .forgetRules(let ids):
             await writeBatch()
             do { try await store.forgetRules(ids) } catch { failedJobs += 1 }
@@ -231,6 +236,8 @@ actor TrafficRecorder {
     private func switchRecording(_ on: Bool) {
         guard on != recording else { return }
         recording = on
+        // The rows so far are in the other store.
+        lookups.forget()
         live = on ? nil : try? TrafficHistory(configuration: Self.liveConfiguration)
         Log.notice(.statistics, on ? "Connection history recording resumed" : "Connection history recording paused; the monitor keeps memory only")
     }
@@ -239,6 +246,7 @@ actor TrafficRecorder {
         // A cancelled prompt belongs to a process that ended before any verdict; it is neither allowed nor denied traffic.
         guard event.source != .cancelled else { return }
         let open = Self.openEvent(for: event)
+        guard open.outcome != .denied || !lookups.isEcho(event.flow, at: open.at) else { return }
         let rule = event.decision.ruleID
         track(FlowKey(userID: open.userID, flowID: open.connectionID), at: open.at)
         let match = rule.map { HistoryOperation.ruleMatch(ruleID: $0, at: open.at, userID: open.userID) }
@@ -251,6 +259,27 @@ actor TrafficRecorder {
             if let match { batch.operations.append(match) }
         }
         if event.decision.hideFromMonitor { pendingHides[open.userID, default: []].insert(open.connectionID) }
+    }
+
+    /// A row that opens and closes at once. Seen again it opens and closes once more, which the store counts as the same connection.
+    private func record(_ lookup: BlockedLookup, at: Int64) {
+        let match = HistoryOperation.ruleMatch(ruleID: lookup.ruleID, at: at, userID: lookup.userID)
+        let place = lookups.place(of: lookup, at: at)
+        guard let id = place.rowID else { return batch.operations.append(match) }
+        let open = TrafficEvent.open(
+            at: at, connectionID: id, codeIdentity: lookup.processPath, host: lookup.name, ruleID: lookup.ruleID, outcome: .denied, userID: lookup.userID,
+            detail: ConnectionDetail(processInstanceID: "", verifiedHostnames: [lookup.name], transport: .other, direction: .outgoing, startedAt: at))
+        let row = [HistoryOperation.event(open), .event(.close(at: at, connectionID: id, userID: lookup.userID))]
+        // The first open of a row counts for its rule by itself.
+        let countsItself = recording && place.isNew
+        if countsItself { batch.ruleMatches[batch.operations.count] = match }
+        if recording {
+            batch.operations += row
+        } else {
+            for operation in row { live?.apply(operation) }
+            if place.isNew { batch.operations.append(.event(.nameless(.open, at: at, outcome: .denied, userID: lookup.userID))) }
+        }
+        if !countsItself { batch.operations.append(match) }
     }
 
     /// The open event of a decided flow. Timestamps are the service clock at the decision, never a provider claim.

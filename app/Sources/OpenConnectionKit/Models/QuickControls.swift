@@ -6,6 +6,8 @@ import PolicyCore
 /// The switches of the menu bar and the Control Center.
 @MainActor @Observable public final class QuickControls {
     public var notice: String?
+    /// The last answer of the service to a change, when it refused.
+    @ObservationIgnored private var refusal: String?
     private let store: RuleStore
     private let profiles: ProfileController
     private let clock: any WallClock
@@ -116,7 +118,14 @@ import PolicyCore
     public var everythingBlocked: Bool { blockAllTraffic && state(filterEnabled: true).isFiltering }
     public var operationMode: OperationMode {
         get { store.mode }
-        set { store.mode = newValue }
+        set {
+            do { try profiles.setModeInForce(newValue) } catch { notice = errorText(error) }
+        }
+    }
+    /// The service took a change, or refused it. A refusal stays in the panel until the next change goes through.
+    func serviceAnswered(_ problem: String?) {
+        if let problem { notice = problem } else if notice == refusal { notice = nil }
+        refusal = problem
     }
     public var activeProfileName: String { profiles.active?.name ?? tr("No Profile") }
     public func activateProfile(_ id: String?) {

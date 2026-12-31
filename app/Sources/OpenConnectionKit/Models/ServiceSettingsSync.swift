@@ -167,6 +167,7 @@ extension SettingsEnvelope {
             let data = try envelope().encoded()
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
             knownRevision = revs.settingsRevision
+            mirror.onAnswer(nil)
             await mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
             if case AgentClientError.service(.revisionConflict(_)) = error {
@@ -175,7 +176,12 @@ extension SettingsEnvelope {
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
-                mirror.syncMessage = tr("Settings were not saved: %@", errorText(error))
+                let problem = tr("Settings were not saved: %@", errorText(error))
+                mirror.syncMessage = problem
+                mirror.onAnswer(problem)
+                // The switch goes back: protection must never look off or on when it is not. While the service is away there is nothing to read,
+                // and its settings come back with it.
+                if let snap = try? await backend.settingsSnapshot(), !Task.isCancelled { apply(snap) }
             }
         }
     }

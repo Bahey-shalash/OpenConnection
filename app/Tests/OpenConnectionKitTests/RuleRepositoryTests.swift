@@ -26,10 +26,10 @@ import Testing
         return (store, home, work)
     }
 
-    @Test("blocking everywhere makes My Blocklist once and adds the registrable domain")
-    func blockEverywhereMakesMyBlocklistOnceAndAddsTheRegistrableDomain() throws {
+    @Test("blocking for every app makes My Blocklist once and adds the site")
+    func blockSiteMakesMyBlocklistOnceAndAddsTheSite() throws {
         let store = makeStore()
-        let rule = try store.repository.blockEverywhere(destination: "Telemetry.Tracker.Example.com")
+        let rule = try store.repository.blockSite("Telemetry.Tracker.Example.com")
         let list = try #require(store.blocklists.first)
         #expect(store.blocklists.count == 1)
         #expect(store.groupName(list.id) == "My Blocklist")
@@ -37,16 +37,15 @@ import Testing
         #expect(rule.action == .deny)
         #expect(rule.groupID == list.id)
         #expect(rule.destination?.kind == .domain)
-        #expect(rule.destination?.value == "example.com")
+        #expect(rule.destination?.value == "telemetry.tracker.example.com")
         #expect(rule.process == nil)
         #expect(rule.profileID == nil)
         #expect(rule.priority ?? 0 == 0)
-        // Another subdomain of the same domain, and the same name again, add nothing.
-        let again = try store.repository.blockEverywhere(destination: "other.example.com")
-        _ = try store.repository.blockEverywhere(destination: "api.example.com")
+        // The same name again adds nothing.
+        let again = try store.repository.blockSite("telemetry.tracker.example.com")
         #expect(again.id == rule.id)
         #expect(store.rules(inGroup: list.id).count == 1)
-        _ = try store.repository.blockEverywhere(destination: "ads.other.net")
+        _ = try store.repository.blockSite("ads.other.net")
         #expect(store.rules(inGroup: list.id).count == 2)
         #expect(store.blocklists.count == 1)
     }
@@ -63,24 +62,24 @@ import Testing
         #expect(throws: (any Error).self) { try store.repository.blockSite(" ") }
     }
 
-    @Test("blocking everywhere uses the address for an IP and the host when there is no domain")
-    func blockEverywhereUsesTheAddressForAnIPAndTheHostWhenThereIsNoDomain() throws {
+    @Test("blocking for every app uses the address for an IP and the host when there is no domain")
+    func blockSiteUsesTheAddressForAnIPAndTheHostWhenThereIsNoDomain() throws {
         let store = makeStore()
-        let ip = try store.repository.blockEverywhere(destination: "198.51.100.9")
+        let ip = try store.repository.blockSite("198.51.100.9")
         #expect(ip.destination?.kind == .ip)
         #expect(ip.destination?.value == "198.51.100.9")
-        let v6 = try store.repository.blockEverywhere(destination: "2001:db8::1")
+        let v6 = try store.repository.blockSite("2001:db8::1")
         #expect(v6.destination?.kind == .ip)
-        let single = try store.repository.blockEverywhere(destination: "printer")
+        let single = try store.repository.blockSite("printer")
         #expect(single.destination?.kind == .host)
         #expect(single.destination?.value == "printer")
-        #expect(throws: (any Error).self) { try store.repository.blockEverywhere(destination: "  ") }
+        #expect(throws: (any Error).self) { try store.repository.blockSite("  ") }
     }
 
-    @Test("blocking everywhere applies to every program and profile unless a profile switches the list off")
-    func blockEverywhereAppliesToEveryProgramAndProfileUnlessAProfileSwitchesTheListOff() throws {
+    @Test("blocking for every app applies to every program and profile unless a profile switches the list off")
+    func blockSiteAppliesToEveryProgramAndProfileUnlessAProfileSwitchesTheListOff() throws {
         let (store, home, work) = try storeWithProfiles()
-        _ = try store.repository.blockEverywhere(destination: "api.example.com")
+        _ = try store.repository.blockSite("api.example.com")
         let list = try #require(store.blocklists.first)
         let a = record(app)
         let b = record("/usr/bin/curl")
@@ -94,24 +93,24 @@ import Testing
         #expect(store.repository.status(of: a, inProfile: home.id).kind == .blocked)
     }
 
-    @Test("blocking everywhere switches an off list back on")
-    func blockEverywhereSwitchesAnOffListBackOn() throws {
+    @Test("blocking for every app switches an off list back on")
+    func blockSiteSwitchesAnOffListBackOn() throws {
         let store = makeStore()
-        _ = try store.repository.blockEverywhere(destination: "a.example.com")
+        _ = try store.repository.blockSite("a.example.com")
         let list = try #require(store.blocklists.first)
         try store.repository.setGroupEnabled(false, groupID: list.id)
-        _ = try store.repository.blockEverywhere(destination: "b.example.net")
+        _ = try store.repository.blockSite("b.example.net")
         #expect(store.repository.groups.first { $0.id == list.id }?.enabled == true)
     }
 
-    @Test("blocking everywhere fails when rule editing is off or the name is taken by another group")
-    func blockEverywhereFailsWhenRuleEditingIsOffOrTheNameIsTaken() throws {
+    @Test("blocking for every app fails when rule editing is off or the name is taken by another group")
+    func blockSiteFailsWhenRuleEditingIsOffOrTheNameIsTaken() throws {
         let store = makeStore()
         store.editingLocked = true
-        #expect(throws: StoreError.locked) { try store.repository.blockEverywhere(destination: "a.example.com") }
+        #expect(throws: StoreError.locked) { try store.repository.blockSite("a.example.com") }
         store.editingLocked = false
         _ = try store.addGroup(name: "My Blocklist")  // an ordinary group with that name
-        #expect(throws: (any Error).self) { try store.repository.blockEverywhere(destination: "a.example.com") }
+        #expect(throws: (any Error).self) { try store.repository.blockSite("a.example.com") }
         #expect(store.rules.isEmpty)
     }
 

@@ -18,6 +18,8 @@ enum Pane {
 /// Pane frame: fixed window width, a scrolling centered column, and the "settings editing is off" banner above it.
 struct PaneScaffold<Content: View>: View {
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(QuickControls.self) private var controls
+    @Environment(ConfigurationMirror.self) private var mirror
     let pane: SettingsPane
     var locked = true
     @ViewBuilder let content: () -> Content
@@ -33,12 +35,17 @@ struct PaneScaffold<Content: View>: View {
     var body: some View {
         let editable = !locked || settingsStore.settings.security.allowSettingsEditing
         VStack(spacing: 0) {
+            if mirror.serviceAway, !controls.isReturning {
+                Banner(text: "The background service is not answering. You can change settings again when it is back.")
+                    .padding([.horizontal, .top], Theme.Spacing.pt16)
+            }
             if !editable { Banner(text: "Settings editing is turned off in Security. Re-enable it there.").padding([.horizontal, .top], Theme.Spacing.pt16) }
             ScrollView {
                 content().frame(maxWidth: Pane.column, alignment: .leading).padding(.horizontal, Theme.Spacing.pt24).padding(.vertical, Theme.Spacing.pt24)
                     .frame(maxWidth: .infinity)
             }
-            .alive().disabled(!editable)
+            // What is changed while the service is away would be overwritten when it returns.
+            .alive().disabled(!editable || mirror.serviceAway)
         }
         .frame(width: Pane.width, height: height)
     }

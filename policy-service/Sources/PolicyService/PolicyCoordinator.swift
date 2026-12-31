@@ -166,6 +166,17 @@ public actor PolicyCoordinator {
             name: name, aliases: aliases, process: process, userID: userID, now: now, bootID: bootID, loginSessionID: loginSessionID)
     }
 
+    /// Asks a copy of the engine about the connection that would have followed, so that nothing counts as used.
+    func hidesLookup(of name: String, by identity: DNSQueryIdentity, bootID: String?) -> Bool {
+        var flow = Flow(
+            id: "lookup", process: identity.process, userID: identity.userID, direction: .outgoing, transport: .tcp, remoteAddress: "0.0.0.0", remotePort: 443,
+            verifiedHostnames: [name], timestamp: clock.now())
+        flow.loginSessionID = identity.loginSessionID
+        flow.bootID = bootID
+        var engine = engines.compiled(for: identity.userID).engine
+        return engine.evaluate(flow).hideFromMonitor
+    }
+
     /// After the history was erased: `explain` no longer tells which names were looked up.
     func forgetObservedAliases() { observedAliases = ObservedAliases() }
 

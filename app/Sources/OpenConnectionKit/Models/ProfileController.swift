@@ -66,6 +66,10 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         try store.updateProfile(p)
         if store.activeProfileID == id && !store.isRemote { store.mode = mode }
     }
+    /// What happens to a new app from now on. While a profile is on it is the profile's to say, so the choice belongs to the profile.
+    func setModeInForce(_ mode: OperationMode) throws {
+        if let active { try setMode(mode, for: active.id) } else { store.mode = mode }
+    }
     /// `current` is the network this Mac is in when the person links it from there: an older entry of the profile that may mean it
     /// (`NetworkMatch.mayMean`) goes, because the new one completes it.
     public func addNetwork(_ match: NetworkMatch, to id: String, confirming current: NetworkContext? = nil) throws {

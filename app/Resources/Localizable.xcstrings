@@ -1375,17 +1375,6 @@
         }
       }
     },
-    "Block Everywhere": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Überall blockieren"
-          }
-        }
-      }
-    },
     "Block for This App": {
       "extractionState": "manual",
       "localizations": {
@@ -17121,13 +17110,13 @@
         }
       }
     },
-    "Pick a row to see its details and decide about it. Block Everywhere blocks the place for every app, through My Blocklist. Allow in Profile lets one app reach it, even if a blocklist names it.": {
+    "Pick a row to see its details and decide about it. Block for Every App puts the place in My Blocklist. Allow in Profile lets one app reach it, even if a blocklist names it.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wählen Sie eine Zeile, um Details zu sehen und zu entscheiden. „Überall blockieren“ sperrt den Ort über „My Blocklist“ für jede App. „In Profil erlauben“ lässt eine App dorthin, auch wenn eine Blockliste ihn nennt."
+            "value": "Wählen Sie eine Zeile, um Details zu sehen und zu entscheiden. „Für alle Apps blockieren“ setzt den Ort auf „My Blocklist“. „In Profil erlauben“ lässt eine App dorthin, auch wenn eine Blockliste ihn nennt."
           }
         }
       }
@@ -22689,47 +22678,6 @@
         }
       }
     },
-    "looked up %lld times": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld-mal abgefragt"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld-mal abgefragt"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "looked up %lld time"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "looked up %lld times"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "A replaced or tampered copy of this app would no longer be noticed. Rules made here will match by path only.": {
       "extractionState": "manual",
       "localizations": {
@@ -27511,6 +27459,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur für %@"
+          }
+        }
+      }
+    },
+    "The change was not saved: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Änderung wurde nicht gesichert: %@"
+          }
+        }
+      }
+    },
+    "Holds while the profile “%@” is on.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gilt, solange das Profil „%@“ aktiv ist."
+          }
+        }
+      }
+    },
+    "The background service is not answering. You can change settings again when it is back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst antwortet nicht. Sie können Einstellungen wieder ändern, wenn er zurück ist."
           }
         }
       }

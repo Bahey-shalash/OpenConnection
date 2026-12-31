@@ -3,7 +3,6 @@ import PolicyCore
 
 /// What nobody on this Mac may talk to: the lists other people keep, the sites added here, and what they stopped. The Mac's "no-no list".
 struct BlockingView: View {
-    @Environment(DNSDashboardModel.self) private var dns
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(ActivationModel.self) private var activation
     @Environment(RuleRepository.self) private var repository
@@ -30,8 +29,6 @@ struct BlockingView: View {
         .errorAlert(Bindable(page).problem)
         .sheet(isPresented: $addingException) { AllowedSiteSheet() }
         .whileSeen({ monitor.feed.watch() }, stop: { monitor.feed.unwatch() })
-        .task { await dns.acquire() }
-        .onDisappear { Task { await dns.release() } }
     }
 
     private var columns: some View {

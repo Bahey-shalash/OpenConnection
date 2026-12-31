@@ -197,7 +197,9 @@ public actor TrafficStatsHub: DecisionObserver {
         guard !ids.isEmpty else { return }
         recorder.enqueue(.forgetRules(ids))
     }
-    /// A rule matched without a connection (the DNS proxy answered a blocked name itself): counts once in the rule usage.
+    /// The DNS proxy answered a blocked name itself: a denied row without an address, and one more use of the rule.
+    nonisolated func recordBlockedLookup(_ lookup: BlockedLookup) { recorder.enqueue(.blockedLookup(lookup, at: nowSeconds)) }
+    /// A rule matched, and nothing else is to be kept of it: a blocked lookup that a rule hides from the monitor. Counts once in the rule usage.
     public nonisolated func recordRuleMatch(ruleID: String, userID: UInt32) { recorder.enqueue(.ruleMatch(ruleID: ruleID, userID: userID, at: nowSeconds)) }
     /// The `settings.monitor.recordHistory` switch, in order with the events around it. Off keeps nothing that names a program or a
     /// server on disk; the store keeps nameless totals and rule usage, and the monitor works from memory (history-store-design.md, 3).

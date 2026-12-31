@@ -267,7 +267,7 @@ struct DestinationsView: View {
         screen.state.receive(outcome)
         if outcome.succeeded, changesRules { Task { screen.state.receive(statuses: await screen.evaluateStatuses()) } }
     }
-    private func blockEverywhere(_ records: [DestinationRecord]) { take(screen.blockEverywhere(records)) }
+    private func blockForEveryApp(_ records: [DestinationRecord]) { take(screen.blockForEveryApp(records)) }
     private func blockForProgram(_ records: [DestinationRecord]) { take(screen.blockForProgram(records)) }
     private func allow(_ records: [DestinationRecord], profile: Profile?) { take(screen.allow(records, profile: profile)) }
     private func showInMonitor(_ r: DestinationRecord) { screen.showInMonitor(r) }
@@ -280,7 +280,7 @@ struct DestinationsView: View {
     @ViewBuilder private func actionMenu(records: [DestinationRecord]) -> some View {
         if !records.isEmpty {
             let editable = !settingsStore.editingLocked
-            Button("Block Everywhere") { blockEverywhere(records) }.disabled(!editable)
+            Button("Block for Every App") { blockForEveryApp(records) }.disabled(!editable)
             Button("Block for This App") { blockForProgram(records) }.disabled(!editable)
             Menu("Allow in Profile") {
                 Button("All Profiles") { allow(records, profile: nil) }
@@ -304,7 +304,7 @@ struct DestinationsView: View {
                 title: "History", symbol: "list.bullet.rectangle",
                 text:
                     """
-                    Pick a row to see its details and decide about it. Block Everywhere blocks the place for every app, through My Blocklist. \
+                    Pick a row to see its details and decide about it. Block for Every App puts the place in My Blocklist. \
                     Allow in Profile lets one app reach it, even if a blocklist names it.
                     """
             )
@@ -343,9 +343,9 @@ struct DestinationsView: View {
         return VStack(alignment: .leading, spacing: 6) {
             FittingRow {
                 Button {
-                    blockEverywhere(records)
+                    blockForEveryApp(records)
                 } label: {
-                    Label("Block Everywhere", systemImage: "nosign")
+                    Label("Block for Every App", systemImage: "nosign")
                 }.disabled(!editable)
                 Button {
                     blockForProgram(records)

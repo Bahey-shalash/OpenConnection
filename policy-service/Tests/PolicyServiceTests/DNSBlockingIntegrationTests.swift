@@ -74,6 +74,23 @@ struct DNSBlockingIntegrationTests {
             ])
     }
 
+    /// Home said "Nothing was blocked" while a list stopped every ad of the day.
+    @Test("a blocked lookup is in the history of the app that asked, unless a rule hides it")
+    func aBlockedLookupIsInTheHistory() async throws {
+        var hide = Rule(id: "hide", action: .allow)
+        hide.process = IdentityPattern(path: "/usr/bin/curl")
+        hide.presentation = .hideFromMonitor
+        let h = try await ServiceHarness.make(
+            rules: [deny("t", .domain, "tracker.example", group: "list"), hide], groups: [list], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        _ = try await ask(h, h.connectProvider(), [("A.Tracker.example", safariToken), ("a.tracker.example", curlToken), ("fine.example", safariToken)])
+        await h.hub.drain()
+        let rows = try await h.hub.connections(userID: me, TrafficConnectionsQuery())
+        #expect(rows.map(\.host) == ["a.tracker.example"])
+        #expect(rows.first?.process == "/Applications/Safari.app/Contents/MacOS/Safari" && rows.first?.outcome == .denied && rows.first?.ruleID == "t")
+        #expect(rows.first?.remoteAddress == nil)
+    }
+
     @Test("a query with aliases is about the rules and lists that name them")
     func aQueryWithAliasesIsAboutTheRulesThatNameThem() async throws {
         let h = try await ServiceHarness.make(

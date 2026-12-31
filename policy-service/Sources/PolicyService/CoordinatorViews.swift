@@ -29,6 +29,8 @@ protocol DNSPolicyReading: Sendable {
     var dnsBlockingRevision: UUID { get async }
     func dnsBlockDecision(name: String, aliases: [String]?, process: ProcessIdentity?, userID: UInt32?, loginSessionID: String?, bootID: String?) async
         -> DNSBlockDecision?
+    /// Whether a rule hides from the monitor what this program has to do with the site `name`.
+    func hidesLookup(of name: String, by identity: DNSQueryIdentity, bootID: String?) async -> Bool
     func activeProfileProvider() async -> (any ActiveProfileProviding)?
 }
 

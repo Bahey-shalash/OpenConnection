@@ -66,6 +66,43 @@ import Testing
         #expect(controls.filterEnabled)
     }
 
+    /// Protection looked off, or everything blocked, although the service had refused it.
+    @Test("a switch the service refuses goes back, and says why in the window and in the panel")
+    func aRefusedSwitchGoesBack() async throws {
+        let backend = FakeBackend()
+        let graph = AppGraph.testing()
+        await graph.store.attach(backend)
+        await graph.store.pushSettingsNow()
+        await backend.refuseSettings(.unauthorized)
+        graph.controls.filterEnabled = false
+        await graph.store.pushSettingsNow()
+        #expect(graph.controls.filterEnabled)
+        let why = try #require(graph.controls.notice)
+        #expect(why.hasPrefix("Settings were not saved") && graph.history.said?.text == why)
+        await backend.refuseSettings(nil)
+        graph.controls.blockAllTraffic = true
+        await graph.store.pushSettingsNow()
+        #expect(graph.controls.blockAllTraffic && graph.controls.notice == nil, "the next change goes through")
+    }
+
+    /// The choice jumped back, and the general mode had changed unseen.
+    @Test("while a profile is on, what happens to new apps is chosen for that profile")
+    func theModeBelongsToTheActiveProfile() async throws {
+        let backend = FakeBackend()
+        let graph = AppGraph.testing()
+        await graph.store.attach(backend)
+        let work = try graph.profiles.create(name: "Work", mode: .silentAllow)
+        try graph.profiles.activate(work.id)
+        await graph.store.flushRemote()
+        graph.controls.operationMode = .silentDeny
+        #expect(graph.controls.operationMode == .silentDeny, "at once")
+        await graph.store.flushRemote()
+        #expect(graph.controls.operationMode == .silentDeny && graph.store.profiles.first?.mode == .silentDeny)
+        try graph.profiles.activate(nil)
+        await graph.store.flushRemote()
+        #expect(graph.controls.operationMode == .interactive, "the general one is as it was")
+    }
+
     @Test("the service, which ends a pause, hears of it and of its end")
     func thePauseReachesTheService() async throws {
         let clock = ManualClock()

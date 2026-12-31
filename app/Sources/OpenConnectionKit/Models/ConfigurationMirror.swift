@@ -28,6 +28,8 @@ import PolicyWire
     public let status = ServiceStatus()
     /// Whether a window can show how often rules were used. Without one the poll does not ask.
     @ObservationIgnored var showsUsage: () -> Bool = { true }
+    /// Set by the host. A change made here was taken by the service (nil), or refused and put back: why, for the person to see where they are.
+    @ObservationIgnored var onAnswer: (_ problem: String?) -> Void = { _ in }
     /// Set by the host. Strict was chosen before there was a service, and the one that answers for the first time holds no decision yet.
     @ObservationIgnored var onStrictBeforeService: () -> Void = {}
     /// Whether a window can show the entries of a long blocklist. Without one only the short lists are read.
@@ -89,9 +91,11 @@ import PolicyWire
     var isSending: Bool { !pendingOps.isEmpty || flushing.busy || settingsSync.task != nil || settingsSync.pushInFlight }
     func modeChanged(to mode: OperationMode) {
         guard isRemote else { return }
-        remoteEffectiveMode = mode
+        // While a profile is on, its own mode is in force and not this one.
+        if repository.activeProfileID == nil { remoteEffectiveMode = mode }
         send([.setOperationMode(mode)])
     }
+    func activeProfileModeChanged(to mode: OperationMode) { if isRemote { remoteEffectiveMode = mode } }
     func localStateChanged() {
         if !applyingRemote { settingsSync.schedule() }
     }
@@ -265,6 +269,7 @@ import PolicyWire
             } catch {
                 guard ticket == profileRequestID else { return }
                 syncMessage = errorText(error)
+                onAnswer(tr("The change was not saved: %@", errorText(error)))
                 if let state = try? await backend.activeProfile() {
                     status.activeProfileState = state
                     applying { repository.activeProfileID = state.profileID }
@@ -296,10 +301,12 @@ import PolicyWire
                 applying { repository.activeProfileID = result.activeProfileID }
                 syncMessage = nil
                 lastChangeFailed = false
+                onAnswer(nil)
             } catch {
                 lastChangeFailed = true
                 pendingOps = []
                 syncMessage = errorText(error)
+                onAnswer(tr("The change was not saved: %@", errorText(error)))
                 await readWhileSending()
                 return
             }

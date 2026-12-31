@@ -50,7 +50,7 @@ extension RuleRepositoryTests {
     @Test("allowing in a profile overrides a blocklist only there")
     func allowInAProfileOverridesABlocklistOnlyThere() throws {
         let (store, home, work) = try storeWithProfiles()
-        _ = try store.repository.blockEverywhere(destination: "api.example.com")
+        _ = try store.repository.blockSite("api.example.com")
         let r = record()
         let rule = try store.repository.allow(r, inProfile: work.id)
         #expect(rule.action == .allow)
@@ -69,7 +69,7 @@ extension RuleRepositoryTests {
     @Test("allowing in all profiles overrides a blocklist everywhere and removes the program block")
     func allowInAllProfilesOverridesABlocklistEverywhereAndRemovesTheProgramBlock() throws {
         let (store, home, work) = try storeWithProfiles()
-        _ = try store.repository.blockEverywhere(destination: "api.example.com")
+        _ = try store.repository.blockSite("api.example.com")
         let r = record()
         let block = try store.repository.blockForProgram(r)
         let rule = try store.repository.allow(r, inProfile: nil)

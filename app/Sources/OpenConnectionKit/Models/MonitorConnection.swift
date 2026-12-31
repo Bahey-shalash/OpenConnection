@@ -41,7 +41,8 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
     /// The other side with the port: the server's port behind the address, or for an incoming connection the port of this Mac it came in on.
     public var place: String {
         let port = remotePort.map(String.init)
-        guard direction == .incoming else { return "\(displayHost):\(port ?? "?")" }
+        // A site whose name was refused at the lookup has no port: nothing was connected.
+        guard direction == .incoming else { return port.map { displayHost + ":" + $0 } ?? displayHost }
         return port.map { tr("%@ on port %@", displayHost, $0) } ?? displayHost
     }
     public var viaName: String? { via.map(AppName.ofProcess) }
@@ -79,7 +80,8 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
         outcome = MonitorOutcome(rawValue: row.outcome.rawValue) ?? .unknown
         ruleID = row.ruleID
         direction = row.direction.map { $0 == .incoming ? .incoming : .outgoing }
-        transport = row.transport?.rawValue
+        // A blocked lookup was no connection yet, so it had none.
+        transport = row.transport.flatMap { $0 == .other ? nil : $0.rawValue }
         firstSeen = Date(timeIntervalSince1970: TimeInterval(row.firstSeen))
         lastSeen = Date(timeIntervalSince1970: TimeInterval(row.lastSeen))
         sent = row.bytesOut

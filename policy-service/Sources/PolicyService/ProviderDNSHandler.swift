@@ -27,7 +27,7 @@ struct ProviderDNSHandler: Sendable {
 
     /// One decision per query. The asking process is resolved here from its audit token with the filter's own resolver; a token that
     /// cannot be resolved is treated as an unknown process, so only rules that name no process apply. Blocked answers count once in the
-    /// rule usage. Names that are not plain hostnames are never blocked.
+    /// rule usage, and are kept in the history like a blocked connection. Names that are not plain hostnames are never blocked.
     func dnsBlockDecisions(_ request: DNSBlockRequest) async throws -> DNSBlockReply {
         try await gated {
             guard (1...DNSBlockRequest.maximumQueries).contains(request.queries.count) else { throw ServiceReplyError.invalid("Query count") }
@@ -47,8 +47,17 @@ struct ProviderDNSHandler: Sendable {
                 name: query.name, aliases: query.aliases.map { $0.prefix(DNSBlockQuery.maximumAliases).filter { $0.utf8.count <= 253 } },
                 process: identity?.process, userID: identity?.userID, loginSessionID: identity?.loginSessionID, bootID: services.bootID)
         else { return .allowed }
-        services.traffic?.recordRuleMatch(ruleID: hit.ruleID, userID: identity?.userID ?? 0)
+        await record(hit, name: query.name, for: identity)
         return DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID, alias: hit.alias)
+    }
+    private func record(_ hit: DNSBlockDecision, name: String, for identity: DNSQueryIdentity?) async {
+        guard let traffic = services.traffic else { return }
+        let name = name.lowercased()
+        let userID = identity?.userID ?? 0
+        if let identity, await services.policy.hidesLookup(of: name, by: identity, bootID: services.bootID) {
+            return traffic.recordRuleMatch(ruleID: hit.ruleID, userID: userID)
+        }
+        traffic.recordBlockedLookup(BlockedLookup(name: name, ruleID: hit.ruleID, processPath: identity?.process.path ?? "", userID: userID))
     }
     func dnsProxySettings() async throws -> Data {
         try await gated {

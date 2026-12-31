@@ -63,7 +63,7 @@ public struct DestinationStatus: Equatable, Sendable {
 }
 
 extension RuleRepository {
-    /// Name of the list that "Block Everywhere" fills. It is a normal blocklist group of your own: rename it or switch it off per profile
+    /// Name of the list that "Block for Every App" fills. It is a normal blocklist group of your own: rename it or switch it off per profile
     /// like any other.
     public static let myBlocklistName = "My Blocklist"
     /// Priority of rules made by "Allow": High, so they win over blocklists (`RulePriority.overridesBlocklist`).
@@ -81,13 +81,6 @@ extension RuleRepository {
 
     // MARK: actions
 
-    /// What a record's server looks like as a rule destination: a registrable domain for names, the name itself when it has none, an IP address.
-    static func everywhereDestination(_ server: String) -> Destination {
-        let name = server.trimmingCharacters(in: .whitespaces).lowercased()
-        if IPAddressSyntax.isValid(name) { return Destination(.ip, name) }
-        if let domain = AlertRuleBuilder.registrableDomain(name) { return Destination(.domain, domain) }
-        return Destination(.host, name)
-    }
     private static func exactDestination(_ server: String) -> Destination {
         let name = server.trimmingCharacters(in: .whitespaces).lowercased()
         return IPAddressSyntax.isValid(name) ? Destination(.ip, name) : Destination(.host, name)
@@ -114,13 +107,9 @@ extension RuleRepository {
             name: Self.myBlocklistName, details: tr("Sites you blocked for every app."), kind: .local, isBlocklist: true)
     }
 
-    /// Blocks a server for every program in every profile: a deny entry for its registrable domain (or the host, or the IP address) in
-    /// "My Blocklist". Returns the entry; an entry that is already there is returned and nothing is added. Switches the list on if it was off.
-    @discardableResult public func blockEverywhere(destination server: String) throws -> Rule {
-        try addToMyBlocklist(Self.everywhereDestination(server))
-    }
-    /// Blocks exactly the site a person typed or picked, with everything under it, for every program in every profile. Unlike
-    /// `blockEverywhere` it never widens `ads.example.com` to `example.com`: a person who names one site means that one.
+    /// Blocks exactly the site a person typed or picked, with everything under it, for every program in every profile. It never
+    /// widens `ads.example.com` to `example.com`: a person who names one site means that one. Returns the entry of "My Blocklist"; one that is
+    /// there already is returned and nothing is added. Switches the list on if it was off.
     @discardableResult public func blockSite(_ server: String) throws -> Rule {
         let exact = Self.exactDestination(server)
         let named = exact.kind == .host && exact.value?.contains(".") == true

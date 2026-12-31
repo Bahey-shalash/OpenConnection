@@ -15,6 +15,7 @@ extension RuleRepository {
         var next = profiles
         next[i] = profile
         try commit(policy, profiles: next)
+        if profile.id == activeProfileID { link?.activeProfileModeChanged(to: profile.mode) }
         emit([.upsertProfile(profile)])
     }
     /// Whether deleting the profile leaves something to decide: what becomes of its rules.

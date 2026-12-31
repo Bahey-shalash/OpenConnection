@@ -14,7 +14,7 @@ public enum Format {
     public static func timestamp(unix: Int64, zone: TimeZone) -> String { timestamp(Date(timeIntervalSince1970: TimeInterval(unix)), zone: zone) }
     /// The other side of a connection, with the way it went. One that came in names the port of this Mac, which is the one that says anything.
     static func target(_ other: String, port: UInt16?, incoming: Bool) -> String {
-        guard incoming else { return "-> " + other + (port.map { ":\($0)" } ?? "") }
+        guard incoming else { return "-> " + other + (port.flatMap { $0 == 0 ? nil : ":\($0)" } ?? "") }
         return "<- " + other + (port.flatMap { $0 == 0 ? nil : " on port \($0)" } ?? "")
     }
     /// Marks the row of a program that runs as root or under a service account, which an administrator sees among their own.

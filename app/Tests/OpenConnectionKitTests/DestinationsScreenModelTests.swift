@@ -163,7 +163,7 @@ struct DestinationsScreenModelTests {
     func statusesAreWorkedOutFromTodaysRules() async throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         graph.destinations.show([record("tracker.example.com", path: "/Applications/App.app/Contents/MacOS/App")])
-        try graph.store.repository.blockEverywhere(destination: "tracker.example.com")
+        try graph.store.repository.blockSite("tracker.example.com")
         let statuses = await graph.destinationsScreen.evaluateStatuses()
         #expect(statuses[graph.destinations.records[0].key]?.kind == .blocked)
     }
@@ -174,9 +174,11 @@ struct DestinationsScreenModelTests {
     func blockingSaysWhatItDid() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = graph.destinationsScreen
-        let one = screen.blockEverywhere([record("Tracker.Example.com")])
-        #expect(one == .done(String(format: tr("Blocked %@ for every app. It is in My Blocklist."), "example.com")), "the rule covers the whole domain")
-        let two = screen.blockEverywhere([record("a.example.com"), record("A.example.com", path: "/bin/b"), record("b.example.com")])
+        let one = screen.blockForEveryApp([record("Tracker.Example.com")])
+        #expect(
+            one == .done(String(format: tr("Blocked %@ for every app. It is in My Blocklist."), "tracker.example.com")),
+            "the site that was picked, not its neighbours")
+        let two = screen.blockForEveryApp([record("a.example.com"), record("A.example.com", path: "/bin/b"), record("b.example.com")])
         #expect(two == .done(String(format: tr("Blocked %d places for every app. They are in My Blocklist."), 2)), "servers are counted once")
         let program = screen.blockForProgram([record("c.example.com")])
         #expect(program == .done(String(format: tr("Blocked %@ for %@."), "c.example.com", "app")))
@@ -200,7 +202,7 @@ struct DestinationsScreenModelTests {
     func failedActionReportsTheError() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         graph.store.editingLocked = true
-        let outcome = graph.destinationsScreen.blockEverywhere([record()])
+        let outcome = graph.destinationsScreen.blockForEveryApp([record()])
         guard case .failed = outcome else {
             Issue.record("rule editing is locked")
             return

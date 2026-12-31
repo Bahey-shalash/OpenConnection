@@ -218,6 +218,7 @@ extension RuleStoreTests {
         await store.flushRemote()
         let saved = await backend.configuration.policy.mode
         #expect(saved == .silentAllow)
+        #expect(store.mode == .silentDeny, "the profile's own mode is still the one in force")
         try c.activate(nil)
         await store.flushRemote()
         #expect(store.mode == .silentAllow)

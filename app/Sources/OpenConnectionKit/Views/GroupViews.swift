@@ -496,8 +496,9 @@ struct NewBlocklistSheet: View {
         _name = State(initialValue: name)
         _url = State(initialValue: url)
     }
-    /// What is wrong with what is typed so far.
+    /// What is wrong with what is typed so far. While the list is added its name is taken by the list itself.
     private var typedProblem: String? {
+        guard !busy else { return nil }
         if let taken = screen.groupNameProblem(name) { return taken }
         let typed = url.trimmingCharacters(in: .whitespaces)
         guard !typed.isEmpty else { return nil }

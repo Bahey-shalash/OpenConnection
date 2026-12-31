@@ -23,6 +23,7 @@ actor FakeBackend: ConfigurationBackend {
     // optional features
     var profileState = ActiveProfileState(profileID: nil, source: .startup, persisted: true)
     var refuseProfile: ServiceReplyError?
+    var settingsRefusal: ServiceReplyError?
     var network = NetworkStatus()
     var verification: FilterVerificationStatus = try! FakeBackend.decode(["enabled": false, "reportsChecked": 0, "mismatchCount": 0, "recent": []])
     var traffic: TrafficStoreStatus = try! FakeBackend.decode(["state": "ok", "generation": 1, "droppedJobs": 0])
@@ -308,6 +309,7 @@ actor FakeBackend: ConfigurationBackend {
         return answer
     }
     func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
+        if let settingsRefusal { throw AgentClientError.service(settingsRefusal) }
         // Like AgentClient, a cancelled caller gets CancellationError instead of a reply.
         try Task.checkCancellation()
         guard change.expectedRevision == settingsRevision else { throw AgentClientError.service(.revisionConflict(current: settingsRevision)) }
@@ -324,6 +326,8 @@ actor FakeBackend: ConfigurationBackend {
 
 extension FakeBackend {
     func setRefuse(_ e: ServiceReplyError?) { refuseProfile = e }
+    /// An account that is no administrator may look at the settings and not save them.
+    func refuseSettings(_ e: ServiceReplyError?) { settingsRefusal = e }
     func setNetwork(_ n: NetworkStatus) { network = n }
     func setVerification(_ v: FilterVerificationStatus) { verification = v }
     func setTraffic(_ t: TrafficStoreStatus) { traffic = t }

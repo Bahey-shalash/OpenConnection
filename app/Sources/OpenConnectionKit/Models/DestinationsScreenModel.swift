@@ -280,17 +280,15 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             return .done(success)
         } catch { return .failed(errorText(error)) }
     }
-    public func blockEverywhere(_ records: [DestinationRecord]) -> DestinationActionOutcome {
-        let servers = Array(Set(records.map { $0.destination.lowercased() })).sorted()
-        // The rule covers the server's whole domain, so the message names that and not the server.
-        let name = RuleRepository.everywhereDestination(servers.first ?? "").value ?? ""
+    public func blockForEveryApp(_ records: [DestinationRecord]) -> DestinationActionOutcome {
+        let servers = Array(Set(records.map { SiteEntry.toBlock($0.destination.lowercased()) })).sorted()
         return run(
-            tr("Block Everywhere"),
+            tr("Block for Every App"),
             servers.count == 1
-                ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), name)
+                ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), servers[0])
                 : String(format: tr("Blocked %d places for every app. They are in My Blocklist."), servers.count)
         ) {
-            for s in servers { try repository.blockEverywhere(destination: s) }
+            for s in servers { try repository.blockSite(s) }
         }
     }
     public func blockForProgram(_ records: [DestinationRecord]) -> DestinationActionOutcome {

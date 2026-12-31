@@ -285,6 +285,7 @@
 		5E833E809BC775D9C1EAF01E /* DNSResolver.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 64A0786BD6E9580732D23099 /* DNSResolver.framework */; };
 		5EBF40999DE6A76B7AFB64D3 /* PolicyCore.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8DAFFA80F16F681AD4D69BF5 /* PolicyCore.framework */; };
 		5EC65E4F1B064F8CFE04B798 /* AlertShortcutPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0D3CAEC4BAD0A196378A3F48 /* AlertShortcutPolicy.swift */; };
+		5F2E8DD991EEF37350AC23FB /* BlockedLookups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CEFED88D686ABE3381B3F0C /* BlockedLookups.swift */; };
 		5F87C126ED0EBB7327A5C034 /* LSRulesProtocolTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEBC3C00CEE76753775F262D /* LSRulesProtocolTable.swift */; };
 		60217C5EE540D6B5F44EC078 /* DeploymentActivator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8872BFE6DC118264E79E5DA8 /* DeploymentActivator.swift */; };
 		604E56404E577C5B0CECBE34 /* Sections.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35E033C68C55A086BE9AC70 /* Sections.swift */; };
@@ -1738,6 +1739,7 @@
 		4B8E0B1A185421AA7E054767 /* PolicyEngines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyEngines.swift; sourceTree = "<group>"; };
 		4C2F60114FC4CEF6BB1655CB /* WhileSeen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WhileSeen.swift; sourceTree = "<group>"; };
 		4C4EAD9921617BB4F482626B /* DevelopmentSwitches.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DevelopmentSwitches.swift; sourceTree = "<group>"; };
+		4CEFED88D686ABE3381B3F0C /* BlockedLookups.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BlockedLookups.swift; sourceTree = "<group>"; };
 		4DE0896339D2AB8FA3959F25 /* ProviderIPC.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProviderIPC.swift; sourceTree = "<group>"; };
 		4E38F3DE47833664F2E5B502 /* WiFiLogin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WiFiLogin.swift; sourceTree = "<group>"; };
 		4EA92860C3EF391E72E41674 /* BundleSecurity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleSecurity.swift; sourceTree = "<group>"; };
@@ -3244,6 +3246,7 @@
 				DCA374EE755FC847A0A32C81 /* AgentTrafficCalls.swift */,
 				2184D00414E428BC22B7F2AC /* ApplicationChangeProtection.swift */,
 				EA2652C8DFDBB5B225732D8D /* ApplicationIdentityGuard.swift */,
+				4CEFED88D686ABE3381B3F0C /* BlockedLookups.swift */,
 				793C68EC1ABF02323C4E29C5 /* BootIdentity.swift */,
 				DCAD19634D50CD90C55AC1AD /* ChangeNotifications.swift */,
 				68FED417985C3CD46EAC2C6C /* ChangeSignal.swift */,
@@ -4500,6 +4503,7 @@
 				C3561786E19518DAFB3DF6A4 /* AgentTrafficCalls.swift in Sources */,
 				8742DEA997B451DB39AF42FF /* ApplicationChangeProtection.swift in Sources */,
 				FEE47A0B7415E72E3D806131 /* ApplicationIdentityGuard.swift in Sources */,
+				5F2E8DD991EEF37350AC23FB /* BlockedLookups.swift in Sources */,
 				B558A61D2B7CA603AA8BAA76 /* BootIdentity.swift in Sources */,
 				38AAB68ED03492EA77E87289 /* ChangeNotifications.swift in Sources */,
 				4702B7F3560F63123EFB82AA /* ChangeSignal.swift in Sources */,

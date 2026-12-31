@@ -14,7 +14,7 @@ struct MonitorConnectionTests {
     @Test("the port stands behind a server's address, and by itself for a connection that came in")
     func thePortStandsWhereItBelongs() {
         #expect(place(.outgoing, port: 443) == "192.0.2.7:443")
-        #expect(place(nil, port: nil) == "192.0.2.7:?")
+        #expect(place(nil, port: nil) == "192.0.2.7", "a site stopped at the lookup has no port to tell")
         #expect(place(.incoming, port: 22) == "192.0.2.7 on port 22")
         #expect(place(.incoming, port: nil) == "192.0.2.7")
     }
