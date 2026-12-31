@@ -54,7 +54,10 @@ enum NewActivityCommand {
         section(.learning, "Known for less than three days", reply, servers: everything, ctx)
         section(.routine, "New servers are usual for them", reply, servers: everything, ctx)
         if reply.programs.isEmpty { ctx.out("Nothing new.") }
-        if reply.programCount > reply.programs.count { ctx.out("\(reply.programCount - reply.programs.count) more programs are not listed.") }
+        if reply.programCount > reply.programs.count {
+            let more = reply.programCount - reply.programs.count
+            ctx.out("\(Format.count(more, "more program is", "more programs are")) not listed.")
+        }
     }
 
     private static func section(

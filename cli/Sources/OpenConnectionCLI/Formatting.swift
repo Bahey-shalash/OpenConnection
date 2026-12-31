@@ -59,6 +59,10 @@ public enum Format {
         }
         return n * unit
     }
+    /// "1 rule", "2 rules". `many` is the plural where an s does not make it.
+    static func count(_ number: some BinaryInteger, _ one: String, _ many: String? = nil) -> String {
+        "\(number) \(number == 1 ? one : many ?? one + "s")"
+    }
     public static func bytes(_ n: UInt64) -> String {
         if n < 1024 { return "\(n) B" }
         var value = Double(n)

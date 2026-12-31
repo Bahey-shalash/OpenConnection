@@ -112,9 +112,10 @@ enum HistoryCommands {
             ctx.raw(try Format.json(result))
             return
         }
+        let usage = includeRuleUsage ? "rule usage of \(Format.count(result.ruleUsage, "rule")) erased" : "rule usage kept"
         ctx.out(
-            "Erased \(result.connections) connections and \(result.destinations) destinations; "
-                + (includeRuleUsage ? "rule usage of \(result.ruleUsage) rules erased" : "rule usage kept") + "; statistics generation \(result.generation)."
+            "Erased \(Format.count(result.connections, "connection")) and \(Format.count(result.destinations, "destination")); "
+                + "\(usage); statistics generation \(result.generation)."
                 + (leftovers.isEmpty ? "" : " Removed an older destinations file: \(leftovers.joined(separator: ", ")).")
         )
     }

@@ -85,7 +85,8 @@ enum DNSCommands {
             }
             printed += result.entries.count
             if result.missed > 0, !warnedGap {
-                ctx.err("note: \(result.missed) entries were dropped from the service's buffer before they could be read")
+                let lost = Format.count(result.missed, "entry", "entries")
+                ctx.err("note: \(lost) dropped from the service's buffer before anyone read \(result.missed == 1 ? "it" : "them")")
                 warnedGap = true
             }
             // Follow from here on. A full page after a cursor is the oldest part of what is new, so the next one starts at its end;
@@ -160,7 +161,7 @@ enum DNSCommands {
             if let last = m.lastCompletionDate { lines.append("  last lookup \(Format.timestamp(last, zone: zone))") }
             if let error = m.lastError { lines.append("  last failure: \(error)" + (m.lastErrorDate.map { " at \(Format.timestamp($0, zone: zone))" } ?? "")) }
             if m.consecutiveOutcomeCount > 0, let ok = m.lastOutcomeSucceeded {
-                lines.append("  \(m.consecutiveOutcomeCount) \(ok ? "successes" : "failures") in a row")
+                lines.append("  \(Format.count(m.consecutiveOutcomeCount, ok ? "success" : "failure", ok ? "successes" : "failures")) in a row")
             }
             if let http = m.transportMetrics?.httpVersion { lines.append("  HTTP version \(http)") }
         }

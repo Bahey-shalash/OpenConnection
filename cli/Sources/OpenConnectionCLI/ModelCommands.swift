@@ -67,8 +67,9 @@ enum ModelCommands {
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, Data(text.utf8), args.flag("force"))
             ctx.err(
-                "Exported revision \(snapshot.revision): \(snapshot.configuration.policy.rules.count) rules, "
-                    + "\((snapshot.configuration.policy.groups ?? []).count) groups, \(snapshot.configuration.profiles.count) profiles -> \(path)"
+                "Exported revision \(snapshot.revision): \(Format.count(snapshot.configuration.policy.rules.count, "rule")), "
+                    + "\(Format.count((snapshot.configuration.policy.groups ?? []).count, "group")), "
+                    + "\(Format.count(snapshot.configuration.profiles.count, "profile")) -> \(path)"
             )
         } else {
             ctx.env.stdout.write(text)
@@ -184,8 +185,9 @@ enum ModelCommands {
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, result.data, args.flag("force"))
             ctx.err(
-                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of \(result.report.sourceRuleCount) rules, "
-                    + "\(result.document.groups.count) groups, \(result.document.profiles.count) profiles -> \(path)"
+                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of "
+                    + "\(Format.count(result.report.sourceRuleCount, "rule")), \(Format.count(result.document.groups.count, "group")), "
+                    + "\(Format.count(result.document.profiles.count, "profile")) -> \(path)"
             )
         } else {
             ctx.env.stdout.write(String(decoding: result.data, as: UTF8.self))
@@ -209,7 +211,7 @@ enum ModelCommands {
             if entries > 0 { counts[nil, default: 0] += entries }
             ctx.out("Exported by user \(model.userID) at revision \(model.revision)")
             for key in counts.keys.sorted(by: { ($0 ?? .max) < ($1 ?? .max) }) {
-                ctx.out("  \(key.map { "user \($0)" } ?? "all users (global rules)"): \(counts[key]!) rules")
+                ctx.out("  \(key.map { "user \($0)" } ?? "all users (global rules)"): \(Format.count(counts[key]!, "rule"))")
             }
             return nil
         }
@@ -246,7 +248,7 @@ enum ModelCommands {
             do { document = try LSBackup.decode(data).document } catch { throw CLIError.failure("this is not a readable .lsbackup file (\(error))") }
             ctx.out("Backup written by build \(document.bundleVersion.map(String.init) ?? "unknown")")
             for user in LSBackup.users(in: document) {
-                ctx.out(String(format: "%6d: %@ %@ (%ld rules)", user.uid, user.name ?? "", user.fullName ?? "", user.ruleCount))
+                ctx.out(String(format: "%6d: %@ %@ (%@)", user.uid, user.name ?? "", user.fullName ?? "", Format.count(user.ruleCount, "rule")))
             }
             let shared = document.rules.filter { $0.uid == nil }.count
             if shared > 0 { ctx.out("       rules of all users (no uid): \(shared)") }
@@ -360,8 +362,9 @@ enum ModelCommands {
             settingsToWrite = try await BackupSettings.approvalNoted(configuration, over: settingsToWrite, service: service, at: ctx.env.now())
         }
         let summary =
-            "\(configuration.policy.rules.count) rules, \((configuration.policy.groups ?? []).count) groups, \(configuration.profiles.count) profiles"
-            + (prepared.dropped > 0 ? " (\(prepared.dropped) rules of unmapped users dropped)" : "") + (restoresSettings ? ", settings" : "")
+            "\(Format.count(configuration.policy.rules.count, "rule")), \(Format.count((configuration.policy.groups ?? []).count, "group")), "
+            + Format.count(configuration.profiles.count, "profile")
+            + (prepared.dropped > 0 ? " (\(Format.count(prepared.dropped, "rule")) of unmapped users dropped)" : "") + (restoresSettings ? ", settings" : "")
         if args.flag("dry-run") {
             ctx.out("Dry run: would replace revision \(current.revision) with \(summary) from \(prepared.sourceText).")
             return

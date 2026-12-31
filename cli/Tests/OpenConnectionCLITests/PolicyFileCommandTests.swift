@@ -38,7 +38,7 @@ struct PolicyFileCommandTests {
 
         write("ads.example\n")
         let less = await run("f/policy.json", "--diff")
-        #expect(less.out.contains("1 names no longer blocked by any list"), "\(less.out)")
+        #expect(less.out.contains("1 name no longer blocked by any list"), "\(less.out)")
         #expect(less.out.contains("--allow-unblocking"))
         let refused = await run("f/policy.json", "--apply", code(less))
         #expect(refused.status == 1 && refused.err.contains("--allow-unblocking"), "\(refused.err)")
@@ -123,7 +123,7 @@ struct PolicyFileCommandTests {
         write()
         service.configuration.policy.rules.append(Rule(id: "mine", action: .allow, destination: Destination(.host, "ok.ads.example")))
         let diff = await run("f/policy.json", "--diff")
-        #expect(diff.out.contains("1 names that an allow rule covers too") && diff.out.contains("ok.ads.example (rule mine)"), "\(diff.out)\(diff.err)")
+        #expect(diff.out.contains("1 name that an allow rule covers too") && diff.out.contains("ok.ads.example (rule mine)"), "\(diff.out)\(diff.err)")
         #expect(await run("f/policy.json", "--diff", "--json").out.contains("\"alsoAllowedByRules\""))
     }
 
@@ -175,7 +175,7 @@ struct PolicyFileCommandTests {
         service.configuration.policy.rules += BlocklistParser.rules(for: ["tracker.example"], groupID: "other")
         write("ads.example\n")
         let diff = await run("f/policy.json", "--diff")
-        #expect(diff.out.contains("1 names that get through where the lists that still have them are off"), "\(diff.out)\(diff.err)")
+        #expect(diff.out.contains("1 name that gets through where the lists that still have it are off"), "\(diff.out)\(diff.err)")
         #expect(!diff.out.contains("no longer blocked by any list"), "\(diff.out)")
         #expect(await run("f/policy.json", "--apply", code(diff)).err.contains("--allow-unblocking"))
         #expect(names.count == 2)
@@ -186,7 +186,7 @@ struct PolicyFileCommandTests {
     func aPublicSuffixIsNamedBeforeAnythingIsApproved() async {
         write("ads.example\nco.uk\n")
         let check = await run("f/policy.json")
-        #expect(check.out.contains("1 names") && check.out.contains("line 2: co.uk would block every site under it"), "\(check.out)")
+        #expect(check.out.contains("1 name") && check.out.contains("line 2: co.uk would block every site under it"), "\(check.out)")
         let diff = await run("f/policy.json", "--diff")
         #expect(diff.out.contains("line 2: co.uk would block every site under it"), "\(diff.out)")
         #expect(await run("f/policy.json", "--apply", code(diff)).status == 0)

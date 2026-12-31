@@ -72,11 +72,11 @@ enum PolicyFileCommand {
 
     private static func check(_ folder: Folder, _ args: ParsedArguments, _ ctx: CommandContext) {
         for list in folder.lists {
-            var parts = ["\(list.names.count) names"]
-            if !list.repeatedLines.isEmpty { parts.append("\(list.repeatedLines.count) repeated lines") }
-            if list.removedByList > 0 { parts.append("\(list.removedByList) names taken out by its own @@ lines") }
+            var parts = [Format.count(list.names.count, "name")]
+            if !list.repeatedLines.isEmpty { parts.append(Format.count(list.repeatedLines.count, "repeated line")) }
+            if list.removedByList > 0 { parts.append("\(Format.count(list.removedByList, "name")) taken out by its own @@ lines") }
             ctx.out("\(list.source.id) (\(list.source.path)): " + parts.joined(separator: ", "))
-            show(rejected(list), as: "rejected", args, ctx)
+            show(rejected(list), as: ("rejected", "rejected"), args, ctx)
         }
         noteMissingSuffixes(ctx)
         ctx.out("Exceptions: \(folder.file.exceptions.count). Profiles: \(folder.file.profiles.keys.sorted().joined(separator: ", ")).")
@@ -170,7 +170,7 @@ enum PolicyFileCommand {
         var listed = Set<String>()
         let affected = rows.filter { hosts.contains($0.host) }.map { "\($0.host) (\(($0.process as NSString).lastPathComponent))" }
             .filter { listed.insert($0).inserted }
-        show(affected, as: "reached in the last 7 days and blocked from now on", args, ctx)
+        show(affected, as: ("reached in the last 7 days and blocked from now on", "reached in the last 7 days and blocked from now on"), args, ctx)
         if !readWhole {
             ctx.out("The history of the last 7 days is too long to read whole: only the latest \(rows.count) entries were looked at.")
         } else if affected.isEmpty {
@@ -238,7 +238,7 @@ enum PolicyFileCommand {
             throw CLIError.failure("there is a file \(name) already; choose another folder")
         }
         try write(export, to: (path as NSString).lastPathComponent, in: folder, replacing: false, ctx)
-        ctx.out("Wrote \(path) and \(export.file.lists.count) lists beside it.")
+        ctx.out("Wrote \(path) and \(Format.count(export.file.lists.count, "list")) beside it.")
         for loss in export.losses { ctx.err("Not in the file: \(loss)") }
     }
     /// Writes the policy file as `path` below `folder` and its lists beside it.
@@ -247,9 +247,9 @@ enum PolicyFileCommand {
     }
 
     /// `items` below their count: the first ten, or all of them with `--verbose`.
-    static func show(_ items: [String], as title: String, _ args: ParsedArguments, _ ctx: CommandContext) {
+    static func show(_ items: [String], as title: (one: String, many: String), _ args: ParsedArguments, _ ctx: CommandContext) {
         guard !items.isEmpty else { return }
-        ctx.out("  \(items.count) \(title):")
+        ctx.out("  \(Format.count(items.count, title.one, title.many)):")
         let shown = args.flag("verbose") ? items : Array(items.prefix(10))
         for item in shown { ctx.out("    \(item)") }
         if shown.count < items.count { ctx.out("    and \(items.count - shown.count) more (--verbose shows all)") }

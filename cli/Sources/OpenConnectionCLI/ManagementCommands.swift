@@ -264,6 +264,6 @@ enum ManagementCommands {
                 ctx.out("\(title(info)): failed - \(Format.describe(error))")
             }
         }
-        if failed > 0 { throw CLIError.failure("\(failed) of \(selected.count) updates failed") }
+        if failed > 0 { throw CLIError.failure("\(failed) of \(Format.count(selected.count, "update")) failed") }
     }
 }

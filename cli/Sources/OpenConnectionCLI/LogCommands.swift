@@ -236,7 +236,7 @@ enum LogCommands {
                 return
             }
             ctx.out(
-                "Totals: in \(Format.bytes(o.all.bytesIn)), out \(Format.bytes(o.all.bytesOut)), \(o.all.connections) connections "
+                "Totals: in \(Format.bytes(o.all.bytesIn)), out \(Format.bytes(o.all.bytesOut)), \(Format.count(o.all.connections, "connection")) "
                     + "(\(o.all.allowed) allowed, \(o.all.denied) denied), \(o.activeConnections) active"
             )
             ctx.out("Hidden: in \(Format.bytes(o.hidden.bytesIn)), out \(Format.bytes(o.hidden.bytesOut))")
@@ -265,7 +265,7 @@ enum LogCommands {
             let page = try await fetch(args, service, filters: filters, since: since, sort: .lastSeenDescending, end: nil, limit: limit + 1)
             from = asked.addingTimeInterval(-60)
             if page.count > limit {
-                ctx.err("note: more than \(limit) connections to print, so the older ones are left out (raise --limit or shorten --interval)")
+                ctx.err("note: more than \(Format.count(limit, "connection")) to print, so the older ones are left out (raise --limit or shorten --interval)")
             }
             for r in page.prefix(limit) {
                 let total = r.bytesIn &+ r.bytesOut &+ (r.closedAt == nil ? 0 : 1)
@@ -316,7 +316,7 @@ enum LogCommands {
             let header = groupBy == .country ? "COUNTRY" : "PLACE"
             ctx.raw(Format.table([header, "CONNECTIONS", "ACTIVE", "ALLOWED", "DENIED", "IN", "OUT", "LAST SEEN"], rows))
         }
-        ctx.out("\(summary.totalConnections) connections in the last \(summary.windowSeconds) seconds.")
+        ctx.out("\(Format.count(summary.totalConnections, "connection")) in the last \(Format.count(summary.windowSeconds, "second")).")
         if !summary.databaseAvailable { ctx.err("This host has no geolocation database: only local-network connections have a place.") }
         if summary.truncated { ctx.err("More connections matched than the service examines (20,000); the places cover the most recent ones.") }
         if let attribution = summary.attribution { ctx.out(attribution) }
