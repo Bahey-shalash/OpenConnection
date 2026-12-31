@@ -272,4 +272,21 @@ import Testing
         for _ in 0..<2 { other.store.mirror.status.take(verification: nil) }
         #expect(other.controls.protection != .protected && other.menuBar.look.status.isWarning)
     }
+
+    @Test("figures that change during a blink are there when it is over")
+    func figuresThatChangeDuringABlinkStay() async {
+        var drawn: [[String]] = []
+        let face = MenuBarFace { _, look in drawn.append(look.figures) }
+        func look(_ protection: ProtectionState, _ figures: String) -> MenuBarModel.Look {
+            let status = MenuBarStatus(
+                protection: protection, inactivityWarning: true, hasPendingAlert: false, operationMode: .interactive, silentModeSymbol: true,
+                flashOnBlocked: true, justBlocked: false, everythingBlocked: false)
+            return MenuBarModel.Look(status: status, figures: [figures])
+        }
+        face.show(look(.protected, "1 KB/s"))
+        face.show(look(.off, "1 KB/s"))
+        face.show(look(.off, "–/s"))
+        await face.blinking?.value
+        #expect(drawn.last == ["–/s"])
+    }
 }

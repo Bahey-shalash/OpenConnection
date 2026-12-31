@@ -19,8 +19,9 @@ import SwiftUI
     private let parts: Parts
     private var item: NSStatusItem?
     private var removal: NSKeyValueObservation?
-    private var pose: Octopus.Pose?
-    private var blinking: Task<Void, Never>?
+    private lazy var face = MenuBarFace { [weak self] pose, look in
+        self?.item?.button?.image = MenuBarPicture.image(pose, figures: look.figures, isWarning: look.status.isWarning)
+    }
     /// The click that the callout under the item is about.
     private var said: MenuBarModel.Answer?
     private lazy var window = MenuBarWindow { [weak self] in self?.windowClosed() }
@@ -51,7 +52,7 @@ import SwiftUI
         let button = (item ?? add()).button
         let look = model.look
         model.followDenials()
-        show(look, on: button)
+        face.show(look)
         button?.toolTip = look.tip
         // The button drops a name given to itself. Its cell keeps it.
         button?.cell?.setAccessibilityLabel(look.name)
@@ -80,29 +81,9 @@ import SwiftUI
         window.close()
         removal?.invalidate()
         removal = nil
-        blinking?.cancel()
-        (self.item, pose) = (nil, nil)
+        face.forget()
+        self.item = nil
         NSStatusBar.system.removeStatusItem(item)
-    }
-
-    // MARK: the face
-
-    /// A new face comes with a blink. New figures simply show.
-    private func show(_ look: MenuBarModel.Look, on button: NSStatusBarButton?) {
-        let new = look.status.face
-        guard pose != new else {
-            if blinking == nil { button?.image = MenuBarPicture.image(new, figures: look.figures, isWarning: look.status.isWarning) }
-            return
-        }
-        let between = pose.map { Octopus.blink(from: $0, to: new) } ?? []
-        pose = new
-        blinking?.cancel()
-        blinking = Task { [weak self] in
-            await Motion.frames(between) { button?.image = MenuBarPicture.image($0, figures: look.figures, isWarning: look.status.isWarning) }
-            guard !Task.isCancelled else { return }
-            button?.image = MenuBarPicture.image(new, figures: look.figures, isWarning: look.status.isWarning)
-            self?.blinking = nil
-        }
     }
 
     // MARK: clicks
@@ -164,5 +145,38 @@ import SwiftUI
     private func windowClosed() {
         navigator.panelCloser = nil
         item?.button?.highlight(false)
+    }
+}
+
+/// Draws one look after the other. A new face comes with a blink. New figures simply show.
+@MainActor final class MenuBarFace {
+    private let draw: (Octopus.Pose, MenuBarModel.Look) -> Void
+    private var pose: Octopus.Pose?
+    /// What is to be seen when the blink is over. The figures may have changed since it began.
+    private var look: MenuBarModel.Look?
+    private(set) var blinking: Task<Void, Never>?
+    init(draw: @escaping (Octopus.Pose, MenuBarModel.Look) -> Void) { self.draw = draw }
+
+    func show(_ look: MenuBarModel.Look) {
+        let new = look.status.face
+        self.look = look
+        guard pose != new else {
+            if blinking == nil { draw(new, look) }
+            return
+        }
+        let between = pose.map { Octopus.blink(from: $0, to: new) } ?? []
+        pose = new
+        blinking?.cancel()
+        blinking = Task { [weak self] in
+            await Motion.frames(between) { self?.drawLatest($0) }
+            guard !Task.isCancelled else { return }
+            self?.drawLatest(new)
+            self?.blinking = nil
+        }
+    }
+    private func drawLatest(_ pose: Octopus.Pose) { if let look { draw(pose, look) } }
+    func forget() {
+        blinking?.cancel()
+        (pose, look, blinking) = (nil, nil, nil)
     }
 }
