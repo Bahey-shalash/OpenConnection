@@ -219,7 +219,8 @@ import PolicyWire
             receipt = AlertReceipt(
                 app: answer.subject(of: request), processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
                 reversible: answer.priority == 0, unsaved: unsaved)
-            if queue.current == nil { parting = receipt }
+            // The pointer may have left the line before this one unseen, when a question took its place.
+            if queue.current == nil { (parting, holdsParting) = (receipt, false) }
             answersGiven += 1
             countAnswer()
             onAnswered?(request, answer.action, rule)

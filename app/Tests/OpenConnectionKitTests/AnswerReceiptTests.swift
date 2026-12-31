@@ -149,4 +149,18 @@ import Testing
         #expect(alerts.queue.pending.map(\.id) == [requests[2].id, requests[0].id, requests[1].id])
         #expect(alerts.isSettling)
     }
+
+    @Test("a line that a question took away under the pointer does not keep the next one")
+    func aLineTakenAwayDoesNotKeepTheNextOne() async {
+        await ask([sampleRequest()])
+        await alerts.submit(.deny)
+        alerts.holdsParting = true
+        alerts.enqueue(sampleRequest(host: "b.example.org"))
+        await alerts.submit(.deny)
+        let farewell = Task { await alerts.part() }
+        await clock.waitForSleepers()
+        clock.advance(by: AlertCoordinator.partingTime)
+        await farewell.value
+        #expect(alerts.parting == nil)
+    }
 }
