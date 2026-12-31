@@ -73,7 +73,11 @@ struct AdvancedPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay.")
+            Text(
+                """
+                Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay, and so does the \
+                answer for apps you have not decided about.
+                """)
         }
     }
     /// The two ways to keep and bring back everything, each with when to use it. Lists as text files are for experts, further down.

@@ -847,6 +847,17 @@
         }
       }
     },
+    "Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay, and so does the answer for apps you have not decided about.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jede Auswahl in den Einstellungen wird auf den Anfangszustand zurückgesetzt. Das lässt sich nicht rückgängig machen. Ihre Regeln und Profile bleiben, ebenso die Antwort für Apps, über die Sie noch nicht entschieden haben."
+          }
+        }
+      }
+    },
     "Every site each app has connected to": {
       "extractionState": "manual",
       "localizations": {
@@ -21608,17 +21619,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Apps"
-          }
-        }
-      }
-    },
-    "Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jede Auswahl in den Einstellungen wird auf den Anfangszustand zurückgesetzt. Das lässt sich nicht rückgängig machen. Ihre Regeln und Profile bleiben."
           }
         }
       }
