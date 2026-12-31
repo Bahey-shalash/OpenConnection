@@ -48,6 +48,21 @@ import SharedTestSupport
         #expect(kept.configuration.policy.rules.map(\.id) == ["old"])
     }
 
+    @Test("a restore that locked editing refuses does not ask for the password first")
+    func lockedEditingRefusesBeforeThePassword() async throws {
+        let (origin, _, _) = try source()
+        let file = try BackupController(store: origin, authorizer: FixedAuthorizer(true), vault: MemoryVault()).exportBackup(lossless: true)
+        let target = makeStore()
+        target.editingLocked = true
+        let auth = CountingAuthorizer(true)
+        let wizard = BackupController(store: target, authorizer: auth, vault: MemoryVault())
+        wizard.choose(data: file.data, name: "x.lsbackup")
+        await wizard.performImport()
+        #expect(wizard.error == errorText(StoreError.locked))
+        #expect(await auth.reasons.isEmpty)
+        #expect(target.rules.isEmpty)
+    }
+
     @Test("a restore can be taken back while its result shows, and nothing is lost either way")
     func restoreCanBeTakenBack() async throws {
         let (origin, _, _) = try source()

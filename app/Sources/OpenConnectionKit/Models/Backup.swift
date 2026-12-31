@@ -342,6 +342,8 @@ public struct LoadedRules: Equatable, Sendable {
             page = .chooseFile
             return
         }
+        // Refused before the system asks for the password, not after.
+        guard !store.editingLocked else { return error = errorText(StoreError.locked) }
         guard await authorizer.authorize(reason: tr("OpenConnection wants to replace the rules, profiles and settings of every user of this Mac."))
         else {
             error = BackupError.notAuthorized.description

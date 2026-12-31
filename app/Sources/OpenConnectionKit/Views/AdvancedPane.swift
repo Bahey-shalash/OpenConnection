@@ -97,7 +97,7 @@ struct AdvancedPane: View {
                         + "password and saves a copy of what you have first.")
                 HStack {
                     BackupExportMenu() { exported = $0 }
-                    Button("Restore Backup…") { restoring = true }
+                    Button("Restore Backup…") { restoring = true }.disabled(settingsStore.editingLocked)
                 }
                 if let exported { Note(exported).spoken(exported) }
             }
