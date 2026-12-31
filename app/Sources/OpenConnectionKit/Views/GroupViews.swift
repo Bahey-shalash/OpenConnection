@@ -115,9 +115,12 @@ struct GroupInspector: View {
                 error = tr("This file holds no rules.")
                 return
             }
-            try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
-                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy)
+            let imported = tr("%lld rules imported", count: rules.count)
+            var about: [String] = []
+            try history.perform(tr("Import Rules"), saying: imported) {
+                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy) { about = $0 }
             }
+            if !about.isEmpty { history.say(([imported + "."] + about).joined(separator: " "), offersUndo: true) }
         } catch { self.error = tr("Import failed: %@", errorText(error)) }
     }
     private func export() {

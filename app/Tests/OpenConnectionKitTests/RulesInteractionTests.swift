@@ -186,6 +186,21 @@ import Testing
         #expect(screen.selection(item, list: screen.list(item)) == [a])
     }
 
+    @Test("rules of a number no account here has are taken for the person who imports them, and another account's stay theirs")
+    func importedRulesOfAnUnknownUserApplyToTheImporter() throws {
+        let group = try graph.store.repository.addGroup(name: "From elsewhere").id
+        let me = getuid()
+        for (other, exists, owner) in [(me &+ 1, false, me), (me &+ 2, true, me &+ 2)] {
+            var rule = Rule(id: "u\(other)", action: .deny, destination: Destination(.domain, "u\(other).example.com"))
+            rule.userID = other
+            let forAll = Rule(id: "all\(other)", action: .deny, destination: Destination(.domain, "all\(other).example.com"))
+            let notes = try repository.importRules([rule, forAll], intoGroup: group, strategy: .retainExisting) { _ in exists }
+            #expect(try self.rule(rule.id).userID == owner)
+            #expect(try self.rule(forAll.id).userID == nil, "a rule for everybody stays one")
+            #expect(notes.count == 1, "it is said which")
+        }
+    }
+
     @Test("a dropped app and web address fill in the new rule")
     func droppedAppAndAddressFillTheRule() {
         var draft = RuleDraft(now: clock.now())

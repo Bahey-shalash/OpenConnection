@@ -110,9 +110,14 @@ extension RuleRepository {
         }
         return (group, incoming.count, parsed.rejectedLineNumbers)
     }
-    /// Merges a rule file (our JSON policy format) into a group with a chosen strategy.
-    public func importRules(_ rules: [Rule], intoGroup id: String, strategy: RuleImportStrategy) throws {
+    /// Merges a rule file (our JSON policy format) into a group with a chosen strategy. Returns what is to be said about whose rules they are.
+    @discardableResult public func importRules(
+        _ rules: [Rule], intoGroup id: String, strategy: RuleImportStrategy, hasAccount: (UInt32) -> Bool = { getpwuid($0) != nil }
+    ) throws -> [String] {
         try guardEditing()
+        // Such a file does not say who made it, so only a number that has no account here can be this person's earlier one.
+        let owned = rules.compactMap(\.userID).map { ($0, 1) }
+        let owners = FileOwners(ruleCounts: Dictionary(owned, uniquingKeysWith: +), me: getuid()) { !hasAccount($0) }
         let before = Set(policy.rules.map(\.id))
         // An imported rule may have the ID of the one it replaces, so what the group had is compared by content.
         let had = Dictionary(self.rules(inGroup: id).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -122,6 +127,7 @@ extension RuleRepository {
         var incoming: [Rule] = []
         var strays: [Rule] = []
         for var rule in rules {
+            if let moved = owners.moved, rule.userID == moved { rule.userID = getuid() }
             guard let profile = rule.profileID, !known.contains(profile) else {
                 incoming.append(rule)
                 continue
@@ -146,6 +152,7 @@ extension RuleRepository {
         let after = Set(policy.rules.map(\.id))
         emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + changed.map { .upsertRule($0) })
         persist()
+        return owners.notes
     }
     public func exportRules(inGroup id: String) throws -> Data {
         let encoder = JSONEncoder()

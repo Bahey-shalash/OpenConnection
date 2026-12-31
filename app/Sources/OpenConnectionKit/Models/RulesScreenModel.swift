@@ -323,10 +323,12 @@ extension RuleSidebarItem {
             if rule != old { try repository.update(rule) }
         }
     }
-    /// Puts the rules of a file into a group, or into a new one with the file's name.
-    public func importRules(_ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy) throws -> String {
+    /// Puts the rules of a file into a group, or into a new one with the file's name. `notes` gets what is to be said about their owners.
+    public func importRules(
+        _ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy, notes: ([String]) -> Void = { _ in }
+    ) throws -> String {
         let target = try group ?? repository.addGroup(name: name).id
-        do { try repository.importRules(rules, intoGroup: target, strategy: strategy) } catch {
+        do { notes(try repository.importRules(rules, intoGroup: target, strategy: strategy)) } catch {
             // Rules that are refused leave no empty group behind, whose name would then be taken.
             if group == nil { try repository.deleteGroup(target, deleteRules: true) }
             throw error

@@ -297,9 +297,12 @@ struct RuleImportSheet: View {
     }
     private func take() {
         do {
-            let group = try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
-                try screen.importRules(rules, into: target, named: name, strategy: strategy)
+            let imported = tr("%lld rules imported", count: rules.count)
+            var about: [String] = []
+            let group = try history.perform(tr("Import Rules"), saying: imported) {
+                try screen.importRules(rules, into: target, named: name, strategy: strategy) { about = $0 }
             }
+            if !about.isEmpty { history.say(([imported + "."] + about).joined(separator: " "), offersUndo: true) }
             onImported(group)
             dismiss()
         } catch { self.error = tr("Import failed: %@", errorText(error)) }
