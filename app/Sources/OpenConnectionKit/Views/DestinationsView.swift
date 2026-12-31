@@ -143,7 +143,7 @@ struct DestinationsView: View {
             ).customizationID("site")
             TableColumn("Location", value: \.place) { row in location(row) }.width(min: 80, ideal: 110).customizationID("location")
             TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
-                min: 56, ideal: 88
+                min: 96, ideal: 96
             ).customizationID("connections")
             TableColumn("Blocked", value: \.denied) { row in
                 Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
