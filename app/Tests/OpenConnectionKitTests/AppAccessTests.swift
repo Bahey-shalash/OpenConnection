@@ -94,6 +94,25 @@ struct AppAccessTests {
         #expect(repository.rules.contains { $0.id == "place" })
     }
 
+    /// "Allow" on a blocked connection lifts one place to the priority of the block, so that it gets through. Blocked chosen after that closes it.
+    @Test("Blocked chosen last closes a place allowed over an earlier block, and undoing opens it again", arguments: [false, true])
+    func blockedChosenLastClosesAllowedPlaces(timed: Bool) throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let repository = graph.store.repository
+        try repository.setAccess(.block, for: tool, pathOnly: false)
+        var place = Rule(id: "place", action: .allow, priority: RulePriority.extraHigh)
+        place.process = IdentityPattern(path: tool.path)
+        place.destination = Destination(.host, "good.example.com")
+        if timed { place.lifetime = Lifetime(.untilDate, deadline: repository.now.addingTimeInterval(300)) }
+        try repository.add(place, approved: true)
+        #expect(try verdict(tool, to: "good.example.com", in: repository) == .allow, "the place was allowed last")
+        try graph.history.perform("Change App Access") { try repository.setAccess(.block, for: tool, pathOnly: false) }
+        #expect(try verdict(tool, to: "good.example.com", in: repository) == .deny, "blocked was chosen last")
+        #expect(repository.rules.contains { $0.id == "place" }, "the place stays in the list")
+        graph.history.undo()
+        #expect(try verdict(tool, to: "good.example.com", in: repository) == .allow, "one Undo takes all of it back")
+    }
+
     @Test("an allowed app still cannot reach a blocked site")
     func allowedAppStillCannotReachABlockedSite() throws {
         let repository = repository()

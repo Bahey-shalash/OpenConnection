@@ -132,5 +132,17 @@ extension RuleRepository {
         // The new rule first: if it cannot be saved, the old decision still stands.
         if let new { _ = try add(new, approved: true) }
         if !old.isEmpty { try delete(ruleIDs: old.map(\.id)) }
+        if access == .block { try closePlaces(of: subject) }
+    }
+    /// "Allow" on a blocked connection lifts one place to the priority of the block, where the narrower rule wins. Blocked was chosen after it.
+    private func closePlaces(of subject: AppSubject) throws {
+        let above = rules.individual.filter {
+            $0.action == .allow && $0.presentation == nil && ($0.priority ?? RulePriority.regular) >= RulePriority.extraHigh
+                && subject.isNamed(by: $0.process)
+        }
+        for var rule in above {
+            rule.priority = rule.lifetime == nil ? RulePriority.regular : RulePriority.high
+            try update(rule)
+        }
     }
 }
