@@ -35,6 +35,24 @@ import Testing
         #expect(m.routes.map(\.count) == [2, 8])
     }
 
+    /// The page said "Nothing has been blocked here yet" under a count of two.
+    @Test("a site blocked before the page opened is not denied by the page")
+    func whatWasBlockedBeforeIsNotDenied() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1)])
+        await m.acquire()
+        #expect(!m.blockedUnseen, "nothing was blocked")
+        fake.snapshot = try FakeDNS.snapshot(queries: 10, blocked: 2)
+        await m.refreshMetrics()
+        #expect(m.blockedUnseen && m.topBlocked.isEmpty)
+        await m.release()
+
+        let (seen, source) = try make([try FakeDNS.entry(1, outcome: "blocked", name: "ads.example.com")])
+        source.snapshot = try FakeDNS.snapshot(queries: 10, blocked: 2)
+        await seen.acquire()
+        #expect(!seen.blockedUnseen && seen.topBlocked.map(\.name) == ["ads.example.com"])
+        await seen.release()
+    }
+
     @Test("a page that is left while it loads leaves the next one with its data")
     func aPageThatIsLeftLeavesItsData() async throws {
         let (m, fake) = try make([try FakeDNS.entry(1)])

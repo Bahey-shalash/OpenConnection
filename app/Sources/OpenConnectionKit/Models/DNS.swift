@@ -348,6 +348,8 @@ extension DNSLogOutcome {
         }
         return counts.map { (name: $0.key, count: $0.value.0, ruleID: $0.value.1) }.sorted { $0.count != $1.count ? $0.count > $1.count : $0.name < $1.name }
     }
+    /// Something was blocked, but nobody looked: the counts run always, the names are read only while a page shows them.
+    public var blockedUnseen: Bool { topBlocked.isEmpty && (summary?.blockedCount ?? 0) > 0 }
     public var stale: Bool { snapshot?.stale ?? false }
     public var cards: [DNSResolverCard] {
         guard let r = snapshot?.report else { return [] }

@@ -123,8 +123,9 @@ struct DNSDashboardView: View {
                     .foregroundStyle(
                         .secondary)
             } else if top.isEmpty {
-                Text("Nothing has been blocked here yet.").font(.callout)
-                    .foregroundStyle(.secondary)
+                Text(
+                    dns.blockedUnseen ? "Blocked sites are listed while this page is open. Earlier ones are in History." : "Nothing has been blocked here yet."
+                ).font(.callout).foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(top, id: \.name) { blockedRow($0.name, count: $0.count, ruleID: $0.ruleID) }

@@ -10373,6 +10373,17 @@
         }
       }
     },
+    "Blocked sites are listed while this page is open. Earlier ones are in History.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockierte Websites werden aufgelistet, solange diese Seite offen ist. Frühere stehen im Verlauf."
+          }
+        }
+      }
+    },
     "Nothing has been blocked here yet.": {
       "extractionState": "manual",
       "localizations": {
@@ -27056,51 +27067,51 @@
         }
       }
     },
-    "Recommended. What no rule or list blocks gets through, and nobody asks you.": {
+    "Recommended. Everything works as usual, except what your lists or you block. No questions.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Empfohlen. Was keine Regel oder Liste blockiert, kommt durch, und Sie werden nicht gefragt."
+            "value": "Empfohlen. Alles funktioniert wie gewohnt, außer was Ihre Listen oder Sie selbst blockieren. Ohne Rückfragen."
           }
         }
       }
     },
-    "What you did not allow is blocked, and nobody asks you.": {
+    "Only what you allowed gets through. No questions.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Was Sie nicht erlaubt haben, wird blockiert, und Sie werden nicht gefragt."
+            "value": "Nur was Sie erlaubt haben, kommt durch. Ohne Rückfragen."
           }
         }
       }
     },
-    "Still allowed: every app you did not block, also one you do not know yet.": {
+    "Allowed: every app you did not block, new ones too.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiterhin erlaubt: jede App, die Sie nicht blockiert haben, auch eine, die Sie noch nicht kennen."
+            "value": "Erlaubt: jede App, die Sie nicht blockiert haben, auch neue."
           }
         }
       }
     },
-    "Still allowed: apps and services from Apple, looking up addresses, and what you allowed yourself.": {
+    "Allowed: apps and services from Apple, looking up addresses, and what you allowed yourself.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Weiterhin erlaubt: Apps und Dienste von Apple, das Nachschlagen von Adressen und was Sie selbst erlaubt haben."
+            "value": "Erlaubt: Apps und Dienste von Apple, das Nachschlagen von Adressen und was Sie selbst erlaubt haben."
           }
         }
       }
     },
-    "Blocked: what is on your lists, and what you blocked yourself.": {
+    "Blocked: what is on your lists and what you blocked yourself.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -27111,7 +27122,7 @@
         }
       }
     },
-    "Blocked until you allow it: every other app, also browsers, mail, backup and VPN apps that are not from Apple.": {
+    "Blocked until you allow it: every other app, including browsers, mail, backup and VPN apps that are not from Apple.": {
       "extractionState": "manual",
       "localizations": {
         "de": {

@@ -35,7 +35,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         if let process { json["process"] = process }
         return try FakeBackend.decode(json)
     }
-    static func snapshot(queries: Int, stale: Bool = false) throws -> DNSMetricsSnapshot {
+    static func snapshot(queries: Int, blocked: Int = 0, stale: Bool = false) throws -> DNSMetricsSnapshot {
         let now = ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1_800_000_000))
         func resolver(_ proto: String, done: Int, ok: Int, avg: Double) -> [String: Any] {
             [
@@ -49,7 +49,7 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
         let summary: [String: Any] = [
             "creationDate": now, "windowSeconds": 120, "queryCount": queries, "answeredCount": queries - 1, "failureCount": 1, "formatErrorCount": 0,
             "refusedCount": 0, "notImplementedCount": 0, "droppedCount": 0, "truncatedCount": 0, "abortionCount": 0, "runningCount": 0,
-            "averageResponseTime": 0.02, "exceptionRouteCount": 2, "profileRouteCount": 0, "baseRouteCount": queries - 2,
+            "averageResponseTime": 0.02, "blockedCount": blocked, "exceptionRouteCount": 2, "profileRouteCount": 0, "baseRouteCount": queries - 2,
             "queriesByProtocol": ["https": queries - 4, "tls": 4]
         ]
         return try FakeBackend.decode([

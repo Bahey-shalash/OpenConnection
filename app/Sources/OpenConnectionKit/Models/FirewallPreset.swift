@@ -32,21 +32,21 @@ public enum FirewallPreset: CaseIterable, Sendable {
     }
     var summary: String {
         switch self {
-        case .balanced: tr("Recommended. What no rule or list blocks gets through, and nobody asks you.")
-        case .strict: tr("What you did not allow is blocked, and nobody asks you.")
+        case .balanced: tr("Recommended. Everything works as usual, except what your lists or you block. No questions.")
+        case .strict: tr("Only what you allowed gets through. No questions.")
         }
     }
     /// What still gets through, said before the person decides.
     var allowed: String {
         switch self {
-        case .balanced: tr("Still allowed: every app you did not block, also one you do not know yet.")
-        case .strict: tr("Still allowed: apps and services from Apple, looking up addresses, and what you allowed yourself.")
+        case .balanced: tr("Allowed: every app you did not block, new ones too.")
+        case .strict: tr("Allowed: apps and services from Apple, looking up addresses, and what you allowed yourself.")
         }
     }
     var blocked: String {
         switch self {
-        case .balanced: tr("Blocked: what is on your lists, and what you blocked yourself.")
-        case .strict: tr("Blocked until you allow it: every other app, also browsers, mail, backup and VPN apps that are not from Apple.")
+        case .balanced: tr("Blocked: what is on your lists and what you blocked yourself.")
+        case .strict: tr("Blocked until you allow it: every other app, including browsers, mail, backup and VPN apps that are not from Apple.")
         }
     }
     /// The name of the choice in the Edit menu, and what the strip says about it.
