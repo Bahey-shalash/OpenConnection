@@ -102,15 +102,29 @@ public struct RequestAuthorizer: Sendable {
     }
 
     /// What a change makes of the configuration as a whole, under the settings in force or, when they are what changes, under `proposed`. A
-    /// program that may change rules or settings needs a permission of its own for a change that lets more through (`ProtectionState`).
+    /// program that may change rules or settings needs a permission of its own for a change that lets more through (`ProtectionState`), and a
+    /// person who is no administrator leaves what is an administrator's to change as it was, however the change is written.
     func authorizeEffect(
         from current: (configuration: Configuration, active: String?), to next: (configuration: Configuration, active: String?),
         proposed: ServiceSettings? = nil, as actor: ConfigurationActor
     ) throws {
+        guard actor.isAdministrator || !touchesWhatIsAdministrators(from: current.configuration, to: next.configuration, actor) else {
+            throw ServiceError.unauthorized
+        }
         guard actor.origin != .direct else { return }
         let before = try ProtectionState(current.configuration, activeProfileID: current.active, settings: settings, at: now)
         let after = try ProtectionState(next.configuration, activeProfileID: next.active, settings: proposed ?? settings, at: now)
         if after.opensMore(than: before) { try requireAccess([.reduceProtection], actor) }
+    }
+
+    /// The mode, the profiles, and the rules that this person may not change one by one: another person's and those in a group. "Allow Global Rule
+    /// Editing" reaches neither.
+    private func touchesWhatIsAdministrators(from old: Configuration, to new: Configuration, _ actor: ConfigurationActor) -> Bool {
+        func reserved(_ configuration: Configuration) -> [String: Rule] {
+            let rules = configuration.policy.rules.individual.filter { $0.userID != nil && !mayEdit($0, actor) }
+            return Dictionary(rules.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        }
+        return (old.policy.mode ?? .interactive) != (new.policy.mode ?? .interactive) || old.profiles != new.profiles || reserved(old) != reserved(new)
     }
 
     /// A new online list. A blocklist can only deny; a list of rules can allow anything, now or in a later version.

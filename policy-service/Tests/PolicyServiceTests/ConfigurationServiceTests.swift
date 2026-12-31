@@ -269,7 +269,10 @@ struct ConfigurationServiceTests {
             ("delete profile", .deleteProfile(id: "work"), [true, false, false, false]),
             ("mode", .setOperationMode(.silentDeny), [true, false, false, false]),
             ("switch profile", .setActiveProfile("work"), [true, true, true, false]),
-            ("replace", .replaceConfiguration(Configuration(policy: Policy(rules: []))), [true, false, true, false])
+            (
+                "replace", .replaceConfiguration(Configuration(policy: Policy(rules: []), profiles: [Profile(id: "work", name: "Work")])),
+                [true, false, true, false]
+            )
         ]
         return ["admin", "standard", "global", "noSwitching"].enumerated().flatMap { column, setup in
             rows.map { AuthorizationCase(name: $0.0, operation: $0.1, setup: setup, allowed: $0.2[column]) }
