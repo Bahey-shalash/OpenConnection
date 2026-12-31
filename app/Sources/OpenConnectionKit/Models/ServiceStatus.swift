@@ -83,7 +83,7 @@ import PolicyWire
 extension ConfigurationMirror {
     /// Reads which profile is active for this person, and how it became so.
     private func readActiveProfile() async {
-        guard let backend, let s = try? await backend.activeProfile() else { return }
+        guard let backend, let s = try? await backend.activeProfile(), isRemote else { return }
         status.activeProfileState = s
         applying { repository.activeProfileID = s.profileID }
         await profileWasNamed(s)
@@ -122,6 +122,8 @@ extension ConfigurationMirror {
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
         status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         status.codeRequirements = (try? await backend.codeRequirements()) ?? status.codeRequirements
+        // Disconnected meanwhile.
+        if !isRemote { status.clearLive() }
     }
     public func refreshSubscriptions() async {
         guard let backend else { return }

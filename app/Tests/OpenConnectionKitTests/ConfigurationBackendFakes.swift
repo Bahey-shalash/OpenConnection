@@ -241,6 +241,7 @@ actor FakeBackend: ConfigurationBackend {
         snapshotCalls.append(lists)
         if readsToFail > 0 {
             readsToFail -= 1
+            await onTheWay(.snapshot)
             throw AgentClientError.timedOut
         }
         if listsAreTooLarge && lists == .all { throw AgentClientError.oversizedReply }

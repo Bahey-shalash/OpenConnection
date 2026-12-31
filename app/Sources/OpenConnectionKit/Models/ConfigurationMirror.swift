@@ -140,8 +140,9 @@ import PolicyWire
             settingsSync.apply(settings)
             syncMessage = nil
             await refreshStatus()
-            status.repairs = (try? await backend.revisions())?.repairs
+            let repairs = (try? await backend.revisions())?.repairs
             guard mine == connectionNumber else { return }
+            status.repairs = repairs
             await startPush()
             // A window opened while this was read.
             if showsLists() && !askedForLists { await loadLists() }
@@ -255,15 +256,21 @@ import PolicyWire
     /// `afterRefusal`: the service's state is wanted even though newer edits are queued, because those are sent against it.
     func reloadConfiguration(afterRefusal: Bool = false) async {
         guard let backend else { return }
+        let mine = connectionNumber
         do {
             let snap = try await read(backend)
+            // Disconnected meanwhile: the app's own rules are back, and those of the service do not belong over them.
+            guard mine == connectionNumber else { return }
             // Two reloads can overlap and their answers change places. The service only counts up, so the older answer is dropped.
             guard snap.revision >= knownRevision else { return }
             // An edit made while we waited is not in this answer, and applying it would take the edit off the screen. Sending the edit
             // settles things: it is refused and everything read again if the service moved, and otherwise there was nothing new here.
             guard afterRefusal || pendingOps.isEmpty && !flushing.busy else { return }
             applyConfiguration(snap)
-        } catch { syncMessage = tr("The rules in the background service could not be read again. (%@)", errorText(error)) }
+        } catch {
+            guard mine == connectionNumber else { return }
+            syncMessage = tr("The rules in the background service could not be read again. (%@)", errorText(error))
+        }
     }
     /// The service saved our settings and reported its revisions. Settings do not move the rules' revision, so another one means that the rules
     /// were changed elsewhere: read them. Our own change in flight sorts itself out when the service answers it.
@@ -288,15 +295,15 @@ import PolicyWire
             guard let backend, ticket == profileRequestID else { return }
             do {
                 let state = try await backend.setActiveProfile(id)
-                guard ticket == profileRequestID else { return }
+                guard ticket == profileRequestID, isRemote else { return }
                 status.activeProfileState = state
                 syncMessage = nil
                 await reloadConfiguration()  // the profile's operation mode is part of the effective mode
             } catch {
-                guard ticket == profileRequestID else { return }
+                guard ticket == profileRequestID, isRemote else { return }
                 syncMessage = errorText(error)
                 onAnswer(tr("The change was not saved: %@", errorText(error)))
-                if let state = try? await backend.activeProfile() {
+                if let state = try? await backend.activeProfile(), isRemote {
                     status.activeProfileState = state
                     applying { repository.activeProfileID = state.profileID }
                 }
@@ -327,6 +334,7 @@ import PolicyWire
             }
             do {
                 let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: operations))
+                guard isRemote else { return }
                 knownRevision = result.revision
                 (remoteEffectiveMode, profileOfMode) = (result.effectiveMode, result.activeProfileID)
                 applying { repository.activeProfileID = result.activeProfileID }
@@ -334,6 +342,7 @@ import PolicyWire
                 lastChangeFailed = false
                 onAnswer(nil)
             } catch {
+                guard isRemote else { return }
                 lastChangeFailed = true
                 dropEdits(batch, after: error)
                 syncMessage = errorText(error)
@@ -357,6 +366,7 @@ import PolicyWire
         backend.setChangeHandler { [weak self] note in Task { @MainActor in await self?.handleChange(note) } }
         do {
             let first = try await backend.subscribeToChanges()
+            guard isRemote else { return }
             lastPushSequence = first.sequence
             pushActive = true
             // Nothing is pushed for a change made after our read and before this subscription; the reply's revision shows it.
@@ -379,7 +389,7 @@ import PolicyWire
         let kinds = gap ? Set(ChangeKind.allCases) : Set(note.kinds)
         if kinds.contains(.configuration) || kinds.contains(.activeProfile), pendingOps.isEmpty, !flushing.busy { await reloadConfiguration() }
         if kinds.contains(.configuration) || kinds.contains(.activeProfile) { scheduleRevisionCheck() }
-        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile() {
+        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile(), isRemote {
             status.activeProfileState = s
             applying { repository.activeProfileID = s.profileID }
         }
@@ -424,6 +434,7 @@ import PolicyWire
         lastPoll = now
         do {
             let revs = try await backend.revisions()
+            guard isRemote else { return }
             status.repairs = revs.repairs
             if revs.revision != knownRevision || !refusedEdits.isEmpty { await reloadConfiguration() }
             if revs.settingsRevision != settingsSync.knownRevision { await settingsSync.readIfMoved() }
@@ -431,6 +442,6 @@ import PolicyWire
                 if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }
                 await refreshStatus()
             }
-        } catch { syncMessage = errorText(error) }
+        } catch { if isRemote { syncMessage = errorText(error) } }
     }
 }

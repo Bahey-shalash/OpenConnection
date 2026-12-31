@@ -161,8 +161,9 @@ extension SettingsEnvelope {
     func readIfMoved() async {
         await inFlight.waitForTurn()
         guard task == nil, !pushInFlight, let backend = mirror?.backend, let snap = try? await backend.settingsSnapshot() else { return }
-        // Again after the wait: a setting changed meanwhile is not overwritten, and an answer older than our own save is dropped.
-        guard task == nil, !pushInFlight, snap.revision > knownRevision else { return }
+        // Again after the wait: a setting changed meanwhile is not overwritten, an answer older than our own save is dropped, and one that comes
+        // after the disconnect does not belong on the local file.
+        guard mirror?.isRemote == true, task == nil, !pushInFlight, snap.revision > knownRevision else { return }
         apply(snap)
     }
 
@@ -199,6 +200,7 @@ extension SettingsEnvelope {
         do {
             let data = try envelope().encoded(within: ConfigurationWire.maximumSettingsBytes)
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
+            guard mirror.isRemote else { return }
             knownRevision = revs.settingsRevision
             mirror.onAnswer(nil)
             await mirror.settingsWereWritten(serviceRevision: revs.revision)
@@ -207,7 +209,7 @@ extension SettingsEnvelope {
             guard mirror.isRemote else { return }
             if case AgentClientError.service(.revisionConflict(_)) = error {
                 mirror.syncMessage = tr("Settings changed elsewhere; the service's copy was loaded.")
-                if let snap = try? await backend.settingsSnapshot() { apply(snap) }
+                if let snap = try? await backend.settingsSnapshot(), mirror.isRemote { apply(snap) }
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
