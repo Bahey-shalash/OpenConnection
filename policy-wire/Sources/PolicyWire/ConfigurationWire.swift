@@ -421,6 +421,15 @@ public struct HideRequest: Codable, Sendable {
     @RequestVersion public var version = WireVersion.agent
     public var flowIDs: [String]
     public init(flowIDs: [String]) { self.flowIDs = flowIDs }
+    /// Whether `id` can name a row of the connection list: a flow's canonical UUID, or `lookup-<UUID>-<number>`, a blocked lookup.
+    public static func isRowID(_ id: String) -> Bool {
+        let prefix = "lookup-"
+        guard id.hasPrefix(prefix) else { return UUID(uuidString: id)?.uuidString == id }
+        let rest = id.dropFirst(prefix.count)
+        let run = String(rest.prefix(36))
+        guard UUID(uuidString: run)?.uuidString == run, let number = UInt64(rest.dropFirst(37)) else { return false }
+        return id == "lookup-\(run)-\(number)"
+    }
 }
 public struct HideResult: Codable, Equatable, Sendable {
     public var hiddenInTraffic: Int

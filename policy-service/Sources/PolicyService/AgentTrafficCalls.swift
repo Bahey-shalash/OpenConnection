@@ -69,7 +69,7 @@ struct AgentTrafficCalls: Sendable {
     /// Hides connections the caller sees as its own (another person's never). One store keeps them, so both counts of the reply are its count.
     func hideConnections(_ payload: Data) async throws -> Data {
         let request = try AgentPayload.decode(HideRequest.self, payload)
-        guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }) else {
+        guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy(HideRequest.isRowID) else {
             throw ServiceReplyError.invalid("Flow IDs must be canonical UUIDs")
         }
         let hidden = try await available(traffic).hide(userID: viewer, systemAccounts: system, flowIDs: request.flowIDs)
