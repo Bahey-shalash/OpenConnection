@@ -116,6 +116,14 @@ struct ChartWindowTests {
         #expect(text.contains("1"), "\(text): 59 gaps and one bucket are one hour")
     }
 
+    @Test("paged back, the label gives the dates of the bars and does not call them the last ones")
+    func pagedBackItNamesTheDates() {
+        let shown = points(60)
+        let text = ChartWindow.spanText(shown, range: .hour, atNewest: false)
+        #expect(!text.hasPrefix(tr("Last") + " "))
+        #expect(text == (shown[0].date..<shown[59].date.addingTimeInterval(60)).formatted(date: .abbreviated, time: .shortened))
+    }
+
     @Test("the bar at a moment is the last one that began by then, and there is none outside of the series")
     func barAtAMoment() {
         let series = points(3)

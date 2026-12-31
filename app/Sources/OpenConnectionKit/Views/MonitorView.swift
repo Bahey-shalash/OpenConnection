@@ -424,7 +424,8 @@ private struct MonitorChartPanel: View {
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
             HStack(spacing: 2) {
                 chartButton("chevron.left", "Earlier", disabled: !window.canPageEarlier(count: count)) { window.pageEarlier(count: count) }
-                Text(verbatim: moment.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? ChartWindow.spanText(pts, range: monitor.range))
+                let span = ChartWindow.spanText(pts, range: monitor.range, atNewest: window.isAtNewest)
+                Text(verbatim: moment.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? span)
                     .font(.callout).lineLimit(1).minimumScaleFactor(0.8).frame(maxWidth: .infinity)
                 chartButton("chevron.right", "Later", disabled: window.isAtNewest) { window.pageLater(count: count) }
             }.padding(.horizontal, Theme.Spacing.pt4).background(Theme.panelBackground, in: Capsule())
