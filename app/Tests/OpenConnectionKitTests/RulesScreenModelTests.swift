@@ -124,12 +124,12 @@ import Testing
         let (history, repository) = (graph.history, graph.store.repository)
         try repository.add(allow("a"), approved: true)
         try history.perform("Delete Rule", saying: "Rule deleted") { try repository.delete(ruleIDs: ["a"]) }
-        history.performImport(saying: "1 rules imported") { notes in notes(["Note."]) }
+        history.performImport { told in told(.init(count: 1, notes: ["Note."])) }
         #expect(history.said?.text == "1 rules imported. Note.")
         #expect(history.said?.offersUndo == false, "the file changed nothing: Undo would bring back the deleted rule")
-        try history.performImport(saying: "1 rules imported") { notes in
+        try history.performImport { told in
             _ = try repository.addGroup(name: "Office")
-            notes(["Note."])
+            told(.init(count: 1, notes: ["Note."]))
         }
         #expect(history.said?.offersUndo == true)
     }

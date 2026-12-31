@@ -301,8 +301,8 @@ struct RuleImportSheet: View {
     }
     private func take() {
         do {
-            let group = try history.performImport(saying: tr("%lld rules imported", count: rules.count)) { notes in
-                try screen.importRules(rules, into: target, named: name, strategy: strategy, notes: notes)
+            let group = try history.performImport { told in
+                try screen.importRules(rules, into: target, named: name, strategy: strategy, told: told)
             }
             onImported(group)
             dismiss()

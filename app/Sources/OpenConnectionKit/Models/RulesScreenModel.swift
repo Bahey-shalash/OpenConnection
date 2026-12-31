@@ -310,29 +310,34 @@ extension RuleSidebarItem {
         try repository.makePermanent(ruleIDs: ids)
     }
     /// Moves rules into a group, or out of every group.
-    public func move(_ ids: [String], toGroup group: String?) throws {
+    @discardableResult public func move(_ ids: [String], toGroup group: String?) throws -> Int {
         try change(ids) { $0.groupID = group }
     }
     /// Makes rules apply in one profile, or in every profile.
-    public func add(_ ids: [String], toProfile profile: String?) throws {
+    @discardableResult public func add(_ ids: [String], toProfile profile: String?) throws -> Int {
         try change(ids) { $0.profileID = profile }
     }
-    private func change(_ ids: [String], _ edit: (inout Rule) -> Void) throws {
+    /// Returns how many rules it changed.
+    private func change(_ ids: [String], _ edit: (inout Rule) -> Void) throws -> Int {
+        var changed = 0
         let blocklists = Set(repository.blocklists.map(\.id))
         for id in ids {
             // An entry of a blocklist belongs to its list.
             guard var rule = repository.rule(id), !(rule.groupID.map(blocklists.contains) ?? false) else { continue }
             let old = rule
             edit(&rule)
-            if rule != old { try repository.update(rule) }
+            guard rule != old else { continue }
+            try repository.update(rule)
+            changed += 1
         }
+        return changed
     }
-    /// Puts the rules of a file into a group, or into a new one with the file's name. `notes` gets what is to be said about their owners.
+    /// Puts the rules of a file into a group, or into a new one with the file's name. `told` gets what came of it.
     public func importRules(
-        _ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy, notes: ([String]) -> Void = { _ in }
+        _ rules: [Rule], into group: String?, named name: String, strategy: RuleImportStrategy, told: (RuleRepository.ImportedRules) -> Void = { _ in }
     ) throws -> String {
         let target = try group ?? repository.addGroup(name: name).id
-        do { notes(try repository.importRules(rules, intoGroup: target, strategy: strategy)) } catch {
+        do { told(try repository.importRules(rules, intoGroup: target, strategy: strategy)) } catch {
             // Rules that are refused leave no empty group behind, whose name would then be taken.
             if group == nil { try repository.deleteGroup(target, deleteRules: true) }
             throw error

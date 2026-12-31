@@ -112,10 +112,15 @@ extension RuleRepository {
         }
         return (group, incoming.count, parsed.rejectedLineNumbers)
     }
-    /// Merges a rule file (our JSON policy format) into a group with a chosen strategy. Returns what is to be said about whose rules they are.
+    /// What importing a file of rules did: how many it brought, and what is to be said about whose they are.
+    public struct ImportedRules: Equatable, Sendable {
+        public var count = 0
+        public var notes: [String] = []
+    }
+    /// Merges a rule file (our JSON policy format) into a group with a chosen strategy.
     @discardableResult public func importRules(
         _ rules: [Rule], intoGroup id: String, strategy: RuleImportStrategy, hasAccount: (UInt32) -> Bool = { getpwuid($0) != nil }
-    ) throws -> [String] {
+    ) throws -> ImportedRules {
         try guardEditing()
         // Such a file does not say who made it, so only a number that has no account here can be this person's earlier one.
         let owned = rules.compactMap(\.userID).map { ($0, 1) }
@@ -156,7 +161,8 @@ extension RuleRepository {
         let after = Set(policy.rules.map(\.id))
         emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + changed.map { .upsertRule($0) })
         persist()
-        return owners.notes
+        // Rules that were there already did not come from the file, unless it took the place of all of them.
+        return ImportedRules(count: strategy == .replaceGroup ? self.rules(inGroup: id).count : changed.count, notes: owners.notes)
     }
     public func exportRules(inGroup id: String) throws -> Data {
         let encoder = JSONEncoder()

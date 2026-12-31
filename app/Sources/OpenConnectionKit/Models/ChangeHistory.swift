@@ -63,6 +63,10 @@ import Observation
     /// Makes a change that can be taken back. `name` is its name in the Edit menu ("Delete Rule"). With `saying` the strip shows it as well:
     /// for something that leaves the screen, or happens where the person is not looking. A change inside a change belongs to the outer one.
     @discardableResult public func perform<Result>(_ name: String, saying text: String? = nil, _ change: () throws -> Result) rethrows -> Result {
+        try perform(name, telling: { _ in text }, change)
+    }
+    /// The same when only the result tells what there is to say.
+    @discardableResult func perform<Result>(_ name: String, telling text: (Result) -> String?, _ change: () throws -> Result) rethrows -> Result {
         guard !isPerforming else { return try change() }
         isPerforming = true
         defer { isPerforming = false }
@@ -75,7 +79,7 @@ import Observation
             remember(PolicyChange(from: before, to: repository.mark), as: name, saying: nil, partial: partial)
             throw error
         }
-        remember(PolicyChange(from: before, to: repository.mark), as: name, saying: text, partial: partial)
+        remember(PolicyChange(from: before, to: repository.mark), as: name, saying: text(result), partial: partial)
         return result
     }
     private func remember(_ made: PolicyChange, as name: String, saying text: String?, partial: Set<String>) {

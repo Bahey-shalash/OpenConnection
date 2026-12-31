@@ -194,10 +194,10 @@ import Testing
             var rule = Rule(id: "u\(other)", action: .deny, destination: Destination(.domain, "u\(other).example.com"))
             rule.userID = other
             let forAll = Rule(id: "all\(other)", action: .deny, destination: Destination(.domain, "all\(other).example.com"))
-            let notes = try repository.importRules([rule, forAll], intoGroup: group, strategy: .retainExisting) { _ in exists }
+            let imported = try repository.importRules([rule, forAll], intoGroup: group, strategy: .retainExisting) { _ in exists }
             #expect(try self.rule(rule.id).userID == owner)
             #expect(try self.rule(forAll.id).userID == nil, "a rule for everybody stays one")
-            #expect(notes.count == 1, "it is said which")
+            #expect(imported.notes.count == 1, "it is said which")
         }
     }
 
@@ -392,5 +392,38 @@ extension RulesInteractionTests {
         graph.history.undo()
         #expect(repository.profiles.isEmpty)
         #expect(repository.activeProfileID == nil)
+    }
+
+    @Test("what is said counts the rules that changed, not the ones that were picked or in the file")
+    func onlyWhatChangedIsCounted() throws {
+        let group = try repository.addGroup(name: "Work").id
+        let profile = try graph.profiles.create(name: "Home", mode: .interactive, networks: []).id
+        func said() -> String? { graph.history.said?.text }
+        actions(.all).move(["a"], toGroup: group)
+        actions(.all).move(["a", "b"], toGroup: group)
+        #expect(said() == "1 rules moved to Work")
+        actions(.all).move(["a", "b", "c"], toGroup: nil)
+        #expect(said() == "2 rules taken out of their group")
+        actions(.all).add(["a"], toProfile: profile)
+        actions(.all).add(["a", "b", "c"], toProfile: profile)
+        #expect(said() == "2 rules added to Home")
+        repository.markUnapprovedWhenSeen("b")
+        actions(.all).approve(["a", "b", "c"])
+        #expect(said() == "1 rules approved")
+
+        let file = [Self.allow("n"), Self.allow("m")].enumerated().map { index, rule in
+            var rule = rule
+            rule.destination = Destination(.domain, "file\(index).example")
+            return rule
+        }
+        for (rules, strategy, count) in [([file[0]], RuleImportStrategy.retainExisting, 1), (file, .retainExisting, 1), (file, .replaceGroup, 2)] {
+            try graph.history.performImport { told in
+                _ = try screen.importRules(rules, into: group, named: "", strategy: strategy) { imported in
+                    #expect(imported.count == count)
+                    told(imported)
+                }
+            }
+        }
+        #expect(repository.rules(inGroup: group).count == 2)
     }
 }

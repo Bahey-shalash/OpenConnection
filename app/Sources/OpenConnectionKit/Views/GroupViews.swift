@@ -115,8 +115,8 @@ struct GroupInspector: View {
                 error = tr("This file holds no rules.")
                 return
             }
-            try history.performImport(saying: tr("%lld rules imported", count: rules.count)) { notes in
-                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy, notes: notes)
+            try history.performImport { told in
+                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy, told: told)
             }
         } catch { self.error = tr("Import failed: %@", errorText(error)) }
     }

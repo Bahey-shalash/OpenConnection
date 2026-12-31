@@ -19,6 +19,10 @@ import PolicyCore
     func perform(_ name: String, saying: String? = nil, _ work: () throws -> Void) {
         apply { try history.perform(name, saying: saying, work) }
     }
+    /// Says how many rules the work changed: what was picked may hold rules that were like that already.
+    private func tell(_ name: String, _ saying: (Int) -> String, of work: () throws -> Int) {
+        apply { try history.perform(name, telling: saying, work) }
+    }
     func delete(_ ids: Set<String>, asked: Bool = false) {
         guard !ids.isEmpty else { return }
         if ids.count > ChangeHistory.largest && !asked { return ask(ids) }
@@ -30,8 +34,9 @@ import PolicyCore
         perform(tr("Dismiss Rules"), saying: tr("%lld rules dismissed", count: ids.count)) { try screen.remove(ids, from: item) }
     }
     func approve(_ ids: Set<String>) {
-        repository.approve(ruleIDs: Array(ids))
-        history.say(tr("%lld rules approved", count: ids.count))
+        let new = ids.filter { !repository.metadata(for: $0).approved }
+        repository.approve(ruleIDs: Array(new))
+        history.say(tr("%lld rules approved", count: new.count))
     }
     func approveAndNext(_ selection: Set<String>, _ list: [RuleRow]) {
         guard let next = screen.approveAndNext(selection: selection, visible: list) else { return }
@@ -70,15 +75,20 @@ import PolicyCore
         ) { try screen.makeExpiredPermanent(ids) }
     }
     func move(_ ids: Set<String>, toGroup group: String?) {
-        let said =
-            group.map { tr("%lld rules moved to %@", count: ids.count, repository.groupName($0)) }
-            ?? tr("%lld rules taken out of their group", count: ids.count)
-        perform(tr("Move to Group"), saying: said) { try screen.move(Array(ids), toGroup: group) }
+        let name = group.map(repository.groupName)
+        tell(tr("Move to Group")) { count in
+            name.map { tr("%lld rules moved to %@", count: count, $0) } ?? tr("%lld rules taken out of their group", count: count)
+        } of: {
+            try screen.move(Array(ids), toGroup: group)
+        }
     }
     func add(_ ids: Set<String>, toProfile profile: String?) {
         let name = profile.flatMap { id in repository.profiles.first { $0.id == id }?.name }
-        let said = name.map { tr("%lld rules added to %@", count: ids.count, $0) } ?? tr("%lld rules now apply in every profile", count: ids.count)
-        perform(tr("Add to Profile"), saying: said) { try screen.add(Array(ids), toProfile: profile) }
+        tell(tr("Add to Profile")) { count in
+            name.map { tr("%lld rules added to %@", count: count, $0) } ?? tr("%lld rules now apply in every profile", count: count)
+        } of: {
+            try screen.add(Array(ids), toProfile: profile)
+        }
     }
     func save(_ id: String) {
         guard let rule = repository.rule(id) else { return }
@@ -118,12 +128,13 @@ import PolicyCore
 
 extension ChangeHistory {
     /// An import of rules as one step that can be taken back, said with what else there is to know about the file.
-    @discardableResult func performImport<Result>(saying imported: String, _ change: (([String]) -> Void) throws -> Result) rethrows -> Result {
+    @discardableResult func performImport<Result>(_ change: ((RuleRepository.ImportedRules) -> Void) throws -> Result) rethrows -> Result {
         let before = said?.id
-        var about: [String] = []
-        let result = try perform(tr("Import Rules"), saying: imported) { try change { about = $0 } }
+        var brought = RuleRepository.ImportedRules()
+        var imported: String { tr("%lld rules imported", count: brought.count) }
+        let result = try perform(tr("Import Rules"), telling: { _ in imported }, { try change { brought = $0 } })
         // Only a strip of this step may offer its Undo: a file that changed nothing leaves the strip of the step before.
-        if !about.isEmpty { say((["\(imported)."] + about).joined(separator: " "), offersUndo: said?.id != before && said?.offersUndo == true) }
+        if !brought.notes.isEmpty { say((["\(imported)."] + brought.notes).joined(separator: " "), offersUndo: said?.id != before && said?.offersUndo == true) }
         return result
     }
 }
