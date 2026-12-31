@@ -46,6 +46,8 @@ struct UnfoldReveal: NSViewRepresentable {
         /// The page grows in steps of its own. Until it has room for all of the fold the opening goes on, however long a busy Mac takes.
         private var pageIsShort = false
         private var isWatching = false
+        /// Where the page stood last, and how long it was.
+        private var stood: (top: CGFloat, length: CGFloat)?
         private static let rest: TimeInterval = 2
         private var now: TimeInterval { SystemClock().uptime() }
         func follow(_ number: Int) {
@@ -80,6 +82,15 @@ struct UnfoldReveal: NSViewRepresentable {
             NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: NSView.frameDidChangeNotification, object: page)
             let byHand = NSScrollView.willStartLiveScrollNotification
             NotificationCenter.default.addObserver(self, selector: #selector(scrolledByHand), name: byHand, object: scroll)
+            NotificationCenter.default.addObserver(self, selector: #selector(pageMoved), name: NSView.boundsDidChangeNotification, object: scroll.contentView)
+        }
+        /// The keyboard, the scroll bar and an old wheel tell nothing before they scroll. Following only ever moves down, so a page that goes up went
+        /// by hand, unless it got shorter.
+        @objc private func pageMoved() {
+            guard let scroll = enclosingScrollView, let page = scroll.documentView else { return }
+            let now = (top: scroll.contentView.bounds.minY, length: page.frame.height)
+            if let stood, now.top < stood.top - 1, now.length >= stood.length { scrolledByHand() }
+            stood = now
         }
         @objc private func pageChanged() { layoutChanged() }
         @objc private func scrolledByHand() { (followsUntil, hasGrown, pageIsShort) = (0, true, false) }
