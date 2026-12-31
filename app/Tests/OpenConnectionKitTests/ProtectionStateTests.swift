@@ -116,4 +116,17 @@ import Testing
         #expect(controls.protection == .noService, "another try that fails is no new loss")
         await until("the message") { graph.store.syncMessage == RuleRepository.serviceAwayMessage }
     }
+
+    @Test("nothing is shown as chosen until the service has said what is set")
+    func nothingIsChosenUntilTheServiceSaysSo() async {
+        let graph = AppGraph.testing()
+        let controls = graph.controls
+        controls.beginStart()
+        #expect(controls.knownMode == .interactive && controls.canSwitch, "a copy without a service has only its own file")
+        controls.expectsService = { true }
+        #expect(controls.knownMode == nil && !controls.canSwitch)
+        let backend = FakeBackend()
+        await graph.store.attach(backend)
+        #expect(controls.knownMode == controls.operationMode && controls.canSwitch)
+    }
 }

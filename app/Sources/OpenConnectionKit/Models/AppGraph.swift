@@ -294,6 +294,7 @@ public struct AppPorts {
                 if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
             }
         }
+        controls.expectsService = { [service] in service.configured }
         monitor.feed.onWatch = { [service] in service.pollSoon() }
         service.pollInterval = { [weak self] in self?.pollInterval ?? 2 }
         service.onPoll = { [alerts, monitor, store, listFailures] in

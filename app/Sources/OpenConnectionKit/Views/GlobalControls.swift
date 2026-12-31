@@ -45,15 +45,17 @@ struct NewAppsPicker: View {
     /// The words above the choice instead of beside it.
     var stacked = false
     var body: some View {
-        @Bindable var controls = controls
         // The panel is too narrow for one line in most languages.
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             Text("When a new app connects").accessibilityHidden(true)  // the choice is called so
-            SegmentedChoice("When a new app connects", selection: $controls.operationMode, options: OperationMode.allCases.map { ($0, $0.shortTitle) })
-                .fixedSize()
+            SegmentedChoice(
+                "When a new app connects", selection: Binding(get: { controls.knownMode }, set: { if let mode = $0 { controls.operationMode = mode } }),
+                options: OperationMode.allCases.map { ($0, $0.shortTitle) }
+            )
+            .fixedSize()
         }
-        .help(Text(verbatim: controls.operationMode.promise))
+        .help(Text(verbatim: controls.knownMode?.promise ?? ""))
     }
 }
 
