@@ -63,6 +63,16 @@ struct EncryptedSettingsStoreTests {
         #expect(next == 2)
     }
 
+    @Test("settings of the largest size that is saved can be read and changed again")
+    func theLargestSettingsCanBeReadAgain() async throws {
+        let url = try scratch.privateDirectory().appendingPathComponent("settings.enc")
+        let store = EncryptedSettingsStore(url: url, keys: keys, keyIdentifier: "k1", maximumBytes: 50_000)
+        let largest = Data(repeating: 7, count: 50_000)
+        try await store.save(largest, expectedRevision: nil)
+        #expect(try await store.load()?.data == largest)
+        #expect(try await store.save(Data("{}".utf8), expectedRevision: 1) == 2)
+    }
+
     /// A folder that cannot be searched makes every check of the file fail. That is not "no file yet": a save would start over at revision 1.
     @Test("a file that cannot be checked is an error, not an empty store")
     func aFileThatCannotBeCheckedIsAnError() async throws {
