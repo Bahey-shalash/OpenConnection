@@ -46,10 +46,10 @@ enum RuleCommand {
         let snapshot = try await ctx.service().configuration(includeBlocklistRules: false)
         let blocklists = Set((snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
         let rules = snapshot.configuration.policy.rules.filter { !($0.groupID.map(blocklists.contains) ?? false) }
-        if args.flag("json") { return ctx.out(try Format.json(rules)) }
-        if rules.isEmpty { return ctx.line("No rules.") }
+        if args.flag("json") { return ctx.raw(try Format.json(rules)) }
+        if rules.isEmpty { return ctx.out("No rules.") }
         let groups = try await GroupNames.load(from: try ctx.service(), for: snapshot.configuration.policy.groups ?? [])
-        ctx.out(
+        ctx.raw(
             Format.table(
                 ["ID", "ACTION", "STATE", "DESTINATION", "PORTS", "USER", "GROUP", "PROGRAM"],
                 rules.map { row($0, groups) }))
@@ -88,7 +88,7 @@ enum RuleCommand {
         rule.userID = args.flag("all-users") ? nil : service.principal.userID
         let revision = try await service.revisions().revision
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(rule)]))
-        ctx.line("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
+        ctx.out("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
     }
     /// nil for 'any', which needs a program: without one it would decide about everything this Mac does.
     private static func destination(_ text: String, _ args: ParsedArguments) throws -> Destination? {
@@ -138,6 +138,6 @@ enum RuleCommand {
         }
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
         let done = verb == "remove" ? "Removed" : verb == "enable" ? "Enabled" : "Disabled"
-        ctx.line("\(done) \(operations.count) \(operations.count == 1 ? "rule" : "rules").")
+        ctx.out("\(done) \(operations.count) \(operations.count == 1 ? "rule" : "rules").")
     }
 }

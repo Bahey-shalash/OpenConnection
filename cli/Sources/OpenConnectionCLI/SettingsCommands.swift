@@ -31,17 +31,20 @@ enum SettingsCommands {
             return
         }
         if args.flag("json") {
-            ctx.out(String(decoding: value.encoded(pretty: true), as: UTF8.self))
+            ctx.raw(String(decoding: value.encoded(pretty: true), as: UTF8.self))
             return
         }
-        for (key, leaf) in value.flattened() { ctx.line("\(key) = \(leaf.compact)") }
+        for (key, leaf) in value.flattened() { ctx.out("\(key) = \(leaf.compact)") }
     }
 
     static let readSpec = CommandSpec(
         "read-preference", summary: "Read one or more preference values.",
         options: [OptionSpec("j", "json", help: "Print values as JSON (strings quoted).")],
         positionals: [PositionalSpec("preference key", required: true, variadic: true)],
-        notes: ["One key prints just its value; several keys print key = value lines. A missing key is an error (exit 1)."])
+        notes: [
+            "One key prints just its value; several keys print key = value lines. A missing key is an error (exit 1).",
+            "Without --json a tab, a line break or another control character in a value is shown as ?; --json gives the value as it is stored."
+        ])
     static func read(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let (value, _) = try await load(ctx)
         var missing: [String] = []
@@ -52,7 +55,7 @@ enum SettingsCommands {
             }
             let text = args.flag("json") ? String(decoding: found.encoded(), as: UTF8.self) : found.compact
             let shown = args.positionals.count == 1 ? text : "\(key) = \(text)"
-            args.flag("json") ? ctx.out(shown) : ctx.line(shown)
+            args.flag("json") ? ctx.raw(shown) : ctx.out(shown)
         }
         if !missing.isEmpty { throw CLIError.failure("no value for: " + missing.joined(separator: ", ")) }
     }
@@ -188,7 +191,7 @@ enum SettingsCommands {
             permissions: ProgramAccess.allCases.filter(permitted.contains).map(\.rawValue),
             permissionsUntil: origin == .direct || permitted.isEmpty ? nil : s.programAccessUntil, notes: notes)
         if args.flag("json") {
-            ctx.out(try Format.json(report))
+            ctx.raw(try Format.json(report))
             return
         }
         let rights =
@@ -199,9 +202,10 @@ enum SettingsCommands {
             }
         let titles = ProgramAccess.allCases.filter(permitted.contains).map(\.title).joined(separator: ", ")
         let until = report.permissionsUntil.map { " (until \(Format.timestamp(unix: $0, zone: ctx.env.timeZone)))" } ?? ""
-        ctx.out(
+        // Laid out here; the two words from the service are cleaned where they are put in.
+        ctx.raw(
             """
-            User:                          \(report.userID) (\(report.session))
+            User:                          \(report.userID) (\(Format.printable(report.session)))
             Client started from:           \(origin == .direct
                 ? "the app" : origin == .terminal ? "the command line" : "a scripting host")
             Permitted to this client:      \(titles.isEmpty ? "nothing" : titles + until)

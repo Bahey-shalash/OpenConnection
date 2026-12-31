@@ -31,7 +31,7 @@ enum StatusCommand {
     static func run(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let service = try ctx.service()
         let (report, names) = try await report(from: service)
-        ctx.out(args.flag("json") ? try Format.json(report) : lines(report, names: names).map(Format.printable).joined(separator: "\n"))
+        ctx.raw(args.flag("json") ? try Format.json(report) : lines(report, names: names).map(Format.printable).joined(separator: "\n"))
         guard report.filtering else { throw CLIError.failure("connections are not checked") }
     }
 

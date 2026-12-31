@@ -20,10 +20,10 @@ enum ManagementCommands {
             let snapshot = try await service.configuration(includeBlocklistRules: false)
             let chosen = try match(name, in: snapshot.configuration.profiles.map { ($0.id, $0.name) }, what: "profile")
             let state = try await service.setActiveProfile(chosen)
-            ctx.line("Activated profile \(label(chosen, snapshot.configuration.profiles))\(state.persisted ? "" : " (not saved: it will be lost at restart)")")
+            ctx.out("Activated profile \(label(chosen, snapshot.configuration.profiles))\(state.persisted ? "" : " (not saved: it will be lost at restart)")")
         } else if args.flag("deactivate-all") {
             let state = try await service.setActiveProfile(nil)
-            ctx.line("Deactivated all profiles\(state.persisted ? "" : " (not saved: it will be lost at restart)")")
+            ctx.out("Deactivated all profiles\(state.persisted ? "" : " (not saved: it will be lost at restart)")")
         } else {
             let snapshot = try await service.configuration(includeBlocklistRules: false)
             let active = try await service.activeProfile()
@@ -36,12 +36,12 @@ enum ManagementCommands {
                     var priority: Int
                     var active: Bool
                 }
-                ctx.out(
+                ctx.raw(
                     try Format.json(profiles.map { Row(id: $0.id, name: $0.name, mode: $0.mode, priority: $0.priority, active: $0.id == active.profileID) }))
             } else if profiles.isEmpty {
-                ctx.line("No profiles defined.")
+                ctx.out("No profiles defined.")
             } else {
-                ctx.out(
+                ctx.raw(
                     Format.table(
                         ["", "ID", "NAME", "MODE", "PRIORITY"],
                         profiles.map {
@@ -114,7 +114,7 @@ enum ManagementCommands {
                     var rules: Int
                     var disabledInProfiles: [String]?
                 }
-                ctx.out(
+                ctx.raw(
                     try Format.json(
                         groups.map {
                             Row(
@@ -122,10 +122,10 @@ enum ManagementCommands {
                                 disabledInProfiles: $0.disabledInProfiles)
                         }))
             } else if groups.isEmpty {
-                ctx.line("No rule groups.")
+                ctx.out("No rule groups.")
             } else {
                 let profileNames = Dictionary(snapshot.configuration.profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
-                ctx.out(
+                ctx.raw(
                     Format.table(
                         ["STATE", "KIND", "ID", "NAME", "RULES", "OFF IN"],
                         groups.map {
@@ -210,7 +210,7 @@ enum ManagementCommands {
         if schedule != nil && args.flag("force") { throw CLIError.usage("--force goes with an update, not with --schedule") }
         let lists = try await service.subscriptions()
         if let copy = try await service.subscriptionStoreStatus().unreadableCopy {
-            ctx.line("The list of online lists could not be read and was kept as \(copy); add the lists again to keep them up to date.")
+            ctx.out("The list of online lists could not be read and was kept as \(copy); add the lists again to keep them up to date.")
         }
         let all = lists.filter { $0.descriptor.active || schedule != nil }
         func isApple(_ s: SubscriptionInfo) -> Bool { s.descriptor.id.lowercased().hasPrefix("apple") || s.descriptor.groupID.lowercased().hasPrefix("apple") }
@@ -235,13 +235,13 @@ enum ManagementCommands {
             selected = all.filter { wanted.contains($0.descriptor.id) }
         }
         if selected.isEmpty {
-            ctx.line("No matching active online lists.")
+            ctx.out("No matching active online lists.")
             return
         }
         if let schedule {
             for info in selected {
                 _ = try await service.setSubscriptionSchedule(id: info.descriptor.id, seconds: schedule)
-                ctx.line("\(title(info)): \(Self.scheduleName(schedule))")
+                ctx.out("\(title(info)): \(Self.scheduleName(schedule))")
             }
             return
         }
@@ -250,14 +250,14 @@ enum ManagementCommands {
             do {
                 let r = try await service.updateSubscription(id: info.descriptor.id, force: args.flag("force"))
                 if r.outcome == .failed || r.applyError != nil { failed += 1 }
-                ctx.line(
+                ctx.out(
                     "\(title(info)): " + "\(r.outcome.rawValue)\(r.detail.map { " - \($0)" } ?? "")"
                         + "\(r.applied ? ", applied (revision \(r.revision.map(String.init) ?? "?"))" : "")"
                         + "\(r.applyError.map { ", not applied: \($0)" } ?? "")"
                 )
             } catch {
                 failed += 1
-                ctx.line("\(title(info)): failed - \(Format.describe(error))")
+                ctx.out("\(title(info)): failed - \(Format.describe(error))")
             }
         }
         if failed > 0 { throw CLIError.failure("\(failed) of \(selected.count) updates failed") }

@@ -44,10 +44,10 @@ enum DNSCommands {
         if args.flag("metrics") {
             let snapshot = try await service.dnsMetrics()
             if json {
-                ctx.out(try Format.json(snapshot))
+                ctx.raw(try Format.json(snapshot))
                 return
             }
-            ctx.out(metricsText(snapshot, zone: ctx.env.timeZone))
+            ctx.raw(metricsText(snapshot, zone: ctx.env.timeZone))
             return
         }
         var filter = DNSLogFilter()
@@ -77,9 +77,11 @@ enum DNSCommands {
         repeat {
             let result = try await service.dnsLog(filter, limit: limit)
             if json && !stream {
-                ctx.out(try Format.json(result.entries))
+                ctx.raw(try Format.json(result.entries))
             } else {
-                for entry in result.entries { ctx.out(json ? try Format.json(entry, pretty: false) : text(entry, zone: ctx.env.timeZone)) }
+                for entry in result.entries {
+                    if json { ctx.raw(try Format.json(entry, pretty: false)) } else { ctx.out(text(entry, zone: ctx.env.timeZone)) }
+                }
             }
             printed += result.entries.count
             if result.missed > 0, !warnedGap {
@@ -120,7 +122,7 @@ enum DNSCommands {
         if let answers = e.answerSummary { line += "  \(answers)" } else if let message = e.message { line += "  \(message)" }
         if let rule = e.ruleID { line += "  blocked by \(e.groupID.map { "\($0) / " } ?? "")\(rule)" }
         if let process = e.process { line += "  [\((process as NSString).lastPathComponent)]" }
-        return Format.printable(line + Format.systemAccount(e.userID))
+        return line + Format.systemAccount(e.userID)
     }
 
     static func metricsText(_ snapshot: DNSMetricsSnapshot, zone: TimeZone) -> String {

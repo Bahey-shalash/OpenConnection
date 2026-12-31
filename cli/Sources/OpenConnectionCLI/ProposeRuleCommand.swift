@@ -44,8 +44,8 @@ enum ProposeRuleCommand {
         }
         proposal.process = try args.value("app").map(ctx.env.programIdentity)
         let result = try await ctx.service().proposeRule(proposal)
-        if args.flag("json") { return ctx.out(try Format.json(result)) }
+        if args.flag("json") { return ctx.raw(try Format.json(result)) }
         let program = proposal.process.map { " for \($0.path)" } ?? ""
-        ctx.line("Suggested: \(action.rawValue) \(target)\(program) (rule \(result.ruleID)). It does nothing until you allow it in the app.")
+        ctx.out("Suggested: \(action.rawValue) \(target)\(program) (rule \(result.ruleID)). It does nothing until you allow it in the app.")
     }
 }

@@ -60,7 +60,7 @@ enum OtherCommands {
         }
         let result = try await service.recryptConfiguration(expectedRevision: expected, newKeyIdentifier: newKey)
         if args.flag("json") {
-            ctx.out(try Format.json(result))
+            ctx.raw(try Format.json(result))
             return
         }
         ctx.out(
@@ -126,9 +126,9 @@ enum OtherCommands {
         }
         let shown = (names.isEmpty || !modes.isEmpty) ? current : current.filter { names.contains($0.name) }  // after a change, the whole new state
         if args.flag("json") {
-            ctx.out(try Format.json(shown))
+            ctx.raw(try Format.json(shown))
             return
         }
-        ctx.out(Format.table(["CATEGORY", "LEVEL", "SUBSYSTEM"], shown.map { [$0.name, $0.level.rawValue, $0.subsystem] }))
+        ctx.raw(Format.table(["CATEGORY", "LEVEL", "SUBSYSTEM"], shown.map { [$0.name, $0.level.rawValue, $0.subsystem] }))
     }
 }

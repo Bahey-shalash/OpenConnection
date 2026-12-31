@@ -148,7 +148,7 @@ enum ModelCommands {
                     + "; this tool follows build \(mismatch.expected)")
         }
         let losses = report.lossFindings
-        for finding in losses.prefix(25) { ctx.err("  " + Format.printable(finding.description)) }
+        for finding in losses.prefix(25) { ctx.err("  " + finding.description) }
         if losses.count > 25 { ctx.err("  ... and \(losses.count - 25) more") }
         let skipped = report.findings.filter { $0.ruleSkipped && !$0.isLoss }.reduce(0) { $0 + $1.count }
         if skipped > 0 { ctx.err("  \(skipped) temporary, expired or unmapped rule(s) were not carried over") }
@@ -171,7 +171,9 @@ enum ModelCommands {
             exportDate: ctx.env.now(), includeCloneExtensions: args.flag("clone-extensions"), additionalUserIDs: [userID],
             globalDefaults: defaults, failOnLoss: args.flag("strict"))
         let result: LSBackupExportResult
-        do { result = try LSBackup.export(snapshot.configuration, options: options) } catch let error as LSBackupError {
+        do { result = try LSBackup.export(snapshot.configuration, options: options) } catch LSBackupError.lossy(let findings) {
+            throw CLIError.failure("not exported: information would be lost (\(findings.count)):", lines: findings.map { "  - \($0)" })
+        } catch let error as LSBackupError {
             throw CLIError.failure("not exported: \(error)")
         }
         if let path = args.positionals.first {
@@ -248,12 +250,12 @@ enum ModelCommands {
         let options = LSBackupImportOptions(userMapping: userMap.isEmpty ? nil : userMap, now: ctx.env.now(), failOnLoss: args.flag("strict"))
         let result: LSBackupImportResult
         do { result = try LSBackup.import(data, options: options) } catch LSBackupError.lossy(let findings) {
-            for finding in findings.prefix(25) { ctx.err("  " + Format.printable(finding.description)) }
+            for finding in findings.prefix(25) { ctx.err("  " + finding.description) }
             throw CLIError.failure("the backup holds \(findings.count) item(s) this stack cannot carry over; nothing was restored (--strict)")
         } catch { throw CLIError.failure("this is not a usable .lsbackup file: \(error)") }
         printReport(result.report, ctx)
         if let id = result.defaultProfileID {
-            ctx.err("  note: the backup's default profile (\(Format.printable(id))) is not applied; use 'openconnection profile -a' to activate it")
+            ctx.err("  note: the backup's default profile (\(id)) is not applied; use 'openconnection profile -a' to activate it")
         }
         var settings: JSONValue?
         if !result.globalDefaults.isEmpty {

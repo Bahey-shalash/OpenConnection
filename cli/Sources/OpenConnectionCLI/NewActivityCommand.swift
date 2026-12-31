@@ -29,7 +29,7 @@ enum NewActivityCommand {
         if let text = args.value("last") { query.windowSeconds = try seconds(text) }
         query.process = try args.value("app").map { try ctx.env.programIdentity($0).path }
         let reply = try await ctx.service().trafficNewActivity(query)
-        if args.flag("json") { ctx.out(try Format.json(reply)) } else { report(reply, args, ctx) }
+        if args.flag("json") { ctx.raw(try Format.json(reply)) } else { report(reply, args, ctx) }
     }
 
     private static func seconds(_ text: String) throws -> Int64 {
@@ -69,11 +69,11 @@ enum NewActivityCommand {
             if program.newServerCount > 0 { facts.append("\(program.newServerCount) new \(program.newServerCount == 1 ? "server" : "servers")") }
             if kind == .notable || kind == .routine { facts.append("usually " + String(format: "%.1f", program.usualPerDay) + " a day") }
             facts += program.updates.map { "updated \(time($0))" }
-            ctx.out("  \(Format.printable(program.process)): " + facts.joined(separator: ", "))
+            ctx.out("  \(program.process): " + facts.joined(separator: ", "))
             guard servers else { continue }
             for server in program.newServers {
                 ctx.out(
-                    "    \(Format.printable(server.name))  since \(time(server.firstSeen))"
+                    "    \(server.name)  since \(time(server.firstSeen))"
                         + "  connections=\(server.connections) (\(server.allowed) allowed, \(server.denied) denied)"
                         + "  in=\(Format.bytes(server.bytesIn)) out=\(Format.bytes(server.bytesOut))" + (server.newToUser ? "  new to every program" : ""))
             }

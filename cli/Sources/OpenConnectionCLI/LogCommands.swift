@@ -64,11 +64,11 @@ enum LogCommands {
     }
     static func text(_ e: LogEntry, zone: TimeZone) -> String {
         let target = Format.target(e.host ?? e.remote, port: e.port, incoming: e.direction == "incoming")
-        return Format.printable(
+        return
             "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  "
-                + "\(e.transport) \(target)"
-                + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "")
-                + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))" + Format.systemAccount(e.user))
+            + "\(e.transport) \(target)"
+            + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "")
+            + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))" + Format.systemAccount(e.user)
     }
 
     static func log(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -91,9 +91,9 @@ enum LogCommands {
             }
             seen.formUnion(entries.map(\.flowID))
             if json && !stream {
-                ctx.out(try Format.json(entries))
+                ctx.raw(try Format.json(entries))
             } else if json {
-                for e in entries { ctx.out(try Format.json(e, pretty: false)) }
+                for e in entries { ctx.raw(try Format.json(e, pretty: false)) }
             } else {
                 for e in entries { ctx.out(text(e, zone: ctx.env.timeZone)) }
             }
@@ -174,10 +174,10 @@ enum LogCommands {
     }
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
         let target = Format.target(r.host ?? r.remoteAddress ?? "?", port: r.remotePort, incoming: r.direction == .incoming)
-        return Format.printable(
+        return
             "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  "
-                + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
-                + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")" + Format.systemAccount(r.userID))
+            + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
+            + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")" + Format.systemAccount(r.userID)
     }
 
     static func logTraffic(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -212,11 +212,11 @@ enum LogCommands {
             guard window == nil || window! > 0 else { throw CLIError.usage("--begin-date is in the future") }
             let ranks = try await service.trafficTop(TrafficTopQuery(dimension: dim, windowSeconds: window, metric: .totalBytes, limit: limit))
             if json {
-                ctx.out(try Format.json(ranks))
+                ctx.raw(try Format.json(ranks))
             } else if ranks.isEmpty {
                 ctx.out("No traffic recorded.")
             } else {
-                ctx.out(
+                ctx.raw(
                     Format.table(
                         [dimension.uppercased(), "IN", "OUT", "CONNECTIONS", "ALLOWED", "DENIED"],
                         ranks.map {
@@ -232,7 +232,7 @@ enum LogCommands {
             try refuse(args, ["process", "host", "outcome", "rule", "min-bytes", "end-date", "limit", "interval", "count"], for: "the totals")
             let o = try await service.trafficOverview()
             if json {
-                ctx.out(try Format.json(o))
+                ctx.raw(try Format.json(o))
                 return
             }
             ctx.out(
@@ -247,7 +247,7 @@ enum LogCommands {
         if !stream {
             try refuse(args, ["interval", "count"], for: "a listing without --stream")
             let rows = try await fetch(args, service, filters: filters, since: begin, sort: .firstSeenAscending, end: end, limit: limit)
-            if json { ctx.out(try Format.json(rows)) } else { rows.forEach { ctx.out(row($0, zone: zone)) } }
+            if json { ctx.raw(try Format.json(rows)) } else { rows.forEach { ctx.out(row($0, zone: zone)) } }
             return
         }
         let interval = try number(args.value("interval"), default: 2, name: "--interval")
@@ -265,7 +265,7 @@ enum LogCommands {
                 let total = r.bytesIn &+ r.bytesOut &+ (r.closedAt == nil ? 0 : 1)
                 if known[r.connectionID] == total { continue }
                 known[r.connectionID] = total
-                if json { ctx.out(try Format.json(r, pretty: false)) } else { ctx.out(row(r, zone: zone)) }
+                if json { ctx.raw(try Format.json(r, pretty: false)) } else { ctx.out(row(r, zone: zone)) }
             }
             polls += 1
             if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
@@ -295,7 +295,7 @@ enum LogCommands {
         if let text = filters.process { geoQuery.process = try await wholePath(text, window: window, service) }
         let summary = try await service.trafficGeoSummary(geoQuery)
         if json {
-            ctx.out(try Format.json(summary))
+            ctx.raw(try Format.json(summary))
             return
         }
         if summary.groups.isEmpty {
@@ -308,7 +308,7 @@ enum LogCommands {
                 ]
             }
             let header = groupBy == .country ? "COUNTRY" : "PLACE"
-            ctx.out(Format.table([header, "CONNECTIONS", "ACTIVE", "ALLOWED", "DENIED", "IN", "OUT", "LAST SEEN"], rows))
+            ctx.raw(Format.table([header, "CONNECTIONS", "ACTIVE", "ALLOWED", "DENIED", "IN", "OUT", "LAST SEEN"], rows))
         }
         ctx.out("\(summary.totalConnections) connections in the last \(summary.windowSeconds) seconds.")
         if !summary.databaseAvailable { ctx.err("This host has no geolocation database: only local-network connections have a place.") }
@@ -327,7 +327,7 @@ enum LogCommands {
         if names.contains(text) { return text }
         let found = names.filter { $0.localizedCaseInsensitiveContains(text) }.sorted()
         if found.count > 1 {
-            throw CLIError.usage("--process fits several programs, give one path whole: \(found.map(Format.printable).joined(separator: ", "))")
+            throw CLIError.usage("--process fits several programs, give one path whole: \(found.joined(separator: ", "))")
         }
         return found.first ?? text
     }
