@@ -106,7 +106,7 @@ public final class DNSRoutedUpstream: DNSUpstream {
         }
         // An encrypted server on this network is the user's own and may know such names, so it keeps them.
         if case .encrypted(let chosen, _) = decision.target, !DNSLocalNames.isOnLocalNetwork(chosen),
-            let local = DNSLocalNames.route(name, system: state.withLock({ $0.system }))
+            let local = DNSLocalNames.route(name, type: question.type, system: state.withLock({ $0.system }))
         {
             return try await forward(
                 to: .system, reason: .exception(domain: local.zone.description, profile: nil), query, network: local.resolvers)
