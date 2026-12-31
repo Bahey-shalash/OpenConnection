@@ -163,6 +163,14 @@ struct DNSTelemetryHubTests {
         #expect(got[2].latencyMilliseconds == nil)
     }
 
+    @Test("a name full of odd bytes is logged with its domain")
+    func aNameFullOfOddBytesIsLoggedWithItsDomain() async throws {
+        let h = hub()
+        let name = String(repeating: "\\001", count: 63) + ".tracker.example"
+        await h.ingest(mine([record(name)]))
+        #expect(try h.query(DNSLogFilter(), limit: 10, viewer: me, includeOthers: false).entries.map(\.name) == [name])
+    }
+
     @Test("viewers see only their own entries unless allowed to see others")
     func viewersSeeOnlyTheirOwnEntriesUnlessAllowedToSeeOthers() async {
         let h = hub()

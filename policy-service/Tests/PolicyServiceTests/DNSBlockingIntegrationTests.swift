@@ -91,6 +91,29 @@ struct DNSBlockingIntegrationTests {
         #expect(rows.first?.remoteAddress == nil)
     }
 
+    /// The proxy writes an odd byte with four characters, so a name that DNS allows can be much longer here than 253.
+    @Test("a name full of odd bytes is judged by its domain")
+    func aNameFullOfOddBytesIsJudgedByItsDomain() async throws {
+        let h = try await ServiceHarness.make(
+            rules: [deny("t", .domain, "tracker.example", group: "list")], groups: [list], queryIdentity: identities())
+        defer { Task { await h.shutdown() } }
+        let label = String(repeating: "\\001", count: 63)
+        let provider = h.connectProvider()
+        let reply = try await ask(h, provider, [("\(label).tracker.example", curlToken), ("\(label).fine.example", curlToken)])
+        #expect(reply.answers.map(\.ruleID) == ["t", nil])
+
+        let request = DNSBlockRequest(queries: [
+            DNSBlockQuery(name: "shop.example", queryType: 1, appAuditToken: curlToken, aliases: ["\(label).tracker.example"])
+        ])
+        let payload = try WireCoding.encoder.encode(request)
+        let aliased = try WireCoding.decoder.decode(
+            DNSBlockReply.self, from: try await h.providerCall(provider) { $0.dnsBlockDecisions(payload: payload, withReply: $1) })
+        #expect(aliased.answers.map(\.ruleID) == ["t"])
+
+        let impossible = Array(repeating: label, count: 5).joined(separator: ".") + ".tracker.example"
+        #expect(try await ask(h, provider, [(impossible, curlToken)]).answers == [.allowed], "longer than any name on the wire")
+    }
+
     @Test("a query with aliases is about the rules and lists that name them")
     func aQueryWithAliasesIsAboutTheRulesThatNameThem() async throws {
         let h = try await ServiceHarness.make(

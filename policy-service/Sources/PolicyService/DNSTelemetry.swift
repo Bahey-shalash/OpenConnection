@@ -248,7 +248,7 @@ public final class DNSTelemetryHub: Sendable {
         // The provider is trusted for facts about DNS, not for time: an entry cannot be dated in the future or long ago.
         let time = min(now, max(record.time, now.addingTimeInterval(-3_600)))
         return DNSLogEntry(
-            sequence: 0, time: time, name: Self.clip(record.name, 253) ?? "", queryType: Self.clip(record.queryType, 16) ?? "?",
+            sequence: 0, time: time, name: Self.clip(record.name, 1_024) ?? "", queryType: Self.clip(record.queryType, 16) ?? "?",
             outcome: record.outcome,
             resolverRole: record.resolverRole, resolver: Self.clip(record.resolver, 300),
             dnsProtocol: Self.clip(record.dnsProtocol?.rawValue, 8).map(DNSResolverTransport.init(rawValue:)),
