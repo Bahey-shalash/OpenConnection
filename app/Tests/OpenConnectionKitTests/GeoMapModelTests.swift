@@ -52,19 +52,6 @@ import Testing
         #expect(changed.isSet, "new places do reach the map")
         #expect(geo.selection.isEmpty)
     }
-    @Test("a place counts as live for ten seconds after its last connection")
-    func aPlaceStaysLiveForAMoment() async throws {
-        let source = FakeTraffic()
-        source.geo = try GeoMapFakes.standard()
-        let clock = ManualClock(now: GeoMapFakes.now + 9)
-        let geo = GeoMapModel(clock: clock)
-        geo.source = source
-        await geo.refresh(range: .hour, userScope: .own)
-        #expect(geo.live == ["DE||Berlin", "US||Ashburn"], "places on the map only")
-        clock.advance(by: 1)
-        await geo.refresh(range: .hour, userScope: .own)
-        #expect(geo.live.isEmpty)
-    }
     private final class Changed: @unchecked Sendable {
         private let lock = NSLock()
         private var value = false

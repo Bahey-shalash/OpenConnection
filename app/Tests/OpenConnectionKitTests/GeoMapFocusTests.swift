@@ -38,14 +38,6 @@ struct GeoMapFocusTests {
         #expect(!f.thinTargets.contains { $0.id == "p150" }, "the 151st place gets no thin arc")
     }
 
-    @Test("a place whose connection ended a moment ago keeps its thick arc")
-    func aPlaceThatWasJustBusyKeepsItsArc() {
-        let f = GeoMapFocus(placed: many, highlighted: [], selection: [], closeUp: false, live: ["p1", "p9", "gone"])
-        #expect(f.strongTargets.map(\.id) == ["p0", "p1", "p2"])
-        let quiet = GeoMapFocus(placed: Array(many.dropFirst(5)), highlighted: [], selection: [], closeUp: false, live: ["p1", "p9", "gone"])
-        #expect(quiet.strongTargets.map(\.id) == ["p9"])
-    }
-
     @Test("a selection is framed with up to forty thick arcs and twelve names")
     func selectionIsFramedWithUpToFortyThickArcsAndTwelveNames() {
         let f = focus(many, selection: Set(many.prefix(50).map(\.id)))

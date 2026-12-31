@@ -106,7 +106,7 @@ struct GeoMapView: View {
     // MARK: what is drawn
 
     /// Which places matter right now, and which get arcs and pills (see `GeoMapFocus`).
-    private var mapFocus: GeoMapFocus { GeoMapFocus(placed: geo.placed, highlighted: highlighted, selection: geo.selection, closeUp: closeUp, live: geo.live) }
+    private var mapFocus: GeoMapFocus { GeoMapFocus(placed: geo.placed, highlighted: highlighted, selection: geo.selection, closeUp: closeUp) }
     private var highlightedMarkers: [GeoMarker] { mapFocus.highlightedMarkers }
     private var focus: [GeoMarker] { mapFocus.focus }
     private var hasFocus: Bool { mapFocus.hasFocus }
