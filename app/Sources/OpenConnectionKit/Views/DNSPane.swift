@@ -184,7 +184,7 @@ struct DNSPane: View {
                 ResolverEditor(
                     choice: Binding(
                         get: { store.settings.dns.profileResolvers[p.id]?.primary ?? DNSResolverChoice() },
-                        set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: nil)
+                        set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: nil, profile: p.id)
                 Toggle(
                     "Backup server for \(p.name)",
                     isOn: Binding(
@@ -196,7 +196,7 @@ struct DNSPane: View {
                     ResolverEditor(
                         choice: Binding(
                             get: { store.settings.dns.profileResolvers[p.id]?.secondary ?? DNSResolverChoice() },
-                            set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 }), number: 2, status: nil)
+                            set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 }), number: 2, status: nil, profile: p.id)
                 }
             }
         }
@@ -205,9 +205,12 @@ struct DNSPane: View {
 
 /// One resolver: [number] [provider popup] [protocol popup] [status], and the extra fields of a custom resolver below.
 private struct ResolverEditor: View {
+    @Environment(SettingsStore.self) private var settingsStore
     @Binding var choice: DNSResolverChoice
     var number: Int
     var status: ResolverStatus?
+    /// The profile whose own server this is.
+    var profile: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -216,12 +219,9 @@ private struct ResolverEditor: View {
                     selection: Binding(
                         get: { choice.preset ?? "custom" },
                         set: { v in
-                            if v == "custom" {
-                                choice.preset = nil
-                            } else if let p = DNSPresets.all.first(where: { $0.name == v }) {
-                                choice.preset = v
-                                if !p.protocols.contains(choice.dnsProtocol) { choice.dnsProtocol = p.protocols[0] }
-                            }
+                            var next = choice
+                            settingsStore.choose(server: v == "custom" ? nil : v, for: &next, at: "\(profile ?? "")/\(number)")
+                            choice = next
                         }
                     ).moving(.standard)
                 ) {

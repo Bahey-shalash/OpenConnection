@@ -17,4 +17,21 @@ struct DNSResolverChoiceTests {
             !DNSResolverChoice(dnsProtocol: .tls, host: "192.0.2.9", bootstrapAddress: "192.0.2.7").validate().isEmpty, "a bootstrap address is for names only")
         #expect(DNSResolverChoice(preset: "Quad9", dnsProtocol: .https).effectiveBootstrap == "9.9.9.9")
     }
+
+    @MainActor @Test("a public server takes nothing along that was typed for one's own, and going back brings it again")
+    func publicServerTakesNothingOfOnesOwn() {
+        let store = SettingsStore(AppSettings())
+        let own = DNSResolverChoice(
+            dnsProtocol: .tls, host: "dns.home.example", port: 8853, spkiBase64: Data(repeating: 1, count: 32).base64EncodedString(),
+            bootstrapAddress: "192.168.1.2")
+        var choice = own
+        store.choose(server: "Cloudflare", for: &choice, at: "/1")
+        #expect(choice.preset == "Cloudflare")
+        #expect(choice.port == nil)
+        #expect(choice.spkiBase64.isEmpty, "the pin of another server would refuse every answer")
+        #expect(choice.effectiveBootstrap == "1.1.1.1")
+        store.choose(server: "Quad9", for: &choice, at: "/1")
+        store.choose(server: nil, for: &choice, at: "/1")
+        #expect(choice == own)
+    }
 }

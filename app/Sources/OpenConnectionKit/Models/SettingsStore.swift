@@ -24,6 +24,8 @@ import SwiftUI
     @ObservationIgnored var onHotKeysChange: (() -> Void)?
     /// What was typed for a backup DNS server whose tick was taken away, by profile ID ("" for all profiles). Ticking again brings it back.
     @ObservationIgnored private var removedBackupServers: [String: DNSResolverChoice] = [:]
+    /// The extra address, port and pin of a server of one's own while a public one is chosen, by the place of its editor.
+    @ObservationIgnored private var ownServerFields: [String: DNSResolverChoice] = [:]
     /// Folds of the settings and System pages that are open, so they stay so while another page shows.
     public var openFolds: Set<String> = []
     /// macOS was told not to show this app's notifications, so the ones ticked in Settings do not arrive.
@@ -53,6 +55,22 @@ import SwiftUI
         fresh.general.welcomeShown = settings.general.welcomeShown
         fresh.general.builtInBlocklistsInstalled = settings.general.builtInBlocklistsInstalled
         settings = fresh
+    }
+
+    /// Picks a public server from the list, or one's own with nil. A public one must not take along what was typed for one's own: nothing
+    /// shows it there, and the pin or address of another server would stop every lookup.
+    func choose(server name: String?, for choice: inout DNSResolverChoice, at place: String) {
+        guard let name else {
+            if choice.preset != nil, let own = ownServerFields[place] {
+                (choice.port, choice.spkiBase64, choice.bootstrapAddress) = (own.port, own.spkiBase64, own.bootstrapAddress)
+            }
+            choice.preset = nil
+            return
+        }
+        guard let preset = DNSPresets.all.first(where: { $0.name == name }) else { return }
+        if choice.preset == nil { ownServerFields[place] = choice }
+        (choice.preset, choice.port, choice.spkiBase64, choice.bootstrapAddress) = (name, nil, "", nil)
+        if !preset.protocols.contains(choice.dnsProtocol) { choice.dnsProtocol = preset.protocols[0] }
     }
 
     /// Ticks or unticks the backup DNS server, of one profile when `profile` names it, without losing what was typed.
