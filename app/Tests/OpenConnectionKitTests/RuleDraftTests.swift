@@ -264,4 +264,25 @@ struct RuleDraftTests {
         #expect(kept.resumed(in: start, groups: ["gone", "here"], profiles: []).groupID == "here")
         #expect(kept.resumed(in: start, groups: [], profiles: []).profileID == nil)
     }
+
+    @Test("an edit keeps what the editor does not show, so a rule that only notifies never starts to decide")
+    func editKeepsWhatTheEditorDoesNotShow() throws {
+        var rule = Rule(id: "r", action: .allow)
+        rule.presentation = .notify
+        rule.notificationCondition = .deniedOnly
+        rule.bpfTarget = true
+        rule.isApproved = false
+        var draft = RuleDraft(rule: rule, now: now)
+        draft.notes = "for the log"
+        let saved = try draft.makeRule()
+        #expect(saved.presentation == .notify)
+        #expect(saved.notificationCondition == .deniedOnly)
+        #expect(saved.bpfTarget == true)
+        #expect(saved.isApproved == false)
+        // Typed before the rule changed under the editor: what the editor does not show follows the rule as it is now.
+        var changed = rule
+        changed.notificationCondition = .allowedOnly
+        let rebased = draft.rebased(from: RuleDraft(rule: rule, now: now), onto: RuleDraft(rule: changed, now: now))
+        #expect(try rebased.makeRule().notificationCondition == .allowedOnly)
+    }
 }

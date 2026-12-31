@@ -121,6 +121,16 @@ public struct RuleDraft: Equatable, Sendable {
     public var hideFromMonitor = false
     public var notify = false
     public var playSound = false
+    private var unshown = Unshown()
+
+    /// What a rule says that the editor has no field for. An edit keeps it: a rule that only shows a notification would otherwise start to
+    /// allow connections.
+    private struct Unshown: Equatable, Sendable {
+        var presentation: PresentationKind?
+        var notificationCondition: NotificationCondition?
+        var bpfTarget: Bool?
+        var isApproved: Bool?
+    }
 
     /// `now` is the time of the editor: a new rule with an expiry date starts an hour from it.
     public init(id: String = UUID().uuidString, now: Date, userID: UInt32 = getuid()) {
@@ -162,6 +172,8 @@ public struct RuleDraft: Equatable, Sendable {
         hideFromMonitor = rule.hideFromMonitor == true
         notify = rule.notify == true
         playSound = rule.playSound == true
+        unshown = Unshown(
+            presentation: rule.presentation, notificationCondition: rule.notificationCondition, bpfTarget: rule.bpfTarget, isApproved: rule.isApproved)
     }
 
     public var priorityLevel: PriorityLevel {
@@ -306,6 +318,10 @@ public struct RuleDraft: Equatable, Sendable {
         rule.hideFromMonitor = hideFromMonitor ? true : nil
         rule.notify = notify ? true : nil
         rule.playSound = playSound ? true : nil
+        rule.presentation = unshown.presentation
+        rule.notificationCondition = unshown.notificationCondition
+        rule.bpfTarget = unshown.bpfTarget
+        rule.isApproved = unshown.isApproved
         return rule
     }
 }
@@ -355,6 +371,7 @@ extension RuleDraft {
         follow(\.hideFromMonitor)
         follow(\.notify)
         follow(\.playSound)
+        follow(\.unshown)
         return result
     }
 
