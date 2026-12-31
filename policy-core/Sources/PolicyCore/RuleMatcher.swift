@@ -97,17 +97,25 @@ struct RuleMatcher: Sendable {
     }
 
     /// The process and helper patterns; an unknown trust state matches. `ignoringTrust` leaves a required trusted signature to the
-    /// caller (the filter does so for allow rules, row 6).
+    /// caller (the filter does so for allow rules, row 6). An allow with a path follows only a signed program that macOS runs from another
+    /// folder: its stored requirement tells when it is no longer the same one.
     func identityMatches(_ rule: Rule, _ flow: Flow, ignoringTrust ignoreTrust: Bool) -> Bool {
-        Self.patternMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
-            && (rule.helper == nil
-                || flow.helper.map { Self.patternMatches(rule.helper, $0, permitUnknownTrust: true, ignoreTrust: ignoreTrust) } == true)
+        func matches(_ pattern: IdentityPattern?, _ actual: ProcessIdentity) -> Bool {
+            if rule.action == .allow, let path = pattern?.path, path != actual.path,
+                actual.codeIdentifier == nil || !StablePathKey.isSameProgram(path, actual.path)
+            {
+                return false
+            }
+            return Self.patternMatches(pattern, actual, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
+        }
+        return matches(rule.process, flow.process) && (rule.helper == nil || flow.helper.map { matches(rule.helper, $0) } == true)
     }
 
-    /// The process-pattern test.
+    /// The process-pattern test. A path that is also the identifying property, as in an imported rule, is compared as that property.
     static func patternMatches(_ pattern: IdentityPattern?, _ actual: ProcessIdentity, permitUnknownTrust: Bool = false, ignoreTrust: Bool = false) -> Bool {
         guard let pattern else { return true }
-        return (pattern.path == nil || pattern.path == actual.path) && (pattern.codeIdentifier == nil || pattern.codeIdentifier == actual.codeIdentifier)
+        return (pattern.path.map { $0 == pattern.identifyingProperty || StablePathKey.isSameProgram($0, actual.path) } ?? true)
+            && (pattern.codeIdentifier == nil || pattern.codeIdentifier == actual.codeIdentifier)
             && (pattern.teamIdentifier == nil || pattern.teamIdentifier == actual.teamIdentifier) && ExecutableIdentifyingProperty.matches(pattern, actual)
             && (ignoreTrust || pattern.requireTrustedSignature != true || actual.signatureTrusted == true
                 || (permitUnknownTrust && actual.signatureTrusted == nil))
