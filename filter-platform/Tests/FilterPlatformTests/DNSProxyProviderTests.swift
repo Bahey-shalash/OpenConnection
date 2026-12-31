@@ -3,6 +3,7 @@ import Foundation
 import NetworkExtension
 import PolicyWire
 import PortsTestSupport
+import SharedTestSupport
 import Synchronization
 import Testing
 
@@ -150,6 +151,50 @@ struct DNSProxyProviderTests {
         known.withLock { $0 = nil }
         clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
         #expect(readings(ofFlows: 20) == 20, "none known yet")
+        await stop(provider)
+    }
+
+    @Test("a reading that the proxy before began does not keep a new proxy from reading the system resolvers")
+    func aReadingOfTheProxyBeforeDoesNotCount() async throws {
+        final class Watch {}
+        let resolver = try ResolverEndpoint(kind: .udp, host: "192.0.2.1")
+        let reads = Mutex(0)
+        let holds = Mutex(false)
+        let isHeld = Mutex(false)
+        let release = DispatchSemaphore(value: 0)
+        let provider = provider()
+        provider.clock = ManualClock()
+        provider.savedSettings = InMemorySavedSettings()
+        provider.watchNetwork = { _ in Watch() }
+        provider.systemResolvers = {
+            let isFirst = holds.withLock { hold in
+                defer { hold = false }
+                return hold
+            }
+            if isFirst {
+                isHeld.withLock { $0 = true }
+                release.wait()
+            }
+            reads.withLock { $0 += 1 }
+            return ((resolver, nil), scoped: [])
+        }
+        var settings = DNSProxySettings(source: .system)
+        settings.recordAttribution = false
+        #expect(await start(provider, settings.dictionary()) == nil)
+
+        holds.withLock { $0 = true }
+        nonisolated(unsafe) let old = provider
+        let flow = Task.detached { old.followSystemResolversForNewFlow() }
+        await until("macOS is asked for a flow of the first proxy") { isHeld.withLock { $0 } }
+        settings.maximumUDPPayload = 1400
+        provider.makeSettingsSource = { [settings] in FixedSettingsSource(settings.dictionary()) }
+        #expect(await provider.adoptStoredSettings())
+        release.signal()
+        await flow.value
+
+        reads.withLock { $0 = 0 }
+        provider.followSystemResolversForNewFlow()
+        #expect(reads.withLock { $0 } == 1, "the first flow of the new proxy reads them")
         await stop(provider)
     }
 

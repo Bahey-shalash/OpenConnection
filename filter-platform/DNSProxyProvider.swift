@@ -296,7 +296,11 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         let now = clock.uptime()
         let (resolvers, scoped) = systemResolvers()
         router.setSystemResolvers(resolvers, scoped: scoped, network: DNSProxySystemResolvers.ofNetwork(besides: resolvers))
-        lock.withLock { resolversReadAt = resolvers != nil && now >= resolversSettleAt ? now : nil }
+        lock.withLock {
+            // The proxy may have been replaced meanwhile, and the new one has not got them.
+            guard self.router === router else { return }
+            resolversReadAt = resolvers != nil && now >= resolversSettleAt ? now : nil
+        }
     }
     /// For a new flow: only when they were not read just now. Without a watch every flow reads them.
     func followSystemResolversForNewFlow() {
