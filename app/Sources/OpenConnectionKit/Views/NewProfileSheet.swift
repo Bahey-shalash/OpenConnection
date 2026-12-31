@@ -80,13 +80,9 @@ struct NewProfileSheet: View {
             }
         }
     }
-    private func addSSID() {
-        let s = form.newSSID.trimmingCharacters(in: .whitespaces)
-        guard !s.isEmpty else { return }
-        if !form.networks.contains(s) { Motion.run(.standard) { form.networks.append(s) } }
-        form.newSSID = ""
-    }
+    private func addSSID() { Motion.run(.standard) { form.addTypedNetwork() } }
     private func create() {
+        form.addTypedNetwork()
         do {
             // Turning it on belongs to the same step, so that Undo does not leave a profile that is gone switched on.
             let profile = try history.perform(tr("New Profile")) {

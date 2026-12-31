@@ -27,4 +27,17 @@ import Testing
         #expect(graph.rulesScreen.newGroupDraft.kept == form)
         #expect(graph.rulesScreen.newRuleDraft.kept == nil)
     }
+
+    @Test("a typed network name is added once, and an empty one is not")
+    func aTypedNetworkNameIsAdded() {
+        var form = NewProfileForm()
+        form.newSSID = " Office "
+        form.addTypedNetwork()
+        #expect(form.networks == ["Office"] && form.newSSID.isEmpty)
+        form.newSSID = "Office"
+        form.addTypedNetwork()
+        form.newSSID = "  "
+        form.addTypedNetwork()
+        #expect(form.networks == ["Office"])
+    }
 }

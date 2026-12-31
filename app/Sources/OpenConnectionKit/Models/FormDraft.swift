@@ -1,3 +1,4 @@
+import Foundation
 import PolicyCore
 
 /// What was typed into a form that makes something new. It is kept while the app runs, so that Escape or a closed window loses nothing: the
@@ -16,6 +17,15 @@ struct NewProfileForm: Codable, Equatable {
     var active = false
     var networks: [String] = []
     var newSSID = ""
+
+    /// Adds the network whose name is typed. The sheet does it for "Add", and for "Create Profile" when a typed name still waits: a profile
+    /// without it would never turn on by itself.
+    mutating func addTypedNetwork() {
+        let name = newSSID.trimmingCharacters(in: .whitespaces)
+        guard !name.isEmpty else { return }
+        if !networks.contains(name) { networks.append(name) }
+        newSSID = ""
+    }
 }
 
 /// What the "New Rule Group" sheet asks for.
