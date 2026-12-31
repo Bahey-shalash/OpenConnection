@@ -10,7 +10,7 @@ import Testing
 
 /// `log` and `log-traffic`: the filters, the streams, the totals, the ranking and the map summary.
 struct LogCommandsTests {
-    private func service() -> FakeService { FakeService(configuration: sampleConfiguration()) }
+    func service() -> FakeService { FakeService(configuration: sampleConfiguration()) }
 
     @Test("log filters window and formats")
     func logFiltersWindowAndFormats() async throws {
@@ -50,25 +50,6 @@ struct LogCommandsTests {
         #expect(entries.map(\.flowID) == ["f3", "f2", "f1"])
         #expect(entries.last?.bytesReceived == 2048)
         #expect(entries[1].outcome == "denied")
-    }
-
-    @Test("log stream prints only new entries")
-    func logStreamPrintsOnlyNewEntries() async {
-        let now = Date(timeIntervalSince1970: 1_800_000_000)
-        let s = service()
-        let sleeps = SleepLog()
-        s.records = [Wire.record("f1", path: "/a", host: "a.example", verdict: .allowed, rule: nil, at: now.addingTimeInterval(-5))]
-        let out = BufferSink()
-        let err = BufferSink()
-        let env = makeEnvironment(s, now: now, out: out, err: err, sleeps: sleeps)
-        // After the first poll the fake gains a record, as a live service would.
-        sleeps.onSleep = { n in
-            if n == 1 { s.records.append(Wire.record("f2", path: "/b", host: "b.example", verdict: .denied, rule: "r1", at: now.addingTimeInterval(-1))) }
-        }
-        let status = await CLI.run(["log", "-s", "--count", "3", "--interval", "0.5"], env: env)
-        #expect(status == 0, "\(err.text)")
-        #expect(out.text.split(separator: "\n").count == 2, "\(out.text)")
-        #expect(sleeps.intervals == [0.5, 0.5])
     }
 
     @Test("a connection that came in points the other way and names the port of this Mac")
@@ -170,28 +151,6 @@ struct LogCommandsTests {
         #expect(last.seenUntil == nil)
     }
 
-    /// BUG-CLI-03: a stream with an old `--begin-date` still shows a connection that starts after 500 older ones. The newest activity
-    /// is asked for first, so the new connection is on the first page.
-    @Test("stream shows a new connection behind older ones")
-    func streamShowsANewConnectionBehindOlderOnes() async {
-        let now = Date(timeIntervalSince1970: 1_793_200_000)
-        let s = service()
-        let base: Int64 = 1_793_110_000
-        s.rows = (0..<600).map { (i: Int) -> TrafficConnectionRow in
-            Wire.row("old\(i)", host: "old\(i).example", first: base + Int64(i), last: base + Int64(i))
-        }
-        let sleeps = SleepLog()
-        let out = BufferSink()
-        let env = makeEnvironment(s, now: now, out: out, sleeps: sleeps)
-        sleeps.onSleep = { n in
-            if n == 1 { s.rows.append(Wire.row("fresh", host: "fresh.example", first: 1_793_199_990, last: 1_793_199_995)) }
-        }
-        let status = await CLI.run(["log-traffic", "-s", "-b", "2026-10-27 12:00:00", "--count", "2"], env: env)
-        #expect(status == 0)
-        #expect(out.text.split(separator: "\n").count == 601, "600 older connections, then only the new one")
-        #expect(out.text.contains("fresh.example:443"), "\(out.text)")
-    }
-
     @Test("log traffic matches a part of a program's path, of a host name or of an address, as its help says")
     func logTrafficMatchesAPartOfTheText() async {
         let s = service()
@@ -218,45 +177,6 @@ struct LogCommandsTests {
         s.geo = Wire.make(empty) as TrafficGeoSummary
         _ = await invoke(["log-traffic", "--geo", "--process", "curl"], service: s)
         #expect(s.geoQueries.last?.process == "/usr/bin/curl", "the map summary is counted by the service, which knows whole paths only")
-    }
-
-    @Test("a stream shows what happened between two polls that lie further apart than it looks back")
-    func aStreamMissesNothingBetweenPolls() async {
-        let now = Date(timeIntervalSince1970: 1_793_200_000)
-        for command in [["log", "-l", "1m"], ["log-traffic"]] {
-            let s = service()
-            let sleeps = SleepLog()
-            let out = BufferSink()
-            var env = makeEnvironment(s, now: now, out: out, sleeps: sleeps)
-            env.now = { now.addingTimeInterval(sleeps.intervals.reduce(0, +)) }
-            // A short connection just after the first poll; the second poll comes five minutes later.
-            sleeps.onSleep = { n in
-                guard n == 1 else { return }
-                s.records = [Wire.record("f", path: "/a", host: "short.example", verdict: .allowed, rule: nil, at: now.addingTimeInterval(5))]
-                s.rows = [Wire.row("f", host: "short.example", first: 1_793_200_005, last: 1_793_200_006, closed: 1_793_200_006)]
-            }
-            let status = await CLI.run(command + ["-s", "--interval", "300", "--count", "2"], env: env)
-            #expect(status == 0)
-            #expect(out.text.contains("short.example"), "\(command): \(out.text)")
-        }
-    }
-
-    @Test("a stream ends with a failure once its output cannot be written")
-    func aStreamEndsWhenItsOutputFails() async {
-        let now = Date(timeIntervalSince1970: 1_793_200_000)
-        let s = service()
-        s.records = [Wire.record("f", path: "/a", host: "a.example", verdict: .allowed, rule: nil, at: now.addingTimeInterval(-5))]
-        s.rows = [Wire.row("f", first: 1_793_199_990, last: 1_793_199_995)]
-        s.dnsEntries = [Wire.dnsEntry(1, "a.example")]
-        for command in ["log", "log-traffic", "dns-log"] {
-            let sleeps = SleepLog()
-            let err = BufferSink()
-            var env = makeEnvironment(s, now: now, err: err, sleeps: sleeps)
-            env.stdout = FailedSink()
-            let status = await CLI.run([command, "-s", "--count", "4"], env: env)
-            #expect(status == 1 && err.text.contains("the output is not complete"), "\(command): \(status) \(err.text)")
-            #expect(sleeps.intervals.isEmpty, "\(command) went on polling: \(sleeps.intervals)")
-        }
     }
 
     @Test("a program's path cannot add, hide or rewrite a line of the text output")

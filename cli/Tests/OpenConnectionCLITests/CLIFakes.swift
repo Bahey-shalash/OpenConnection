@@ -201,23 +201,7 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
         lock.withLock {
             queries.append(query)
-            let page = rows.filter { r in
-                (query.seenSince.map { r.lastSeen >= $0 } ?? true) && (query.seenUntil.map { r.firstSeen <= $0 } ?? true)
-                    && (query.outcome.map { r.outcome == $0 } ?? true) && (query.ruleID.map { r.ruleID == $0 } ?? true)
-                    // As the service matches: the program's whole path, and a part of the recorded name (the address for a nameless one).
-                    && (query.process.map { r.process == $0 } ?? true)
-                    && (query.hostContains.map { (r.host ?? r.remoteAddress ?? "").localizedCaseInsensitiveContains($0) } ?? true)
-                    && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
-            }
-            // Sorted as the service sorts, so a page holds the rows the query asks for.
-            let sorted: [TrafficConnectionRow]
-            switch query.sort {
-            case .firstSeenAscending: sorted = page.sorted { ($0.firstSeen, $0.connectionID) < ($1.firstSeen, $1.connectionID) }
-            case .lastSeenDescending: sorted = page.sorted { ($0.lastSeen, $0.connectionID) > ($1.lastSeen, $1.connectionID) }
-            case .totalBytesDescending:
-                sorted = page.sorted { ($0.bytesIn + $0.bytesOut, $0.connectionID) > ($1.bytesIn + $1.bytesOut, $1.connectionID) }
-            }
-            return Array(sorted.dropFirst(query.offset).prefix(query.limit))
+            return answer(rows, to: query)
         }
     }
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
@@ -404,6 +388,27 @@ struct Run {
     var status: Int32
     var out: String
     var err: String
+}
+
+/// The rows of a connection query, filtered, sorted and paged as the service does it.
+private func answer(_ rows: [TrafficConnectionRow], to query: TrafficConnectionsQuery) -> [TrafficConnectionRow] {
+    let page = rows.filter { r in
+        (query.seenSince.map { r.lastSeen >= $0 } ?? true) && (query.seenUntil.map { r.firstSeen <= $0 } ?? true)
+            && (query.outcome.map { r.outcome == $0 } ?? true) && (query.ruleID.map { r.ruleID == $0 } ?? true)
+            // As the service matches: the program's whole path, and a part of the recorded name (the address for a nameless one).
+            && (query.process.map { r.process == $0 } ?? true)
+            && (query.hostContains.map { (r.host ?? r.remoteAddress ?? "").localizedCaseInsensitiveContains($0) } ?? true)
+            && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
+    }
+    // Sorted as the service sorts, so a page holds the rows the query asks for.
+    let sorted: [TrafficConnectionRow]
+    switch query.sort {
+    case .firstSeenAscending: sorted = page.sorted { ($0.firstSeen, $0.connectionID) < ($1.firstSeen, $1.connectionID) }
+    case .lastSeenDescending: sorted = page.sorted { ($0.lastSeen, $0.connectionID) > ($1.lastSeen, $1.connectionID) }
+    case .totalBytesDescending:
+        sorted = page.sorted { ($0.bytesIn + $0.bytesOut, $0.connectionID) > ($1.bytesIn + $1.bytesOut, $1.connectionID) }
+    }
+    return Array(sorted.dropFirst(query.offset).prefix(query.limit))
 }
 
 func makeEnvironment(
