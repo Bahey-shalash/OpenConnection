@@ -40,6 +40,23 @@ extension NavigatorTests {
         #expect(location.ruleSearch == "curl")
     }
 
+    @Test("a new rule from the menu gets its sheet also where the suggested rules show")
+    func newRuleLeavesTheSuggestedRules() {
+        let (graph, _) = navigator()
+        var location = MainLocation(start: .rules(.proposed))
+        graph.navigator.leftAt = location
+        graph.navigator.makeRule()
+        graph.navigator.deliverPending(to: &location)
+        #expect(location.section == .rules)
+        #expect(location.ruleScope == .all, "that page has no sheet for a rule")
+        #expect(graph.navigator.wantsNewRule)
+        location.go(.rules(.denied))
+        graph.navigator.leftAt = location
+        graph.navigator.makeRule()
+        graph.navigator.deliverPending(to: &location)
+        #expect(location.ruleScope == .denied, "every other list has it")
+    }
+
     @Test("showing rules keeps the search and the page on the model")
     func showingRulesKeepsTheSearchAndThePageOnTheModel() {
         let model = AppGraph.testing(notifier: RecordingNotifier())

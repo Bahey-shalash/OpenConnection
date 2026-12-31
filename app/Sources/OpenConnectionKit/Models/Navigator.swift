@@ -95,7 +95,8 @@ import Observation
     /// Opens Rules with the sheet for a new one.
     func makeRule() {
         wantsNewRule = true
-        open(.page(.rules))
+        // The page of the suggested rules has no such sheet, which would then come up later, on the next list.
+        open(leftAt?.ruleScope == .proposed ? .rules(.all) : .page(.rules))
     }
 
     /// The person wants to answer: the question comes to the front out of its badge, and takes their keys.
