@@ -14,7 +14,7 @@
   ![No third-party packages](https://img.shields.io/badge/third--party%20packages-0-E3242B)
   ![MIT licence](https://img.shields.io/badge/licence-MIT-1B3056)
 
-  [What it does](#what-it-does) · [Get it running](#get-it-running) · [How it works](#how-it-works) · [Privacy](#what-leaves-your-mac) · [Know the limits](#know-the-limits)
+  [What it does](#what-it-does) · [Memory](#made-to-run-all-day) · [Get it running](#get-it-running) · [How it works](#how-it-works) · [Privacy](#what-leaves-your-mac) · [Know the limits](#know-the-limits)
 </div>
 
 Your apps talk to far more places than you would guess: analytics, crash reporters, ad networks, update servers. OpenConnection
@@ -31,6 +31,34 @@ It works in the background. Set it up once, close the window, and the octopus in
 > OpenConnection is young. There is no ready-made download yet, so for now you build it yourself, and it has only been run
 > in a virtual test Mac. Please read [Know the limits](#know-the-limits) before you rely on it.
 
+## One app for everything your Mac sends
+
+A firewall, a network monitor and an ad blocker are usually three programs. Here they are one, with one set of rules.
+
+| You want to | OpenConnection |
+| --- | --- |
+| Decide which app may go online | Ask, Allow or Block, per app, site, port or network |
+| See who your Mac talks to | Live map, traffic per app, full history |
+| Get rid of ads and trackers | In every app at once, not only in the browser |
+| Stop apps from reporting on you | Built-in telemetry lists, on from the start |
+| Keep your lookups private | Encrypted DNS, one switch |
+| Cut everything off | Block Everything, one click |
+
+It looks after your network privacy. It does not scan files for viruses, so keep macOS's own protections on.
+
+### One app, two conversations
+
+Most apps talk to more than one place at once. One connection does what you asked for. Another may report on you: what you tap, how long you stay,
+which Mac you have. That second kind is called **telemetry**, and you rarely see it. Apple's Weather app is a good example:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/two-conversations-dark.svg">
+  <img alt="The Weather app opens two connections. The one to weatherkit.apple.com fetches the forecast and is allowed. The one to weather-analytics-events.apple.com reports how the app is used and is blocked, so it is never sent." src="docs/images/two-conversations-light.svg">
+</picture>
+
+If a firewall can only switch the whole app off, you lose the forecast too. OpenConnection stops just the second conversation. The app keeps
+working, and the report stays on your Mac.
+
 ## What it does
 
 ### See
@@ -42,6 +70,19 @@ It works in the background. Set it up once, close the window, and the octopus in
 - **Unusual Today** points out apps that suddenly talk to places they never used before. **New Since the Last Update** shows what changed
   after an app updated itself.
 - **Helpers unmasked.** "Safari via com.apple.WebKit.Networking" instead of a mystery process.
+
+### The octopus in your menu bar
+
+Most days this is all you see of OpenConnection. Its face tells you how things are, and it blinks when that changes.
+
+| | |
+| --- | --- |
+| **Click** | Turns protection off, and on again. A message says so right away, with *Turn On* beside it, in case you slipped |
+| **Click with two fingers** | Opens the panel: who is talking right now, what was just blocked, Ask, Allow or Block, Block Everything |
+| **Pause** | 15 minutes, 1 hour or until morning. Protection comes back by itself |
+| **Watch its face** | Awake: protected. Squinting: just blocked something. Wide eyes and a dot: a question waits. Flat eyes: everything is blocked. Crosses and an open lock: off |
+
+Prefer the panel on a plain click? That is one setting. The traffic speed can stand beside the octopus too.
 
 ### Decide
 
@@ -56,10 +97,39 @@ It works in the background. Set it up once, close the window, and the octopus in
   group. Each rule also reads as a plain sentence, and clean-up views find rules that are unused, repeated or left over from deleted apps.
 - **Try Your Rules** tests a made-up connection without sending anything.
 
-### Block
+### Block ads, trackers and telemetry
 
-- **Ads, trackers and telemetry, for every app at once.** Seven small built-in telemetry lists, plus eleven well-known public lists one click away
-  (StevenBlack, OISD, HaGeZi, Peter Lowe, Phishing Army and more), or any list you have an address or a file for.
+Pick a list, switch it on, done. It counts for **every app**, not only for your browser: games, mail, news apps and the system itself.
+
+| Lists you can switch on | What they stop |
+| --- | --- |
+| **StevenBlack**, **OISD Small**, **HaGeZi Multi**, **Peter Lowe** | Ads and trackers, from about 3,500 to 200,000 sites |
+| **Phishing Army**, **HaGeZi Threats**, **HaGeZi Fake Shops** | Password thieves, malware, scams |
+| **HaGeZi** for Apple, Microsoft and Amazon | What devices and programs report to their makers |
+| **HaGeZi Encrypted DNS** | Apps that look names up on their own to get around your lists. Stops iCloud Private Relay too |
+| **Seven built-in lists** | Analytics, crash reports, and telemetry of Microsoft, Google, Adobe, Apple and others |
+| **Your own** | Any list by web address or file, or a single site you type in |
+
+A site you need is blocked? *Why?* names the list that did it, and *Allow* lets that one site through.
+
+#### The same lists Pi-hole uses, and your own
+
+[Pi-hole](https://pi-hole.net) made blocklists popular: plain text files with one site per line. The same files work here, without a second
+computer in your network. There are three ways to block what you choose:
+
+- **Paste sites.** Copy several into *Sites You Blocked*, all at once. Spaces, commas and new lines are all fine.
+- **Use a text file.** Write your own, or take someone else's.
+- **Follow a web address.** The list then updates itself.
+
+```text
+# my-list.txt
+ads.example.com
+tracker.example.net      # blocks everything under it too
+0.0.0.0 old-style.example.org
+```
+
+#### What makes it thorough
+
 - **Stopped twice:** once when a name is looked up, like Pi-hole does it, and again when the connection is made. Trackers hiding behind an innocent-looking
   alias are caught too.
 - **Exceptions that stay small:** one site, for certain lists or one profile, with an end date if you like.
@@ -74,12 +144,7 @@ It works in the background. Set it up once, close the window, and the octopus in
 
 ### Live with it
 
-- **An octopus with moods.** It is awake, has crossed eyes when protection is off, squints when it just blocked something and raises a dot when a question waits. One click
-  switches protection off and on again; a two-finger click opens the panel.
-- **Pauses that end by themselves:** 15 minutes, an hour, or until morning.
 - **Profiles for home, work and travel** that follow your Wi-Fi, router or VPN, or a macOS Focus. A Focus can also hold back questions until you are done.
-- **Light when it matters.** With no window open and an 85,000-site list on, we measured about 25 MB for the app, 16 to 25 MB for the service and
-  6 to 7 MB for the filter. Open windows need more, the map most of all (about 260 MB).
 - **Coming from Little Snitch?** Restore a `.lsbackup` file: you see first what will change and what has no counterpart here, and can go back afterwards.
   Lists and rule groups in the `.lsrules` format work too, by their web address.
 - **Backups you can trust.** Save everything to one file, look at a restore before it happens, undo it if you don't like it.
@@ -101,6 +166,57 @@ openconnection policy-file lists/policy.json --diff
 - Scripts can read and *suggest* rules. Changing anything needs your fingerprint or password, runs out after the time you choose, and is logged.
 
 All commands: [cli/README.md](cli/README.md).
+
+## Made to run all day
+
+A firewall never stops, so it has to be small. Everything that is only there to look at, the map above all, goes away with the window.
+
+| | App | Service | Filter | Together |
+| --- | ---: | ---: | ---: | ---: |
+| **Only the menu bar** (the normal case) | 24 MB | 17 MB | 6 MB | **47 MB** |
+| Window open, Apps page | 77 MB | 17 MB | 6 MB | 100 MB |
+| Window open, Home with its small map | 186 MB | 16 MB | 6 MB | 208 MB |
+| Window open, the big live map | 245 MB | 16 MB | 6 MB | 267 MB |
+
+Close the window and the app is back at about 25 MB within ten seconds. In 30 quiet minutes, all three parts together used 1.9 seconds of processor time.
+
+<sub>Measured on 31 December 2026 in a virtual Mac with macOS 27.3 and an ad list of about 85,000 sites switched on. It is the figure
+Activity Monitor shows as Memory. Right after it starts, the service takes up to 37 MB for a short while.</sub>
+
+### Does it slow my internet down?
+
+**Your downloads don't pass through OpenConnection**, on Wi-Fi or on a cable. Think of someone at the door, not of a checkpoint on the road. When an app
+wants to open a connection, OpenConnection answers one question: may it? After a yes, macOS moves the data itself.
+
+- **No detour.** Your traffic isn't sent through another server. OpenConnection is not a VPN.
+- **The cost is that first question**, once for each new connection, and a check of each name that is looked up.
+- **Pages can even load less**, because blocked ads and trackers are never downloaded.
+
+In *Ask* mode, a new app waits until you have answered. That is the question waiting for you, not a slow connection.
+
+## Built not to fail
+
+A firewall that breaks either cuts you off or leaves you open. So OpenConnection expects things to go wrong and has an answer ready. We broke it
+on purpose to check:
+
+| What we did | What happened |
+| --- | --- |
+| Killed the service while connections kept coming | A new one was started within 0.1 seconds. None of the 21 connections made after that failed; the slowest took 1.2 seconds |
+| Froze the service | It was noticed and replaced after 18 seconds. New connections wait that long |
+| Damaged the file with the rules | The exact copy beside it took over. No rule was lost, ads stayed blocked |
+| Crashed it three times in a row with Block Everything on | The Mac stayed closed the whole time |
+
+And when it is worse than that:
+
+- **It still protects you when the app is closed or has crashed.** The window is only the window. The filter and the service do the work.
+- **It gets out of a crash loop.** If the service keeps crashing, it goes back to the rules from before your last change, then starts without the long
+  lists, and tells you so.
+- **It never saves half a file.** Rules are replaced in one step, with an exact copy and earlier versions beside them.
+- **A broken list does no harm.** If a download fails or is damaged, the last good version stays on.
+- **There is a way out.** One switch in System Settings turns the filter off, even if nothing else works.
+
+More than 4,000 automatic tests stand behind this, many of them with damaged files and broken network data. What it does *not* cover, such as the
+moments when connections go through unchecked, is in [Know the limits](#know-the-limits).
 
 ## Get it running
 
@@ -174,19 +290,15 @@ It shows what it will delete and asks first. The app's own files in `~/Library/A
 
 ## How it works
 
-```mermaid
-flowchart LR
-  P([Any app]) -->|new connection| F[Network filter]
-  P -->|name lookup| D[DNS proxy]
-  F <-->|may it?| S[Background service<br/>who is it, which rule]
-  D <-->|is it blocked?| S
-  S <-->|questions, rules, history| A[App and command line]
-  S --- K[(Encrypted rules<br/>and history)]
-  D -->|DoH, DoT, DoQ or system DNS| R([DNS server])
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.svg">
+  <img alt="How a connection is decided. An app looks up a name, and the DNS proxy asks the background service whether it is blocked. The app then opens a connection, and the network filter asks the service who the program is and which rule fits. If no rule fits, the service asks you. Rules and history are stored encrypted on disk." src="docs/images/how-it-works-light.svg">
+</picture>
 
-macOS hands every new connection to the **filter**, which holds it for a moment and asks the **background service**. The service works out which program it really is
-from the system's own process tokens and code signature, not from a name the program claims. It then applies your rules, and asks you if none fits and you want to be asked. Protection does not depend on the app being open.
+Say Chess wants to go online. It looks up a name **(1)**, and the **DNS proxy** asks whether that name is blocked **(2)**. Then Chess opens the connection **(3)**.
+macOS hands it to the **network filter**, which holds it for a moment and asks the **background service** **(4)**. The service works out which program it really is
+from the system's own process tokens and code signature, not from a name the program claims. It then applies your rules, and asks you if none fits and you want to be asked **(5)**.
+Protection does not depend on the app being open.
 
 | Part | What we care about |
 | --- | --- |
@@ -266,6 +378,6 @@ OpenConnection is released under the [MIT licence](LICENSE).
 Details: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 OpenConnection stands on the shoulders of [Little Snitch](https://www.obdev.at/products/littlesnitch/), [LuLu](https://objective-see.org/products/lulu.html) and
-[Pi-hole](https://pi-hole.net), which showed how this should feel. The rule order and the backup format follow Little Snitch's, worked out by studying that program, so that rules brought from there act
+[Pi-hole](https://pi-hole.net), which showed how this should feel. The rule order and the backup format follow Little Snitch's, so that rules brought from there act
 the same here as far as possible. It is an independent project, not affiliated with or endorsed by them or by any other company named here. Names and
 trademarks belong to their owners.
