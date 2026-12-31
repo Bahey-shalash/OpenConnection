@@ -148,6 +148,8 @@ import Observation
         linkMessage = nil
         switch action {
         case .monitor(let focus):
+            // The link names what it shows. An old search would hide some of it, or all.
+            if focus != .stalled { monitor.reset() }
             switch focus {
             case .chart:
                 monitor.range = .fiveMinutes

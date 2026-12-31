@@ -43,6 +43,20 @@ import Testing
         #expect(model.navigator.handle(URL(string: "https://example.com")!) == nil)
     }
 
+    @Test("a link to the Map shows all it names, whatever was searched before", arguments: ["showDeniedConnectionsWithinLast24Hours", "selectAndZoomChart"])
+    func linkToTheMapLeavesNoOldSearch(_ link: String) {
+        let graph = AppGraph.testing()
+        graph.monitor.search = "zoom"
+        graph.monitor.onlyPrivateRelay = true
+        graph.monitor.includeLocalNetwork = false
+        graph.navigator.handle(URL(string: "openconnection://monitor/" + link)!)
+        #expect(graph.monitor.search.isEmpty)
+        #expect(!graph.monitor.onlyPrivateRelay)
+        #expect(graph.monitor.includeLocalNetwork)
+        #expect(graph.monitor.filter == (link.contains("Denied") ? .denied : .all))
+        #expect(graph.monitor.range == (link.contains("Denied") ? .day : .fiveMinutes))
+    }
+
     @Test("the app hears of a window before it opens")
     func theAppHearsOfAWindowBeforeItOpens() {
         let navigator = AppGraph.testing().navigator
