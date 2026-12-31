@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import Observation
 import PolicyCore
@@ -116,6 +117,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// The background service was just added, or the filter allowed. It takes a moment until they answer.
     @ObservationIgnored var onSetUp: (() -> Void)?
+    /// The graph's clock.
+    @ObservationIgnored var clock: any WallClock = SystemClock()
     /// macOS was asked what is installed. Before that `states` says nothing.
     private var hasLooked = false
     /// The background service is on this Mac, or nobody has looked yet.
@@ -176,6 +179,13 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         await source.refreshState()
         readStates()
         hasLooked = true
+    }
+    /// macOS tells nothing of what the person allows in System Settings, and they need not come back to this app for it to happen. While a page
+    /// that says so is open, look every few seconds as long as something waits. Ends with the page's task.
+    func noticeApproval() async {
+        while (try? await clock.sleep(for: 2)) != nil {
+            if ActivationComponent.allCases.contains(where: { state($0) == .awaitingUserApproval }) { await refreshFromSystem() }
+        }
     }
     /// Forwarded only once the real controller exists, so a profile switch never creates it.
     public func activeProfileDidChange(_ id: String?) { if factory == nil { activator.activeProfileDidChange(id) } }

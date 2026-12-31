@@ -122,6 +122,7 @@ public struct AppPorts {
         network = NetworkFollower(store: store, profiles: profiles, notifier: ports.notifier)
         focus = FocusFollower(store: store, alerts: alerts, clock: clock)
         activation = ActivationModel(activator: ports.activator)
+        activation.clock = clock
         activation.eraser = UninstallEraser(
             history: HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns), traces: ports.traces)
         dnsSettings = DNSSettingsFollower(activation: activation, clock: clock, hasServiceSettings: { [store] in store.isRemote })

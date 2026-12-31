@@ -236,6 +236,7 @@ struct WelcomeTourView: View {
         }
         .motion(.standard, value: activation.states)
         .task { await activation.refreshFromSystem() }
+        .task { await activation.noticeApproval() }
         // The permission is given in System Settings, so look again when the person comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await activation.refreshFromSystem() }
@@ -349,6 +350,17 @@ private struct ComponentLine: View {
     var body: some View {
         let state = activation.shownState(component, protection: controls.protection)
         HStack(spacing: 12) {
+            line(state)
+            // The page's button leads to System Settings while anything waits, so a part that failed is asked for again here.
+            // It stands beside the line, which is read as one element and would swallow it.
+            if case .failed = state, !activation.busy.contains(component) {
+                Button("Try Again") { Task { await activation.activate(component) } }.controlSize(.small).named(tr("Try Again"), for: component.title)
+            }
+        }
+        .padding(.vertical, Theme.Spacing.pt10)
+    }
+    private func line(_ state: ActivationState) -> some View {
+        HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: component.title).fontWeight(.medium)
                 Text(verbatim: component.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -366,7 +378,7 @@ private struct ComponentLine: View {
                     .contentTransition(.symbolEffect(.replace)).accessibilityLabel(Text(verbatim: state.title))
             }
         }
-        .padding(.vertical, Theme.Spacing.pt10).accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine)
     }
 }
 

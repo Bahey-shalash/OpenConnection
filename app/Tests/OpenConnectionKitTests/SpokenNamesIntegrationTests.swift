@@ -117,6 +117,25 @@ import Testing
         #expect(SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
     }
 
+    /// macOS lists the filter as failed while the service still waits to be allowed.
+    private final class OneFailed: SystemExtensionActivating {
+        func state(of component: ActivationComponent) -> ActivationState {
+            component == .filterExtension ? .failed("not allowed") : .awaitingUserApproval
+        }
+        func activate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func deactivate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
+        func refreshState() async {}
+    }
+    @Test("a part that failed can be asked for again in the welcome while another one waits")
+    func theWelcomeAsksAgainForAFailedPart() async {
+        let graph = AppGraph.testing(activator: OneFailed())
+        await graph.activation.refreshFromSystem()
+        let names = SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph))
+        #expect(names.filter { $0.hasPrefix("Try Again") }.count == 1, "\(names)")
+    }
+
     @Test("a change of the key or the log that the service refuses is told where it was asked for")
     func aRefusedChangeOfTheKeyOrTheLogIsTold() async throws {
         let graph = graph()
