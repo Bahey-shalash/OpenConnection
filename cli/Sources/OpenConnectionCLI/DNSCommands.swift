@@ -137,6 +137,7 @@ enum DNSCommands {
                 + "\(s.formatErrorCount), not implemented \(s.notImplementedCount), dropped \(s.droppedCount), truncated \(s.truncatedCount), aborted "
                 + "\(s.abortionCount), running \(s.runningCount)"
         )
+        if let blocked = s.blockedCount { lines.append("  blocked by rules \(blocked)") }
         lines.append("  routes: base \(s.baseRouteCount), profile \(s.profileRouteCount), exception \(s.exceptionRouteCount)")
         if !s.queriesByProtocol.isEmpty {
             lines.append("  by protocol: " + s.queriesByProtocol.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))

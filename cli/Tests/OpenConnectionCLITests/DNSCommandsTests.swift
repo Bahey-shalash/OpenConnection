@@ -125,7 +125,7 @@ struct DNSCommandsTests {
             "creationDate": "2027-01-15T07:00:00Z", "windowSeconds": 120, "queryCount": 12, "answeredCount": 10, "failureCount": 1, "formatErrorCount": 0,
             "refusedCount": 0, "notImplementedCount": 0,
             "droppedCount": 0, "truncatedCount": 1, "abortionCount": 1, "runningCount": 0, "exceptionRouteCount": 2, "profileRouteCount": 0,
-            "baseRouteCount": 10, "queriesByProtocol": ["tls": 8, "udp": 2], "averageResponseTime": 0.04
+            "baseRouteCount": 10, "queriesByProtocol": ["tls": 8, "udp": 2], "averageResponseTime": 0.04, "blockedCount": 1
         ]
         s.dnsSnapshot = Wire.make(
             [
@@ -139,6 +139,8 @@ struct DNSCommandsTests {
         #expect(run.status == 0, "\(run.err)")
         for text in [
             "System summary (last 2 minutes)", "queries 12, answered 10, failed 1", "routes: base 10, profile 0, exception 2", "by protocol: tls 8, udp 2",
+            "blocked by rules 1",
+
             "average response time 40 ms",
             "Primary resolver: 9.9.9.9:853 (tls)", "completed 10, succeeded 9 (90%), failed 1, aborted 1, secondary used 2", "average 31 ms, maximum 200 ms",
             "last failure: resolver timed out",
