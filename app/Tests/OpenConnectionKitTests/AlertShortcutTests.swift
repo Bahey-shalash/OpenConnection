@@ -128,4 +128,18 @@ import Testing
         await profileKey.perform(on: alerts, hasActiveProfile: true, by: .person)
         #expect(!alerts.queue.choice.onlyInActiveProfile)
     }
+
+    @Test("a key picks only how long the menu lets an answer last", arguments: [true, false])
+    func keysPickOnlyWhatTheMenuOffers(isLate: Bool) async throws {
+        let alerts = AppGraph.testing().alerts
+        alerts.enqueue(isLate ? sampleRequest().turnedLate() : sampleRequest())
+        let offered = AlertRuleBuilder.lifetimes(for: try #require(alerts.queue.current))
+        #expect(offered.contains(.once) != isLate && offered.contains(.untilQuit) != isLate)
+        for row in AlertShortcut.all {
+            guard case .lifetime(let option) = row.intent else { continue }
+            let before = alerts.queue.choice.lifetime
+            await row.perform(on: alerts, hasActiveProfile: false, by: .person)
+            #expect(alerts.queue.choice.lifetime == (offered.contains(option) ? option : before))
+        }
+    }
 }
