@@ -27,7 +27,7 @@ extension ConfigurationService {
         var inputs = profiles.inputs
         inputs.release()
         try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (configuration, inputs.forTheMac.profileID), as: actor)
-        return try await take(inputs, source: inputs.network == nil ? .startup : .automatic, for: actor)
+        return try await take(inputs, source: inputs.hasNetworkDecision ? .automatic : .startup, for: actor)
     }
     /// Records changed inputs and puts what follows from them in force. The caller holds the turn (`acquire`).
     private func take(_ inputs: ProfileInputs, source: ActiveProfileSource?, for actor: ConfigurationActor) async throws -> ActiveProfileState {
@@ -56,32 +56,34 @@ extension ConfigurationService {
     /// Called with the lock held.
     /// - Parameter isNew: the person just changed how networks choose, so a choice by hand ends even on the same network.
     func evaluateNetwork(_ snapshot: NetworkSnapshot, isNew: Bool = false) async throws -> NetworkStatus {
-        var plan = profiles.plan(for: snapshot, configuration: configuration, settings: enforced.settings)
-        var kinds: Set<ChangeKind> = [.network]
-        if let target = plan.target {
-            var inputs = profiles.inputs
+        let settings = enforced.settings
+        var plan = profiles.plan(for: snapshot, configuration: configuration, settings: settings)
+        var inputs = profiles.inputs
+        if !snapshot.satisfied {
+            inputs.leaveNetwork()
+        } else if let target = plan.target {
             inputs.decide(target.id, for: snapshot, isNew: isNew)
-            if inputs.assignment == profiles.inputs.assignment {
-                plan.status.outcome = .unchanged
-                profiles.update(inputs)
-            } else {
-                let projected = try project(configuration, inputs.forTheMac.profileID)
-                let now = coordinator.currentTime
-                // Behind a Focus the network's choice only waits, or counts for the other people of this Mac: that is no switch to tell about.
-                let isSwitch = inputs.forTheMac.profileID != profiles.activeProfileID
-                plan.status.outcome = isSwitch ? target.outcome : .unchanged
-                if isSwitch { plan.status.switchedAt = now }
-                profiles.setNetwork(plan.status)
-                await profiles.record(inputs, source: .automatic, at: now)
-                try await enforce(projected)
-                kinds.insert(.activeProfile)
-                changes?.publish(kinds)
-                return plan.status
-            }
+        } else if settings.automaticProfileSwitching {
+            inputs.decideNothing(for: snapshot)
         }
+        if inputs.assignment == profiles.inputs.assignment {
+            if plan.target != nil { plan.status.outcome = .unchanged }
+            profiles.update(inputs)
+            profiles.setNetwork(plan.status)
+            await profiles.persist()
+            changes?.publish(.network)
+            return plan.status
+        }
+        let projected = try project(configuration, inputs.forTheMac.profileID)
+        let now = coordinator.currentTime
+        // Behind a Focus the network's choice only waits, or counts for the other people of this Mac: that is no switch to tell about.
+        let isSwitch = inputs.forTheMac.profileID != profiles.activeProfileID
+        if let target = plan.target { plan.status.outcome = isSwitch ? target.outcome : .unchanged }
+        if isSwitch { plan.status.switchedAt = now }
         profiles.setNetwork(plan.status)
-        await profiles.persist()
-        changes?.publish(kinds)
+        await profiles.record(inputs, source: .automatic, at: now)
+        try await enforce(projected)
+        changes?.publish([.network, .activeProfile])
         return plan.status
     }
 

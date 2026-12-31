@@ -22,9 +22,14 @@ struct ProfileInputs: Codable, Equatable {
 
     /// Stands until the network decides something else, or until it is taken back.
     private(set) var byHand: Choice?
+    /// What the last network that was fully known decided. One that decides nothing leaves it as it is.
     private(set) var network: Choice?
-    /// The network the last decision was made for, so that the same one after a pause is no new decision.
+    /// What is decided while the router is still looked for. It counts, but may turn out to be about another network than the one joined.
+    private var provisional: Choice?
+    /// The network of now, or the last one: then it is not `satisfied`. Also one that decided nothing.
     private var decidedNetwork: NetworkSnapshot?
+    /// The network the choice by hand is for; not `satisfied` once the Mac left it. nil without a choice, and in a file from before it was kept.
+    private var chosenIn: NetworkSnapshot?
     private var startup: Choice?
     private(set) var focus: [PersonFocus] = []
 
@@ -48,9 +53,13 @@ struct ProfileInputs: Codable, Equatable {
     private func effective(focus: PersonFocus?) -> (profileID: String?, source: ActiveProfileSource?) {
         if let byHand { return (byHand.profileID, .manual) }
         if let profileID = focus?.choice.profileID { return (profileID, .focus) }
-        if let network { return (network.profileID, .automatic) }
+        if let network = networkInForce { return (network.profileID, .automatic) }
         return (startup?.profileID, nil)
     }
+
+    private var networkInForce: Choice? { provisional ?? network }
+    /// Whether a network has decided anything, a profile or none.
+    var hasNetworkDecision: Bool { networkInForce != nil }
 
     /// Which profile holds for whom, for the coordinator.
     var assignment: ProfileAssignment {
@@ -68,32 +77,65 @@ struct ProfileInputs: Codable, Equatable {
 
     /// A person chose `profileID`. No profile, while nothing else would bring one either, is no choice that has to stand against a later one.
     mutating func choose(_ profileID: String?) {
-        byHand = nil
-        if profileID != nil || forTheMac.profileID != nil || focus.contains(where: { $0.choice.profileID != nil }) { byHand = Choice(profileID: profileID) }
-        // Chosen while the router is looked for: it holds for the network being joined, not for the one whose router was known before.
-        if decidedNetwork?.isSettling == true { decidedNetwork?.routerHardwareAddress = nil }
+        release()
+        guard profileID != nil || forTheMac.profileID != nil || focus.contains(where: { $0.choice.profileID != nil }) else { return }
+        byHand = Choice(profileID: profileID)
+        chosenIn = decidedNetwork
     }
     /// The person takes the choice back.
-    mutating func release() { byHand = nil }
+    mutating func release() {
+        byHand = nil
+        chosenIn = nil
+    }
 
     /// The network's decision. A choice by hand ends when the network is another one, when it now decides something else, or when `isNew`:
     /// the person just changed how networks choose.
     mutating func decide(_ profileID: String?, for snapshot: NetworkSnapshot, isNew: Bool) {
-        var place = Self.place(of: snapshot)
-        var last = decidedNetwork.map(Self.place)
-        // Until the router is found or the search for it is over, it may be the one from before. One found later is no other network either.
-        if place.routerHardwareAddress == nil, place.isSettling == true {
-            place.routerHardwareAddress = last?.routerHardwareAddress
-        } else if last?.routerHardwareAddress == nil {
-            last?.routerHardwareAddress = place.routerHardwareAddress
+        join(snapshot, decision: Choice(profileID: profileID), isNew: isNew)
+    }
+    /// The network decides nothing: the profile stays, also one chosen by hand. That choice is then for this network and ends in the next one
+    /// that decides, even when it is the one from before.
+    mutating func decideNothing(for snapshot: NetworkSnapshot) { join(snapshot, decision: nil, isNew: false) }
+    /// The Mac is offline. What it joins next may be another network.
+    mutating func leaveNetwork() {
+        decidedNetwork?.satisfied = false
+        chosenIn?.satisfied = false
+    }
+
+    private mutating func join(_ snapshot: NetworkSnapshot, decision: Choice?, isNew: Bool) {
+        let place = Self.place(of: snapshot)
+        let chosen = chosenIn ?? decidedNetwork
+        let looksTheSame = chosen.map { Self.withoutRouter($0) == Self.withoutRouter(place) } ?? false
+        // Chosen while this very network was joined: whatever it turns out to be, the choice is for it.
+        let isChosenOnJoining = looksTheSame && chosen.map { Self.isJoining($0) && $0.satisfied } == true
+        if Self.isJoining(place) {
+            // The router may still turn out to be the one from before, and the decision another one. Only what looks different is another network.
+            if decision != nil, isNew || !looksTheSame { release() }
+            provisional = decision
+            if !isChosenOnJoining { chosenIn?.satisfied = false }
+        } else {
+            // A router found late is no other network, unless the Mac was away in between.
+            let router = chosen?.routerHardwareAddress
+            let isSame = looksTheSame && (router == place.routerHardwareAddress || (router == nil && chosen?.satisfied == true))
+            if let decision {
+                if isNew || !isSame || (!isChosenOnJoining && decision != network) { release() }
+                network = decision
+            }
+            provisional = nil
+            if byHand != nil { chosenIn = place }
         }
-        last?.isSettling = place.isSettling
-        let decision = Choice(profileID: profileID)
-        if isNew || decision != network || place != last { byHand = nil }
-        network = decision
         decidedNetwork = place
     }
 
+    /// Whether the router of `place` is still looked for.
+    private static func isJoining(_ place: NetworkSnapshot) -> Bool { place.routerHardwareAddress == nil && place.isSettling == true }
+    private static func withoutRouter(_ place: NetworkSnapshot) -> NetworkSnapshot {
+        var place = place
+        place.routerHardwareAddress = nil
+        place.isSettling = nil
+        place.satisfied = true
+        return place
+    }
     /// `snapshot` without what does not tell its network from another one: the time, and a VPN, which runs over it.
     private static func place(of snapshot: NetworkSnapshot) -> NetworkSnapshot {
         var place = snapshot
@@ -118,8 +160,9 @@ struct ProfileInputs: Codable, Equatable {
     mutating func keep(only profiles: [Profile]) {
         let known = Set(profiles.map(\.id))
         func isGone(_ choice: Choice?) -> Bool { choice?.profileID.map { !known.contains($0) } ?? false }
-        if isGone(byHand) { byHand = nil }
+        if isGone(byHand) { release() }
         if isGone(network) { network = nil }
+        if isGone(provisional) { provisional = nil }
         if isGone(startup) { startup = nil }
         for index in focus.indices where focus[index].choice.profileID.map({ !known.contains($0) }) == true { focus[index].choice.profileID = nil }
     }
