@@ -263,6 +263,15 @@ import Testing
         #expect(text == expected, "\(text)")
     }
 
+    @Test("a line ending of two characters in a file name does not start a new row of the CSV copy")
+    func aLineEndingOfTwoCharactersDoesNotStartANewRow() {
+        #expect(DestinationLog.quote("/tmp/a\r\nb") == "\"/tmp/a\r\nb\"")
+        // A combining mark on a quotation mark or a comma makes another character of it, which still splits the row.
+        #expect(DestinationLog.quote("a,\u{301}b") == "\"a,\u{301}b\"")
+        #expect(DestinationLog.quote("a\"\u{301}b") == "\"a\"\"\u{301}b\"")
+        #expect(DestinationLog.quote("plain name") == "plain name")
+    }
+
     @Test("removing the leftovers removes the CSV and its state file, and nothing else")
     func removingTheLeftoversRemovesOnlyThose() throws {
         let files = InMemoryFileSystem()
