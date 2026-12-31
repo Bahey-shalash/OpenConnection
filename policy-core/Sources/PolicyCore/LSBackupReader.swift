@@ -499,7 +499,24 @@ struct LSBackupReader {
             rule[keyPath: field] = try? JSONDecoder().decode(IdentityPattern.self, from: value.jsonData)
             if rule[keyPath: field] == nil { rule.problems.append("unreadable \(key)") }
         }
+        rule.problems += Self.unreadableLimits(o)
         return rule
+    }
+
+    /// What says for whom, where and whether a rule holds. Ignored like any other value of the wrong type, it would let the rule hold for more
+    /// than was saved.
+    private static func unreadableLimits(_ o: [String: JSONValue]) -> [String] {
+        let words: Set = ["process", "via", "profile", "group", "direction"]
+        let flags: Set = ["disabled", "approved", "requiresTrustedSignatureForAnyProcess", LSBackupKeys.cloneRuleBaseline]
+        let numbers: Set = ["uid", "direction"]
+        return o.keys.sorted().filter { key in
+            guard let value = o[key], words.contains(key) || flags.contains(key) || numbers.contains(key) else { return false }
+            switch value {
+            case .string: return !words.contains(key)
+            case .bool: return !flags.contains(key)
+            default: return !numbers.contains(key) || integer(value) == nil
+            }
+        }.map { "unreadable \($0)" }
     }
 
     /// Case-, hyphen- and underscore-insensitive.
