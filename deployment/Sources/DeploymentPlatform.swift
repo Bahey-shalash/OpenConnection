@@ -225,10 +225,8 @@ func saysNothingIsSaved(_ error: any Error) -> Bool {
     }
     var isOutdated: Bool { job.map { $0 != UserDefaults.standard.data(forKey: Self.registeredJob) } ?? false }
 
-    func register() throws {
-        try service.register()
-        UserDefaults.standard.set(job, forKey: Self.registeredJob)
-    }
+    func register() throws { try service.register() }
+    func rememberRegisteredJob() { UserDefaults.standard.set(job, forKey: Self.registeredJob) }
     func unregister() async throws { try await service.unregister() }
 }
 

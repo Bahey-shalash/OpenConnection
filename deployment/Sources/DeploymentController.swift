@@ -123,7 +123,8 @@ import PolicyWire
     /// there after a restart. A repair of an installed daemon leaves that as the person chose it.
     func registerPolicyDaemon() throws {
         try requireSigningMetadata()
-        try register(isNew: daemon.step == nil)
+        let isNew = daemon.step == nil
+        try register(isNew: isNew, readsTheJob: isNew)
     }
     /// Starts a daemon that has gone although macOS still lists it as enabled: registering it again does nothing then, so it is taken out of
     /// the list first. macOS can need a moment between the two. It is no first installation, so the login item stays as the person chose it.
@@ -131,10 +132,11 @@ import PolicyWire
         try requireSigningMetadata()
         daemonStep = .requested
         daemon.isBeingRenewed = true
-        try? await daemon.unregister()
+        var isOut = true
+        do { try await daemon.unregister() } catch { isOut = daemon.step == nil }
         for attempt in 1...Self.registrationAttempts {
             var refusal: (any Error)?
-            do { try register(isNew: false) } catch { refusal = error }
+            do { try register(isNew: false, readsTheJob: isOut) } catch { refusal = error }
             if refusal == nil, daemonStep == .completed || daemonStep == .awaitingApproval { return }
             if attempt < Self.registrationAttempts {
                 try? await clock.sleep(for: 1)
@@ -154,13 +156,16 @@ import PolicyWire
         hasRenewedDaemon = true
         try? await restartPolicyDaemon()
     }
-    private func register(isNew: Bool) throws {
+    /// `readsTheJob`: macOS had the job out of its list, so this registration reads the description in this app. A listed job keeps the old one.
+    private func register(isNew: Bool, readsTheJob: Bool) throws {
         var refusal: (any Error)?
         do { try daemon.register() } catch { refusal = error }
         // While the user's approval is pending, register() returns or throws "Operation not permitted" (seen on macOS 27.3 at the first
         // registration): the step follows what macOS reports now, and an error counts only when approval is not what is missing.
         let reported = daemon.step
         if let refusal, reported != .awaitingApproval { throw refusal }
+        // Also when register() threw for the missing approval: macOS has the job, and renewing it later would stop a service that is up to date.
+        if readsTheJob, reported != nil { daemon.rememberRegisteredJob() }
         // Protection does not depend on it, so a refusal is no failure of the installation: the setting shows what macOS reports.
         if isNew, reported != nil { try? loginItem.register() }
         if reported != nil { daemon.isBeingRenewed = false }
