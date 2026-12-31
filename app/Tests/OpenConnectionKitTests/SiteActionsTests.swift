@@ -95,4 +95,14 @@ struct SiteActionsTests {
             lastSeen: repository.now)
         #expect(repository.status(of: record).kind == .blocked)
     }
+
+    @Test("a site of \"My Blocklist\" that was left out of the lists since counts as not blocked, so it can be blocked again")
+    func aSiteLeftOutSinceCanBeBlockedAgain() throws {
+        let repository = graph.store.repository
+        _ = try repository.blockSite("example.com")
+        #expect(repository.blockedSite(covering: "ads.example.com") == "example.com")
+        try repository.allowSite("ads.example.com")
+        #expect(repository.blockedSite(covering: "ads.example.com") == nil)
+        #expect(repository.blockedSite(covering: "example.com") == "example.com")
+    }
 }

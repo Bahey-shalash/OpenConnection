@@ -131,9 +131,11 @@ extension RuleRepository {
         guard let g = blocklists.first(where: { groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return [] }
         return rules(inGroup: g.id).sorted { ($0.destination?.value ?? "") < ($1.destination?.value ?? "") }
     }
-    /// The site of "My Blocklist" that already blocks `host`: itself, or a domain above it.
+    /// The site of "My Blocklist" that already blocks `host`: itself, or a domain above it. None while an exception lets `host` through.
     public func blockedSite(covering host: String) -> String? {
-        guard blocklists.contains(where: { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName }) else { return nil }
+        guard let list = blocklists.first(where: { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName }),
+            !exceptions(covering: host, inList: list.id).contains(where: { !$0.hasExpired(at: now) })
+        else { return nil }
         return myBlockedRules.lazy.compactMap { rule -> String? in
             guard rule.enabled != false, let target = rule.destination, let value = target.value?.lowercased() else { return nil }
             return value == host || (target.kind == .domain && host.hasSuffix("." + value)) ? value : nil
@@ -188,14 +190,16 @@ extension RuleRepository {
         }
         return (allowed, addresses)
     }
-    /// Ends the exceptions of a list that would let `site` through: the one for its name, and one for a domain above it with everything
-    /// under it. Exceptions are stored in the `xn--` form of a name.
-    private func dropExceptions(covering site: String, inList id: String) throws {
+    /// The exceptions of a list that let `site` through: the one for its name, and one for a domain above it with everything under it.
+    /// Exceptions are stored in the `xn--` form of a name.
+    private func exceptions(covering site: String, inList id: String) -> [ListException] {
         let name = HostnameNormalizer.aceName(site, trailingDot: .stripOne) ?? site
-        let exceptions = groups.first { $0.id == id }?.exceptions ?? []
-        for e in exceptions where e.name == name || (e.includesSubdomains == true && name.hasSuffix("." + e.name)) {
-            try dropExceptions(for: e.name, inList: id)
+        return (groups.first { $0.id == id }?.exceptions ?? []).filter {
+            $0.name == name || ($0.includesSubdomains == true && name.hasSuffix("." + $0.name))
         }
+    }
+    private func dropExceptions(covering site: String, inList id: String) throws {
+        for e in exceptions(covering: site, inList: id) { try dropExceptions(for: e.name, inList: id) }
     }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
