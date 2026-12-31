@@ -97,18 +97,26 @@ struct RuleMatcher: Sendable {
     }
 
     /// The process and helper patterns; an unknown trust state matches. `ignoringTrust` leaves a required trusted signature to the
-    /// caller (the filter does so for allow rules, row 6). An allow with a path follows only a signed program that macOS runs from another
-    /// folder: its stored requirement tells when it is no longer the same one.
+    /// caller (the filter does so for allow rules, row 6). A block with a path follows a program that macOS runs from another folder; an
+    /// allow only when the program is known to be the same one, else the person is asked again.
     func identityMatches(_ rule: Rule, _ flow: Flow, ignoringTrust ignoreTrust: Bool) -> Bool {
         func matches(_ pattern: IdentityPattern?, _ actual: ProcessIdentity) -> Bool {
             if rule.action == .allow, let path = pattern?.path, path != actual.path,
-                actual.codeIdentifier == nil || !StablePathKey.isSameProgram(path, actual.path)
+                !StablePathKey.isSameProgram(path, actual.path) || !Self.isProven(actual, by: pattern)
             {
                 return false
             }
             return Self.patternMatches(pattern, actual, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
         }
         return matches(rule.process, flow.process) && (rule.helper == nil || flow.helper.map { matches(rule.helper, $0) } == true)
+    }
+
+    /// Whether something nobody else can copy says that the program is the one the pattern was written for: the requirement stored for it, or the
+    /// developer the pattern names. An identifier alone is no proof, because anyone can sign with it.
+    private static func isProven(_ actual: ProcessIdentity, by pattern: IdentityPattern?) -> Bool {
+        if actual.storedRequirement == .satisfied { return true }
+        guard let pattern, let team = pattern.teamIdentifier, let identifier = pattern.codeIdentifier else { return false }
+        return team == actual.teamIdentifier && identifier == actual.codeIdentifier && actual.signatureTrusted == true
     }
 
     /// The process-pattern test. A path that is also the identifying property, as in an imported rule, is compared as that property.
