@@ -227,14 +227,18 @@ public final class PackageUpdater: SoftwareUpdating {
             if force { record(problem) }
             return
         }
+        // A scheduled look has nothing to add to a version that only waits for the restart.
+        if !force, case .installed = state { return }
         guard !running else { return }
         running = true
         defer { running = false }
+        let before = state
         state = .checking
         do {
             try push()
             switch try await updater.check(force: force) {
-            case .notDue: state = .notDue
+            // Nobody asked, so there is nothing to say: what the pane shows stays.
+            case .notDue: state = force ? .notDue : before
             case .upToDate:
                 state = .upToDate
                 record(statusText)
@@ -245,6 +249,8 @@ public final class PackageUpdater: SoftwareUpdating {
         } catch {
             state = .failed(Self.describe(error))
             record(statusText)
+            // An offer from an earlier look still stands: installing checks it again.
+            if !force, case .available = before { state = before }
         }
         skipped = updater.skippedVersions()
     }

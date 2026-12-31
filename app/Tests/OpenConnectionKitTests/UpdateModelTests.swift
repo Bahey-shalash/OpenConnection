@@ -61,6 +61,23 @@ import Testing
         #expect(fake.checks == [false])
     }
 
+    /// The offer, or the word that a restart is due, left the page as soon as the app looked by itself again.
+    @Test("an automatic check that has nothing new leaves what the page shows")
+    func automaticCheckWithNothingNewLeavesWhatThePageShows() async {
+        let fake = FakeUpdater()
+        fake.outcomes = [.success(.available(offer)), .success(.notDue), .failure(UpdateModelTestError.network)]
+        let model = AppGraph.testing(updater: fake)
+        await model.updates.check(force: true)
+        await model.updates.checkIfDue()
+        #expect(model.updates.offer == offer, "the check was not due")
+        await model.updates.checkIfDue()
+        #expect(model.updates.offer == offer, "the server could not be reached this time")
+        await model.updates.installOffered()
+        fake.outcomes = [.success(.available(offer))]
+        await model.updates.checkIfDue()
+        #expect(model.updates.state == .installed("installed"), "it still waits for the restart")
+    }
+
     @Test("a choice that could not be saved is reported and not claimed")
     func aChoiceThatCouldNotBeSavedIsReported() async {
         let fake = FakeUpdater()
