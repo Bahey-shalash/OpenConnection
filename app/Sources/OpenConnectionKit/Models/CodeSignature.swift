@@ -73,13 +73,24 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
     }
 
-    @MainActor private static var cache: [String: CodeSignatureInfo?] = [:]
+    /// Which file stood at the path, without reading it. An update puts another one there, or changes this one.
+    private struct FileState: Equatable {
+        let volume: dev_t, file: ino_t, size: off_t, changed: Int, nanoseconds: Int
+        init?(path: String) {
+            var found = stat()
+            guard stat(path, &found) == 0 else { return nil }
+            (volume, file, size) = (found.st_dev, found.st_ino, found.st_size)
+            (changed, nanoseconds) = (found.st_ctimespec.tv_sec, found.st_ctimespec.tv_nsec)
+        }
+    }
+    @MainActor private static var cache: [String: (file: FileState?, info: CodeSignatureInfo?)] = [:]
     @MainActor static func forgetAll() { cache = [:] }
-    /// `read` off the main thread, remembered until the app rests without a window.
+    /// `read` off the main thread, remembered until the app rests without a window or another program stands there.
     @MainActor public static func load(path: String) async -> CodeSignatureInfo? {
-        if let hit = cache[path] { return hit }
+        let file = FileState(path: path)
+        if let hit = cache[path], hit.file == file { return hit.info }
         let value = await Task.detached(priority: .utility) { read(path: path) }.value
-        cache[path] = .some(value)
+        cache[path] = (file, value)
         KnownPrograms.shared.learn(identifier: value?.identifier, team: value?.teamIdentifier, path: path)
         return value
     }
