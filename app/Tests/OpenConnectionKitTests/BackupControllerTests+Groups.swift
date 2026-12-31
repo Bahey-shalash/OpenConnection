@@ -7,8 +7,11 @@ import Testing
 
 /// What the app keeps beside the rules of a group (its name, its kind, where a list comes from) through a restore and a loaded file.
 extension BackupControllerTests {
-    private func wizard(_ store: RuleStore) -> BackupController {
-        BackupController(store: store, authorizer: FixedAuthorizer(true), vault: DiscardingVault(), clock: ManualClock(now: FixedAppState.created))
+    /// By default no other user number has an account here, whatever accounts the machine that runs the tests has.
+    private func wizard(_ store: RuleStore, hasAccount: @escaping (UInt32) -> Bool = { _ in false }) -> BackupController {
+        BackupController(
+            store: store, authorizer: FixedAuthorizer(true), vault: DiscardingVault(), clock: ManualClock(now: FixedAppState.created),
+            hasAccount: hasAccount)
     }
 
     private func restore(backup: Data, into store: RuleStore) throws {
@@ -212,6 +215,20 @@ extension BackupControllerTests {
         #expect(store.rules.map(\.userID) == [getuid(), nil], "a rule for everyone stays one, and nothing else becomes one")
     }
 
+    /// The other account may be a living one: on this Mac, or on a new Mac where the old number is someone else's.
+    @Test("rules of a number that has an account on this Mac move only when the person says so", arguments: [false, true])
+    func rulesOfALivingAccountStayUnlessTaken(taken: Bool) async throws {
+        let other = getuid() + 1
+        let store = makeStore()
+        let wizard = wizard(store) { _ in true }
+        wizard.choose(data: try backup(exportedBy: other, rulesOf: [other, nil]), name: "theirs.lsbackup")
+        #expect(wizard.ownerNotes == ["Rules that belong to other users and do not apply to you: 1."])
+        #expect(wizard.mayTakeOver && !wizard.takesOver, "offered, and off until chosen")
+        wizard.takesOver = taken
+        await wizard.performImport()
+        #expect(store.rules.map(\.userID) == [taken ? getuid() : other, nil])
+    }
+
     @Test("rules of further users stay theirs, and the review page says how many")
     func rulesOfFurtherUsersStayTheirs() async throws {
         let others = [getuid() + 1, getuid() + 2]
@@ -231,6 +248,7 @@ extension BackupControllerTests {
         let wizard = wizard(store)
         wizard.choose(data: try backup(exportedBy: getuid(), rulesOf: [child]), name: "mine.lsbackup")
         #expect(wizard.ownerNotes == ["Rules that belong to other users and do not apply to you: 1."])
+        #expect(!wizard.mayTakeOver)
         await wizard.performImport()
         #expect(store.rules.map(\.userID) == [child])
     }

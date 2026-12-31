@@ -1391,6 +1391,17 @@
         }
       }
     },
+    "Make that account's rules mine instead": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Regeln dieses Kontos stattdessen zu meinen machen"
+          }
+        }
+      }
+    },
     "Move My Location Pin": {
       "extractionState": "manual",
       "localizations": {
@@ -12666,6 +12677,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ist blockiert, bis Sie sich abmelden"
+          }
+        }
+      }
+    },
+    "%@ is no longer allowed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ist nicht mehr erlaubt."
           }
         }
       }

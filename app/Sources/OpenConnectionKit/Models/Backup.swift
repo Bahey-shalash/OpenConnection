@@ -96,6 +96,10 @@ public struct LoadedRules: Equatable, Sendable {
 
     /// What the review page says about rules of other user numbers.
     public private(set) var ownerNotes: [String] = []
+    /// A file of another account of this Mac: its rules become the person's only when they say so on the review page.
+    public var mayTakeOver: Bool { offeredOwner != nil }
+    public var takesOver = false
+    private var offeredOwner: UInt32?
     private let hasAccount: (UInt32) -> Bool
     public init(
         store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: any WallClock = SystemClock(),
@@ -241,6 +245,7 @@ public struct LoadedRules: Equatable, Sendable {
         otherSettingsChange = false
         applyProtectedSettings = false
         ownerNotes = []
+        (offeredOwner, takesOver) = (nil, false)
     }
     /// Compares the file's settings with the current ones, so the review page can show what a restore would change.
     private func compareSettings(of result: LSBackupImportResult) {
@@ -276,11 +281,12 @@ public struct LoadedRules: Equatable, Sendable {
             // The file lists the user it was made by. When this person is not among its users, it comes from another account.
             let users = imported.users.compactMap { user in UInt32(exactly: user.uid).map { ($0, user.ruleCount) } }
             let counts = Dictionary(users, uniquingKeysWith: +)
-            let owners = FileOwners(ruleCounts: counts, me: me) { _ in counts[me] == nil }
+            let owners = FileOwners(ruleCounts: counts, me: me) { [hasAccount] in counts[me] == nil && !hasAccount($0) }
             owners.adopt(&imported.configuration.policy.rules, as: me)
             preview = imported
             compareSettings(of: imported)
             ownerNotes = owners.notes
+            offeredOwner = counts[me] == nil ? owners.candidate : nil
             fileName = name
             reviewedRevision = store.knownRevision
             page = .review
@@ -310,7 +316,8 @@ public struct LoadedRules: Equatable, Sendable {
     /// Authorizes, keeps a copy of what is there, then replaces the configuration through the same revision-checked path an
     /// edit takes. The copy comes first, so a failed restore leaves a way back.
     public func performImport() async {
-        guard let preview, !busy else { return }
+        guard var preview, !busy else { return }
+        if takesOver, let offeredOwner { FileOwners.move(&preview.configuration.policy.rules, from: offeredOwner, to: getuid()) }
         busy = true
         error = nil
         defer { busy = false }

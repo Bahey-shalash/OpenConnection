@@ -121,6 +121,8 @@ struct FileOwners {
     /// The number whose rules become those of the person restoring, nil when none does.
     private(set) var moved: UInt32?
     private var movedRules = 0
+    /// The one other person of a file that holds nothing of the restorer's, when the number is not taken for an earlier one of theirs.
+    private(set) var candidate: UInt32?
     /// Rules of other people, which stay theirs.
     private var otherRules = 0
 
@@ -133,13 +135,16 @@ struct FileOwners {
             (moved, movedRules) = (only.key, only.value)
         } else {
             otherRules = people.values.reduce(0, +)
+            if ruleCounts[me, default: 0] == 0, people.count == 1 { candidate = people.keys.first }
         }
     }
     func adopt(_ rules: inout RuleList, as me: UInt32) {
-        guard let moved else { return }
+        if let moved { Self.move(&rules, from: moved, to: me) }
+    }
+    static func move(_ rules: inout RuleList, from other: UInt32, to me: UInt32) {
         rules = rules.mapIndividual { rule in
             var rule = rule
-            if rule.userID == moved { rule.userID = me }
+            if rule.userID == other { rule.userID = me }
             return rule
         }
     }
