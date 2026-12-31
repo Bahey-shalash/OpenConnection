@@ -649,6 +649,17 @@
         }
       }
     },
+    "Allow a question nobody answers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbeantwortete Fragen erlauben"
+          }
+        }
+      }
+    },
     "Allow Apps Without a Rule": {
       "extractionState": "manual",
       "localizations": {

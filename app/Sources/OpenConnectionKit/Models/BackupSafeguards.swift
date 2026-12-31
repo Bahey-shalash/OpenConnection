@@ -178,7 +178,8 @@ extension AppSettings {
             ("security.allowGlobalRuleEditing", "Allow global rule editing", \.security.allowGlobalRuleEditing),
             ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
             ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification),
-            ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory)
+            ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory),
+            ("dns.dnsBlocking", SettingsText.blockInDNS, \.dns.dnsBlocking)
         ]
     }
     /// These settings with the protected switches, and the choice of what the filter does without a decision, taken from `current`.
@@ -189,8 +190,14 @@ extension AppSettings {
         result.general.filterResumesAt = current.general.filterResumesAt
         result.general.filterFailMode = current.general.filterFailMode
         result.general.filterDamagedStateDefault = current.general.filterDamagedStateDefault
+        if allowsUnanswered != current.allowsUnanswered {
+            (result.alert.timeoutEnabled, result.alert.timeoutAction) = (current.alert.timeoutEnabled, current.alert.timeoutAction)
+        }
         return result
     }
+
+    /// Whether a question nobody answers is let through. The service too lets no other program switch this on.
+    var allowsUnanswered: Bool { alert.timeoutEnabled && alert.timeoutAction == .allow }
 
     /// What these settings (in force) become when those of a file, `carried`, are taken. The protected switches stay unless the person agreed.
     func taking(_ carried: AppSettings, protectedToo: Bool) -> AppSettings {
@@ -207,6 +214,12 @@ extension AppSettings {
             let now = self[keyPath: item.path]
             let theirs = other[keyPath: item.path]
             return now == theirs ? nil : BackupSettingChange(id: item.id, title: item.title, current: onOff(now), backup: onOff(theirs))
+        }
+        if allowsUnanswered != other.allowsUnanswered {
+            changes.append(
+                BackupSettingChange(
+                    id: "alert.timeoutAction", title: "Allow a question nobody answers", current: onOff(allowsUnanswered),
+                    backup: onOff(other.allowsUnanswered)))
         }
         // Not a switch, but a file can weaken it just the same: back from blocking to allowing without a decision.
         let now = general.filterFailMode

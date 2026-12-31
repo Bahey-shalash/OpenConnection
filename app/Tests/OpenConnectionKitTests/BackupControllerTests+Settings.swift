@@ -112,6 +112,34 @@ extension BackupControllerTests {
         #expect(target.settings.security.allowProfileSwitching)
     }
 
+    @Test("a file does not switch on answering with Allow, or off blocking in DNS, without the person agreeing", arguments: [false, true])
+    func aFileWeakensNoAnswerOrBlockingOnlyWithAgreement(agreed: Bool) async throws {
+        let origin = makeStore()
+        origin.settings.alert.timeoutEnabled = true
+        origin.settings.alert.timeoutAction = .allow
+        origin.settings.dns.dnsBlocking = false
+        let target = makeStore()
+        let wizard = controller(target)
+        wizard.choose(data: try export(origin), name: "f.lsbackup")
+        #expect(wizard.settingChanges.map { [$0.id, $0.current, $0.backup] } == [["dns.dnsBlocking", "On", "Off"], ["alert.timeoutAction", "Off", "On"]])
+        wizard.applyProtectedSettings = agreed
+        await wizard.performImport()
+        #expect(target.settings.dns.dnsBlocking == !agreed)
+        #expect((target.settings.alert.timeoutEnabled && target.settings.alert.timeoutAction == .allow) == agreed)
+    }
+
+    @Test("a file whose unanswered questions are blocked brings that without a line on the review page")
+    func aFileThatBlocksUnansweredQuestionsIsTakenAsItIs() async throws {
+        let origin = makeStore()
+        origin.settings.alert.timeoutEnabled = true
+        let target = makeStore()
+        let wizard = controller(target)
+        wizard.choose(data: try export(origin), name: "f.lsbackup")
+        #expect(wizard.settingChanges.isEmpty)
+        await wizard.performImport()
+        #expect(target.settings.alert.timeoutEnabled && target.settings.alert.timeoutAction == .deny)
+    }
+
     /// BUG-MDL-13: the other settings of the file are restored either way, the protected ones only with the user's agreement.
     @Test("the other settings are restored and the protected ones wait for confirmation", arguments: [false, true])
     func otherSettingsAreRestoredAndTheProtectedOnesWaitForConfirmation(agreed: Bool) async throws {
