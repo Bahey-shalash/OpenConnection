@@ -187,7 +187,8 @@ import PolicyWire
         guard let request = queue.current, !busy, answer.action == .allow || answer.action == .deny else { return }
         busy = true
         problem = nil
-        defer { busy = false }
+        queue.answering = request.id
+        defer { (busy, queue.answering) = (false, nil) }
         let pathOnly = identity.matchesByPathOnly(request) || context.settings().preferPathBasedRules
         switch await answering.send(answer, for: request, pathOnly: pathOnly) {
         case .kept(let message):
@@ -195,6 +196,9 @@ import PolicyWire
             problem = message
             answersFailed += 1
             syncFront()
+            // Its connection may have ended while the answer was on its way.
+            queue.answering = nil
+            if queue.leftWhileAnswering { await refresh() }
         case .stale(let message):
             frontLeft()
             status = message
@@ -295,7 +299,8 @@ import PolicyWire
         guard let request = queue.current, let source = context.source, !busy, request.identityChange != nil else { return }
         guard action == .denyAnyConnection || counts(press) else { return }
         busy = true
-        defer { busy = false }
+        queue.answering = request.id
+        defer { (busy, queue.answering) = (false, nil) }
         let outcome = await identity.resolve(request, action: action, source: source)
         if let message = outcome.status { status = message }
         problem = outcome.status

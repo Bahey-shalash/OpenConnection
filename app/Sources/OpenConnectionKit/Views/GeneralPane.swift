@@ -102,7 +102,7 @@ private struct MenuBarSection: View {
                 Toggle("Squint when something is blocked", isOn: $store.settings.controlCenter.flashOnBlocked)
                     .help("Blocklists do not count: they block all day.")
                 Toggle("Turn red when protection is off", isOn: $store.settings.controlCenter.inactivityWarning)
-                Toggle("Show when undecided apps are allowed or blocked without asking", isOn: $store.settings.controlCenter.silentModeSymbol)
+                Toggle("Show when apps without a rule are allowed or blocked without asking", isOn: $store.settings.controlCenter.silentModeSymbol)
             }
             .toggleStyle(.checkbox).disabled(!shown)
             ValueRow("Speed in") {

@@ -54,9 +54,9 @@ extension OperationMode {
     }
     var title: String {
         switch self {
-        case .interactive: tr("Ask About Undecided Apps")
-        case .silentAllow: tr("Allow Undecided Apps")
-        case .silentDeny: tr("Block Undecided Apps")
+        case .interactive: tr("Ask About Apps Without a Rule")
+        case .silentAllow: tr("Allow Apps Without a Rule")
+        case .silentDeny: tr("Block Apps Without a Rule")
         }
     }
     /// What happens to a new app, as a promise in one sentence.

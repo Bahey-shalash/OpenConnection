@@ -177,10 +177,11 @@ struct RuleEditorView: View {
             HStack {
                 if resumed { StartOverButton(action: startOver) }
                 if let error { ProblemText(error).lineLimit(3) }
+                if isNew && !draft.isChosen { Text("Choose what the rule is about.").font(.callout).foregroundStyle(.secondary) }
                 Spacer()
                 if isNew {
                     Button("Cancel") { onDone?(nil) }.keyboardShortcut(.cancelAction)
-                    Button("Create Rule", action: save).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!maySave)
+                    Button("Create Rule", action: save).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!maySave || !draft.isChosen)
                 } else {
                     Button("Discard") {
                         if let rule { screen.discardDraft(rule.id) }
@@ -390,11 +391,12 @@ private struct IdentityEditor: View {
                 TextField("Location of the program", text: $draft.path).named(tr(label), for: tr("Location of the program"))
             }
         case .codeID:
-            TextField("Code identifier (for example com.example.app)", text: $draft.codeIdentifier).named(
-                tr(label), for: tr("Code identifier (for example com.example.app)"))
+            TextField("Code identifier", text: $draft.codeIdentifier, prompt: Text(verbatim: "com.example.app"))
+                .named(tr(label), for: tr("Code identifier"))
         case .teamAndCodeID:
             TextField("Developer team", text: $draft.teamIdentifier).named(tr(label), for: tr("Developer team"))
-            TextField("Code identifier", text: $draft.codeIdentifier).named(tr(label), for: tr("Code identifier"))
+            TextField("Code identifier", text: $draft.codeIdentifier, prompt: Text(verbatim: "com.example.app"))
+                .named(tr(label), for: tr("Code identifier"))
         case .any, .trustedSignature: EmptyView()
         }
     }

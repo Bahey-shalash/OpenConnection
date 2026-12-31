@@ -566,13 +566,24 @@
         }
       }
     },
-    "Choice for Undecided Apps…": {
+    "Choice for Apps Without a Rule…": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Einstellung für Apps ohne Entscheidung …"
+          }
+        }
+      }
+    },
+    "Choose what the rule is about.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie, worum es in der Regel geht."
           }
         }
       }
@@ -599,7 +610,7 @@
         }
       }
     },
-    "Allow Undecided Apps": {
+    "Allow Apps Without a Rule": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -698,7 +709,7 @@
         }
       }
     },
-    "Ask About Undecided Apps": {
+    "Ask About Apps Without a Rule": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -709,7 +720,7 @@
         }
       }
     },
-    "Block Undecided Apps": {
+    "Block Apps Without a Rule": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -929,7 +940,7 @@
         }
       }
     },
-    "Questions About Undecided Apps": {
+    "Questions About Apps Without a Rule": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -1237,7 +1248,7 @@
         }
       }
     },
-    "Show when undecided apps are allowed or blocked without asking": {
+    "Show when apps without a rule are allowed or blocked without asking": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -1402,7 +1413,7 @@
         }
       }
     },
-    "The choice for undecided apps applies": {
+    "The choice for apps without a rule applies": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -1413,7 +1424,7 @@
         }
       }
     },
-    "The choice for undecided apps applies again": {
+    "The choice for apps without a rule applies again": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -3284,17 +3295,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Code-Kennung"
-          }
-        }
-      }
-    },
-    "Code identifier (for example com.example.app)": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Code-Kennung (zum Beispiel com.example.app)"
           }
         }
       }
@@ -6043,7 +6043,7 @@
         }
       }
     },
-    "Undecided apps: %@": {
+    "Apps without a rule: %@": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -9964,7 +9964,7 @@
         }
       }
     },
-    "You have not decided about this app, so the choice for undecided apps applies.": {
+    "You have not decided about this app, so the choice for apps without a rule applies.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
@@ -16805,17 +16805,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Woche wurde keine Regel geändert"
-          }
-        }
-      }
-    },
-    "The filter is off, so no rule applies.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Derzeit sind keine Regeln aktiv, weil der Netzwerkfilter ausgeschaltet ist."
           }
         }
       }

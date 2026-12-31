@@ -23,7 +23,7 @@ struct AlertPane: View {
     /// Without "Ask" nearly nothing is asked, so the choices about questions wait in a fold, with one sentence why.
     private var quietSection: some View {
         VStack(alignment: .leading, spacing: 12) {
-            CardSection("Questions About Undecided Apps") {
+            CardSection("Questions About Apps Without a Rule") {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("These only matter while “Apps you have not decided about” is set to Ask.").fixedSize(horizontal: false, vertical: true)
                     Button("Change in General") { navigator.showSettings(.general) }

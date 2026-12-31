@@ -118,7 +118,7 @@ private struct SimulationResults: View {
             if sim.entries.isEmpty { EmptyRow("Try a made-up connection and see what your rules would do.") }
             ForEach(sim.entries) { e in row(e).transition(.card) }
             if sim.entries.contains(where: { $0.decision.ruleID == nil }) {
-                Button("Choice for Undecided Apps…") { navigator.showSettings(.general) }.buttonStyle(.link)
+                Button("Choice for Apps Without a Rule…") { navigator.showSettings(.general) }.buttonStyle(.link)
             }
         }
     }
@@ -150,5 +150,5 @@ extension Simulation.Entry {
         case .ask: tr("Would ask you")
         }
     }
-    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for undecided apps applies") : tr("One of your rules decided this") }
+    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for apps without a rule applies") : tr("One of your rules decided this") }
 }

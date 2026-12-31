@@ -129,12 +129,10 @@ struct RulesControlBar: View {
 struct RulesNotices: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
-    @Environment(QuickControls.self) private var controls
     @Environment(ConfigurationMirror.self) private var mirror
 
     var body: some View {
         if settingsStore.editingLocked { Banner(text: "Rule editing is turned off in Security settings.") }
-        if !controls.filterEnabled { Banner(text: "The filter is off, so no rule applies.", kind: .problem) }
         if let notice = mirror.status.repairNotice(groupName: repository.groupName) {
             Banner(text: notice).onAppear { mirror.status.sawMissingChange = true }
         }

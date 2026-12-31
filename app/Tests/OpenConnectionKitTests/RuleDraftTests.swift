@@ -23,6 +23,27 @@ struct RuleDraftTests {
         }
     }
 
+    @Test("a new rule that says nothing about the connections cannot be made")
+    func emptyRuleIsNotChosen() {
+        var draft = RuleDraft(now: now)
+        #expect(!draft.isChosen, "it would let every app connect everywhere")
+        draft.notes = "for later"
+        draft.lifetimeKind = .untilDate
+        #expect(!draft.isChosen)
+        draft.action = .deny
+        #expect(draft.isChosen, "to block everything is a choice")
+    }
+
+    @Test("a site or an app is enough for a new rule")
+    func siteOrAppIsChosen() {
+        var site = RuleDraft(now: now)
+        site.fill(from: [.site("ads.example.com")])
+        #expect(site.isChosen)
+        var app = RuleDraft(now: now)
+        app.fill(from: [.app("/Applications/Example.app/Contents/MacOS/Example")])
+        #expect(app.isChosen)
+    }
+
     @Test("an address dropped together with a name is marked, and the rule waits until it is taken out")
     func addressAmongNamesIsMarked() throws {
         var draft = RuleDraft(now: now)

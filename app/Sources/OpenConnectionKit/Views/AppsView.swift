@@ -278,7 +278,7 @@ struct AppDetailView: View {
                 if allowedAsApple { Button("Change in Settings…") { navigator.showSettings(.general) }.buttonStyle(.link).font(.callout) }
                 if standing?.isDefault == false {
                     Button("Forget This Decision") { set(nil) }.buttonStyle(.link).font(.callout)
-                        .disabled(settingsStore.editingLocked).help("The choice for undecided apps applies again")
+                        .disabled(settingsStore.editingLocked).help("The choice for apps without a rule applies again")
                 }
             }
         }
@@ -295,7 +295,7 @@ struct AppDetailView: View {
             standing.isDefault
             ? (allowedAsApple
                 ? tr("Apps from Apple are allowed.")
-                : tr("You have not decided about this app, so the choice for undecided apps applies."))
+                : tr("You have not decided about this app, so the choice for apps without a rule applies."))
             : tr("You decided this.")
         guard standing.exceptions > 0, standing.access != .block else { return why }
         return why + " " + tr("%lld sites have their own rule.", count: standing.exceptions)

@@ -85,10 +85,10 @@ older names, which the last column lists.
 | **Place** | A city or country on the map. | `TrafficLocation`, `GeoMarker` |
 | **Allow, Ask, Block** | The three decisions. "Deny" is not used in the UI. | `Action.allow`, `.ask`, `.deny` |
 | **Question** | A connection that waits for an answer. | `AlertRequest` in the app, **prompt** in the service and on the wire |
-| **Undecided app**, **an app you have not decided about** | An app without a rule for what it just tried, new or not. The choice Ask, Allow or Block is about these. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
+| **App without a rule**, **an app you have not decided about** | An app without a rule for what it just tried, new or not. The choice Ask, Allow or Block is about these. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
 | **Focus** | What a person picked for a Focus in macOS' settings: a profile, and whether questions wait. The app hears it from macOS (`FocusFilter`) and tells the service, which decides. | `FocusChoice`, `ProfileInputs` |
 | **held question** | A connection that would have asked during a Focus. It was refused and is reviewed after it. | `HeldQuestions` |
-| **Balanced**, **Strict** | The two presets of the first run. Balanced lets undecided apps through, Strict blocks them and keeps Apple's allowed. Other settings are "your own". | `FirewallPreset` |
+| **Balanced**, **Strict** | The two presets of the first run. Balanced lets apps without a rule through, Strict blocks them and keeps Apple's allowed. Other settings are "your own". | `FirewallPreset` |
 | **Block Everything** | Ends every connection and lets no app open a new one until it is turned off. | `blockAllTraffic` |
 | **Sites You Blocked** | The person's own list of sites, also where its name shows | stored as `My Blocklist` (`myBlocklistName`), shown by `shownName` |
 | **List**, **blocklist** | Sites blocked for every app, built in or kept up to date from the web. | blocklist `RuleGroup`, **subscription** for the online source |

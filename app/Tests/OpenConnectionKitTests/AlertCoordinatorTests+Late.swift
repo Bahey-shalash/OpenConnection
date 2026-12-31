@@ -145,6 +145,33 @@ extension AlertCoordinatorTests {
         #expect(!c.queue.pending.contains { $0.id == first.id })
         #expect(c.queue.pending.count == 1)
     }
+
+    /// In the test Mac the card said "this connection was blocked" for a moment after Allow, although the page had loaded.
+    @Test("a question whose answer is on its way does not turn late", arguments: [true, false])
+    func answeredQuestionDoesNotTurnLate(accepted: Bool) async throws {
+        let r = try await rig([question()])
+        let alerts = r.alerts
+        var lateMeanwhile: Bool?
+        alerts.context.source = SlowSource(accepts: accepted) {
+            await alerts.refresh()
+            lateMeanwhile = alerts.queue.current?.isLate
+        }
+        await alerts.submit(.allow)
+        #expect(lateMeanwhile == false)
+        #expect(alerts.queue.current?.isLate == (accepted ? nil : true), "an answer that did not count leaves a question for the next try")
+        #expect(alerts.queue.answering == nil)
+    }
+}
+
+/// A service that drops the question before its reply arrives, and the app looks in between.
+private struct SlowSource: PromptSource {
+    let accepts: Bool
+    let meanwhile: @MainActor () async -> Void
+    func fetchRequests() async throws -> [AlertRequest] { [] }
+    func respond(to request: AlertRequest, action: Action) async throws {
+        await meanwhile()
+        if !accepts { throw AgentClientError.service(.unavailable) }
+    }
 }
 
 /// A service whose question ended before the answer arrived.

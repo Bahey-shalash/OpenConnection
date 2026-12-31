@@ -73,7 +73,7 @@ struct MenuBarStatusTests {
     func screenReaderHearsWhatTheItemSays() {
         #expect(status(filter: false).accessibilityDescription == "OpenConnection, Protection is off")
         #expect(status(pending: true).accessibilityDescription == "OpenConnection, a question is waiting")
-        #expect(status(mode: .silentAllow).accessibilityDescription == "OpenConnection, Allow Undecided Apps")
-        #expect(status().accessibilityDescription == "OpenConnection, Ask About Undecided Apps")
+        #expect(status(mode: .silentAllow).accessibilityDescription == "OpenConnection, Allow Apps Without a Rule")
+        #expect(status().accessibilityDescription == "OpenConnection, Ask About Apps Without a Rule")
     }
 }

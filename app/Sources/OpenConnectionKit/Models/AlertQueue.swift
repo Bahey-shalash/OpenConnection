@@ -70,6 +70,9 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// The answers saved as rules lately, which the app's own rules may not hold yet, and the questions they settled.
     @ObservationIgnored private var answers: [(rule: Rule, at: Date)] = []
     private var settled: [UUID: Date] = [:]
+    /// The question whose answer is on its way. The service drops it before its reply is here, which is not the end of its connection.
+    var answering: UUID? { didSet { if answering != nil { leftWhileAnswering = false } } }
+    private(set) var leftWhileAnswering = false
     /// How long the app's rules take at most to catch up with an answer. A question the service still asks after that comes back.
     static let catchUp: TimeInterval = 5
     /// So many questions that came too late are kept.
@@ -112,6 +115,11 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         let live = waiting + added
         var next: [AlertRequest] = []
         for old in pending {
+            if latest[old.id] == nil, old.id == answering {
+                leftWhileAnswering = true
+                next.append(old)
+                continue
+            }
             if latest[old.id] == nil, !open.contains(old.id) { continue }
             let place = live.first { $0.id == old.id } ?? live.first { $0.repeats(old) } ?? (old.isLate ? old : old.turnedLate())
             guard !next.contains(where: { $0.id == place.id }) else { continue }

@@ -318,6 +318,14 @@ extension RuleDraft {
         return mine != other
     }
 
+    /// Whether anything about the connections was chosen. Without that a new rule lets every app connect everywhere, which nobody asks for by
+    /// pressing Return in an empty form. A name for a group or a note alone does not count.
+    var isChosen: Bool {
+        let fresh = RuleDraft(now: deadline)
+        return action != fresh.action || process.mode != .any || via.mode != .any || restrictToUser || direction != fresh.direction || transport != nil
+            || !customProtocolNumber.isEmpty || !ports.isEmpty || destinationKind != .any
+    }
+
     /// This draft over a rule that changed meanwhile, say switched off in the list: what the person did not touch since `original` follows.
     func rebased(from original: RuleDraft, onto new: RuleDraft) -> RuleDraft {
         var result = self

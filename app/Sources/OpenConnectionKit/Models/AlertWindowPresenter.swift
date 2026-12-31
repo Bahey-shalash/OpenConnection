@@ -94,10 +94,10 @@ enum AlertWindowPlacement {
         open?(Self.windowID)
         bringForward()
     }
-    /// A click on Allow made this the app in front. With the question gone the person is back where they were.
+    /// A click on Allow made this the app in front. With the question gone the person is back where they were, also when the main window is open
+    /// somewhere behind, unless they have gone there meanwhile.
     private func giveBackKeyboard() {
-        guard let interrupted, let app = NSApp, app.isActive, !app.windows.contains(where: { $0.isVisible && $0.canBecomeMain && $0 !== Self.window })
-        else { return }
+        guard let interrupted, let app = NSApp, app.isActive, app.keyWindow == nil || app.keyWindow === Self.window else { return }
         app.yieldActivation(to: interrupted)
         interrupted.activate()
     }
@@ -135,9 +135,12 @@ enum AlertWindowPlacement {
         }
     }
     private func close() {
+        // The line about the answer stays readable over the app that gets the keyboard back.
+        Self.window?.level = .floating
         giveBackKeyboard()
         Task {
             await farewell()
+            Self.window?.level = .normal
             // Another question may have come meanwhile, and shows in the same window.
             guard news().kind == nil else { return }
             // The person may have clicked "Change" on the answer.
