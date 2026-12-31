@@ -315,6 +315,21 @@ extension DeploymentControllerTests {
         #expect(controller.uninstallStatus == expected)
     }
 
+    /// macOS answers the removal of a service it does not list with an error.
+    @Test("a background service macOS does not list is not reported as left behind")
+    func aServiceThatIsNotListedIsNotReportedAsLeft() async throws {
+        daemon.reportedStep = nil
+        daemon.unregisterFailure = FakeFailure(message: "job not found")
+        let run = UninstallRun(controller)
+        let requests = try await deactivations()
+        service.finish(requests.filter)
+        service.finish(requests.endpointSecurity)
+        await settle()
+        #expect(run.isFinished)
+        #expect(controller.uninstallStatus == UninstallText.summary(problems: []), "\(controller.uninstallStatus)")
+        #expect(controller.daemonStep == .idle)
+    }
+
     @Test("every problem is listed, the filter's, the DNS proxy's and the daemon's, and a daemon that stays is not called gone")
     func everyProblemIsListedAndADaemonThatStaysIsNotCalledGone() async throws {
         daemon.reportedStep = .completed

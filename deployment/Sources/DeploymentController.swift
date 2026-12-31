@@ -429,7 +429,8 @@ import PolicyWire
         // Whoever uninstalls does not get the service back at the next start of the app, also when macOS no longer lists it.
         daemon.isBeingRenewed = false
         do { try await daemon.unregister() } catch {
-            problems.append(tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error)))
+            // macOS answers with an error for a service it does not list, and that one is gone.
+            if daemon.step != nil { problems.append(tr("%@ could not be removed. %@", ActivationComponent.policyDaemon.title, errorText(error))) }
         }
         // One that could not be taken out is still there, and the app then keeps its files.
         daemonStep = problems.isEmpty ? .idle : daemon.step ?? .idle
