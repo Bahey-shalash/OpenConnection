@@ -108,3 +108,15 @@ import PolicyCore
         }
     }
 }
+
+extension ChangeHistory {
+    /// An import of rules as one step that can be taken back, said with what else there is to know about the file.
+    @discardableResult func performImport<Result>(saying imported: String, _ change: (([String]) -> Void) throws -> Result) rethrows -> Result {
+        let before = said?.id
+        var about: [String] = []
+        let result = try perform(tr("Import Rules"), saying: imported) { try change { about = $0 } }
+        // Only a strip of this step may offer its Undo: a file that changed nothing leaves the strip of the step before.
+        if !about.isEmpty { say((["\(imported)."] + about).joined(separator: " "), offersUndo: said?.id != before && said?.offersUndo == true) }
+        return result
+    }
+}
