@@ -113,8 +113,9 @@ struct AppAccessTests {
         #expect(try verdict(tool, to: "good.example.com", in: repository) == .allow, "one Undo takes all of it back")
     }
 
-    /// The block is about every place of the app itself. A rule that is narrower in another way was decided about something else.
-    @Test("choosing Blocked leaves the rules of others, of helpers and of switched-off places as they are")
+    /// The block is about every place of the app, also one reached through a helper. A rule for another direction, another user or one that is
+    /// switched off was decided about something else.
+    @Test("choosing Blocked closes places allowed through a helper and leaves other users' and switched-off ones as they are")
     func blockedLeavesNarrowerRulesAlone() throws {
         func allow(_ id: String, _ change: (inout Rule) -> Void) -> Rule {
             var rule = Rule(id: id, action: .allow, priority: RulePriority.extraHigh)
@@ -125,11 +126,11 @@ struct AppAccessTests {
         }
         let repository = repository()
         let others = [
-            allow("helper") { $0.helper = IdentityPattern(path: "/opt/helper") }, allow("incoming") { $0.direction = .incoming },
-            allow("off") { $0.enabled = false }, allow("theirs") { $0.userID = getuid() + 1 }
+            allow("incoming") { $0.direction = .incoming }, allow("off") { $0.enabled = false }, allow("theirs") { $0.userID = getuid() + 1 }
         ]
-        try repository.add(others, approved: true)
+        try repository.add(others + [allow("helper") { $0.helper = IdentityPattern(path: "/opt/helper") }], approved: true)
         try repository.setAccess(.block, for: tool, pathOnly: false)
+        #expect(repository.rule("helper")?.priority == RulePriority.regular, "blocked means blocked, also for what goes through a helper")
         for rule in others { #expect(repository.rule(rule.id)?.priority == RulePriority.extraHigh, "\(rule.id)") }
     }
 
