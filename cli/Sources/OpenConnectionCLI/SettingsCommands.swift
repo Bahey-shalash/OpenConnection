@@ -95,7 +95,13 @@ enum SettingsCommands {
             let isText = args.flag("string") || textKeys.contains(key)
             value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: isText))
         }
-        let revisions = try await ctx.service().updateSettings(SettingsChange(expectedRevision: revision, data: value.encoded()))
+        let data = value.encoded()
+        // The client would refuse it as an "invalid request", which says nothing about the size.
+        guard data.count <= ConfigurationWire.maximumSettingsBytes else {
+            throw CLIError.failure(
+                "the settings would be \(data.count) bytes and the service takes \(ConfigurationWire.maximumSettingsBytes) at most; nothing changed")
+        }
+        let revisions = try await ctx.service().updateSettings(SettingsChange(expectedRevision: revision, data: data))
         if args.flag("remove") {
             ctx.out("Removed \(key) (settings revision \(revisions.settingsRevision))")
         } else {

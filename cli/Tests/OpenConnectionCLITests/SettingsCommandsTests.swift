@@ -65,6 +65,16 @@ struct SettingsCommandsTests {
         #expect(both2.status == 2)
     }
 
+    /// The app keeps its settings close under the service's limit, so one long value can be enough.
+    @Test("a value that makes the settings too large is refused by name")
+    func tooLargeSettingsAreRefusedByName() async {
+        let s = service()
+        let run = await invoke(["write-preference", "note", String(repeating: "a", count: ConfigurationWire.maximumSettingsBytes)], service: s)
+        #expect(run.status == 1)
+        #expect(run.err.contains("\(ConfigurationWire.maximumSettingsBytes)") && run.err.contains("nothing changed"), "\(run.err)")
+        #expect(s.settingsData.isEmpty)
+    }
+
     /// The fail mode (owner decision 1) is a preference like any other: `settings.general.filterFailMode`, read by the service.
     @Test("the fail mode is written and read as a preference")
     func theFailModeIsWrittenAndReadAsAPreference() async throws {
