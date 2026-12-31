@@ -161,10 +161,17 @@ enum TrafficQueryMapping {
     ) -> [ConnectionSummary] {
         guard let live else { return store.connections(matching: filter, sort: sort, limit: limit, offset: offset, scope: scope) }
         let want = offset > Int.max - limit ? Int.max : offset + limit
-        var rows = store.connections(matching: filter, sort: sort, limit: want, scope: scope)
-        rows += live.connections(matching: filter, sort: sort, limit: want, scope: scope)
-        rows.sort { ordered($0, $1, by: sort) }
-        return Array(rows.dropFirst(offset).prefix(limit))
+        let current = live.connections(matching: filter, sort: sort, limit: want, scope: scope)
+        // A connection from before the switch that a restarted service was told of again is in both stores. As many more are read as may fall together.
+        let more = want > Int.max - current.count ? Int.max : want + current.count
+        let earlier = store.connections(matching: filter, sort: sort, limit: more, scope: scope)
+        var rows = Dictionary(earlier.map { (ConnectionKey(userID: $0.userID, id: $0.connectionID), $0) }, uniquingKeysWith: { first, _ in first })
+        for row in current { rows[ConnectionKey(userID: row.userID, id: row.connectionID), default: row].goOn(with: row) }
+        return Array(rows.values.sorted { ordered($0, $1, by: sort) }.dropFirst(offset).prefix(limit))
+    }
+    private struct ConnectionKey: Hashable {
+        let userID: UInt32
+        let id: String
     }
 
     /// The store's own order of connection rows (`TrafficHistory.connections`).
@@ -194,5 +201,19 @@ extension Counters {
         var sum = self
         sum.add(other)
         return sum
+    }
+}
+
+extension ConnectionSummary {
+    /// Takes in what a later row of the same connection says; the row itself changes nothing.
+    fileprivate mutating func goOn(with later: ConnectionSummary) {
+        guard later != self else { return }
+        var row = later
+        row.firstSeen = min(firstSeen, later.firstSeen)
+        row.lastSeen = max(lastSeen, later.lastSeen)
+        let traffic = Counters(bytesIn: bytesIn, bytesOut: bytesOut).adding(Counters(bytesIn: later.bytesIn, bytesOut: later.bytesOut))
+        (row.bytesIn, row.bytesOut) = (traffic.bytesIn, traffic.bytesOut)
+        row.report = later.report ?? report
+        self = row
     }
 }

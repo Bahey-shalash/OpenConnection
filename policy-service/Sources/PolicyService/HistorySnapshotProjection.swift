@@ -24,10 +24,11 @@ enum HistorySnapshotProjection {
     /// The reply for `userID`, who sees the rows of `scope`, at `now` from the persistent store and, while recording is off, the live one.
     static func snapshot(userID: UInt32, scope: UserScope, store: TrafficHistory, live: TrafficHistory?, now: Int64) -> UserHistorySnapshot {
         var records: [ConnectionRecord] = []
-        for history in [store, live].compactMap({ $0 }) {
-            for row in history.connections(sort: .firstSeenAscending, limit: rowLimit, scope: scope) where row.report != nil {
-                records.append(record(row, ledger: history.ledger(of: row.connectionID, userID: row.userID) ?? [], now: now))
-            }
+        let rows = TrafficQueryMapping.connections(
+            store, live: live, matching: ConnectionFilter(), sort: .firstSeenAscending, limit: rowLimit, offset: 0, scope: scope)
+        for row in rows where row.report != nil {
+            let ledger = [store, live].compactMap { $0?.ledger(of: row.connectionID, userID: row.userID) }.joined()
+            records.append(record(row, ledger: Array(ledger), now: now))
         }
         records.sort { ($0.descriptor.startedAt, $0.descriptor.flowID) < ($1.descriptor.startedAt, $1.descriptor.flowID) }
         let all = TrafficQueryMapping.counters(store, live: live, kind: .all, scope: scope)

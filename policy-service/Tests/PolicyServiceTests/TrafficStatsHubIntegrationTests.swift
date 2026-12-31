@@ -54,6 +54,34 @@ struct TrafficStatsHubIntegrationTests {
         #expect(usage.first?.matchCount == 2)
     }
 
+    /// The filter reports a connection that is still open again to a new service, so with the history off the saved row and the live one are
+    /// the same connection.
+    @Test("a connection from before the switch that is seen again while off is one row")
+    func aConnectionSeenAgainWhileOffIsOneRow() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        func decide() {
+            let flow = Flow(
+                id: "f", process: ProcessIdentity(path: "/bin/a"), userID: rig.user, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.7",
+                remotePort: 443, timestamp: rig.clock.now())
+            let decision = ServiceDecision(flowID: "f", action: .allow, ruleID: nil, reason: "", hideFromMonitor: false)
+            hub.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: rig.clock.now()))
+            hub.recordTraffic(userID: rig.user, flowID: "f", bytesIn: 2, bytesOut: 1, closed: false)
+        }
+        let start = rig.clock.now()
+        decide()
+        hub.closeFlows(["f"], userID: rig.user)
+        hub.setRecording(false)
+        rig.clock.advance(by: 10)
+        decide()
+        let rows = try await hub.connections(userID: rig.user, TrafficConnectionsQuery())
+        #expect(rows.map(\.connectionID) == ["f"])
+        #expect(rows.first?.closedAt == nil, "it is open")
+        #expect(rows.first?.firstSeen == Int64(start.timeIntervalSince1970))
+        #expect(rows.first?.bytesIn == 4)
+    }
+
     @Test("switching on again resumes and forgets the live view")
     func switchingOnAgainResumesAndForgetsTheLiveView() async throws {
         let rig = try FeedRig.make(scratch: scratch)
