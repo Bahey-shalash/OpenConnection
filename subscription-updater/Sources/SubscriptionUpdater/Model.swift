@@ -65,6 +65,9 @@ public struct SubscriptionState: Codable, Sendable, Equatable {
     /// A few of the names the last good parse left out because every site under them would be blocked (`co.uk`); how many lines did is
     /// `parseCounts["publicSuffixes"]`.
     public var publicSuffixExamples: [String]? = nil
+    /// The rules of a rule group whose switch is the person's, where that cannot be told from the publisher's version kept as last good,
+    /// because both stand the same way. nil when saved before this was noted, or never downloaded.
+    public var switchedByUser: [String]? = nil
     public var nextDue: Date?
     public init() {}
 }

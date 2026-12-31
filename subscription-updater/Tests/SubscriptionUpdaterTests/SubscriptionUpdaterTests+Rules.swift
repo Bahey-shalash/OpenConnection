@@ -101,6 +101,70 @@ extension SubscriptionUpdaterTests {
         #expect(policy.rules.first?.enabled != false)
     }
 
+    /// A rule group denying `r.example`; a new answer every time, never a 304.
+    private func serveRule(off: Bool) {
+        let disabled = off ? #","disabled":true"# : ""
+        let body = #"{"name":"x","rules":[{"action":"deny","process":"any","remote-domains":"r.example"\#(disabled)}]}"#
+        net.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json", "ETag": "\"v1\""], body: Data(body.utf8)) }
+    }
+
+    private func isOn(_ policy: Policy) throws -> Bool { try #require(policy.rules.first).enabled != false }
+
+    /// The person switched the rule off, and after that the publisher did too.
+    private func switchedOffByBoth(_ updater: SubscriptionUpdater) async throws -> Policy {
+        serveRule(off: false)
+        try await updater.add(config(kind: .ruleGroup))
+        var policy = try await updater.update(id: "s1", policy: Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true)])).policy
+        policy.rules[0].enabled = false
+        serveRule(off: true)
+        return try await updater.update(id: "s1", policy: policy, force: true).policy
+    }
+
+    @Test("a rule the person switches on again stays on through further downloads, and follows nobody")
+    func switchedOnAfterBothHadItOffStaysOn() async throws {
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        var policy = try await switchedOffByBoth(updater)
+        policy.rules[0].enabled = true
+        for off in [true, false, true] {
+            serveRule(off: off)
+            policy = try await updater.update(id: "s1", policy: policy, force: true).policy
+            #expect(try isOn(policy))
+        }
+    }
+
+    @Test("a rule the person switched off stays off when the publisher switches its own off and on again")
+    func switchedOffByBothStaysOff() async throws {
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        var policy = try await switchedOffByBoth(updater)
+        for off in [true, false] {
+            serveRule(off: off)
+            policy = try await updater.update(id: "s1", policy: policy, force: true).policy
+            #expect(try !isOn(policy))
+        }
+    }
+
+    @Test("a lost group comes back as the publisher shipped it")
+    func lostGroupComesBackAsShipped() async throws {
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        _ = try await switchedOffByBoth(updater)
+        let lost = Policy(rules: [], groups: [RuleGroup(id: "g1", enabled: true)])
+        let restored = try #require(try await updater.restoringLastGood(id: "s1", in: lost))
+        #expect(try !isOn(restored))
+        net.reset { _ in .init(status: 304) }
+        let unchanged = try await updater.prepare(id: "s1", policy: lost, asked: true)
+        #expect(try !isOn(unchanged.policy))
+    }
+
+    /// Lists saved before it was noted who switched a rule load as before, and nothing that was off comes on by itself.
+    @Test("a rule switched off before a note of the person's switches was kept stays off")
+    func listSavedWithoutANoteKeepsRulesOff() async throws {
+        let updater = try makeUpdater(lsrules: LSRulesParsers.policyCore)
+        let policy = try await switchedOffByBoth(updater)
+        try SubscriptionStore(directory: dir, fileSystem: fileSystem).mutate { $0[0].state.switchedByUser = nil }
+        serveRule(off: false)
+        #expect(try !isOn(try await updater.update(id: "s1", policy: policy, force: true).policy))
+    }
+
     @Test("a publisher editing a rule's note leaves what the person switched")
     func editedNoteLeavesThePersonsSwitch() async throws {
         func serve(note: String) {

@@ -201,20 +201,18 @@ public actor SubscriptionUpdater {
         if !force, record.state.isMuchSmaller(rules.count) { throw FetchError.muchSmaller(entries: rules.count, previous: record.state.ruleCount) }
         // An unreadable copy of the last version only means that every switched-off rule stays off.
         let previous = (try? lastGood(record.config)) ?? nil
-        let merged = try apply(rules, since: previous, config: record.config, to: policy)
-        // Where the publisher now switches off what the person had switched off already, the copy kept still says "on": the switch is the
-        // person's, and the publisher switching its own back on must not take it along.
-        var kept = rules
-        let theirs = policy.rules.rules(inGroup: record.config.groupID).switchedOffIDs.subtracting(previous?.switchedOffIDs ?? [])
-        kept.setEnabled(nil, of: theirs.intersection(kept.switchedOffIDs))
-        let state = record.state.recordingSuccess(
+        let existing = policy.rules.rules(inGroup: record.config.groupID)
+        let switched = existing.switchedByUser(noted: record.state.switchedByUser, shippedOff: previous?.switchedOffIDs ?? [])
+        let merged = try apply(rules, since: previous, switched: switched, config: record.config, to: policy)
+        var state = record.state.recordingSuccess(
             at: now, nextDue: record.config.nextScheduledUpdate(after: now),
             download: SubscriptionDownload(
                 etag: etag, lastModified: lastModified, ruleCount: rules.count, rejectedLineCount: parsed.rejectedLineCount,
                 parseCounts: parsed.counts, publicSuffixExamples: parsed.publicSuffixExamples))
+        state.switchedByUser = existing.unseen(of: switched, against: rules)
         return UpdateResult(
             policy: merged, status: SubscriptionStatus(record.config, state), outcome: .updated(ruleCount: rules.count),
-            pending: PendingUpdate(id: record.config.id, state: state, lastGood: kept))
+            pending: PendingUpdate(id: record.config.id, state: state, lastGood: rules))
     }
 
     // MARK: internals
@@ -350,8 +348,11 @@ public actor SubscriptionUpdater {
     /// Applies through clone's import strategies. What the person switched is carried over by rule id
     /// (needed for replaceGroup and preferImported, which would otherwise reset it), and new allow rules
     /// can be imported disabled. The group is created if missing and its enabled flag is never changed.
-    /// `previous` is the version the list had until now: a rule it switched off itself is the publisher's to switch, not the person's.
-    private func apply(_ imported: RuleList, since previous: RuleList?, config: SubscriptionConfig, to policy: Policy) throws -> Policy {
+    /// `previous` is the version the list had until now: a rule it switched off itself is the publisher's to switch, not the person's,
+    /// unless it is one of `switched`, whose switch stays as it stands in `policy`.
+    private func apply(
+        _ imported: RuleList, since previous: RuleList?, switched: Set<String> = [], config: SubscriptionConfig, to policy: Policy
+    ) throws -> Policy {
         var base = policy
         var groups = base.groups ?? []
         if !groups.contains(where: { $0.id == config.groupID }) {
@@ -364,8 +365,9 @@ public actor SubscriptionUpdater {
         var publisherOff = previous?.switchedOffIDs ?? []
         // Where new allow rules wait for the person, one that is off waits too: a publisher cannot ship it switched off and switch it on later.
         if config.disableNewAllowRules { publisherOff.subtract(existing.individual.filter { $0.action == .allow && off.contains($0.id) }.map(\.id)) }
-        incoming.switchOff(off.subtracting(publisherOff))
-        if !publisherOff.isEmpty { incoming.setEnabled(true, of: publisherOff.subtracting(off).intersection(existing.map(\.id))) }
+        incoming.switchOff(off.subtracting(publisherOff.subtracting(switched)))
+        let on = publisherOff.union(switched).subtracting(off)
+        if !on.isEmpty { incoming.setEnabled(true, of: on.intersection(existing.map(\.id))) }
         if config.disableNewAllowRules, incoming.individual.contains(where: { $0.action == .allow }) {
             let known = Set(existing.map(\.id))
             incoming = incoming.mapIndividual { rule in

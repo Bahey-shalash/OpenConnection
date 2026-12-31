@@ -88,6 +88,29 @@ extension SubscriptionStatus {
 }
 
 extension RuleList {
+    /// The IDs of the rules of this group whose switch is the person's: one noted before, or one that stands otherwise than the publisher
+    /// shipped it. Without a note, as saved before there was one, nobody knows who switched a rule off, so each of those counts.
+    func switchedByUser(noted: [String]?, shippedOff: Set<String>) -> Set<String> {
+        let off = switchedOffIDs
+        var ids = Set(noted ?? Array(off))
+        ids.formUnion(off.subtracting(shippedOff))
+        let on = shippedOff.subtracting(off)
+        if !on.isEmpty { ids.formUnion(on.intersection(map(\.id))) }
+        return ids
+    }
+
+    /// Those of `switched` that comparing this group with `shipped`, kept as the last good version, will not show next time: the note to save.
+    func unseen(of switched: Set<String>, against shipped: RuleList) -> [String] {
+        guard !switched.isEmpty else { return [] }
+        let off = switchedOffIDs
+        let shippedOff = shipped.switchedOffIDs
+        var ids = switched.subtracting(off.subtracting(shippedOff))
+        let on = shippedOff.subtracting(off)
+        if !on.isEmpty { ids.subtract(on.intersection(map(\.id))) }
+        // Only what the list still has: every entry of a long list makes a rule here, so it is asked for when something is left.
+        return ids.isEmpty ? [] : ids.intersection(shipped.map(\.id)).sorted()
+    }
+
     /// These rules under the IDs of `existing` where only the note tells two apart: a publisher who words a rule anew has not made another
     /// one, and what the user switched goes by the ID.
     func keepingIDs(of existing: RuleList) throws -> RuleList {
