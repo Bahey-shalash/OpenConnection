@@ -63,12 +63,14 @@ public struct SystemClock: WallClock {
             let now = now()
             let remaining = deadline.timeIntervalSince(now)
             if remaining <= 0 { return }
-            if remaining <= longest {
-                try await WallTimer().wait(until: deadline, tolerance: tolerance)
-            } else {
-                try await WallTimer().wait(until: now.addingTimeInterval(longest), tolerance: longest / 10)
-            }
+            let next = Self.step(remaining: remaining, tolerance: tolerance, longest: longest)
+            try await WallTimer().wait(until: next.wait < remaining ? now.addingTimeInterval(next.wait) : deadline, tolerance: next.tolerance)
         }
+    }
+
+    /// The next timer of a wall-time sleep with `remaining` seconds to go: the whole rest, or the longest one with a wide tolerance.
+    static func step(remaining: TimeInterval, tolerance: TimeInterval, longest: TimeInterval) -> (wait: TimeInterval, tolerance: TimeInterval) {
+        remaining <= longest ? (remaining, tolerance) : (longest, min(longest / 10, remaining - longest + tolerance))
     }
 
     public func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws {
