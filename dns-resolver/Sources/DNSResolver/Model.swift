@@ -28,7 +28,9 @@ public struct ResolverEndpoint: Codable, Equatable, Sendable {
         if kind == .https {
             guard serverName == nil || serverName?.lowercased() == host.lowercased() else { throw ResolverError.invalidEndpoint }
             guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https",
-                parts.host?.lowercased() == host.lowercased(), parts.user == nil, parts.password == nil, parts.fragment == nil,
+                // URLComponents keeps the brackets of an IPv6 address; the host is written without them, as `URL.host` gives it.
+                parts.host?.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) == host.lowercased(), parts.user == nil,
+                parts.password == nil, parts.fragment == nil,
                 (parts.port ?? 443) == Int(selectedPort)
             else { throw ResolverError.invalidEndpoint }
         } else if url != nil {
