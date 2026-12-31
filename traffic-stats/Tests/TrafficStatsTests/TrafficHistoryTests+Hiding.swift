@@ -47,6 +47,22 @@ extension TrafficHistoryTests {
         #expect(h.interns[Int(CounterKind.process.rawValue)].names.count == 3)
     }
 
+    @Test("when the hidden digests are full the ones touched longest ago make room for the connection hidden now")
+    func theNewestHiddenConnectionKeepsItsDigest() throws {
+        var configuration = HistoryConfiguration()
+        configuration.maxHiddenDigests = 2
+        var h = try TrafficHistory(configuration: configuration)
+        for (offset, id) in [(Int64(0), "a"), (1, "b"), (2, "c")] {
+            #expect(h.apply(.event(openEv(base + offset, id, proc: "app", host: "h.example"))) == nil)
+            #expect(h.hide(connectionIDs: [id]) == 1)
+        }
+        #expect(h.apply(.event(dataEv(base + 3, "c", 100, 0))) == nil, "its later traffic still counts, as hidden")
+        #expect(h.counters(.hidden).bytesIn == 100)
+        #expect(h.apply(.event(openEv(base + 4, "c", proc: "app", host: "h.example"))) == nil)
+        #expect(h.connectionCount == 0, "and it does not come back")
+        #expect(h.hiddenCount <= 2)
+    }
+
     @Test("hide after rollup subtracts exactly")
     func hideAfterRollupSubtractsExactly() throws {
         var h = try make()

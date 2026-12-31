@@ -31,9 +31,8 @@ extension UserTrafficHistory {
             }
             totals[Self.hiddenKey, default: Counters()].add(
                 Counters(bytesIn: conn.totals.bytesIn, bytesOut: conn.totals.bytesOut, connections: conn.totals.connections))
-            if hiddenDigests.count < configuration.maxHiddenDigests {
-                hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
-            }
+            makeRoomForHiddenDigest()
+            hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
         }
         return n
     }
@@ -45,4 +44,12 @@ extension UserTrafficHistory {
     }
 
     public var hiddenCount: Int { hiddenDigests.count }
+
+    /// The digests touched longest ago go, not the one of the connection being hidden: without its digest that one loses its later
+    /// traffic and comes back with its names at the next open. A tenth at a time, so a full table is not sorted for every connection.
+    private mutating func makeRoomForHiddenDigest() {
+        guard hiddenDigests.count >= configuration.maxHiddenDigests else { return }
+        let oldestFirst = hiddenDigests.sorted { $0.value != $1.value ? $0.value < $1.value : $0.key.lexicographicallyPrecedes($1.key) }
+        for (digest, _) in oldestFirst.prefix(max(1, configuration.maxHiddenDigests / 10)) { hiddenDigests.removeValue(forKey: digest) }
+    }
 }
