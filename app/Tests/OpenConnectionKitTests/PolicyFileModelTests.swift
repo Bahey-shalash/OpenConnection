@@ -51,7 +51,7 @@ import Testing
         let model = PolicyFileModel(mirror: store.mirror, feed: feed)
         let (first, second) = (try file(blocking: "first.example"), try file(blocking: "second.example"))
         let opening = Task { await model.open(first) }
-        await asked.wait()
+        await asked.wait(timeout: .seconds(60))
         // Cancel closes the sheet. A file dropped on the settings opens it again, which resets the model and opens that file.
         model.reset()
         let next = Task { await model.open(second) }
