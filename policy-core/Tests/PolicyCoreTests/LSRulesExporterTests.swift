@@ -45,6 +45,35 @@ struct LSRulesExporterTests {
         }
     }
 
+    /// These end at an address that is also written as an IPv4 one, so the range could not be read, and the whole file was refused with it.
+    @Test("a network that cannot be written as a range is left out and said so, and the rest can be read", arguments: ["::/80", "::ffff:10.0.0.2/95"])
+    func aNetworkThatIsNoRangeIsLeftOut(network: String) throws {
+        let rules = [("network", network), ("fine", "2001:db8::/80")].map { id, network in
+            rule(id) { $0.destination = LSRulesImporter.addressDestination([network]) }
+        }
+        for isBlocklist in [true, false] {
+            let written = rules.map { rule in
+                var rule = rule
+                rule.direction = isBlocklist ? nil : .outgoing
+                return rule
+            }
+            let result = try LSRulesExporter.export(policy(written, block: isBlocklist), groupID: "g")
+            #expect(result.report.omittedRuleCount == 1 && result.report.exportedRuleCount == 1)
+            #expect(result.report.findings.contains { $0.kind == .omittedRule && $0.key == "destination" })
+            #expect(try LSRulesImporter.import(result.data, options: LSRulesImportOptions(groupID: "back")).rules.count == 1)
+        }
+        let configuration = Configuration(policy: policy(rules))
+        for extensions in [true, false] {
+            let backup = try LSBackup.export(configuration, options: LSBackupExportOptions(exportDate: Date(), includeCloneExtensions: extensions))
+            #expect(backup.report.omittedRuleCount == (extensions ? 0 : 1))
+            let back = try LSBackup.import(backup.data, options: LSBackupImportOptions(now: Date())).configuration.policy
+            #expect(back.rules.count == (extensions ? 2 : 1))
+            var engine = try PolicyEngine(policy: back)
+            #expect(engine.evaluate(PolicyEngineTests().flow("::7")).ruleID == (extensions && network == "::/80" ? "network" : nil))
+            #expect(engine.evaluate(PolicyEngineTests().flow("2001:db8::7", id: "f2")).action == .deny)
+        }
+    }
+
     @Test("presentation flags and a large priority are dropped with a report but the rule stays")
     func presentationFlagsAndALargePriorityAreDroppedWithAReportButTheRuleStays() throws {
         let result = try LSRulesExporter.export(

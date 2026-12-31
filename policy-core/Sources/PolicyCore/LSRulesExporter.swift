@@ -208,8 +208,8 @@ public enum LSRulesExporter {
             out.remote = kind == .host ? .hosts(unique) : .domains(unique)
         case .ip, .cidr:
             let specs = rule.destination?.allValues ?? []
-            if let set = try? IPAddressSet(specs) {
-                out.remote = .addresses(set.intervals.map(LSRulesSyntax.intervalString))
+            if let set = try? IPAddressSet(specs), let ranges = LSRulesSyntax.intervalStrings(set) {
+                out.remote = .addresses(ranges)
                 if rule.destination?.kind == .cidr { noteNormalization = "CIDR block written as the documented dash range" }
             } else {
                 blockers.append(("destination", "address list is not representable"))

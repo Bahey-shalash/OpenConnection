@@ -284,8 +284,9 @@ struct LSBackupExporter {
             if values.isEmpty || names.count != values.count { blockers.append(("destination", "hostname is not representable")) }
             out.remote = rule.destination?.kind == .domain ? .domains(names) : .hosts(names)
         case .ip, .cidr:
-            if let set = try? IPAddressSet(rule.destination?.allValues ?? []) {
-                out.remote = .addresses(set.intervals.map(LSRulesSyntax.intervalString))
+            let specs = rule.destination?.allValues ?? []
+            if let set = try? IPAddressSet(specs), let ranges = LSRulesSyntax.intervalStrings(set) ?? (options.includeCloneExtensions ? specs : nil) {
+                out.remote = .addresses(ranges)
                 if rule.destination?.kind == .cidr {
                     findings.add(.normalized, path: path, key: "destination", scope: "cidr", "a CIDR block was written as an inclusive address range")
                 }

@@ -171,7 +171,7 @@ public enum LSRulesImporter {
     }
 
     static func addressDestination(_ intervals: [String]) -> Destination {
-        if intervals.count == 1, !intervals[0].contains("-") { return Destination(.ip, intervals[0]) }
+        if intervals.count == 1, !intervals[0].contains(where: { "-/".contains($0) }) { return Destination(.ip, intervals[0]) }
         var destination = Destination(.ip)
         destination.values = intervals
         return destination

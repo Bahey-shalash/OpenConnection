@@ -226,6 +226,11 @@ enum LSRulesSyntax {
     static func intervalString(_ interval: IPAddressSet.Interval) -> String {
         interval.low == interval.high ? addressString(interval.low) : addressString(interval.low) + "-" + addressString(interval.high)
     }
+    /// The ranges of `set` as text. nil when one would be read as something else: `::/80` ends at an address that is also written as an IPv4 one.
+    static func intervalStrings(_ set: IPAddressSet) -> [String]? {
+        let strings = set.intervals.map(intervalString)
+        return (try? IPAddressSet(strings))?.intervals == set.intervals ? strings : nil
+    }
     /// IPv4 before IPv6, then by start and end address.
     static func intervalPrecedes(_ lhs: IPAddressSet.Interval, _ rhs: IPAddressSet.Interval) -> Bool {
         if lhs.low.count != rhs.low.count { return lhs.low.count < rhs.low.count }

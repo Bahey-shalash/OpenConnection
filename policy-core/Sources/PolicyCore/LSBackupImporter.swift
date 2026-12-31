@@ -376,7 +376,7 @@ struct LSBackupImporter {
                 specs.append(entry)
             }
             guard let set = try? IPAddressSet(specs) else { return skip(path, "remote-addresses", "empty address list") }
-            destination = LSRulesImporter.addressDestination(set.intervals.map(LSRulesSyntax.intervalString))
+            destination = LSRulesImporter.addressDestination(LSRulesSyntax.intervalStrings(set) ?? specs)
         }
 
         var rule = Rule(id: "", action: action, priority: source.priority, destination: destination)
