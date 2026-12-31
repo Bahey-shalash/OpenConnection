@@ -72,6 +72,22 @@ import Testing
         #expect(graph.controls.operationMode == .silentDeny && graph.alerts.queue.pending.isEmpty)
     }
 
+    @Test("the questions come back when the service refuses to stop asking")
+    func questionsComeBackWhenStoppingIsRefused() async {
+        let backend = FakeBackend()
+        let graph = AppGraph.testing()
+        await graph.store.attach(backend)
+        graph.alerts.context.source = FakeSource([sampleRequest()])
+        await graph.alerts.refresh()
+        // Another program changed something meanwhile, so the service takes no change made on the older state.
+        await backend.goBack(to: 7, rules: [])
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
+        #expect(graph.alerts.queue.pending.isEmpty)
+        await graph.store.mirror.flushRemote()
+        #expect(graph.controls.operationMode == .interactive, "apps go on asking")
+        await until("the question is back") { graph.alerts.queue.pending.count == 1 }
+    }
+
     @Test("what happens to new apps is locked with the rules while a profile is on, and a refusal goes with the next choice that counts")
     func theModeOfAProfileIsLockedWithTheRules() throws {
         let graph = AppGraph.testing()

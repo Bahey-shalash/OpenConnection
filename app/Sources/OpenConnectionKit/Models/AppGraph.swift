@@ -193,9 +193,11 @@ public struct AppPorts {
         store.onPromptsChanged = { [alerts] in Task { await alerts.refresh() } }
         store.onActiveProfileChange = { [activation] in activation.activeProfileDidChange($0) }
         store.mirror.onStrictBeforeService = { [history, store] in history.use(.strict, in: store.repository) }
-        store.mirror.onAnswer = { [controls, history] problem in
+        store.mirror.onAnswer = { [alerts, controls, history] problem in
             controls.serviceAnswered(problem)
-            if let problem { history.say(problem) }
+            guard let problem else { return }
+            history.say(problem)
+            alerts.changeRefused()
         }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }

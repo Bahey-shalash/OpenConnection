@@ -221,6 +221,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         gone.formUnion(drop)
         pending.removeAll { drop.contains($0.id) }
     }
+    /// Lets questions that were closed without an answer come back, while the service still asks them.
+    func reopen(_ ids: some Sequence<UUID>) { gone.subtract(ids) }
     func replace(_ id: UUID, with next: AlertRequest) -> Bool {
         guard let i = pending.firstIndex(where: { $0.id == id }) else { return false }
         pending[i] = next

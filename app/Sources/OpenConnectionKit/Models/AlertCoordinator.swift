@@ -31,6 +31,8 @@ import PolicyWire
     /// When the last answers were given, for `isFlooded`.
     @ObservationIgnored private var answeredAt: [Date] = []
     private(set) var isFlooded = false
+    /// The questions that were closed when apps were to stop asking.
+    @ObservationIgnored private var closedUnanswered: [UUID] = []
     /// Tells two answers apart that did the same.
     private(set) var answersGiven = 0
     /// How many answers did not go through. The same reason twice is still news: without it a second press would seem to do nothing.
@@ -239,9 +241,17 @@ import PolicyWire
     }
     /// New apps are decided without a question from now on. What waits is closed: the apps try again by themselves. A failed identity check stays.
     func stopAsking() {
-        queue.remove(queue.pending.filter { $0.signatureIssue == nil }.map(\.id))
+        closedUnanswered = queue.pending.filter { $0.signatureIssue == nil }.map(\.id)
+        queue.remove(closedUnanswered)
         (answeredAt, isFlooded) = ([], false)
         frontLeft()
+    }
+    /// The service refused a change. It may have been the one that stopped the asking, so what was closed for it is read again.
+    func changeRefused() {
+        guard !closedUnanswered.isEmpty else { return }
+        queue.reopen(closedUnanswered)
+        closedUnanswered = []
+        Task { await refresh() }
     }
     /// Closes the alert locally without an answer. The service applies its own expiry.
     public func dismissCurrent() {
