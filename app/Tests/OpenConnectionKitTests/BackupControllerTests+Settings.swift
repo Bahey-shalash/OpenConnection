@@ -162,6 +162,19 @@ extension BackupControllerTests {
         #expect(agreed.settings.general.filterResumesAt == end, "the file's switch comes with the file's end")
     }
 
+    /// The DNS proxy reads this text and nobody sees it: it is written by the Mac it runs on, from the DNS settings.
+    @Test("a restore never hands the DNS proxy the settings text of the file", arguments: [false, true])
+    func restoreNeverHandsTheProxyTheFilesSettings(agreed: Bool) throws {
+        let origin = makeStore()
+        try origin.add(domainRule(.allow, "example.org", id: "rule-a"))
+        origin.settings.dnsProxy = #"{"source":"file"}"#
+        let target = makeStore()
+        target.settings.dnsProxy = #"{"source":"here"}"#
+        try target.restoreBackup(
+            LSBackup.import(export(origin), options: LSBackupImportOptions(now: FixedAppState.created)), applyProtectedSettings: agreed)
+        #expect(target.settings.dnsProxy == #"{"source":"here"}"#)
+    }
+
     @Test("a file cannot set the fail mode back to allow without confirmation", arguments: [false, true])
     func fileCannotSetTheFailModeBackToAllowWithoutConfirmation(agreed: Bool) async throws {
         let file = try export(makeStore())

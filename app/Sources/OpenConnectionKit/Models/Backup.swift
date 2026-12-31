@@ -59,6 +59,14 @@ extension AppSettings {
         return result
     }
 
+    /// What these settings (in force) become when those of a file, `carried`, are taken. The protected switches stay unless the person agreed.
+    func taking(_ carried: AppSettings, protectedToo: Bool) -> AppSettings {
+        var result = (protectedToo ? carried : carried.keepingProtectedSwitches(of: self)).keepingProgramAccess(of: self)
+        // What the DNS proxy runs with is written by this Mac from the DNS settings. A file's text would replace it where nobody sees it.
+        result.dnsProxy = dnsProxy
+        return result
+    }
+
     /// Every protected setting whose value differs between these settings (in force) and `other` (a file's).
     func protectedChanges(to other: AppSettings) -> [BackupSettingChange] {
         let onOff = { (value: Bool) in value ? "On" : "Off" }
@@ -315,7 +323,7 @@ public struct LoadedRules: Equatable, Sendable {
         guard let carried = store.carriedSettings(in: result) else { return }
         let current = store.settings
         settingChanges = current.protectedChanges(to: carried)
-        otherSettingsChange = carried.keepingProtectedSwitches(of: current).keepingProgramAccess(of: current) != current
+        otherSettingsChange = current.taking(carried, protectedToo: false) != current
     }
 
     /// Reads and checks the file. Nothing changes until the user confirms on the review page.
@@ -448,7 +456,7 @@ extension RuleRepository {
         }
         groupMetadata = names
         if let carried = carriedSettings(in: result) {
-            settings = (applyProtectedSettings ? carried : carried.keepingProtectedSwitches(of: before)).keepingProgramAccess(of: before)
+            settings = before.taking(carried, protectedToo: applyProtectedSettings)
         } else {
             settings = before
         }
