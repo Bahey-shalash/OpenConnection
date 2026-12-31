@@ -114,4 +114,21 @@ struct ServiceChangeHubIntegrationTests {
         #expect(reply?.data == nil)
         #expect(reply?.error.map(ServiceReplyError.init(wire:)) == .unavailable)
     }
+
+    /// A subscribe call may still wait for the settings when its connection ends.
+    @Test("a subscribe that finishes after its connection ended leaves no subscriber")
+    func aSubscribeAfterTheEndLeavesNoSubscriber() {
+        let changes = ServiceChangeHub()
+        let dns = DNSTelemetryHub()
+        let connection = NSXPCConnection(serviceName: "ended")
+        defer { connection.invalidate() }
+        let pushes = AgentPushSubscriptions(connection: connection, changes: changes, dns: dns)
+        let principal = AgentPrincipal(userID: 501, sessionID: "s")
+        pushes.unsubscribeAll()
+        pushes.subscribeToChanges(on: changes, principal: principal)
+        pushes.subscribeToDNS(on: dns, principal: principal, interest: DNSSubscription(), othersAllowed: false, systemAccounts: false)
+        #expect(changes.subscriberCount == 0)
+        #expect(dns.subscriberCount == 0)
+        #expect(!dns.loggingActive, "nobody looks at the DNS log")
+    }
 }
