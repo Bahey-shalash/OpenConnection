@@ -45,6 +45,8 @@ final class FakeUpdater: SoftwareUpdating, @unchecked Sendable {
         lock.unlock()
     }
     func install(_ offer: UpdateOffer) async throws -> String { try installResult.get() }
+    var previous: String?
+    func previousVersion() -> String? { previous }
     func rollback() throws -> String { "rolled back" }
 }
 

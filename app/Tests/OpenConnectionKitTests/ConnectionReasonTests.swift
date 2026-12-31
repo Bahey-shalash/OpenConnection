@@ -34,6 +34,24 @@ import Testing
         #expect(reason.details == ["Entry in the list: ads.example.com", "Without that: Blocked by the list “More”.", "Profile in use: Home"])
     }
 
+    @Test("what decided is named, so that the person can be taken to it")
+    func theDeciderIsNamed() {
+        func decider(_ verdict: ExplainedVerdict, lookup: ExplainedLookup? = nil, profile: String? = nil) -> ConnectionReason.Decider? {
+            ConnectionReason(reply(verdict, lookup: lookup, profile: profile), names: names()).decidedBy
+        }
+        let mine = ExplainedRule(ruleID: "mine", action: .deny, destination: "x.example")
+        let nothing = ExplainedVerdict(action: .ask, reason: "")
+        #expect(decider(ExplainedVerdict(action: .deny, rule: mine, reason: "")) == .rule("mine"))
+        #expect(
+            decider(nothing, lookup: ExplainedLookup(blockingEnabled: true, blockedBy: entry))
+                == .list(group: "ads", entry: "e", site: "ads.example.com"))
+        #expect(decider(nothing) == .noRule(profile: nil))
+        #expect(decider(nothing, profile: "home") == .noRule(profile: "home"))
+        #expect(decider(ExplainedVerdict(action: .deny, reason: "", cause: .blockEverything)) == .blockEverything)
+        #expect(decider(ExplainedVerdict(action: .allow, reason: "", cause: .appleProgram)) == .appleApps)
+        #expect(decider(ExplainedVerdict(action: .allow, reason: "", cause: .ownTraffic)) == nil)
+    }
+
     @Test("without the list at the lookup the connection's own verdict is what would happen")
     func connectionVerdictFollowsTheLookup() {
         let reason = ConnectionReason(

@@ -117,18 +117,22 @@ public struct AtomicInstaller {
 
     private func modified(_ url: URL) -> Date { (try? fileSystem.attributes(url).modified) ?? .distantPast }
 
+    /// The kept copy that "go back" would restore over `target`: the one with the highest build. nil when none is kept.
+    public func previous(for target: URL) throws -> URL? {
+        let name = target.deletingPathExtension().lastPathComponent
+        let all: [URL]
+        do { all = try fileSystem.list(backupDirectory) } catch FileSystemError.notFound { return nil }
+        let candidates = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
+        return candidates.max { ((try? BundleInfo.read(from: $0).build) ?? 0) < ((try? BundleInfo.read(from: $1).build) ?? 0) }
+    }
+
     /// Restores the kept previous version over `target` (the user-triggered "go back").
     /// - Parameter admit: the admission decision, run as for `install`. Required, because the backup folder is user-writable and needs the
     ///   same admission as an update; throwing refuses the restore and puts the backup back.
     public func restorePrevious(over target: URL, admit: (URL) throws -> Void) throws -> InstallReceipt {
-        let name = target.deletingPathExtension().lastPathComponent
-        let all: [URL]
-        do { all = try fileSystem.list(backupDirectory) } catch FileSystemError.notFound {
-            throw UpdateError.noPreviousVersion
-        } catch { throw UpdateError.installFailed("the backup folder cannot be listed: \(error)") }
-        let candidates = all.filter { $0.lastPathComponent.hasPrefix(name + "-") && $0.pathExtension == "app" }
-        guard let latest = candidates.max(by: { ((try? BundleInfo.read(from: $0).build) ?? 0) < ((try? BundleInfo.read(from: $1).build) ?? 0) })
-        else { throw UpdateError.noPreviousVersion }
+        let found: URL?
+        do { found = try previous(for: target) } catch { throw UpdateError.installFailed("the backup folder cannot be listed: \(error)") }
+        guard let latest = found else { throw UpdateError.noPreviousVersion }
         // Reuse the normal path: the bad current version becomes the new backup.
         let staging = backupDirectory.appendingPathComponent(".restore-\(UUID().uuidString.prefix(8)).app")
         try fileSystem.move(latest, to: staging)

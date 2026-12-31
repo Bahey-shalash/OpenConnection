@@ -401,7 +401,7 @@ struct ProfileInspector: View {
                     }.disabled(settingsStore.editingLocked)
                 }
             }
-            .formStyle(.grouped).motion(.standard, value: nameProblem)
+            .formStyle(.grouped).alive().motion(.standard, value: nameProblem)
             .onAppear { name = profile.name }.onChange(of: profile.name) { name = profile.name }
             .onChange(of: typingName) { if !typingName { rename() } }
             .onDisappear(perform: rename)
@@ -444,33 +444,46 @@ struct NewGroupSheet: View {
     @Environment(ChangeHistory.self) private var history
     @FocusState private var nameFocused: Bool
     @Environment(\.dismiss) private var dismiss
-    @State private var name = ""
-    @State private var details = ""
-    @State private var active = true
+    @State private var form = NewGroupForm()
+    @State private var resumed = false
     @State private var error: String?
     var onCreated: (RuleGroup) -> Void
-    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && screen.groupNameProblem(name) == nil }
+    private var valid: Bool { !form.name.trimmingCharacters(in: .whitespaces).isEmpty && screen.groupNameProblem(form.name) == nil }
     var body: some View {
-        SheetPage("New Rule Group", text: "Rules in this group switch on and off together.", problem: screen.groupNameProblem(name) ?? error) {
+        SheetPage("New Rule Group", text: "Rules in this group switch on and off together.", problem: screen.groupNameProblem(form.name) ?? error) {
             CardSection {
-                RowField("Name", prompt: "Untitled Rule Group", text: $name).focused($nameFocused)
+                RowField("Name", prompt: "Untitled Rule Group", text: $form.name).focused($nameFocused)
                 ValueRow("Description") {
-                    TextField("Description", text: $details, axis: .vertical).labelsHidden().accessibilityLabel("Description").lineLimit(2...5).textFieldStyle(
-                        .roundedBorder
-                    ).frame(width: 260)
+                    TextField("Description", text: $form.details, axis: .vertical).labelsHidden().accessibilityLabel("Description").lineLimit(2...5)
+                        .textFieldStyle(
+                            .roundedBorder
+                        ).frame(width: 260)
                 }
-                RowSwitch("Active", isOn: $active)
+                RowSwitch("Active", isOn: $form.active)
             }
         } buttons: {
+            if resumed {
+                StartOverButton {
+                    screen.newGroupDraft.clear()
+                    (form, resumed) = (NewGroupForm(), false)
+                }
+            }
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
             Button("Create Group") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
         }
-        .onAppear { nameFocused = true }
+        .onAppear {
+            if let kept = screen.newGroupDraft.kept { (form, resumed) = (kept, true) }
+            nameFocused = true
+        }
+        .onChange(of: form) { screen.newGroupDraft.keep(form, isBlank: form == NewGroupForm()) }
     }
     private func create() {
         do {
-            let group = try history.perform(tr("New Rule Group")) { try repository.addGroup(name: name, details: details, enabled: active) }
+            let group = try history.perform(tr("New Rule Group")) {
+                try repository.addGroup(name: form.name, details: form.details, enabled: form.active)
+            }
+            screen.newGroupDraft.clear()
             onCreated(group)
             dismiss()
         } catch { self.error = errorText(error) }
@@ -561,96 +574,6 @@ struct NewBlocklistSheet: View {
                 return group
             }
             onCreated(group)
-            dismiss()
-        } catch { self.error = errorText(error) }
-    }
-}
-
-struct NewProfileSheet: View {
-    @Environment(SettingsStore.self) private var settingsStore
-    @Environment(ProfileController.self) private var profiles
-    @Environment(QuickControls.self) private var controls
-    @Environment(RulesScreenModel.self) private var screen
-    @Environment(ChangeHistory.self) private var history
-    @Environment(\.dismiss) private var dismiss
-    @FocusState private var nameFocused: Bool
-    @State private var name = ""
-    @State private var mode: OperationMode = .interactive
-    @State private var active = false
-    @State private var networks: [String] = []
-    @State private var newSSID = ""
-    @State private var error: String?
-    var onCreated: (Profile) -> Void
-    private var valid: Bool { !name.trimmingCharacters(in: .whitespaces).isEmpty && screen.profileNameProblem(name) == nil }
-    var body: some View {
-        SheetPage(
-            "New Profile", text: "A profile adds its own rules while it is on, for example at work or on the road.",
-            problem: screen.profileNameProblem(name) ?? error
-        ) {
-            CardSection {
-                RowField("Name", prompt: "Untitled Profile", text: $name).focused($nameFocused)
-                ValueRow("When a new app connects") {
-                    Picker("When a new app connects", selection: $mode) {
-                        ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
-                    }.pickerStyle(.segmented).labelsHidden().fixedSize()
-                }
-                RowSwitch("Turn it on now", isOn: $active)
-            }
-            networkCard
-        } buttons: {
-            Spacer()
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
-        }
-        .onAppear { nameFocused = true }
-    }
-    private var networkCard: some View {
-        CardSection("Turns On by Itself on These Networks") {
-            ForEach(networks, id: \.self) { ssid in
-                HStack {
-                    Label {
-                        Text(verbatim: ssid).lineLimit(1)
-                    } icon: {
-                        Image(systemName: "wifi").foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button {
-                        Motion.run(.standard) { networks.removeAll { $0 == ssid } }
-                    } label: {
-                        Image(systemName: "minus.circle")
-                    }.buttonStyle(.borderless).named(tr("Remove Network"), for: ssid)
-                }
-            }
-            HStack {
-                TextField("Name of a Wi-Fi network", text: $newSSID).accessibilityLabel("Name of a Wi-Fi network").textFieldStyle(.roundedBorder).onSubmit(
-                    addSSID)
-                Button("Add", action: addSSID).accessibilityLabel("Add Network").disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
-            }
-            if !settingsStore.settings.profiles.automaticSwitching {
-                HStack {
-                    Text("Switching with the network is off.").font(.callout).foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Button("Turn On") { Motion.run(.standard) { settingsStore.settings.profiles.automaticSwitching = true } }.controlSize(.small)
-                        .disabled(settingsStore.editingLocked)
-                }
-            }
-        }
-    }
-    private func addSSID() {
-        let s = newSSID.trimmingCharacters(in: .whitespaces)
-        guard !s.isEmpty else { return }
-        if !networks.contains(s) { Motion.run(.standard) { networks.append(s) } }
-        newSSID = ""
-    }
-    private func create() {
-        do {
-            // Turning it on belongs to the same step, so that Undo does not leave a profile that is gone switched on.
-            let profile = try history.perform(tr("New Profile")) {
-                let profile = try profiles.create(name: name, mode: mode, networks: networks.map { NetworkMatch(wifiSSID: $0) })
-                if active { controls.activateProfile(profile.id) }
-                return profile
-            }
-            onCreated(profile)
             dismiss()
         } catch { self.error = errorText(error) }
     }

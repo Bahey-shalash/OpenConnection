@@ -16,6 +16,13 @@ struct RuleSidebarItemTests {
         #expect(item.hasControls(count: count) == expected, "\(item) with \(count)")
     }
 
+    @Test("every view of all rules has a capsule or an entry in the More menu")
+    func everyViewIsReachable() {
+        let reachable = RuleSidebarItem.everyday + RuleSidebarItem.furtherViews
+        #expect(Set(reachable) == [.all, .active, .denied, .temporary, .recentlyUsed, .recentChanges, .unapproved])
+        #expect(reachable.count == Set(reachable).count, "nothing is offered twice")
+    }
+
     @Test("a list ordered by date shows that date")
     func listOrderedByDateShowsThatDate() {
         var meta = RuleMetadata(createdAt: Date(timeIntervalSince1970: 1))

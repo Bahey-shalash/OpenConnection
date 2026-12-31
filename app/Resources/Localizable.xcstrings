@@ -303,6 +303,127 @@
         }
       }
     },
+    "Active and recent rules, rule groups and rules to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktive und kürzliche Regeln, Regelgruppen und zu prüfende Regeln"
+          }
+        }
+      }
+    },
+    "Edit…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bearbeiten …"
+          }
+        }
+      }
+    },
+    "Empty the fields": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Felder leeren"
+          }
+        }
+      }
+    },
+    "Go Back to the Previous Version…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zur vorherigen Version zurückkehren …"
+          }
+        }
+      }
+    },
+    "Go back to version %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu Version %@ zurückkehren?"
+          }
+        }
+      }
+    },
+    "It replaces this version. OpenConnection runs it after you quit and open it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie ersetzt diese Version. OpenConnection verwendet sie, nachdem Sie es beendet und wieder geöffnet haben."
+          }
+        }
+      }
+    },
+    "Show Home": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übersicht zeigen"
+          }
+        }
+      }
+    },
+    "Show Profile": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil zeigen"
+          }
+        }
+      }
+    },
+    "Show Setting": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellung zeigen"
+          }
+        }
+      }
+    },
+    "Start Over": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu beginnen"
+          }
+        }
+      }
+    },
+    "The configuration from before the restore is back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Konfiguration von vor der Wiederherstellung ist wieder da."
+          }
+        }
+      }
+    },
     "Back (⌘[)": {
       "extractionState": "manual",
       "localizations": {
@@ -3561,17 +3682,6 @@
         }
       }
     },
-    "Go Back to the Previous Version": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zur vorherigen Version zurückkehren"
-          }
-        }
-      }
-    },
     "Go back to the saved rule": {
       "extractionState": "manual",
       "localizations": {
@@ -6011,6 +6121,17 @@
         }
       }
     },
+    "What you had restored was saved to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Wiederhergestellte wurde unter %@ gesichert."
+          }
+        }
+      }
+    },
     "When a new app connects": {
       "extractionState": "manual",
       "localizations": {
@@ -6106,17 +6227,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eigener DNS-Server"
-          }
-        }
-      }
-    },
-    "Owner": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eigentümer"
           }
         }
       }
@@ -16565,17 +16675,6 @@
         }
       }
     },
-    "Recognised by": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erkannt an"
-          }
-        }
-      }
-    },
     "Press the keys…": {
       "extractionState": "manual",
       "localizations": {
@@ -17094,17 +17193,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Weg"
-          }
-        }
-      }
-    },
-    "Rule groups, recent changes and rules to review": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regelgruppen, letzte Änderungen und zu prüfende Regeln"
           }
         }
       }

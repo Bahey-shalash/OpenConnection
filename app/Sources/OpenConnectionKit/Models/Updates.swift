@@ -77,6 +77,12 @@ public protocol SoftwareUpdating: Sendable {
     /// Downloads, verifies and installs. Returns what to tell the user.
     func install(_ offer: UpdateOffer) async throws -> String
     func rollback() throws -> String
+    /// The version `rollback` would bring back, nil when none is kept.
+    func previousVersion() -> String?
+}
+
+extension SoftwareUpdating {
+    public func previousVersion() -> String? { nil }
 }
 
 /// Used when no feed exists. Every operation says so; nothing touches the network.
@@ -157,6 +163,7 @@ public final class PackageUpdater: SoftwareUpdating {
         let receipt = try controller.install(stagedUpdate)
         return tr("Version %@ is installed. Quit and reopen OpenConnection to use it.", "\(receipt.installed.version)")
     }
+    public func previousVersion() -> String? { controller.previousVersion()?.version }
     public func rollback() throws -> String {
         let receipt = try controller.rollbackToPrevious()
         return tr("Version %@ is back. Quit and reopen OpenConnection to use it.", "\(receipt.installed.version)")
@@ -174,6 +181,8 @@ public final class PackageUpdater: SoftwareUpdating {
     }
     public private(set) var state: State = .idle
     public private(set) var skipped: [String] = []
+    /// The version "Go Back" would bring back, as last looked up.
+    public private(set) var previousVersion: String?
     private var updater: any SoftwareUpdating
     private let store: RuleStore
     private var running = false
@@ -201,6 +210,7 @@ public final class PackageUpdater: SoftwareUpdating {
         case .failed(let m): m
         }
     }
+    public func lookForPrevious() { previousVersion = updater.previousVersion() }
     func push() throws {
         let s = store.settings.update
         try updater.apply(channel: s.channel, automatic: s.automaticChecks, interval: s.interval)
@@ -261,6 +271,7 @@ public final class PackageUpdater: SoftwareUpdating {
         state = .installing(tr("Downloading and checking version %@…", o.version))
         do {
             state = .installed(try await updater.install(o))
+            lookForPrevious()
             record(statusText)
         } catch {
             state = .failed(Self.describe(error))
@@ -270,6 +281,7 @@ public final class PackageUpdater: SoftwareUpdating {
     public func rollback() {
         do {
             state = .installed(try updater.rollback())
+            lookForPrevious()
             record(statusText)
         } catch { state = .failed(Self.describe(error)) }
     }

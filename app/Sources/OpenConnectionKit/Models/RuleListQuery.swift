@@ -121,6 +121,14 @@ public struct RuleFilter: Equatable, Sendable {
     public var processKinds = Set<RuleProcessKind>()
     public var servers = Set<DestinationKind>()
     public init() {}
+    /// The decisions the filter offers in a list: what the capsules do not. "Blocked" has one, so All Rules offers only the other one.
+    public static func verdictChoices(in item: RuleSidebarItem) -> [Action] {
+        switch item {
+        case .denied: []
+        case .all: [.allow]
+        default: [.allow, .deny]
+        }
+    }
     public var isActive: Bool { !(verdicts.isEmpty && directions.isEmpty && owners.isEmpty && processKinds.isEmpty && servers.isEmpty) }
     public func matches(_ r: Rule, currentUserID: UInt32) -> Bool {
         if !verdicts.isEmpty && !verdicts.contains(r.action) { return false }

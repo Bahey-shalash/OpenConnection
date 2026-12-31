@@ -15,15 +15,18 @@ struct RulesSection: View {
     /// Search text asked for from elsewhere, for the rules list to take.
     @Binding var searchRequest: String?
     var newGroup: () -> Void
-    private static let primary: [RuleSidebarItem] = [.all, .active, .denied, .temporary, .recentlyUsed, .unapproved]
+    /// Whether the list on screen has its own capsule.
+    private var hasCapsule: Bool { RuleSidebarItem.everyday.contains(scope) || scope == .proposed }
 
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                ForEach(Self.primary) { item in scopeButton(item) }
+                ForEach(RuleSidebarItem.everyday) { item in scopeButton(item) }
                 if scope == .proposed || !repository.proposals.isEmpty { scopeButton(.proposed).transition(.card) }
                 Menu {
-                    Button(RuleSidebarItem.recentChanges.title) { scope = .recentChanges }
+                    Section("Show") {
+                        ForEach(RuleSidebarItem.furtherViews) { item in Button(item.title) { scope = item } }
+                    }
                     Section("Rule Groups") {
                         ForEach(repository.shownRuleGroups, id: \.id) { g in Button(repository.groupName(g.id)) { scope = .group(g.id) } }
                         Button("New Rule Group…", action: newGroup).disabled(settingsStore.editingLocked)
@@ -35,10 +38,10 @@ struct RulesSection: View {
                         ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
                     }
                 } label: {
-                    Text(verbatim: Self.primary.contains(scope) || scope == .proposed ? tr("More") : rulesScreen.title(scope))
+                    Text(verbatim: hasCapsule ? tr("More") : rulesScreen.title(scope))
                 }
-                .menuStyle(.button).fixedSize().help("Rule groups, recent changes and rules to review")
-                .accessibilityAddTraits(Self.primary.contains(scope) || scope == .proposed ? [] : .isSelected)
+                .menuStyle(.button).fixedSize().help("Active and recent rules, rule groups and rules to review")
+                .accessibilityAddTraits(hasCapsule ? [] : .isSelected)
                 Spacer()
             }
             .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt8)
@@ -62,13 +65,15 @@ struct RulesSection: View {
     }
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
         let on = scope == item
+        // The counts follow what is typed in the search field. Suggested rules are not searched.
+        let count = RuleQuery.count(in: repository, item: item, search: item == .proposed ? "" : rulesScreen.search)
         return Button {
             scope = item
         } label: {
             HStack(spacing: 4) {
                 Text(verbatim: item.title)
-                Text(verbatim: RuleQuery.count(in: repository, item: item).formatted()).foregroundStyle(on ? .white.opacity(0.8) : .secondary)
-                    .contentTransition(.numericText()).motion(.quick, value: RuleQuery.count(in: repository, item: item))
+                Text(verbatim: count.formatted()).foregroundStyle(on ? .white.opacity(0.8) : .secondary).contentTransition(.numericText())
+                    .motion(.quick, value: count)
             }
             .font(.callout.weight(on ? .semibold : .regular)).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
             .foregroundStyle(on ? .white : .primary)

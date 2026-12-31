@@ -12,6 +12,14 @@ struct RuleFilterTests {
         RuleListQueryFakes.rule(id, action: action, path: path, user: user, direction: direction, kind: kind)
     }
 
+    @Test("the filter offers the decisions that no capsule shows")
+    func filterOffersWhatNoCapsuleShows() {
+        #expect(RuleFilter.verdictChoices(in: .all) == [.allow])
+        #expect(RuleFilter.verdictChoices(in: .denied).isEmpty)
+        #expect(RuleFilter.verdictChoices(in: .temporary) == [.allow, .deny])
+        #expect(RuleFilter.verdictChoices(in: .group("g")) == [.allow, .deny])
+    }
+
     @Test("an empty filter matches everything and is not active")
     func emptyFilterMatchesEverythingAndIsNotActive() {
         let filter = RuleFilter()

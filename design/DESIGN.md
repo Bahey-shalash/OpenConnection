@@ -94,6 +94,8 @@ How the app answers the hand. A new page follows these before it gets any looks 
 - **Take it back, not "Are you sure?".** A change of rules, lists, groups or profiles goes through `ChangeHistory.perform`. Command-Z takes it back,
   and the strip at the bottom of the window offers the same for eight seconds. The app asks first only when there is no way back: more than 5,000
   entries, a list the service sent only in part, the recorded history. Undo never replaces something that was changed again since.
+- **Nothing typed is lost.** A form for something new (New Rule, New Profile, New Rule Group) that is closed or left with Escape comes back as it
+  was for as long as the app runs, with "Start Over" beside its buttons (`FormDraft`). Making the thing empties it.
 - **Pick it up and drop it.** Sites, apps and rules can be dragged between pages and in from the Finder or a browser (`Carried`, `Dragging.swift`). A
   place lights up only for what it takes, and says what will happen. A sidebar row opens while something is held over it. Every drag has a button
   or a menu item that does the same.

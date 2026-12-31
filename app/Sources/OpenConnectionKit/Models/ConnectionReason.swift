@@ -11,7 +11,16 @@ public struct ConnectionReason: Equatable, Sendable {
         var profile: (String) -> String?
         var rule: (String) -> Rule?
     }
+    /// What made the decision, so that the person can be taken to it.
+    public enum Decider: Equatable, Sendable {
+        case rule(String)
+        case list(group: String, entry: String, site: String?)
+        case blockEverything, protectionOff, appleApps
+        /// No rule decided: the choice for apps without one does, the profile's while one is on.
+        case noRule(profile: String?)
+    }
     public let access: AppAccess
+    public let decidedBy: Decider?
     /// "Blocked by the list “Ads”."
     public let title: String
     public let details: [String]
@@ -29,6 +38,7 @@ public struct ConnectionReason: Equatable, Sendable {
             source = reply.connection.rule
             other = reply.connectionOtherwise.map { Self.sentence($0, names) }
         }
+        decidedBy = Self.decider(source, cause: reply.lookup?.blockedBy == nil ? reply.connection.cause : nil, profile: reply.activeProfileID)
         title = reply.lookup?.blockedBy == nil ? Self.sentence(reply.connection, names) : Self.sentence(access, source, names)
         var details: [String] = []
         if let alias = reply.lookup?.blockedAlias { details.append(tr("This site points to %@.", alias)) }
@@ -40,6 +50,19 @@ public struct ConnectionReason: Equatable, Sendable {
         }
         if let id = reply.activeProfileID { details.append(tr("Profile in use: %@", names.profile(id) ?? id)) }
         self.details = details
+    }
+
+    private static func decider(_ rule: ExplainedRule?, cause: ExplainedCause?, profile: String?) -> Decider? {
+        switch cause {
+        case .blockEverything: return .blockEverything
+        case .protectionOff: return .protectionOff
+        case .appleProgram: return .appleApps
+        case .ownTraffic, .nameLookup: return nil
+        case nil: break
+        }
+        guard let rule else { return .noRule(profile: profile) }
+        if rule.isBlocklist, let group = rule.groupID { return .list(group: group, entry: rule.ruleID, site: rule.destination) }
+        return .rule(rule.ruleID)
     }
 
     /// What happened to `connection` itself, when the rules now say something else: "This connection was blocked 5 minutes ago." Without

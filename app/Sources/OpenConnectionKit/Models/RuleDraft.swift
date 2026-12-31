@@ -350,6 +350,15 @@ extension RuleDraft {
         return result
     }
 
+    /// A new rule as it was left, for the editor opened now: the list it is opened from decides the group and the profile, and one that was
+    /// deleted meanwhile is let go.
+    func resumed(in start: RuleDraft, groups: Set<String>, profiles: Set<String>) -> RuleDraft {
+        var draft = self
+        draft.groupID = start.groupID ?? groupID.flatMap { groups.contains($0) ? $0 : nil }
+        draft.profileID = start.profileID ?? profileID.flatMap { profiles.contains($0) ? $0 : nil }
+        return draft
+    }
+
     /// Fills in the app and the place from what was dropped. Returns whether anything was of use.
     @discardableResult mutating func fill(from items: [Carried]) -> Bool {
         var used = false

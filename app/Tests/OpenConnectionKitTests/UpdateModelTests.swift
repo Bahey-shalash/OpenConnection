@@ -7,6 +7,20 @@ import Testing
 @MainActor struct UpdateModelTests {
     private let offer = UpdateOffer(version: "2.0", build: 20, channel: "beta", releaseNotesURL: URL(string: "https://example.org/notes"), sizeBytes: 1_000_000)
 
+    @Test("the version that going back would bring is known before anything is done")
+    func theVersionToGoBackToIsNamed() {
+        let fake = FakeUpdater()
+        let model = AppGraph.testing(updater: fake)
+        model.updates.lookForPrevious()
+        #expect(model.updates.previousVersion == nil, "nothing is offered without a kept copy")
+        fake.previous = "1.4"
+        model.updates.lookForPrevious()
+        #expect(model.updates.previousVersion == "1.4")
+        fake.previous = "2.0"
+        model.updates.rollback()
+        #expect(model.updates.previousVersion == "2.0", "after going back, the kept copy is the one left behind")
+    }
+
     @Test("an unconfigured check says so and never calls the updater")
     func unconfiguredCheckSaysSoAndNeverCallsTheUpdater() async {
         let model = AppGraph.testing()

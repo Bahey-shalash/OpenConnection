@@ -210,6 +210,11 @@ public final class UpdateController {
         }
     }
 
+    /// The version `rollbackToPrevious` would bring back, nil when none is kept.
+    public func previousVersion() -> BundleInfo? {
+        (try? installer.previous(for: configuration.runningApp)).flatMap { try? BundleInfo.read(from: $0) }
+    }
+
     /// Puts the kept previous version back. The backup gets the same admission as an update, before the swap and again on the installed
     /// copy; a refused backup leaves the installed app untouched.
     public func rollbackToPrevious(over target: URL? = nil) throws -> InstallReceipt {

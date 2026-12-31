@@ -16,7 +16,7 @@ struct BlocklistTableView<Empty: View>: View {
 
     var body: some View {
         ScrollViewReader { scroll in
-            table.accessibilityLabel("Entries")
+            table.scrollBounceBehavior(.always).accessibilityLabel("Entries")
                 .contextMenu(forSelectionType: String.self) { ids in
                     if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
                 } primaryAction: { _ in

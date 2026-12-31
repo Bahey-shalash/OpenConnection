@@ -77,6 +77,12 @@ public enum RuleSidebarItem: Codable, Hashable, Identifiable, Sendable {
     }
 }
 
+extension RuleSidebarItem {
+    /// The views with their own capsule over the list. Every other one is in the "More" menu beside them.
+    public static let everyday: [RuleSidebarItem] = [.all, .denied, .temporary, .unapproved]
+    public static let furtherViews: [RuleSidebarItem] = [.active, .recentlyUsed, .recentChanges]
+}
+
 public enum MaintenanceKind: String, Codable, CaseIterable, Identifiable, Sendable {
     case invalid, noIdentityCheck, redundant, unused
     public var id: String { rawValue }
@@ -240,9 +246,10 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         return (try? e.encode(r)).flatMap { String(data: $0, encoding: .utf8) } ?? rule.id
     }
 
-    public static func count(in store: RuleRepository, item: RuleSidebarItem, fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) })
-        -> Int
-    {
-        rules(in: store, item: item, fileExists: fileExists).count
+    /// How many rules a view shows while `search` is typed.
+    public static func count(
+        in store: RuleRepository, item: RuleSidebarItem, search: String = "", fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
+    ) -> Int {
+        rules(in: store, item: item, search: search, fileExists: fileExists).count
     }
 }

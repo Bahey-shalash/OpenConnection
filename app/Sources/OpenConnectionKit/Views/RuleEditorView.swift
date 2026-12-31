@@ -62,6 +62,11 @@ struct RuleEditorView: View {
     @Environment(ChangeHistory.self) private var history
     /// The new rule being made. A rule that exists keeps its half-edited state in the screen model, to be there after a look at another one.
     @State private var newDraft: RuleDraft
+    /// The new rule as the sheet would open it with nothing typed before.
+    @State private var blank: RuleDraft
+    /// The sheet came back with what was typed into it before.
+    @State private var resumed = false
+    private let prefilled: Bool
     private let rule: Rule?
     let style: RuleEditorStyle
     /// Told the saved rule's ID, or nil when nothing was made.
@@ -84,6 +89,8 @@ struct RuleEditorView: View {
         start.profileID = profile
         start.fill(from: prefill)
         _newDraft = State(initialValue: start)
+        _blank = State(initialValue: start)
+        prefilled = !prefill.isEmpty
         _showOptions = State(initialValue: style == .inspector)
     }
     private var isNew: Bool { rule == nil }
@@ -163,11 +170,12 @@ struct RuleEditorView: View {
                         .focused($focus, equals: .notes)
                 }
             }
-            .formStyle(.grouped).disabled(locked).motion(.standard, value: issues.map(\.id))
+            .formStyle(.grouped).alive().disabled(locked).motion(.standard, value: issues.map(\.id))
             // Return in a field saves. In the sheet the main button does that.
             .onSubmit { if style == .inspector && maySave { save() } }
             Divider()
             HStack {
+                if resumed { StartOverButton(action: startOver) }
                 if let error { ProblemText(error).lineLimit(3) }
                 Spacer()
                 if isNew {
@@ -186,10 +194,37 @@ struct RuleEditorView: View {
             }.padding(Theme.Spacing.pt10)
         }
         .onAppear {
+            if isNew { resume() }
             showRestrictions = draft.transport != nil || !draft.ports.isEmpty || !draft.customProtocolNumber.isEmpty
             if isNew { focus = firstEmptyField } else { takeKeyboard() }
         }
         .onChange(of: screen.editorRequests) { takeKeyboard() }
+        .onChange(of: newDraft) { keepNewDraft() }
+    }
+
+    /// Brings back what was typed and not made. A sheet opened by a drop shows what was dropped instead.
+    private func resume() {
+        guard !prefilled, let kept = screen.newRuleDraft.kept else { return }
+        let back = kept.resumed(in: blank, groups: Set(repository.ruleGroups.map(\.id)), profiles: Set(repository.profiles.map(\.id)))
+        var empty = RuleDraft(id: back.id, now: repository.now)
+        empty.groupID = blank.groupID
+        empty.profileID = blank.profileID
+        blank = empty
+        newDraft = back
+        resumed = true
+    }
+    private func keepNewDraft() {
+        let typed = newDraft.differs(from: blank)
+        // Opened by a drop and left as it was, the sheet leaves alone what was typed before.
+        if typed || !prefilled { screen.newRuleDraft.keep(newDraft, isBlank: !typed) }
+    }
+    private func startOver() {
+        screen.newRuleDraft.clear()
+        Motion.run(.standard) {
+            newDraft = blank
+            showRestrictions = false
+            resumed = false
+        }
     }
 
     /// Return or a double click on a rule puts the keyboard in its editor.
@@ -255,18 +290,18 @@ struct RuleEditorView: View {
                 RuleProcessIcon(pattern: pattern, size: 36)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: RuleSummary.processName(pattern)).font(.title3.weight(.semibold)).lineLimit(1).truncationMode(.middle)
-                    Text(verbatim: isNew ? tr("New Rule") : (pattern?.path ?? pattern?.codeIdentifier ?? "")).font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(1).truncationMode(.middle)
+                    if let line = isNew ? tr("New Rule") : hiddenPath {
+                        Text(verbatim: line).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle).textSelection(.enabled)
+                    }
                 }
                 Spacer(minLength: 0)
-                if style == .inspector && !isNew && !draft.enabled { PillBadge(text: tr("Disabled")) }
             }
             Text(verbatim: sentence).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
                 .padding(Theme.Spacing.pt10).background(draft.action.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(
                     .enabled)
             if !isNew {
                 stateNotices
-                RuleFactsGrid(facts: facts)
+                RuleFactsGrid(facts: Self.facts(of: repository.metadata(for: draft.id)))
             }
         }
     }
@@ -284,13 +319,11 @@ struct RuleEditorView: View {
             EditorNotice(symbol: "moon.zzz", tint: .secondary, title: tr("Inactive"), text: inactiveReasons(rule))
         }
     }
-    private var facts: [(String, String)] {
-        let meta = repository.metadata(for: draft.id)
+    /// Where the program is, when no field below shows it.
+    private var hiddenPath: String? { draft.process.mode == .path ? nil : draft.process.pattern()?.path }
+    /// What is known about a rule and stands in no field of the editor.
+    static func facts(of meta: RuleMetadata) -> [(String, String)] {
         var out: [(String, String)] = []
-        if let path = draft.process.pattern()?.path { out.append((tr("Path"), path)) }
-        out.append((tr("Recognised by"), draft.process.mode.title))
-        out.append((tr("Priority"), draft.priorityLevel.title))
-        out.append((tr("Owner"), RuleOwnerInfo.title(draft.restrictToUser ? draft.userID : nil)))
         if meta.createdAt != .distantPast {
             out.append((tr("Created"), meta.createdAt.formatted(date: .abbreviated, time: .shortened)))
             out.append((tr("Modified"), meta.modifiedAt.formatted(date: .abbreviated, time: .shortened)))
@@ -310,6 +343,7 @@ struct RuleEditorView: View {
             let draft = draft
             try history.perform(isNew ? tr("New Rule") : tr("Change Rule")) { try screen.save(draft, isNew: isNew) }
             error = nil
+            if isNew { screen.newRuleDraft.clear() }
             onDone?(draft.id)
         } catch { self.error = errorText(error) }
     }

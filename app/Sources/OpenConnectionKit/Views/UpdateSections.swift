@@ -4,6 +4,7 @@ import SwiftUI
 struct UpdateSections: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(UpdateModel.self) private var updates
+    @State private var asksToGoBack = false
     private var version: String {
         let number = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
         return number.map { tr("Version %@", $0) } ?? tr("Development build")
@@ -33,13 +34,26 @@ struct UpdateSections: View {
                     Text("Finished ones only").tag(UpdateChannel.release)
                     Text("Test versions too").tag(UpdateChannel.beta)
                 }.fixedSize()
-                HStack {
-                    Text("The version before the last update is kept.").foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    if !updates.skipped.isEmpty { Button("Offer Skipped Versions Again") { updates.clearSkipped() } }
-                    Button("Go Back to the Previous Version") { updates.rollback() }
-                }
+                otherVersions
             }
+        }
+        .onAppear { updates.lookForPrevious() }
+    }
+    /// The way back to the version before, and to updates that were skipped.
+    private var otherVersions: some View {
+        HStack {
+            if updates.previousVersion != nil { Text("The version before the last update is kept.").foregroundStyle(.secondary) }
+            Spacer(minLength: 8)
+            if !updates.skipped.isEmpty { Button("Offer Skipped Versions Again") { updates.clearSkipped() } }
+            if updates.previousVersion != nil { Button("Go Back to the Previous Version…") { asksToGoBack = true }.disabled(updates.isBusy) }
+        }
+        .confirmationDialog(
+            Text(verbatim: tr("Go back to version %@?", updates.previousVersion ?? "")), isPresented: $asksToGoBack, titleVisibility: .visible
+        ) {
+            Button("Go Back") { updates.rollback() }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("It replaces this version. OpenConnection runs it after you quit and open it again.")
         }
     }
     private var statusLine: String {

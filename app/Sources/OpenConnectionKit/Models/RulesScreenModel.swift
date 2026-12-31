@@ -61,6 +61,11 @@ extension RuleSidebarItem {
     private let settings: SettingsStore
     private let currentUserID: UInt32
 
+    /// What was typed into the forms for something new and not made yet.
+    let newRuleDraft = FormDraft<RuleDraft>()
+    let newProfileDraft = FormDraft<NewProfileForm>()
+    let newGroupDraft = FormDraft<NewGroupForm>()
+
     /// One search for every list: looking in another one keeps it.
     public var search = ""
     public var changeKind: RecentChangeKind = .all

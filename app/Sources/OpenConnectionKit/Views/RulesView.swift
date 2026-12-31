@@ -119,7 +119,7 @@ struct RulesContentView: View {
     @ToolbarContentBuilder private func toolbar(_ selection: Set<String>) -> some ToolbarContent {
         ToolbarItemGroup {
             if !item.isBlocklist {
-                RuleFilterButton(filter: filter)
+                RuleFilterButton(filter: filter, verdicts: RuleFilter.verdictChoices(in: item))
                 Button {
                     newRule = NewRule()
                 } label: {

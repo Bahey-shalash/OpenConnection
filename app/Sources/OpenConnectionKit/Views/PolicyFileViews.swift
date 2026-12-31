@@ -49,6 +49,7 @@ struct PolicyFileSheet: View {
         }
         .padding(Theme.Spacing.pt20).frame(width: 540, height: model.page == .review ? 560 : 170)
         .motion(.standard, value: model.page).motion(.standard, value: model.problem)
+        .interactiveDismissDisabled(model.approving)
         .onAppear {
             model.reset()
             if let file { Task { await model.open(file) } }
@@ -75,12 +76,13 @@ struct PolicyFileSheet: View {
         case .review:
             Button("Other File…", action: choose).disabled(model.busy)
             Spacer()
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+            // An approval under way cannot be taken back halfway.
+            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.approving)
             Button("Approve") { Task { await model.approve() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!model.mayApprove)
         case .finished:
             Button("Go Back…") { Task { await model.goBack() } }.disabled(model.busy)
             Spacer()
-            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+            Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).closesOnEscape { dismiss() }
         }
     }
     private func choose() {
@@ -200,12 +202,13 @@ struct PolicyFileExportSheet: View {
             if model.busy { ProgressView().controlSize(.small) }
             Spacer()
             if losses == nil {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(model.busy)
                 Button("Choose Folder…", action: save).buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(chosen.isEmpty || model.busy)
             } else {
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).closesOnEscape { dismiss() }
             }
         }
+        .interactiveDismissDisabled(model.busy)
         .onAppear { model.reset() }
     }
     private var choice: some View {

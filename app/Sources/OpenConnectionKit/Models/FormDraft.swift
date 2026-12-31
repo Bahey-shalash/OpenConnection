@@ -1,0 +1,26 @@
+import PolicyCore
+
+/// What was typed into a form that makes something new. It is kept while the app runs, so that Escape or a closed window loses nothing: the
+/// form brings it back at its next opening. Making the thing, or "Start Over", clears it.
+@MainActor final class FormDraft<Value> {
+    private(set) var kept: Value?
+    /// A form as empty as it opens holds nothing worth bringing back.
+    func keep(_ value: Value, isBlank: Bool) { kept = isBlank ? nil : value }
+    func clear() { kept = nil }
+}
+
+/// What the "New Profile" sheet asks for.
+struct NewProfileForm: Equatable {
+    var name = ""
+    var mode = OperationMode.interactive
+    var active = false
+    var networks: [String] = []
+    var newSSID = ""
+}
+
+/// What the "New Rule Group" sheet asks for.
+struct NewGroupForm: Equatable {
+    var name = ""
+    var details = ""
+    var active = true
+}

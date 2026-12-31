@@ -55,7 +55,17 @@ struct ProblemText: View {
     }
 }
 
+/// Empties a form that came back with what was typed into it before.
+struct StartOverButton: View {
+    let action: () -> Void
+    var body: some View { Button("Start Over", action: action).buttonStyle(.link).help("Empty the fields") }
+}
+
 extension View {
+    /// Escape closes a page whose one button answers Return: a button can have only one key.
+    func closesOnEscape(_ close: @escaping () -> Void) -> some View {
+        background { Button("Close", action: close).keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true) }
+    }
     /// VoiceOver says `text` when this shows up and when it changes, wherever its cursor is.
     func spoken(_ text: String?) -> some View { onChange(of: text, initial: true) { if let text { SpokenNews.say(text) } } }
     /// Tells apart the buttons of a list that all show the same word: VoiceOver says "Allow, example.org".

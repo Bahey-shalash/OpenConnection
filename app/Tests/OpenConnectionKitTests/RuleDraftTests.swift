@@ -226,4 +226,21 @@ struct RuleDraftTests {
             #expect(try RuleDraft(rule: rule, now: now).makeRule().lifetime == rule.lifetime)
         }
     }
+
+    @Test("a new rule brought back follows the list it is opened from, and lets go of what was deleted")
+    func resumedDraftFollowsTheList() {
+        var kept = RuleDraft(now: now)
+        kept.destinationKind = .domain
+        kept.destinationText = "half.typed"
+        kept.groupID = "gone"
+        kept.profileID = "work"
+        var start = RuleDraft(now: now)
+        let elsewhere = kept.resumed(in: start, groups: [], profiles: ["work"])
+        #expect(elsewhere.destinationText == "half.typed")
+        #expect(elsewhere.groupID == nil)
+        #expect(elsewhere.profileID == "work")
+        start.groupID = "here"
+        #expect(kept.resumed(in: start, groups: ["gone", "here"], profiles: []).groupID == "here")
+        #expect(kept.resumed(in: start, groups: [], profiles: []).profileID == nil)
+    }
 }

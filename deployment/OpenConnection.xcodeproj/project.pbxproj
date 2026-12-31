@@ -71,6 +71,7 @@
 		11CD25A2F0D200E4A5D83269 /* PauseEnd.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B01EDF91AC6C268DC191DF4 /* PauseEnd.swift */; };
 		11DF976297E4D2ABDF76B7A3 /* RuleStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80B16CCFDCF848E357AECF6D /* RuleStore.swift */; };
 		1300114FC1FE0C64779141A8 /* WindowFit.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0331B1B563F164A75D929355 /* WindowFit.swift */; };
+		131EC96D5A4E83C83CD4CEF1 /* FormDraft.swift in Sources */ = {isa = PBXBuildFile; fileRef = 970049BBECE027974A9E590A /* FormDraft.swift */; };
 		13338EA4D53E4CE194754BF7 /* ProgramAccessSection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E86B7F37E417295A859EF1E /* ProgramAccessSection.swift */; };
 		13470C990EB29E75B8473770 /* RememberedNetworks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55FA083FF6C7AC8FCD058DD0 /* RememberedNetworks.swift */; };
 		139029E04FD7756C70B4B909 /* AgentExplainCalls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66A84DB329044766A7549AD3 /* AgentExplainCalls.swift */; };
@@ -116,6 +117,7 @@
 		25E00D00B48125D84C85F227 /* GeoLookup.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A2AB5D864716344E69A038C /* GeoLookup.framework */; };
 		25F2B3D2A936652EC6ACFFFE /* LocalAuthentication.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 5C2AD0858AE10D7996CD666A /* LocalAuthentication.framework */; };
 		260F05BC6CACC8BF05005C9E /* ProviderWire.swift in Sources */ = {isa = PBXBuildFile; fileRef = 243FEA84FB370BEEB9BDA945 /* ProviderWire.swift */; };
+		2613F2C792C7F93227739079 /* NewProfileSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32EEC9573C2AF205AF75778C /* NewProfileSheet.swift */; };
 		266F3E3F4349758D1802805F /* AuditTokenSupport.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = ECF78FEE72FB0BB59FA59D8F /* AuditTokenSupport.framework */; };
 		26F1E9ADDBE50620C45041A0 /* DNSProxyProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA0228358993A28F7930246 /* DNSProxyProvider.swift */; };
 		26FCBF3C18D4E1C24FDA7362 /* AppProcess.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3548FA23C07F4B1DDEE8E0DD /* AppProcess.swift */; };
@@ -1667,6 +1669,7 @@
 		31F0897438D2FD081334E4AD /* NameSweep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NameSweep.swift; sourceTree = "<group>"; };
 		326AC392DD6498E2C3F4DE85 /* MainNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainNavigation.swift; sourceTree = "<group>"; };
 		32DFDCA00D31E48E2C88A9FF /* ResponsibleProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ResponsibleProcess.swift; sourceTree = "<group>"; };
+		32EEC9573C2AF205AF75778C /* NewProfileSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewProfileSheet.swift; sourceTree = "<group>"; };
 		3370068D34A56F2371693936 /* HostWiring.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HostWiring.swift; sourceTree = "<group>"; };
 		33A1D6BCE65427277AAAA0BD /* ProgramAccessModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProgramAccessModel.swift; sourceTree = "<group>"; };
 		33C3F9C64CFF853F2467B9B4 /* DeadlineExchange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeadlineExchange.swift; sourceTree = "<group>"; };
@@ -1938,6 +1941,7 @@
 		9545F519F249B915EC70498B /* DNSBlockMatcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DNSBlockMatcher.swift; sourceTree = "<group>"; };
 		968CB9C4D7991679C9D9E959 /* TrafficStatsBundleShim.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrafficStatsBundleShim.swift; sourceTree = "<group>"; };
 		96A6BD53E0B5B3D122387522 /* RuleList.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RuleList.swift; sourceTree = "<group>"; };
+		970049BBECE027974A9E590A /* FormDraft.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FormDraft.swift; sourceTree = "<group>"; };
 		972BE250CA8A547926100E50 /* CodeSignature.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CodeSignature.swift; sourceTree = "<group>"; };
 		9866A4D27B3411870839047A /* EncryptedConfigurationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EncryptedConfigurationStore.swift; sourceTree = "<group>"; };
 		98E98154CD1650FD825E21F2 /* ReviewedSendables.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReviewedSendables.swift; sourceTree = "<group>"; };
@@ -2932,6 +2936,7 @@
 				6BFEA7E21370D3E0A669A6FF /* MonitorView.swift */,
 				79DE80EE68F7D746CDAFBD16 /* MorphingText.swift */,
 				A402977ED003CD291990C112 /* Motion.swift */,
+				32EEC9573C2AF205AF75778C /* NewProfileSheet.swift */,
 				CBD0A8E1B3EA8D2ECCB460FD /* NotificationSections.swift */,
 				B1586F9B4BCA0473C0D396AF /* Octopus.swift */,
 				147DF610993DC1D4252EF1F2 /* OpenPanelByName.swift */,
@@ -3458,6 +3463,7 @@
 				7BE0D4BD50DC80DBBFB76055 /* ErrorText.swift */,
 				6CE123FAF4F988899B3C9F30 /* FirewallPreset.swift */,
 				CC35AF69DAA0F72DA806C749 /* FocusFollower.swift */,
+				970049BBECE027974A9E590A /* FormDraft.swift */,
 				6FE950F3A3F501966AD91CD7 /* Geo.swift */,
 				ED1099CDECEC4D51D506A8E0 /* GeoLabelLayout.swift */,
 				2DDF48343DF4F908B68F1009 /* GeoMapFocus.swift */,
@@ -4801,6 +4807,7 @@
 				798050EB0D8009DED77C2116 /* ErrorText.swift in Sources */,
 				53CE4A0788C49580B19B8A74 /* FirewallPreset.swift in Sources */,
 				373727822469E19F0A0CFEC7 /* FocusFollower.swift in Sources */,
+				131EC96D5A4E83C83CD4CEF1 /* FormDraft.swift in Sources */,
 				BCC24308C01F4E90D141EDD2 /* GeneralPane.swift in Sources */,
 				0FDA3DB65B413EC3B833055C /* Geo.swift in Sources */,
 				1F72F70D1B0525EB1138EBE4 /* GeoLabelLayout.swift in Sources */,
@@ -4858,6 +4865,7 @@
 				684DE9FD62891524BAFBA329 /* MyLocationProvider.swift in Sources */,
 				471C0D2CCA74946B4B462345 /* Navigator.swift in Sources */,
 				38F6255F2C4E4C6C9F2769D6 /* NetworkFollower.swift in Sources */,
+				2613F2C792C7F93227739079 /* NewProfileSheet.swift in Sources */,
 				88485302AF50D6124D235B19 /* NotificationSections.swift in Sources */,
 				6E656120DF8AFBA09FC966A0 /* Notifier.swift in Sources */,
 				FBC77ED32163CB8B0A706A91 /* Octopus.swift in Sources */,

@@ -44,6 +44,7 @@ struct BackupWizardView: View {
             controller.choose(url: url)
         }
         .onExitCommand { if !controller.busy { dismiss() } }
+        .interactiveDismissDisabled(controller.busy)
     }
 
     private var stepIndex: Int {
@@ -119,7 +120,7 @@ struct BackupWizardView: View {
             if let error = controller.error { ProblemText(error) }
             Spacer(minLength: 0)
             HStack {
-                Button("Back") { controller.back() }
+                Button("Back") { controller.back() }.disabled(controller.busy)
                 Spacer()
                 if controller.busy { ProgressView().controlSize(.small) }
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction).disabled(controller.busy)
@@ -160,11 +161,18 @@ struct BackupWizardView: View {
                     }
                     .foregroundStyle(o.success ? Theme.allow : Theme.deny).spoken(o.message)
                 }
-                if let path = o.copyPath { ToolNote("The configuration from before the restore was saved to \(path).") }
+                if let path = o.copyPath {
+                    let saved = controller.wentBack ? "What you had restored was saved to %@." : "The configuration from before the restore was saved to %@."
+                    ToolNote(tr(saved, path))
+                }
             }
+            if let error = controller.error { ProblemText(error) }
             HStack {
+                if controller.mayGoBack { Button("Go Back") { Task { await controller.goBackFromRestore() } }.disabled(controller.busy) }
                 Spacer()
-                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
+                if controller.busy { ProgressView().controlSize(.small) }
+                Button("Done") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(controller.busy)
+                    .closesOnEscape { if !controller.busy { dismiss() } }
             }
         }
     }

@@ -49,7 +49,7 @@ struct RuleListView<Empty: View>: View {
                 .rowCarries(from: .rule) { screen.carried(e.row, selection: selection, list: list) }
             }
         }
-        .listStyle(.plain).accessibilityLabel("Rules")
+        .listStyle(.plain).scrollBounceBehavior(.always).accessibilityLabel("Rules")
         .contextMenu(forSelectionType: String.self) { ids in
             if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
         } primaryAction: { _ in

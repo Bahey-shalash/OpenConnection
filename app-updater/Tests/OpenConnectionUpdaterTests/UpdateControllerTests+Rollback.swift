@@ -23,6 +23,7 @@ extension UpdateControllerTests {
         serveDownload(item)
         let c = try controller()
         _ = try c.install(try await c.stage(item))
+        #expect(c.previousVersion() != nil, "the version that comes back can be named first")
         let r = try c.rollbackToPrevious()
         #expect(Fixture.marker(running) == "old")
         #expect(r.installed.build == 10)

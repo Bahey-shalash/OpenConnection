@@ -20,6 +20,16 @@ import Testing
         }
     }
 
+    @Test("the count of a view follows the search")
+    func countFollowsTheSearch() throws {
+        let store = makeStore(ManualClock())
+        try store.add(domainRule(.allow, "one.example", id: "a"))
+        try store.add(domainRule(.deny, "two.example", id: "b"))
+        #expect(RuleQuery.count(in: store.repository, item: .all) == 2)
+        #expect(RuleQuery.count(in: store.repository, item: .all, search: "two") == 1)
+        #expect(RuleQuery.count(in: store.repository, item: .denied, search: "one") == 0)
+    }
+
     @Test("each sidebar view lists the rules it names")
     func eachSidebarViewListsTheRulesItNames() throws {
         let clock = ManualClock()

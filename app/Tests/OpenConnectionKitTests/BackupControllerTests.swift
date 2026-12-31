@@ -48,6 +48,43 @@ import SharedTestSupport
         #expect(kept.configuration.policy.rules.map(\.id) == ["old"])
     }
 
+    @Test("a restore can be taken back while its result shows, and nothing is lost either way")
+    func restoreCanBeTakenBack() async throws {
+        let (origin, _, _) = try source()
+        let file = try BackupController(store: origin, authorizer: FixedAuthorizer(true), vault: MemoryVault()).exportBackup(lossless: true)
+        let target = makeStore()
+        try target.add(domainRule(.allow, "old.example.com", id: "old"))
+        target.settings.alert.timeoutSeconds = 33
+        let vault = MemoryVault()
+        let wizard = BackupController(store: target, authorizer: FixedAuthorizer(true), vault: vault)
+        wizard.choose(data: file.data, name: "x.lsbackup")
+        #expect(!wizard.mayGoBack)
+        await wizard.performImport()
+        #expect(wizard.mayGoBack)
+        await wizard.goBackFromRestore()
+        #expect(target.rules.map(\.id) == ["old"])
+        #expect(target.settings.alert.timeoutSeconds == 33)
+        #expect(wizard.wentBack)
+        #expect(!wizard.mayGoBack)
+        #expect(wizard.outcome?.success == true)
+        #expect(vault.count == 2, "what was restored was kept before going back")
+        wizard.reset()
+        #expect(!wizard.wentBack)
+    }
+
+    @Test("a restore under way cannot be left for the step before")
+    func noWayBackWhileRestoring() async throws {
+        let (origin, _, _) = try source()
+        let file = try BackupController(store: origin, authorizer: FixedAuthorizer(true), vault: MemoryVault()).exportBackup(lossless: true)
+        let authorizer = BackPressingAuthorizer()
+        let wizard = BackupController(store: makeStore(), authorizer: authorizer, vault: MemoryVault())
+        await authorizer.press { wizard.back() }
+        wizard.choose(data: file.data, name: "x.lsbackup")
+        await wizard.performImport()
+        #expect(wizard.page == .finished)
+        #expect(wizard.outcome?.success == true)
+    }
+
     @Test("a standard export is plain JSON without our extensions")
     func standardExportIsPlainJSONWithoutOurExtensions() throws {
         let (origin, _, _) = try source()
@@ -188,5 +225,15 @@ private actor CountingAuthorizer: AdminAuthorizing {
     func authorize(reason: String) async -> Bool {
         reasons.append(reason)
         return answer
+    }
+}
+
+/// Presses "Back" while the system still asks for the password.
+private actor BackPressingAuthorizer: AdminAuthorizing {
+    private var back: (@MainActor @Sendable () -> Void)?
+    func press(_ back: @escaping @MainActor @Sendable () -> Void) { self.back = back }
+    func authorize(reason: String) async -> Bool {
+        if let back { await back() }
+        return true
     }
 }

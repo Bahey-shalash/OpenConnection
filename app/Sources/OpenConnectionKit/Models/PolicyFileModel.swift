@@ -28,6 +28,8 @@ public struct PolicyFileReview: Sendable {
     private(set) var page = Page.chooseFile
     private(set) var review: PolicyFileReview?
     private(set) var busy = false
+    /// The change is being made, which cannot be called off.
+    private(set) var approving = false
     private(set) var problem: String?
     /// The person agreed that something blocked now gets through. Off for every review.
     var agreesToUnblock = false
@@ -61,6 +63,8 @@ public struct PolicyFileReview: Sendable {
     /// since, nothing is done and the new comparison is shown instead.
     func approve() async {
         guard let approved = review, mayApprove else { return }
+        approving = true
+        defer { approving = false }
         await work { backend in
             try self.mirror.repository.guardEditing()
             await self.mirror.flushOperations()

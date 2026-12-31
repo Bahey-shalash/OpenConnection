@@ -160,6 +160,11 @@ public struct LoadedRules: Equatable, Sendable {
     /// The last file loaded, until "Go Back".
     public private(set) var loaded: LoadedRules?
     private var beforeLoad: Data?
+    /// What there was before the restore whose result shows. Kept apart from a loaded file's way back.
+    private var beforeRestore: Data?
+    public var mayGoBack: Bool { beforeRestore != nil }
+    /// The restore that was made has been taken back.
+    public private(set) var wentBack = false
     private var afterLoad: Contents?
     private var copied: Contents?
     /// Set when "Go Back" would lose changes made since the load: where the copy of them is. Cleared by the answer.
@@ -293,6 +298,8 @@ public struct LoadedRules: Equatable, Sendable {
         outcome = nil
         error = nil
         busy = false
+        beforeRestore = nil
+        wentBack = false
         clearSettingChanges()
     }
     private func clearSettingChanges() {
@@ -347,7 +354,7 @@ public struct LoadedRules: Equatable, Sendable {
         choose(data: data, name: url.lastPathComponent)
     }
     public func back() {
-        if page == .review {
+        if page == .review && !busy {
             page = .chooseFile
             preview = nil
             error = nil
@@ -376,9 +383,11 @@ public struct LoadedRules: Equatable, Sendable {
             return
         }
         var copyPath: String?
+        let before: Data
         do {
             let current = try exportBackup(lossless: true)
             let state = try store.exportBackup()
+            before = state
             copyPath = try vault.saveCopy(lsbackup: current.data, appState: state, now: clock.now()).path
         } catch {
             self.error = tr("A copy of the current configuration could not be made, so nothing was restored. (%@)", errorText(error))
@@ -389,10 +398,29 @@ public struct LoadedRules: Equatable, Sendable {
             await store.flushRemote()
             if store.lastChangeFailed { throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration.")) }
             outcome = BackupOutcome(success: true, message: tr("The configuration was imported successfully."), copyPath: copyPath)
+            beforeRestore = before
         } catch {
             outcome = BackupOutcome(success: false, message: errorText(error), copyPath: copyPath)
         }
         page = .finished
+    }
+
+    /// Puts back what there was before the restore, after keeping a copy of what is there now, so that nothing is lost either way.
+    public func goBackFromRestore() async {
+        guard let beforeRestore, !busy else { return }
+        busy = true
+        error = nil
+        defer { busy = false }
+        do {
+            try store.repository.guardEditing()
+            let copy = try keepCopy().path
+            try store.repository.importBackup(beforeRestore)
+            await store.flushRemote()
+            if store.lastChangeFailed { throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration.")) }
+            self.beforeRestore = nil
+            wentBack = true
+            outcome = BackupOutcome(success: true, message: tr("The configuration from before the restore is back."), copyPath: copy)
+        } catch { self.error = errorText(error) }
     }
 }
 

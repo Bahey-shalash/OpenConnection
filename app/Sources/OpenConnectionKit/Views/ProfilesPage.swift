@@ -15,6 +15,10 @@ struct ProfilesPage: View {
     @State private var renaming: String?
     @State private var newName = ""
     @State private var deleting: Profile?
+    /// The profile whose networks and choices are open in a sheet.
+    @State private var editing: Edited?
+    private struct Edited: Identifiable { let id: String }
+    @State private var pointedAt: String?
     /// The profile just made or given rules: it lights up for a moment and scrolls into view.
     @State private var fresh: String?
     @State private var problem: String?
@@ -44,6 +48,7 @@ struct ProfilesPage: View {
             focusedRow = nil
         }
         .errorAlert($problem)
+        .sheet(item: $editing) { ProfileEditSheet(profileID: $0.id) }
         .onChange(of: repository.shownProfiles.map(\.id)) { old, new in
             if let added = new.first(where: { !old.contains($0) }) {
                 Motion.run(.lively) { fresh = added }
@@ -68,7 +73,7 @@ struct ProfilesPage: View {
                 Spacer(minLength: 0)
                 Button("New Profile…", action: newProfile).disabled(locked)
             }
-            if let notice = controls.notice { Banner(text: notice, kind: .problem) }
+            if let notice = controls.notice { DismissibleProblem(notice) { Motion.run(.standard) { controls.notice = nil } } }
             if !settingsStore.settings.security.allowProfileSwitching { Banner(text: ProfileError.switchingNotAllowed.description) }
             PageCard("Profiles") {
                 profileRow(nil)
@@ -96,17 +101,14 @@ struct ProfilesPage: View {
     private func profileRow(_ p: Profile?) -> some View {
         let id = p?.id ?? Self.always
         let active = repository.activeProfileID == p?.id
-        return HStack(spacing: 12) {
-            icon(p, active: active)
-            titles(p)
-            Spacer()
-            controls(p, active: active)
-        }
-        .background {
+        return rowContent(p, active: active).background {
             RoundedRectangle(cornerRadius: Theme.Radius.pt6).fill(Color.accentColor.opacity(fresh == id || focusedRow == id ? 0.18 : 0))
                 .padding(.horizontal, -Theme.Spacing.pt6).padding(.vertical, -Theme.Spacing.pt4)
         }
         .contentShape(Rectangle())
+        .onHover { inside in
+            if inside { pointedAt = id } else if pointedAt == id { pointedAt = nil }
+        }
         .focusable(renaming != id).focused($focusedRow, equals: id).focusEffectDisabled()
         .onTapGesture { focusedRow = id }
         .onMoveCommand { direction in move(direction) }
@@ -123,10 +125,30 @@ struct ProfilesPage: View {
         .onDeleteCommand { if let p, !locked { askToDelete(p) } }
         .spokenGroup(p.map { "\($0.name), \(active ? tr("On") : tr("Off"))" } ?? tr("Always"))
         .contextMenu { if let p { actions(p) } }
+        .accessibilityActions { if let p, !locked { Button("Edit…") { editing = Edited(id: p.id) } } }
         .takes("Add to This Profile", accepting: [.rules], isOff: locked, cornerRadius: Theme.Radius.pt6) { items in
             add(items.compactMap(\.ruleIDs).flatMap { $0 }, to: p)
         }
         .id(id)
+    }
+    private func rowContent(_ p: Profile?, active: Bool) -> some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 12) {
+                icon(p, active: active)
+                titles(p)
+                Spacer()
+            }
+            .contentShape(Rectangle())
+            // A double click beside the buttons opens the profile. The row's own click still picks it at once.
+            .simultaneousGesture(TapGesture(count: 2).onEnded { if let p, renaming == nil, !locked { editing = Edited(id: p.id) } })
+            if let p { editButton(p) }
+            controls(p, active: active)
+        }
+    }
+    /// Shows under the pointer and on the picked row. It keeps its room, so that nothing moves.
+    private func editButton(_ p: Profile) -> some View {
+        Button("Edit…") { editing = Edited(id: p.id) }.controlSize(.small).disabled(locked).named(tr("Edit…"), for: p.name)
+            .opacity(pointedAt == p.id || focusedRow == p.id ? 1 : 0).motion(.quick, value: pointedAt == p.id)
     }
     private func icon(_ p: Profile?, active: Bool) -> some View {
         Image(systemName: p == nil ? "square.stack" : (active ? "person.crop.square.fill" : "person.crop.square")).font(.title3)
@@ -153,7 +175,7 @@ struct ProfilesPage: View {
             open(.rules(.profile(p?.id)))
         } label: {
             Text("\(RuleQuery.count(in: repository, item: .profile(p?.id))) rules").contentTransition(.numericText())
-        }.buttonStyle(.link)
+        }.controlSize(.small)
             .named(p?.name ?? tr("Always"), for: tr("%lld rules", count: RuleQuery.count(in: repository, item: .profile(p?.id))))
         if let p {
             Menu {
@@ -169,6 +191,7 @@ struct ProfilesPage: View {
         }
     }
     @ViewBuilder private func actions(_ p: Profile) -> some View {
+        Button("Edit…") { editing = Edited(id: p.id) }.disabled(locked)
         Button("Show Rules") { open(.rules(.profile(p.id))) }
         Button("Rename") { rename(p) }.disabled(locked)
         Button(repository.hasRules(inProfile: p.id) ? "Delete Profile…" : "Delete Profile", role: .destructive) { askToDelete(p) }.disabled(locked)
@@ -241,5 +264,28 @@ struct ProfilesPage: View {
     }
     private func act(_ change: () throws -> Void) {
         do { try change() } catch { problem = errorText(error) }
+    }
+}
+
+/// A profile's name, mode and networks, opened from its row: the same fields as beside its rules.
+private struct ProfileEditSheet: View {
+    @Environment(RuleRepository.self) private var repository
+    @Environment(\.dismiss) private var dismiss
+    let profileID: String
+    @State private var problem: String?
+
+    var body: some View {
+        VStack(spacing: 0) {
+            ProfileInspector(profileID: profileID, error: $problem)
+            Divider()
+            HStack {
+                Spacer()
+                // Escape only: Return in the Wi-Fi field adds the network.
+                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
+            }.padding(Theme.Spacing.pt10)
+        }
+        .frame(width: 460, height: 560)
+        .errorAlert($problem)
+        .onChange(of: repository.profiles.contains { $0.id == profileID }) { _, there in if !there { dismiss() } }
     }
 }
