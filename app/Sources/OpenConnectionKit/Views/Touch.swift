@@ -39,22 +39,56 @@ struct UnfoldReveal: NSViewRepresentable {
 
     final class Follower: NSView {
         private var openings = 0
+        /// Until when a change of the layout still belongs to the opening, by the clock that only runs forward. Every growth of the fold moves it on.
+        private var followsUntil: TimeInterval = 0
+        /// Before the fold has grown at all there is nothing to measure a rest from.
+        private var hasGrown = true
+        /// The page grows in steps of its own. Until it has room for all of the fold the opening goes on, however long a busy Mac takes.
+        private var pageIsShort = false
+        private var isWatching = false
+        private static let rest: TimeInterval = 2
+        private var now: TimeInterval { SystemClock().uptime() }
         func follow(_ number: Int) {
             guard number != openings else { return }
             openings = number
+            (followsUntil, hasGrown) = (now + Self.rest, false)
+            layoutChanged()
+        }
+        override func setFrameOrigin(_ origin: NSPoint) {
+            super.setFrameOrigin(origin)
+            layoutChanged()
+        }
+        override func setFrameSize(_ size: NSSize) {
+            let grew = size.height > frame.height
+            super.setFrameSize(size)
+            if grew, !hasGrown || now < followsUntil { (followsUntil, hasGrown) = (now + Self.rest, true) }
+            layoutChanged()
+        }
+        private func layoutChanged() {
+            guard now < followsUntil || pageIsShort else { return }
+            // Not from inside a layout, which scrolling would disturb.
             Task { [weak self] in
-                // Once the page has its new height, and again when the fold has come to rest, for one whose height grew on the way.
-                for wait in [0.02, 0.3] {
-                    guard (try? await SystemClock().sleep(for: wait)) != nil else { return }
-                    self?.reveal()
-                }
+                self?.watch()
+                self?.reveal()
             }
         }
+        /// The page may get its new height after the fold has its own. A person who scrolls has taken over.
+        private func watch() {
+            guard !isWatching, let scroll = enclosingScrollView, let page = scroll.documentView else { return }
+            isWatching = true
+            page.postsFrameChangedNotifications = true
+            NotificationCenter.default.addObserver(self, selector: #selector(pageChanged), name: NSView.frameDidChangeNotification, object: page)
+            let byHand = NSScrollView.willStartLiveScrollNotification
+            NotificationCenter.default.addObserver(self, selector: #selector(scrolledByHand), name: byHand, object: scroll)
+        }
+        @objc private func pageChanged() { layoutChanged() }
+        @objc private func scrolledByHand() { (followsUntil, hasGrown, pageIsShort) = (0, true, false) }
         /// As much of the fold as fits, with its own row still in sight.
         private func reveal() {
             guard let scroll = enclosingScrollView, let page = scroll.documentView else { return }
-            let step = Self.step(
-                to: convert(bounds, to: page), visible: scroll.documentVisibleRect, covered: scroll.contentInsets.top, end: page.bounds.maxY)
+            let content = convert(bounds, to: page)
+            pageIsShort = page.bounds.maxY < content.maxY - 1
+            let step = Self.step(to: content, visible: scroll.documentVisibleRect, covered: scroll.contentInsets.top, end: page.bounds.maxY)
             if step > 1 { Motion.scroll(scroll, by: step) }
         }
         /// How far the page moves up for what a fold opened: `covered` points on top lie under a toolbar, and the page ends at `end`.

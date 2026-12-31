@@ -55,13 +55,19 @@ extension TemporaryVerdictsTests {
         #expect(failures.isEmpty, "\(failures.count) failures:\n\(failures.prefix(20).joined(separator: "\n"))")
     }
 
-    @Test("verdicts and the Apps page keep their promises in the store, beside rules that are not theirs")
-    func verdictsAndTheAppsPageKeepTheirPromisesInTheStore() throws {
+    /// In pieces, each short enough to leave the main actor to the other tests in between.
+    @Test("verdicts and the Apps page keep their promises in the store, beside rules that are not theirs", arguments: VerdictChoice.pages)
+    func theAppsPageKeepsItsPromisesInTheStore(_ first: VerdictChoice) throws {
         let world = try VerdictWorld()
-        let (kinds, pages) = (VerdictChoice.kinds, VerdictChoice.pages)
-        world.explore([pages, VerdictChoice.all])
-        world.explore([kinds, kinds + pages])
-        world.explore([kinds, [.page(.block)], kinds])
+        world.explore([[first], VerdictChoice.all])
+        #expect(world.failed == 0, "\(world.report)")
+    }
+
+    @Test("each kind of verdict keeps its promises in the store, and after the Apps page blocked the app", arguments: VerdictChoice.kinds)
+    func eachKindKeepsItsPromisesInTheStore(_ first: VerdictChoice) throws {
+        let world = try VerdictWorld()
+        world.explore([[first], VerdictChoice.kinds + VerdictChoice.pages])
+        world.explore([[first], [.page(.block)], VerdictChoice.kinds])
         #expect(world.failed == 0, "\(world.report)")
     }
 
