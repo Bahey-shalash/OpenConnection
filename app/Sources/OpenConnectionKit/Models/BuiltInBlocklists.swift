@@ -32,6 +32,10 @@ public enum BuiltInBlocklists {
         }
         return Bundle.main.resourceURL?.appendingPathComponent("blocklists", isDirectory: true)
     }
+    /// The number of this build of the app, which grows with every one (`CFBundleVersion`).
+    static var bundledBuild: Int { (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap(Int.init) ?? 0 }
+    /// The names a shipped file blocks.
+    static func names(of data: Data) throws -> [String] { try BlocklistParser.parse(data, isPublicSuffix: RegistrableDomain.isPublicSuffix).domains }
     public static func data(for item: BuiltInBlocklist, in directory: URL?) throws -> Data {
         guard let directory else {
             throw StoreError.invalid(tr("This copy of OpenConnection is missing its built-in blocklists. Install OpenConnection again."))
@@ -80,11 +84,45 @@ extension RuleRepository {
         updateGroupMetadata(result.group.id) {
             $0.kind = .builtIn
             $0.builtInID = item.id
+            $0.shippedNames = try? BuiltInBlocklists.names(of: data)
+            $0.shippedBuild = BuiltInBlocklists.bundledBuild
             if $0.details.isEmpty { $0.details = tr(item.summary) }
         }
         if existing == nil && !item.onByDefault { try setGroupEnabled(false, groupID: result.group.id) }
         persist()
         return builtInGroup(item.id) ?? result.group
+    }
+    /// Takes over what a newer app changed in the files of the installed lists. Names a file gained join its list and names it lost leave
+    /// it. What the person switched off, removed or added stays so, and nothing is written while the files say what they said.
+    func refreshBuiltInBlocklists(from directory: URL? = BuiltInBlocklists.bundledDirectory, build: Int = BuiltInBlocklists.bundledBuild) throws {
+        guard let directory, link?.serviceAway != true else { return }
+        for item in BuiltInBlocklists.catalogue {
+            // Of a list that is not all here, nothing can be said about what it lacks.
+            guard let group = builtInGroup(item.id), link?.isPartial(blocklist: group.id) != true, link?.pausedLists.contains(group.id) != true else {
+                continue
+            }
+            let shipped = try BuiltInBlocklists.names(of: BuiltInBlocklists.data(for: item, in: directory))
+            let meta = groupMetadata[group.id]
+            let before = meta?.shippedNames
+            guard !shipped.isEmpty, shipped != before, build >= meta?.shippedBuild ?? build else { continue }
+            var entries = rules(inGroup: group.id)
+            let dropped = Set(before ?? []).subtracting(shipped)
+            let gone = Set(entries.filter { dropped.contains($0.destination?.value ?? "") }.map(\.id))
+            // Without a note of what the file held, a name that is missing may be new or may have been removed: it is added.
+            let known = Set(entries.compactMap { $0.destination?.value }).union(before ?? [])
+            let new = shipped.filter { !known.contains($0) }
+            if !gone.isEmpty || !new.isEmpty {
+                try guardEditing()
+                entries.removeRules(withIDs: gone)
+                entries.append(contentsOf: BlocklistParser.rules(for: new, groupID: group.id))
+                try setEntries(entries, of: group)
+            }
+            updateGroupMetadata(group.id) {
+                $0.shippedNames = shipped
+                $0.shippedBuild = build
+                if !gone.isEmpty || !new.isEmpty { $0.lastChanged = now }
+            }
+        }
     }
     /// Installs every shipped list that is not installed yet. Returns how many were added.
     @discardableResult public func installMissingBuiltInBlocklists(from directory: URL? = BuiltInBlocklists.bundledDirectory) throws -> Int {

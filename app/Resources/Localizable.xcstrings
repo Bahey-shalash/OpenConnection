@@ -1600,6 +1600,17 @@
         }
       }
     },
+    "The built-in telemetry blocklists could not be updated: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die eingebauten Telemetrie-Blocklisten konnten nicht aktualisiert werden: %@"
+          }
+        }
+      }
+    },
     "The DNS page shows what your apps look up and what was blocked.": {
       "extractionState": "manual",
       "localizations": {

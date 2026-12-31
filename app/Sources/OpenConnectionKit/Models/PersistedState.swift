@@ -26,6 +26,10 @@ public struct GroupMetadata: Codable, Equatable, Sendable {
     public var disableNewAllowRules = false
     /// For `kind == .builtIn`: the shipped list this group was installed from (`BuiltInBlocklists.catalogue` id, file name stem).
     public var builtInID: String?
+    /// For a shipped list: the names its file held when the list was last read from it. A newer file then changes only what the app changed.
+    public var shippedNames: [String]?
+    /// The build of the app that wrote `shippedNames`. An older one leaves the list as a newer one made it.
+    public var shippedBuild: Int?
     public init(name: String, details: String = "", kind: GroupKind = .local, subscriptionURL: String? = nil) {
         self.name = name
         self.details = details
