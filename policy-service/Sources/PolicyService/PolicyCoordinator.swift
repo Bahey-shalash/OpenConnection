@@ -103,7 +103,7 @@ public actor PolicyCoordinator {
         guard ledger.records.count < limits.maximumFlows else { throw ServiceError.promptLimit }
         if let running {
             let decided = verdicts.verdict(forRunning: flow, running, identityChange: identityChange) { engines.evaluate(flow) }
-            return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now))
+            return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now, isKnown: running == .allowed))
         }
         let waiting = ledger.waitingFlows(like: flow)
         let isFull = waiting.all >= limits.maximumPending || waiting.ofProgram >= limits.maximumPendingPerProgram
@@ -133,9 +133,9 @@ public actor PolicyCoordinator {
         held.hold(prompt, question: question, for: holder)
     }
 
-    private func record(_ decision: ServiceDecision, of flow: Flow, fingerprint: Data, at now: Date) -> ServiceDecision {
+    private func record(_ decision: ServiceDecision, of flow: Flow, fingerprint: Data, at now: Date, isKnown: Bool = false) -> ServiceDecision {
         ledger.admit(flow, fingerprint: fingerprint, decision: decision)
-        observer?.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: now))
+        observer?.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: now, isKnown: isKnown))
         return decision
     }
 

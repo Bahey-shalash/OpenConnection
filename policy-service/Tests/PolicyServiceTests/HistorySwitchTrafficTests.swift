@@ -1,0 +1,88 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import SharedTestSupport
+import Testing
+import TrafficStats
+
+@testable import PolicyService
+
+/// What a connection moves while the history is switched off, on again or erased belongs to the totals, and counts once.
+struct HistorySwitchTrafficTests {
+    private let scratch = ScratchFolder("history-switch")
+
+    /// Connections, bytes received and bytes sent.
+    private func total(_ rig: FeedRig) async throws -> [UInt64] {
+        let all = try #require(try await rig.hub?.wholeHistory()).counters(.all)
+        return [all.connections, all.bytesIn, all.bytesOut]
+    }
+
+    @Test("a connection that began while the history was off goes on counting when it is switched on")
+    func bytesAfterTheHistoryIsSwitchedOnCount() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let id = UUID()
+        rig.hub?.setRecording(false)
+        try await rig.admit(id)
+        try await rig.report(id, sequence: 1, sent: 5, received: 5)
+        rig.hub?.setRecording(true)
+        rig.clock.advance(by: 5)
+        try await rig.report(id, sequence: 2, sent: 1_005, received: 2_005)
+        #expect(try await total(rig) == [1, 2_005, 1_005])
+        #expect(try await rig.rows().isEmpty, "what began while nothing was recorded is not named afterwards")
+    }
+
+    @Test("a connection goes on counting after the history was erased, and stays erased")
+    func bytesAfterAnEraseCount() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let id = UUID()
+        try await rig.admit(id)
+        try await rig.report(id, sequence: 1, sent: 5, received: 5)
+        _ = try await rig.hub?.eraseHistory(EraseHistoryRequest())
+        rig.clock.advance(by: 5)
+        try await rig.report(id, sequence: 2, sent: 1_005, received: 2_005)
+        #expect(try await total(rig) == [0, 2_000, 1_000])
+        #expect(try await rig.rows().isEmpty)
+    }
+
+    @Test("a hidden connection counts once, and what comes after a close not at all")
+    func hiddenAndClosedConnectionsCountAsBefore() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        let (hidden, closed) = (UUID(), UUID())
+        for id in [hidden, closed] {
+            try await rig.admit(id)
+            try await rig.report(id, sequence: 1, sent: 5, received: 5, closed: id == closed)
+        }
+        try await hub.hide(userID: rig.user, flowIDs: [hidden.uuidString])
+        try await rig.report(hidden, sequence: 2, sent: 15, received: 25)
+        hub.recordTraffic(userID: rig.user, flowID: closed.uuidString, bytesIn: 100, bytesOut: 100, closed: false)
+        #expect(try await total(rig) == [2, 30, 20])
+        #expect(try await rig.rows().map(\.connectionID) == [closed.uuidString])
+    }
+
+    @Test("with the history off a connection counts once, however often the filter connects anew, and a new one counts")
+    func aRunningConnectionCountsOnceWithTheHistoryOff() async throws {
+        let rule = Rule(id: "allow", action: .allow)
+        let rig = try FeedRig.make(scratch: scratch, rules: [rule])
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        hub.setRecording(false)
+        let (known, unseen) = (UUID(), UUID())
+        try await rig.admit(known)
+        try await rig.report(known, sequence: 1, sent: 5, received: 5)
+        await rig.session.close()
+        let next = ProviderFlowSession(admission: rig.coordinator, flowResolver: .ownProcess, traffic: hub)
+        try await rig.admit(known, running: .allowed, over: next)
+        try await rig.report(known, sequence: 2, sent: 5, received: 5, over: next)
+        #expect(try await total(rig) == [1, 5, 5])
+        #expect(try await hub.settled().live?.connections(limit: 10, scope: .user(rig.user)).map(\.closedAt) == [nil], "the monitor shows it as open")
+        // Let through while the service was away, so nobody has counted it.
+        try await rig.admit(unseen, running: .undecided, over: next)
+        #expect(try await total(rig) == [2, 5, 5])
+        #expect(try await hub.settledStore().ruleUsage("allow")?.matchCount == 2)
+        await next.close()
+    }
+}

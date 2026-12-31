@@ -251,7 +251,8 @@ actor TrafficRecorder {
         do {
             let refusals = try await store.record(full.operations)
             let matches = full.ruleMatches.sorted { $0.key < $1.key }.filter { refusals[$0.key] != nil }.map(\.value)
-            if !matches.isEmpty { try await store.record(matches) }
+            let rest = matches + zip(full.operations, refusals).compactMap(Self.nameless)
+            if !rest.isEmpty { try await store.record(rest) }
         } catch { failedJobs += full.jobs }
     }
 
@@ -282,8 +283,11 @@ actor TrafficRecorder {
             batch.operations.append(.event(open))
         } else {
             live?.apply(.event(open))
-            batch.operations.append(.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID)))
-            if let match { batch.operations.append(match) }
+            // In the store a connection that is known is one row that opens again; without rows it would count anew each time.
+            if !event.isKnown {
+                batch.operations.append(.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID)))
+                if let match { batch.operations.append(match) }
+            }
         }
         if event.decision.hideFromMonitor { pendingHides[open.userID, default: []].insert(open.connectionID) }
     }
@@ -307,44 +311,6 @@ actor TrafficRecorder {
             if place.isNew { batch.operations.append(.event(.nameless(.open, at: at, outcome: .denied, userID: lookup.userID))) }
         }
         if !countsItself { batch.operations.append(match) }
-    }
-
-    /// The open event of a decided flow. Timestamps are the service clock at the decision, never a provider claim.
-    static func openEvent(for event: DecisionEvent) -> TrafficEvent {
-        let denied = event.decision.action != .allow
-        return openEvent(
-            flow: event.flow, ruleID: event.decision.ruleID, outcome: denied ? .denied : .allowed, at: event.at,
-            refused: denied ? event.decision.policyEvidence?.deniedHostname : nil)
-    }
-
-    /// The open event of `flow` with the given verdict at `at`. `refused` is the site it was denied for when it carries no name.
-    static func openEvent(flow: Flow, ruleID: String?, outcome: Outcome, at: Date, refused: String? = nil) -> TrafficEvent {
-        // Verified DNS names, or the site a rule refused, so that a program that tries again and again is one blocked site and not a list
-        // of numbers. An unverified assertion never becomes the host. Without a name, the address.
-        let host = flow.verifiedHostnames?.sorted().first ?? refused ?? flow.remoteAddress
-        // The responsible app stays the counter key; the helper that really opened the socket (when different) is metadata for "App via
-        // helper" rows. The UID is the kernel-attested one the flow was admitted with, never a caller claim.
-        let via = flow.helper.map(\.path).flatMap { $0 == flow.process.path ? nil : $0 }
-        // Detail is metadata: a name too long for the store is left out rather than refusing the row.
-        func fits(_ text: String) -> Bool { text.utf8.count <= 4_096 }
-        let detail = ConnectionDetail(
-            processInstanceID: flow.process.instanceID.flatMap { fits($0) ? $0 : nil } ?? "",
-            assertedHostname: flow.assertedHostname.flatMap { fits($0) ? $0 : nil },
-            verifiedHostnames: Array((flow.verifiedHostnames ?? []).filter(fits).prefix(ConnectionDetail.maxVerifiedHostnames)),
-            transport: Self.transport(flow.transport), direction: flow.direction == .incoming ? .incoming : .outgoing,
-            startedAt: Int64(flow.timestamp.timeIntervalSince1970))
-        return .open(
-            at: Int64(at.timeIntervalSince1970), connectionID: flow.id, codeIdentity: flow.process.path, host: host, remoteAddress: flow.remoteAddress,
-            remotePort: flow.servicePort ?? 0, ruleID: ruleID, outcome: outcome, userID: flow.userID, via: via, detail: detail)
-    }
-
-    private static func transport(_ transport: Transport) -> FlowTransport {
-        switch transport {
-        case .tcp: .tcp
-        case .udp: .udp
-        case .icmp: .icmp
-        case .other: .other
-        }
     }
 
     private func record(_ report: FlowReport, at: Int64) {
