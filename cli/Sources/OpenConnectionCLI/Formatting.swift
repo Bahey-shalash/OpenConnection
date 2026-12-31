@@ -25,9 +25,22 @@ public enum Format {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = zone
         f.isLenient = false
-        for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"] {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss"] {
             f.dateFormat = pattern
-            if let d = f.date(from: text.trimmingCharacters(in: .whitespaces)) { return d }
+            if let d = f.date(from: trimmed) { return d }
+        }
+        // A date alone is read where every day has a midnight, then taken as the start of that day here: summer time that begins at
+        // midnight leaves a day without one.
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = .gmt
+        if let day = f.date(from: trimmed) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            var parts = calendar.dateComponents([.year, .month, .day], from: day)
+            parts.hour = 12
+            calendar.timeZone = zone
+            if let noon = calendar.date(from: parts) { return calendar.startOfDay(for: noon) }
         }
         throw CLIError.usage("cannot read date '\(text)'; use YYYY-MM-DD HH:MM:SS")
     }

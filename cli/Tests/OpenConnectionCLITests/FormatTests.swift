@@ -21,6 +21,19 @@ struct FormatTests {
         #expect(throws: (any Error).self) { try Format.parseDate("2026-13-40 00:00:00", zone: utc) }
     }
 
+    /// Where summer time starts at midnight that day has no 00:00, and it is still a day to ask about.
+    @Test("a date alone is the start of that day, also on a day without a midnight")
+    func aDateAloneIsTheStartOfTheDay() throws {
+        for (day, zone) in [("2026-09-06", "America/Santiago"), ("2026-03-08", "America/Havana"), ("2026-03-29", "Asia/Beirut")] {
+            let zone = try #require(TimeZone(identifier: zone))
+            let start = try Format.parseDate(day, zone: zone)
+            #expect(Format.timestamp(start, zone: zone) == "\(day) 01:00:00")
+        }
+        let zurich = try #require(TimeZone(identifier: "Europe/Zurich"))
+        #expect(Format.timestamp(try Format.parseDate(" 2026-03-29 ", zone: zurich), zone: zurich) == "2026-03-29 00:00:00")
+        #expect(throws: (any Error).self) { try Format.parseDate("2026-02-30", zone: zurich) }
+    }
+
     @Test("formatting")
     func formatting() {
         #expect(Format.bytes(0) == "0 B")
