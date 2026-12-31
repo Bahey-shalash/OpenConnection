@@ -60,6 +60,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         traffic?.setRecording(enforced.settings.recordHistory)
         await coordinator.setControls(TrafficControls(enforced.settings))
         try await profiles.load(knownProfiles: loaded.configuration.profiles)
+        sessionRules = LoginSessionRules(deleted: profiles.state.sessionRules ?? [:])
         // The coordinator was built before this service knew the saved profile, the Focus of the people or the extra ranges.
         if profiles.inputs.assignment != ProfileAssignment(mac: activeProfileID, everyoneElse: activeProfileID)
             || !enforced.settings.additionalLocalRanges.isEmpty
@@ -193,6 +194,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         configuration = projected.configuration
         revision = newRevision
         if profileChanged { await profiles.record(inputs, source: .manual, at: coordinator.currentTime) }
+        await profiles.record(sessionRules: sessionRules.deleted(from: configuration.policy.rules))
         try await enforce(projected)
         if !removed.isEmpty { traffic?.forgetRules(removed) }
         var kinds = Set<ChangeKind>()
@@ -295,6 +297,10 @@ public actor ConfigurationService: ActiveProfileProviding {
         await acquire()
         defer { release() }
         let sameBoot = profiles.hasCleanedUp(in: bootID)
+        if !sameBoot {
+            sessionRules = LoginSessionRules()
+            profiles.forgetSessionRules()
+        }
         let ended = ConfigurationEdits.endedRuleIDs(in: configuration.policy, at: coordinator.currentTime, bootID: bootID, sameBoot: sameBoot) {
             liveness.isAlive(instanceID: $0) == false
         }

@@ -246,7 +246,19 @@ enum ConfigurationEdits {
 struct LoginSessionRules {
     /// No session has this name, so such a rule matches nothing until `endedRuleIDs` finds it.
     static let ended = "ended"
-    private var tokens: [String: String] = [:]
+    /// So many deleted ones are kept over a restart of the service, for the size of its state file.
+    private static let maximumDeleted = 500
+    private var tokens: [String: String]
+
+    /// - Parameter deleted: what `deleted(from:)` gave before the service restarted in this boot.
+    init(deleted: [String: String] = [:]) { tokens = deleted }
+
+    /// The rules seen that `rules` no longer has. Those it has are found there again.
+    func deleted(from rules: RuleList) -> [String: String] {
+        let gone = tokens.filter { rules.position(ofID: $0.key) == nil }
+        guard gone.count > Self.maximumDeleted else { return gone }
+        return Dictionary(uniqueKeysWithValues: gone.sorted { $0.key < $1.key }.prefix(Self.maximumDeleted).map { ($0.key, $0.value) })
+    }
 
     private static func token(of rule: Rule) -> String? { rule.lifetime?.kind.tokenBinding == .loginSession ? rule.lifetime?.token : nil }
 

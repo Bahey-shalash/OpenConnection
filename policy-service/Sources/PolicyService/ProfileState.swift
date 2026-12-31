@@ -16,4 +16,6 @@ struct ServiceState: Codable, Equatable {
     var bootID: String?
     /// Everything that may choose the profile. nil in a file written before a Focus could.
     var inputs: ProfileInputs?
+    /// The login session of each rule of `bootID` that ends with one and was deleted since (`LoginSessionRules.deleted`).
+    var sessionRules: [String: String]?
 }
