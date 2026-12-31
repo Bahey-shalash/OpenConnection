@@ -173,7 +173,7 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("the first request") { service.availabilityReports.count == 1 }
         service.availability = .reply(try WireCoding.encoder.encode(FilterAvailabilityReply(failMode: .allow, protection: .closed)), nil)
         try await service.end([])
-        await until("the timers are set") { clock.sleeperCount >= 2 }
+        await until("the bridge has taken it in") { service.isAskedForFlowsToEnd }
         #expect(service.availabilityReports.count == 1, "not twice within the interval")
         clock.advance(by: 5)
         await until("the change is learned") { modeState.current.protection == .closed }

@@ -80,6 +80,8 @@ final class ScriptedProviderService: NSObject, NSXPCListenerDelegate, ProviderRP
         }
         reply?(data, nil)
     }
+    /// The bridge has a `flowsToEnd` call open.
+    var isAskedForFlowsToEnd: Bool { lock.withLock { _ending != nil } }
     /// The `filterAvailability` payloads received, oldest first.
     var availabilityReports: [Data] { lock.withLock { _availabilityReports } }
     var observations: [Data] { lock.withLock { _observations } }

@@ -338,8 +338,8 @@ final class XPCDecisionBridge: DecisionBridge {
         guard phase == .running else { return }
         // An answer means that the rules or switches changed, and with them maybe what holds while the service is away.
         askForAvailabilitySoon()
-        guard let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FlowsToEndReply.self, from: data), !reply.flowIDs.isEmpty else {
-            // The switches changed and no connection has to end, or the call failed: ask again later rather than in a loop.
+        guard let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FlowsToEndReply.self, from: data) else {
+            // The call failed: ask again later rather than in a loop.
             _ = ClockTimer(after: availabilityInterval, clock: clock, queue: queue) { [weak self] in self?.askForFlowsToEnd() }
             return
         }

@@ -66,6 +66,24 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("the flow is retired") { service.retired.contains(running.id.uuidString) }
     }
 
+    /// A rule that ends nothing was followed by five seconds in which Block Everything did not reach the running flows.
+    @Test("a change that ends no flow does not hold up the next one")
+    func aChangeThatEndsNoFlowDoesNotHoldUpTheNextOne() async throws {
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: ManualClock())
+        defer { bridge.stop() }
+        let ended = LockedBox<[UUID]>([])
+        bridge.setEndHandler { ids in ended.value += ids }
+        try await start(bridge)
+        let running = claimedFlow(token)
+        service.evaluate = .reply(try ScriptedProviderService.evaluation(state: "decided", flowID: running.id, action: "allow"), nil)
+        #expect(await decide(bridge, running) == .allow)
+        try await service.end([])
+        try await service.end([running.id])
+        await until("the running flow is handed over") { ended.value == [running.id] }
+    }
+
     private func readmit(_ bridge: XPCDecisionBridge, _ flow: CapturedFlow, as state: RunningFlow) async -> FlowAnswer {
         await withCheckedContinuation { continuation in bridge.readmit(flow, as: state) { continuation.resume(returning: $0) } }
     }
