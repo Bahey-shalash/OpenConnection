@@ -84,9 +84,7 @@ struct PolicyFileSheet: View {
         }
     }
     private func choose() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
+        guard let url = OpenPanelByName.ask(for: ["json"]) else { return }
         Task { await model.open(url) }
     }
 }

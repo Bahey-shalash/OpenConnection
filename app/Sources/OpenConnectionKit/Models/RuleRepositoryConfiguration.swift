@@ -51,18 +51,17 @@ extension RuleRepository {
         onReplaced()
     }
     public func exportBackup() throws -> Data {
-        try requireCompleteForBackup()
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        return try encoder.encode(snapshot())
+        try backup(readable: true)
     }
-    /// The same for `importBackup` of this very app, with long lists as text: what is kept to go back to stays small.
-    func compactBackup() throws -> Data {
+    /// The same without the line breaks for people: what is kept to go back to stays small.
+    func compactBackup() throws -> Data { try backup(readable: false) }
+    /// More rules than anybody reads one by one are written with their lists as text: 150,000 names are 3 MB that way and not 45.
+    private func backup(readable: Bool) throws -> Data {
         try requireCompleteForBackup()
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
-        encoder.userInfo[RuleList.compactForm] = true
+        encoder.userInfo[RuleList.compactForm] = !readable || rules.count > 5_000
+        if readable { encoder.outputFormatting = [.prettyPrinted, .sortedKeys] }
         return try encoder.encode(snapshot())
     }
     public func importBackup(_ data: Data) throws {

@@ -1,3 +1,4 @@
+import Foundation
 import PolicyCore
 import Testing
 @testable import OpenConnectionKit
@@ -25,5 +26,21 @@ extension RuleRepositoryTests {
         let target = makeStore()
         try target.repository.importBackup(try source.exportBackup())
         #expect(target.rules.map(\.id) == ["imported"])
+    }
+
+    /// The file of a 150,000-name list was 45 MB: every name was written as a whole rule.
+    @Test("a saved file with a long list stays small and brings the list back")
+    func aSavedLongListStaysSmall() throws {
+        let source = makeStore()
+        let names = (0..<6_000).map { "n\($0).example" }.joined(separator: "\n")
+        let list = try source.importBlocklist(Data(names.utf8), name: "Long").group.id
+        try source.add(domainRule(.allow, "kept.example.com", id: "kept"))
+        let backup = try source.exportBackup()
+        #expect(backup.count < 3 * names.utf8.count)
+        let target = makeStore()
+        try target.repository.importBackup(backup)
+        #expect(target.rules == source.rules)
+        #expect(target.repository.rules(inGroup: list).count == 6_000)
+        #expect(target.repository.groupName(list) == "Long")
     }
 }

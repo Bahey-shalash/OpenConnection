@@ -152,8 +152,8 @@ Which app suites are integration (rule 7), so the groups still to convert decide
   integration, tagged.
 - A suite that reads the repository's own sources or shipped files (`AppPartsTests`, `DecisionLimitationTextTests`, `BuiltInBlocklistsTests`)
   stays unit: it only reads, and nothing outside the repository is touched.
-- A suite that asks Launch Services or the system type database (`BackupFileTypeIntegrationTests`) is integration: the answer depends on
-  which applications are installed on the machine.
+- A suite that asks Launch Services or the system type database is integration: the answer depends on which applications are installed on
+  the machine.
 
 `AppGraph.live(...)` is the one place a unit test builds the real wiring: it constructs `SystemNotifier`, `CarbonHotKeys` and the
 admin authoriser without calling them, reads only the environment it is given, and installs the bundled public suffix list only when the process carries

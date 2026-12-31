@@ -65,6 +65,7 @@
 		1003C7A642A71F1183195C39 /* RuleRun.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48DD470D56A9307B5CBCE6CA /* RuleRun.swift */; };
 		101F8734C906A2E3B0A30731 /* JournalFiles.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A05B599BF65CC30B2ABD1F5 /* JournalFiles.swift */; };
 		1037AE60E508145B2B0BCD89 /* NewActivity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 883FD88A2FAA0D99021587C7 /* NewActivity.swift */; };
+		104B16CDDB8B44EF5E9A1C4E /* OpenPanelByName.swift in Sources */ = {isa = PBXBuildFile; fileRef = 568DEAE291D7FF2B79894496 /* OpenPanelByName.swift */; };
 		11002A73A3E0980017D6F08C /* ConfigurationPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = 609CD2DB5F55EE1831289E69 /* ConfigurationPersistence.swift */; };
 		11108F0E1630D44A996A8C3A /* ConfigurationMirror.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60944AB9E64FED86A4C0F9D8 /* ConfigurationMirror.swift */; };
 		1161BDD47C9CD21307A19BC5 /* NetworkChangeWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB69B12C32D8E620DA21AA3C /* NetworkChangeWatch.swift */; };
@@ -1760,6 +1761,7 @@
 		552EDA4FA02592777780108A /* StorageRepairs.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StorageRepairs.swift; sourceTree = "<group>"; };
 		565A4192829258448386F12D /* BundleAdmission.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BundleAdmission.swift; sourceTree = "<group>"; };
 		5672698C21A121A714693DE9 /* TierBuckets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TierBuckets.swift; sourceTree = "<group>"; };
+		568DEAE291D7FF2B79894496 /* OpenPanelByName.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OpenPanelByName.swift; sourceTree = "<group>"; };
 		56C212A29FC5C86E3166953A /* WelcomeTourView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WelcomeTourView.swift; sourceTree = "<group>"; };
 		578BA2BA5C1167268424607C /* GeoSeedFile.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoSeedFile.swift; sourceTree = "<group>"; };
 		58253CF4DDDB41D44D77FB2C /* DecisionWaits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DecisionWaits.swift; sourceTree = "<group>"; };
@@ -3051,6 +3053,7 @@
 				4863466B20E0D66C55C8538E /* NotificationSections.swift */,
 				D77FEC7D92C2DD4ADB45087B /* Octopus.swift */,
 				B940EEA6BD12E01046C17A03 /* OffCallout.swift */,
+				568DEAE291D7FF2B79894496 /* OpenPanelByName.swift */,
 				1925761B61B838BFE062371C /* PlaceSearchSheet.swift */,
 				18EB0800F2425FFBDFA6337E /* PointerReader.swift */,
 				CF29BF3A1F8C0D40D2EB8CB9 /* PolicyFileViews.swift */,
@@ -4834,6 +4837,7 @@
 				387C27317D395D5418D16075 /* Notifier.swift in Sources */,
 				9362EC8C291116B18168F600 /* Octopus.swift in Sources */,
 				7BB9CA71768660C000CC6E65 /* OffCallout.swift in Sources */,
+				104B16CDDB8B44EF5E9A1C4E /* OpenPanelByName.swift in Sources */,
 				4810B2A8932C1A73E4ADEC52 /* PageMemory.swift in Sources */,
 				E762B51D0D03CE65ADA6CC68 /* PersistedState.swift in Sources */,
 				17105DEE9273EFBE4E2156AA /* PlaceSearchSheet.swift in Sources */,

@@ -109,10 +109,7 @@ struct AdvancedPane: View {
         } catch { saved = tr("Export failed: %@", errorText(error)) }
     }
     private func chooseRules() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.json]
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        load(url)
+        if let url = OpenPanelByName.ask(for: ["json"]) { load(url) }
     }
     private func load(_ url: URL) {
         loadProblem = nil
