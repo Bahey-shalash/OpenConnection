@@ -81,10 +81,7 @@ public struct AtomicInstaller {
             let now = try BundleInfo.read(from: target)
             guard now == incoming else { throw UpdateError.bundleMismatch("installed bundle differs from the verified one") }
             try check(target)
-            if let old = oldLocation {
-                try? fileSystem.remove(backup)
-                try fileSystem.move(old, to: backup)
-            }
+            if let old = oldLocation { try retire(old, to: backup) }
         } catch {
             // Roll back: put the previous bundle back at the target.
             if let old = oldLocation {
@@ -106,10 +103,30 @@ public struct AtomicInstaller {
         removeLeftovers(beside: target, name: name)
     }
 
+    /// Moves the replaced version into the backup folder. That lies in the person's home folder, which can be on another volume, where nothing
+    /// can be renamed to: then it is copied, under a hidden name until it is whole.
+    private func retire(_ old: URL, to backup: URL) throws {
+        try? fileSystem.remove(backup)
+        do { try fileSystem.move(old, to: backup) } catch FileSystemError.io(_, code: EXDEV) {
+            let part = hiddenBackup()
+            do {
+                try fileSystem.copy(old, to: part)
+                try fileSystem.move(part, to: backup)
+            } catch {
+                try? fileSystem.remove(part)
+                throw error
+            }
+            try? fileSystem.remove(old)
+        }
+    }
+
+    private func hiddenBackup() -> URL { backupDirectory.appendingPathComponent("\(Self.hiddenBackupPrefix)\(UUID().uuidString.prefix(8)).app") }
+    private static let hiddenBackupPrefix = ".restore-"
+
     /// Best effort: the copies that an install or a restore cut short (a crash, a power cut) left behind, hidden and each a whole app.
     /// After a good install none of them is the version to go back to.
     private func removeLeftovers(beside target: URL, name: String) {
-        let places = [(target.deletingLastPathComponent(), ".\(name).oc-new-"), (backupDirectory, ".restore-")]
+        let places = [(target.deletingLastPathComponent(), ".\(name).oc-new-"), (backupDirectory, Self.hiddenBackupPrefix)]
         for (folder, prefix) in places {
             for entry in (try? fileSystem.list(folder)) ?? [] where entry.lastPathComponent.hasPrefix(prefix) { try? fileSystem.remove(entry) }
         }
@@ -144,7 +161,7 @@ public struct AtomicInstaller {
         do { found = try previous(for: target) } catch { throw UpdateError.installFailed("the backup folder cannot be listed: \(error)") }
         guard let latest = found else { throw UpdateError.noPreviousVersion }
         // Reuse the normal path: the bad current version becomes the new backup.
-        let staging = backupDirectory.appendingPathComponent(".restore-\(UUID().uuidString.prefix(8)).app")
+        let staging = hiddenBackup()
         try fileSystem.move(latest, to: staging)
         let receipt: InstallReceipt
         do { receipt = try install(new: staging, over: target, admit: admit) } catch {

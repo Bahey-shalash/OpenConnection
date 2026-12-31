@@ -71,6 +71,38 @@ struct AtomicInstallerTests {
         #expect(entries() == ["OpenConnection-2.0-20.app"])
     }
 
+    // MARK: a backup folder on another volume
+
+    /// The backup folder lies in the person's home folder, which can be on another disk than the Applications folder.
+    @Test("an install keeps the previous version in a backup folder on another volume, and a restore brings it back")
+    func installAndRestoreAcrossVolumes() throws {
+        let files = FlakyFileSystem()
+        files.otherVolume = backupDir
+        let installer = installer(files)
+        let receipt = try installer.install(new: try newBundle(), over: target, admit: { _ in })
+        #expect(Fixture.marker(target) == "new")
+        #expect(Fixture.marker(receipt.backup) == "current")
+        #expect(entries() == ["OpenConnection-2.0-20.app"])
+        _ = try installer.restorePrevious(over: target, admit: { _ in })
+        #expect(Fixture.marker(target) == "current")
+        #expect(entries() == ["OpenConnection-3.0-30.app"])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path) == ["OpenConnection.app"])
+    }
+
+    @Test("an install is rolled back when the previous version cannot be copied to another volume")
+    func failedCopyToAnotherVolumeRollsBack() throws {
+        let files = FlakyFileSystem()
+        files.otherVolume = backupDir
+        let installer = installer(files)
+        let error = #expect(throws: UpdateError.self) {
+            try installer.install(new: try newBundle(), over: target) { if $0.lastPathComponent == target.lastPathComponent { files.failOn = [.copy] } }
+        }
+        #expect(error?.isRolledBack == true, "\(String(describing: error))")
+        #expect(Fixture.marker(target) == "current")
+        #expect(entries() == [])
+        #expect(try FileManager.default.contentsOfDirectory(atPath: target.deletingLastPathComponent().path) == ["OpenConnection.app"])
+    }
+
     // MARK: listings (DIP-UPD-03)
 
     /// Pruning is best effort: when the backup folder cannot be listed the install still succeeds and the old copies stay.
