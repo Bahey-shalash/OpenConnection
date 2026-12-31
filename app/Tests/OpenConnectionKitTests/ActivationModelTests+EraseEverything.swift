@@ -8,7 +8,9 @@ extension ActivationModelTests {
     @MainActor private final class Uninstaller: SystemExtensionActivating {
         var uninstalls = 0
         /// Runs while macOS would be asking about the removal.
-        var meanwhile: (() -> Void)?
+        var meanwhile: (() async -> Void)?
+        /// What was asked for besides the uninstall.
+        private(set) var requests: [String] = []
         /// Whether macOS removes the extensions, without which the service stays.
         var extensionsGo = true
         /// Whether macOS takes the service out of its list when asked.
@@ -16,14 +18,23 @@ extension ActivationModelTests {
         private(set) var serviceIsThere = true
         func state(of c: ActivationComponent) -> ActivationState { c == .policyDaemon && serviceIsThere ? .active : .notInstalled }
         func activate(_ c: ActivationComponent) async -> ActivationState {
+            requests.append("activate")
             if c == .policyDaemon { serviceIsThere = true }
             return state(of: c)
         }
-        func deactivate(_ c: ActivationComponent) async -> ActivationState { .notInstalled }
+        func deactivate(_ c: ActivationComponent) async -> ActivationState {
+            requests.append("deactivate")
+            return .notInstalled
+        }
+        func restart(_ c: ActivationComponent) async -> ActivationState {
+            requests.append("restart")
+            return state(of: c)
+        }
+        func refreshState() async { requests.append("refresh") }
         func activeProfileDidChange(_ id: String?) {}
         func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String {
             uninstalls += 1
-            meanwhile?()
+            await meanwhile?()
             guard extensionsGo else { return "An extension stays." }
             if let reason = await beforeServiceLeaves?() { return reason }
             guard serviceGoes else { return "The service could not be removed." }
@@ -89,6 +100,23 @@ extension ActivationModelTests {
         #expect(!app.files.exists(app.folder))
         #expect(app.model.uninstallResult == "Removed.")
         #expect(app.model.eraser?.hasErased == true)
+    }
+
+    /// The app keeps running while macOS asks for the password, so its buttons can be pressed.
+    @Test("no part is started, stopped or replaced while an uninstall runs")
+    func nothingElseHappensWhileAnUninstallRuns() async throws {
+        let app = try await Fixture()
+        app.uninstaller.meanwhile = {
+            await app.model.activateRequired()
+            await app.model.restart(.policyDaemon)
+            await app.model.deactivate(.dnsProxy)
+            await app.model.refreshFromSystem()
+        }
+        await app.model.uninstallAll()
+        #expect(app.uninstaller.requests.isEmpty)
+        #expect(!app.model.hasLeftovers)
+        await app.model.activate(.policyDaemon)
+        #expect(app.uninstaller.requests == ["activate"], "afterwards everything can be installed again")
     }
 
     @Test("nothing is removed when the service cannot erase its data")

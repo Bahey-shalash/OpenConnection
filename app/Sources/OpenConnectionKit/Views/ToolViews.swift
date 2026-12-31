@@ -54,7 +54,7 @@ struct ActivationView: View {
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 if !activation.canRunFilter {
                     Button("Turn On All Needed Parts") { Task { await activation.activateRequired() } }.buttonStyle(.borderedProminent).controlSize(.large)
-                        .disabled(!activation.busy.isEmpty)
+                        .disabled(activation.isChanging)
                 }
                 ForEach(ActivationComponent.allCases) { c in componentRow(c) }
                 HStack {
@@ -62,12 +62,12 @@ struct ActivationView: View {
                         Task { await activation.refreshFromSystem() }
                     } label: {
                         Label("Refresh Status", systemImage: "arrow.clockwise")
-                    }.disabled(activation.refreshing)
+                    }.disabled(activation.refreshing || activation.uninstalling)
                     if activation.refreshing { ProgressView().controlSize(.small) }
                     Spacer()
                     if activation.uninstalling { ProgressView().controlSize(.small) }
                     Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }
-                        .disabled(activation.uninstalling || !activation.busy.isEmpty)
+                        .disabled(activation.isChanging)
                 }
                 if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news).spoken(tr(result)) }
                 if !activation.log.isEmpty {
@@ -151,6 +151,7 @@ struct ActivationView: View {
                     Button("Open System Settings") { activation.openApprovalSettings() }.named(tr("Open System Settings"), for: c.title)
                 } else if state == .notAnswering {
                     Button("Restart") { Task { await activation.restart(c) } }.buttonStyle(.borderedProminent).named(tr("Restart"), for: c.title)
+                        .disabled(activation.uninstalling)
                 } else if !state.isActive || c.canTurnOff {
                     Button {
                         confirming = c
@@ -158,7 +159,7 @@ struct ActivationView: View {
                         MorphingText(state.isActive ? tr("Turn Off…") : tr("Turn On…"))
                     }
                     .accessibilityLabel(Text(verbatim: (state.isActive ? tr("Turn Off…") : tr("Turn On…")) + ", " + c.title))
-                    .motion(.word, value: state.isActive).disabled(activation.busy.contains(c))
+                    .motion(.word, value: state.isActive).disabled(activation.uninstalling || activation.busy.contains(c))
                 }
             }
         }

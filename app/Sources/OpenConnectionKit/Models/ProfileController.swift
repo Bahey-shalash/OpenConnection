@@ -146,8 +146,9 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public private(set) var refreshing = false
     /// Asks the system what is installed (after a relaunch nothing is remembered) and shows it. Reading installs nothing, so the
     /// deployment controller is created for this when it does not exist yet. Components with a request in flight keep their state.
+    /// Not during an uninstall, which reads the state itself at its end: a look can also bring an older part up to date.
     public func refreshFromSystem() async {
-        guard !refreshing else { return }
+        guard !refreshing, !uninstalling else { return }
         refreshing = true
         defer { refreshing = false }
         let source = realActivator()
@@ -173,7 +174,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         return activator
     }
     public func activate(_ c: ActivationComponent) async {
-        guard !busy.contains(c) else { return }
+        guard !uninstalling, !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
         log.append(tr("Requested activation of %@", c.title))
@@ -185,7 +186,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// Starts a part again that is on but does not answer.
     public func restart(_ c: ActivationComponent) async {
-        guard !busy.contains(c) else { return }
+        guard !uninstalling, !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
         log.append(tr("Requested a restart of %@", c.title))
@@ -228,7 +229,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         for c in ActivationComponent.allCases where !state(c).isActive { await activate(c) }
     }
     public func deactivate(_ c: ActivationComponent) async {
-        guard !busy.contains(c) else { return }
+        guard !uninstalling, !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
         log.append(tr("Requested removal of %@", c.title))
@@ -238,6 +239,9 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         log.append(tr("%@: %@", c.title, s.title))
     }
     public private(set) var uninstalling = false
+    /// Whether parts are being turned on, turned off or removed. The app keeps running while macOS asks for the password, so during an
+    /// uninstall nothing else is started.
+    var isChanging: Bool { uninstalling || !busy.isEmpty }
     /// What the last uninstall did, for the page: the log below it is easy to miss.
     public private(set) var uninstallResult: String?
     /// What erases everything when an uninstall is to leave nothing behind. Set by the graph.
