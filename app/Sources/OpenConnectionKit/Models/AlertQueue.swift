@@ -36,8 +36,10 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     public var appIsActive: () -> Bool = { false }
     /// Supplied by the network follower: whether an unknown network is waiting for a decision.
     public var newNetworkPending: () -> Bool = { false }
-    /// Which of these connections would lead to a question under the rules in force now, by `Flow.id`.
-    public var stillAsked: ([Flow]) -> Set<String> = { _ in [] }
+    /// Which of these connections would lead to a question under the rules in force now and these answers, by `Flow.id`.
+    public var stillAsked: ([Flow], [Rule]) -> Set<String> = { _, _ in [] }
+    /// Which of these connections this rule decides, by `Flow.id`.
+    public var settled: ([Flow], Rule) -> Set<String> = { _, _ in [] }
     /// Whether other programs may let traffic through by pressing buttons (Settings > Security).
     var programsMayAnswer: () -> Bool = { false }
     /// Has VoiceOver say what is on screen already and so is not news to it.
@@ -65,6 +67,11 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     @ObservationIgnored private var offerChanged = false
     /// Questions that left here while the service may still name them: answered a moment ago, or dismissed.
     private var gone: Set<UUID> = []
+    /// The answers saved as rules lately, which the app's own rules may not hold yet, and the questions they settled.
+    @ObservationIgnored private var answers: [(rule: Rule, at: Date)] = []
+    private var settled: [UUID: Date] = [:]
+    /// How long the app's rules take at most to catch up with an answer. A question the service still asks after that comes back.
+    static let catchUp: TimeInterval = 5
     /// So many questions that came too late are kept.
     static let lateLimit = 20
     private let context: AlertContext
@@ -89,10 +96,11 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// its place.
     func merge(_ fetched: [AlertRequest]) -> [AlertRequest] {
         gone.formIntersection(fetched.map(\.id))
+        settled = settled.filter { gone, at in !hasCaughtUp(since: at) && fetched.contains { $0.id == gone } }
         let latest = Dictionary(fetched.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let known = Set(pending.map(\.id))
         let open = openOnes(among: pending.filter { latest[$0.id] == nil })
-        let added = fetched.filter { !known.contains($0.id) && !gone.contains($0.id) }
+        let added = fetched.filter { !known.contains($0.id) && !gone.contains($0.id) && settled[$0.id] == nil }
         let waiting = pending.compactMap { old in
             latest[old.id].map { new in
                 if new.flowID == old.flowID { return new }
@@ -135,8 +143,35 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     private func openOnes(among requests: [AlertRequest]) -> Set<UUID> {
         let flows = requests.filter { $0.signatureIssue == nil }.compactMap(\.flow)
         guard !flows.isEmpty else { return [] }
-        let asked = context.stillAsked(flows)
+        let asked = context.stillAsked(flows, answers.filter { !hasCaughtUp(since: $0.at) }.map(\.rule))
         return Set(requests.filter { $0.flow.map { asked.contains($0.id) } == true }.map(\.id))
+    }
+    /// The service fills in which run of the program, login or boot "Until quit" and the like mean. Without that a rule counts for nothing.
+    private static func asSaved(_ rule: Rule, to request: AlertRequest) -> Rule? {
+        guard let binding = rule.lifetime?.kind.tokenBinding, rule.lifetime?.token == nil else { return rule }
+        let token =
+            switch binding {
+            case .processInstance: request.processInstanceID
+            case .loginSession: request.loginSessionID
+            case .boot: request.bootID
+            }
+        guard let token else { return nil }
+        var rule = rule
+        rule.lifetime?.token = token
+        return rule
+    }
+    private func hasCaughtUp(since date: Date) -> Bool { context.clock.now().timeIntervalSince(date) >= Self.catchUp }
+    /// An answer became a rule. Programs often open several connections at once: the others it decides go too. The service lets them through or
+    /// refuses them at that moment, and what is left of them must not look as if the answer had come too late.
+    func answerSaved(_ rule: Rule, to answered: AlertRequest) {
+        guard let rule = Self.asSaved(rule, to: answered) else { return }
+        let now = context.clock.now()
+        answers.removeAll { hasCaughtUp(since: $0.at) }
+        answers.append((rule, now))
+        let open = pending.filter { !$0.isLate && $0.signatureIssue == nil }
+        let decided = context.settled(open.compactMap(\.flow), rule)
+        for request in open where request.flow.map({ decided.contains($0.id) }) == true { settled[request.id] = now }
+        pending.removeAll { settled[$0.id] != nil }
     }
     /// Drops the late questions that the rules answer by now.
     func dropSettled() {

@@ -14,6 +14,7 @@ actor RuleStoringSource: PromptSource {
     init(_ r: [AlertRequest]) { requests = r }
     func setFailure(_ e: (any Error)?) { failure = e }
     func setOutcome(_ o: PromptOutcome) { outcome = o }
+    func setRequests(_ r: [AlertRequest]) { requests = r }
     func fetchRequests() async throws -> [AlertRequest] { requests }
     func respond(to request: AlertRequest, action: Action) async throws { _ = try await respond(to: request, action: action, rule: nil) }
     func storesRules(for request: AlertRequest) async -> Bool { true }

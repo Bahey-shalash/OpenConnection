@@ -38,11 +38,47 @@ extension AlertCoordinatorTests {
         alerts.context.source = source
         alerts.context.authoring = store.repository
         alerts.context.settings = { store.settings.alert }
-        alerts.context.stillAsked = { store.stillAsked($0) }
+        alerts.context.stillAsked = { store.stillAsked($0, after: $1) }
+        alerts.context.settled = { store.settled($0, by: $1) }
         await alerts.refresh()
         clock.advance(by: 1)
         await alerts.settle()
         return Rig(alerts: alerts, source: source, store: store, clock: clock)
+    }
+
+    /// Seen in the test VM: "Allow" let both downloads through, and the second question stayed for a moment as "blocked, too late".
+    @Test("an answer takes the other questions it decides with it, and one the service still asks comes back")
+    func anAnswerSettlesTheOthers() async throws {
+        let r = try await rig([question("a.example.com"), question("a.example.com"), question("b.example.com"), question("a.example.com", app: "Notes")])
+        let all = r.alerts.queue.pending
+        let service = RuleStoringSource(all)
+        r.alerts.context.source = service
+        r.alerts.queue.choice.lifetime = .untilQuit
+        await r.alerts.click(.allow, on: all[0], by: .person)
+        #expect(r.alerts.queue.pending.map(\.id) == [all[2].id, all[3].id], "another site, and another program")
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.id) == [all[2].id, all[3].id], "the service has not noticed yet")
+        #expect(r.store.rules.isEmpty, "nor has the app read the rule back")
+        await service.setRequests([all[3]])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.id) == [all[2].id, all[3].id] && r.alerts.queue.pending[0].isLate)
+        await service.setRequests([all[1], all[3]])
+        r.clock.advance(by: AlertQueue.catchUp)
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.id).contains(all[1].id), "the service decided otherwise")
+    }
+
+    @Test("a question that ends while the app has not read the new rule back is not shown as too late")
+    func aSettledQuestionIsNotLate() async throws {
+        let r = try await rig([question("a.example.com")])
+        let service = RuleStoringSource(r.alerts.queue.pending)
+        r.alerts.context.source = service
+        r.alerts.queue.choice.lifetime = .untilQuit
+        await r.alerts.click(.allow, on: r.alerts.queue.pending[0], by: .person)
+        // Asked just before the rule was saved, and heard of only now.
+        r.alerts.enqueue(question("a.example.com"))
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.isEmpty)
     }
 
     @Test("a click meant for Once makes no lasting rule when macOS gave up just before it")

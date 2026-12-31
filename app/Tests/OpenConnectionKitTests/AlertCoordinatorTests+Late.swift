@@ -32,7 +32,8 @@ extension AlertCoordinatorTests {
         alerts.context.source = source
         alerts.context.authoring = store.repository
         alerts.context.settings = { store.settings.alert }
-        alerts.context.stillAsked = { store.stillAsked($0) }
+        alerts.context.stillAsked = { store.stillAsked($0, after: $1) }
+        alerts.context.settled = { store.settled($0, by: $1) }
         await alerts.refresh()
         return Rig(alerts: alerts, source: source, store: store)
     }

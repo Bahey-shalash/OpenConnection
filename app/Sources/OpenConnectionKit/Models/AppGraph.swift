@@ -215,7 +215,8 @@ public struct AppPorts {
         alerts.context.activeProfileID = { [store] in store.activeProfileID }
         alerts.context.sessionUserID = { [service] in service.userID ?? getuid() }
         alerts.context.markNewRulesUnapproved = { [store] in store.settings.advanced.markNewRulesUnapproved }
-        alerts.context.stillAsked = { [store] in store.stillAsked($0) }
+        alerts.context.stillAsked = { [store] in store.stillAsked($0, after: $1) }
+        alerts.context.settled = { [store] in store.settled($0, by: $1) }
         alerts.onAnswered = { [store, alerts] _, _, _ in
             guard store.isRemote else { return }
             Task {

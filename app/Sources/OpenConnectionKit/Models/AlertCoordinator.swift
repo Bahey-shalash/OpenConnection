@@ -169,6 +169,7 @@ import PolicyWire
             status = message
         case .answered(let message, let rule, let storedID):
             status = message
+            if let rule, storedID != nil { queue.answerSaved(rule, to: request) }
             queue.dropSettled()
             frontLeft()
             receipt = AlertReceipt(
