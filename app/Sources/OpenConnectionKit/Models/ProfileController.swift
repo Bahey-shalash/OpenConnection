@@ -199,6 +199,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         guard !uninstalling, !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
+        // What an uninstall said is over once something is put back.
+        uninstallResult = nil
         log.append(tr("Requested activation of %@", c.title))
         await eraser?.startOver()
         let s = await realActivator().activate(c)
