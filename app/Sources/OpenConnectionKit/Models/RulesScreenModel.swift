@@ -173,11 +173,11 @@ extension RuleSidebarItem {
     public func selectionChanged(_ ids: Set<String>) {
         if settings.settings.advanced.approveRulesAutomatically { repository.approve(ruleIDs: ids.filter { !repository.metadata(for: $0).approved }) }
     }
-    /// Approves the selected rule and returns the selection to move to, through the rows the user sees: the toolbar filter and the sort
+    /// Approves the selected rules and returns the selection to move to, through the rows the user sees: the toolbar filter and the sort
     /// apply (BUG-CFG-04). nil with nothing selected.
     public func approveAndNext(selection: Set<String>, visible: [RuleRow]) -> Set<String>? {
         guard let current = selection.first else { return nil }
-        repository.approve(ruleIDs: [current])
+        repository.approve(ruleIDs: Array(selection))
         let next = RuleReviewQueue.next(after: current, in: visible.map(\.id)) { !repository.metadata(for: $0).approved }
         return next.map { [$0] } ?? []
     }

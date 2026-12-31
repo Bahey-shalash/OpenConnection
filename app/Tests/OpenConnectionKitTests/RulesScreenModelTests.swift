@@ -134,6 +134,16 @@ import Testing
         #expect(history.said?.offersUndo == true)
     }
 
+    @Test("approve and next approves every selected rule, and only those")
+    func approveAndNextApprovesEverySelectedRule() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        for id in ["a", "b", "c", "d"] { try graph.store.repository.add(allow(id), approved: false) }
+        let next = graph.rulesScreen.approveAndNext(selection: ["a", "b", "c"], visible: rows(graph))
+        for id in ["a", "b", "c"] { #expect(graph.store.metadata(for: id).approved, "\(id) was selected") }
+        #expect(!graph.store.metadata(for: "d").approved)
+        #expect(next == ["d"])
+    }
+
     @Test("the composed actions change the rules")
     func composedActionsChangeTheRules() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
