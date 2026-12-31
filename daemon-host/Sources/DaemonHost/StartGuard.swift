@@ -151,18 +151,26 @@ public final class StartGuard: Sendable {
         guard let modified = try? fileSystem.attributes(file).modified else { return true }
         return state.withLock { $0.records?.before.proven?[file.lastPathComponent] == modified }
     }
-    /// Remembers which version of the file this start reads, in case it lasts. When a lasting start has just crashed, it also sees whether that one
-    /// had run with this version long enough.
+    /// Remembers which version of the file this start reads, in case it lasts.
     func willRead(_ file: URL) {
         let modified = modified(file)
         state.withLock { state in
             state.reads[file.lastPathComponent] = modified
             state.files.append(file)
-            guard state.isWritten, var records = state.records, records.before.starts == 0, records.before.wasEnded != true, records.before.proven != nil,
-                let age = age(of: file), age >= Self.provenAge
+        }
+    }
+    /// When a lasting start has just crashed: which of the files that one had run with long enough. For all files at once and before any of them is
+    /// loaded, because loading one may be what crashes, and the next start no longer knows how old the others were.
+    func lookAtAges(of files: [URL]) {
+        state.withLock { state in
+            guard state.isWritten, var records = state.records, records.before.starts == 0, records.before.wasEnded != true, records.before.proven != nil
             else { return }
-            records.before.proven?[file.lastPathComponent] = modified
-            records.now.proven?[file.lastPathComponent] = modified
+            let old = files.filter { file in age(of: file).map { $0 >= Self.provenAge } ?? false }
+            guard !old.isEmpty else { return }
+            for file in old {
+                records.before.proven?[file.lastPathComponent] = modified(file)
+                records.now.proven?[file.lastPathComponent] = modified(file)
+            }
             state.records = records
             write(&state)
         }

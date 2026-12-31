@@ -170,7 +170,8 @@ struct StartGuardTests {
         .timeLimit(.minutes(1)), arguments: [(80.0, true), (30, false)], [true, false])
     func aChangeTheServiceRanWithStays(change: (age: TimeInterval, stays: Bool), wasEnded: Bool) async throws {
         let rules = URL(fileURLWithPath: "/data/configuration.enc")
-        files.seed(rules, Data("one".utf8))
+        let longUsed = URL(fileURLWithPath: "/data/configuration.enc.settings")
+        for file in [rules, longUsed] { files.seed(file, Data("one".utf8)) }
         let running = start()
         running.willRead(rules)
         let lasted = Mutex(false)
@@ -188,9 +189,30 @@ struct StartGuardTests {
             // The Mac was off for a day: that says nothing about the change.
             files.now = { changed + 86_400 }
         }
-        for _ in 0..<2 { start().willRead(rules) }
+        // Loading the first file is what crashes, so nothing is said about the second one after that.
+        for _ in 0..<2 { start().lookAtAges(of: [rules, longUsed]) }
         let third = start()
-        #expect(third.plan.changesGoBack && third.isProven(rules) == change.stays)
+        #expect(third.plan.changesGoBack && third.isProven(rules) == change.stays && third.isProven(longUsed) != wasEnded)
+    }
+
+    /// The Mac was off after a power cut, which says nothing about a change made right before it.
+    @Test("the time a restart took does not count for a change", .timeLimit(.minutes(1)))
+    func theTimeOfARestartDoesNotCount() async throws {
+        let rules = URL(fileURLWithPath: "/data/configuration.enc")
+        files.seed(rules, Data("one".utf8))
+        let running = start()
+        running.willRead(rules)
+        let lasted = Mutex(false)
+        running.runs { lasted.withLock { $0 = true } }
+        await clock.waitForSleepers(1)
+        clock.advance(by: StartGuard.lastingTime)
+        while !lasted.withLock({ $0 }) { await Task.yield() }
+        let changed = Date(timeIntervalSince1970: 1_800_100_000)
+        files.now = { changed }
+        try files.replace(rules, with: Data("two".utf8), mode: 0o600, durable: false)
+        files.now = { changed + 86_400 }
+        for _ in 0..<2 { start(boot: "next boot").lookAtAges(of: [rules]) }
+        #expect(!start(boot: "next boot").isProven(rules))
     }
 
     @Test("a damaged count is no count")

@@ -70,6 +70,7 @@ struct HostPreflight {
     private func loadConfiguration() async throws -> (EncryptedConfigurationStore, StoredConfiguration) {
         let file = URL(fileURLWithPath: settings.configurationPath)
         let store = EncryptedConfigurationStore(url: file, keys: keys)
+        environment.starts?.lookAtAges(of: [file, URL(fileURLWithPath: settings.resolvedSettingsPath)])
         let isProven = isProven(file)
         let leavesOutLists = plan.leavesOutLists || (plan.changesGoBack && isProven && self.isProven(URL(fileURLWithPath: settings.resolvedSettingsPath)))
         if plan.changesGoBack, !isProven, try await store.goBack(unless: { StepBack.opens($0, $1) }) {

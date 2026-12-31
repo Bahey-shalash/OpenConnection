@@ -74,6 +74,9 @@ struct PreviousVersionTests {
         #expect(PreviousVersion.isDamage(CryptoKitError.authenticationFailure))
         #expect(!PreviousVersion.isDamage(ConfigurationStoreError.invalidKey))
         #expect(!PreviousVersion.isDamage(ConfigurationStoreError.unsupportedVersion(3)))
+        #expect(PreviousVersion.isDamage(POSIXError(.EIO)))
+        #expect(PreviousVersion.isDamage(CocoaError(.fileReadUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(.EIO)])), "a bad place on the disk")
+        #expect(!PreviousVersion.isDamage(CocoaError(.fileReadUnknown, userInfo: [NSUnderlyingErrorKey: POSIXError(.ESTALE)])))
         #expect(!PreviousVersion.isDamage(POSIXError(.EPERM)))
         #expect(!PreviousVersion.isDamage(CocoaError(.fileReadNoPermission)))
     }
@@ -113,6 +116,38 @@ extension PreviousVersionTests {
             #expect(try read(url) == "two" && read(PreviousVersion.previous(url)) == "one", "and the copy is there for the next time")
         }
         #expect(FileManager.default.fileExists(atPath: PreviousVersion.damaged(url).path) == isDamaged)
+    }
+
+    /// A power cut right after the save, before its copy was written.
+    @Test("a copy that missed the last change does not take it back without a word")
+    func aCopyThatMissedAChangeSaysSo() throws {
+        let url = try file(["one"])
+        PreviousVersion.double(url)
+        try PreviousVersion.keep(url)
+        try Data("bad".utf8).write(to: url, options: .atomic)
+        let found = try #require(try PreviousVersion.read(url, read))
+        #expect(found.value == "one" && found.restored)
+    }
+
+    @Test("a copy that cannot be brought up to date goes, because it is of an earlier version")
+    func aCopyThatCannotFollowGoes() throws {
+        let url = try file(["one"])
+        PreviousVersion.double(url)
+        try Data("two".utf8).write(to: url, options: .atomic)
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: url.path)
+        PreviousVersion.double(url)
+        #expect(!FileManager.default.fileExists(atPath: PreviousVersion.copy(url).path))
+    }
+
+    @Test("what a save left behind when it was cut short is removed at the next start, and nothing else")
+    func leftoversOfACutSaveGo() throws {
+        let url = try file(["one"])
+        let folder = url.deletingLastPathComponent()
+        let ours = [".file.\(UUID().uuidString).tmp", ".file.copy.\(UUID().uuidString).tmp"]
+        let others = [".file.settings.\(UUID().uuidString).tmp", ".other.\(UUID().uuidString).tmp"]
+        for name in ours + others { try Data("half".utf8).write(to: folder.appendingPathComponent(name)) }
+        #expect(try PreviousVersion.read(url, read)?.value == "one")
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted() == (others + ["file"]).sorted())
     }
 
     @Test("after a step back the copy is of the version in force, also when one bad place takes the file and the version before it")

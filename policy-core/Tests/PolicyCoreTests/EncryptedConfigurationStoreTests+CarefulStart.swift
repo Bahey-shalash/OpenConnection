@@ -54,6 +54,17 @@ struct EncryptedConfigurationStoreCarefulStartTests {
         #expect(try Data(contentsOf: url.appendingPathExtension("damaged")) == sealed)
     }
 
+    @Test("a start puts back a copy that is missing or of an earlier version", arguments: [nil, Data("old".utf8)])
+    func aStartPutsTheCopyBack(found: Data?) async throws {
+        let url = try newFile()
+        let copy = PreviousVersion.copy(url)
+        try await store(url).save(configuration([Rule(id: "mine", action: .allow)]), keyIdentifier: "one", expectedRevision: nil)
+        try FileManager.default.removeItem(at: copy)
+        try found?.write(to: copy)
+        #expect(try await store(url).loadOrRestore()?.repairs.previousVersion == false)
+        #expect(try Data(contentsOf: copy) == Data(contentsOf: url))
+    }
+
     @Test("long lists left out are not in memory, stay named through every save, and are back at the next start")
     func pausedListsAreBackAtTheNextStart() async throws {
         let url = try newFile()
