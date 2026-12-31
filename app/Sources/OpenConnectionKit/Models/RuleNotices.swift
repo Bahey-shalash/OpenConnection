@@ -44,7 +44,7 @@ import Foundation
         }
         // What was said a minute ago or longer has nothing to keep back any more.
         notices = notices.filter { $0.value.waiting > 0 || clock.uptime() - $0.value.saidAt < Self.interval }
-        say(tr("%@ → %@ was %@.", process, host, outcome), about: subject)
+        say(tr("%@ → %@ was %@.", process, host, tr(outcome)), about: subject)
     }
 
     private func say(_ body: String, about subject: Subject) {

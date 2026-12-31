@@ -83,4 +83,10 @@ import Testing
         see(1, in: notices)
         #expect(log.posted.count == 2, "and starts afresh")
     }
+
+    @Test("the notice is in one language", .shippedCatalogue("de"), arguments: [("denied", "blockiert"), ("allowed", "erlaubt")])
+    func theNoticeIsInOneLanguage(outcome: String, word: String) {
+        makeNotices().connectionSeen(ruleID: "r1", process: "curl", host: "a.example.com", outcome: outcome)
+        #expect(log.posted.map(\.body) == ["curl → a.example.com wurde \(word)."])
+    }
 }
