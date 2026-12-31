@@ -229,6 +229,41 @@ struct SubscriptionSchedulerTests {
         #expect(await switchedOn(h) == ["new.example"])
     }
 
+    @Test("rules held back are not written once a newer version of the list is on its way")
+    func heldRulesDoNotReplaceANewerVersion() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        for id in ["first", "second"] {
+            _ = try await manager.add(
+                SubscriptionDescriptor(id: id, url: "https://lists.example.com/\(id).txt", kind: .blocklist, groupID: id, updateIntervalSeconds: 3600))
+        }
+        func serve(_ host: String) {
+            h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("\(host)\n".utf8)) }
+        }
+        @Sendable func hosts(_ group: String) async -> [String] {
+            await h.runtime.configuration.currentPolicy().rules.rules(inGroup: group).compactMap(\.destination?.value)
+        }
+        serve("old.example.com")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: h.folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.folder.path) }
+        for id in ["first", "second"] { #expect(await scheduler.updateNow(id: id).applyError != nil) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.folder.path)
+
+        // The person asks for the second list anew, and the retry of both comes during that download.
+        serve("new.example.com")
+        let retry = LockedBox<Task<[SubscriptionScheduler.Run], Never>?>(nil)
+        h.transport.meanwhile.value = {
+            retry.value = Task { await scheduler.runDue() }
+            while await hosts("first").isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        }
+        #expect(await scheduler.updateNow(id: "second").applied)
+        let runs = try #require(await retry.value?.value)
+        #expect(runs.map(\.subscriptionID) == ["first"], "the second one belongs to the update that was under way")
+        #expect(await hosts("first") == ["old.example.com"])
+        #expect(await hosts("second") == ["new.example.com"])
+    }
+
     // MARK: a clock that was ahead
 
     @Test("a pass made while the clock was ahead does not hold the next one back")

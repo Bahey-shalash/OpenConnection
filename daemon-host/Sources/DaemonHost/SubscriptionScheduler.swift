@@ -161,8 +161,10 @@ public actor SubscriptionScheduler {
             let wanted = Set(records.filter(\.config.active).map(\.config.id))
             unapplied = unapplied.filter { wanted.contains($0.key) }
         }
-        for (id, pending) in unapplied.sorted(by: { $0.key < $1.key }) {
-            runs.append(await apply(id: id, held: pending, outcome: .updated(ruleCount: pending.rules.count)))
+        // One at a time with the updates a person asks for: rules that a newer version replaces meanwhile are no longer written.
+        for id in unapplied.keys.sorted() where unapplied[id] != nil {
+            let (run, started) = await runOne(id: id, force: false, asked: false)
+            if started { runs.append(run) }
         }
         let due: [String]
         do {
