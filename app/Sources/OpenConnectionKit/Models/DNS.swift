@@ -116,7 +116,9 @@ extension DNSLogOutcome {
     public private(set) var subscribed = false
     public private(set) var lastSequence: UInt64 = 0
     /// Entries at or below this sequence were cleared by the user and stay hidden.
+    /// What Clear took away: the numbers up to here, of lookups no later than this. A restarted service counts from the start again.
     private var clearedThrough: UInt64 = 0
+    private var clearedAt = Date.distantPast
     private var users = 0
     private var gate = false
     /// Opens or closes the subscription at this moment.
@@ -192,8 +194,10 @@ extension DNSLogOutcome {
             var filter = DNSLogFilter()
             filter.includeOtherUsers = other
             let initial = try await source.log(filter: filter, limit: 500)
+            // A number lower than the one held is a restarted service's log: what was remembered by number belongs to the log before.
+            if initial.lastSequence < lastSequence { (heldThrough, selection, missed) = (nil, [], 0) }
+            lastSequence = initial.lastSequence
             merge(initial.entries, replacing: true)
-            lastSequence = max(lastSequence, initial.lastSequence)
             loggingActive = initial.loggingActive
             capacity = initial.capacity
             status = tr("Live. Lookups are listed only while you look, and kept only in memory.")
@@ -266,7 +270,7 @@ extension DNSLogOutcome {
     private func merge(_ new: [DNSLogEntry], replacing: Bool) {
         var all = replacing ? [] : entries
         let known = Set(all.map(\.sequence))
-        all.append(contentsOf: new.filter { !known.contains($0.sequence) && $0.sequence > clearedThrough })
+        all.append(contentsOf: new.filter { !known.contains($0.sequence) && ($0.sequence > clearedThrough || $0.time > clearedAt) })
         all.sort { $0.sequence < $1.sequence }
         if all.count > Self.entryLimit { all.removeFirst(all.count - Self.entryLimit) }
         entries = all
@@ -281,6 +285,7 @@ extension DNSLogOutcome {
     /// Empties the list. Entries seen so far stay hidden; new ones appear.
     public func clear() {
         clearedThrough = lastSequence
+        clearedAt = entries.map(\.time).max() ?? clearedAt
         entries = []
         selection = []
         heldThrough = nil

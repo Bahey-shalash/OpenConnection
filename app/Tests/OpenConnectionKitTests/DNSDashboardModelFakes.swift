@@ -25,11 +25,11 @@ final class FakeDNS: DNSSource, @unchecked Sendable {
     var snapshot: DNSMetricsSnapshot
     init() throws { snapshot = try Self.snapshot(queries: 10) }
 
-    static func entry(_ n: UInt64, outcome: String = "answered", name: String? = nil, process: String? = "/usr/bin/curl", user: UInt32 = 501) throws
-        -> DNSLogEntry
-    {
+    static func entry(
+        _ n: UInt64, outcome: String = "answered", name: String? = nil, process: String? = "/usr/bin/curl", user: UInt32 = 501, second: UInt64? = nil
+    ) throws -> DNSLogEntry {
         var json: [String: Any] = [
-            "sequence": n, "time": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1_800_000_000 + Double(n))),
+            "sequence": n, "time": ISO8601DateFormatter().string(from: Date(timeIntervalSince1970: 1_800_000_000 + Double(second ?? n))),
             "name": name ?? "host\(n).example.com", "queryType": "A", "outcome": outcome,
             "resolverRole": "primary", "resolver": "dns.example.org", "dnsProtocol": "https", "channel": "udp", "route": "base", "usedSecondary": false,
             "userID": user

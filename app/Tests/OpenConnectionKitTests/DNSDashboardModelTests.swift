@@ -185,6 +185,23 @@ import Testing
         #expect(m.entries.map(\.sequence) == [3])
     }
 
+    @Test("the log of a restarted service, numbered from the start again, is listed and followed")
+    func logOfARestartedServiceIsListedAndFollowed() async throws {
+        let (m, fake) = try make([try FakeDNS.entry(1), try FakeDNS.entry(2), try FakeDNS.entry(3)])
+        await m.acquire()
+        m.clear()
+        m.source = nil
+        let after = try FakeDNS.entry(1, second: 100)
+        fake.set([after])
+        m.source = fake
+        await until("the new log is read") { m.subscribed && !m.entries.isEmpty }
+        #expect(m.entries.map(\.sequence) == [1], "Clear hid the lookups of the log that is gone")
+        await m.setPaused(true)
+        fake.set([after, try FakeDNS.entry(2, second: 101)])
+        await m.setPaused(false)
+        #expect(m.entries.map(\.sequence) == [1, 2], "what came while paused is read from the new log's place")
+    }
+
     @Test("the filters match text, errors and process")
     func filtersMatchTextErrorsAndProcess() async throws {
         let (m, _) = try make([
