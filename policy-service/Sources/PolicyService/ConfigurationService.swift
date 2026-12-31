@@ -24,6 +24,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     private(set) var configuration: Configuration
     private var revision: UInt64
     private let repairs: StorageRepairs?
+    private var sessionRules = LoginSessionRules()
     private var keyRotationHandler: (@Sendable (String) async throws -> Void)?
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -174,11 +175,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.rule(id) }, as: actor)
-        var edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
-        if let paused = openRepairs?.pausedLists {
-            try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: change.operations, in: edit.configuration)
-            edit.configuration.policy.rules.switchOff(await switchedOffIDs(inListsReplacedBy: change.operations))
-        }
+        let edit = try await edited(by: change.operations)
         var inputs = profiles.inputs
         if case .setActiveProfile(let chosen)? = change.operations.last(where: { if case .setActiveProfile = $0 { true } else { false } }) {
             inputs.choose(chosen)
@@ -206,6 +203,17 @@ public actor ConfigurationService: ActiveProfileProviding {
         return ConfigurationChangeResult(
             revision: revision, activeProfileID: activeProfileID(for: actor.userID), effectiveMode: effectiveMode(for: actor.userID),
             removedRuleIDs: Array(removed.prefix(ConfigurationChangeResult.maximumRemovedIDs)))
+    }
+
+    /// What `operations` make of the configuration, with the paused lists left whole and the login sessions of before a restart left ended.
+    private func edited(by operations: [ConfigurationOperation]) async throws -> (configuration: Configuration, persist: Bool) {
+        var edit = try ConfigurationEdits.applying(operations, to: configuration, active: profiles.activeProfileID)
+        sessionRules.endOthers(in: &edit.configuration.policy.rules, after: operations, on: configuration.policy.rules)
+        if let paused = openRepairs?.pausedLists {
+            try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: operations, in: edit.configuration)
+            edit.configuration.policy.rules.switchOff(await switchedOffIDs(inListsReplacedBy: operations))
+        }
+        return (edit.configuration, edit.persist)
     }
 
     /// Replaces the rules of one group, for subscription updates. Unlike `apply` it works on whatever the latest

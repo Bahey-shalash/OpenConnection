@@ -105,7 +105,7 @@ enum ConfigurationEdits {
                 switch lifetime.kind.tokenBinding {
                 case nil: return lifetime.hasExpired(at: now)
                 case .boot: return lifetime.token != bootID
-                case .loginSession: return !sameBoot
+                case .loginSession: return !sameBoot || lifetime.token == LoginSessionRules.ended
                 case .processInstance: return !sameBoot || lifetime.token.map(processHasEnded) ?? true
                 }
             }.map(\.id))
@@ -228,5 +228,28 @@ enum ConfigurationEdits {
             configuration.policy.filterEnabled = nil
             if let id = active, !replacement.profiles.contains(where: { $0.id == id }) { active = nil }
         }
+    }
+}
+
+/// The rules of this boot that end with a login session. A file from before a restart can bring one back whose session number is taken again by
+/// now, and nothing in the rule tells: so one that comes with a whole configuration counts only if it was here since the restart.
+struct LoginSessionRules {
+    /// No session has this name, so such a rule matches nothing until `endedRuleIDs` finds it.
+    static let ended = "ended"
+    private var tokens: [String: String] = [:]
+
+    private static func token(of rule: Rule) -> String? { rule.lifetime?.kind.tokenBinding == .loginSession ? rule.lifetime?.token : nil }
+
+    private mutating func note(_ rules: [Rule]) {
+        for rule in rules { if let token = Self.token(of: rule) { tokens[rule.id] = token } }
+    }
+    /// - Parameter rules: what `operations` made of `saved`.
+    mutating func endOthers(in rules: inout RuleList, after operations: [ConfigurationOperation], on saved: RuleList) {
+        note(saved.individual)
+        // A client puts what it saves shortly after one another into one change.
+        note(operations.compactMap { if case .upsertRule(let rule) = $0 { rule } else { nil } })
+        guard operations.contains(where: { if case .replaceConfiguration = $0 { true } else { false } }) else { return }
+        let others = rules.individual.filter { rule in Self.token(of: rule).map { $0 != tokens[rule.id] } ?? false }
+        for rule in others { if let index = rules.position(ofID: rule.id) { rules[index].lifetime?.token = Self.ended } }
     }
 }

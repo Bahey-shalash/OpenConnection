@@ -94,6 +94,51 @@ extension ConfigurationServiceTests {
         #expect(try WireCoding.decoder.decode(ServiceState.self, from: saved.data).bootID == "boot:B")
     }
 
+    private func replace(with configuration: Configuration, in fixture: Fixture) async throws {
+        let revision = await fixture.service.revisions().revision
+        _ = try await fixture.service.apply(ConfigurationChange(expectedRevision: revision, operations: [.replaceConfiguration(configuration)]), as: .internal)
+    }
+    /// Whether a connection of the login session that is on now is let through without a question.
+    private func passes(_ id: String, _ fixture: Fixture) async throws -> Bool {
+        guard case .decided(let decision) = try await fixture.coordinator.evaluate(flow(id), principal: principal) else { return false }
+        return decision.action == .allow
+    }
+
+    @Test("a file from before a restart does not bring an ended logout rule back for the new login with the same number")
+    func aFileDoesNotBringALogoutRuleBack() async throws {
+        let old = Configuration(policy: Policy(rules: [rule("logout", Lifetime(.untilLogout, token: principal.sessionID))]))
+        let fixture = try await fixture(old)
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == ["logout"])
+        try await replace(with: old, in: fixture)
+        #expect(try await !passes("after", fixture))
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == ["logout"], "it is over")
+    }
+
+    @Test("a logout rule of this login goes on when everything is replaced and when a copy of today is restored")
+    func aLogoutRuleOfThisLoginGoesOn() async throws {
+        let fixture = try await fixture(Configuration(policy: Policy(rules: [])))
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        let made = rule("made", Lifetime(.untilLogout, token: principal.sessionID))
+        let revision = await fixture.service.revisions().revision
+        _ = try await fixture.service.apply(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(made)]), as: administrator())
+        let copy = await fixture.service.currentConfiguration().configuration
+        try await replace(with: copy, in: fixture)
+        #expect(try await passes("replaced", fixture))
+        try await replace(with: Configuration(policy: Policy(rules: [])), in: fixture)
+        #expect(try await !passes("gone", fixture))
+        try await replace(with: copy, in: fixture)
+        #expect(try await passes("restored", fixture))
+        var more = made
+        more.id = "more"
+        var all = copy
+        all.policy.rules = RuleList([more])
+        let last = await fixture.service.revisions().revision
+        let together = ConfigurationChange(expectedRevision: last, operations: [.upsertRule(more), .replaceConfiguration(all)])
+        _ = try await fixture.service.apply(together, as: administrator())
+        #expect(try await passes("together", fixture), "made and replaced in one change")
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+    }
+
     @Test("the boot token names this boot and stays the same")
     func theBootTokenNamesThisBoot() {
         #expect(UUID(uuidString: String(BootIdentity.current().dropFirst("boot:".count))) != nil)
