@@ -250,6 +250,15 @@ struct DestinationsScreenModelTests {
         #expect(graph.monitor.search == "a.example.com")
     }
 
+    @Test("a link to a site shows it although the local network was switched off")
+    func aLinkShowsALocalSiteAlthoughTheLocalNetworkWasOff() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.includeLocalNetwork = false
+        graph.destinationsScreen.showConnections(record("192.168.1.5"), toThisSiteOnly: true)
+        #expect(graph.monitor.includeLocalNetwork)
+        #expect(!graph.monitor.narrowedBy.contains(tr("No local network")))
+    }
+
     @Test("\"Show in History\" searches for the site and picks its row")
     func showInHistoryPicksTheRow() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
