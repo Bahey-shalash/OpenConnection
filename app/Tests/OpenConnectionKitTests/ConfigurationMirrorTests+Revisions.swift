@@ -129,6 +129,29 @@ extension ConfigurationMirrorTests {
         #expect(store.syncMessage == nil)
     }
 
+    @Test("settings are still saved with more rules than the service's settings object can note one by one")
+    func settingsAreSavedWithThousandsOfRules() async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        let rules = (0..<3_000).map { Rule(id: UUID().uuidString, action: .deny, destination: Destination(.host, "\($0).example")) }
+        for (place, rule) in rules.enumerated() {
+            store.repository.ruleMetadata[rule.id] = RuleMetadata(createdAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(place)), approved: place > 0)
+        }
+        store.repository.policy.rules.append(contentsOf: rules)
+        store.settings.general.blockAllTraffic = true
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("the change is sent") { !store.mirror.isSending }
+        let saved = try await SettingsEnvelope.decode(backend.settingsData)
+        #expect(saved.settings.general.blockAllTraffic)
+        #expect(store.syncMessage == nil)
+        #expect(store.settings.general.blockAllTraffic)
+        #expect(saved.rules[rules[0].id]?.approved == false, "what still waits for a look is noted first")
+        #expect(saved.rules[rules[2_999].id] != nil, "then the latest")
+        #expect(saved.rules[rules[1].id] == nil)
+    }
+
     @Test("settings saved before the subscription stands appear without a poll and are not seeded over", arguments: [false, true])
     func settingsSavedBeforeTheSubscriptionStandsAppear(serviceStartsEmpty: Bool) async throws {
         let backend = FakeBackend()

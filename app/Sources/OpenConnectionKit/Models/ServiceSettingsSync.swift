@@ -46,6 +46,27 @@ struct SettingsEnvelope: Codable {
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(self)
     }
+    /// With the notes on as many rules as fit. The service takes no larger object, and the settings must still get there. What still waits for a
+    /// look is noted first, then what changed last: a rule without a note counts as looked at and old.
+    func encoded(within limit: Int) throws -> Data {
+        var data = try encoded()
+        guard data.count > limit else { return data }
+        let order = rules.sorted { a, b in
+            a.value.approved != b.value.approved ? !a.value.approved : (a.value.modified, a.key) > (b.value.modified, b.key)
+        }
+        var trimmed = self
+        trimmed.rules = [:]
+        let bare = try trimmed.encoded().count
+        var count = order.count
+        while data.count > limit, count > 0 {
+            // The notes are about one size, so this lands under the limit in a step or two.
+            let each = max(1, (data.count - bare) / count)
+            count = max(0, count - (data.count - limit) / each - 1)
+            trimmed.rules = Dictionary(uniqueKeysWithValues: order.prefix(count).map { ($0.key, $0.value) })
+            data = try trimmed.encoded()
+        }
+        return data
+    }
     /// The service has never stored settings (an empty object, or nothing).
     static func isEmpty(_ data: Data) -> Bool { data.isEmpty || data == Data("{}".utf8) }
 }
@@ -174,7 +195,7 @@ extension SettingsEnvelope {
         inFlight.enter()
         defer { inFlight.leave() }
         do {
-            let data = try envelope().encoded()
+            let data = try envelope().encoded(within: ConfigurationWire.maximumSettingsBytes)
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
             knownRevision = revs.settingsRevision
             mirror.onAnswer(nil)

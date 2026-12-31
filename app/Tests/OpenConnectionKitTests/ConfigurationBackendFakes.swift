@@ -311,6 +311,8 @@ actor FakeBackend: ConfigurationBackend {
     }
     func pushSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions {
         if let settingsRefusal { throw AgentClientError.service(settingsRefusal) }
+        // Like AgentClient, which does not send a larger object.
+        guard change.data.count <= ConfigurationWire.maximumSettingsBytes else { throw AgentClientError.invalidConfiguration }
         // Like AgentClient, a cancelled caller gets CancellationError instead of a reply.
         try Task.checkCancellation()
         guard change.expectedRevision == settingsRevision else { throw AgentClientError.service(.revisionConflict(current: settingsRevision)) }
