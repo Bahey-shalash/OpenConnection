@@ -190,6 +190,31 @@ import Testing
         #expect(log.lastRefreshed == nil, "the next look reads again")
     }
 
+    @Test("a clock set back does not stop the reads until the old time is reached again")
+    func aClockSetBackDoesNotStopTheReads() async throws {
+        let clock = ManualClock(now: now)
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: clock)
+        log.source = { traffic }
+        await log.refreshIfDue()
+        clock.advance(by: -3600)
+        await log.refreshIfDue()
+        #expect(traffic.destinationQueries.count == 2)
+        clock.advance(by: -3600)
+        await log.refreshNewest()
+        #expect(traffic.destinationQueries.map(\.limit) == [1_000, 1_000, 1_000], "everything again: nobody knows how long it has been")
+    }
+
+    @Test("a clock set back does not stop the Monitor's poll")
+    func aClockSetBackDoesNotStopThePoll() {
+        let clock = ManualClock(now: now)
+        let feed = MonitorFeed(clock: clock)
+        #expect(feed.scheduledRefreshIsDue())
+        clock.advance(by: -3600)
+        #expect(feed.scheduledRefreshIsDue())
+        #expect(!feed.scheduledRefreshIsDue(), "and not again right away")
+    }
+
     @Test("reading and showing write no file: no places file is created by default")
     func readingWritesNoFile() async throws {
         let files = InMemoryFileSystem()

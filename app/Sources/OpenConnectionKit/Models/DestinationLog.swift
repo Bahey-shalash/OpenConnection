@@ -139,7 +139,7 @@ extension DestinationRecord {
     /// `refresh`, unless the last read was less than `refreshInterval` ago.
     public func refreshIfDue() async {
         if reading != nil { return }
-        if let lastRefreshed, clock.now().timeIntervalSince(lastRefreshed) < Self.refreshInterval { return }
+        if let lastRefreshed, abs(clock.now().timeIntervalSince(lastRefreshed)) < Self.refreshInterval { return }
         await refresh()
     }
 
@@ -147,7 +147,7 @@ extension DestinationRecord {
     /// after something was blocked finds it. Once the last whole read is a minute old, it reads everything.
     public func refreshNewest() async {
         if reading != nil { return }
-        guard let lastRefreshed, clock.now().timeIntervalSince(lastRefreshed) < Self.refreshInterval, let service = source?() else {
+        guard let lastRefreshed, abs(clock.now().timeIntervalSince(lastRefreshed)) < Self.refreshInterval, let service = source?() else {
             return await refreshIfDue()
         }
         let read = Task {

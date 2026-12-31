@@ -120,7 +120,7 @@ import PolicyWire
     func scheduledRefreshIsDue() -> Bool {
         let now = clock.now()
         let interval = TimeInterval(max(1, readPreferences().refreshSeconds))
-        guard now.timeIntervalSince(lastScheduled) >= interval - Self.pollSeconds / 2 else { return false }
+        guard abs(now.timeIntervalSince(lastScheduled)) >= interval - Self.pollSeconds / 2 else { return false }
         lastScheduled = now
         return true
     }
@@ -171,7 +171,7 @@ import PolicyWire
         if showsRate(), let points = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now)) {
             recent = MonitorAggregator.chart(points)
         }
-        guard !hasData || now.timeIntervalSince(lastFull) >= idleFullRefresh else { return }
+        guard !hasData || abs(now.timeIntervalSince(lastFull)) >= idleFullRefresh else { return }
         lastFull = now
         moveOn()
         let preferences = readPreferences()
