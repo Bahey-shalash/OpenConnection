@@ -91,6 +91,10 @@ struct GeoMapView: View {
     @State private var size = CGSize(width: 800, height: 600)
     /// The camera is first framed once the real size is known; framing for the placeholder size put places under the inspector.
     @State private var sized = false
+    /// The map is made when its size and its places are known, or soon after without them. Made earlier it opened on the whole world and then
+    /// went to the places: MapKit loaded the pictures of both, and the memory of the app stood at hundreds of megabytes for that moment.
+    @State private var begun = false
+    private static let placesTakeAtMost: TimeInterval = 1.5
     /// Set by hand in the map menu, else the time zone (see `MyLocationProvider`).
     private var me: MyLocation {
         let f = monitor.here.fix
@@ -138,7 +142,7 @@ struct GeoMapView: View {
     var body: some View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
-                if look == .plot { plot } else if onScreen { map } else { Color.black }
+                if look == .plot { plot } else if onScreen && begun { map } else { Color.black }
                 if !preview { lookMenu.padding(Theme.Spacing.pt10) }
             }
             .overlay(alignment: .bottomTrailing) {
@@ -166,6 +170,11 @@ struct GeoMapView: View {
         .background { WindowOpenReader(isOpen: $onScreen) }
         .background { if !preview { RelayReader(hasRelay: $hasRelay) } }
         .onAppear { monitor.here.refresh() }
+        .onChange(of: geo.summary == nil) { begin() }
+        .task {
+            try? await monitor.feed.clock.sleep(for: Self.placesTakeAtMost)
+            begin(withoutPlaces: true)
+        }
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
     }
 
@@ -176,6 +185,11 @@ struct GeoMapView: View {
         if isResized, !movedByHand { fit(flying: false) }
         guard !sized else { return }
         sized = true
+        begin()
+    }
+    private func begin(withoutPlaces: Bool = false) {
+        guard !begun, sized, withoutPlaces || geo.summary != nil else { return }
+        begun = true
         // The page opens with the places already in view, or as a person left it. Only later changes are flights.
         if !preview, let last = monitor.camera {
             zoomedByHand = true
