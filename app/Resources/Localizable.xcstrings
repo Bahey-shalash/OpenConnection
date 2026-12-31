@@ -8582,13 +8582,13 @@
         }
       }
     },
-    "They connect without a question. Tools that run scripts, such as curl and Python, still ask. What you blocked and what is on a blocklist stays blocked.": {
+    "They connect without a question. Tools that run scripts, such as curl and Python, count like any other app. What you blocked and what is on a blocklist stays blocked.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sie verbinden sich ohne Rückfrage. Werkzeuge, die Skripte ausführen, etwa curl und Python, fragen weiterhin. Was Sie blockiert haben und was auf einer Blockliste steht, bleibt blockiert."
+            "value": "Sie verbinden sich ohne Rückfrage. Werkzeuge, die Skripte ausführen, etwa curl und Python, zählen wie jede andere App. Was Sie blockiert haben und was auf einer Blockliste steht, bleibt blockiert."
           }
         }
       }
