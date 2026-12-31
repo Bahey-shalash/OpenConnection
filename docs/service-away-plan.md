@@ -1,6 +1,6 @@
 # When the background service is away
 
-Decided on 30 December 2026. The filter asks a root service about every new connection. While the service is away, connections pass unchecked or, in
+The filter asks a root service about every new connection. While the service is away, connections pass unchecked or, in
 Block mode, not at all. Neither should happen in practice, so every way to lose the service has an answer that ends the outage within seconds.
 
 ## Measured (test VM, macOS 27.3.1)

@@ -1,0 +1,51 @@
+name: Something is wrong
+description: A connection was handled wrongly, the app misbehaved, or something is slow
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a way past the filter or into the service? Please use **Security > Report a vulnerability** instead of this form.
+
+        Connection details can be private. Replace names of sites, networks and people you do not want to publish.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can someone else see it?
+      placeholder: |
+        1. Set new apps to "Ask"
+        2. Open …
+    validations: { required: true }
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where?
+      options: [Connection questions, Rules, Blocklists, DNS, Profiles, Map or history, Menu bar, Installing or removing, Command line, Something else]
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: OpenConnection version or commit
+    validations: { required: true }
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version and Mac
+      placeholder: macOS 27.1, MacBook Air M3
+    validations: { required: true }
+  - type: textarea
+    id: explain
+    attributes:
+      label: What does OpenConnection say about it?
+      description: The text behind "Why?" next to the connection, or the output of `openconnection explain`.
+  - type: checkboxes
+    id: others
+    attributes:
+      label: Other network tools
+      options:
+        - label: Another firewall, VPN, DNS or filtering app is running too (please name it above)

@@ -1,8 +1,7 @@
 # Glossary
 
-One name per concept (CC-ARCH-02, FR-42). The folder of a package is named after its main product in kebab-case, and the
-package name in `Package.swift` is that product in PascalCase. Module, target, product and bundle names did not change
-with the folder renames of wave 7, so a module can still disagree with its folder; the table says where.
+One name per concept (FR-42). The folder of a package is named after its main product in kebab-case, and the package name in `Package.swift` is that
+product in PascalCase. A few modules and products do not follow the folder's name; the table says which.
 
 ## 1. Modules
 
@@ -20,7 +19,7 @@ libraries are listed because other packages' tests import them.
 | `endpoint-security/` | `EndpointSecurityPlatform` | `EndpointSecurityPlatform` | The Endpoint Security system extension: reports process start (`exec`) and end (`exit`) to the service on the lifecycle role. Needs Apple's separate entitlement, so the build can leave it out (`--no-endpoint-security`). |
 | `dns-resolver/` | `DNSResolver` | `DNSResolver` | The DNS transports the proxy forwards over: UDP, TCP, DoT, DoH over HTTP/2 and DoQ, with failover between resolvers. |
 | `process-identity/` | `ProcessIdentityBoundary` | `ProcessIdentityBoundary`, `ProcessIdentityTestSupport` | Audit-token process identity and code-signature facts. The folder says what it does, the module `ProcessIdentityBoundary` says where it sits; its C target is `AuditTokenSupport`. |
-| `traffic-stats/` | `TrafficStats` | `TrafficStats`, `TrafficStatsTestSupport` | Traffic statistics and connection history in one encrypted store. The public suffix list (registrable domains) is its resource. The audit documents call the same code `monitor` and mention a second module, `ConnectionHistory`; since wave 5 there is one store and one module. |
+| `traffic-stats/` | `TrafficStats` | `TrafficStats`, `TrafficStatsTestSupport` | Traffic statistics and connection history in one encrypted store. The public suffix list (registrable domains) is its resource. |
 | `geo-lookup/` | `GeoLookup` | `GeoLookup`, `geo-build` | The IP location database (`.ocgeo`), its monthly updater and builder, and the `geo-build` tool. The database file itself is not tracked. |
 | `subscription-updater/` | `SubscriptionUpdater` | `SubscriptionUpdater` | Online blocklist and rule-group subscriptions: fetch, parse, schedule, last-good copies. |
 | `app-updater/` | `OpenConnectionUpdater` | `OpenConnectionUpdater`, `make-appcast` | App updates: signed feed, download, admission checks, atomic install and rollback. `make-appcast` builds and signs the feed. The package keeps its product's name, which does not follow the folder's pattern. |
@@ -28,30 +27,7 @@ libraries are listed because other packages' tests import them.
 | `app/` | `OpenConnectionApp` | `OpenConnectionKit`, `OpenConnectionApp` | The SwiftUI app: models, views, the menu bar, the alert window, settings. `OpenConnectionKit` is the library, `OpenConnectionApp` the executable. |
 | `deployment/` | `OpenConnectionDeploymentChecks` | none | Not a shipped module. The Xcode project generator (`generate.py`), `build.py`, `verify.py`, `check.py` and the other scripts, the identifiers in `identities.json`, and a test-only package (`DNSSettingsConversion`) that checks the generated files. |
 
-`blocklists/` (the built-in telemetry lists, plain text), `design/` (design direction and the Figma frames) and `docs/`
-(this audit) are not packages.
-
-Area documents in `areas/` keep the names they were written under (`service.md`, `platform.md`, `monitor.md`,
-`updater.md` and so on). The mapping from the old folder to the new one is:
-
-| Old folder | New folder |
-|---|---|
-| `clone` | `policy-core` |
-| `wire` | `policy-wire` |
-| `service` | `policy-service` |
-| `daemon` | `daemon-host` |
-| `platform` | `filter-platform` |
-| `platform-es` | `endpoint-security` |
-| `resolver` | `dns-resolver` |
-| `identity` | `process-identity` |
-| `monitor` | `traffic-stats` |
-| `geo` | `geo-lookup` |
-| `subscriptions` | `subscription-updater` |
-| `updater` | `app-updater` |
-
-The audit text, the `WORKLOG.md` files and the saved census (`test-census-before-wave-7.txt`) keep the old names where
-they describe what was true when they were written. `deployment/test-census.py --compare` maps old package names to new
-ones, so the saved record stays untouched.
+`blocklists/` (the built-in telemetry lists, plain text), `design/` (design direction and the Figma frames) and `docs/` are not packages.
 
 ## 2. Domain terms
 
@@ -75,8 +51,7 @@ ones, so the saved record stays untouched.
 
 ## 3. User-interface words
 
-CC-ACT-13 is done: the rebuild of 29 December 2026 gave each thing one word. New text uses the word in the first column. The code keeps its
-older names, which the last column lists.
+Each thing has one word. New text uses the word in the first column. The code keeps its older names, which the last column lists.
 
 | Word in the UI | What it names | Name in the code |
 |---|---|---|
