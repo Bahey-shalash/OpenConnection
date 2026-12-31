@@ -1,7 +1,9 @@
 import DNSResolver
 import Foundation
 import NetworkExtension
+import PolicyWire
 import PortsTestSupport
+import Synchronization
 import Testing
 
 @testable import DNSProxyCore
@@ -137,4 +139,36 @@ struct DNSProxyProviderTests {
         #expect(error as? DNSProxySettingsError == .invalid("unsupported schema"))
         #expect(engine(provider) == nil)
     }
+
+    /// The text of a log message is public, its detail is not. The name of an exception can be one from inside a company network.
+    @Test("a refused exception does not show its domain in the public log, neither at the start nor while the proxy runs")
+    func aRefusedExceptionKeepsItsDomainOutOfThePublicLog() async throws {
+        let lines = Mutex<[(message: String, detail: String?)]>([])
+        let provider = provider()
+        provider.log = ServiceLog(subsystem: "local.openconnection.test")
+        provider.log.setSink { _, level, message, detail in
+            if level == .error { lines.withLock { $0.append((message, detail)) } }
+        }
+        let good = try settings(recordAttribution: false).dictionary()
+        var refused = good
+        refused["exceptions"] = [["domain": "secret site.example"]]
+
+        #expect(await start(provider, refused) != nil)
+        #expect(await start(provider, good) == nil)
+        provider.makeSettingsSource = { FixedSettingsSource(refused) }
+        #expect(await provider.adoptStoredSettings())
+        await stop(provider)
+
+        let logged = lines.withLock { $0 }
+        #expect(logged.count == 2)
+        #expect(!logged.contains { $0.message.contains("secret") })
+        #expect(logged.allSatisfy { $0.detail?.contains("secret site.example") == true }, "the reason is there for who may read it")
+    }
+}
+
+private final class FixedSettingsSource: DNSStoredSettingsSource, @unchecked Sendable {
+    private let settings: [String: Any]
+    init(_ settings: [String: Any]) { self.settings = settings }
+    func storedProxySettings() async throws -> [String: Any] { settings }
+    func invalidate() {}
 }

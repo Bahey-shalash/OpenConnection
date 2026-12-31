@@ -46,6 +46,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     var makeServiceChannel: (() throws -> XPCDNSObservationSink)?
     var savedSettings: any DNSSavedSettingsStore = EncryptedDNSSavedSettings.live
     var settingsRetryInterval: TimeInterval = 1
+    var log = ServiceLog.shared
     var watchNetwork: (@escaping @Sendable (Bool) -> Void) -> AnyObject? = { NetworkChangeWatch(onChange: $0) }
     lazy var systemResolvers: () -> (DNSRoutedUpstream.SystemResolvers?, scoped: [DNSScopedResolvers]) = { [unowned self] in
         (DNSProxySystemResolvers.current(systemDNSSettings), DNSProxySystemResolvers.scoped(systemDNSSettings))
@@ -64,7 +65,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
                 start(options: options, completionHandler: completionHandler)
                 return
             }
-            Log.error(.dns, "DNS proxy could not start: \(error)")
+            log.error(.dns, "DNS proxy could not start", detail: "\(error)")
             completionHandler(error)
             return
         }
@@ -104,7 +105,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         // carry on where there are any. On the first start ever, or with nothing stored yet, run the system-resolver mode, which sends every
         // query where it would go without the proxy, so names are still attributed. Either way it lasts only until the service answers.
         let problem = stored == nil ? "cannot get its settings from the service" : "cannot use the settings the service has"
-        Log.error(.dns, "DNS proxy \(problem); using \(saved == nil ? "the system resolvers" : "its saved settings") for now")
+        log.error(.dns, "DNS proxy \(problem); using \(saved == nil ? "the system resolvers" : "its saved settings") for now")
         start(
             options: [DNSProxySettings.optionsKey: saved?.dictionary() ?? DNSProxySettings(source: .system).dictionary()],
             completionHandler: completion.handler)
@@ -162,7 +163,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             lock.unlock()
             completionHandler(nil)
         } catch {
-            Log.error(.dns, "DNS proxy could not start: \(error)")
+            log.error(.dns, "DNS proxy could not start", detail: "\(error)")
             completionHandler(error)
         }
     }
@@ -203,15 +204,15 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             oldReporter?.stop()
             await oldEngine?.stop()
             oldChannel?.invalidate()
-            Log.notice(.dns, "DNS proxy now uses its stored settings")
+            log.notice(.dns, "DNS proxy now uses its stored settings")
         } catch {
-            Log.error(.dns, "DNS proxy keeps the settings it has: the stored ones cannot be used: \(error)")
+            log.error(.dns, "DNS proxy keeps the settings it has: the stored ones cannot be used", detail: "\(error)")
         }
     }
 
     private func build(_ settings: DNSProxySettings) throws -> (DNSProxyGraph, XPCDNSObservationSink?) {
         let system = systemResolvers().0
-        Log.notice(
+        log.notice(
             .dns,
             "DNS proxy set up: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
                 + "\(system == nil ? "not known yet" : "found")"
