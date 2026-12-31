@@ -218,6 +218,26 @@ struct EncryptedConfigurationStoreListTests {
         #expect(!FileManager.default.fileExists(atPath: url.appendingPathExtension("lists").path))
     }
 
+    @Test("a save that fails does not end the report of a lost list")
+    func aSaveThatFailsDoesNotEndTheReportOfALostList() async throws {
+        let folder = try scratch.directory()
+        let url = folder.appendingPathComponent("configuration.enc")
+        let store = EncryptedConfigurationStore(url: url, keys: Keys())
+        try await store.save(configuration(domains: 1_000), keyIdentifier: "one", expectedRevision: nil)
+        let name = try #require(try files(url).first)
+        try Data("bad".utf8).write(to: url.appendingPathExtension("lists").appendingPathComponent(name))
+        let stored = try #require(try await store.loadOrRestore())
+        #expect(stored.repairs.emptiedLists == ["ads"])
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        await #expect(throws: (any Error).self, "the list is back, but not on the disk") {
+            try await store.save(configuration(domains: 5), keyIdentifier: "one", expectedRevision: 1)
+        }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        try await store.save(stored.configuration, keyIdentifier: "one", expectedRevision: 1)
+        #expect(try files(url) == [name + ".damaged"])
+        #expect(try await EncryptedConfigurationStore(url: url, keys: Keys()).loadOrRestore()?.repairs.emptiedLists == ["ads"])
+    }
+
     @Test("deleting the group of a lost list ends the report")
     func deletingTheGroupOfALostListEndsTheReport() async throws {
         let url = try scratch.directory().appendingPathComponent("configuration.enc")

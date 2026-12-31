@@ -182,8 +182,8 @@ public actor EncryptedConfigurationStore {
         let revision = (current ?? 0) + 1
         let key = try key(keyIdentifier)
         var (parts, lists) = SplitConfiguration.split(validated.configuration)
-        emptied = Self.stillEmpty(emptied, in: validated.configuration)
-        if !emptied.isEmpty { parts.emptied = emptied.sorted() }
+        let stillLost = Self.stillEmpty(emptied, in: validated.configuration)
+        if !stillLost.isEmpty { parts.emptied = stillLost.sorted() }
         for (slot, rules) in lists.enumerated() { parts.lists[slot].file = try writeList(rules, keyIdentifier: keyIdentifier, key: key) }
         let stillPaused = try pausedLists(in: validated.configuration, keyIdentifier: keyIdentifier, key: key)
         for list in stillPaused { parts.append(list) }
@@ -198,6 +198,8 @@ public actor EncryptedConfigurationStore {
         }
         try PrivateFile.write(output, to: url)
         PreviousVersion.double(url)
+        // Only now: a list that did not reach the disk is still lost.
+        emptied = stillLost
         paused = (stillPaused, keyIdentifier)
         removeLists(except: Set(named.map(\.file)))
         return revision
