@@ -117,4 +117,17 @@ extension AlertCoordinatorTests {
         let receipt = try #require(c.receipt)
         #expect(receipt.unsaved == nil)
     }
+
+    @Test("the reason an answer failed leaves with its question")
+    func theReasonAnAnswerFailedLeavesWithItsQuestion() async {
+        let (c, source, _) = await serviceCoordinator(serviceRequest())
+        await source.setFailure(AgentClientError.service(.unauthorized))
+        await c.submit(.allow)
+        #expect(c.problem != nil)
+        let next = serviceRequest()
+        await source.setRequests([next])
+        await c.refresh()
+        #expect(c.queue.current?.id == next.id)
+        #expect(c.problem == nil)
+    }
 }

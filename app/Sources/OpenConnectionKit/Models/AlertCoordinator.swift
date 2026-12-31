@@ -118,6 +118,7 @@ import PolicyWire
             keyboard.leave()
         case .offerChanged: isSettling = true
         case .shown(let request):
+            problem = nil
             countdown.restart(for: request, settings: context.settings(), now: context.clock.now())
             isSettling = true
         }
