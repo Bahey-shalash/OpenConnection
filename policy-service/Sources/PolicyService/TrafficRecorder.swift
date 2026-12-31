@@ -92,6 +92,8 @@ actor TrafficRecorder {
     /// While recording is off: when that began, and the flows whose rows were open then.
     private var pausedAt: Int64 = 0
     private var openWhenPaused: Set<FlowKey> = []
+    /// The store may still hold open rows of a service that was killed.
+    private var mayHoldLeftovers = true
     private var pendingHides: [UInt32: Set<String>] = [:]
     /// Uptime of the last compaction for hides.
     private var hidesWrittenAt: TimeInterval?
@@ -112,7 +114,7 @@ actor TrafficRecorder {
     }
 
     /// The store to write from now on: the one opened after an accepted rollback or in place of a damaged one.
-    func attach(_ store: PersistentTrafficHistory?) { self.store = store }
+    func attach(_ store: PersistentTrafficHistory?) { (self.store, mayHoldLeftovers) = (store, true) }
 
     nonisolated func enqueue(_ job: Job) {
         switch queue.push(job) {
@@ -125,6 +127,7 @@ actor TrafficRecorder {
     private func pump() async {
         guard !pumping else { return }
         pumping = true
+        await closeLeftovers()
         while case let jobs = queue.takeAll(), !jobs.isEmpty {
             for job in jobs { await process(job) }
             await writeBatch()
@@ -135,9 +138,24 @@ actor TrafficRecorder {
         for waiter in ready { waiter.resume() }
     }
 
+    /// Closes what an earlier run left open, when it was last heard of: a killed service closes nothing, and its rows would show as open for days.
+    /// Before the first job, because the filter admits again what still runs and that opens the row again. Tried once: later it would close those.
+    private func closeLeftovers() async {
+        guard mayHoldLeftovers, let store else { return }
+        mayHoldLeftovers = false
+        var open = ConnectionFilter()
+        open.activeOnly = true
+        let rows = await store.history.connections(matching: open, limit: .max)
+        for start in stride(from: 0, to: rows.count, by: Self.batchLimit) {
+            let closes = rows[start..<min(start + Self.batchLimit, rows.count)]
+                .map { HistoryOperation.event(.close(at: $0.lastSeen, connectionID: $0.connectionID, userID: $0.userID)) }
+            do { try await store.record(closes) } catch { failedJobs += closes.count }
+        }
+    }
+
     /// Returns when everything queued so far has been written.
     func drain() async {
-        while !queue.isEmpty || pumping {
+        while !queue.isEmpty || pumping || (mayHoldLeftovers && store != nil) {
             if pumping { await withCheckedContinuation { idleWaiters.append($0) } } else { await pump() }
         }
     }
