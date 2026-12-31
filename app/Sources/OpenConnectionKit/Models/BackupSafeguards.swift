@@ -1,5 +1,7 @@
 import FileSystemPort
 import Foundation
+import PolicyCore
+import PolicyWire
 import Security
 
 /// Asks the system for administrator authority before a restore, as the product we study does. The real one shows the
@@ -108,5 +110,150 @@ public struct DirectoryBackupVault: BackupVaulting {
         let files = kept().filter { $0.lastPathComponent.hasSuffix(".lsbackup") }
         let byName = Dictionary(uniqueKeysWithValues: files.map { (Self.name(of: $0), $0) })
         return newestFirst(Array(byName.keys)).compactMap { byName[$0] }
+    }
+}
+
+// MARK: - what a restore leaves as it is
+
+/// A protected setting whose value in the file differs from the one in force. A file never changes these unless the user agrees.
+public struct BackupSettingChange: Identifiable, Equatable, Sendable {
+    public let id: String
+    /// The settings label (a catalog key).
+    public let title: String
+    /// The value in force and the file's value, as catalog keys ("On", "Off", or the name of a choice).
+    public let current: String
+    public let backup: String
+}
+
+extension AppSettings {
+    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs, the `security` switches and the
+    /// recording of the connection history, which decides what about you is written to disk. What programs may do
+    /// is not among them: no file changes that (`keepingProgramAccess`).
+    static var protectedSwitches: [(id: String, title: String, path: WritableKeyPath<AppSettings, Bool>)] {
+        [
+            ("general.filterEnabled", "Network filter", \.general.filterEnabled),
+            ("general.blockAllTraffic", "Block All Traffic", \.general.blockAllTraffic),
+            ("general.allowApplePrograms", "Allow Apple apps automatically", \.general.allowApplePrograms),
+            ("security.allowRuleEditing", "Allow rule editing", \.security.allowRuleEditing),
+            ("security.allowProfileSwitching", "Allow profile switching", \.security.allowProfileSwitching),
+            ("security.allowSettingsEditing", "Allow settings editing", \.security.allowSettingsEditing),
+            ("security.allowGlobalRuleEditing", "Allow global rule editing", \.security.allowGlobalRuleEditing),
+            ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
+            ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification),
+            ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory)
+        ]
+    }
+    /// These settings with the protected switches, and the choice of what the filter does without a decision, taken from `current`.
+    func keepingProtectedSwitches(of current: AppSettings) -> AppSettings {
+        var result = self
+        for item in Self.protectedSwitches { result[keyPath: item.path] = current[keyPath: item.path] }
+        // The end of a pause belongs to the filter switch: a file's missing end would make the pause in force last for good.
+        result.general.filterResumesAt = current.general.filterResumesAt
+        result.general.filterFailMode = current.general.filterFailMode
+        result.general.filterDamagedStateDefault = current.general.filterDamagedStateDefault
+        return result
+    }
+
+    /// What these settings (in force) become when those of a file, `carried`, are taken. The protected switches stay unless the person agreed.
+    func taking(_ carried: AppSettings, protectedToo: Bool) -> AppSettings {
+        var result = (protectedToo ? carried : carried.keepingProtectedSwitches(of: self)).keepingProgramAccess(of: self)
+        // What the DNS proxy runs with is written by this Mac from the DNS settings. A file's text would replace it where nobody sees it.
+        result.dnsProxy = dnsProxy
+        return result
+    }
+
+    /// Every protected setting whose value differs between these settings (in force) and `other` (a file's).
+    func protectedChanges(to other: AppSettings) -> [BackupSettingChange] {
+        let onOff = { (value: Bool) in value ? "On" : "Off" }
+        var changes = Self.protectedSwitches.compactMap { item -> BackupSettingChange? in
+            let now = self[keyPath: item.path]
+            let theirs = other[keyPath: item.path]
+            return now == theirs ? nil : BackupSettingChange(id: item.id, title: item.title, current: onOff(now), backup: onOff(theirs))
+        }
+        // Not a switch, but a file can weaken it just the same: back from blocking to allowing without a decision.
+        let now = general.filterFailMode
+        let theirs = other.general.filterFailMode
+        if now != theirs {
+            changes.append(
+                BackupSettingChange(
+                    id: "general.filterFailMode", title: "Without a decision", current: Self.failModeLabel(now), backup: Self.failModeLabel(theirs)))
+        }
+        let damagedNow = general.filterDamagedStateDefault
+        let damagedTheirs = other.general.filterDamagedStateDefault
+        if damagedNow != damagedTheirs {
+            changes.append(
+                BackupSettingChange(
+                    id: "general.filterDamagedStateDefault", title: "If the saved state is damaged", current: Self.damagedDefaultLabel(damagedNow),
+                    backup: Self.damagedDefaultLabel(damagedTheirs)))
+        }
+        return changes
+    }
+
+    /// The name of the damaged-state default as the Security settings show it.
+    static func damagedDefaultLabel(_ value: FilterDamagedDefault?) -> String {
+        switch value {
+        case nil, .allow?, .unknown?: "Let connections pass"
+        case .block?: "Block until protection runs"
+        }
+    }
+
+    /// The name of a fail mode as the General settings show it (a catalog key).
+    static func failModeLabel(_ mode: FilterFailMode) -> String {
+        switch mode {
+        case .allow: "Allow the connection"
+        case .denyOnOverload: "Block only when overloaded"
+        case .denyAll: "Block the connection"
+        case .unknown(let text): text
+        }
+    }
+}
+
+extension RuleRepository {
+    /// The settings object a backup carries, nil when it has none or it does not decode.
+    func carriedSettings(in result: LSBackupImportResult) -> AppSettings? {
+        guard let object = result.globalDefaults["openconnection-settings"] else { return nil }
+        return try? JSONDecoder().decode(AppSettings.self, from: object.jsonData)
+    }
+    /// Replaces rules, groups and profiles with a backup's. Our own settings object travels in `globalDefaults`; vendor keys are not read.
+    /// The file's settings are taken except the protected switches (the filter, the kill switch, Apple programs, `security`), which
+    /// stay as they are unless `applyProtectedSettings` says the user agreed on the review page.
+    public func restoreBackup(_ result: LSBackupImportResult, applyProtectedSettings: Bool = false) throws {
+        try guardEditing()
+        try requireCompleteForReplacement()
+        let before = settings
+        try commit(keepingOnlineLists(in: result.configuration.policy), profiles: result.configuration.profiles)
+        let now = self.now
+        ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
+        var names: [String: GroupMetadata] = [:]
+        for g in policy.groups ?? [] {
+            var meta = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)
+            // Where a list comes from is in no backup, so what is known here stays. A list the backup lacks has its name only here.
+            if let held = groupMetadata[g.id], held.subscriptionURL != nil {
+                if g.name == nil { meta.name = held.name }
+                (meta.kind, meta.subscriptionURL) = (held.kind, held.subscriptionURL)
+            }
+            names[g.id] = meta
+        }
+        groupMetadata = names
+        if let carried = carriedSettings(in: result) {
+            settings = before.taking(carried, protectedToo: applyProtectedSettings)
+        } else {
+            settings = before
+        }
+        if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
+        emit([.replaceConfiguration(configuration)])
+        persist()
+    }
+    /// The service goes on updating an online list whatever a restore brings, and would make its group again days later, without its name.
+    /// So a list the backup does not have stays, where the person can see it and remove it.
+    private func keepingOnlineLists(in restored: Policy) -> Policy {
+        let known = Set((restored.groups ?? []).map(\.id))
+        let lists = isRemote ? groups.filter { !known.contains($0.id) && groupMetadata[$0.id]?.subscriptionURL != nil } : []
+        guard !lists.isEmpty else { return restored }
+        var result = restored
+        result.groups = (restored.groups ?? []) + lists
+        let kept = Set(lists.map(\.id))
+        result.rules.append(contentsOf: policy.rules.filter { $0.groupID.map(kept.contains) == true })
+        return result
     }
 }
