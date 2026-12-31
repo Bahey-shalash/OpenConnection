@@ -20,6 +20,19 @@ extension UpdateControllerTests {
         #expect(try installedFolderEntries() == ["OpenConnection.app"], "no temp siblings may remain")
     }
 
+    /// The configuration holds the build the app was launched with, which after an install is no longer the one on disk.
+    @Test("an installed update is not offered again before the app is reopened, so the kept previous version stays")
+    func installedUpdateIsNotOfferedAgainBeforeTheAppIsReopened() async throws {
+        let item = Fixture.item()
+        serveFeed([item])
+        serveDownload(item)
+        let c = try controller()
+        _ = try c.install(try await c.stage(item))
+        #expect(try await c.checkForUpdate(force: true) == .upToDate)
+        #expect(await thrown { _ = try await c.stage(item) } as? UpdateError == UpdateError.downgradeRefused(current: 20, offered: 20))
+        #expect(c.previousVersion()?.build == 10)
+    }
+
     @Test("an install rolls back when the post-install verification fails")
     func rollbackWhenPostInstallVerificationFails() async throws {
         let item = Fixture.item()

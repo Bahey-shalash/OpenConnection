@@ -67,7 +67,7 @@ public final class UpdateController {
     public let configuration: UpdaterConfiguration
     public let store: any UpdateStateStore
     private let client: HTTPSClient
-    private let admission: BundleAdmission
+    private let verifier: any BundleVerifier
     private let unarchiver: Unarchiver
     private let installer: AtomicInstaller
     private let fileSystem: any FileSystem
@@ -88,11 +88,18 @@ public final class UpdateController {
         self.configuration = configuration
         self.store = store
         self.client = HTTPSClient(transport: transport, allowedHosts: configuration.allowedHosts, limits: configuration.limits)
-        admission = BundleAdmission(runningApp: configuration.runningApp, currentBuild: configuration.currentBuild, verifier: verifier)
+        self.verifier = verifier
         self.unarchiver = unarchiver ?? DittoUnarchiver(fileSystem: fileSystem, clock: clock)
         self.fileSystem = fileSystem
         self.clock = clock
         self.installer = AtomicInstaller(backupDirectory: configuration.backupDirectory, fileSystem: fileSystem)
+    }
+
+    /// An update has to be newer than what is at the app's path now. After an install that is no longer the build the app was launched
+    /// with, and installing the same update again would replace the kept previous version with a copy of it.
+    private var admission: BundleAdmission {
+        let installed = (try? BundleInfo.read(from: configuration.runningApp))?.build ?? 0
+        return BundleAdmission(runningApp: configuration.runningApp, currentBuild: max(configuration.currentBuild, installed), verifier: verifier)
     }
 
     // MARK: Check
@@ -128,7 +135,8 @@ public final class UpdateController {
 
     /// Newest item that is on the chosen channel, newer by build, runnable on this OS and not skipped.
     func select(from cast: Appcast, prefs: UpdatePreferences, ignoreSkipped: Bool) -> AppcastItem? {
-        cast.items
+        let admission = self.admission
+        return cast.items
             .filter { prefs.channel == .beta || $0.channel == .stable }
             .filter { admission.isUpgrade(build: $0.build) }
             .filter { $0.minimumOS <= configuration.operatingSystem }
@@ -145,6 +153,7 @@ public final class UpdateController {
 
     /// Download, hash-check, unpack and admit the bundle. Nothing is installed.
     public func stage(_ item: AppcastItem) async throws -> StagedUpdate {
+        let admission = self.admission
         try admission.requireUpgrade(build: item.build)
         try URLPolicy.requireAllowed(item.downloadURL, hosts: configuration.allowedHosts)
         let dir = configuration.stagingRoot.appendingPathComponent(UUID().uuidString)
@@ -204,6 +213,8 @@ public final class UpdateController {
     public func install(_ staged: StagedUpdate, over target: URL? = nil) throws -> InstallReceipt {
         let dest = target ?? configuration.runningApp
         defer { discardStaging(staged.stagingDirectory) }
+        // Read before the swap: afterwards the app's path holds the new bundle.
+        let admission = self.admission
         let running = try admission.runningIdentity()
         return try installer.install(new: staged.bundle, over: dest) { [admission] in
             try admission.admit($0, as: .update(staged.item), matching: running)
