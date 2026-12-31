@@ -209,6 +209,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         public var welcomeShown = false
         /// The built-in telemetry blocklists were installed once; deleting one later does not bring it back.
         public var builtInBlocklistsInstalled = false
+        /// "Block ads too" was ticked in the welcome, and the public ad list is not added yet: only the background service can download it.
+        public var adListWanted = false
         /// LuLu's "Allow Apple programs": programs signed by Apple connect without asking when no rule covers them. Read by
         /// the service as `settings.general.allowApplePrograms`.
         public var allowApplePrograms = true
@@ -232,12 +234,13 @@ public struct AppSettings: Codable, Equatable, Sendable {
             filterFailMode = try c.decodeIfPresent(FilterFailMode.self, forKey: .filterFailMode) ?? .allow
             filterDamagedStateDefault = try c.decodeIfPresent(FilterDamagedDefault.self, forKey: .filterDamagedStateDefault)
             builtInBlocklistsInstalled = try c.decodeIfPresent(Bool.self, forKey: .builtInBlocklistsInstalled) ?? false
+            adListWanted = try c.decodeIfPresent(Bool.self, forKey: .adListWanted) ?? false
             showMenuBarExtra = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarExtra) ?? true
             welcomeShown = try c.decodeIfPresent(Bool.self, forKey: .welcomeShown) ?? false
         }
         enum Keys: String, CodingKey {
             case filterEnabled, filterResumesAt, showMenuBarExtra, welcomeShown, builtInBlocklistsInstalled, allowApplePrograms, blockAllTraffic
-            case filterFailMode, filterDamagedStateDefault
+            case filterFailMode, filterDamagedStateDefault, adListWanted
         }
     }
     public struct HotKeys: Codable, Equatable, Sendable {

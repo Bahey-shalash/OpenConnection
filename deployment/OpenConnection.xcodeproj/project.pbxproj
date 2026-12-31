@@ -544,6 +544,7 @@
 		B759672DE35BC2F8CF99006E /* SettingsText.swift in Sources */ = {isa = PBXBuildFile; fileRef = 67AC6E55EADA0837F6B1E1BA /* SettingsText.swift */; };
 		B7930EE0DA8EC7E36EE3E85D /* Clocks.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 767273743217025F9B4D64D9 /* Clocks.framework */; };
 		B7D3599035A99816EB538FEE /* PathWatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = D87FB78B456C55B105261ED2 /* PathWatch.swift */; };
+		B7DB224E63110BBBA0DBAE86 /* SuggestedLists.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81547E863AAC330EF29C7593 /* SuggestedLists.swift */; };
 		B955C8DD69E40DDDB4FB8925 /* TLSAuthentication.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9550FBF4102E2AE6B7ACCC9E /* TLSAuthentication.swift */; };
 		B9A940EF29C38F2756D83B32 /* TrafficHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 011AA07D6E4260303C32A00B /* TrafficHistory.swift */; };
 		B9B750FA5422A1704352B566 /* GeoLookup.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 8A2AB5D864716344E69A038C /* GeoLookup.framework */; };
@@ -1877,6 +1878,7 @@
 		7E3A9AB3A190AB54F9A6E060 /* Renewal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Renewal.swift; sourceTree = "<group>"; };
 		7F540D8EEC4F8C98DCB66325 /* ProtectionCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProtectionCommands.swift; sourceTree = "<group>"; };
 		80AD70B7CD36019BC6A5AE91 /* GeoArchive.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GeoArchive.swift; sourceTree = "<group>"; };
+		81547E863AAC330EF29C7593 /* SuggestedLists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestedLists.swift; sourceTree = "<group>"; };
 		81ED9BC4B557C0ACD3483133 /* PolicyExplanation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PolicyExplanation.swift; sourceTree = "<group>"; };
 		82471C016B7C9ADF18437CA3 /* AppProcess.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppProcess.swift; sourceTree = "<group>"; };
 		826087D6167DEA6CCFCF9203 /* FlowDecisionTable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FlowDecisionTable.swift; sourceTree = "<group>"; };
@@ -2822,6 +2824,7 @@
 				CEEE74F5396A83AA035F6013 /* SteadyLines.swift */,
 				7689EC6E1A9BF62ACC5322AA /* SubscriptionPresentation.swift */,
 				2C73507FFC2D3A656AFF0AE2 /* Subscriptions.swift */,
+				81547E863AAC330EF29C7593 /* SuggestedLists.swift */,
 				4FA72E14CAC5D7CCFE9312AB /* TemporaryVerdicts.swift */,
 				0E0FCC239C454D84D906E2C6 /* TextMorph.swift */,
 				3DDF09C5E886770DB1DA362C /* UninstallEraser.swift */,
@@ -4908,6 +4911,7 @@
 				87041AE9341E5A8BBE8CBC07 /* SubscriptionPresentation.swift in Sources */,
 				648912B6A97E91367C97D100 /* SubscriptionViews.swift in Sources */,
 				AA3A87BF602E09A938BDE899 /* Subscriptions.swift in Sources */,
+				B7DB224E63110BBBA0DBAE86 /* SuggestedLists.swift in Sources */,
 				7E2692BD0B4BAB5F67B27FCE /* SuggestedListsCard.swift in Sources */,
 				F945003124E70F8037603161 /* SuggestedRulesView.swift in Sources */,
 				E651454C81C04D84D4C4C594 /* TableScrollAnchor.swift in Sources */,

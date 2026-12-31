@@ -10,9 +10,11 @@ struct SuggestedListsCard: View {
 
     var body: some View {
         ToolCard(title: "Suggested Public Lists") {
-            ForEach(BuiltInBlocklists.suggestedSubscriptions) { item in
-                let subscribed = mirror.status.subscriptions.contains { $0.descriptor.url == item.url }
-                suggestion(item, subscribed: subscribed)
+            ForEach(SuggestedSubscription.Purpose.allCases, id: \.self) { purpose in
+                Text(verbatim: purpose.title).font(.caption.weight(.semibold)).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                ForEach(BuiltInBlocklists.suggestions(for: purpose)) { item in
+                    suggestion(item, subscribed: mirror.status.subscriptions.contains { $0.descriptor.url == item.url })
+                }
             }
             ToolNote("Lists that come with OpenConnection are already on this Mac. You find them on the Blocking page.")
         }
@@ -49,6 +51,6 @@ struct SuggestedListsCard: View {
         }
     }
     private func add(_ item: SuggestedSubscription) {
-        Task { await commands.run(item.url) { _ = try await mirror.addSubscription(url: item.url, name: item.name, kind: .blocklist) } }
+        Task { await commands.run(item.url) { _ = try await mirror.addSubscription(url: item.url, name: item.name, kind: .blocklist, interval: .weekly) } }
     }
 }

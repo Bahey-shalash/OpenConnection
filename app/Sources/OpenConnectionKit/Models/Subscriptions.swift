@@ -91,6 +91,8 @@ extension ConfigurationMirror {
             if repository.groups.contains(where: { $0.id == groupID }) { repository.groupMetadata[groupID] = metadata }
             status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
             repository.persist()
+            let known = BuiltInBlocklists.suggestedSubscriptions.first { $0.url == valid.absoluteString }
+            if let known, !known.letsThrough.isEmpty { try? await letLinksThrough(known.letsThrough, inList: groupID) }
             return info
         } catch {
             repository.groupMetadata.removeValue(forKey: groupID)

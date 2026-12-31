@@ -10,8 +10,8 @@ Plain-text domain lists that OpenConnection ships and installs as blocklists eff
 | google.txt | on | Google Analytics, Firebase logging and Crashlytics |
 | adobe.txt | on | Adobe analytics and Creative Cloud usage reporting |
 | apps.txt | on | Telemetry endpoints of other common apps and engines (Mozilla, Unity, Slack) |
-| apple.txt | off | Apple analytics and ad attribution; can affect some Apple features, so it starts switched off |
+| apple.txt | on | Apple analytics and ad attribution. Switch it off if an Apple feature misses something |
 
 Lists are curated by hand from public documentation and well-known blocklists. They aim at telemetry only, not ads or content: blocking them should not break an app. If something does break, switch the list off in that profile or remove the one entry, and please say so in the list's comments.
 
-Larger public lists (for example HaGeZi's native tracker lists, Peter Lowe's list) can be added as online lists from the same screen.
+Ads are the work of larger public lists. The welcome offers the one Pi-hole starts with (StevenBlack), and the Blocking page offers more, sorted by what they stop.

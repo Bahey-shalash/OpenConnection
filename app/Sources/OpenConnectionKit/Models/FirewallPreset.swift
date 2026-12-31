@@ -94,6 +94,7 @@ extension AppSettings {
         var general = general
         general.welcomeShown = fresh.general.welcomeShown
         general.builtInBlocklistsInstalled = fresh.general.builtInBlocklistsInstalled
+        general.adListWanted = fresh.general.adListWanted
         general.showMenuBarExtra = fresh.general.showMenuBarExtra
         return general == fresh.general && alert == fresh.alert && security == fresh.security && profiles == fresh.profiles && dns == fresh.dns
     }

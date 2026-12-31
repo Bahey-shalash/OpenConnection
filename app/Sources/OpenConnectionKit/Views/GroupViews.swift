@@ -506,7 +506,8 @@ struct NewBlocklistSheet: View {
     }
     var body: some View {
         SheetPage(
-            "Add an Online List", text: "The list comes from the site that offers it and is kept up to date. It can only block.", problem: typedProblem ?? error
+            "Add an Online List", text: "The list comes from the site that offers it and is renewed every week. It can only block.",
+            problem: typedProblem ?? error
         ) {
             CardSection {
                 RowField("Name", text: $name).focused($nameFocused)
@@ -527,7 +528,7 @@ struct NewBlocklistSheet: View {
         defer { busy = false }
         if mirror.isRemote {
             do {
-                _ = try await mirror.addSubscription(url: url, name: name, kind: .blocklist)
+                _ = try await mirror.addSubscription(url: url, name: name, kind: .blocklist, interval: .weekly)
                 if let g = repository.blocklists.first(where: { repository.groupName($0.id) == name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
                     onCreated(g)
                 }

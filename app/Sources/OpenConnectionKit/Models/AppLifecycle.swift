@@ -113,6 +113,11 @@ import PolicyCore
         } catch { controls.notice = tr("The built-in telemetry blocklists could not be added: %@", errorText(error)) }
     }
 
+    /// Adds the ad list the welcome promised. It says when that fails, and the next start tries again.
+    public func addWantedAdList() async {
+        do { try await store.mirror.addWantedAdList() } catch { controls.notice = tr("The list that blocks ads could not be added: %@", errorText(error)) }
+    }
+
     /// The app is quitting. After an uninstall that leaves nothing behind, what the app kept goes too. The app keeps nothing else on disk.
     public func willTerminate() {
         if activation.eraser?.hasErased == true { activation.eraser?.eraseTraces() }

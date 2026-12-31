@@ -67,6 +67,8 @@ extension AppSettings {
         var result = (try? AppSettings().applyingChanges(from: atLaunch, to: self)) ?? AppSettings()
         result.dns.profileResolvers = dns.profileResolvers.filter { atLaunch.dns.profileResolvers[$0.key] != $0.value }
         result.takeAppearance(from: self)
+        // The app may have been quit between the welcome and the permission. A program that wrote this could only have ads blocked.
+        result.general.adListWanted = general.adListWanted
         result = result.keepingProgramAccess(of: AppSettings())
         result.security.allowGlobalRuleEditing = false
         result.general.filterEnabled = true

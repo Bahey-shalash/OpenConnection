@@ -25,13 +25,23 @@ struct TourPresetChoice: Equatable {
     private(set) var picked: FirewallPreset?
     /// The person went on with it. The step then stays, although the Mac is no longer one without decisions.
     private(set) var isMade = false
+    /// "Block ads too". Nil until the page came up, or when the list is there already and the page does not ask.
+    var blocksAds: Bool?
     mutating func pick(_ preset: FirewallPreset) { picked = preset }
+    /// The first time, the calm choice and the ad list are ticked. They count only when the person goes on and has them before their eyes.
+    @MainActor mutating func begin(in repository: RuleRepository) {
+        let general = repository.settings.general
+        if !general.welcomeShown, picked == nil { picked = .balanced }
+        if blocksAds == nil, !repository.has(BuiltInBlocklists.adList) { blocksAds = !general.welcomeShown || general.adListWanted }
+    }
     func selected(current: FirewallPreset?) -> FirewallPreset? { picked ?? current }
     /// Whether the welcome has this step. Someone with rules or settings is not asked, unless they open the welcome again.
     @MainActor func isOffered(by repository: RuleRepository) -> Bool { isMade || repository.settings.general.welcomeShown || repository.isUnused }
     /// The background service may have answered while the page was open, and hold rules. Then nothing is changed.
     @MainActor mutating func make(in repository: RuleRepository, history: ChangeHistory) {
-        guard let picked, isOffered(by: repository) else { return }
+        guard isOffered(by: repository) else { return }
+        if let blocksAds, (try? repository.guardEditing()) != nil { repository.settings.general.adListWanted = blocksAds }
+        guard let picked else { return }
         isMade = true
         history.use(picked, in: repository)
     }
@@ -134,7 +144,11 @@ struct WelcomeTourView: View {
     private func go(_ next: Int) {
         forward = next > page
         // Going on is the person's word for what is ticked.
-        if shown == .preset, forward { choice.make(in: repository, history: history) }
+        if shown == .preset, forward {
+            choice.make(in: repository, history: history)
+            // With the service here already. Otherwise, and after a failure, it is added when the service comes.
+            Task { try? await mirror.addWantedAdList() }
+        }
         Motion.run(.standard) { page = next }
         // The cursor stays on the button that turned the page.
         SpokenNews.say(title(of: shown))
@@ -234,10 +248,21 @@ struct WelcomeTourView: View {
         VStack(alignment: .leading, spacing: 16) {
             heading("How strict should it be?", "You can change this at any time in Settings.")
             PresetCards(selected: choice.selected(current: repository.preset)) { choice.pick($0) }
-            Note("More lists are offered on the Blocking page. None is downloaded until you add it.")
+            if choice.blocksAds != nil { adsSwitch }
         }
-        // The first time, the calm choice is ticked. It counts only when the person goes on and has it before their eyes.
-        .onAppear { if !settingsStore.settings.general.welcomeShown, choice.picked == nil { choice.pick(.balanced) } }
+        .onAppear { choice.begin(in: repository) }
+    }
+    private var adsSwitch: some View {
+        Toggle(isOn: Binding(get: { choice.blocksAds == true }, set: { choice.blocksAds = $0 })) {
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Block ads too").font(.headline)
+                Text("Downloads the public list Pi-hole starts with, once protection is on and then every week. More lists are on the Blocking page.")
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        }
+        .toggleStyle(.switch).padding(Theme.Spacing.pt14)
+        .background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
     }
     private func heading(_ title: String, _ text: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {

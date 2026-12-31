@@ -150,6 +150,7 @@
     },
     "dnsProxy" : "{\"enabled\":true}",
     "general" : {
+      "adListWanted" : false,
       "allowApplePrograms" : true,
       "blockAllTraffic" : false,
       "builtInBlocklistsInstalled" : false,

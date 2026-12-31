@@ -10,14 +10,6 @@ public struct BuiltInBlocklist: Identifiable, Equatable, Sendable {
     public let onByDefault: Bool
 }
 
-/// A well-known public list offered as a one-click subscription. Nothing is downloaded until the person subscribes.
-public struct SuggestedSubscription: Identifiable, Equatable, Sendable {
-    public let id: String
-    public let name: String
-    public let summary: String
-    public let url: String
-}
-
 public enum BuiltInBlocklists {
     public static let catalogue: [BuiltInBlocklist] = [
         BuiltInBlocklist(
@@ -30,22 +22,8 @@ public enum BuiltInBlocklists {
         BuiltInBlocklist(id: "adobe", name: "Adobe Telemetry", summary: "Adobe analytics and Creative Cloud usage reporting.", onByDefault: true),
         BuiltInBlocklist(id: "apps", name: "Other App Telemetry", summary: "Mozilla, Unity and Slack telemetry endpoints.", onByDefault: true),
         BuiltInBlocklist(
-            id: "apple", name: "Apple Analytics", summary: "Apple analytics and ad attribution. Off at first: some Apple features may expect these.",
-            onByDefault: false)
-    ]
-    public static let suggestedSubscriptions: [SuggestedSubscription] = [
-        SuggestedSubscription(
-            id: "hagezi-apple", name: "HaGeZi Apple Native Tracker", summary: "Apple device telemetry, maintained by HaGeZi.",
-            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.apple-onlydomains.txt"),
-        SuggestedSubscription(
-            id: "hagezi-microsoft", name: "HaGeZi Windows/Office Native Tracker", summary: "Microsoft telemetry, maintained by HaGeZi.",
-            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.winoffice-onlydomains.txt"),
-        SuggestedSubscription(
-            id: "hagezi-amazon", name: "HaGeZi Amazon Native Tracker", summary: "Amazon device and app telemetry, maintained by HaGeZi.",
-            url: "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/wildcard/native.amazon-onlydomains.txt"),
-        SuggestedSubscription(
-            id: "peter-lowe", name: "Peter Lowe's Ad and Tracking List", summary: "A long-running list of ad and tracking sites.",
-            url: "https://pgl.yoyo.org/adservers/serverlist.php?hostformat=nohtml&showintro=0&mimetype=plaintext")
+            id: "apple", name: "Apple Analytics", summary: "Apple analytics and ad attribution. Switch it off if an Apple feature misses something.",
+            onByDefault: true)
     ]
     /// Where the shipped files live: the app bundle's `blocklists` folder, or `OPENCONNECTION_BLOCKLISTS_DIR` (development runs).
     public static var bundledDirectory: URL? {

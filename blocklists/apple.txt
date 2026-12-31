@@ -1,4 +1,4 @@
-# Apple analytics and ad attribution. Default: OFF: some Apple features may expect these.
+# Apple analytics and ad attribution. Default: on. Switch the list off if an Apple feature misses something.
 xp.apple.com                 # analytics for App Store, Apple Music, TV and others
 iadsdk.apple.com             # ad attribution
 api-adservices.apple.com     # AdServices attribution

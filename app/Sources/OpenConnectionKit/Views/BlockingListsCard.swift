@@ -103,7 +103,19 @@ struct BlockingListsCard: View {
                 }
             }
             Section("From the Web, Kept Up to Date") {
-                ForEach(BuiltInBlocklists.suggestedSubscriptions) { s in Button(s.name) { addList(s.name, s.url) } }
+                ForEach(SuggestedSubscription.Purpose.allCases, id: \.self) { purpose in
+                    Menu(purpose.title) {
+                        ForEach(BuiltInBlocklists.suggestions(for: purpose)) { list in
+                            Button {
+                                addList(list.name, list.url)
+                            } label: {
+                                Text(verbatim: list.name)
+                                Text(verbatim: tr(list.summary))
+                            }
+                            .disabled(repository.has(list))
+                        }
+                    }
+                }
                 Button("Another Web Address…") { addList("", "") }
             }
             Divider()

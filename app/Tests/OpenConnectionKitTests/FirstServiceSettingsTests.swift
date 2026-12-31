@@ -98,7 +98,8 @@ import Testing
         }
         #expect(
             taken == [
-                "general.showMenuBarExtra", "general.welcomeShown", "controlCenter.numericRates", "controlCenter.flashOnBlocked", "controlCenter.rateUnit",
+                "general.showMenuBarExtra", "general.welcomeShown", "general.adListWanted", "controlCenter.numericRates", "controlCenter.flashOnBlocked",
+                "controlCenter.rateUnit",
                 "controlCenter.menuBarStyle", "controlCenter.clickSwitchesProtection", "monitor.hierarchy", "monitor.range", "monitor.sort",
                 "monitor.floatOnTop", "monitor.refreshSeconds",
                 "monitor.showLog", "monitor.myLocation", "alert.alwaysShowPortDetails", "notifications.soundName"

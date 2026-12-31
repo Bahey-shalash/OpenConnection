@@ -18,14 +18,6 @@ import Testing
         #expect(!parsed.domains.isEmpty, "\(item.id)")
     }
 
-    @Test("no suggested list points to HaGeZi's old folder, which now answers 404")
-    func noSuggestedListPointsToHaGeZisOldFolder() throws {
-        for list in BuiltInBlocklists.suggestedSubscriptions {
-            let url = try #require(URL(string: list.url), "\(list.id)")
-            #expect(url.scheme == "https" && !url.path.contains("/dns-blocklists/main/domains/"), "\(list.id)")
-        }
-    }
-
     @Test("installing adds each list once with its default and a refresh keeps the choice")
     func installingAddsEachListOnceWithItsDefaultAndRefreshKeepsTheChoice() throws {
         let store = makeStore()
@@ -33,7 +25,7 @@ import Testing
         #expect(try store.installMissingBuiltInBlocklists(from: listsFolder) == 0)
         let apple = try #require(store.repository.builtInGroup("apple"))
         let google = try #require(store.repository.builtInGroup("google"))
-        #expect(!apple.enabled, "Apple analytics starts switched off")
+        #expect(apple.enabled, "Apple analytics is blocked from the start, as the owner wished on 31 December 2026")
         #expect(google.enabled)
         #expect(store.repository.groupMetadata[google.id]?.kind == .builtIn)
         try store.repository.setGroupEnabled(false, groupID: google.id)

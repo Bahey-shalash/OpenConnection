@@ -290,6 +290,7 @@ public struct AppPorts {
                     // The service may have started just now, and the filter finds it a little later.
                     if self.controls.protection.isBroken || self.controls.isReturning { self.controls.beginStart() }
                     self.lifecycle.installBuiltInBlocklistsOnce()
+                    await self.lifecycle.addWantedAdList()
                 }
             } else {
                 if self.store.isRemote { self.controls.serviceLeft() }

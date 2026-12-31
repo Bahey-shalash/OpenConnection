@@ -1111,17 +1111,6 @@
         }
       }
     },
-    "Apple analytics and ad attribution. Off at first: some Apple features may expect these.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apple-Analyse und Werbeattribution. Zunächst aus: manche Apple-Funktionen erwarten diese Server."
-          }
-        }
-      }
-    },
     "Application": {
       "extractionState": "manual",
       "localizations": {
@@ -12921,17 +12910,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein Helfer ist ein Programm, über das sich die App verbindet, etwa die Shell im Terminal."
-          }
-        }
-      }
-    },
-    "A long-running list of ad and tracking sites.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine altbewährte Liste von Werbe- und Tracking-Websites."
           }
         }
       }
@@ -25696,17 +25674,6 @@
         }
       }
     },
-    "The list comes from the site that offers it and is kept up to date. It can only block.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste kommt von der Website, die sie anbietet, und wird aktuell gehalten. Sie kann nur blockieren."
-          }
-        }
-      }
-    },
     "This may not have been hidden. Refresh before you try again. (%@)": {
       "extractionState": "manual",
       "localizations": {
@@ -27327,13 +27294,189 @@
         }
       }
     },
-    "More lists are offered on the Blocking page. None is downloaded until you add it.": {
+    "Apple analytics and ad attribution. Switch it off if an Apple feature misses something.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Auf der Seite „Blockierung“ werden weitere Listen angeboten. Keine wird geladen, bevor Sie sie hinzufügen."
+            "value": "Apple-Analyse und Werbezuordnung. Schalten Sie die Liste aus, wenn einer Apple-Funktion etwas fehlt."
+          }
+        }
+      }
+    },
+    "Ads and Trackers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Werbung und Tracker"
+          }
+        }
+      }
+    },
+    "Malware, Phishing and Scams": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schadsoftware, Phishing und Betrug"
+          }
+        }
+      }
+    },
+    "Telemetry of One Maker": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telemetrie einzelner Hersteller"
+          }
+        }
+      }
+    },
+    "Ways Around the Blocking": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umwege um die Blockierung"
+          }
+        }
+      }
+    },
+    "The list Pi-hole starts with. About 85,000 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste, mit der Pi-hole beginnt. Rund 85.000 Websites."
+          }
+        }
+      }
+    },
+    "Made not to break websites. About 71,000 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Darauf ausgelegt, dass Websites weiter funktionieren. Rund 71.000 Websites."
+          }
+        }
+      }
+    },
+    "Blocks the most and needs the most memory. About 200,000 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blockiert am meisten und braucht am meisten Arbeitsspeicher. Rund 200.000 Websites."
+          }
+        }
+      }
+    },
+    "Small and long-running. About 3,500 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klein und altbewährt. Rund 3.500 Websites."
+          }
+        }
+      }
+    },
+    "Malware, phishing and spying. About 130,000 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schadsoftware, Phishing und Spionage. Rund 130.000 Websites."
+          }
+        }
+      }
+    },
+    "Websites that steal passwords. About 147,000 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites, die Passwörter stehlen. Rund 147.000 Websites."
+          }
+        }
+      }
+    },
+    "Fake shops, scams and hidden subscriptions. About 10,000 sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Falsche Shops, Betrug und Abofallen. Rund 10.000 Websites."
+          }
+        }
+      }
+    },
+    "Stops apps that look names up on their own to get past the blocking. Also stops iCloud Private Relay.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stoppt Programme, die Namen selbst nachschlagen und so die Blockierung umgehen. Stoppt auch iCloud Privat-Relay."
+          }
+        }
+      }
+    },
+    "The list that blocks ads could not be added: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste gegen Werbung konnte nicht hinzugefügt werden: %@"
+          }
+        }
+      }
+    },
+    "Block ads too": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch Werbung blockieren"
+          }
+        }
+      }
+    },
+    "Downloads the public list Pi-hole starts with, once protection is on and then every week. More lists are on the Blocking page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lädt die öffentliche Liste, mit der Pi-hole beginnt, sobald der Schutz an ist, und danach jede Woche. Weitere Listen finden Sie auf der Seite „Blockierung“."
+          }
+        }
+      }
+    },
+    "The list comes from the site that offers it and is renewed every week. It can only block.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste kommt von der Website, die sie anbietet, und wird jede Woche erneuert. Sie kann nur blockieren."
           }
         }
       }
