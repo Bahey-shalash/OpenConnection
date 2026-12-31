@@ -210,31 +210,14 @@ struct WelcomeTourView: View {
             }
             .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
             if activation.canRunFilter {
-                // macOS can list a part as on that does not answer. Its line says so then.
-                if ActivationComponent.allCases.allSatisfy({ activation.shownState($0, protection: controls.protection).isActive }) {
+                if allAnswer {
                     Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
                         .spoken(tr("Everything is running."))
                 }
                 // Rules made before the service is there would not reach it.
                 if repository.preset == .strict, mirror.isRemote { strictOffer.transition(.card) }
             } else {
-                // One button: once macOS waits for the person's word, it turns into the way there.
-                HStack(spacing: 12) {
-                    Button {
-                        if waits { activation.openApprovalSettings() } else { Task { await activation.activateRequired() } }
-                    } label: {
-                        MorphingText(waits ? tr("Open System Settings") : tr("Turn On"))
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(!waits && !activation.busy.isEmpty)
-                    .motion(.word, value: waits)
-                    Text(
-                        verbatim: waits
-                            ? tr("Turn OpenConnection on there, then come back. This page notices by itself.")
-                            : tr("macOS asks for your permission in System Settings. Come back here afterwards.")
-                    )
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
-                }
-                .transition(.card)
+                turnOnButton.transition(.card)
             }
         }
         .motion(.standard, value: activation.states)
@@ -242,6 +225,24 @@ struct WelcomeTourView: View {
         // The permission is given in System Settings, so look again when the person comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await activation.refreshFromSystem() }
+        }
+    }
+    /// One button: once macOS waits for the person's word, it turns into the way there.
+    private var turnOnButton: some View {
+        HStack(spacing: 12) {
+            Button {
+                if waits { activation.openApprovalSettings() } else { Task { await activation.activateRequired() } }
+            } label: {
+                MorphingText(waits ? tr("Open System Settings") : tr("Turn On"))
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(!waits && !activation.busy.isEmpty)
+            .motion(.word, value: waits)
+            Text(
+                verbatim: waits
+                    ? tr("Turn OpenConnection on there, then come back. This page notices by itself.")
+                    : tr("macOS asks for your permission in System Settings. Come back here afterwards.")
+            )
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
         }
     }
     /// With Strict the apps that are here already are cut off, unless they are allowed now.
@@ -252,6 +253,8 @@ struct WelcomeTourView: View {
         }
     }
 
+    /// macOS can list a part as on that does not answer. Its line says so then.
+    private var allAnswer: Bool { ActivationComponent.allCases.allSatisfy { activation.shownState($0, protection: controls.protection).isActive } }
     /// macOS waits for the person's word in System Settings.
     private var waits: Bool { ActivationComponent.allCases.contains { activation.state($0) == .awaitingUserApproval } }
 

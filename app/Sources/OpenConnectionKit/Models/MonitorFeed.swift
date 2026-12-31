@@ -177,8 +177,7 @@ import PolicyWire
     private func refreshLight(traffic: any TrafficSource, now: Date) async {
         if showsRate() {
             // Without an answer the speed is not known. The last one must not stand still for the one of now.
-            let points = try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
-            recent = points.map(MonitorAggregator.chart) ?? []
+            recent = (try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))).map(MonitorAggregator.chart) ?? []
         }
         guard !hasData || abs(now.timeIntervalSince(lastFull)) >= idleFullRefresh else { return }
         lastFull = now
