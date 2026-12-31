@@ -60,7 +60,9 @@ private extension Double {
 /// The map of the Network Monitor: a MapKit map over the whole centre column, with one pin per server place (ring sized by
 /// traffic, tinted by verdict), arcs from My Location, city pills and zoom buttons. Selecting a row flies the camera to that
 /// row's servers, down to the street for a domain or a host, as in the reference.
-struct GeoMapView: View {
+///
+/// Compared by what it is given: the page around it is made again for every new number in its list, which is nothing to the map.
+struct GeoMapView: View, @preconcurrency Equatable {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(SettingsStore.self) private var settingsStore
     /// Places of the row selected in the connection list. Their arcs are drawn and the other pins fade.
@@ -87,14 +89,16 @@ struct GeoMapView: View {
     @State private var visibleRegion = GeoMapView.world
     /// What the camera shows once it rests. The names of the places are laid out for it, so they move aside after a zoom and not during it.
     @State private var visibleRect: MKMapRect?
+    /// What it shows now, also on its way. Only the pins read it.
+    @State private var camera = LiveCamera()
     /// Where the hanging pills sit: this far apart (map points) below or above My Location. Worked out when the camera is framed
     /// and kept while it is moved by hand, so the pills stay put on the map like everything else on it.
     @State private var dockStep = MKMapRect.world.height / 14
     @State private var dockBelow = true
     /// False when the camera has left My Location: the pills then sit at the map's left edge so they can still be clicked.
     @State private var meOnScreen = true
-    /// Set by the zoom buttons and cleared by `fit`, so that the camera, once moved by hand, stays where it was put.
-    @State private var zoomedByHand = false
+    /// Set by a hand on the map and by the zoom buttons, and cleared by `fit`, so that the camera, once moved by hand, stays where it was put.
+    @State private var movedByHand = false
     @State private var size = CGSize(width: 800, height: 600)
     /// The camera is first framed once the real size is known; framing for the placeholder size put places under the inspector.
     @State private var sized = false
@@ -117,13 +121,15 @@ struct GeoMapView: View {
     static let world = MKCoordinateRegion(
         center: CLLocationCoordinate2D(latitude: 25, longitude: 10), span: MKCoordinateSpan(latitudeDelta: 130, longitudeDelta: 300))
 
+    static func == (a: GeoMapView, b: GeoMapView) -> Bool {
+        a.highlighted == b.highlighted && a.closeUp == b.closeUp && a.trailingInset == b.trailingInset && a.preview == b.preview
+    }
+
     // MARK: what is drawn
 
-    /// Which places matter right now, and which get arcs and pills (see `GeoMapFocus`).
+    /// Which places matter right now, and which get arcs and pills (see `GeoMapFocus`). It goes through all places, so `body` asks once and
+    /// hands it on.
     private var mapFocus: GeoMapFocus { GeoMapFocus(placed: geo.placed, highlighted: highlighted, selection: geo.selection, closeUp: closeUp) }
-    private var highlightedMarkers: [GeoMarker] { mapFocus.highlightedMarkers }
-    private var focus: [GeoMarker] { mapFocus.focus }
-    private var hasFocus: Bool { mapFocus.hasFocus }
     /// Everything the camera follows, as one value. A click on a row changes several of them at once, and one flight per change stopped the
     /// first flight halfway, with the place cut off at the edge.
     private struct CameraKey: Equatable {
@@ -137,11 +143,9 @@ struct GeoMapView: View {
             return key
         }
     }
-    private var cameraKey: CameraKey {
-        let focus = mapFocus
-        return CameraKey(focus: focus.focusKey, places: focus.placesKey, inset: trailingInset, me: me)
+    private func cameraKey(_ focus: GeoMapFocus) -> CameraKey {
+        CameraKey(focus: focus.focusKey, places: focus.placesKey, inset: trailingInset, me: me)
     }
-    private var movedByHand: Bool { zoomedByHand || position.positionedByUser }
     /// Places that cannot be drawn (local network, unknown), docked at the left edge of the map.
     private var docked: [GeoMarker] { geo.unplaced }
     /// Whether anything goes through Private Relay. Kept here by `RelayReader`, see there.
@@ -150,32 +154,27 @@ struct GeoMapView: View {
     // MARK: body
 
     var body: some View {
+        let focus = mapFocus
         VStack(spacing: 0) {
-            ZStack(alignment: .topLeading) {
-                if look == .plot { plot } else if onScreen && begun { if preview && !needsLiveMap { picture } else { map } } else { Color.black }
-                if movingMe, let point = pointOfMe {
-                    MapLocationMover(at: point, me: me, canUndo: !movedFrom.isEmpty, drop: moveMe, undo: undoMove, done: { movingMe = false })
+            surface(focus)
+                .overlay(alignment: .bottomTrailing) {
+                    if look != .plot && !preview {
+                        zoomButtons.onePart().padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34)
+                    }
                 }
-                if !preview && !movingMe { lookMenu.padding(Theme.Spacing.pt10) }
-            }
-            .overlay(alignment: .bottomTrailing) {
-                if look != .plot && !preview {
-                    zoomButtons.onePart().padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.bottom, Theme.Spacing.pt34)
+                .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, Theme.Spacing.pt10) } }
+                .onGeometryChange(for: CGSize.self) {
+                    $0.size
+                } action: {
+                    measured($0)
                 }
-            }
-            .overlay(alignment: .bottomLeading) { if look == .plot { dockedPills.padding(.bottom, Theme.Spacing.pt10) } }
-            .onGeometryChange(for: CGSize.self) {
-                $0.size
-            } action: {
-                measured($0)
-            }
-            .environment(\.colorScheme, .dark)
-            .clipShape(RoundedRectangle(cornerRadius: preview ? Theme.Radius.pt14 : 0))
-            // The preview is a picture whose pins lead nowhere, so neither pointer nor screen reader finds them.
-            .allowsHitTesting(!preview).accessibilityHidden(preview).overlay { if preview { previewCover } }
+                .environment(\.colorScheme, .dark)
+                .clipShape(RoundedRectangle(cornerRadius: preview ? Theme.Radius.pt14 : 0))
+                // The preview is a picture whose pins lead nowhere, so neither pointer nor screen reader finds them.
+                .allowsHitTesting(!preview).accessibilityHidden(preview).overlay { if preview { previewCover } }
             if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
-        .onChange(of: cameraKey) { old, new in
+        .onChange(of: cameraKey(focus)) { old, new in
             // Places that come and go with the traffic do not take the camera from a person who moved it by hand. While My Location is in the
             // hand the camera holds still.
             if movingMe { return }
@@ -193,6 +192,23 @@ struct GeoMapView: View {
         .sheet(isPresented: $searchingPlace) { PlaceSearchSheet { monitor.myLocation = $0 } }
     }
 
+    /// The map, its picture or the plot, with what lies straight on it.
+    private func surface(_ focus: GeoMapFocus) -> some View {
+        ZStack(alignment: .topLeading) {
+            if look == .plot {
+                plot(focus)
+            } else if onScreen && begun {
+                if preview && !needsLiveMap { picture(focus) } else { map(focus) }
+            } else {
+                Color.black
+            }
+            if movingMe, let point = pointOfMe {
+                MapLocationMover(at: point, me: me, canUndo: !movedFrom.isEmpty, drop: moveMe, undo: undoMove, done: { movingMe = false })
+            }
+            if !preview && !movingMe { lookMenu.padding(Theme.Spacing.pt10) }
+        }
+    }
+
     private func measured(_ new: CGSize) {
         let isResized = sized && new != size
         size = new
@@ -207,7 +223,7 @@ struct GeoMapView: View {
         begun = true
         // The page opens with the places already in view, or as a person left it. Only later changes are flights.
         if !preview, let last = monitor.camera {
-            zoomedByHand = true
+            movedByHand = true
             position = .rect(MKMapRect(x: last.x, y: last.y, width: last.width, height: last.height))
         } else {
             fit(flying: false)
@@ -349,14 +365,14 @@ struct GeoMapView: View {
         var region = visibleRegion
         region.span.latitudeDelta = max(0.05, min(170, region.span.latitudeDelta * factor))
         region.span.longitudeDelta = max(0.05, min(340, region.span.longitudeDelta * factor))
-        zoomedByHand = true
+        movedByHand = true
         Motion.run(.standard) { position = .region(region) }
     }
 
     private func scope() {
-        guard MapHands.scopeShowsWorld(hasSelection: hasFocus, movedByHand: movedByHand) else { return fit() }
+        guard MapHands.scopeShowsWorld(hasSelection: mapFocus.hasFocus, movedByHand: movedByHand) else { return fit() }
         // Chosen by hand, so that traffic that comes and goes leaves the camera there.
-        zoomedByHand = true
+        movedByHand = true
         placeDock(in: .world)
         Motion.run(.camera) { position = .region(Self.world) }
     }
@@ -365,19 +381,10 @@ struct GeoMapView: View {
 
     private func clicked(at point: CGPoint) {
         // The second click of a double click zooms the map and takes no second step.
-        guard !preview, !MapHands.isLaterClick(NSApp.currentEvent), let project = projection else { return }
-        let mine = project(me.coordinate)
-        func square(_ centre: CGPoint, _ half: CGFloat) -> CGRect { CGRect(x: centre.x - half, y: centre.y - half, width: 2 * half, height: 2 * half) }
-        if square(mine, 20).contains(point) { return startMoving() }
-        var taken = geo.placed.compactMap { place in
-            place.latitude.flatMap { lat in place.longitude.map { square(project(CLLocationCoordinate2D(latitude: lat, longitude: $0)), radius(place) + 6) } }
-        }
-        for (i, item) in dockItems.enumerated() {
-            let at = project(dockCoordinate(i))
-            let width = PinName.size(item.title + " 0000", style: .callout).width + 28
-            taken.append(CGRect(x: at.x - width / 2, y: dockBelow ? at.y : at.y - 28, width: width, height: 28))
-        }
-        if MapHands.isEmpty(point, between: taken) { backOut?() }
+        guard !preview, !MapHands.isLaterClick(NSApp.currentEvent), let project = camera.projection else { return }
+        let scene = scene(mapFocus)
+        if scene.myMark(project).contains(point) { return startMoving() }
+        if MapHands.isEmpty(point, between: scene.marks(project)) { backOut?() }
     }
     private var pointOfMe: CGPoint? {
         if look == .plot { return CGPoint(x: (me.longitude + 180) / 360 * size.width, y: (90 - me.latitude) / 180 * size.height) }
@@ -386,7 +393,7 @@ struct GeoMapView: View {
     private func startMoving() {
         movedFrom = []
         // The camera stays where it is, so that the pin lands where it is dropped.
-        zoomedByHand = true
+        movedByHand = true
         movingMe = true
     }
     private func moveMe(to point: CGPoint) {
@@ -425,20 +432,22 @@ struct GeoMapView: View {
         return kept
     }
     private func fit(flying: Bool = true) {
-        zoomedByHand = false
+        movedByHand = false
+        let focus = mapFocus
         let coordinate = { (m: GeoMarker) in m.latitude.flatMap { lat in m.longitude.map { CLLocationCoordinate2D(latitude: lat, longitude: $0) } } }
         let rect: MKMapRect
-        if !highlightedMarkers.isEmpty {
+        if !focus.highlightedMarkers.isEmpty {
             // A selected row: fly to its servers only, at city scale for a program and street scale for a domain or host.
-            let coordinates = highlightedMarkers.compactMap(coordinate)
+            let coordinates = focus.highlightedMarkers.compactMap(coordinate)
             guard let first = coordinates.first else { return }
             let meters: Double = closeUp ? 5_000 : 40_000
             rect = Self.rect(fitting: coordinates, minimum: meters * MKMapPointsPerMeterAtLatitude(first.latitude))
         } else {
-            let places = Self.framed(focus, selection: hasFocus).compactMap(coordinate)
+            let places = Self.framed(focus.focus, selection: focus.hasFocus).compactMap(coordinate)
             // A selection with nothing on the map (Local Network, Unknown Location) leaves the camera where it is, as in the reference.
-            if hasFocus && places.isEmpty { return }
-            let coordinates = Self.together(hasFocus ? places + [me.coordinate] : [me.coordinate] + places, in: size, trailingInset: trailingInset)
+            if focus.hasFocus && places.isEmpty { return }
+            let coordinates = Self.together(
+                focus.hasFocus ? places + [me.coordinate] : [me.coordinate] + places, in: size, trailingInset: trailingInset)
             guard places.count > 0 else {
                 placeDock(in: .world)
                 move(to: .region(Self.world), flying: flying)
@@ -448,7 +457,7 @@ struct GeoMapView: View {
         }
         // A map rect, unlike a region, is always shown whole whatever the pane's aspect ratio (a region was clipped at the sides).
         var framed = Self.rect(rect, in: size, trailingInset: trailingInset)
-        if !dockItems.isEmpty, highlightedMarkers.isEmpty {
+        if !dockItems.isEmpty, focus.highlightedMarkers.isEmpty {
             framed = Self.withRoom(framed, beside: MKMapPoint(me.coordinate), in: size, trailingInset: trailingInset)
         }
         placeDock(in: framed)
@@ -547,14 +556,15 @@ struct GeoMapView: View {
             if still != nil { AppleMapsMark() }
         }
     }
-    private var picture: some View {
-        ZStack {
+    private func picture(_ focus: GeoMapFocus) -> some View {
+        let scene = scene(focus)
+        return ZStack {
             Color.black
             if let still, let point = StillPins.projection(of: still.request.rect, on: still.request.size) {
                 ZStack {
                     Image(decorative: still.image, scale: 1).resizable()
                     StillLines(scene: scene, point: point)
-                    StillPins(scene: scene, geo: geo, point: point)
+                    StillPins(scene: scene, monitor: monitor, isInteractive: false, size: still.request.size, point: point)
                 }
                 // While the window changes its size the last picture stays as it is.
                 .frame(width: still.request.size.width, height: still.request.size.height).transition(.opacity)
@@ -591,38 +601,46 @@ struct GeoMapView: View {
 
     // MARK: map
 
-    private var map: some View {
-        mapContent.overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, Theme.Spacing.pt34) } }
+    private func map(_ focus: GeoMapFocus) -> some View {
+        mapContent(scene(focus)).overlay(alignment: .bottomLeading) { if !meOnScreen { dockedPills.padding(.bottom, Theme.Spacing.pt34) } }
     }
-    private var mapContent: some View {
-        MapCanvas(scene: scene, isInteractive: !preview, camera: position, position: $position, monitor: monitor) { context in
-            // MapKit also reports a rest after it drew the same place again.
-            if visibleRect.map({ !MKMapRectEqualToRect($0, context.rect) }) ?? true {
-                visibleRegion = context.region
-                visibleRect = context.rect
-            }
-            meOnScreen = shows(context.region)
-            if !preview {
-                // MapKit does not always show the rect it was given: pills spaced for that one ended under its logo and the zoom buttons.
-                if !movedByHand, meOnScreen, !dockItems.isEmpty { placeDock(in: context.rect) }
-                let r = context.rect
-                monitor.camera = movedByHand ? MapCameraMemory(x: r.minX, y: r.minY, width: r.width, height: r.height) : nil
-            }
-        }
-        .equatable()
+    private func mapContent(_ scene: MapScene) -> some View {
+        MapCanvas(
+            scene: scene, isInteractive: !preview, position: position, size: size, camera: camera, taken: cameraTaken, rested: cameraRested
+        )
+        .overlay { LivePins(scene: scene, camera: camera, isInteractive: !preview, monitor: monitor).equatable() }
         .onTapGesture(coordinateSpace: .local) { clicked(at: $0) }
-        .onAppear { if !preview { MapScrollZoom.shared.start() } }
-        .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
-        .overlay { if preview, let point = projection { StillPins(scene: scene, geo: geo, point: point) } }
         .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
     }
-    private var scene: MapScene {
-        let focus = mapFocus
-        return MapScene(
-            me: me, arcs: MapScene.arcs(focus), pins: pins(nameSides, focus: focus), pills: dockItems, pillsHangBelow: dockBelow,
-            isSatellite: look == .satellite,
-            // Zoomed far out, MapKit turns a relief map into a globe, which hides the pins and bends the arcs.
-            showsRelief: visibleRegion.span.longitudeDelta <= 100, trailingInset: trailingInset, bits: bits)
+    private func cameraTaken() {
+        movedByHand = true
+        // Else the way back to the place it was taken from would be no change.
+        position = .automatic
+    }
+    private func cameraRested(_ rect: MKMapRect, _ region: MKCoordinateRegion) {
+        // MapKit also reports a rest after it drew the same place again.
+        if visibleRect.map({ !MKMapRectEqualToRect($0, rect) }) ?? true {
+            visibleRegion = region
+            visibleRect = rect
+        }
+        meOnScreen = shows(region)
+        if !preview {
+            // MapKit does not always show the rect it was given: pills spaced for that one ended under its logo and the zoom buttons.
+            if !movedByHand, meOnScreen, !dockItems.isEmpty { placeDock(in: rect) }
+            monitor.camera = movedByHand ? MapCameraMemory(x: rect.minX, y: rect.minY, width: rect.width, height: rect.height) : nil
+        }
+    }
+    private func scene(_ focus: GeoMapFocus) -> MapScene {
+        // Zoomed far out, MapKit turns a relief map into a globe, which hides the pins and bends the arcs. A satellite map with relief is a globe
+        // much sooner and hilly close up, and never says where it really draws a place: the pins stood up to 100 points beside theirs.
+        let showsRelief = look != .satellite && visibleRegion.span.longitudeDelta <= 100
+        var scene = MapScene(
+            me: me, arcs: MapScene.arcs(focus), pins: [], pills: dockItems, pillsHangBelow: dockBelow, isSatellite: look == .satellite,
+            showsRelief: showsRelief, trailingInset: trailingInset, bits: bits)
+        // The names make room for the pills, so they come after them.
+        let names = projection.map { nameSides(focus, beside: scene, on: size, $0) } ?? [:]
+        scene.pins = pins(names, focus: focus)
+        return scene
     }
 
     private var emptyNote: some View {
@@ -641,39 +659,35 @@ struct GeoMapView: View {
             return MapScene.Pin(m, radius: radius(m), isChosen: isChosen, isFaded: hasFocus && !isChosen, name: names[m.id])
         }
     }
-    /// Which places show their name, and on which side of the pin.
-    private var nameSides: [String: GeoLabelLayout.Side] {
-        projection.map { nameSides($0) } ?? [:]
-    }
     /// Where a place is on the map while the camera rests, or nil before MapKit has shown anything.
     private var projection: ((CLLocationCoordinate2D) -> CGPoint)? { visibleRect.flatMap { StillPins.projection(of: $0, on: size) } }
-    private func nameSides(in box: CGSize? = nil, _ project: (CLLocationCoordinate2D) -> CGPoint) -> [String: GeoLabelLayout.Side] {
-        let focus = mapFocus
-        let area = box ?? size
-        func square(_ centre: CGPoint, _ half: CGFloat) -> CGRect { CGRect(x: centre.x - half, y: centre.y - half, width: 2 * half, height: 2 * half) }
+    /// Which places show their name, and on which side of the pin. `scene` holds the pills they make room for; the plot has none.
+    private func nameSides(
+        _ focus: GeoMapFocus, beside scene: MapScene?, on area: CGSize, _ project: (CLLocationCoordinate2D) -> CGPoint
+    ) -> [String: GeoLabelLayout.Side] {
         func point(_ m: GeoMarker) -> CGPoint { project(CLLocationCoordinate2D(latitude: m.latitude ?? 0, longitude: m.longitude ?? 0)) }
-        var taken = [square(project(me.coordinate), 18)]
-        if box == nil {
-            for (i, item) in dockItems.enumerated() {
-                let at = project(dockCoordinate(i))
+        var taken = [CGRect.square(around: project(me.coordinate), half: 18)]
+        if let scene {
+            taken += scene.pills.map { pill in
                 // Room for as many digits, whatever they are: the names beside it must not move with each connection.
-                let digits = String(geo.place(item.id)?.connections ?? 1_000).count
-                let pill = PinName.size(item.title + " " + String(repeating: "0", count: digits), style: .callout)
-                taken.append(CGRect(x: at.x - pill.width / 2 - 14, y: dockBelow ? at.y : at.y - 28, width: pill.width + 28, height: 28))
+                let digits = String(geo.place(pill.id)?.connections ?? 1_000).count
+                return scene.pillMark(pill, count: String(repeating: "0", count: digits), project)
             }
+            if !preview { taken.append(AppleMapsCredit.strip(on: area)) }
         }
         let pins = focus.nameCandidates.map { m in
             GeoLabelLayout.Pin(id: m.id, centre: point(m), radius: radius(m), label: PinName.size(GeoPlaceText.pillCaption(m), style: .caption1))
         }
         let layout = GeoLabelLayout(bounds: CGRect(x: 0, y: 0, width: area.width - trailingInset, height: area.height).insetBy(dx: 6, dy: 6), taken: taken)
-        return layout.sides(for: pins, among: focus.placed.prefix(GeoMapFocus.thinArcLimit).map { square(point($0), radius($0)) }, limit: focus.nameLimit)
+        let others = focus.placed.prefix(GeoMapFocus.thinArcLimit).map { CGRect.square(around: point($0), half: radius($0)) }
+        return layout.sides(for: pins, among: others, limit: focus.nameLimit)
     }
 
     /// The same places on a plain longitude and latitude grid. It needs no map tiles, so it works offline.
-    private var plot: some View {
+    private func plot(_ focus: GeoMapFocus) -> some View {
         GeometryReader { box in
             let point = { (lat: Double, lon: Double) in CGPoint(x: (lon + 180) / 360 * box.size.width, y: (90 - lat) / 180 * box.size.height) }
-            let names = nameSides(in: box.size) { point($0.latitude, $0.longitude) }
+            let names = nameSides(focus, beside: nil, on: box.size) { point($0.latitude, $0.longitude) }
             ZStack {
                 Canvas { context, size in
                     for lon in stride(from: -180.0, through: 180.0, by: 30.0) {
@@ -691,7 +705,7 @@ struct GeoMapView: View {
                         context.stroke(line, with: .color(.secondary.opacity(lat == 0 ? 0.6 : 0.25)), lineWidth: lat == 0 ? 1.2 : 0.6)
                     }
                 }
-                ForEach(pins(names, focus: mapFocus)) { pin in
+                ForEach(pins(names, focus: focus)) { pin in
                     MapPin(pin: pin, geo: geo, isButton: !preview, bits: bits).position(point(pin.latitude, pin.longitude))
                 }
                 MyPin(me: me).position(point(me.latitude, me.longitude))
@@ -779,59 +793,5 @@ struct GeoPlacesList: View {
         case .localNetwork: "house.fill"
         case .unknown: "questionmark.circle"
         }
-    }
-}
-
-/// Scrolling zooms the map around the pointer, as in most map apps, when the scroll comes from a mouse wheel (no gesture phase)
-/// or with Option or Command held. Two-finger scrolling on a trackpad still pans and a pinch still zooms (MapKit's own). In a
-/// virtual machine pinches never reach the guest's apps and scrolling arrives as wheel events, so this is how one zooms there.
-@MainActor final class MapScrollZoom {
-    static let shared = MapScrollZoom()
-    private(set) var monitor: Any?
-    /// The maps on screen now. The app hears of every scroll only while there is one: the monitor used to stay for good after the first map.
-    private var maps = 0
-    /// The map width is multiplied by 2^(-delta × factor): precise (pixel) deltas are much smaller than wheel lines.
-    private static let preciseFactor = 0.006, lineFactor = 0.12
-    private static let narrowest = MKMapRect.world.width / 200_000
-
-    func start() {
-        maps += 1
-        guard monitor == nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { event in Self.zoom(event) ? nil : event }
-    }
-
-    func stop() {
-        maps = max(0, maps - 1)
-        guard maps == 0, let monitor else { return }
-        NSEvent.removeMonitor(monitor)
-        self.monitor = nil
-    }
-
-    /// Zooms the map under the pointer and says whether it did (the event is then not passed on).
-    private static func zoom(_ event: NSEvent) -> Bool {
-        let wheel = event.phase.isEmpty && event.momentumPhase.isEmpty
-        guard wheel || !event.modifierFlags.isDisjoint(with: [.option, .command]), event.scrollingDeltaY != 0,
-            let mapView = map(under: event)
-        else { return false }
-        let delta = event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? preciseFactor : lineFactor)
-        let scale = pow(2, -Double(delta))
-        let visible = mapView.visibleMapRect
-        let width = min(max(visible.width * scale, narrowest), MKMapRect.world.width)
-        let f = width / visible.width
-        guard f != 1 else { return true }
-        // The point under the pointer stays where it is.
-        let anchor = MKMapPoint(mapView.convert(mapView.convert(event.locationInWindow, from: nil), toCoordinateFrom: mapView))
-        let rect = MKMapRect(x: anchor.x - (anchor.x - visible.minX) * f, y: anchor.y - (anchor.y - visible.minY) * f, width: width, height: visible.height * f)
-        mapView.setVisibleMapRect(rect, animated: false)
-        return true
-    }
-
-    private static func map(under event: NSEvent) -> MKMapView? {
-        var view = event.window?.contentView?.hitTest(event.locationInWindow)
-        while let v = view {
-            if let map = v as? MKMapView { return map }
-            view = v.superview
-        }
-        return nil
     }
 }
