@@ -196,11 +196,12 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
 
     private static func needle(_ search: String) -> String { search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
     private static func matches(_ rule: Rule, _ query: String, groupName: (String) -> String) -> Bool {
-        [
-            RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "",
-            rule.destination?.value ?? "", groupName(rule.groupID ?? "")
-        ]
-        .contains { $0.lowercased().contains(query) }
+        // The sentence names only the first few of several sites.
+        let sites = rule.destination.map { $0.values ?? [$0.value ?? ""] } ?? []
+        return
+            ([RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "", groupName(rule.groupID ?? "")]
+            + sites)
+            .contains { $0.lowercased().contains(query) }
     }
 
     /// Where in one group's rules the search finds something. A packed entry is read as it stands: its rule is not made, and its sentence is
