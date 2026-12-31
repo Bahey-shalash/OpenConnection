@@ -46,6 +46,8 @@ import PolicyWire
     @ObservationIgnored private var screenLacksQueuedEdits = false
     @ObservationIgnored private var applyingRemote = false
     @ObservationIgnored private var localBackup: PersistedState?
+    /// Goes up with every attach and every loss of a connection. An attach that was overtaken stops, or it would leave a dead connection in use.
+    @ObservationIgnored private var connectionNumber = 0
     @ObservationIgnored var pollCounter = 0
     @ObservationIgnored private var lastPoll: TimeInterval = 0
     @ObservationIgnored var lastPushSequence: UInt64?
@@ -114,9 +116,12 @@ import PolicyWire
         guard !isRemote || serviceAway else { return }
         // After a drop the screen holds the service's copy, so the local copy to return to is the one taken at the first attach.
         let backup = serviceAway ? (localBackup ?? repository.snapshot()) : repository.snapshot()
+        connectionNumber += 1
+        let mine = connectionNumber
         do {
             let snap = try await read(backend)
             let settings = try await backend.settingsSnapshot()
+            guard mine == connectionNumber else { return }
             localBackup = backup
             let isReturning = serviceAway
             let wasStrict = !isReturning && repository.preset == .strict
@@ -131,9 +136,11 @@ import PolicyWire
             syncMessage = nil
             await refreshStatus()
             status.repairs = (try? await backend.revisions())?.repairs
+            guard mine == connectionNumber else { return }
             await startPush()
             // A window opened while this was read.
             if showsLists() && !askedForLists { await loadLists() }
+            guard mine == connectionNumber else { return }
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
             // Seed the service only when it holds no settings at all, also none saved since we read them. Settings it holds but this build cannot
             // read stay untouched.
@@ -143,6 +150,7 @@ import PolicyWire
                 if wasStrict, repository.holdsNoRulesYet { onStrictBeforeService() }
             }
         } catch {
+            guard mine == connectionNumber else { return }
             if serviceAway { detach() }
             syncMessage = tr("The rules in the background service could not be read, so you see the copy kept by this app. (%@)", errorText(error))
         }
@@ -150,6 +158,7 @@ import PolicyWire
     /// The service connection dropped and the app is reconnecting. The service's last snapshot stays on screen and edits are
     /// refused (`guardEditing`), so nothing made now is lost to the reconnect. `attach` ends this; `detach` leaves it for local mode.
     public func suspendRemote() {
+        connectionNumber += 1
         guard case .remote(let backend) = state else { return }
         state = .away(backend)
         settingsSync.cancelScheduled()
@@ -164,6 +173,7 @@ import PolicyWire
         }
     }
     public func detach() {
+        connectionNumber += 1
         guard isRemote else { return }
         settingsSync.cancelScheduled()
         settingsSync.forgetUnreadable()

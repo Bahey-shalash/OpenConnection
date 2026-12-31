@@ -56,3 +56,24 @@ extension ConfigurationMirrorTests {
         #expect(model.store.rules.map(\.id) == ["local"])
     }
 }
+
+/// A connection that goes while it is still being read.
+extension ConfigurationMirrorTests {
+    @Test("a connection that drops while it is being read is not kept, so the next one is used")
+    func aConnectionThatDropsWhileItIsBeingReadIsNotKept() async throws {
+        let old = FakeBackend(rules: [domainRule(.deny, "old.example.com", id: "old")])
+        await old.setPush(false)
+        let store = makeStore(ManualClock())
+        await old.holdNext(.settingsRead)
+        let attaching = Task { await store.attach(old) }
+        while await !old.isHolding(.settingsRead) { try await Task.sleep(for: .milliseconds(1)) }
+        store.suspendRemote()
+        await old.deliver(.settingsRead)
+        await attaching.value
+        #expect(!store.isRemote, "nothing is shown as coming from a connection that is gone")
+        let next = FakeBackend(rules: [domainRule(.deny, "next.example.com", id: "next")])
+        await next.setPush(false)
+        await store.attach(next)
+        #expect(store.rules.map(\.id) == ["next"])
+    }
+}
