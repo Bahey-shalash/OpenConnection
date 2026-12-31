@@ -399,7 +399,9 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// the answer). nil without a guard; empty when it could not be stored.
     private func rememberRequirements(of prompt: Prompt) async -> [String]? {
         guard let guardian = coordinator.identityGuard else { return nil }
-        do { return try await guardian.remember(flowID: prompt.flow.id).map(\.path) } catch {
+        let allows = configuration.policy.rules.individual.filter { $0.action == .allow }
+        let paths = Set(allows.flatMap { [$0.process?.path, $0.helper?.path].compactMap { $0 } })
+        do { return try await guardian.remember(flowID: prompt.flow.id, allowed: paths).map(\.path) } catch {
             Log.error(.config, "Could not store a code requirement")
             return []
         }
