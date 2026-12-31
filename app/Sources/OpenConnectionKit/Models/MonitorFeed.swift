@@ -33,7 +33,7 @@ import PolicyWire
     /// The regular poll is under way. Not observed: it starts and ends every few seconds, and each time every view that reads `busy` (the
     /// monitor with its map) would be laid out again for nothing.
     @ObservationIgnored private var polling = false
-    /// Counts the hides. What was asked for before one may still hold what it hid, and is thrown away.
+    /// Counts the hides and erasures. What was asked for before one may still hold what it took away, and is thrown away.
     @ObservationIgnored private var hides = 0
     var refreshing: Bool { busy || polling }
     /// The last five minutes for the Control Center chart: sent above the axis, received below, denied marked.
@@ -200,6 +200,13 @@ import PolicyWire
         return all.filter { now.timeIntervalSince($0.lastSeen) <= panelSeconds || blocked.contains($0.id) }
     }
     private static let panelSeconds: TimeInterval = 300, panelBlocked = 20
+    /// The history was erased: nothing that was read before stays, and the next refresh reads everything.
+    func forget() {
+        hides += 1
+        (connections, denials, chart, recent) = ([], [], [], [])
+        (daily, hiddenConnections, hiddenTraffic) = (DailySummary(), 0, TrafficCounter())
+        (lastDenials, lastFull, moment) = (nil, .distantPast, clock.now())
+    }
     /// No window is open: lets go of the rows and charts the pages showed. They are fetched again when one opens.
     func rest() {
         connections = Self.forPanel(connections, now: clock.now())

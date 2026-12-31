@@ -6,6 +6,8 @@ import PolicyWire
     let mirror: ConfigurationMirror
     let destinations: DestinationLog
     let dns: DNSDashboardModel
+    /// What the Map and the menu bar hold. nil where the app is about to quit anyway.
+    var feed: MonitorFeed?
 
     /// The service's part is asked first. The CSV leftovers go either way: they are this person's files and nothing else keeps them.
     /// Nothing else here is touched when the service refuses or does not answer: `mirror.syncMessage` says why, and the answer is nil.
@@ -22,5 +24,6 @@ import PolicyWire
         destinations.forget()
         destinations.removeLeftovers()
         dns.clear()
+        feed?.forget()
     }
 }

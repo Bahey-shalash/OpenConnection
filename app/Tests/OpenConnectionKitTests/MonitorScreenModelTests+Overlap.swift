@@ -61,6 +61,29 @@ extension MonitorScreenModelTests {
         return model
     }
 
+    @Test("after the history is erased, nothing read before stays, not even the answer of a poll that was reading")
+    func erasedConnectionsDoNotComeBack() async throws {
+        let traffic = HeldTraffic(.rows)
+        let row = try FakeTraffic.row(
+            "a", process: "/usr/bin/curl", host: "a.example.com", domain: "example.com", outcome: .denied, lastSeen: 1_000_000)
+        traffic.base.rows = [row]
+        let model = polled(traffic)
+        let poll = Task { await model.refresh(background: true) }
+        await traffic.asked.wait(timeout: .seconds(60))
+        model.feed.forget()
+        traffic.gate.continuation.finish()
+        await poll.value
+        #expect(model.feed.connections.isEmpty)
+        #expect(model.feed.denials.isEmpty)
+        await model.refresh()
+        #expect(model.feed.connections.count == 1, "what the service still has is read again")
+        traffic.base.rows = []
+        model.feed.forget()
+        #expect(model.feed.connections.isEmpty)
+        #expect(model.feed.denials.isEmpty)
+        #expect(model.feed.daily == DailySummary())
+    }
+
     @Test("a time range picked while a poll is reading is fetched after it", arguments: [true, false])
     func rangePickedDuringAPoll(whileTheRowsAreRead: Bool) async throws {
         let traffic = HeldTraffic(whileTheRowsAreRead ? .rows : .places)
