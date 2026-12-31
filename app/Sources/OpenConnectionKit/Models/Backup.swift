@@ -52,6 +52,8 @@ extension AppSettings {
     func keepingProtectedSwitches(of current: AppSettings) -> AppSettings {
         var result = self
         for item in Self.protectedSwitches { result[keyPath: item.path] = current[keyPath: item.path] }
+        // The end of a pause belongs to the filter switch: a file's missing end would make the pause in force last for good.
+        result.general.filterResumesAt = current.general.filterResumesAt
         result.general.filterFailMode = current.general.filterFailMode
         result.general.filterDamagedStateDefault = current.general.filterDamagedStateDefault
         return result

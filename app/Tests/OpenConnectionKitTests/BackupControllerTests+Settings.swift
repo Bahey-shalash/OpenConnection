@@ -135,6 +135,33 @@ extension BackupControllerTests {
     }
 
     /// The fail mode is not a switch, but a file must not weaken it unasked either: back from blocking to allowing without a decision.
+    /// The end of a pause belongs to the filter switch: without it the pause would never end.
+    @Test("a restore that keeps the filter switch keeps the end of its pause")
+    func restoreKeepsTheEndOfAPauseWithTheSwitch() throws {
+        let origin = makeStore()
+        try origin.add(domainRule(.allow, "example.org", id: "rule-a"))
+        let madeWhileOn = try export(origin)
+        let end = Date(timeIntervalSinceReferenceDate: 800_000_900)
+        let paused = makeStore()
+        paused.settings.general.filterEnabled = false
+        paused.settings.general.filterResumesAt = end
+        let madeWhilePaused = try export(paused)
+        try restore(madeWhileOn, into: paused)
+        #expect(!paused.settings.general.filterEnabled)
+        #expect(paused.settings.general.filterResumesAt == end)
+
+        let off = makeStore()
+        off.settings.general.filterEnabled = false
+        try restore(madeWhilePaused, into: off)
+        #expect(off.settings.general.filterResumesAt == nil, "off until turned on stays so")
+
+        let agreed = makeStore()
+        try agreed.restoreBackup(
+            LSBackup.import(madeWhilePaused, options: LSBackupImportOptions(now: FixedAppState.created)), applyProtectedSettings: true)
+        #expect(!agreed.settings.general.filterEnabled)
+        #expect(agreed.settings.general.filterResumesAt == end, "the file's switch comes with the file's end")
+    }
+
     @Test("a file cannot set the fail mode back to allow without confirmation", arguments: [false, true])
     func fileCannotSetTheFailModeBackToAllowWithoutConfirmation(agreed: Bool) async throws {
         let file = try export(makeStore())
