@@ -91,7 +91,7 @@ struct SettingsCommandsTests {
         arguments: [
             ["settings.general.blockAllTraffic", "true"], ["settings.general.blockAllTraffic", "null"],
             ["settings.general.filterFailMode", "denyOnOverload"], ["settings.alert.timeoutSeconds", "45"],
-            ["settings.monitor.myLocation.latitude", "47.3"], ["settings.apps", #"["b","c"]"#], ["settings.general.filterResumesAt", "soon"]
+            ["settings.monitor.myLocation.latitude", "47.3"], ["settings.apps", #"["b","c"]"#], ["settings.general.filterResumesAt", "2026-07-01T10:00:00Z"]
         ])
     func aValueOfTheStoredKindIsWritten(arguments: [String]) async {
         let s = service()
@@ -99,6 +99,47 @@ struct SettingsCommandsTests {
         let run = await invoke(["write-preference"] + arguments, service: s)
         #expect(run.status == 0, "\(run.err)")
         #expect(s.settingsRevision == 1)
+    }
+
+    /// What is stored may itself be wrong, from an earlier version or a hand-made file: it has to be correctable.
+    @Test(
+        "a stored value of the wrong kind is corrected by the right one and by nothing else",
+        arguments: [
+            ("settings.general.blockAllTraffic", #""yes""#, "true", "no"), ("settings.alert.timeoutSeconds", "2.5", "20", "3.5"),
+            ("settings.monitor.additionalLocalRanges", #""10.0.0.0/8""#, #"["10.0.0.0/8"]"#, "192.0.2.0/24"),
+            ("settings.general.filterResumesAt", #""soon""#, "2026-07-01T10:00:00Z", "later"),
+            ("settings.general", "true", #"{"blockAllTraffic":false}"#, #"{"blockAllTraffic":"no"}"#)
+        ])
+    func aStoredValueOfTheWrongKindIsCorrected(key: String, stored: String, right: String, wrong: String) async throws {
+        let s = service()
+        var settings = OpenConnectionCLI.JSONValue.object([:])
+        settings.set(key, to: try JSONValue.parse(Data(stored.utf8)))
+        s.settingsData = settings.encoded()
+        let refused = await invoke(["write-preference", key, wrong], service: s)
+        #expect(refused.status == 1 && refused.err.contains("nothing changed"), "\(refused.out)\(refused.err)")
+        #expect(s.settingsRevision == 0)
+        let corrected = await invoke(["write-preference", key, right], service: s)
+        #expect(corrected.status == 0, "\(corrected.err)")
+        #expect(try JSONValue.parse(s.settingsData).lookup(key) == OpenConnectionCLI.JSONValue.fromCommandLine(right, forceString: false))
+    }
+
+    @Test(
+        "a setting of the app takes only its own kind while nothing is stored",
+        arguments: [["settings.general.blockAllTraffic", "yes"], ["settings.dns.dnsBlocking", "0"], ["settings.alert.timeoutSeconds", "1.5"]])
+    func aSettingWithNothingStoredTakesItsOwnKind(arguments: [String]) async {
+        let s = service()
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 1, "\(run.out)")
+        #expect(s.settingsData.isEmpty)
+    }
+
+    @Test("a key the app does not have is judged by its value, and the refusal says how to clear it")
+    func anUnknownKeySaysHowToClearIt() async {
+        let s = service()
+        s.settingsData = Data(#"{"note":"yes"}"#.utf8)
+        let run = await invoke(["write-preference", "note", "true"], service: s)
+        #expect(run.status == 1)
+        #expect(run.err.contains("write-preference --remove note"), "\(run.err)")
     }
 
     /// The app keeps its settings close under the service's limit, so one long value can be enough.
