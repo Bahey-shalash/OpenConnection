@@ -471,15 +471,31 @@ struct GeoMapView: View, @preconcurrency Equatable {
     /// The map rect around every coordinate, with a margin of a fifth on each side and a minimum size, so pins and their pills
     /// never sit on the edge. The default minimum is continent scale, like the reference without a selection.
     static func rect(fitting coordinates: [CLLocationCoordinate2D], minimum: Double = MKMapRect.world.width / 6) -> MKMapRect {
-        let points = coordinates.map(MKMapPoint.init)
+        let points = shortWayRound(coordinates.map(MKMapPoint.init))
         let minX = points.map(\.x).min()!
         let maxX = points.map(\.x).max()!
         let minY = points.map(\.y).min()!
         let maxY = points.map(\.y).max()!
         let width = max(maxX - minX, minimum)
         let height = max(maxY - minY, minimum * 0.6)
-        let rect = MKMapRect(x: (minX + maxX) / 2 - width / 2, y: (minY + maxY) / 2 - height / 2, width: width, height: height)
+        // A middle past the end of the world is the same place a world earlier.
+        let midX = (minX + maxX) / 2
+        let x = (midX < MKMapRect.world.width ? midX : midX - MKMapRect.world.width) - width / 2
+        let rect = MKMapRect(x: x, y: (minY + maxY) / 2 - height / 2, width: width, height: height)
         return rect.insetBy(dx: -width * 0.2, dy: -height * 0.25)
+    }
+
+    /// The world goes round: the points west of its widest empty stretch are counted a world further east, so that a frame round New Zealand and
+    /// America crosses the date line.
+    private static func shortWayRound(_ points: [MKMapPoint]) -> [MKMapPoint] {
+        let xs = points.map(\.x).sorted()
+        var widest = (gap: xs.first! + MKMapRect.world.width - xs.last!, west: -Double.infinity)
+        for (west, east) in zip(xs, xs.dropFirst()) where east - west > widest.gap { widest = (east - west, west) }
+        return points.map { MKMapPoint(x: $0.x > widest.west ? $0.x : $0.x + MKMapRect.world.width, y: $0.y) }
+    }
+    /// The copy of `point` nearest to the middle of `rect`.
+    private static func copy(of point: MKMapPoint, nearest rect: MKMapRect) -> MKMapPoint {
+        MKMapPoint(x: rect.midX + (point.x - rect.midX).remainder(dividingBy: MKMapRect.world.width), y: point.y)
     }
 
     /// MapKit never draws the world narrower than this many points, so a narrow map cannot show all of it.
@@ -493,7 +509,8 @@ struct GeoMapView: View, @preconcurrency Equatable {
         var kept: [CLLocationCoordinate2D] = []
         var bounds = MKMapRect.null
         for c in coordinates {
-            let wider = bounds.union(MKMapRect(origin: MKMapPoint(c), size: MKMapSize(width: 1, height: 1)))
+            let point = kept.isEmpty ? MKMapPoint(c) : copy(of: MKMapPoint(c), nearest: bounds)
+            let wider = bounds.union(MKMapRect(origin: point, size: MKMapSize(width: 1, height: 1)))
             // A tenth is left free, so that a pin at the edge shows whole.
             guard kept.isEmpty || (wider.width <= open * scale * 0.9 && wider.height <= Double(size.height) * scale * 0.9) else { continue }
             kept.append(c)
@@ -534,7 +551,7 @@ struct GeoMapView: View, @preconcurrency Equatable {
         let shape = Double(size.width / size.height)
         let seen = MKMapSize(width: max(rect.width, rect.height * shape), height: max(rect.height, rect.width / shape))
         let rect = rect.insetBy(dx: (rect.width - seen.width) / 2, dy: (rect.height - seen.height) / 2)
-        let x = (point.x - rect.minX) / rect.width * Double(size.width)
+        let x = (copy(of: point, nearest: rect).x - rect.minX) / rect.width * Double(size.width)
         let wider = x / (open - pillRoom)
         guard wider > 1, x < Double(size.width) else { return rect }
         // The left edge stays, so everything moves to the left and nothing leaves the picture.
