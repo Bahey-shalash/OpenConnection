@@ -249,7 +249,8 @@ import PolicyWire
 
     /// Advances the countdown by one second. Call once per second from a timer.
     public func tick() async {
-        guard let request = queue.current, countdown.advance() else { return }
+        // An answer on its way is the person's. The last second waits for it.
+        guard let request = queue.current, !busy, countdown.advance() else { return }
         let settings = context.settings()
         let action = AlertPresentation.automaticAction(for: request, configured: settings.timeoutAction)
         // The automatic answer saves an Until Quit rule when it can, as the timer's own origin.

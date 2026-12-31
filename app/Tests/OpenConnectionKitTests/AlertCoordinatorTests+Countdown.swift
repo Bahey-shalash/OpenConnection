@@ -218,4 +218,56 @@ extension AlertCoordinatorTests {
         await r.alerts.click(.allow, on: request, by: .person)
         #expect(r.alerts.queue.pending.isEmpty)
     }
+
+    /// Holds the answer until the test lets it go, and can then fail it.
+    private actor HeldSource: PromptSource {
+        let requests: [AlertRequest]
+        private var held: CheckedContinuation<Void, any Error>?
+        private var arrived: CheckedContinuation<Void, Never>?
+        init(_ requests: [AlertRequest]) { self.requests = requests }
+        func fetchRequests() async throws -> [AlertRequest] { requests }
+        func respond(to request: AlertRequest, action: Action) async throws {
+            try await withCheckedThrowingContinuation {
+                held = $0
+                arrived?.resume()
+                arrived = nil
+            }
+        }
+        func waitForAnswer() async { if held == nil { await withCheckedContinuation { arrived = $0 } } }
+        func finish(_ result: Result<Void, any Error>) {
+            held?.resume(with: result)
+            held = nil
+        }
+    }
+
+    @Test("the timer that runs out while a person's answer is on its way leaves that answer alone", arguments: [true, false])
+    func theTimerLeavesAnAnswerOnItsWayAlone(_ succeeds: Bool) async throws {
+        let store = makeStore()
+        store.settings.alert.timeoutEnabled = true
+        store.settings.alert.timeoutSeconds = 5
+        let source = HeldSource([sampleRequest()])
+        let alerts = AlertCoordinator()
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.markNewRulesUnapproved = { true }
+        await alerts.refresh()
+        alerts.queue.choice.lifetime = .forever
+        let answer = Task { await alerts.submit(.allow) }
+        await source.waitForAnswer()
+        for _ in 0..<6 { await alerts.tick() }
+        // A key pressed while the answer is under way must not change what was sent.
+        #expect(alerts.queue.choice.lifetime == .forever)
+        alerts.queue.pick(.untilQuit)
+        await source.finish(succeeds ? .success(()) : .failure(StoreError.invalid("unreachable")))
+        await answer.value
+        if succeeds {
+            let rule = try #require(store.rules.first)
+            #expect(rule.lifetime == nil)
+            #expect(!store.metadata(for: rule.id).approved, "a new Forever rule is marked as new")
+        } else {
+            #expect(alerts.countdown.failures == 0, "the timer has not tried yet")
+            #expect(alerts.countdown.remainingSeconds != nil, "and it still counts")
+        }
+    }
 }

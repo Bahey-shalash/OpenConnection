@@ -41,20 +41,25 @@ struct AlertAnswer: Equatable {
 
     func send(_ answer: AlertAnswer, for request: AlertRequest, pathOnly: Bool) async -> Outcome {
         var rule: Rule?
+        // What is chosen may change while the answer is on its way, and what counts is what was sent.
+        let choice = queue.choice
         do {
             if answer.sendsRule {
                 rule = try AlertRuleBuilder.rule(
-                    for: request, action: answer.action, choice: queue.choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
+                    for: request, action: answer.action, choice: choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
                     priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID(),
                     everyHelper: answer.everyHelper)
             }
         } catch {
             return .kept(tr("%@ Choose another duration, or change what your answer counts for.", errorText(error)))
         }
-        return request.isLate ? sendLate(answer, for: request, rule: rule) : await sendNow(answer, for: request, rule: rule, pathOnly: pathOnly)
+        let approved = AlertRuleBuilder.approval(for: choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
+        return request.isLate
+            ? sendLate(answer, for: request, rule: rule, approved: approved)
+            : await sendNow(answer, for: request, rule: rule, approved: approved, pathOnly: pathOnly)
     }
     /// The program waits: the answer goes to the service, with the rule when it keeps rules itself.
-    private func sendNow(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, pathOnly: Bool) async -> Outcome {
+    private func sendNow(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, approved: Bool, pathOnly: Bool) async -> Outcome {
         let source = context.source
         let serviceStores = await source?.storesRules(for: request) ?? false
         var outcome = PromptOutcome()
@@ -80,7 +85,7 @@ struct AlertAnswer: Equatable {
         var storedID: String?
         var unsaved: String?
         if let rule {
-            let kept = keep(rule, of: answer, serviceStores: serviceStores, outcome: outcome)
+            let kept = keep(rule, approved: approved, serviceStores: serviceStores, outcome: outcome)
             message += " " + kept.text
             storedID = kept.ruleID
             if !kept.saved { unsaved = kept.text }
@@ -88,9 +93,8 @@ struct AlertAnswer: Equatable {
         return .answered(message, rule: rule, storedID: storedID, unsaved: unsaved)
     }
     /// Nobody waits for this answer any more, so all it can be is a rule.
-    private func sendLate(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?) -> Outcome {
+    private func sendLate(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, approved: Bool) -> Outcome {
         guard let rule, let authoring = context.authoring else { return .kept(tr("The app gave up waiting. Choose how long your answer should last.")) }
-        let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
         do {
             var saved: Rule?
             try context.recording(tr("Answer")) { saved = try authoring.add(rule, approved: approved) }
@@ -105,8 +109,7 @@ struct AlertAnswer: Equatable {
     /// Rule editing is turned off (Settings > Security). The service does not read that setting, so the app holds the rule back.
     private var editingLocked: Bool { (context.authoring as? RuleRepository)?.settings.security.allowRuleEditing == false }
     /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text, and the saved rule's ID.
-    private func keep(_ rule: Rule, of answer: AlertAnswer, serviceStores: Bool, outcome: PromptOutcome) -> (text: String, ruleID: String?, saved: Bool) {
-        let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
+    private func keep(_ rule: Rule, approved: Bool, serviceStores: Bool, outcome: PromptOutcome) -> (text: String, ruleID: String?, saved: Bool) {
         guard serviceStores, !editingLocked else {
             do {
                 var saved: Rule?
