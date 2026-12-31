@@ -57,9 +57,18 @@ enum RuleCommand {
     private static func row(_ rule: Rule, _ groups: GroupNames) -> [String] {
         let ports = rule.ports?.map { $0.lower == $0.upper ? "\($0.lower)" : "\($0.lower)-\($0.upper)" }.joined(separator: ",")
         return [
-            rule.id, rule.action.rawValue, rule.enabled == false ? "disabled" : "enabled", destination(rule.destination), ports ?? "any",
+            rule.id, effect(of: rule), rule.enabled == false ? "disabled" : "enabled", destination(rule.destination), ports ?? "any",
             rule.userID.map(String.init) ?? "all", rule.groupID.map(groups.title) ?? "-", rule.process?.path ?? "any"
         ]
+    }
+    /// What the rule does. One of the notify, sound or hide matcher decides nothing, whatever its action says.
+    static func effect(of rule: Rule) -> String {
+        switch rule.presentation {
+        case nil: rule.action.rawValue
+        case .notify: "notify"
+        case .playSound: "sound"
+        case .hideFromMonitor: "hide"
+        }
     }
     private static func destination(_ destination: Destination?) -> String {
         guard let destination else { return "any" }

@@ -43,7 +43,7 @@ enum ExplainCommand {
         if args.flag("json") { return ctx.raw(try Format.json(reply)) }
         // What the reply leaves to the reader's own names; an answer without them is still an answer.
         let snapshot = try? await service.configuration(includeBlocklistRules: false)
-        report(reply, request, profiles: snapshot?.configuration.profiles ?? [], ctx)
+        report(reply, request, configuration: snapshot?.configuration, ctx)
         if let host = request.host { await suggestException(host, reply, snapshot, service, ctx) }
     }
 
@@ -75,15 +75,17 @@ enum ExplainCommand {
 
     private static func isAddress(_ text: String) -> Bool { PolicyValidator.isValid(Destination(.ip, text)) }
 
-    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, profiles: [Profile], _ ctx: CommandContext) {
-        func title(_ profile: String) -> String { profiles.first { $0.id == profile }?.name ?? profile }
+    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, configuration: Configuration?, _ ctx: CommandContext) {
+        func title(_ profile: String) -> String { configuration?.profiles.first { $0.id == profile }?.name ?? profile }
+        // The reply has only the action, which says nothing about a rule that only presents connections.
+        func effect(_ rule: ExplainedRule) -> String { configuration?.policy.rules.rule(rule.ruleID).map(RuleCommand.effect) ?? rule.action.rawValue }
         if let active = reply.activeProfileID { ctx.out("Profile in force: \(title(active)).") }
         let target = request.host ?? request.address ?? ""
         if let lookup = reply.lookup { report(lookup, target, ctx) }
         ctx.out("Connection: \(verb(reply.connection.action)) by \(source(reply.connection)).")
         if let other = reply.connectionOtherwise { ctx.out("  Without that: \(verb(other.action)) by \(source(other)).") }
         let decider = reply.connection.rule?.ruleID
-        for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(rule.action.rawValue)).") }
+        for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(effect(rule))).") }
         for item in reply.exceptions {
             let end = item.exception.expiresAt.map { " until \(Format.timestamp($0, zone: ctx.env.timeZone))" } ?? ""
             let limit = item.exception.profiles.map { ", only in \($0.map(title).joined(separator: ", "))" } ?? ""
