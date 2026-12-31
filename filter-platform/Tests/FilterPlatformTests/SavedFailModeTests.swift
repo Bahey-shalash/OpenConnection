@@ -101,6 +101,20 @@ struct SavedFailModeTests {
         #expect(!FailModeState(saved: saved).savedStatePending)
     }
 
+    /// The service repeats its answer, but only a change was saved: after a full disk, the next start began with the old state.
+    @Test("a state that could not be saved is saved with the next answer")
+    func aFailedSaveIsRepeated() {
+        let state = FailModeState(saved: saved)
+        for url in [file, damagedDefaultFile] { fileSystem.failNext(.replace, at: url) }
+        state.learn(.denyAll, protection: .closed, damagedDefault: .block)
+        #expect(state.current == FailMode(.denyAll, protection: .closed))
+        #expect(saved.load() == .none)
+        #expect(saved.loadDamagedDefault() == nil)
+        state.learn(.denyAll, protection: .closed, damagedDefault: .block)
+        #expect(saved.load() == .valid(SavedFailMode.Record(protection: .closed, setting: .denyAll)))
+        #expect(saved.loadDamagedDefault() == .block)
+    }
+
     /// Answering clears the pending flag and is kept, so the question is not asked again. It applies when the copy is damaged once more.
     @Test("an answer clears the pending flag and is kept for the next start")
     func anAnswerClearsThePendingFlag() {

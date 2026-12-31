@@ -95,8 +95,10 @@ final class FailModeState: Sendable {
         var damagedDefault: FilterDamagedDefault?
         /// The damaged state started this run, and the owner has not answered yet.
         var savedStatePending = false
-        /// The copy on disk is damaged and not yet replaced: the next answer of the service is saved even when it changes nothing.
-        var copyIsDamaged = false
+        /// The copy on disk is damaged, or the last save failed: the next answer of the service is saved even when it changes nothing.
+        var copyIsWrong = false
+        /// The same for the owner's answer for a damaged saved state.
+        var damagedDefaultIsUnsaved = false
     }
     private let state = Mutex(State())
     private let saved: SavedFailMode?
@@ -119,7 +121,7 @@ final class FailModeState: Sendable {
             state.withLock {
                 $0.mode = start
                 $0.savedStatePending = damagedDefault == nil
-                $0.copyIsDamaged = true
+                $0.copyIsWrong = true
             }
             Log.error(.filter, "starting without a saved filter state: \(damagedDefault?.rawValue ?? "allow, not chosen yet") until the service answers")
         }
@@ -142,21 +144,22 @@ final class FailModeState: Sendable {
     func learn(_ setting: FilterFailMode, protection: FilterProtection? = nil, damagedDefault: FilterDamagedDefault? = nil) {
         let changed = state.withLock { state -> FailMode? in
             let next = FailMode(setting, protection: protection ?? state.mode.protection)
-            guard state.mode != next || state.copyIsDamaged else { return nil }
+            guard state.mode != next || state.copyIsWrong else { return nil }
             state.mode = next
-            state.copyIsDamaged = false
+            state.copyIsWrong = false
             return next
         }
         let damagedChanged = state.withLock { state -> Bool in
-            guard let damagedDefault, state.damagedDefault != damagedDefault else { return false }
+            guard let damagedDefault, state.damagedDefault != damagedDefault || state.damagedDefaultIsUnsaved else { return false }
             state.damagedDefault = damagedDefault
+            state.damagedDefaultIsUnsaved = false
             state.savedStatePending = false
             return true
         }
-        if damagedChanged, let damagedDefault { saved?.saveDamagedDefault(damagedDefault) }
+        if damagedChanged, let damagedDefault, saved?.saveDamagedDefault(damagedDefault) == false { state.withLock { $0.damagedDefaultIsUnsaved = true } }
         guard let changed else { return }
         Log.notice(.filter, "fail mode for flows without a policy decision: \(setting.rawValue), protection \(changed.protection.rawValue)")
-        saved?.save(SavedFailMode.Record(protection: changed.protection, setting: setting))
+        if saved?.save(SavedFailMode.Record(protection: changed.protection, setting: setting)) == false { state.withLock { $0.copyIsWrong = true } }
     }
 
     /// The verdict for one flow that ends in `situation`, counted for the next report and logged at the 1st, 2nd, 4th, 8th, ... such flow, so
