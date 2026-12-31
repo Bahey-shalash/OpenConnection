@@ -167,38 +167,51 @@ public final class GeoDatabaseStore: GeoStoring {
         }
     }
 
-    /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). nil when none is usable.
+    /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). A seed of a later month
+    /// than the file in place (the app was updated) is installed over it. nil when none is usable.
     /// The install record is left naming that database: the updater goes by its month, and a record left over from a file that is gone
     /// would keep that month from being fetched again.
     public func openCurrent() -> GeoDatabase? {
         memory.withLock { memory in
+            let installed = openInstalled(&memory)
+            if let seed, installed.map({ isNewer(seed, than: $0) }) ?? true,
+                let database = installSeed(seed, recorded: readState(&memory), &memory)
+            {
+                return database
+            }
             var state = readState(&memory)
-            if let database = open(currentURL, vouchedBy: state.installed) {
-                if state.installed?.fileSHA256 != database.contentSHA256 {
-                    state.installed = installRecord(of: database)
-                    note(state, &memory)
-                }
-                return database
-            }
-            if let database = open(previousURL, vouchedBy: state.previous) {
-                // The unusable file goes, so that the next install does not keep it as the previous one in place of this one.
-                do {
-                    try fileSystem.move(previousURL, to: currentURL)
-                    state.previous = nil
-                } catch {
-                    log("The previous database could not be made the current one")
-                }
-                state.installed = installRecord(of: database)
-                note(state, &memory)
-                return database
-            }
-            if let database = seed.flatMap({ installSeed($0, recorded: state, &memory) }) { return database }
-            if state.installed != nil {
+            if installed == nil, state.installed != nil {
                 state.installed = nil
                 note(state, &memory)
             }
-            return nil
+            return installed
         }
+    }
+
+    private func isNewer(_ seed: URL, than database: GeoDatabase) -> Bool {
+        GeoSeedFile.datasetSeconds(seed).map { $0 > Int64(database.datasetDate.timeIntervalSince1970) } ?? false
+    }
+
+    private func openInstalled(_ memory: inout Memory) -> GeoDatabase? {
+        var state = readState(&memory)
+        if let database = open(currentURL, vouchedBy: state.installed) {
+            if state.installed?.fileSHA256 != database.contentSHA256 {
+                state.installed = installRecord(of: database)
+                note(state, &memory)
+            }
+            return database
+        }
+        guard let database = open(previousURL, vouchedBy: state.previous) else { return nil }
+        // The unusable file goes, so that the next install does not keep it as the previous one in place of this one.
+        do {
+            try fileSystem.move(previousURL, to: currentURL)
+            state.previous = nil
+        } catch {
+            log("The previous database could not be made the current one")
+        }
+        state.installed = installRecord(of: database)
+        note(state, &memory)
+        return database
     }
 
     private func installRecord(of database: GeoDatabase) -> GeoInstallRecord {

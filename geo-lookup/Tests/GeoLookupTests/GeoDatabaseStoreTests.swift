@@ -219,6 +219,23 @@ struct GeoDatabaseStoreTests {
         #expect(empty.openCurrent() == nil)
     }
 
+    @Test("a shipped database of a later month takes the place of the installed one, an earlier one does not")
+    func aNewerShippedDatabaseTakesThePlaceOfTheInstalledOne() throws {
+        let dir = try scratch.directory()
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        func ship(_ month: String, city: String) throws { try Fixture.build(Fixture.csv(city: city), month: month).0.write(to: seed) }
+        func open() throws -> (String?, String?) {
+            let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed, clock: ManualClock())
+            return (store.openCurrent()?.lookup("8.8.8.8")?.city, store.state().installed?.datasetMonth)
+        }
+        try ship("2026-08", city: "First")
+        #expect(try open() == ("First", "2026-08"))
+        try ship("2026-10", city: "Updated app")
+        #expect(try open() == ("Updated app", "2026-10"))
+        try ship("2026-09", city: "Downgraded app")
+        #expect(try open() == ("Updated app", "2026-10"))
+    }
+
     @Test("after a fallback the record names the database in use, and the damaged file is not kept")
     func theRecordNamesTheDatabaseInUseAfterAFallback() throws {
         let store = try GeoDatabaseStore(directory: try scratch.directory().appendingPathComponent("geo"))
