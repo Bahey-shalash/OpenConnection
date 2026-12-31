@@ -79,8 +79,18 @@ struct ProfileInputs: Codable, Equatable {
     mutating func decide(_ profileID: String?, for snapshot: NetworkSnapshot, isNew: Bool) {
         var place = snapshot
         place.observedAt = Date(timeIntervalSince1970: 0)
+        // The router is looked for after the join, so reports of one stay differ in what is known of it.
+        place.isSettling = nil
+        var last = decidedNetwork
+        last?.isSettling = nil
+        if place.routerHardwareAddress == nil || last?.routerHardwareAddress == nil {
+            var known = place
+            known.routerHardwareAddress = place.routerHardwareAddress ?? last?.routerHardwareAddress
+            last?.routerHardwareAddress = known.routerHardwareAddress
+            if known == last { place = known }
+        }
         let decision = Choice(profileID: profileID)
-        if isNew || decision != network || place != decidedNetwork { byHand = nil }
+        if isNew || decision != network || place != last { byHand = nil }
         network = decision
         decidedNetwork = place
     }

@@ -74,6 +74,31 @@ struct ProfileInputsTests {
         #expect(inputs.effective(for: me).profileID == nil, "the network now decides something else")
     }
 
+    @Test("a choice by hand stays when the router of the same network is identified a moment later")
+    func aChoiceByHandOutlastsSettling() {
+        func joined(router: String?, isSettling: Bool? = nil, ssid: String = "Home") -> NetworkSnapshot {
+            var snapshot = network(ssid)
+            snapshot.gateway = "192.168.1.1"
+            snapshot.routerHardwareAddress = router
+            snapshot.isSettling = isSettling
+            return snapshot
+        }
+        for found in ["10:00:00:00:00:01", nil] {
+            var inputs = ProfileInputs(startup: nil)
+            inputs.decide("home", for: joined(router: nil, isSettling: true), isNew: false)
+            inputs.choose("work")
+            inputs.decide("home", for: joined(router: found), isNew: false)
+            #expect(inputs.effective(for: me).profileID == "work", "router \(found ?? "never found")")
+        }
+        var inputs = ProfileInputs(startup: nil)
+        inputs.decide("home", for: joined(router: "10:00:00:00:00:01"), isNew: false)
+        inputs.choose("work")
+        inputs.decide("home", for: joined(router: nil), isNew: false)
+        #expect(inputs.effective(for: me).profileID == "work", "the router is not told for a while")
+        inputs.decide("home", for: joined(router: "10:00:00:00:00:02"), isNew: false)
+        #expect(inputs.effective(for: me).profileID == "home", "another router with the same address is another network")
+    }
+
     @Test("no profile by hand holds against a Focus only when there was something to hold against")
     func noProfileByHand() {
         var inputs = ProfileInputs(startup: nil)
