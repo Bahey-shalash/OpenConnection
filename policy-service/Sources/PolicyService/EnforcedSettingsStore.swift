@@ -13,6 +13,15 @@ final class EnforcedSettingsStore {
     /// The enforced part, as parsed from `data`.
     private(set) var settings = ServiceSettings()
 
+    /// A pause is over whose end could not be saved, so protection is on whatever `settings` says.
+    private(set) var isResumed = false
+    /// `settings` with the switches as they are in force.
+    var inForce: ServiceSettings {
+        var settings = settings
+        if isResumed { settings.filterEnabled = true }
+        return settings
+    }
+
     /// The saved object was damaged and the one before it is in force.
     private(set) var restored = false
     /// The pause that `endPauseIfDue` last saw. Not saved: uptime means nothing after a restart of the Mac.
@@ -58,7 +67,13 @@ final class EnforcedSettingsStore {
         Log.notice(.config, "Settings changed (revision \(revision))")
         let previous = settings
         settings = parsed
+        isResumed = false
         return previous
+    }
+    /// Protection is on again although the saved settings say off. Returns whether that was not so before.
+    func resumeUnsaved() -> Bool {
+        defer { isResumed = true }
+        return !isResumed
     }
 
     /// The revision of the file after `StoreRekeyer` rewrote it.

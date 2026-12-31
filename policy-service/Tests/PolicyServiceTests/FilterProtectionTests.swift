@@ -91,6 +91,32 @@ struct FilterProtectionTests {
         #expect(protection == .ask)
     }
 
+    /// The filter was on again while the DNS proxy went on letting every blocked name through, until the settings could be saved.
+    @Test("after a pause names are blocked again as well, also when its end cannot be saved, and not before")
+    func namesAreBlockedAgainAfterAPause() async throws {
+        for (end, isOver) in [("2001-01-01T00:00:00Z", true), ("2999-01-01T00:00:00Z", false)] {
+            let h = try await ServiceHarness.make()
+            defer { Task { await h.shutdown() } }
+            let recorder = ChangeRecorder()
+            _ = try await h.agentCall(h.connectAgent(receiver: recorder)) { $0.subscribeToChanges(withReply: $1) }
+            let paused = #"{"schema":1,"settings":{"general":{"filterEnabled":false,"filterResumesAt":"\#(end)"}}}"#
+            _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: 0, data: Data(paused.utf8)))
+            #expect(await !h.configuration.enforcedSettings().blocksNames)
+            await h.changes.flush()
+            _ = await recorder.waitFor { $0.contains(.settings) }
+            recorder.clear()
+            try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: h.directory.path)
+            _ = await h.configuration.endPauseIfDue()
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.directory.path)
+            #expect(await h.configuration.enforcedSettings().blocksNames == isOver, "\(end)")
+            if isOver { #expect(await recorder.waitFor { $0.contains(.settings) }, "the DNS proxy hears of it") }
+            // A pause picked now counts, whatever became of the last one.
+            let again = #"{"schema":1,"settings":{"general":{"filterEnabled":false}}}"#
+            _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: 1, data: Data(again.utf8)))
+            #expect(await !h.configuration.enforcedSettings().blocksNames)
+        }
+    }
+
     @Test("a changed switch or mode answers the filter's open call, so it asks for the protection at once")
     func aChangeWakesTheFilter() async throws {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .interactive))

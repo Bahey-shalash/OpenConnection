@@ -33,6 +33,8 @@ extension ConfigurationService {
             _ = try await enforced.save(change)
         } catch {
             Log.error(.config, "Protection is on, but the end of its pause could not be saved", detail: "\(error)")
+            // The DNS proxy goes by this word.
+            if enforced.resumeUnsaved() { changes?.publish(.settings) }
             return now.addingTimeInterval(60)
         }
         enforced.pause = nil

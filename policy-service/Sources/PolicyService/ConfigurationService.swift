@@ -105,8 +105,8 @@ public actor ConfigurationService: ActiveProfileProviding {
         return configuration.policy.rules
     }
     public func settings() -> SettingsSnapshot { enforced.snapshot }
-    /// The enforced part of the settings, as parsed from the saved object.
-    public func enforcedSettings() -> ServiceSettings { enforced.settings }
+    /// The enforced part of the settings, as parsed from the saved object and with the switches in force.
+    public func enforcedSettings() -> ServiceSettings { enforced.inForce }
     /// What the DNS proxy reads at start and whenever `settingsRevision` or the active profile changed (`ProviderRPC.dnsProxySettings`). The app
     /// writes the profile of that moment into them; the one active now takes its place, because the proxy starts with it and keeps a copy.
     public func dnsProxySettings() -> Data? {
@@ -140,7 +140,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
     /// What an explanation names beside the rules: the revision, profile and mode in force, and whether names are blocked at the lookup.
     func explainedState(for userID: UInt32) -> (revision: UInt64, activeProfileID: String?, mode: OperationMode, blocksNames: Bool) {
-        (revision, activeProfileID(for: userID), effectiveMode(for: userID), enforced.settings.blocksNames)
+        (revision, activeProfileID(for: userID), effectiveMode(for: userID), enforced.inForce.blocksNames)
     }
     private func activeProfileID(for userID: UInt32?) -> String? { profiles.inputs.assignment.profile(for: userID) }
     private func effectiveMode(for userID: UInt32?) -> OperationMode {
@@ -150,7 +150,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     // MARK: authorization
 
     /// The authorization table answered against the settings in force now (`RequestAuthorizer`).
-    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.settings, now: coordinator.currentTime) }
+    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.inForce, now: coordinator.currentTime) }
     /// What the endpoint asks before every call, whichever part of the service answers it.
     func authorizeOrigin(of operation: AgentOperation, as actor: ConfigurationActor) throws { try authorizer.authorizeOrigin(of: operation, as: actor) }
     /// For the endpoint's own operations (log levels, other users' rows); the service's methods check their own.
