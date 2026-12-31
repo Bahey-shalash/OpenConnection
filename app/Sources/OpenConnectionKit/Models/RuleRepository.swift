@@ -183,16 +183,16 @@ import PolicyWire
     public func setEnabled(_ enabled: Bool, ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
-        let ids = Set(ruleIDs)
-        candidate.rules.setEnabled(enabled ? nil : false, of: ids)
+        // Only what changes counts as modified and is sent: "Recent Changes" lists rules by that date.
+        let changed = policy.rules.rules(withIDs: Set(ruleIDs)).filter { ($0.enabled != false) != enabled }.map(\.id)
+        candidate.rules.setEnabled(enabled ? nil : false, of: Set(changed))
         try commit(candidate)
-        for id in ruleIDs {
+        for id in changed {
             var m = metadata(for: id)
             m.modifiedAt = now
             ruleMetadata[id] = m
         }
-        let there = Set(policy.rules.rules(withIDs: ids).map(\.id))
-        emit(ruleIDs.filter(there.contains).map { .setRuleEnabled(id: $0, enabled: enabled) })
+        emit(changed.map { .setRuleEnabled(id: $0, enabled: enabled) })
         persist()
     }
     public func delete(ruleIDs: [String]) throws {
@@ -227,14 +227,15 @@ import PolicyWire
     public func makePermanent(ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
-        for id in ruleIDs { if let i = candidate.rules.position(ofID: id) { candidate.rules[i].lifetime = nil } }
+        let changed = policy.rules.rules(withIDs: Set(ruleIDs)).filter { ($0.lifetime?.kind ?? .forever) != .forever }.map(\.id)
+        for id in changed { if let i = candidate.rules.position(ofID: id) { candidate.rules[i].lifetime = nil } }
         try commit(candidate)
-        for id in ruleIDs {
+        for id in changed {
             var m = metadata(for: id)
             m.modifiedAt = now
             ruleMetadata[id] = m
         }
-        emit(ruleIDs.compactMap { id in rule(id).map { .upsertRule($0) } })
+        emit(changed.compactMap { id in rule(id).map { .upsertRule($0) } })
         persist()
     }
     /// Brings an expired temporary rule back as a permanent one.

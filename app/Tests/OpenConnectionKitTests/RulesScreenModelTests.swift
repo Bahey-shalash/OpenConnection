@@ -144,6 +144,31 @@ import Testing
         #expect(next == ["d"])
     }
 
+    @Test("switching on and making permanent count and mark only the rules that change")
+    func onlyTheRulesThatChangeCountAsModified() throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
+        let repository = graph.store.repository
+        var off = allow("off")
+        off.enabled = false
+        var timed = allow("timed")
+        timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(3_600))
+        for rule in [allow("a"), off, timed] { try repository.add(rule, approved: true) }
+        let untouched = repository.metadata(for: "a").modifiedAt
+        clock.advance(by: 60)
+        let actions = RuleActions(
+            screen: graph.rulesScreen, repository: repository, history: graph.history, item: .all, report: { _ in }, ask: { _ in }, showScope: { _ in })
+        actions.setEnabled(true, ["a", "off"])
+        #expect(graph.history.said?.text == "1 rules turned on")
+        #expect(repository.rule("off")?.enabled != false)
+        #expect(repository.metadata(for: "off").modifiedAt != untouched)
+        actions.makePermanent(["a", "timed"])
+        #expect(graph.history.said?.text == "1 rules made permanent")
+        #expect(repository.rule("timed")?.lifetime == nil)
+        #expect(repository.metadata(for: "timed").modifiedAt != untouched)
+        #expect(repository.metadata(for: "a").modifiedAt == untouched)
+    }
+
     @Test("the composed actions change the rules")
     func composedActionsChangeTheRules() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())

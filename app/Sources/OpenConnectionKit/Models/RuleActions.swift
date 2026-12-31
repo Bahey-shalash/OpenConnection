@@ -41,9 +41,10 @@ import PolicyCore
     func setEnabled(_ on: Bool, _ ids: Set<String>) {
         // Switched off, a rule leaves the list of active ones.
         let leaves = ids.count > 1 || (!on && item == .active)
+        let changing = repository.rules.rules(withIDs: ids).count { ($0.enabled != false) != on }
         perform(
             on ? tr("Turn On Rule") : tr("Turn Off Rule"),
-            saying: leaves ? (on ? tr("%lld rules turned on", count: ids.count) : tr("%lld rules turned off", count: ids.count)) : nil
+            saying: leaves ? (on ? tr("%lld rules turned on", count: changing) : tr("%lld rules turned off", count: changing)) : nil
         ) { try screen.setEnabled(on, rules: Array(ids)) }
     }
     /// What Space does to the selected rows. Off only when all of them are on, as a checkbox over several does.
@@ -56,7 +57,8 @@ import PolicyCore
     }
     func makePermanent(_ ids: [String]) {
         if item == .suggestion(.expiredTemporary) { return makeExpiredPermanent(ids) }
-        perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: ids.count)) { try screen.makeSuggestedPermanent(ids) }
+        let changing = repository.rules.rules(withIDs: Set(ids)).count { ($0.lifetime?.kind ?? .forever) != .forever }
+        perform(tr("Make Permanent"), saying: tr("%lld rules made permanent", count: changing)) { try screen.makeSuggestedPermanent(ids) }
     }
     /// The same for rules that ran out already.
     func makeExpiredPermanent(_ ids: [String]) {
