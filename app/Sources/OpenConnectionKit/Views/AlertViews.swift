@@ -86,7 +86,8 @@ struct AlertCardView: View {
     // MARK: reply
 
     private var tokens: [AlertToken] {
-        AlertPresentation.tokens(for: request, revealed: alerts.queue.moreScopes || settingsStore.settings.alert.alwaysShowPortDetails)
+        AlertPresentation.tokens(
+            for: request, revealed: alerts.queue.moreScopes || settingsStore.settings.alert.alwaysShowPortDetails, chosen: alerts.queue.selectedTokenID)
     }
     /// The answer, then how long it lasts and what it covers.
     private var replyPanel: some View {

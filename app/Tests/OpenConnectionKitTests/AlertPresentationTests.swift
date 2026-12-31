@@ -13,16 +13,31 @@ import Testing
         let request = sampleRequest(host: "www.example.org", port: 80, local: true)
         let all = AlertRuleBuilder.tokens(for: request)
         #expect(all.count == 7)
-        let shown = AlertPresentation.tokens(for: request, revealed: false)
+        let shown = AlertPresentation.tokens(for: request, revealed: false, chosen: all[0].id)
         #expect(shown.count == AlertPresentation.tokenLimit)
         #expect(shown.allSatisfy { !$0.advanced })
-        let revealed = AlertPresentation.tokens(for: request, revealed: true)
+        let revealed = AlertPresentation.tokens(for: request, revealed: true, chosen: all[0].id)
         #expect(revealed.count == 7, "the advanced variants show once D is pressed")
         #expect(revealed.filter(\.advanced).count == 1)
         #expect(all.filter { !$0.advanced }.count == 6, "six rows show without D, and the limit keeps five")
         #expect(revealed.count <= AlertPresentation.revealedTokenLimit)
         let limits = [AlertPresentation.tokenLimit, AlertPresentation.revealedTokenLimit]
         #expect(limits == [5, 8])
+    }
+
+    @Test("the row the answer counts for and the one for any connection are always shown", arguments: [true, false])
+    func theChosenRowAndAnyConnectionAreShown(isLocal: Bool) {
+        let request = sampleRequest(host: "www.example.org", local: isLocal)
+        let all = AlertRuleBuilder.tokens(for: request)
+        for chosen in all {
+            for revealed in [true, false] {
+                let shown = AlertPresentation.tokens(for: request, revealed: revealed, chosen: chosen.id)
+                #expect(shown.contains(chosen) && shown.last?.scope == .anyServer)
+                #expect(shown.count <= (revealed ? AlertPresentation.revealedTokenLimit : AlertPresentation.tokenLimit))
+                #expect(shown == all.filter(shown.contains), "in their order")
+                #expect(shown.filter(\.advanced).allSatisfy { revealed || $0 == chosen })
+            }
+        }
     }
 
     @Test("the count of waiting alerts reads as English for one and many", .shippedCatalogue())
