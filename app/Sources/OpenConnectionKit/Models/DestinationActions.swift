@@ -225,22 +225,37 @@ extension RuleRepository {
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
         let opposing = rules.filter { $0.action == .allow && pair($0) }.map(\.id)
+        let priority = hasTimedAllow(over: record) ? RulePriority.high : RulePriority.regular
         if let existing = rules.first(where: { $0.action == .deny && $0.profileID == nil && pair($0) }) {
             if !opposing.isEmpty { try delete(ruleIDs: opposing) }
-            if existing.enabled == false {
+            if existing.enabled == false || (existing.priority ?? RulePriority.regular) < priority {
                 var on = existing
                 on.enabled = nil
+                on.priority = max(priority, existing.priority ?? priority)
                 try update(on)
                 return on
             }
             return existing
         }
-        var rule = Rule(id: UUID().uuidString, action: .deny, priority: 0, destination: target)
+        var rule = Rule(id: UUID().uuidString, action: .deny, priority: priority, destination: target)
         rule.process = IdentityPattern(path: record.processPath)
         rule.direction = .outgoing
         rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         if !opposing.isEmpty { try delete(ruleIDs: opposing) }
         return try add(rule, approved: true)
+    }
+
+    /// Whether a timed allow from the menu bar or the Map lets the program reach the server with its whole domain or with everything. It
+    /// outranks an ordinary block, so a block made after it has to take its rank to hold now.
+    private func hasTimedAllow(over record: DestinationRecord) -> Bool {
+        let host = record.destination.lowercased()
+        return rules.individual.contains { r in
+            guard r.id.hasPrefix(TemporaryVerdicts.originPrefix), r.action == .allow, r.enabled != false, r.lifetime?.hasExpired(at: now) != true,
+                r.process == nil || AppSubject.isSame(r.process?.path, record.processPath)
+            else { return false }
+            guard let target = r.destination else { return true }
+            return target.kind == .domain && target.value.map { host == $0 || host.hasSuffix("." + $0) } == true
+        }
     }
 
     /// Lets one program reach one server. With a profile it applies only while that profile is active; without, in every profile (and a block

@@ -66,6 +66,7 @@ extension RuleRepositoryTests {
         #expect(store.repository.status(of: r).kind == .unknown)
         store.settings.monitor.additionalLocalRanges = ["203.0.113.0/24"]
         #expect(store.repository.status(of: r).kind == .blocked)
+        #expect(store.repository.status(of: record(app, "198.51.100.9")).kind == .unknown, "an address outside them stays outside")
     }
 
     @Test("a silent-deny profile is not reported as a block when no rule decided")

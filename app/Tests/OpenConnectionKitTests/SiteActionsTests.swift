@@ -89,7 +89,9 @@ struct SiteActionsTests {
         let repository = graph.store.repository
         _ = try repository.blockSite("tracker.other.net")  // the list is there, so the exception is made for it too
         try repository.allowSite(allowed, includesSubdomains: true)
+        try repository.allowSite("other.org", includesSubdomains: true)
         _ = try repository.blockSite(blocked)
+        #expect(repository.allowedSites.map(\.name).contains("other.org"), "an exception that does not cover the site stays")
         let record = DestinationRecord(
             key: DestinationRecord.key(process: "/bin/app", destination: seen), processPath: "/bin/app", destination: seen, firstSeen: repository.now,
             lastSeen: repository.now)
@@ -104,5 +106,35 @@ struct SiteActionsTests {
         try repository.allowSite("ads.example.com")
         #expect(repository.blockedSite(covering: "ads.example.com") == nil)
         #expect(repository.blockedSite(covering: "example.com") == "example.com")
+    }
+
+    @Test(
+        "\"Block for This App\" on one site holds although the whole app, or the site's domain, was allowed for a while",
+        arguments: [nil, Destination(.domain, "example.com")])
+    func aBlockHoldsBesideATimedAllow(allowed: Destination?) throws {
+        let repository = graph.store.repository
+        var timed = Rule(id: TemporaryVerdicts.originPrefix + "t", action: .allow, priority: RulePriority.high, destination: allowed)
+        timed.process = IdentityPattern(path: "/bin/app")
+        timed.lifetime = Lifetime(.untilDate, deadline: repository.now.addingTimeInterval(300))
+        try repository.add(timed, approved: true)
+        actions.blockForApp([SiteTarget(host: "api.example.com", app: "/bin/app")])
+        let record = DestinationRecord(
+            key: DestinationRecord.key(process: "/bin/app", destination: "api.example.com"), processPath: "/bin/app", destination: "api.example.com",
+            firstSeen: repository.now, lastSeen: repository.now)
+        #expect(repository.status(of: record).kind == .blocked)
+        #expect(repository.rules.individual.contains { $0.id == timed.id }, "the rest stays allowed until its time")
+    }
+
+    @Test(
+        "a timed allow of another app, or of another site, leaves a block at its ordinary rank",
+        arguments: [("/bin/other", nil), ("/bin/app", Destination(.domain, "example.net"))])
+    func anUnrelatedTimedAllowLeavesTheRank(app: String, allowed: Destination?) throws {
+        let repository = graph.store.repository
+        var timed = Rule(id: TemporaryVerdicts.originPrefix + "t", action: .allow, priority: RulePriority.high, destination: allowed)
+        timed.process = IdentityPattern(path: app)
+        timed.lifetime = Lifetime(.untilDate, deadline: repository.now.addingTimeInterval(300))
+        try repository.add(timed, approved: true)
+        actions.blockForApp([SiteTarget(host: "api.example.com", app: "/bin/app")])
+        #expect(repository.rules.individual.filter { $0.action == .deny }.map(\.priority) == [RulePriority.regular])
     }
 }
