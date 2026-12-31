@@ -49,16 +49,40 @@ enum RuleCommand {
         if args.flag("json") { return ctx.raw(try Format.json(rules)) }
         if rules.isEmpty { return ctx.out("No rules.") }
         let groups = try await GroupNames.load(from: try ctx.service(), for: snapshot.configuration.policy.groups ?? [])
+        let profiles = Dictionary(snapshot.configuration.profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
         ctx.raw(
             Format.table(
-                ["ID", "ACTION", "STATE", "DESTINATION", "PORTS", "USER", "GROUP", "PROGRAM"],
-                rules.map { row($0, groups) }))
+                ["ID", "ACTION", "STATE", "DESTINATION", "PORTS", "USER", "GROUP", "ONLY", "PROGRAM"],
+                rules.map { row($0, groups, limits($0, profiles, ctx)) }))
     }
-    private static func row(_ rule: Rule, _ groups: GroupNames) -> [String] {
+    /// What narrows a rule beyond its destination, ports and program, and when it ends.
+    private static func limits(_ rule: Rule, _ profiles: [String: String], _ ctx: CommandContext) -> String {
+        var limits: [String] = []
+        if rule.direction == .incoming { limits.append("incoming") }
+        if let transport = rule.transport { limits.append(transport.rawValue) }
+        if let number = rule.protocolNumber { limits.append("protocol \(number)") }
+        if let profile = rule.profileID { limits.append("in \(profiles[profile] ?? profile)") }
+        if let helper = rule.helper { limits.append("via \(name(of: helper))") }
+        switch rule.lifetime?.kind {
+        case nil, .forever: break
+        case .once: limits.append("once")
+        case .untilDate:
+            let word = rule.lifetime?.hasExpired(at: ctx.env.now()) == true ? "ended" : "until"
+            limits.append("\(word) \(rule.lifetime?.deadline.map { Format.timestamp($0, zone: ctx.env.timeZone) } ?? "a date")")
+        case .untilProcessExit: limits.append("until the program quits")
+        case .untilLogout, .untilLogin: limits.append("until logout")
+        case .untilRestart: limits.append("until restart")
+        }
+        return limits.isEmpty ? "-" : limits.joined(separator: ", ")
+    }
+    private static func name(of program: IdentityPattern) -> String {
+        program.path ?? program.codeIdentifier ?? program.teamIdentifier.map { "team \($0)" } ?? program.identifyingProperty ?? "any"
+    }
+    private static func row(_ rule: Rule, _ groups: GroupNames, _ limits: String) -> [String] {
         let ports = rule.ports?.map { $0.lower == $0.upper ? "\($0.lower)" : "\($0.lower)-\($0.upper)" }.joined(separator: ",")
         return [
             rule.id, effect(of: rule), rule.enabled == false ? "disabled" : "enabled", destination(rule.destination), ports ?? "any",
-            rule.userID.map(String.init) ?? "all", rule.groupID.map(groups.title) ?? "-", rule.process?.path ?? "any"
+            rule.userID.map(String.init) ?? "all", rule.groupID.map(groups.title) ?? "-", limits, rule.process.map(name) ?? "any"
         ]
     }
     /// What the rule does. One of the notify, sound or hide matcher decides nothing, whatever its action says.
