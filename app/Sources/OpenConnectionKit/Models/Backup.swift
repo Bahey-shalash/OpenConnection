@@ -447,12 +447,18 @@ extension RuleRepository {
         try guardEditing()
         try requireCompleteForReplacement()
         let before = settings
-        try commit(result.configuration.policy, profiles: result.configuration.profiles)
+        try commit(keepingOnlineLists(in: result.configuration.policy), profiles: result.configuration.profiles)
         let now = self.now
         ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
         var names: [String: GroupMetadata] = [:]
         for g in policy.groups ?? [] {
-            names[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)
+            var meta = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)
+            // Where a list comes from is in no backup, so what is known here stays. A list the backup lacks has its name only here.
+            if let held = groupMetadata[g.id], held.subscriptionURL != nil {
+                if g.name == nil { meta.name = held.name }
+                (meta.kind, meta.subscriptionURL) = (held.kind, held.subscriptionURL)
+            }
+            names[g.id] = meta
         }
         groupMetadata = names
         if let carried = carriedSettings(in: result) {
@@ -463,5 +469,17 @@ extension RuleRepository {
         if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
         emit([.replaceConfiguration(configuration)])
         persist()
+    }
+    /// The service goes on updating an online list whatever a restore brings, and would make its group again days later, without its name.
+    /// So a list the backup does not have stays, where the person can see it and remove it.
+    private func keepingOnlineLists(in restored: Policy) -> Policy {
+        let known = Set((restored.groups ?? []).map(\.id))
+        let lists = isRemote ? groups.filter { !known.contains($0.id) && groupMetadata[$0.id]?.subscriptionURL != nil } : []
+        guard !lists.isEmpty else { return restored }
+        var result = restored
+        result.groups = (restored.groups ?? []) + lists
+        let kept = Set(lists.map(\.id))
+        result.rules.append(contentsOf: policy.rules.filter { $0.groupID.map(kept.contains) == true })
+        return result
     }
 }

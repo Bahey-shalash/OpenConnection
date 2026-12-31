@@ -175,6 +175,25 @@ extension BackupControllerTests {
         #expect(target.settings.dnsProxy == #"{"source":"here"}"#)
     }
 
+    /// The service goes on updating an online list whatever a restore brings, and where a list comes from is in no backup.
+    @Test("a restore keeps the online lists of this Mac, with their names and addresses")
+    func restoreKeepsOnlineLists() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        let held = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
+        let backup = try export(store)
+        let later = try await store.mirror.addSubscription(url: "https://lists.example.org/more.txt", name: "More", kind: .blocklist)
+        try restore(backup, into: store)
+        for (id, name, url) in [
+            (held.descriptor.groupID, "Ads", held.descriptor.url), (later.descriptor.groupID, "More", later.descriptor.url)
+        ] {
+            #expect(store.blocklists.contains { $0.id == id }, "\(name) is still here")
+            #expect(store.repository.groupMetadata[id]?.name == name)
+            #expect(store.repository.groupMetadata[id]?.kind == .subscribed)
+            #expect(store.repository.groupMetadata[id]?.subscriptionURL == url)
+        }
+    }
+
     @Test("a file cannot set the fail mode back to allow without confirmation", arguments: [false, true])
     func fileCannotSetTheFailModeBackToAllowWithoutConfirmation(agreed: Bool) async throws {
         let file = try export(makeStore())
