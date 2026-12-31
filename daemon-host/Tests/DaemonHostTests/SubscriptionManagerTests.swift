@@ -73,4 +73,24 @@ struct SubscriptionManagerTests {
         try FileManager.default.removeItem(at: configuration)
         try kept.write(to: configuration)
     }
+
+    /// Every other list that is updated at that moment changes the configuration too.
+    @Test("a list is removed with its rules while others change the configuration")
+    func listIsRemovedWhileOthersChangeTheConfiguration() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("ads.example.com\n".utf8)) }
+        let manager = try #require(h.runtime.subscriptionManager)
+        let configuration = h.runtime.configuration
+        _ = try await manager.add(SubscriptionHost.descriptor)
+        #expect(try await manager.update(id: "ads", force: true).applied)
+        let others = (0..<20).map { number in Task { try await configuration.createGroupIfMissing(RuleGroup(id: "other-\(number)")) } }
+        // The first of them is being saved or has just been: the rest wait for their turn, in front of the removal.
+        while await configuration.currentPolicy().groups?.contains(where: { $0.id.hasPrefix("other-") }) != true { await Task.yield() }
+        try await manager.remove(id: "ads", deleteRules: true)
+        for other in others { try await other.value }
+        #expect(try await manager.list().isEmpty)
+        let left = await configuration.currentPolicy()
+        #expect(left.rules.isEmpty)
+        #expect(left.groups?.map(\.id).sorted() == (0..<20).map { "other-\($0)" }.sorted())
+    }
 }
