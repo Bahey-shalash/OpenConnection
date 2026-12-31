@@ -21,7 +21,7 @@ struct RuleFilterButton: View {
                 systemImage: filter.isActive ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle"
             ).labelStyle(.titleAndIcon)
         }
-        .help("Show only some rules: by decision, direction, user, kind of app or place")
+        .help("Show only some rules: by decision, direction, user, kind of app or site")
         .popover(isPresented: $showFilters, arrowEdge: .bottom) { RuleFilterList(filter: $filter, verdicts: verdicts) }
     }
 }

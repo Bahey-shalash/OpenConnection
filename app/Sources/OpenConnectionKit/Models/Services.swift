@@ -515,7 +515,7 @@ extension TrafficSource {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
-        throw StoreError.invalid(tr("The service does not offer a list of places."))
+        throw StoreError.invalid(tr("The service does not offer a list of sites."))
     }
 }
 extension AgentClient: TrafficSource {

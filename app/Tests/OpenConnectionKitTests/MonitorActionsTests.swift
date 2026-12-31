@@ -3,18 +3,8 @@ import PolicyCore
 import Testing
 @testable import OpenConnectionKit
 
-/// The monitor's composed actions: a verdict on a row or a connection adds a rule.
+/// The monitor's composed actions: a verdict on a row adds a rule.
 @MainActor struct MonitorActionsTests {
-    @Test("allowing from the log adds a temporary rule")
-    func allowingFromTheLogAddsATemporaryRule() {
-        let graph = AppGraph.testing(notifier: RecordingNotifier())
-        let before = graph.store.rules.count
-        graph.monitorActions.allowTemporarily(
-            MonitorConnection(id: "1", processPath: "/usr/bin/curl", host: "a.example.com", remoteAddress: "192.0.2.1", firstSeen: Date()))
-        #expect(graph.store.rules.count == before + 1)
-        #expect(graph.verdicts.active.count == 1)
-    }
-
     @Test("a row shows the verdict given to it until the rule goes, and Undo takes the rule back")
     func rowShowsTheVerdictGivenToIt() async throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
@@ -32,6 +22,21 @@ import Testing
         graph.history.undo()
         #expect(graph.monitorActions.verdict(for: row) == nil)
         #expect(graph.store.rules.map(\.id) == before)
+    }
+
+    @Test("a decision made in a row's menu shows on the row's chip")
+    func menuDecisionShowsOnTheRow() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var preferences = AppSettings.Monitor()
+        preferences.range = .all
+        graph.monitor.feed.readPreferences = { [preferences] in preferences }
+        await graph.monitor.loadDemoHistory()
+        let row = try #require(graph.monitor.rows.first { $0.level == .process })
+        graph.monitorActions.remember(.deny, for: row)
+        #expect(graph.monitorActions.verdict(for: row) == nil)
+        _ = try graph.store.repository.add(Rule(id: "r", action: .deny, destination: Destination(.host, "a.example.com")))
+        graph.monitorActions.remember(.deny, for: row)
+        #expect(graph.monitorActions.verdict(for: row) == .deny)
     }
 
     @Test("sites dropped together are blocked for every app in one step")

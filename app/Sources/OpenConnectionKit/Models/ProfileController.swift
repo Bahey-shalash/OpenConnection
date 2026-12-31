@@ -206,6 +206,13 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         if s.isActive { letSettle(c) }
         log.append(tr("%@: %@", c.title, s.title))
     }
+    /// A press on a part's button. Turning one on happens at once: macOS asks itself where it has to. True means the part is on, and turning it
+    /// off takes protection away, so the person is asked first.
+    func pressNeedsConfirmation(_ c: ActivationComponent) -> Bool {
+        if state(c).isActive { return true }
+        Task { await activate(c) }
+        return false
+    }
     /// Starts a part again that is on but does not answer.
     public func restart(_ c: ActivationComponent) async {
         guard !uninstalling, !busy.contains(c) else { return }

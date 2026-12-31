@@ -227,7 +227,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         let apple = settings.settings.general.allowApplePrograms
         let now = repository.now
         let known = subjects
-        let names = repository.groupMetadata.mapValues(\.name)
+        let names = repository.shownGroupNames
         let list = entries.map { known[$0.path] ?? AppSubject(path: $0.path) }
         let places = entries.first { $0.path == path }?.places ?? []
         let result = await Task.detached(priority: .userInitiated) {

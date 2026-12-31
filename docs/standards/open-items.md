@@ -187,7 +187,7 @@ still open.
   Recorded in app-views-configuration.md OCP-CFG-01, OCP-CFG-04.
 - About 27 unowned `Task {}` blocks each in the configuration and activity views. Recorded in app-views-configuration.md CC-CFG-10;
   app-views-activity.md.
-- Views without a test: `GeoMapView` fit/dock/zoom, `AlertCardView` identity panel and "N more" badge, `AddSubscriptionSheet` button enabling,
+- Views without a test: `GeoMapView` fit/dock/zoom, `AlertCardView` identity panel and "N more" badge, `NewBlocklistSheet` button enabling,
   `DNSPane` profile rows and exception sheet, the installed-apps scan, `MenuBarContent`, `TrafficCapsule` and `AllowDenyChip` tints.
   Recorded in fix-waves.md wave 6 part C; app-views-activity.md TST-ACT-01.
 - The controller still writes about 20 English status strings (`status`, `dnsProxyStatus`) that no page shows, only tests read: a typed

@@ -81,19 +81,6 @@ struct AppAndPlace: View {
     }
 }
 
-/// A verdict in words with its symbol, so that colour is never the only sign.
-struct AccessLabel: View {
-    let access: AppAccess
-    var body: some View {
-        Label {
-            Text(verbatim: access.title)
-        } icon: {
-            Image(systemName: access.action.symbol)
-        }
-        .foregroundStyle(access.action.tint).labelStyle(.titleAndIcon)
-    }
-}
-
 /// Cards of one width, as many beside each other as fit. SwiftUI's lazy grid is made for long lists: VoiceOver stops at it, says no more than
 /// "grid", and has to be told to go in.
 struct AsManyColumns: Layout {

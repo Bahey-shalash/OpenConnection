@@ -119,3 +119,14 @@ struct AppAccessTests {
         #expect(repository.rules.map(\.process) == [IdentityPattern(path: signed.path)])
     }
 }
+
+extension AppAccessTests {
+    @Test("only a decision to block the whole app stops its places for good, not the choice for new apps")
+    func wholeAppBlockStopsItsPlaces() {
+        let decided = AppStanding(access: .block, ruleID: "r", exceptions: 0)
+        #expect(decided.stopsWholeApp(.blocked) && decided.stopsWholeApp(nil))
+        #expect(!decided.stopsWholeApp(.allowed))
+        #expect(!AppStanding(access: .block, ruleID: nil, exceptions: 0).stopsWholeApp(.blocked))
+        #expect(!AppStanding(access: .allow, ruleID: "r", exceptions: 0).stopsWholeApp(.blocked))
+    }
+}

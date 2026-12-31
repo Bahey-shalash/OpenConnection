@@ -28,16 +28,16 @@ import PolicyCore
         return given.action
     }
 
+    /// The row was allowed or blocked from a menu: the rule made last is its verdict.
+    public func remember(_ action: Action, for row: MonitorRow) {
+        if let rule = repository.rules.last, rule.action == action { given[row.id] = (rule.id, action) }
+    }
+
     public func apply(_ action: Action, to row: MonitorRow, for duration: VerdictDuration) {
         let made = history.perform(Self.name(action), saying: Self.said(action, row.title, duration)) {
             verdicts.apply(action: action, row: row, in: monitor, duration: duration)
         }
         if made, let rule = repository.rules.last { given[row.id] = (rule.id, action) }
-    }
-    public func allowTemporarily(_ connection: MonitorConnection) {
-        history.perform(Self.name(.allow), saying: Self.said(.allow, connection.displayHost, .fiveMinutes)) {
-            _ = verdicts.allowBlocked(connection, duration: .fiveMinutes)
-        }
     }
     /// Blocks what was dropped on Blocking: sites for every app, and apps altogether.
     public func block(_ items: [Carried]) {

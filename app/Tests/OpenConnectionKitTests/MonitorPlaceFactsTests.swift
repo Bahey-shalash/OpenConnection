@@ -21,7 +21,7 @@ import Testing
         #expect(facts.sent == 4)
         #expect(facts.received == 2)
         #expect(facts.topProcesses.count == 5)
-        #expect(facts.title == "2 " + tr("places"))
+        #expect(facts.title == tr("%lld places", count: 2))
         #expect(!facts.isLocalNetwork)
     }
 

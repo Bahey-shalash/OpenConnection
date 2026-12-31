@@ -18,6 +18,7 @@ struct PresetCards: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(verbatim: preset.title).font(.headline)
+                    Text(verbatim: preset.newApps).fontWeight(.medium)
                     Text(verbatim: preset.summary)
                     Text(verbatim: preset.allowed).foregroundStyle(.secondary)
                     Text(verbatim: preset.blocked).foregroundStyle(.secondary)
@@ -38,18 +39,19 @@ struct PresetSection: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ChangeHistory.self) private var history
+    @Environment(Navigator.self) private var navigator
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("How Strict").font(.headline).foregroundStyle(.secondary).padding(.leading, Theme.Spacing.pt4).accessibilityAddTraits(.isHeader)
             PresetCards(selected: repository.preset) { history.use($0, in: repository) }.disabled(settingsStore.editingLocked)
+            // The level includes this choice: the same control as on Home, so either one moves the other.
+            CardSection { NewAppsPicker().disabled(settingsStore.editingLocked) }
             VStack(alignment: .leading, spacing: 4) {
                 if repository.preset == nil, !repository.isUnused {
-                    Note("On now: your own. You changed what happens with new apps or with apps from Apple. Choose Balanced or Strict to replace that.")
-                }
-                if let profile = repository.profiles.first(where: { $0.id == repository.activeProfileID }) {
-                    Note(tr("The profile “%@” decides about new apps while it is on.", profile.name))
+                    Note("On now: your own settings. Choose Balanced or Strict to replace them.")
                 }
                 Note("Your rules, lists and history stay as they are.")
+                if repository.activeProfileID != nil { Button("Show Profiles") { navigator.open(.profiles) }.buttonStyle(.link).font(.callout) }
             }
             .padding(.leading, Theme.Spacing.pt4)
         }

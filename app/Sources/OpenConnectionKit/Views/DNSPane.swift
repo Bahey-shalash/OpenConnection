@@ -9,7 +9,9 @@ struct DNSPane: View {
     @Environment(DNSSettingsFollower.self) private var dnsSettings
     @Environment(RuleRepository.self) private var repository
     @Environment(ConfigurationMirror.self) private var mirror
-    @Environment(\.openWindow) private var openWindow
+    @Environment(DNSDashboardModel.self) private var lookups
+    @Environment(Navigator.self) private var navigator
+    @Environment(ChangeHistory.self) private var history
     @State private var showExceptionSheet = false
     var body: some View {
         @Bindable var store = settingsStore
@@ -18,99 +20,114 @@ struct DNSPane: View {
         PaneScaffold(.dns) {
             VStack(alignment: .leading, spacing: 22) {
                 if !activation.state(.dnsProxy).isActive {
-                    Banner(text: "The DNS proxy is not running. You can turn it on from the System page. What you set here is kept until then.")
+                    BannerWithLink(text: "The DNS proxy is not running. What you set here is kept until it runs.", button: "Open System…") {
+                        navigator.open(.status())
+                    }
                 }
                 // Why a change made here does not arrive.
                 if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
-                CardSection("Lookups", help: .encryptedLookups) {
-                    CheckBlock(
-                        "Encrypt lookups",
-                        detail: SettingsText.dnsEncryptionDetail(
-                            dns, activeProfileID: repository.activeProfileID, status: dnsSettings.status(isBackup: false, encrypting: encrypting)),
-                        isOn: $store.settings.dns.enabled)
-                    CheckBlock(
-                        "Block the sites on your lists in DNS as well",
-                        detail: "No app can look up the sites you block, so they never load. Sites you allowed keep working. This needs the DNS proxy.",
-                        isOn: $store.settings.dns.dnsBlocking)
-                    ValueRow("What your apps look up") {
-                        HStack {
-                            Button("Dashboard") { openWindow(.dnsDashboard) }
-                            Button("Log") { openWindow(.dnsLog) }
-                        }
-                    }
-                }
-                CardSection("DNS Server") {
-                    ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: dnsSettings.status(isBackup: false, encrypting: encrypting))
-                }
-                CardSection("Backup DNS Server") {
-                    Toggle(
-                        "Use a backup server",
-                        isOn: Binding(
-                            get: { store.settings.dns.secondary != nil },
-                            set: { store.useBackupServer($0) }
-                        ).moving(.standard)
-                    ).toggleStyle(.checkbox)
-                    if store.settings.dns.secondary != nil {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ResolverEditor(
-                                choice: Binding(get: { store.settings.dns.secondary ?? DNSResolverChoice() }, set: { store.settings.dns.secondary = $0 }),
-                                number: 2, status: dnsSettings.status(isBackup: true, encrypting: encrypting))
-                            Note("Used when the first server fails or takes longer than 200 ms.")
-                        }
-                    }
-                }
-                exceptions(store)
-                if !repository.profiles.isEmpty {
-                    CardSection("Profiles") {
-                        if !dns.enabled { Note(Self.needsEncryption) }
-                        ForEach(repository.shownProfiles, id: \.id) { p in profileRow(p, store: store) }
-                        Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
-                    }
-                }
-                let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
-                if !problems.isEmpty {
-                    CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(Theme.deny) } }
-                }
-                if dnsTest.canRun {
-                    CardSection("Test") {
-                        HStack {
-                            Button("Run Test") { Task { await dnsTest.run() } }.disabled(dnsTest.isRunning || testDomainProblem != nil)
-                            if dnsTest.isRunning { ProgressView().controlSize(.small).transition(.opacity) }
-                            Picker("Domain", selection: $store.settings.dns.testDomainIsCustom.moving(.standard)) {
-                                Text("Random domain").tag(false)
-                                Text("Custom domain").tag(true)
-                            }.labelsHidden().fixedSize()
-                        }
-                        if store.settings.dns.testDomainIsCustom {
-                            VStack(alignment: .leading, spacing: 4) {
-                                TextField("Domain to look up", text: $store.settings.dns.testDomain).accessibilityLabel("Domain to look up").textFieldStyle(
-                                    .roundedBorder
-                                )
-                                .onSubmit { if testDomainProblem == nil { Task { await dnsTest.run() } } }
-                                if let testDomainProblem { Text(verbatim: testDomainProblem).font(.caption).foregroundStyle(Theme.deny) }
-                            }
-                        }
-                        if dnsTest.isRunning {
-                            Note("Looking the name up…").spoken(tr("Looking the name up…"))
-                        } else if let r = dnsTest.result {
-                            Text(verbatim: "\(r.domain): \(r.message)").font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
-                                .spoken("\(r.domain): \(r.message)")
-                        } else {
-                            Note("Looks up a domain with the servers above and shows the result.")
-                        }
-                    }
-                }
+                lookupsSection(encrypting: encrypting)
+                // Without encryption every lookup goes where macOS sends it, so there is nothing to choose.
+                if dns.enabled { encryptionSections(encrypting: encrypting).transition(.card) }
             }
         }
+        .motion(.standard, value: dns.enabled)
         .motion(.quick, value: dnsTest.isRunning)
         .sheet(isPresented: $showExceptionSheet) { DNSExceptionSheet() }
         .task { await activation.refreshFromSystem() }
     }
-    /// Without encryption every lookup goes where macOS sends it.
-    static let needsEncryption = "“Encrypt lookups” is off, so nothing here is used: every lookup goes to the DNS server macOS uses."
+    private func lookupsSection(encrypting: Bool) -> some View {
+        @Bindable var store = settingsStore
+        let dns = store.settings.dns
+        return CardSection("Lookups", help: .encryptedLookups) {
+            CheckBlock(
+                "Encrypt lookups",
+                detail: SettingsText.dnsEncryptionDetail(
+                    dns, activeProfileID: repository.activeProfileID, status: dnsSettings.status(isBackup: false, encrypting: encrypting)),
+                isOn: $store.settings.dns.enabled.moving(.standard))
+            if !dns.enabled { Note("Turn it on to choose a DNS server, exceptions and what each profile does.").transition(.card) }
+            CheckBlock(
+                SettingsText.blockInDNS,
+                detail: "No app can look up the sites you block, so they never load. Sites you allowed keep working. This needs the DNS proxy.",
+                isOn: $store.settings.dns.dnsBlocking)
+            VStack(alignment: .leading, spacing: 6) {
+                Note("The DNS page shows what your apps look up and what was blocked.")
+                HStack {
+                    Button("Dashboard") { showDNSPage(tab: 0) }
+                    Button("Log") { showDNSPage(tab: 1) }
+                }
+            }
+        }
+    }
+    private func showDNSPage(tab: Int) { navigator.open(.dns, narrowing: { [lookups] in lookups.tab = tab }) }
+    @ViewBuilder private func encryptionSections(encrypting: Bool) -> some View {
+        @Bindable var store = settingsStore
+        let dns = store.settings.dns
+        CardSection("DNS Server") {
+            ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: dnsSettings.status(isBackup: false, encrypting: encrypting))
+        }
+        CardSection("Backup DNS Server") {
+            Toggle(
+                "Use a backup server",
+                isOn: Binding(
+                    get: { store.settings.dns.secondary != nil },
+                    set: { store.useBackupServer($0) }
+                ).moving(.standard)
+            ).toggleStyle(.checkbox)
+            if store.settings.dns.secondary != nil {
+                VStack(alignment: .leading, spacing: 8) {
+                    ResolverEditor(
+                        choice: Binding(get: { store.settings.dns.secondary ?? DNSResolverChoice() }, set: { store.settings.dns.secondary = $0 }),
+                        number: 2, status: dnsSettings.status(isBackup: true, encrypting: encrypting))
+                    Note("Used when the first server fails or takes longer than 200 ms.")
+                }
+            }
+        }
+        exceptions(store)
+        if !repository.profiles.isEmpty {
+            CardSection("Profiles") {
+                ForEach(repository.shownProfiles, id: \.id) { p in profileRow(p, store: store) }
+                Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
+            }
+        }
+        let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
+        if !problems.isEmpty {
+            CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(Theme.deny) } }
+        }
+        if dnsTest.canRun { testSection }
+    }
+    private var testSection: some View {
+        @Bindable var store = settingsStore
+        return CardSection("Test") {
+            HStack {
+                Button("Run Test") { Task { await dnsTest.run() } }.disabled(dnsTest.isRunning || testDomainProblem != nil)
+                if dnsTest.isRunning { ProgressView().controlSize(.small).transition(.opacity) }
+                Picker("Domain", selection: $store.settings.dns.testDomainIsCustom.moving(.standard)) {
+                    Text("Random domain").tag(false)
+                    Text("Custom domain").tag(true)
+                }.labelsHidden().fixedSize()
+            }
+            if store.settings.dns.testDomainIsCustom {
+                VStack(alignment: .leading, spacing: 4) {
+                    TextField("Domain to look up", text: $store.settings.dns.testDomain).accessibilityLabel("Domain to look up").textFieldStyle(
+                        .roundedBorder
+                    )
+                    .onSubmit { if testDomainProblem == nil { Task { await dnsTest.run() } } }
+                    if let testDomainProblem { Text(verbatim: testDomainProblem).font(.caption).foregroundStyle(Theme.deny) }
+                }
+            }
+            if dnsTest.isRunning {
+                Note("Looking the name up…").spoken(tr("Looking the name up…"))
+            } else if let r = dnsTest.result {
+                Text(verbatim: "\(r.domain): \(r.message)").font(.callout).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+                    .spoken("\(r.domain): \(r.message)")
+            } else {
+                Note("Looks up a domain with the servers above and shows the result.")
+            }
+        }
+    }
     private func exceptions(_ store: SettingsStore) -> some View {
         CardSection("Exceptions") {
-            if !store.settings.dns.enabled { Note(Self.needsEncryption) }
             if store.settings.dns.exceptions.isEmpty { Note("No exceptions.") }
             ForEach(store.settings.dns.exceptions) { e in
                 HStack(spacing: 8) {
@@ -122,7 +139,8 @@ struct DNSPane: View {
                         text: SettingsText.exceptionScope(
                             profileID: e.profileID, profileName: e.profileID.flatMap { id in repository.profiles.first { $0.id == id }?.name }))
                     Button {
-                        store.settings.dns.exceptions.removeAll { $0.id == e.id }
+                        history.remove(
+                            e, from: \.dns.exceptions, in: store, name: tr("Remove Exception"), saying: tr("Exception for %@ removed", e.domain))
                     } label: {
                         Image(systemName: "minus.circle")
                     }
@@ -307,7 +325,6 @@ struct DNSExceptionSheet: View {
                     }.labelsHidden().fixedSize()
                 }
             }
-            if !settingsStore.settings.dns.enabled { Note(DNSPane.needsEncryption) }
         } buttons: {
             Spacer()
             Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)

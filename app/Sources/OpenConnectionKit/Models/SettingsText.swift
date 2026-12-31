@@ -29,6 +29,9 @@ enum SettingsText {
         }
     }
 
+    /// The one name of the switch that stops listed sites from being looked up, in Settings, on the DNS page and in the menus.
+    static var blockInDNS: String { "Block Listed Sites in DNS" }
+
     /// The Alert pane's note under the confirm option.
     static func confirmKeysDetail(confirmWithReturnAndEscape: Bool) -> String {
         confirmWithReturnAndEscape ? tr("Return allows, Escape blocks.") : tr("Only ⌘-Return allows and ⌥-Return blocks.")

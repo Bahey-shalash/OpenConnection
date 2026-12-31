@@ -80,7 +80,7 @@ struct HomeView: View {
             PageCard("Unusual Today") {
                 ForEach(home.unusual, id: \.process) { program in
                     HStack(spacing: 8) {
-                        AppAndPlace(path: program.process, place: tr("%lld places it never talked to before", count: program.newServerCount))
+                        AppAndPlace(path: program.process, place: tr("%lld sites it never talked to before", count: program.newServerCount))
                             .carries(.app(program.process)).contextMenu { AppMenu(path: program.process, open: open) }
                         Spacer(minLength: 8)
                         Button("Look") { open(.apps(program.process)) }.named(tr("Look"), for: AppName.of(program.process))
@@ -154,8 +154,10 @@ private struct HomeBlockedCard: View {
                     AppAndPlace(path: c.processPath, place: c.displayHost)
                         .carries(.site(c.displayHost))
                         .contextMenu {
-                            Button("Copy Address") { copy(c.displayHost) }
-                            AppMenu(path: c.processPath, open: open)
+                            SiteMenu([SiteTarget(host: c.displayHost, app: c.processPath, ruleID: c.ruleID)]) {
+                                Divider()
+                                AppMenu(path: c.processPath, open: open)
+                            }
                         }
                     Spacer(minLength: 8)
                     WhyButton(connection: c)
@@ -188,7 +190,7 @@ private struct HomeRecentCard: View {
                     open(.apps(e.path))
                 } label: {
                     HStack(spacing: 8) {
-                        AppAndPlace(path: e.path, place: tr("%lld places", count: e.places.count))
+                        AppAndPlace(path: e.path, place: tr("%lld sites", count: e.places.count))
                         Spacer(minLength: 8)
                         Text(verbatim: e.lastSeen.formatted(.relative(presentation: .named))).font(.callout).foregroundStyle(.secondary)
                         Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)

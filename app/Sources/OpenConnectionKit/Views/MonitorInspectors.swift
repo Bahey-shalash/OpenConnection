@@ -161,6 +161,8 @@ private struct MonitorPlaceInspector: View {
         let chosen = facts.chosen
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
+                // The way back stands where the eye starts.
+                Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link)
                 PaneHeader(
                     symbol: facts.isLocalNetwork ? "house.fill" : "mappin.and.ellipse",
                     title: facts.title, subtitle: tr("%lld connections", count: facts.connections),
@@ -186,7 +188,6 @@ private struct MonitorPlaceInspector: View {
                     ForEach(facts.topProcesses) { MonitorTopRow(row: $0, open: open) }
                 }
                 InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
-                Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link)
             }.padding(Theme.Spacing.pt14)
         }.alive()
     }
@@ -209,6 +210,7 @@ private struct MonitorRowInspector: View {
         let shown = facts.shown
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
+                Button(monitor.geo.hasSelection ? "Show Place" : "Show Summary", action: showSummary).buttonStyle(.link)
                 HStack(spacing: 10) {
                     EntityIcon(level: row.level, path: row.subtitle, size: 34)
                     VStack(alignment: .leading, spacing: 1) {
@@ -267,8 +269,7 @@ private struct MonitorRowInspector: View {
                 }
                 Divider()
                 Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
-                Text("Forgets the app and the places. Only the amount of data stays.").font(.caption).foregroundStyle(.quiet)
-                Button("Show Summary", action: showSummary).buttonStyle(.link)
+                Text("Forgets the app and the sites. Only the amount of data stays.").font(.caption).foregroundStyle(.quiet)
             }.padding(Theme.Spacing.pt14)
         }.alive()
     }

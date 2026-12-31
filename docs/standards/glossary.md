@@ -81,23 +81,25 @@ older names, which the last column lists.
 | Word in the UI | What it names | Name in the code |
 |---|---|---|
 | **App** | A program that connects. The Advanced pages also say "program" for one without an app, such as `curl`. | `processPath`, `AppEntry`, `AppSubject` |
-| **Place** | A server, site or address an app talks to. | `Destination`, `DestinationRecord` |
-| **Site** | A server's name, when it is blocked or allowed for every app. | `SiteEntry`, `blockSite` |
+| **Site** | A server, site or address an app talks to. | `Destination`, `DestinationRecord`, `SiteEntry`, `blockSite` |
+| **Place** | A city or country on the map. | `TrafficLocation`, `GeoMarker` |
 | **Allow, Ask, Block** | The three decisions. "Deny" is not used in the UI. | `Action.allow`, `.ask`, `.deny` |
 | **Question** | A connection that waits for an answer. | `AlertRequest` in the app, **prompt** in the service and on the wire |
-| **When a new app connects** | What happens without a rule: Ask, Allow or Block. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
+| **Undecided app**, **an app you have not decided about** | An app without a rule for what it just tried, new or not. The choice Ask, Allow or Block is about these. | `OperationMode` (`interactive`, `silentAllow`, `silentDeny`) |
 | **Focus** | What a person picked for a Focus in macOS' settings: a profile, and whether questions wait. The app hears it from macOS (`FocusFilter`) and tells the service, which decides. | `FocusChoice`, `ProfileInputs` |
 | **held question** | A connection that would have asked during a Focus. It was refused and is reviewed after it. | `HeldQuestions` |
-| **Balanced**, **Strict** | The two presets of the first run. Balanced lets new apps through, Strict blocks them and keeps Apple's allowed. Other settings are "your own". | `FirewallPreset` |
+| **Balanced**, **Strict** | The two presets of the first run. Balanced lets undecided apps through, Strict blocks them and keeps Apple's allowed. Other settings are "your own". | `FirewallPreset` |
 | **Block Everything** | Ends every connection and lets no app open a new one until it is turned off. | `blockAllTraffic` |
+| **Sites You Blocked** | The person's own list of sites, also where its name shows | stored as `My Blocklist` (`myBlocklistName`), shown by `shownName` |
 | **List**, **blocklist** | Sites blocked for every app, built in or kept up to date from the web. | blocklist `RuleGroup`, **subscription** for the online source |
 | **Map** | The page and the window with the map and the list of connections. | `Monitor*`, `MainDestination.activity` |
-| **History** | Every place each app has connected to. | `DestinationsView`, `DestinationLog` |
-| **Menu bar panel** | What opens from the menu bar item. As a window it is "OpenConnection Panel". | `MenuBarContent`, `AppWindow.controlCenter` |
+| **History** | Every site each app has connected to. | `DestinationsView`, `DestinationLog` |
+| **Menu bar panel** | What opens from the menu bar item. As a window it is "OpenConnection Panel". German: "Menüleisten-Feld". | `MenuBarContent`, `AppWindow.controlCenter` |
 | **New** | Rules and list entries you have not looked over yet, marked with a blue dot. | `unapproved`, `RuleSidebarItem.unapproved` |
 | **Background service** | The service that keeps the rules and decides. | policy service, `policyDaemon` |
 | **Parts** | What OpenConnection installs: network filter, DNS proxy, background service, packet filter monitoring. | `ActivationComponent` |
 | **Map Center** | The map's centre point, in American spelling. | `centre` |
+| **Block Listed Sites in DNS** | The switch that stops listed sites from being looked up, everywhere by this one name. | `DNSSettings.dnsBlocking` |
 | **Lookup** | An app asking for the address of a name. "Query" is not used in the UI. | DNS query |
 | **DNS server**, **backup DNS server** | Where lookups go, and where they go when the first one fails or is slow. | primary and secondary **resolver** |
 | **DNS Dashboard** | What the DNS proxy did in its last two minutes. The only thing called Dashboard. | `DNSDashboardView` |

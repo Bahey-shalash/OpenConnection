@@ -39,7 +39,7 @@ struct PaneScaffold<Content: View>: View {
                 Banner(text: "The background service is not answering. You can change settings again when it is back.")
                     .padding([.horizontal, .top], Theme.Spacing.pt16)
             }
-            if !editable { Banner(text: "Settings editing is turned off in Security. Re-enable it there.").padding([.horizontal, .top], Theme.Spacing.pt16) }
+            if !editable { EditingOffBanner().padding([.horizontal, .top], Theme.Spacing.pt16) }
             ScrollView {
                 content().frame(maxWidth: Pane.column, alignment: .leading).padding(.horizontal, Theme.Spacing.pt24).padding(.vertical, Theme.Spacing.pt24)
                     .frame(maxWidth: .infinity)
@@ -48,6 +48,29 @@ struct PaneScaffold<Content: View>: View {
             .alive().disabled(!editable || mirror.serviceAway)
         }
         .frame(width: Pane.width, height: height)
+    }
+}
+
+/// A banner that names another page or setting, with the button that leads there.
+struct BannerWithLink: View {
+    let text: String
+    var kind = Banner.Kind.warning
+    let button: String
+    let action: () -> Void
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            Banner(text: text, kind: kind)
+            Button(tr(button), action: action)
+        }
+    }
+}
+
+private struct EditingOffBanner: View {
+    @Environment(Navigator.self) private var navigator
+    var body: some View {
+        BannerWithLink(text: "Settings editing is turned off in Security. Re-enable it there.", button: "Open Security") {
+            navigator.showSettings(.security)
+        }
     }
 }
 

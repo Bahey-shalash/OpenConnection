@@ -70,24 +70,22 @@ struct ChartWindowTests {
         window.zoomIn()
         for _ in 0..<6 { window.pageEarlier(count: 24) }
         #expect(window.pageBack == 18)
-        let firstZoomOut = window.zoomOut(count: 24)
-        #expect(firstZoomOut)
+        window.zoomOut(count: 24)
         #expect(window.zoom == 1)
         #expect(window.pageBack == 12, "a window of 12 in 24 points can go back only 12")
-        let secondZoomOut = window.zoomOut(count: 24)
-        #expect(secondZoomOut)
+        window.zoomOut(count: 24)
         #expect(window.pageBack == 0)
-        let thirdZoomOut = window.zoomOut(count: 24)
-        #expect(!thirdZoomOut, "the whole series already shows: the caller moves to the longer range")
     }
 
-    @Test("zooming out is offered while zoomed or while a longer range exists")
-    func zoomOutIsOfferedWhileZoomedOrWhileALongerRangeExists() {
+    @Test("Zoom Out only takes back zoom steps and never asks for a longer time range")
+    func zoomOutOnlyTakesBackZoomSteps() {
         var window = ChartWindow()
-        #expect(window.canZoomOut(longer: .day))
-        #expect(!window.canZoomOut(longer: nil))
+        #expect(!window.canZoomOut)
         window.zoomIn()
-        #expect(window.canZoomOut(longer: nil))
+        #expect(window.canZoomOut)
+        window.zoomOut(count: 24)
+        window.zoomOut(count: 24)
+        #expect(window.isWholeRange && !window.canZoomOut)
     }
 
     @Test("reset shows the whole range")
@@ -99,13 +97,6 @@ struct ChartWindowTests {
         #expect(!window.isWholeRange)
         window.reset()
         #expect(window.isWholeRange)
-    }
-
-    @Test("the longer range is the next one and the last has none")
-    func longerRangeIsTheNextOneAndTheLastHasNone() {
-        #expect(MonitorRange.fiveMinutes.longer == .hour)
-        #expect(MonitorRange.hour.longer == .day)
-        #expect(MonitorRange.allCases.last?.longer == nil)
     }
 
     @Test("the step is the smallest positive gap")

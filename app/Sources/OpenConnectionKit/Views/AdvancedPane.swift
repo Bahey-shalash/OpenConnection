@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import PolicyCore
 import PolicyWire
 
-/// Settings > Advanced: how rules are made and looked over, what the service keeps, and backups.
+/// Settings > Advanced: how rules are made and looked over, what the service keeps, saving and loading, and a fold for developers.
 struct AdvancedPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
@@ -39,10 +39,10 @@ struct AdvancedPane: View {
                     CheckBlock(
                         "Recognise apps by their location only", detail: "New rules do not check an app's signature, so a replaced copy is not noticed.",
                         isOn: $store.settings.alert.preferPathBasedRules)
+                    Button("Show New Rules") { navigator.open(.rules(.unapproved)) }
                 }
                 if mirror.isRemote {
                     StatisticsSection()
-                    EncryptionAndLoggingSection()
                 } else {
                     CardSection("Background Service") {
                         ValueRow("Its statistics, encryption key and log appear here once it is connected.") {
@@ -50,34 +50,14 @@ struct AdvancedPane: View {
                         }
                     }
                 }
-                PolicyFileCard()
-                CardSection("Backup") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            BackupExportMenu() { exported = $0 }
-                            Button("Restore Backup…") { restoring = true }
-                        }
-                        if let exported { Note(exported).spoken(exported) }
-                        Note(
-                            "A backup file holds rules, rule groups and profiles. The OpenConnection backup also keeps the fields the standard "
-                                + "format has no place for. Restoring asks for an administrator password and saves a copy of the current configuration "
-                                + "first."
-                        )
-                    }
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Button("Save Rules and Settings…") { export() }
-                            Button("Load Rules and Settings…") { chooseRules() }.disabled(store.editingLocked)
-                        }
-                        if let saved { Note(saved).spoken(saved) }
-                        if let loaded = backup.loaded { LoadResult(loaded: loaded, problem: $loadProblem).transition(.card) }
-                        if let loadProblem { ProblemText(loadProblem) }
-                    }
+                saveAndLoad
+                CardSection("Start Over") {
                     VStack(alignment: .leading, spacing: 6) {
                         Button("Restore Default Settings…", role: .destructive) { confirmingDefaults = true }.disabled(store.editingLocked)
                         if let message { Note(message).spoken(message) }
                     }
                 }
+                developers
             }
             .motion(.standard, value: backup.loaded)
             .takes("Load This File", accepting: [.file], isOff: store.editingLocked) { items in take(items.compactMap(\.file)) }
@@ -94,6 +74,43 @@ struct AdvancedPane: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay.")
+        }
+    }
+    /// The two ways to keep and bring back everything, each with when to use it. Lists as text files are for experts, further down.
+    private var saveAndLoad: some View {
+        CardSection("Save and Load") {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Everything, in one file").fontWeight(.medium)
+                Note("Use this to keep a copy or to move to another Mac. Loading replaces your rules and settings, and Go Back undoes it.")
+                HStack {
+                    Button("Save Rules and Settings…") { export() }
+                    Button("Load Rules and Settings…") { chooseRules() }.disabled(settingsStore.editingLocked)
+                }
+                if let saved { Note(saved).spoken(saved) }
+                if let loaded = backup.loaded { LoadResult(loaded: loaded, problem: $loadProblem).transition(.card) }
+                if let loadProblem { ProblemText(loadProblem) }
+            }
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Backup file (.lsbackup)").fontWeight(.medium)
+                Note(
+                    "Use this to exchange rules, rule groups and profiles with apps that read this format. Restoring asks for an administrator "
+                        + "password and saves a copy of what you have first.")
+                HStack {
+                    BackupExportMenu() { exported = $0 }
+                    Button("Restore Backup…") { restoring = true }
+                }
+                if let exported { Note(exported).spoken(exported) }
+            }
+        }
+    }
+    /// What only somebody who looks under the hood needs, closed until asked for.
+    private var developers: some View {
+        DisclosureGroup("For Developers", isExpanded: settingsStore.fold("developers").moving(.standard)) {
+            VStack(alignment: .leading, spacing: 22) {
+                PolicyFileCard()
+                if mirror.isRemote { EncryptionAndLoggingSection() }
+            }
+            .padding(.top, Theme.Spacing.pt8)
         }
     }
     private func export() {
@@ -140,6 +157,7 @@ private struct DroppedURL: Identifiable {
 private struct StatisticsSection: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(ConfigurationMirror.self) private var mirror
+    @Environment(Navigator.self) private var navigator
     @State private var confirmingRollback = false
     var body: some View {
         CardSection("Statistics") {
@@ -170,6 +188,7 @@ private struct StatisticsSection: View {
                                 "The statistics cannot be read, so new traffic is not recorded. Rules and decisions are not affected. If the files are "
                                 + "damaged, an administrator can start afresh: choose “Erase History…” in the History settings.",
                             kind: .problem)
+                        Button("Open History Settings") { navigator.showSettings(.monitor) }
                     }
                     if t.droppedJobs > 0 { Note(tr("%lld statistics events could not be recorded.", count: t.droppedJobs)) }
                 } else {
@@ -258,6 +277,7 @@ struct EncryptionAndLoggingSection: View {
 private struct LoadResult: View {
     @Environment(BackupController.self) private var backup
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(Navigator.self) private var navigator
     let loaded: LoadedRules
     @Binding var problem: String?
 
@@ -266,7 +286,10 @@ private struct LoadResult: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Loaded \(loaded.fileName). Rules before: \(loaded.rulesBefore), now: \(loaded.rulesAfter).")
                 if loaded.changedProtection { Text("It also changed protection settings.").foregroundStyle(Theme.ask) }
-                if settingsStore.editingLocked { Text("Rule editing is off now. To go back, turn it on in Security.").foregroundStyle(Theme.ask) }
+                if settingsStore.editingLocked {
+                    Text("Rule editing is off now. To go back, turn it on in Security.").foregroundStyle(Theme.ask)
+                    Button("Open Security") { navigator.showSettings(.security) }.buttonStyle(.link)
+                }
             }
             .font(.callout).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)

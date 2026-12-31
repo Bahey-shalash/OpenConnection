@@ -48,7 +48,8 @@ public struct OpenConnectionScenes: Scene {
             AboutCommand()
             UndoCommands(history: graph.history)
             GoCommands(navigator: graph.navigator)
-            NewCommands(navigator: graph.navigator, settings: graph.store.settingsStore)
+            NewCommands(navigator: graph.navigator, settings: graph.store.settingsStore, sites: graph.destinationsScreen)
+            MapCommands(monitor: graph.monitor)
             SidebarCommands()
             ProtectionCommands(
                 controls: graph.controls, settings: graph.store.settingsStore, navigator: graph.navigator, repository: graph.store.repository)

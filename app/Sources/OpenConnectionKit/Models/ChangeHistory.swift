@@ -14,7 +14,12 @@ import Observation
     }
     private struct Step {
         let name: String
-        let change: PolicyChange
+        let work: Work
+    }
+    private enum Work {
+        case rules(PolicyChange)
+        /// A removal in Settings, which the rules know nothing about.
+        case settings(SettingStep)
     }
     public private(set) var said: Said?
     /// How long the strip stays, how often it looks for the pointer meanwhile, and how many changes can be taken back.
@@ -78,18 +83,26 @@ import Observation
         undone = []
         // Of a list that the service sent only in part, or left out itself, the rest of the entries is not known here and could not come back.
         let canGoBack = made.rules.count <= Self.largest && !made.groups.contains { $0.new == nil && partial.contains($0.id) }
-        if canGoBack { done = Array((done + [Step(name: name, change: made)]).suffix(Self.steps)) } else { done = [] }
+        if canGoBack { push(Step(name: name, work: .rules(made))) } else { done = [] }
         if let text { say(text, offersUndo: canGoBack) } else { hush() }
     }
 
+    private func push(_ step: Step) { done = Array((done + [step]).suffix(Self.steps)) }
+    /// A change of the settings that was just made and can be taken back.
+    func record(_ name: String, saying text: String, _ step: SettingStep) {
+        undone = []
+        push(Step(name: name, work: .settings(step)))
+        say(text, offersUndo: true)
+    }
+
     public func undo() {
-        guard let step = done.last, let outcome = apply(step.change.inverse) else { return }
+        guard let step = done.last, let outcome = run(step.work, back: true) else { return }
         done.removeLast()
         if outcome != .nothing { undone.append(step) }
         say(Self.sentence(tr("Undone: %@", step.name), outcome))
     }
     public func redo() {
-        guard let step = undone.last, let outcome = apply(step.change) else { return }
+        guard let step = undone.last, let outcome = run(step.work, back: false) else { return }
         undone.removeLast()
         if outcome != .nothing { done.append(step) }
         say(Self.sentence(tr("Done again: %@", step.name), outcome), offersUndo: outcome != .nothing)
@@ -102,9 +115,23 @@ import Observation
         }
     }
     /// Nil when the change was refused. The strip then says why, and the step waits.
-    private func apply(_ change: PolicyChange) -> PolicyChange.Outcome? {
+    private func run(_ work: Work, back: Bool) -> PolicyChange.Outcome? {
         do {
-            let outcome = try repository.apply(change)
+            let outcome: PolicyChange.Outcome
+            switch work {
+            case .rules(let change): outcome = try repository.apply(back ? change.inverse : change)
+            case .settings(let step):
+                guard repository.settings.security.allowSettingsEditing else {
+                    say(tr("Settings editing is turned off in Security. Re-enable it there."))
+                    return nil
+                }
+                // What is changed while the service is away would be overwritten when it returns.
+                guard repository.link?.serviceAway != true else {
+                    say(RuleRepository.serviceAwayMessage)
+                    return nil
+                }
+                outcome = (back ? step.back : step.again)(&repository.settings) ? .whole : .nothing
+            }
             onChange()
             return outcome
         } catch {

@@ -117,7 +117,8 @@ extension ConfigurationMirror {
             transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, direction: c.direction == .incoming ? .incoming : nil,
             process: program.process, isAppleProgram: program.isApple, helper: helper?.process, isAppleHelper: helper?.isApple)
         let names = ConnectionReason.Names(
-            list: { [repository] in repository.groupMetadata[$0]?.name }, profile: { [repository] id in repository.profiles.first { $0.id == id }?.name },
+            list: { [repository] in repository.groupMetadata[$0].map(RuleRepository.shownName) },
+            profile: { [repository] id in repository.profiles.first { $0.id == id }?.name },
             rule: { [repository] in repository.rule($0) })
         return ConnectionReason(try await backend.explain(request), names: names)
     }

@@ -40,6 +40,8 @@ public struct MainWindowView: View {
             // The window is as low as it says below. Without this a page's own least height counts: a notice that wraps to one word a line at the
             // narrowest width made the Rules page higher than the window, which then slid the sidebar and the page's top out of sight.
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
+            // Counts for every list, table and page in here.
+            .alive()
         }
         .toolbar {
             ToolbarItem(placement: .navigation) { BackAndForward(trail: navigator.trail, go: go) }
@@ -146,7 +148,7 @@ public struct MainWindowView: View {
                 Label("Rules", systemImage: "checklist").again(.rules, choose).tag(MainSection.rules).help("Every rule, one by one")
                     .opensUnderDrag(for: Set(Carried.Kind.allCases), open: { go(.page(.rules)) })
                 Label("History", systemImage: "clock.arrow.circlepath").again(.destinations, choose).tag(MainSection.destinations).help(
-                    "Every place each app has connected to")
+                    "Every site each app has connected to")
                 Label("DNS", systemImage: "character.book.closed").again(.dns, choose).tag(MainSection.dns).help("How names are looked up, and through whom")
                 Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").again(.status, choose).tag(
                     MainSection.status

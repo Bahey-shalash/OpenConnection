@@ -7,11 +7,15 @@ struct BlockedSitesCard: View {
     @Environment(SettingsStore.self) private var settingsStore
     private let page: BlockingPageState
     let focusedRow: FocusState<String?>.Binding
+    var addList: (_ name: String, _ url: String) -> Void
+    /// A dropped address that may be a list, or a site to block.
+    @State private var dropped: URL?
     private let changes: BlockingChanges
     @State private var newSite = ""
     @FocusState private var fieldFocused: Bool
 
-    init(page: BlockingPageState, focusedRow: FocusState<String?>.Binding) {
+    init(page: BlockingPageState, focusedRow: FocusState<String?>.Binding, addList: @escaping (String, String) -> Void) {
+        self.addList = addList
         self.page = page
         changes = BlockingChanges(page: page)
         self.focusedRow = focusedRow
@@ -26,9 +30,24 @@ struct BlockedSitesCard: View {
             EmptyRow("Blocks the site and everything under it, for every app. Connections that are already open end too.")
             ForEach(rules, id: \.id) { siteLine($0) }
         }
-        .takes("Block for Every App", accepting: [.site], own: .blocked, isOff: locked) { items in
+        .takes(
+            "Block for Every App", accepting: [.site], own: .blocked, isOff: locked,
+            address: AddressDrop(matches: ListAddress.isList, take: { dropped = $0 })
+        ) { items in
             let names = items.flatMap(\.sites).compactMap(SiteEntry.host).map(SiteEntry.toBlock)
             changes.block(names)
+        }
+        .confirmationDialog(
+            Text("Is this a list, or a site to block?"), isPresented: Binding(get: { dropped != nil }, set: { if !$0 { dropped = nil } }),
+            titleVisibility: .visible, presenting: dropped
+        ) { url in
+            Button("Add as a List") { addList("", url.absoluteString) }
+            if let host = SiteEntry.host(in: url.absoluteString) {
+                Button(tr("Block %@", host)) { changes.block([SiteEntry.toBlock(host)]) }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { url in
+            Text(verbatim: url.absoluteString)
         }
     }
     private func field(_ problemText: String?) -> some View {

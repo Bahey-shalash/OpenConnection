@@ -71,6 +71,11 @@ struct GeoMapView: View {
     var trailingInset: CGFloat = 0
     /// A small picture of the map for another screen: no controls, no hands on it, and only the attribution the location data's licence asks for.
     var preview = false
+    /// A click on the empty map: one level up.
+    var backOut: (() -> Void)?
+    /// My Location is being dragged. `movedFrom` holds what it was before each move, for "Undo".
+    @State private var movingMe = false
+    @State private var movedFrom: [AppSettings.ManualLocation?] = []
     private var geo: GeoMapModel { monitor.geo }
     private var bits: Bool { settingsStore.settings.controlCenter.rateUnit == .bits }
 
@@ -143,7 +148,10 @@ struct GeoMapView: View {
         VStack(spacing: 0) {
             ZStack(alignment: .topLeading) {
                 if look == .plot { plot } else if onScreen && begun { map } else { Color.black }
-                if !preview { lookMenu.padding(Theme.Spacing.pt10) }
+                if movingMe, let point = pointOfMe {
+                    MapLocationMover(at: point, me: me, canUndo: !movedFrom.isEmpty, drop: moveMe, undo: undoMove, done: { movingMe = false })
+                }
+                if !preview && !movingMe { lookMenu.padding(Theme.Spacing.pt10) }
             }
             .overlay(alignment: .bottomTrailing) {
                 if look != .plot && !preview {
@@ -163,7 +171,9 @@ struct GeoMapView: View {
             if preview { attribution.padding(Theme.Spacing.pt5) } else { footer }
         }
         .onChange(of: cameraKey) { old, new in
-            // Places that come and go with the traffic do not take the camera from a person who moved it by hand.
+            // Places that come and go with the traffic do not take the camera from a person who moved it by hand. While My Location is in the
+            // hand the camera holds still.
+            if movingMe { return }
             if old.withoutPlaces != new.withoutPlaces || !movedByHand { fit() }
         }
         .onChange(of: monitor.myLocation) { _, _ in monitor.here.refresh() }
@@ -206,11 +216,8 @@ struct GeoMapView: View {
         return c
     }
     @ViewBuilder private var locationItems: some View {
-        Button("Set My Location to the Map Centre") {
-            let c = openCentre
-            monitor.myLocation = AppSettings.ManualLocation(
-                latitude: c.latitude, longitude: c.longitude, name: String(format: "%.2f, %.2f", c.latitude, c.longitude))
-        }
+        Button("Move My Location Pin") { startMoving() }
+        Button("Set My Location to the Map Centre") { setMe(openCentre) }
         Button("Search for My Location…") { searchingPlace = true }
         Button("Use the Time Zone") {
             monitor.myLocation = nil
@@ -274,7 +281,6 @@ struct GeoMapView: View {
         HStack(spacing: 8) {
             if !preview { Text(geo.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.tail).help(geo.caption) }
             Spacer(minLength: 4)
-            if geo.hasSelection { Button("Show All Places") { geo.clearSelection() }.buttonStyle(.link).font(.caption).fixedSize() }
             attribution.fixedSize().layoutPriority(2)
         }.padding(.leading, Theme.Spacing.pt12).padding(.trailing, Theme.Spacing.pt12 + trailingInset).padding(.vertical, Theme.Spacing.pt5).background(.bar)
     }
@@ -309,12 +315,12 @@ struct GeoMapView: View {
     private var zoomButtons: some View {
         VStack(spacing: 8) {
             Button {
-                fit()
+                scope()
             } label: {
                 Image(systemName: "scope").frame(width: 34, height: 34).contentShape(Rectangle())
             }
-            .buttonStyle(.plain).background(.regularMaterial, in: Circle()).help("Show the places in the selection").accessibilityLabel(
-                "Fit the map to the places")
+            .buttonStyle(.plain).background(.regularMaterial, in: Circle()).help("Show the selection; press again for the whole world")
+            .accessibilityLabel("Fit the map to the places")
             VStack(spacing: 0) {
                 Button {
                     zoom(0.5)
@@ -340,6 +346,61 @@ struct GeoMapView: View {
         region.span.longitudeDelta = max(0.05, min(340, region.span.longitudeDelta * factor))
         zoomedByHand = true
         Motion.run(.standard) { position = .region(region) }
+    }
+
+    private func scope() {
+        guard MapHands.scopeShowsWorld(hasSelection: hasFocus, movedByHand: movedByHand) else { return fit() }
+        // Chosen by hand, so that traffic that comes and goes leaves the camera there.
+        zoomedByHand = true
+        placeDock(in: .world)
+        Motion.run(.camera) { position = .region(Self.world) }
+    }
+
+    // MARK: clicks and drags
+
+    private func clicked(at point: CGPoint) {
+        // The second click of a double click zooms the map and takes no second step.
+        guard !preview, NSApp.currentEvent?.clickCount ?? 1 == 1, let project = projection else { return }
+        let mine = project(me.coordinate)
+        func square(_ centre: CGPoint, _ half: CGFloat) -> CGRect { CGRect(x: centre.x - half, y: centre.y - half, width: 2 * half, height: 2 * half) }
+        if square(mine, 20).contains(point) { return startMoving() }
+        var taken = geo.placed.compactMap { place in
+            place.latitude.flatMap { lat in place.longitude.map { square(project(CLLocationCoordinate2D(latitude: lat, longitude: $0)), radius(place) + 6) } }
+        }
+        for (i, item) in dockItems.enumerated() {
+            let at = project(dockCoordinate(i))
+            let width = PinName.size(item.title + " 0000", style: .callout).width + 28
+            taken.append(CGRect(x: at.x - width / 2, y: dockBelow ? at.y : at.y - 28, width: width, height: 28))
+        }
+        if MapHands.isEmpty(point, between: taken) { backOut?() }
+    }
+    private var pointOfMe: CGPoint? {
+        if look == .plot { return CGPoint(x: (me.longitude + 180) / 360 * size.width, y: (90 - me.latitude) / 180 * size.height) }
+        return projection?(me.coordinate)
+    }
+    private func startMoving() {
+        movedFrom = []
+        // The camera stays where it is, so that the pin lands where it is dropped.
+        zoomedByHand = true
+        movingMe = true
+    }
+    private func moveMe(to point: CGPoint) {
+        let found =
+            look == .plot
+            ? CLLocationCoordinate2D(latitude: 90 - point.y / size.height * 180, longitude: point.x / size.width * 360 - 180)
+            : visibleRect.flatMap { MapHands.coordinate(at: point, showing: $0, on: size) }
+        guard let found, CLLocationCoordinate2DIsValid(found) else { return }
+        movedFrom.append(monitor.myLocation)
+        setMe(found)
+    }
+    private func undoMove() {
+        guard let before = movedFrom.popLast() else { return }
+        monitor.myLocation = before
+        monitor.here.refresh()
+    }
+    private func setMe(_ c: CLLocationCoordinate2D) {
+        monitor.myLocation = AppSettings.ManualLocation(
+            latitude: c.latitude, longitude: c.longitude, name: String(format: "%.2f, %.2f", c.latitude, c.longitude))
     }
 
     /// The places the camera frames. With a selection, all of it. Without one, as in the reference, where the traffic is: the
@@ -488,6 +549,7 @@ struct GeoMapView: View {
             }
         }
         .equatable()
+        .onTapGesture(coordinateSpace: .local) { clicked(at: $0) }
         .onAppear { if !preview { MapScrollZoom.shared.start() } }
         .onDisappear { if !preview { MapScrollZoom.shared.stop() } }
         .overlay { if preview, let point = projection { StillPins(scene: scene, geo: geo, point: point) } }
@@ -573,7 +635,8 @@ struct GeoMapView: View {
                 }
                 MyPin(me: me).position(point(me.latitude, me.longitude))
             }
-        }.background(Color.black.opacity(0.35)).accessibilityElement(children: .contain).accessibilityLabel("Plot of connections by longitude and latitude")
+        }.background(Color.black.opacity(0.35).onTapGesture { backOut?() }).accessibilityElement(children: .contain).accessibilityLabel(
+            "Plot of connections by longitude and latitude")
     }
 }
 

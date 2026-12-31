@@ -1,0 +1,100 @@
+import Foundation
+import PolicyCore
+
+/// One site, as a menu acts on it: its name or address, and what is known about who connected to it.
+public struct SiteTarget: Equatable, Sendable {
+    public var host: String
+    /// The program path of the app that connected, when it was one app.
+    public var app: String?
+    /// The rule or list entry that decided, when known.
+    public var ruleID: String?
+    /// `.domain` covers everything under the name, `.host` the name alone.
+    public var level: MonitorLevel
+    public init(host: String, app: String? = nil, ruleID: String? = nil, level: MonitorLevel = .host) {
+        self.host = host
+        self.app = app
+        self.ruleID = ruleID
+        self.level = level
+    }
+}
+
+/// What "Allow" and the two "Block"s of `SiteMenu` do. Each is one step that can be taken back, and says in the strip what happened.
+@MainActor struct SiteActions {
+    let repository: RuleRepository
+    let verdicts: TemporaryVerdicts
+    let history: ChangeHistory
+
+    /// A list holds for every app, so only an exception from the lists undoes it.
+    private func isListed(_ target: SiteTarget) -> Bool {
+        let byEntry = MonitorConnection(id: "site", processPath: "", remoteAddress: target.host, ruleID: target.ruleID, firstSeen: repository.now)
+        return repository.isOnBlocklist(byEntry) || repository.siteAccess(of: target.host, blockedBy: target.ruleID) == .blocked
+    }
+    /// Whether "Allow" can change anything: without an app only the lists' word can be taken away, not a rule's.
+    func canAllow(_ targets: [SiteTarget]) -> Bool {
+        targets.contains { $0.app != nil || repository.siteAccess(of: $0.host, blockedBy: $0.ruleID) != .ownRule }
+    }
+    /// Whether a rule of the person's own is behind this site, for "Show Rule". An entry of a list is not one.
+    func ownRule(_ target: SiteTarget) -> Bool {
+        if repository.siteAccess(of: target.host, blockedBy: target.ruleID) == .ownRule { return true }
+        guard let rule = target.ruleID.flatMap({ repository.rule($0) }) else { return false }
+        return !repository.blocklists.contains { $0.id == rule.groupID }
+    }
+
+    /// `.fiveMinutes` or `.permanent`: for the app where one is known, else for every app.
+    func allow(_ targets: [SiteTarget], for duration: VerdictDuration) {
+        guard let first = targets.first else { return }
+        let said = targets.count == 1 ? MonitorActions.said(.allow, first.host, duration) : tr("%lld sites are allowed", count: targets.count)
+        perform(tr("Allow"), saying: said) {
+            for target in targets {
+                if target.app == nil || isListed(target) {
+                    let end = duration == .permanent ? nil : repository.now.addingTimeInterval(TemporaryVerdicts.duration)
+                    try repository.allowSite(target.host, includesSubdomains: target.level == .domain, until: end)
+                } else if duration == .permanent, target.level != .domain {
+                    // Takes away a block made for this app and site, which a new rule beside it would not.
+                    try repository.allow(record(target), inProfile: nil)
+                } else {
+                    try addRule(.allow, target, duration: duration)
+                }
+            }
+        }
+    }
+    func blockForApp(_ targets: [SiteTarget]) {
+        guard let first = targets.first else { return }
+        let said =
+            targets.count == 1
+            ? String(format: tr("Blocked %@ for %@."), first.host, AppName.of(first.app ?? ""))
+            : String(format: tr("Blocked %d sites for their apps."), targets.count)
+        perform(tr("Block for This App"), saying: said) {
+            for target in targets where target.app != nil {
+                if target.level == .domain { try addRule(.deny, target, duration: .permanent) } else { try repository.blockForProgram(record(target)) }
+            }
+        }
+    }
+    /// Exactly the sites named, with what is under them, never the domain above.
+    func blockEveryApp(_ targets: [SiteTarget]) {
+        let sites = Set(targets.map { SiteEntry.toBlock($0.host.lowercased()) }).sorted()
+        guard let first = sites.first else { return }
+        let said = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
+        perform(tr("Block for Every App"), saying: said) { for site in sites { try repository.blockSite(site) } }
+    }
+
+    private func perform(_ name: String, saying said: String, _ change: () throws -> Void) {
+        do {
+            try history.perform(name, saying: said, change)
+            // Answered also when everything was that way already.
+            if history.said?.text != said { history.say(said) }
+        } catch { history.say(errorText(error)) }
+    }
+    private func record(_ target: SiteTarget) -> DestinationRecord {
+        let app = target.app ?? ""
+        return DestinationRecord(
+            key: DestinationRecord.key(process: app, destination: target.host), processPath: app, destination: target.host, firstSeen: repository.now,
+            lastSeen: repository.now)
+    }
+    private func addRule(_ action: Action, _ target: SiteTarget, duration: VerdictDuration) throws {
+        let connection = MonitorConnection(id: "site", processPath: target.app ?? "", remoteAddress: target.host, firstSeen: repository.now)
+        let level = IPAddressSyntax.isValid(target.host) ? .address : target.level
+        _ = try repository.add(
+            verdicts.rule(action: action, connections: [connection], level: level, title: target.host, duration: duration), approved: true)
+    }
+}

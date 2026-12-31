@@ -38,6 +38,7 @@ struct ActivationView: View {
     @Environment(ActivationModel.self) private var activation
     @Environment(QuickControls.self) private var controls
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(Navigator.self) private var navigator
     @State private var confirming: ActivationComponent?
     @State private var confirmingUninstall = false
     private var requiredActive: Int { ActivationComponent.allCases.filter { shown($0).isActive }.count }
@@ -106,23 +107,15 @@ struct ActivationView: View {
             )
         }
         .confirmationDialog(
-            confirming.map { activation.state($0).isActive ? tr("Turn off “%@”?", $0.title) : tr("Turn on “%@”?", $0.title) } ?? "",
+            confirming.map { tr("Turn off “%@”?", $0.title) } ?? "",
             isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }), titleVisibility: .visible
         ) {
             if let c = confirming {
-                if activation.state(c).isActive {
-                    Button("Turn Off", role: .destructive) { Task { await activation.deactivate(c) } }
-                } else {
-                    Button("Turn On") { Task { await activation.activate(c) } }
-                }
+                Button("Turn Off", role: .destructive) { Task { await activation.deactivate(c) } }
                 Button("Cancel", role: .cancel) {}
             }
         } message: {
-            if let c = confirming, activation.state(c).isActive {
-                Text("Some blocked sites can then get through, and lookups are no longer encrypted. You can turn it on again here.")
-            } else {
-                Text("macOS may ask for your permission in System Settings.")
-            }
+            Text("Some blocked sites can then get through, and lookups are no longer encrypted. You can turn it on again here.")
         }
     }
 
@@ -138,6 +131,8 @@ struct ActivationView: View {
                         Text(verbatim: c.title).font(.headline).accessibilityAddTraits(.isHeader)
                     }
                     Text(verbatim: c.summary).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    // A DNS server or exception that cannot be used is put right in Settings.
+                    if c == .dnsProxy, case .failed = state { Button("DNS Settings…") { navigator.showSettings(.dns) } }
                     Label {
                         Text(verbatim: state.title).fixedSize(horizontal: false, vertical: true)
                     } icon: {
@@ -155,11 +150,11 @@ struct ActivationView: View {
                         .disabled(activation.uninstalling)
                 } else if !state.isActive || c.canTurnOff {
                     Button {
-                        confirming = c
+                        if activation.pressNeedsConfirmation(c) { confirming = c }
                     } label: {
-                        MorphingText(state.isActive ? tr("Turn Off…") : tr("Turn On…"))
+                        MorphingText(state.isActive ? tr("Turn Off…") : tr("Turn On"))
                     }
-                    .accessibilityLabel(Text(verbatim: (state.isActive ? tr("Turn Off…") : tr("Turn On…")) + ", " + c.title))
+                    .accessibilityLabel(Text(verbatim: (state.isActive ? tr("Turn Off…") : tr("Turn On")) + ", " + c.title))
                     .motion(.word, value: state.isActive).disabled(activation.uninstalling || activation.busy.contains(c))
                 }
             }

@@ -111,6 +111,7 @@ private struct NetworkQuestionSection: View {
 /// The networks answered with "Do Nothing" or "Turn the Profile Off", each with a button that takes the answer back.
 private struct RememberedNetworksSection: View {
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ChangeHistory.self) private var history
     var body: some View {
         let entries = settingsStore.settings.profiles.rememberedNetworks.entries
         if !entries.isEmpty {
@@ -121,7 +122,9 @@ private struct RememberedNetworksSection: View {
                         Spacer()
                         Text(verbatim: SettingsText.rememberedAction(entry.action)).foregroundStyle(.secondary)
                         Button {
-                            settingsStore.settings.profiles.rememberedNetworks.forget(entry.network)
+                            history.remove(
+                                in: settingsStore, at: \.profiles.rememberedNetworks, name: tr("Remove Network"), saying: tr("Network removed")
+                            ) { $0.forget(entry.network) }
                         } label: {
                             Image(systemName: "minus.circle")
                         }.buttonStyle(.borderless).named(tr("Remove Network"), for: SettingsText.networkMatchLine(entry.network))

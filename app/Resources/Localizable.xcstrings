@@ -23,39 +23,6 @@
         }
       }
     },
-    "%d places selected": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Orte ausgewählt"
-          }
-        }
-      }
-    },
-    "%d places, %d apps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Orte, %d Apps"
-          }
-        }
-      }
-    },
-    "%d places, 1 app": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Orte, 1 App"
-          }
-        }
-      }
-    },
     "%d shown": {
       "extractionState": "manual",
       "localizations": {
@@ -63,6 +30,80 @@
           "stringUnit": {
             "state": "translated",
             "value": "%d angezeigt"
+          }
+        }
+      }
+    },
+    "%d sites selected": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Websites ausgewählt"
+          }
+        }
+      }
+    },
+    "%d sites, %d apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Websites, %d Apps"
+          }
+        }
+      }
+    },
+    "%d sites, 1 app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Websites, 1 App"
+          }
+        }
+      }
+    },
+    "%lld more sites": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Website"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld weitere Websites"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more site"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld more sites"
+                }
+              }
+            }
           }
         }
       }
@@ -160,6 +201,129 @@
         }
       }
     },
+    "%lld sites are allowed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld site is allowed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sites are allowed"
+                }
+              }
+            }
+          }
+        },
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Website ist erlaubt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Websites sind erlaubt"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld sites have their own rule.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Website hat eine eigene Regel."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Websites haben eine eigene Regel."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld site has its own rule."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sites have their own rule."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld sites it never talked to before": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Website, mit der sie noch nie verbunden war"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Websites, mit denen sie noch nie verbunden war"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld site it never talked to before"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld sites it never talked to before"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "1 entry": {
       "extractionState": "manual",
       "localizations": {
@@ -193,24 +357,24 @@
         }
       }
     },
-    "1 place, %d apps": {
+    "1 site, %d apps": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Ort, %d Apps"
+            "value": "1 Website, %d Apps"
           }
         }
       }
     },
-    "1 place, 1 app": {
+    "1 site, 1 app": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "1 Ort, 1 App"
+            "value": "1 Website, 1 App"
           }
         }
       }
@@ -270,17 +434,6 @@
         }
       }
     },
-    "A backup file holds rules, rule groups and profiles. The OpenConnection backup also keeps the fields the standard format has no place for. Restoring asks for an administrator password and saves a copy of the current configuration first.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Backup-Datei enthält Regeln, Regelgruppen und Profile. Das OpenConnection-Backup behält zusätzlich die Felder, für die das Standardformat keinen Platz hat. Beim Wiederherstellen wird ein Administratorkennwort verlangt und zuvor eine Kopie der aktuellen Konfiguration gesichert."
-          }
-        }
-      }
-    },
     "A copy of the current configuration could not be made, so nothing was restored.": {
       "extractionState": "manual",
       "localizations": {
@@ -292,6 +445,17 @@
         }
       }
     },
+    "A decision that OpenConnection remembers: which app, which site, allow or block. It counts every time, so you do not have to decide again. If two rules disagree, the more exact one usually wins.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Entscheidung, die sich OpenConnection merkt: welche App, welche Website, erlauben oder blockieren. Sie gilt jedes Mal, damit Sie nicht noch einmal entscheiden müssen. Widersprechen sich zwei Regeln, gewinnt meist die genauere."
+          }
+        }
+      }
+    },
     "A different developer team signed it.": {
       "extractionState": "manual",
       "localizations": {
@@ -299,6 +463,798 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein anderes Entwicklerteam hat es signiert."
+          }
+        }
+      }
+    },
+    "Answers and Timing": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antworten und Wartezeit"
+          }
+        }
+      }
+    },
+    "Any site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beliebige Website"
+          }
+        }
+      }
+    },
+    "any site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "beliebige Website"
+          }
+        }
+      }
+    },
+    "Apps from Apple are allowed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps von Apple sind erlaubt."
+          }
+        }
+      }
+    },
+    "Backup file (.lsbackup)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup-Datei (.lsbackup)"
+          }
+        }
+      }
+    },
+    "Block Listed Sites in DNS": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelistete Websites im DNS blockieren"
+          }
+        }
+      }
+    },
+    "Blocked %d sites for every app. They are in Sites You Blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Websites sind für alle Apps blockiert und stehen unter „Von Ihnen blockierte Websites“."
+          }
+        }
+      }
+    },
+    "Change in General": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unter „Allgemein“ ändern"
+          }
+        }
+      }
+    },
+    "Change in Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Einstellungen ändern …"
+          }
+        }
+      }
+    },
+    "Choice for Undecided Apps…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellung für Apps ohne Entscheidung …"
+          }
+        }
+      }
+    },
+    "Clear Shortcut": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurzbefehl löschen"
+          }
+        }
+      }
+    },
+    "All Connections of This App": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Verbindungen dieser App"
+          }
+        }
+      }
+    },
+    "Allow Undecided Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Entscheidung erlauben"
+          }
+        }
+      }
+    },
+    "Allowed %d sites for their apps %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Websites für ihre Apps %@ erlaubt."
+          }
+        }
+      }
+    },
+    "Apps can still look up the sites on your lists, but connections to them are blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps können die Websites auf Ihren Listen noch nachschlagen, aber Verbindungen zu ihnen werden blockiert."
+          }
+        }
+      }
+    },
+    "Apps you have not decided about": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Ihre Entscheidung"
+          }
+        }
+      }
+    },
+    "Apps You Have Not Decided About": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Ihre Entscheidung"
+          }
+        }
+      }
+    },
+    "Apps you have not decided about connect without a question. Your rules and lists still block.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Ihre Entscheidung verbinden sich ohne Frage. Ihre Regeln und Listen blockieren weiterhin."
+          }
+        }
+      }
+    },
+    "Apps you have not decided about have to ask you before they connect.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Ihre Entscheidung müssen Sie fragen, bevor sie sich verbinden."
+          }
+        }
+      }
+    },
+    "Apps you have not decided about may connect. Trackers and everything you blocked stay blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Ihre Entscheidung dürfen sich verbinden. Tracker und alles, was Sie blockiert haben, bleiben blockiert."
+          }
+        }
+      }
+    },
+    "Apps you have not decided about stay offline until you allow them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Ihre Entscheidung bleiben offline, bis Sie sie erlauben."
+          }
+        }
+      }
+    },
+    "Ask About Undecided Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei Apps ohne Entscheidung fragen"
+          }
+        }
+      }
+    },
+    "Block Undecided Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Entscheidung blockieren"
+          }
+        }
+      }
+    },
+    "Blocked %d sites for their apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%d Websites für ihre Apps blockiert."
+          }
+        }
+      }
+    },
+    "Copy App and Site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App und Website kopieren"
+          }
+        }
+      }
+    },
+    "DNS Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS-Einstellungen …"
+          }
+        }
+      }
+    },
+    "Every app that connects shows up here, with the sites it talks to.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erscheint jede App, die sich verbindet, mit den Websites, mit denen sie spricht."
+          }
+        }
+      }
+    },
+    "Every site each app has connected to": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle Websites, mit denen sich jede App verbunden hat"
+          }
+        }
+      }
+    },
+    "Everything, in one file": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles in einer Datei"
+          }
+        }
+      }
+    },
+    "Exception for %@ removed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausnahme für %@ entfernt"
+          }
+        }
+      }
+    },
+    "Export History…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf exportieren …"
+          }
+        }
+      }
+    },
+    "For Developers": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Entwickler"
+          }
+        }
+      }
+    },
+    "For the Map and History. When this is off, no app or site is saved; only totals and when a rule was last used. What was recorded before stays until you erase it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Karte und die Seite „Verlauf“. Ist dies aus, werden weder Apps noch Websites gespeichert, nur Summen und die letzte Verwendung einer Regel. Früher Aufgezeichnetes bleibt, bis Sie es löschen."
+          }
+        }
+      }
+    },
+    "Grouping, time range, whose connections and the local network are chosen on the Map itself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gruppierung, Zeitraum, wessen Verbindungen und das lokale Netzwerk wählen Sie direkt auf der Karte."
+          }
+        }
+      }
+    },
+    "It lists the sites your apps connected to, and the ones that were blocked, ads too. Search or sort the list, and block a site you do not like. Under Settings > History you can stop the recording or erase it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier stehen die Websites, mit denen sich Ihre Apps verbunden haben, und die blockierten, auch Werbung. Durchsuchen oder sortieren Sie die Liste, und blockieren Sie eine Website, die Ihnen nicht gefällt. Unter Einstellungen > Verlauf können Sie das Aufzeichnen ausschalten oder alles löschen."
+          }
+        }
+      }
+    },
+    "It talks to the same sites as before.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie verbindet sich mit denselben Websites wie vorher."
+          }
+        }
+      }
+    },
+    "On now: your own settings. Choose Balanced or Strict to replace them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt eingeschaltet: Ihre eigenen Einstellungen. Wählen Sie „Ausgewogen“ oder „Streng“, um sie zu ersetzen."
+          }
+        }
+      }
+    },
+    "Open History Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlaufseinstellungen öffnen"
+          }
+        }
+      }
+    },
+    "Open Notification Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilungseinstellungen öffnen"
+          }
+        }
+      }
+    },
+    "Open Security": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sicherheit öffnen"
+          }
+        }
+      }
+    },
+    "Pick a row to see its details and decide about it. Block for Every App puts the site in Sites You Blocked. Allow in Profile lets one app reach it, even if a blocklist names it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wählen Sie eine Zeile, um Details zu sehen und zu entscheiden. „Für alle Apps blockieren“ setzt die Website auf „Von Ihnen blockierte Websites“. „In Profil erlauben“ lässt eine App dorthin, auch wenn eine Blockliste sie nennt."
+          }
+        }
+      }
+    },
+    "Profile Settings…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profileinstellungen …"
+          }
+        }
+      }
+    },
+    "Questions About Undecided Apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fragen zu Apps ohne Entscheidung"
+          }
+        }
+      }
+    },
+    "Remove Address Range": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adressbereich entfernen"
+          }
+        }
+      }
+    },
+    "Remove Exception": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausnahme entfernen"
+          }
+        }
+      }
+    },
+    "Rules decide which apps may connect to which sites. Make one or answer a question.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln legen fest, welche Apps sich mit welchen Websites verbinden dürfen. Erstellen Sie eine oder beantworten Sie eine Frage."
+          }
+        }
+      }
+    },
+    "Save and Load": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern und Laden"
+          }
+        }
+      }
+    },
+    "Search apps and sites": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps und Websites suchen"
+          }
+        }
+      }
+    },
+    "Shortcut cleared": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kurzbefehl gelöscht"
+          }
+        }
+      }
+    },
+    "Show History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verlauf zeigen"
+          }
+        }
+      }
+    },
+    "Show Map": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Karte zeigen"
+          }
+        }
+      }
+    },
+    "Show New Rules": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Regeln zeigen"
+          }
+        }
+      }
+    },
+    "Show only some rules: by decision, direction, user, kind of app or site": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur einige Regeln zeigen: nach Entscheidung, Richtung, Benutzer, Art der App oder Website"
+          }
+        }
+      }
+    },
+    "Show Profiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profile zeigen"
+          }
+        }
+      }
+    },
+    "DNS servers, encryption and exceptions are set in Settings.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DNS-Server, Verschlüsselung und Ausnahmen stellen Sie in den Einstellungen ein."
+          }
+        }
+      }
+    },
+    "Drag the pin to where this Mac is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziehen Sie die Nadel dorthin, wo dieser Mac ist."
+          }
+        }
+      }
+    },
+    "Every site your apps connect to appears here: when, how often, how much data, and whether it was allowed. Pick one to block or allow it. The list stays on this Mac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erscheint jede Website, mit der sich Ihre Apps verbinden: wann, wie oft, wie viele Daten und ob sie erlaubt war. Wählen Sie eine aus, um sie zu blockieren oder zu erlauben. Die Liste bleibt auf diesem Mac."
+          }
+        }
+      }
+    },
+    "Forgets the app and the sites. Only the amount of data stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergisst die App und die Websites. Nur die Datenmenge bleibt."
+          }
+        }
+      }
+    },
+    "Move My Location Pin": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nadel für meinen Standort verschieben"
+          }
+        }
+      }
+    },
+    "No local network": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne lokales Netzwerk"
+          }
+        }
+      }
+    },
+    "No rule covers this site yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Regel erfasst diese Website"
+          }
+        }
+      }
+    },
+    "No sites recorded yet": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Websites aufgezeichnet"
+          }
+        }
+      }
+    },
+    "Reset": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurücksetzen"
+          }
+        }
+      }
+    },
+    "Search apps, sites and countries": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps, Websites und Länder suchen"
+          }
+        }
+      }
+    },
+    "Show Connections": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen zeigen"
+          }
+        }
+      }
+    },
+    "Show Place": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ort zeigen"
+          }
+        }
+      }
+    },
+    "Show in History": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Verlauf zeigen"
+          }
+        }
+      }
+    },
+    "Show only sites reached in this time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Websites zeigen, die in dieser Zeit erreicht wurden"
+          }
+        }
+      }
+    },
+    "Show the selection; press again for the whole world": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Auswahl zeigen; erneut klicken für die ganze Welt"
+          }
+        }
+      }
+    },
+    "Show this app and the sites it talks to": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese App und die Websites zeigen, mit denen sie spricht"
+          }
+        }
+      }
+    },
+    "Show when undecided apps are allowed or blocked without asking": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anzeigen, wenn Apps ohne Entscheidung ohne Frage erlaubt oder blockiert werden"
+          }
+        }
+      }
+    },
+    "Sites": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites"
           }
         }
       }
@@ -402,6 +1358,17 @@
         }
       }
     },
+    "Sites it did not talk to before. That is common after an update and does not mean that something is wrong.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Websites, mit denen sie sich vorher nicht verbunden hat. Das ist nach einer Aktualisierung üblich und bedeutet nicht, dass etwas nicht stimmt."
+          }
+        }
+      }
+    },
     "Start Over": {
       "extractionState": "manual",
       "localizations": {
@@ -409,6 +1376,50 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu beginnen"
+          }
+        }
+      }
+    },
+    "The DNS page shows what your apps look up and what was blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite „DNS“ zeigt, was Ihre Apps nachschlagen und was blockiert wurde."
+          }
+        }
+      }
+    },
+    "The DNS proxy is not running. What you set here is kept until it runs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy läuft nicht. Ihre Einstellungen hier bleiben gespeichert, bis er läuft."
+          }
+        }
+      }
+    },
+    "The choice for undecided apps applies": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es gilt die Einstellung für Apps ohne Entscheidung"
+          }
+        }
+      }
+    },
+    "The choice for undecided apps applies again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Einstellung für Apps ohne Entscheidung gilt wieder"
           }
         }
       }
@@ -523,28 +1534,6 @@
         }
       }
     },
-    "New apps connect without a question. Your rules and lists still block.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps verbinden sich ohne Frage. Ihre Regeln und Listen blockieren weiterhin."
-          }
-        }
-      }
-    },
-    "New apps stay offline until you allow them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps bleiben offline, bis Sie sie erlauben."
-          }
-        }
-      }
-    },
     "New Rule…": {
       "extractionState": "manual",
       "localizations": {
@@ -567,13 +1556,46 @@
         }
       }
     },
-    "The list of places could not be read from the service. %@": {
+    "The list holds every app that used the network. Choose one to see the sites it talks to. Then decide: it may connect, it may not, or it has to ask you. A single site can have an answer of its own.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Die Liste der Orte konnte nicht vom Dienst gelesen werden. %@"
+            "value": "Die Liste enthält jede App, die das Netzwerk benutzt hat. Wählen Sie eine, um zu sehen, mit welchen Websites sie spricht. Dann entscheiden Sie: Sie darf sich verbinden, sie darf nicht, oder sie muss fragen. Für einzelne Websites können Sie anders entscheiden."
+          }
+        }
+      }
+    },
+    "The list of sites could not be read from the service. %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste der Websites konnte nicht vom Dienst gelesen werden. %@"
+          }
+        }
+      }
+    },
+    "The service does not offer a list of sites.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Dienst bietet keine Liste der Websites an."
+          }
+        }
+      }
+    },
+    "The totals stay, but the app, the sites and the single connections are forgotten. Older backups may still contain them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Summen bleiben, aber die App, die Websites und die einzelnen Verbindungen werden vergessen. Ältere Sicherungen können sie noch enthalten."
           }
         }
       }
@@ -688,6 +1710,17 @@
         }
       }
     },
+    "Add a List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste hinzufügen"
+          }
+        }
+      }
+    },
     "Add an Exception…": {
       "extractionState": "manual",
       "localizations": {
@@ -699,17 +1732,6 @@
         }
       }
     },
-    "Add an Online List": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Online-Liste hinzufügen"
-          }
-        }
-      }
-    },
     "Add App…": {
       "extractionState": "manual",
       "localizations": {
@@ -717,6 +1739,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "App hinzufügen …"
+          }
+        }
+      }
+    },
+    "Add as a List": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Liste hinzufügen"
           }
         }
       }
@@ -1103,17 +2136,6 @@
         }
       }
     },
-    "Allowed %d places for their apps %@.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Orte für ihre Apps erlaubt (%@)."
-          }
-        }
-      }
-    },
     "Allowed %lld sites.": {
       "extractionState": "manual",
       "localizations": {
@@ -1327,17 +2349,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Jederzeit"
-          }
-        }
-      }
-    },
-    "Any place": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Beliebiger Ort"
           }
         }
       }
@@ -1562,6 +2573,83 @@
         }
       }
     },
+    "These only matter while “Apps you have not decided about” is set to Ask.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das zählt nur, solange „Apps ohne Ihre Entscheidung“ auf „Fragen“ steht."
+          }
+        }
+      }
+    },
+    "This list is switched off, so it was not updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste ist ausgeschaltet und wurde deshalb nicht aktualisiert."
+          }
+        }
+      }
+    },
+    "This list was not updated.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Liste wurde nicht aktualisiert."
+          }
+        }
+      }
+    },
+    "This site has no name or address to block.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Website hat keinen Namen und keine Adresse, die sich blockieren ließen."
+          }
+        }
+      }
+    },
+    "Turn it on to choose a DNS server, exceptions and what each profile does.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalten Sie dies ein, um einen DNS-Server, Ausnahmen und das Verhalten je Profil zu wählen."
+          }
+        }
+      }
+    },
+    "Use this to exchange rules, rule groups and profiles with apps that read this format. Restoring asks for an administrator password and saves a copy of what you have first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Austausch von Regeln, Regelgruppen und Profilen mit Apps, die dieses Format lesen. Das Wiederherstellen verlangt ein Administratorpasswort und sichert vorher eine Kopie Ihres jetzigen Stands."
+          }
+        }
+      }
+    },
+    "Use this to keep a copy or to move to another Mac. Loading replaces your rules and settings, and Go Back undoes it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für eine eigene Kopie oder den Umzug auf einen anderen Mac. Laden ersetzt Ihre Regeln und Einstellungen, „Zurücknehmen“ macht es rückgängig."
+          }
+        }
+      }
+    },
     "avg": {
       "extractionState": "manual",
       "localizations": {
@@ -1584,6 +2672,17 @@
         }
       }
     },
+    "Back to Blocking": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück zur Blockierung"
+          }
+        }
+      }
+    },
     "Background Downloads": {
       "extractionState": "manual",
       "localizations": {
@@ -1602,17 +2701,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Läuft im Hintergrund"
-          }
-        }
-      }
-    },
-    "Backup": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Backup"
           }
         }
       }
@@ -1683,35 +2771,13 @@
         }
       }
     },
-    "Blocked %@ for every app. It is in My Blocklist.": {
+    "Blocked %@ for every app. It is in Sites You Blocked.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ist für alle Apps blockiert und steht in „My Blocklist“."
-          }
-        }
-      }
-    },
-    "Blocked %d places for their apps.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Orte für ihre Apps blockiert."
-          }
-        }
-      }
-    },
-    "Blocked %d places for every app. They are in My Blocklist.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%d Orte sind für alle Apps blockiert und stehen in „My Blocklist“."
+            "value": "%@ ist für alle Apps blockiert und steht unter „Von Ihnen blockierte Websites“."
           }
         }
       }
@@ -1756,17 +2822,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockliste entfernt"
-          }
-        }
-      }
-    },
-    "Blocklist…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Blockliste …"
           }
         }
       }
@@ -2200,17 +3255,6 @@
         }
       }
     },
-    "Clear List…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste leeren …"
-          }
-        }
-      }
-    },
     "Clear Search": {
       "extractionState": "manual",
       "localizations": {
@@ -2218,17 +3262,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Suche leeren"
-          }
-        }
-      }
-    },
-    "Clear the list of places?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste der Orte leeren?"
           }
         }
       }
@@ -2371,7 +3404,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "OpenConnection-Fenster"
+            "value": "OpenConnection-Menüleisten-Feld"
           }
         }
       }
@@ -2427,39 +3460,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Namen kopieren"
-          }
-        }
-      }
-    },
-    "Copy App and Place": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "App und Ort kopieren"
-          }
-        }
-      }
-    },
-    "Copy Place": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ort kopieren"
-          }
-        }
-      }
-    },
-    "Copy Site": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Website kopieren"
           }
         }
       }
@@ -2537,17 +3537,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erstellt"
-          }
-        }
-      }
-    },
-    "The totals stay, but the app, the places and the single connections are forgotten. Older backups may still contain them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Summen bleiben, aber App, Orte und einzelne Verbindungen werden vergessen. Ältere Backups können sie noch enthalten."
           }
         }
       }
@@ -3319,17 +4308,6 @@
         }
       }
     },
-    "Every place your apps connect to appears here: when, how often, how much data, and whether it was allowed. Pick one to block or allow it. The list stays on this Mac.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier erscheint jeder Ort, mit dem sich Ihre Apps verbinden: wann, wie oft, wie viele Daten und ob es erlaubt war. Wählen Sie einen aus, um ihn zu blockieren oder zu erlauben. Die Liste bleibt auf diesem Mac."
-          }
-        }
-      }
-    },
     "Every profile": {
       "extractionState": "manual",
       "localizations": {
@@ -3469,17 +4447,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fehlgeschlagen"
-          }
-        }
-      }
-    },
-    "Failovers": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wechsel zum Ersatzserver"
           }
         }
       }
@@ -3737,17 +4704,6 @@
         }
       }
     },
-    "Group connections": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbindungen gruppieren"
-          }
-        }
-      }
-    },
     "Group deleted": {
       "extractionState": "manual",
       "localizations": {
@@ -3858,17 +4814,6 @@
         }
       }
     },
-    "Forgets the app and the places. Only the amount of data stays.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vergisst die App und die Orte. Nur die Datenmenge bleibt."
-          }
-        }
-      }
-    },
     "From a File…": {
       "extractionState": "manual",
       "localizations": {
@@ -3876,6 +4821,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aus einer Datei …"
+          }
+        }
+      }
+    },
+    "From a Web Address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von einer Webadresse"
           }
         }
       }
@@ -4045,17 +5001,6 @@
         }
       }
     },
-    "Import as a List": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Als Liste importieren"
-          }
-        }
-      }
-    },
     "Imported list": {
       "extractionState": "manual",
       "localizations": {
@@ -4085,17 +5030,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Inaktiv"
-          }
-        }
-      }
-    },
-    "Include local network traffic": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verkehr im lokalen Netzwerk einbeziehen"
           }
         }
       }
@@ -4228,17 +5162,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sie hat noch keine Verbindung aufgebaut. Ihre Wahl oben gilt, sobald sie es tut."
-          }
-        }
-      }
-    },
-    "It is downloaded when you add it, then on the schedule you pick. Each download contacts the site that offers the list.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie wird beim Hinzufügen geladen, danach nach dem von Ihnen gewählten Zeitplan. Jeder Download kontaktiert die Website, die die Liste anbietet."
           }
         }
       }
@@ -5120,6 +6043,17 @@
         }
       }
     },
+    "Undecided apps: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps ohne Entscheidung: %@"
+          }
+        }
+      }
+    },
     "Weather": {
       "extractionState": "manual",
       "localizations": {
@@ -5549,17 +6483,6 @@
         }
       }
     },
-    "No places recorded yet": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch keine Orte aufgezeichnet"
-          }
-        }
-      }
-    },
     "No group": {
       "extractionState": "manual",
       "localizations": {
@@ -5666,17 +6589,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der DNS-Proxy hat sich eine Weile nicht gemeldet. Diese Zahlen können veraltet sein."
-          }
-        }
-      }
-    },
-    "No rule covers this place yet": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für diesen Ort gibt es noch keine Regel"
           }
         }
       }
@@ -5820,17 +6732,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht installiert"
-          }
-        }
-      }
-    },
-    "Not saved to a file": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nicht in einer Datei gesichert"
           }
         }
       }
@@ -6128,17 +7029,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Wiederhergestellte wurde unter %@ gesichert."
-          }
-        }
-      }
-    },
-    "When a new app connects": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn sich eine neue App verbindet"
           }
         }
       }
@@ -6700,17 +7590,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kürzlich verwendet"
-          }
-        }
-      }
-    },
-    "Keep a list of places": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Liste der Orte führen"
           }
         }
       }
@@ -7636,17 +8515,6 @@
         }
       }
     },
-    "Search apps, places and countries": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apps, Orte und Länder suchen"
-          }
-        }
-      }
-    },
     "Search rules": {
       "extractionState": "manual",
       "localizations": {
@@ -7911,17 +8779,6 @@
         }
       }
     },
-    "Show CSV in Finder": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "CSV im Finder zeigen"
-          }
-        }
-      }
-    },
     "Show Example Data": {
       "extractionState": "manual",
       "localizations": {
@@ -7988,17 +8845,6 @@
         }
       }
     },
-    "Show the places in the selection": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Orte der Auswahl zeigen"
-          }
-        }
-      }
-    },
     "Show where connections went": {
       "extractionState": "manual",
       "localizations": {
@@ -8028,28 +8874,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Signatur"
-          }
-        }
-      }
-    },
-    "Allow New Apps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps erlauben"
-          }
-        }
-      }
-    },
-    "Block New Apps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps blockieren"
           }
         }
       }
@@ -8335,7 +9159,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ohne Zeitdruck"
+            "value": "In Ruhe entscheiden"
           }
         }
       }
@@ -8347,6 +9171,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "TCP"
+          }
+        }
+      }
+    },
+    "macOS does not let OpenConnection send notifications, so the ones ticked here do not arrive.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS lässt OpenConnection keine Mitteilungen senden, daher kommen die hier angekreuzten nicht an."
           }
         }
       }
@@ -8483,17 +9318,6 @@
         }
       }
     },
-    "Seeing all users needs an administrator, and “Hide my connections from other users” must be off.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Um alle Benutzer zu sehen, braucht es einen Administrator, und „Meine Verbindungen vor anderen Benutzern verbergen“ muss aus sein."
-          }
-        }
-      }
-    },
     "The built-in telemetry blocklists could not be added:": {
       "extractionState": "manual",
       "localizations": {
@@ -8523,28 +9347,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Konfiguration wurde erfolgreich importiert."
-          }
-        }
-      }
-    },
-    "The list of places was cleared.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste der Orte wurde geleert."
-          }
-        }
-      }
-    },
-    "The file is written once a connection has been recorded.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Datei wird geschrieben, sobald eine Verbindung aufgezeichnet wurde."
           }
         }
       }
@@ -8769,17 +9571,6 @@
         }
       }
     },
-    "The update failed:": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Update ist fehlgeschlagen:"
-          }
-        }
-      }
-    },
     "Then": {
       "extractionState": "manual",
       "localizations": {
@@ -8787,17 +9578,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dann"
-          }
-        }
-      }
-    },
-    "There is no file yet. It is written after the first recorded connection.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es gibt noch keine Datei. Sie wird nach der ersten aufgezeichneten Verbindung geschrieben."
           }
         }
       }
@@ -8974,17 +9754,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zeit"
-          }
-        }
-      }
-    },
-    "Time left to answer": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Verbleibende Zeit zum Antworten"
           }
         }
       }
@@ -9191,6 +9960,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ einschalten"
+          }
+        }
+      }
+    },
+    "You have not decided about this app, so the choice for undecided apps applies.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie haben über diese App noch nicht entschieden, daher gilt die Einstellung für Apps ohne Entscheidung."
+          }
+        }
+      }
+    },
+    "Your apps talk to sites on the internet all day, mostly without telling you. Here you see it, and you can say no.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Apps sprechen den ganzen Tag mit Websites im Internet, meist ohne es Ihnen zu sagen. Hier sehen Sie es, und Sie können Nein sagen."
           }
         }
       }
@@ -9866,6 +10657,17 @@
         }
       }
     },
+    "Is this a list, or a site to block?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ist das eine Liste oder eine Website zum Blockieren?"
+          }
+        }
+      }
+    },
     "It also changed protection settings.": {
       "extractionState": "manual",
       "localizations": {
@@ -9950,17 +10752,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht gesichert"
-          }
-        }
-      }
-    },
-    "places": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Orte"
           }
         }
       }
@@ -10115,6 +10906,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein bekannter Hersteller"
+          }
+        }
+      }
+    },
+    "No list matches.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine passende Liste."
           }
         }
       }
@@ -10460,6 +11262,17 @@
         }
       }
     },
+    "Search lists or paste a web address": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen suchen oder Webadresse einfügen"
+          }
+        }
+      }
+    },
     "City or address": {
       "extractionState": "manual",
       "localizations": {
@@ -10603,17 +11416,6 @@
         }
       }
     },
-    "A blocklist can only block. It may be a plain list of sites, a hosts file, Adblock-style site rules or a list of addresses.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Blockliste kann nur blockieren. Möglich sind eine einfache Liste von Websites, eine hosts-Datei, Website-Regeln im Adblock-Stil oder eine Liste von Adressen."
-          }
-        }
-      }
-    },
     "Show only names the DNS proxy blocked": {
       "extractionState": "manual",
       "localizations": {
@@ -10632,17 +11434,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Blockierte Websites"
-          }
-        }
-      }
-    },
-    "DNS blocking is off. Apps can still look up the sites on your lists, but connections to them are blocked.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DNS-Blockierung ist aus. Apps können die Websites auf Ihren Listen weiter nachschlagen, Verbindungen dorthin werden aber blockiert."
           }
         }
       }
@@ -10669,17 +11460,6 @@
         }
       }
     },
-    "Block the sites on your lists in DNS as well": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Websites auf Ihren Listen auch im DNS blockieren"
-          }
-        }
-      }
-    },
     "No app can look up the sites you block, so they never load. Sites you allowed keep working. This needs the DNS proxy.": {
       "extractionState": "manual",
       "localizations": {
@@ -10687,17 +11467,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine App kann die blockierten Websites nachschlagen, sie werden also nie geladen. Erlaubte Websites funktionieren weiter. Dafür ist der DNS-Proxy nötig."
-          }
-        }
-      }
-    },
-    "DNS blocking is off": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "DNS-Blockierung ist aus"
           }
         }
       }
@@ -11072,6 +11841,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Liste hinzufügen"
+          }
+        }
+      }
+    },
+    "Add List…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste hinzufügen …"
           }
         }
       }
@@ -12360,47 +13140,6 @@
         }
       }
     },
-    "%lld rows, last written %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld row, last written %@"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld rows, last written %@"
-                }
-              }
-            }
-          }
-        },
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Zeile, zuletzt geschrieben %@"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Zeilen, zuletzt geschrieben %@"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld rules": {
       "extractionState": "manual",
       "localizations": {
@@ -13277,17 +14016,6 @@
         }
       }
     },
-    "A rule group can hold allow, block and ask rules.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Regelgruppe kann Erlauben-, Blockieren- und Fragen-Regeln enthalten."
-          }
-        }
-      }
-    },
     "A rule of higher priority always wins, for example over a blocklist.": {
       "extractionState": "manual",
       "localizations": {
@@ -13295,6 +14023,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Regel mit höherer Priorität gewinnt immer, zum Beispiel gegen eine Blockliste."
+          }
+        }
+      }
+    },
+    "“Block Listed Sites in DNS” is off. Apps can still look up the sites on your lists, but connections to them are blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Gelistete Websites im DNS blockieren“ ist aus. Apps können die Websites auf Ihren Listen weiter nachschlagen, Verbindungen dorthin werden aber blockiert."
           }
         }
       }
@@ -14952,17 +15691,6 @@
         }
       }
     },
-    "Forget every place": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jeden Ort vergessen"
-          }
-        }
-      }
-    },
     "Forget This Answer": {
       "extractionState": "manual",
       "localizations": {
@@ -15549,17 +16277,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Speicherort"
-          }
-        }
-      }
-    },
-    "One line for every app and place, kept as a file that any spreadsheet opens. The History page shows it. The 20,000 places seen last are kept, and nothing leaves this Mac.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Zeile je App und Ort, gespeichert als Datei, die jede Tabellenkalkulation öffnet. Die Seite „Verlauf“ zeigt sie. Die 20.000 zuletzt gesehenen Orte bleiben erhalten, und nichts verlässt diesen Mac."
           }
         }
       }
@@ -16191,17 +16908,6 @@
         }
       }
     },
-    "Not due yet.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Noch nicht fällig."
-          }
-        }
-      }
-    },
     "Not encrypted": {
       "extractionState": "manual",
       "localizations": {
@@ -16528,28 +17234,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Systemeinstellungen öffnen"
-          }
-        }
-      }
-    },
-    "Open in Default App": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Im Standardprogramm öffnen"
-          }
-        }
-      }
-    },
-    "Open in Numbers": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "In Numbers öffnen"
           }
         }
       }
@@ -17263,17 +17947,6 @@
         }
       }
     },
-    "Rules decide which apps may connect to which places. Make one or answer a question.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regeln legen fest, welche Apps sich mit welchen Orten verbinden dürfen. Erstellen Sie eine oder beantworten Sie eine Frage."
-          }
-        }
-      }
-    },
     "Rules in this group switch on and off together.": {
       "extractionState": "manual",
       "localizations": {
@@ -17369,17 +18042,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ersatz-DNS-Server: %@"
-          }
-        }
-      }
-    },
-    "Pick a row to see its details and decide about it. Block for Every App puts the place in My Blocklist. Allow in Profile lets one app reach it, even if a blocklist names it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wählen Sie eine Zeile, um Details zu sehen und zu entscheiden. „Für alle Apps blockieren“ setzt den Ort auf „My Blocklist“. „In Profil erlauben“ lässt eine App dorthin, auch wenn eine Blockliste ihn nennt."
           }
         }
       }
@@ -17483,17 +18145,6 @@
         }
       }
     },
-    "Show the list as a file in Finder": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste als Datei im Finder zeigen"
-          }
-        }
-      }
-    },
     "Show only failed requests": {
       "extractionState": "manual",
       "localizations": {
@@ -17516,17 +18167,6 @@
         }
       }
     },
-    "Show only places reached in this time": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Orte aus diesem Zeitraum zeigen"
-          }
-        }
-      }
-    },
     "Show only one app": {
       "extractionState": "manual",
       "localizations": {
@@ -17534,17 +18174,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur eine App zeigen"
-          }
-        }
-      }
-    },
-    "Show only some rules: by decision, direction, user, kind of app or place": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur einige Regeln zeigen: nach Entscheidung, Richtung, Benutzer, Art der App oder Ort"
           }
         }
       }
@@ -17754,6 +18383,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Liste anhalten"
+          }
+        }
+      }
+    },
+    "stopped with the whole app": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mit der ganzen App blockiert"
           }
         }
       }
@@ -18407,17 +19047,6 @@
         }
       }
     },
-    "The service does not offer a list of places.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Dienst bietet keine Liste der Orte an."
-          }
-        }
-      }
-    },
     "The service does not offer a location summary.": {
       "extractionState": "manual",
       "localizations": {
@@ -18789,17 +19418,6 @@
         }
       }
     },
-    "This place has no name or address to block.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieser Ort hat keinen Namen und keine Adresse, die sich blockieren ließen."
-          }
-        }
-      }
-    },
     "This choice needs no text, so the text is ignored.": {
       "extractionState": "manual",
       "localizations": {
@@ -18818,17 +19436,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Datei hat ein Format, das OpenConnection nicht liest: %@. Nur .lsbackup-Dateien im JSON-Format werden unterstützt."
-          }
-        }
-      }
-    },
-    "This empties the list and its file. New connections are recorded from now on, and recent ones that the Map still remembers can come back. Your rules stay.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dies leert die Liste und ihre Datei. Neue Verbindungen werden ab jetzt wieder aufgezeichnet, und kürzliche, die die Karte noch kennt, können zurückkommen. Ihre Regeln bleiben."
           }
         }
       }
@@ -19597,17 +20204,6 @@
         }
       }
     },
-    "any place": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "beliebiger Ort"
-          }
-        }
-      }
-    },
     "broadcast addresses": {
       "extractionState": "manual",
       "localizations": {
@@ -19670,17 +20266,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Domain %@"
-          }
-        }
-      }
-    },
-    "it does not start with the expected header row": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "sie beginnt nicht mit der erwarteten Kopfzeile"
           }
         }
       }
@@ -20219,7 +20804,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menüleistenfenster anzeigen"
+            "value": "Menüleisten-Feld anzeigen"
           }
         }
       }
@@ -20543,17 +21128,6 @@
         }
       }
     },
-    "Search apps and places": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apps und Orte suchen"
-          }
-        }
-      }
-    },
     "No Apps Yet": {
       "extractionState": "manual",
       "localizations": {
@@ -20561,17 +21135,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Noch keine Apps"
-          }
-        }
-      }
-    },
-    "Every app that connects shows up here, with the places it talks to.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier erscheint jede App, die sich verbindet, mit den Orten, mit denen sie spricht."
           }
         }
       }
@@ -20719,17 +21282,6 @@
         }
       }
     },
-    "The choice for new apps applies again": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Einstellung für neue Apps gilt wieder"
-          }
-        }
-      }
-    },
     "The code hash of one build, for development. The next update has another one.": {
       "extractionState": "manual",
       "localizations": {
@@ -20748,28 +21300,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihre Regeln werden gelesen …"
-          }
-        }
-      }
-    },
-    "Apps from Apple are allowed. You can change this in Settings.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Apps von Apple sind erlaubt. Sie können das in den Einstellungen ändern."
-          }
-        }
-      }
-    },
-    "You have not decided about this app, so the choice for new apps applies.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie haben über diese App noch nicht entschieden, daher gilt die Einstellung für neue Apps."
           }
         }
       }
@@ -20939,28 +21469,6 @@
         }
       }
     },
-    "From the Web, Kept Up to Date": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Aus dem Web, automatisch aktuell"
-          }
-        }
-      }
-    },
-    "Another Web Address…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Andere Webadresse …"
-          }
-        }
-      }
-    },
     "Answer": {
       "extractionState": "manual",
       "localizations": {
@@ -21115,39 +21623,6 @@
         }
       }
     },
-    "Ask About New Apps": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bei neuen Apps fragen"
-          }
-        }
-      }
-    },
-    "New apps have to ask you before they connect.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps müssen Sie fragen, bevor sie sich verbinden."
-          }
-        }
-      }
-    },
-    "New apps may connect. Trackers and everything you blocked stay blocked.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps dürfen sich verbinden. Tracker und alles, was Sie blockiert haben, bleiben blockiert."
-          }
-        }
-      }
-    },
     "Only apps you allowed may connect.": {
       "extractionState": "manual",
       "localizations": {
@@ -21269,17 +21744,6 @@
         }
       }
     },
-    "Show when new apps are allowed or blocked without asking": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Anzeigen, wenn neue Apps ohne Frage erlaubt oder blockiert werden"
-          }
-        }
-      }
-    },
     "Speed in": {
       "extractionState": "manual",
       "localizations": {
@@ -21298,17 +21762,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles blockieren"
-          }
-        }
-      }
-    },
-    "When a New App Connects": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wenn sich eine neue App verbindet"
           }
         }
       }
@@ -21353,17 +21806,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindungen wieder durchlassen"
-          }
-        }
-      }
-    },
-    "Block Lists by Name": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Listen nach Namen blockieren"
           }
         }
       }
@@ -21577,17 +22019,6 @@
         }
       }
     },
-    "Every place each app has connected to": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Alle Orte, mit denen sich jede App verbunden hat"
-          }
-        }
-      }
-    },
     "How names are looked up, and through whom": {
       "extractionState": "manual",
       "localizations": {
@@ -21694,17 +22125,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "In den letzten 5 Minuten hat keine App das Netzwerk benutzt."
-          }
-        }
-      }
-    },
-    "Show this app and the places it talks to": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Diese App und die Orte zeigen, mit denen sie spricht"
           }
         }
       }
@@ -21951,17 +22371,6 @@
         }
       }
     },
-    "New apps: %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Neue Apps: %@"
-          }
-        }
-      }
-    },
     "Rules that apply whatever profile is on": {
       "extractionState": "manual",
       "localizations": {
@@ -22094,17 +22503,6 @@
         }
       }
     },
-    "Turn On…": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Einschalten …"
-          }
-        }
-      }
-    },
     "Turn OpenConnection on there, then come back. This page notices by itself.": {
       "extractionState": "manual",
       "localizations": {
@@ -22134,17 +22532,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Profil ausgeschaltet"
-          }
-        }
-      }
-    },
-    "macOS may ask for your permission in System Settings.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "macOS fragt möglicherweise in den Systemeinstellungen nach Ihrer Erlaubnis."
           }
         }
       }
@@ -22826,47 +23213,6 @@
         }
       }
     },
-    "%lld places have their own rule.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Ort hat eine eigene Regel."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Orte haben eine eigene Regel."
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld place has its own rule."
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld places have their own rule."
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "%lld connections blocked in the last 24 hours": {
       "extractionState": "manual",
       "localizations": {
@@ -23400,6 +23746,17 @@
         }
       }
     },
+    "A list can block sites for every app. A list from the web is renewed for you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste kann Websites für alle Apps blockieren. Eine Liste aus dem Web wird für Sie erneuert."
+          }
+        }
+      }
+    },
     "A list cannot leave out an address: %@": {
       "extractionState": "manual",
       "localizations": {
@@ -23642,17 +23999,6 @@
         }
       }
     },
-    "For an Hour": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für eine Stunde"
-          }
-        }
-      }
-    },
     "Holds": {
       "extractionState": "manual",
       "localizations": {
@@ -23660,17 +24006,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gilt"
-          }
-        }
-      }
-    },
-    "It talks to the same places as before.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sie verbindet sich mit denselben Orten wie vorher."
           }
         }
       }
@@ -23704,17 +24039,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neu seit der letzten Aktualisierung"
-          }
-        }
-      }
-    },
-    "Places it did not talk to before. That is common after an update and does not mean that something is wrong.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Orte, mit denen sie sich vorher nicht verbunden hat. Das ist nach einer Aktualisierung üblich und bedeutet nicht, dass etwas nicht stimmt."
           }
         }
       }
@@ -23972,88 +24296,6 @@
         }
       }
     },
-    "%lld more places": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld weiterer Ort"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld weitere Orte"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more place"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld more places"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "%lld places it never talked to before": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Ort, mit dem sie noch nie verbunden war"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld Orte, mit denen sie noch nie verbunden war"
-                }
-              }
-            }
-          }
-        },
-        "en": {
-          "variations": {
-            "plural": {
-              "one": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld place it never talked to before"
-                }
-              },
-              "other": {
-                "stringUnit": {
-                  "state": "translated",
-                  "value": "%lld places it never talked to before"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "Lists as Files": {
       "extractionState": "manual",
       "localizations": {
@@ -24171,17 +24413,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Änderung ist in Kraft."
-          }
-        }
-      }
-    },
-    "The choice for new apps applies": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Es gilt die Auswahl für neue Apps"
           }
         }
       }
@@ -24692,17 +24923,6 @@
         }
       }
     },
-    "The DNS proxy is not running. You can turn it on from the System page. What you set here is kept until then.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der DNS-Proxy läuft nicht. Schalten Sie ihn auf der Seite „System“ ein. Ihre Einstellungen hier bleiben bis dahin gespeichert."
-          }
-        }
-      }
-    },
     "%@ and everything under it": {
       "extractionState": "manual",
       "localizations": {
@@ -24973,17 +25193,6 @@
         }
       }
     },
-    "For the Map and the History page. When this is off, no app or place is saved; only totals and when a rule was last used. What was recorded before stays until you erase it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Für die Karte und die Seite „Verlauf“. Ist dies aus, werden weder Apps noch Orte gespeichert, nur Summen und die letzte Verwendung einer Regel. Früher Aufgezeichnetes bleibt, bis Sie es löschen."
-          }
-        }
-      }
-    },
     "Right Now": {
       "extractionState": "manual",
       "localizations": {
@@ -25013,17 +25222,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Den Verlauf löschen"
-          }
-        }
-      }
-    },
-    "What your apps look up": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Was Ihre Apps nachschlagen"
           }
         }
       }
@@ -25486,6 +25684,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die angebotene Version ist älter als diese und wurde deshalb nicht installiert."
+          }
+        }
+      }
+    },
+    "The whole app is blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ganze App ist blockiert."
           }
         }
       }
@@ -26660,17 +26869,6 @@
         }
       }
     },
-    "Turn on “%@”?": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„%@“ einschalten?"
-          }
-        }
-      }
-    },
     "Turn Off…": {
       "extractionState": "manual",
       "localizations": {
@@ -27078,16 +27276,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ist dies aus, lassen sich Regeln, Gruppen und Blocklisten in dieser App nicht anlegen, ändern oder löschen. Antworten auf Fragen gelten weiterhin."
-          }
-        }
-      }
-    },
-    "“Encrypt lookups” is off, so nothing here is used: every lookup goes to the DNS server macOS uses.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "„Abfragen verschlüsseln“ ist aus, daher wird hier nichts verwendet: Jede Abfrage geht an den DNS-Server, den macOS nutzt."
           }
         }
       }
@@ -27638,17 +27826,6 @@
         }
       }
     },
-    "The list comes from the site that offers it and is renewed every week. It can only block.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste kommt von der Website, die sie anbietet, und wird jede Woche erneuert. Sie kann nur blockieren."
-          }
-        }
-      }
-    },
     "Trackers on your blocklists are always blocked.": {
       "extractionState": "manual",
       "localizations": {
@@ -27733,28 +27910,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "„Streng“ blockiert sie, bis Sie sie erlauben."
-          }
-        }
-      }
-    },
-    "On now: your own. You changed what happens with new apps or with apps from Apple. Choose Balanced or Strict to replace that.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jetzt eingeschaltet: Ihre eigene Einstellung. Sie haben geändert, was mit neuen Apps oder mit Apps von Apple geschieht. Wählen Sie „Ausgewogen“ oder „Streng“, um das zu ersetzen."
-          }
-        }
-      }
-    },
-    "The profile “%@” decides about new apps while it is on.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das Profil „%@“ entscheidet über neue Apps, solange es eingeschaltet ist."
           }
         }
       }
@@ -27942,6 +28097,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fragen warten lassen, bis der Fokus endet"
+          }
+        }
+      }
+    },
+    "Let the App Connect": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App verbinden lassen"
           }
         }
       }
@@ -28422,7 +28588,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Öffnet das Fenster"
+            "value": "Öffnet das Menüleisten-Feld"
           }
         }
       }
@@ -28433,7 +28599,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ein Klick mit zwei Fingern oder der rechten Taste öffnet das Fenster."
+            "value": "Ein Klick mit zwei Fingern oder der rechten Taste öffnet das Menüleisten-Feld."
           }
         }
       }
@@ -28658,17 +28824,6 @@
         }
       }
     },
-    "The list holds every app that used the network. Choose one to see the places it talks to. Then decide: it may connect, it may not, or it has to ask you. A single place can have an answer of its own.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Die Liste enthält jede App, die das Netzwerk benutzt hat. Wählen Sie eine, um zu sehen, mit welchen Orten sie spricht. Dann entscheiden Sie: Sie darf sich verbinden, sie darf nicht, oder sie muss fragen. Für einzelne Orte können Sie anders entscheiden."
-          }
-        }
-      }
-    },
     "What is a blocklist?": {
       "extractionState": "manual",
       "localizations": {
@@ -28768,17 +28923,6 @@
         }
       }
     },
-    "A decision that OpenConnection remembers: which app, which place, allow or block. It counts every time, so you do not have to decide again. If two rules disagree, the more exact one usually wins.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Eine Entscheidung, die sich OpenConnection merkt: welche App, welcher Ort, erlauben oder blockieren. Sie gilt jedes Mal, damit Sie nicht noch einmal entscheiden müssen. Widersprechen sich zwei Regeln, gewinnt meist die genauere."
-          }
-        }
-      }
-    },
     "Every rule is here, also those that came from your answers and from other pages. Look for one, change it or delete it. Command-Z brings it back.": {
       "extractionState": "manual",
       "localizations": {
@@ -28808,17 +28952,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eine Verbindung ist in einem Augenblick vorbei. Deshalb notiert OpenConnection, welche App wann wohin ging und wie viel sie gesendet und empfangen hat. Den Inhalt notiert es nicht. Die Notizen bleiben auf diesem Mac."
-          }
-        }
-      }
-    },
-    "It lists the places your apps connected to, and the ones that were blocked, ads too. Search or sort the list, and block a place you do not like. Under Settings > History you can stop the recording or erase it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hier stehen die Orte, mit denen sich Ihre Apps verbunden haben, und die blockierten, auch Werbung. Durchsuchen oder sortieren Sie die Liste, und blockieren Sie einen Ort, der Ihnen nicht gefällt. Unter Einstellungen > Verlauf können Sie das Aufzeichnen ausschalten oder alles löschen."
           }
         }
       }
@@ -29072,17 +29205,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Willkommen bei OpenConnection"
-          }
-        }
-      }
-    },
-    "Your apps talk to places on the internet all day, mostly without telling you. Here you see it, and you can say no.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ihre Apps sprechen den ganzen Tag mit Orten im Internet, meist ohne es Ihnen zu sagen. Hier sehen Sie es, und Sie können Nein sagen."
           }
         }
       }

@@ -48,10 +48,10 @@ struct DestinationsScreenModelTests {
     func subtitleCountsAndSaysWhetherItRecords() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         let screen = graph.destinationsScreen
-        #expect(screen.subtitle(servers: 1, programs: 1).hasPrefix(tr("1 place, 1 app")))
-        #expect(screen.subtitle(servers: 1, programs: 3).hasPrefix(String(format: tr("1 place, %d apps"), 3)))
-        #expect(screen.subtitle(servers: 3, programs: 1).hasPrefix(String(format: tr("%d places, 1 app"), 3)))
-        #expect(screen.subtitle(servers: 2, programs: 2) == String(format: tr("%d places, %d apps"), 2, 2), "no file name while recording")
+        #expect(screen.subtitle(servers: 1, programs: 1).hasPrefix(tr("1 site, 1 app")))
+        #expect(screen.subtitle(servers: 1, programs: 3).hasPrefix(String(format: tr("1 site, %d apps"), 3)))
+        #expect(screen.subtitle(servers: 3, programs: 1).hasPrefix(String(format: tr("%d sites, 1 app"), 3)))
+        #expect(screen.subtitle(servers: 2, programs: 2) == String(format: tr("%d sites, %d apps"), 2, 2), "no file name while recording")
         graph.store.settings.monitor.recordHistory = false
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
     }
@@ -176,14 +176,14 @@ struct DestinationsScreenModelTests {
         let screen = graph.destinationsScreen
         let one = screen.blockForEveryApp([record("Tracker.Example.com")])
         #expect(
-            one == .done(String(format: tr("Blocked %@ for every app. It is in My Blocklist."), "tracker.example.com")),
+            one == .done(String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), "tracker.example.com")),
             "the site that was picked, not its neighbours")
         let two = screen.blockForEveryApp([record("a.example.com"), record("A.example.com", path: "/bin/b"), record("b.example.com")])
-        #expect(two == .done(String(format: tr("Blocked %d places for every app. They are in My Blocklist."), 2)), "servers are counted once")
+        #expect(two == .done(String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), 2)), "servers are counted once")
         let program = screen.blockForProgram([record("c.example.com")])
         #expect(program == .done(String(format: tr("Blocked %@ for %@."), "c.example.com", "app")))
         let pairs = screen.blockForProgram([record("d.example.com"), record("e.example.com")])
-        #expect(pairs == .done(String(format: tr("Blocked %d places for their apps."), 2)))
+        #expect(pairs == .done(String(format: tr("Blocked %d sites for their apps."), 2)))
     }
 
     @Test("allowing names the profile or every profile")
@@ -195,7 +195,7 @@ struct DestinationsScreenModelTests {
         let everywhere = screen.allow([record("a.example.com")], profile: nil)
         #expect(everywhere == .done(String(format: tr("Allowed %@ to reach %@ %@."), "app", "a.example.com", tr("in every profile"))))
         let inHome = screen.allow([record("b.example.com"), record("c.example.com")], profile: home)
-        #expect(inHome == .done(String(format: tr("Allowed %d places for their apps %@."), 2, String(format: tr("in the profile %@"), "Home"))))
+        #expect(inHome == .done(String(format: tr("Allowed %d sites for their apps %@."), 2, String(format: tr("in the profile %@"), "Home"))))
     }
 
     @Test("a failed action reports the error")
@@ -222,14 +222,40 @@ struct DestinationsScreenModelTests {
         }
     }
 
-    @Test("showing a row in the Monitor searches for the server and opens the window")
-    func showingInTheMonitorSearchesForTheServerAndOpensTheWindow() {
+    @Test("\"Show on the Map\" goes to the Map page of the main window, narrowed to the site")
+    func showOnTheMapGoesToThePage() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
-        var opened: [String] = []
-        graph.navigator.windowOpener = { opened.append($0) }
+        graph.monitor.filter = .denied
         graph.destinationsScreen.showInMonitor(record("a.example.com"))
+        #expect(graph.navigator.pending == .activity, "the page, not a second window")
         #expect(graph.monitor.search == "a.example.com")
-        #expect(opened == ["monitor"])
+        #expect(graph.monitor.filter == .all)
+        #expect(graph.monitor.centre == .map)
+        #expect(graph.monitor.page.list.pendingSelect == ["app", "a.example.com"])
+    }
+
+    @Test("\"Show Connections\" opens the log with at least the last day, for one site or the whole app")
+    func showConnectionsOpensTheLog() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.destinationsScreen.showConnections(record("a.example.com"), toThisSiteOnly: false)
+        #expect(graph.navigator.pending == .activity)
+        #expect(graph.monitor.centre == .log)
+        #expect(graph.monitor.search == "/bin/app")
+        #expect(graph.monitor.page.list.pendingSelect == ["app"])
+        #expect((graph.monitor.range.seconds ?? .infinity) >= 86_400)
+        graph.destinationsScreen.showConnections(record("a.example.com"), toThisSiteOnly: true)
+        #expect(graph.monitor.search == "a.example.com")
+    }
+
+    @Test("\"Show in History\" searches for the site and picks its row")
+    func showInHistoryPicksTheRow() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.destinationsScreen.state.statusFilter = .blocked
+        graph.destinationsScreen.showInHistory(site: "a.example.com", app: "/bin/app")
+        #expect(graph.navigator.pending == .destinations)
+        #expect(graph.destinationsScreen.state.search == "a.example.com")
+        #expect(graph.destinationsScreen.state.statusFilter == .all)
+        #expect(graph.destinationsScreen.selection == [record("a.example.com").key])
     }
 
     @Test("the screen keeps the feed watched while it shows")
@@ -248,5 +274,19 @@ struct DestinationsScreenModelTests {
         state.receive(statuses: ["a": .unknown])
         #expect(!state.isNews(["a": .unknown]))
         #expect(state.isNews(["a": DestinationStatus(kind: .blocked, blocklistName: nil, ruleID: nil, detail: "")]))
+    }
+}
+
+extension DestinationsScreenModelTests {
+    @Test("History opened for one app shows that app, whatever was filtered before")
+    func showOnlyOneApp() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let screen = graph.destinationsScreen
+        screen.state.search = "example"
+        screen.state.statusFilter = .blocked
+        screen.showInHistory(site: "", app: "/opt/tool")
+        #expect(screen.state.programFilter == "/opt/tool")
+        #expect(screen.state.search.isEmpty && screen.state.statusFilter == .all)
+        #expect(screen.selection.isEmpty, "no single site was asked for")
     }
 }

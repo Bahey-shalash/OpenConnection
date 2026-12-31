@@ -32,7 +32,8 @@ import Testing
         let rule = try store.repository.blockSite("Telemetry.Tracker.Example.com")
         let list = try #require(store.blocklists.first)
         #expect(store.blocklists.count == 1)
-        #expect(store.groupName(list.id) == "My Blocklist")
+        #expect(store.repository.groupMetadata[list.id]?.name == "My Blocklist", "saved data keeps its name")
+        #expect(store.groupName(list.id) == "Sites You Blocked")
         #expect(store.repository.groupMetadata[list.id]?.kind == .local)
         #expect(rule.action == .deny)
         #expect(rule.groupID == list.id)
@@ -87,7 +88,7 @@ import Testing
             #expect(store.repository.status(of: a, inProfile: profile).kind == .blocked)
             #expect(store.repository.status(of: b, inProfile: profile).kind == .blocked)
         }
-        #expect(store.repository.status(of: a, inProfile: home.id).blocklistName == "My Blocklist")
+        #expect(store.repository.status(of: a, inProfile: home.id).blocklistName == "Sites You Blocked")
         try store.repository.setGroup(list.id, disabled: true, inProfile: work.id)
         #expect(store.repository.status(of: a, inProfile: work.id).kind == .unknown)
         #expect(store.repository.status(of: a, inProfile: home.id).kind == .blocked)

@@ -119,8 +119,8 @@ struct AllowDenyChip: View {
     }
     private func half(symbol: String, active: Bool, tint: Color, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: symbol).font(.caption.weight(.bold)).frame(width: 22, height: 18)
-                .foregroundStyle(active ? .white : .secondary).background(active ? tint : .clear)
+            Image(systemName: symbol).font(.caption.weight(.bold)).frame(width: 24, height: 22)
+                .foregroundStyle(active ? .white : .secondary).background(active ? tint : .clear).contentShape(Rectangle())
         }
         .buttonStyle(.plain).focusable(false).disabled(onChange == nil)
     }

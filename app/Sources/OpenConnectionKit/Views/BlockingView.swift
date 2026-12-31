@@ -18,6 +18,10 @@ struct BlockingView: View {
         ScrollViewReader { scroll in
             ScrollView { columns }
                 .alive()
+                .takes(
+                    "Add as a List", accepting: [], isOff: settingsStore.editingLocked,
+                    address: AddressDrop(matches: ListAddress.isList, take: { addList("", $0.absoluteString) }), { _ in }
+                )
                 .task(id: page.lit) {
                     guard let first = page.lit.sorted().first else { return }
                     Motion.run(.standard) { scroll.scrollTo(first) }
@@ -38,9 +42,9 @@ struct BlockingView: View {
             HStack(alignment: .top, spacing: 22) {
                 BlockingListsCard(page: page, open: open, addList: addList).frame(maxWidth: .infinity)
                 VStack(spacing: 22) {
-                    BlockedSitesCard(page: page, focusedRow: $focusedRow)
+                    BlockedSitesCard(page: page, focusedRow: $focusedRow, addList: addList)
                     AllowedSitesCard(page: page, focusedRow: $focusedRow) { addingException = true }
-                    StoppedSitesCard(page: page)
+                    StoppedSitesCard()
                 }
                 .frame(maxWidth: .infinity).onePart()
             }

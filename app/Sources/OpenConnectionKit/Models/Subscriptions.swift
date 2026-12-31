@@ -56,7 +56,9 @@ public enum SubscriptionText {
             return r.applied
                 ? tr("Updated. %lld rules applied.", count: r.info.ruleCount) : tr("Downloaded, but not applied: %@.", r.applyError ?? tr("unknown reason"))
         case .notModified: return tr("Already up to date.")
-        case .skipped: return tr("Not due yet.")
+        // A click updates a list also before it is due, so it was switched off or is gone.
+        case .skipped:
+            return r.info.descriptor.active ? tr("This list was not updated.") : tr("This list is switched off, so it was not updated.")
         default: return tr("Update failed: %@.", r.detail ?? r.info.lastError ?? tr("unknown reason"))
         }
     }

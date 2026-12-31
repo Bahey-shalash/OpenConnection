@@ -129,7 +129,7 @@ import Observation
         pending = nil
         switch destination {
         case .groupNamed(let name):
-            if let group = repository.groups.first(where: { repository.groupName($0.id) == name || $0.id == name }) {
+            if let group = repository.groups.first(where: { [repository.groupName($0.id), repository.groupMetadata[$0.id]?.name, $0.id].contains(name) }) {
                 trail.go(.rules(group.isBlocklist ? .blocklist(group.id) : .group(group.id)), in: &location)
             }
         case .subscriptions(let offering):

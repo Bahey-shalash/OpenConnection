@@ -120,8 +120,8 @@ extension HelpTopic {
                 """),
             use: tr(
                 """
-                The list holds every app that used the network. Choose one to see the places it talks to. Then decide: it may connect, it may not, or \
-                it has to ask you. A single place can have an answer of its own.
+                The list holds every app that used the network. Choose one to see the sites it talks to. Then decide: it may connect, it may not, or \
+                it has to ask you. A single site can have an answer of its own.
                 """))
     }
     private static var blockingText: Explanation {
@@ -167,7 +167,7 @@ extension HelpTopic {
             tr("What is a rule?"),
             tr(
                 """
-                A decision that OpenConnection remembers: which app, which place, allow or block. It counts every time, so you do not have to decide \
+                A decision that OpenConnection remembers: which app, which site, allow or block. It counts every time, so you do not have to decide \
                 again. If two rules disagree, the more exact one usually wins.
                 """),
             use: tr(
@@ -186,7 +186,7 @@ extension HelpTopic {
                 """),
             use: tr(
                 """
-                It lists the places your apps connected to, and the ones that were blocked, ads too. Search or sort the list, and block a place you do \
+                It lists the sites your apps connected to, and the ones that were blocked, ads too. Search or sort the list, and block a site you do \
                 not like. Under Settings > History you can stop the recording or erase it.
                 """))
     }

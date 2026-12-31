@@ -14,11 +14,11 @@ public enum RuleSummary {
         return tr("Any app")
     }
     public static func destinationText(_ destination: Destination?) -> String {
-        guard let destination else { return tr("any place") }
+        guard let destination else { return tr("any site") }
         let values = destination.values ?? destination.value.map { [$0] } ?? []
         let joined = values.count > 2 ? tr("%@ and %lld more", values[0], values.count - 1) : values.joined(separator: ", ")
         switch destination.kind {
-        case .any: return tr("any place")
+        case .any: return tr("any site")
         case .host, .ip: return joined
         case .domain: return tr("%@ and everything under it", joined)
         case .cidr: return tr("addresses in %@", joined)

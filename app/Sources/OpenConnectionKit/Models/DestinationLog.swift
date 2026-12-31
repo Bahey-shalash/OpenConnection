@@ -120,7 +120,7 @@ extension DestinationRecord {
             show(rows.map(DestinationRecord.init(row:)))
             lastError = nil
         } catch {
-            lastError = tr("The list of places could not be read from the service. %@", errorText(error))
+            lastError = tr("The list of sites could not be read from the service. %@", errorText(error))
         }
         lastRefreshed = clock.now()
     }

@@ -21,13 +21,13 @@ import Foundation
     }
     private var notices: [Subject: Notice] = [:]
     private let clock: any WallClock
-    private let post: @MainActor (_ title: String, _ body: String, _ slot: NotificationSlot) -> Void
+    private let post: @MainActor (_ title: String, _ body: String, _ slot: NotificationSlot, _ process: String) -> Void
     /// Whether the rule still shows notifications when its count is due.
     private let isWanted: @MainActor (_ ruleID: String) -> Bool
 
     init(
         clock: any WallClock, isWanted: @escaping @MainActor (_ ruleID: String) -> Bool,
-        post: @escaping @MainActor (_ title: String, _ body: String, _ slot: NotificationSlot) -> Void
+        post: @escaping @MainActor (_ title: String, _ body: String, _ slot: NotificationSlot, _ process: String) -> Void
     ) {
         self.clock = clock
         self.isWanted = isWanted
@@ -51,7 +51,7 @@ import Foundation
         notices[subject] = Notice(saidAt: clock.uptime())
         // The same rule in the same stack, and a later count over the earlier one.
         let slot = NotificationSlot(identifier: "\(subject.ruleID)|\(subject.process)", thread: subject.ruleID)
-        post(tr("Rule matched"), body, slot)
+        post(tr("Rule matched"), body, slot, subject.process)
     }
     private func sayLater(_ subject: Subject, at due: TimeInterval) {
         Task { [weak self, clock] in

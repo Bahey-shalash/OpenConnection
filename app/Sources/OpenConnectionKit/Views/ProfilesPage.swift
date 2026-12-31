@@ -163,7 +163,7 @@ struct ProfilesPage: View {
                 Text(verbatim: p?.name ?? tr("Always")).fontWeight(.medium).lineLimit(1)
             }
             Text(
-                verbatim: p.map { tr("New apps: %@", $0.mode.shortTitle) } ?? tr("Rules that apply whatever profile is on")
+                verbatim: p.map { tr("Undecided apps: %@", $0.mode.shortTitle) } ?? tr("Rules that apply whatever profile is on")
             ).font(.callout).foregroundStyle(.secondary)
         }
         // One stop: with two, VoiceOver landed on the second one when the row took the keyboard, and left out the name.

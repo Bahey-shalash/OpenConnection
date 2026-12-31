@@ -14,7 +14,6 @@ struct BlockingListsCard: View {
     /// What the last import said, under the list it made or changed (nil: under the card's lists).
     @State private var imported: (list: String?, outcome: CommandOutcome)?
     @State private var importingFile: String?
-    @State private var choosingFile = false
     @State private var importingInto: String?
 
     init(page: BlockingPageState, open: @escaping (MainDestination) -> Void, addList: @escaping (String, String) -> Void) {
@@ -30,16 +29,16 @@ struct BlockingListsCard: View {
     }
     var body: some View {
         PageCard("Lists") {
-            // The picker hangs on the menu: two on one view, and only one of them opens.
-            addMenu.fileImporter(isPresented: $choosingFile, allowedContentTypes: [.plainText, .text, .data], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { importFiles(urls) }
-            }
+            Button("Add List…") { addList("", "") }.disabled(locked)
         } content: {
             rows
         }
-        .takes("Import as a List", accepting: [.file], isOff: locked) { importFiles($0.compactMap(\.file)) }
+        .takes(
+            "Add as a List", accepting: [.file], isOff: locked,
+            address: AddressDrop(matches: { _ in true }, take: { addList("", $0.absoluteString) })
+        ) { importFiles($0.compactMap(\.file)) }
         .motion(.standard, value: [imported?.outcome.text ?? "", importingFile ?? ""])
-        // Beside the card, not around it: under the picker of the Add List menu only one of the two would open.
+        // Beside the card, not around it: under another file picker only one of the two would open.
         .background {
             Color.clear.listImport(into: $importingInto) { id, outcome in
                 imported = (id, outcome)
@@ -73,6 +72,7 @@ struct BlockingListsCard: View {
             }
         }
         if let imported, imported.list == nil { OutcomeLine(outcome: imported.outcome) }
+        Button("Manage Online Lists…") { open(.subscriptions()) }.buttonStyle(.link)
     }
     private func importFiles(_ urls: [URL]) {
         Task {
@@ -86,42 +86,10 @@ struct BlockingListsCard: View {
         }
     }
     private func importFile(_ url: URL) {
-        let accessed = url.startAccessingSecurityScopedResource()
-        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
         do {
-            let result = try history.perform(tr("Import List")) { try repository.importList(Data(contentsOf: url), fileName: url.lastPathComponent) }
-            imported = (result.groupID, CommandOutcome(text: ImportNotice.text(imported: result.imported, rejected: result.rejected), failed: false))
+            let result = try repository.importListFile(url, history: history)
+            imported = (result.groupID, CommandOutcome(text: result.notice, failed: false))
             page.show(["list:" + result.groupID])
         } catch { imported = (nil, CommandOutcome(text: tr("Could not import %@: %@", url.lastPathComponent, errorText(error)), failed: true)) }
-    }
-    private var addMenu: some View {
-        Menu("Add List") {
-            let missing = BuiltInBlocklists.catalogue.filter { repository.builtInGroup($0.id) == nil }
-            if !missing.isEmpty {
-                Section("Comes with OpenConnection") {
-                    ForEach(missing) { item in Button(tr(item.name)) { changes.act(tr("Add List")) { _ = try repository.installBuiltIn(item) } } }
-                }
-            }
-            Section("From the Web, Kept Up to Date") {
-                ForEach(SuggestedSubscription.Purpose.allCases, id: \.self) { purpose in
-                    Menu(purpose.title) {
-                        ForEach(BuiltInBlocklists.suggestions(for: purpose)) { list in
-                            Button {
-                                addList(list.name, list.url)
-                            } label: {
-                                Text(verbatim: list.name)
-                                Text(verbatim: tr(list.summary))
-                            }
-                            .disabled(repository.has(list))
-                        }
-                    }
-                }
-                Button("Another Web Address…") { addList("", "") }
-            }
-            Divider()
-            Button("From a File…") { choosingFile = true }
-            Button("Manage Online Lists…") { open(.subscriptions()) }
-        }
-        .fixedSize().disabled(locked)
     }
 }

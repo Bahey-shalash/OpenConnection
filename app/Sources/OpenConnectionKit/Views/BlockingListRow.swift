@@ -94,7 +94,7 @@ struct BlockingListRow: View {
     @ViewBuilder private var actions: some View {
         Button("Show Entries") { open(.rules(.blocklist(g.id))) }
         if let sub {
-            Button("Update Now") { update(sub) }.disabled(locked || commands.isBusy(sub.descriptor.id))
+            Button(sub.lastError == nil ? tr("Update Now") : tr("Try Again")) { update(sub) }.disabled(locked || commands.isBusy(sub.descriptor.id))
         } else if repository.groupMetadata[g.id]?.builtInID == nil {
             Button("Import List File…") { importingInto = g.id }.disabled(locked)
         }

@@ -36,6 +36,9 @@ public struct AppStanding: Equatable, Sendable {
     /// How many rules treat single places of this app differently.
     public var exceptions: Int
     public var isDefault: Bool { ruleID == nil }
+    /// Whether a place with this status is stopped because the app as a whole is blocked. The general choice for new apps is no such block:
+    /// a rule for one place wins over it.
+    func stopsWholeApp(_ place: DestinationStatus.Kind?) -> Bool { access == .block && !isDefault && place != .allowed }
 }
 
 /// A program as rules can name it: by path, and by its signature when it has one.

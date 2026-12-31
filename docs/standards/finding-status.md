@@ -550,7 +550,7 @@ app/ configuration views: [app-views-configuration.md](areas/app-views-configura
 |---|---|---|
 | SRP-CFG-01 | Closed | `SettingsView.swift` is 30 lines; one file per pane, `SettingsBlocks.swift`, `InstalledAppsSheet.swift`, texts in `SettingsText`. |
 | SRP-CFG-02 | Open | (partly: allow plan and all-or-none add extracted and tested; disk scan and signature reading still in `InstalledAppsSheet.swift:52-65`) |
-| SRP-CFG-03 | Open | `BlocklistInspector.update` and `NewBlocklistSheet.add` still fetch, import and record errors in `GroupViews.swift:274-301,490-521`. |
+| SRP-CFG-03 | Partly | Adding is in the model now (`ListAdder` in `AddingLists.swift`, 31 December 2026). `BlocklistInspector.update` still fetches, imports and records errors in `GroupViews.swift`. |
 | SRP-CFG-04 | Open | Panels and rules-file decode remain in views: `GroupViews.swift:82-84,116`, `AdvancedPane.swift:106-126`, `BackupViews.swift:89,197`. |
 | SRP-CFG-05 | Closed | `RuleListQuery` and `RulesScreenModel` own filter, sort, classification; tested (`RuleListQueryTests`, `RulesScreenModelTests`). |
 | SRP-CFG-06 | Open | (partly: reasons from `repository.inactiveReasons`; `RuleOwnerInfo` with `getuid()` still duplicates `RuleOwnerKind`, `RuleEditorView.swift:9-21`) |

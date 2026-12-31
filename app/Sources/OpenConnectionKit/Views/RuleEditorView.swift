@@ -134,14 +134,14 @@ struct RuleEditorView: View {
                         Text("Outgoing").tag(Direction?.some(.outgoing))
                         Text("Incoming").tag(Direction?.some(.incoming))
                     }
-                    Picker("Place", selection: form.destinationKind.moving(.standard)) {
+                    Picker("Site", selection: form.destinationKind.moving(.standard)) {
                         ForEach(DestinationKind.editable, id: \.self) { Text($0.title).tag($0) }
                     }
-                    .takes("Use This Place", accepting: [.site], isOff: locked, take)
+                    .takes("Use This Site", accepting: [.site], isOff: locked, take)
                     if draft.needsDestinationText {
                         TextField("Names or addresses", text: form.destinationText, prompt: Text("Separate several with commas"), axis: .vertical)
                             .lineLimit(1...4).focused($focus, equals: .place)
-                            .takes("Use This Place", accepting: [.site], isOff: locked, take)
+                            .takes("Use This Site", accepting: [.site], isOff: locked, take)
                     }
                     problems("Remote")
                     DisclosureGroup("Only some ports or protocols", isExpanded: $showRestrictions.moving(.standard)) {

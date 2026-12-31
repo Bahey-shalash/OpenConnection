@@ -4,12 +4,7 @@ import PolicyCore
 /// "Blocked Lately": what was stopped, with the way to let it through.
 struct StoppedSitesCard: View {
     @Environment(HomeModel.self) private var home
-    @Environment(SettingsStore.self) private var settingsStore
-    private let changes: BlockingChanges
     @State private var held: [MonitorConnection]?
-
-    init(page: BlockingPageState) { changes = BlockingChanges(page: page) }
-    private var locked: Bool { settingsStore.editingLocked }
 
     var body: some View {
         let fresh = home.blockedLately(limit: 8)
@@ -24,15 +19,9 @@ struct StoppedSitesCard: View {
                     AllowMenu(connection: c)
                 }
                 .contentShape(Rectangle()).carries(.site(c.displayHost))
-                .contextMenu { actions(c.displayHost) }
+                .contextMenu { SiteMenu(host: c.displayHost, app: c.processPath, ruleID: c.ruleID) }
             }
         }
         .motion(.standard, value: blocked.map(\.id)).holds($held, as: fresh)
-    }
-    @ViewBuilder private func actions(_ name: String) -> some View {
-        Button("Copy") { Pasteboard.copy(name) }
-        Button("Allow Anyway") { changes.allowInstead([name]) }.disabled(locked || IPAddressSyntax.isValid(name))
-        Button("Block for Every App") { changes.block(SiteEntry.host(in: name).map { [SiteEntry.toBlock($0)] } ?? []) }.disabled(
-            locked || SiteEntry.host(in: name) == nil)
     }
 }

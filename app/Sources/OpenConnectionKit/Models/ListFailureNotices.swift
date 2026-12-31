@@ -24,7 +24,7 @@ import PolicyWire
         for list in failing where reported.insert(list.descriptor.id).inserted {
             notifier.post(
                 kind: .subscription, title: tr("“%@” could not be updated", repository.groupName(list.descriptor.groupID)),
-                body: tr("What it already blocks stays blocked."))
+                body: tr("What it already blocks stays blocked."), slot: NotificationSlot(identifier: list.descriptor.id, thread: "lists"))
         }
     }
 }

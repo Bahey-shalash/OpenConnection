@@ -31,16 +31,15 @@ public struct ChartWindow: Codable, Equatable, Sendable {
     public var isAtNewest: Bool { pageBack == 0 }
     public func canPageEarlier(count: Int) -> Bool { pageBack < maxBack(count) }
     private func maxBack(_ count: Int) -> Int { max(0, count - size(of: count)) }
-    /// Zooming out past the whole series moves to the next longer range, when there is one.
-    public func canZoomOut(longer: MonitorRange?) -> Bool { !(zoom == 0 && longer == nil) }
+    /// Zoom Out only takes back zoom steps: how far back the Map looks is the person's choice of time range, which this leaves alone.
+    public var canZoomOut: Bool { zoom > 0 }
 
     public mutating func zoomIn() { zoom += 1 }
-    /// One step out, keeping the page inside the larger window. False when the whole series already shows.
-    public mutating func zoomOut(count: Int) -> Bool {
-        guard zoom > 0 else { return false }
+    /// One step out, keeping the page inside the larger window.
+    public mutating func zoomOut(count: Int) {
+        guard zoom > 0 else { return }
         zoom -= 1
         pageBack = min(pageBack, max(0, count - size(of: count)))
-        return true
     }
     public mutating func pageEarlier(count: Int) { pageBack = min(maxBack(count), pageBack + max(1, size(of: count) / 2)) }
     public mutating func pageLater(count: Int) { pageBack = max(0, pageBack - max(1, size(of: count) / 2)) }
@@ -65,12 +64,5 @@ public struct ChartWindow: Codable, Equatable, Sendable {
         f.maximumUnitCount = 2
         guard let text = f.string(from: max(step, last.date.timeIntervalSince(first.date) + step)) else { return range.title }
         return tr("Last %@", text)
-    }
-}
-
-extension MonitorRange {
-    /// The next longer range, for zooming out past the whole series.
-    public var longer: MonitorRange? {
-        Self.allCases.firstIndex(of: self).flatMap { $0 + 1 < Self.allCases.count ? Self.allCases[$0 + 1] : nil }
     }
 }

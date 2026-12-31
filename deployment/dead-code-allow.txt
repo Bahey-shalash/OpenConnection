@@ -126,3 +126,4 @@ traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.hiddenCou
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topHosts | no production caller; tests pin it and no test may be dropped
 traffic-stats/Sources/TrafficStats/TrafficHistory.swift:TrafficHistory.topRules | no production caller; tests pin it and no test may be dropped
 app/Sources/OpenConnectionKit/Models/AppsScreenModel.swift:AppsScreenModel.timesEvaluated | how the tests see that a poll with nothing new does not ask the policy engine again
+app/Sources/OpenConnectionKit/Models/BlocklistOrder.swift:SortedEntries.timesSorted | how often a long list was sorted, which the test pins to once

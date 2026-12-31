@@ -1,5 +1,27 @@
 import SwiftUI
 
+extension FocusedValues {
+    /// The window in front shows the Map: as a page of the main window, or in a window of its own.
+    @Entry var mapIsPage: Bool?
+}
+
+/// What the Map's toolbar shows and hides, in the View menu with the keys.
+struct MapCommands: Commands {
+    @FocusedValue(\.mapIsPage) private var isPage
+    @Bindable var monitor: MonitorScreenModel
+    var body: some Commands {
+        CommandGroup(before: .sidebar) {
+            Toggle("World Map", isOn: Binding(get: { monitor.centre == .map }, set: { monitor.setMapShown($0) })).keyboardShortcut("l", modifiers: .command)
+                .disabled(isPage == nil)
+            Toggle("Connection Log", isOn: Binding(get: { monitor.centre == .log }, set: { monitor.setLogShown($0) }))
+                .keyboardShortcut("g", modifiers: .command).disabled(isPage == nil)
+            Toggle("Traffic Chart", isOn: (isPage == false ? $monitor.window : $monitor.page).showsChart.moving(.standard))
+                .keyboardShortcut("t", modifiers: .command).disabled(isPage == nil)
+            Divider()
+        }
+    }
+}
+
 /// The pages of the main window in the menu bar, each with a number key.
 struct GoCommands: Commands {
     let navigator: Navigator

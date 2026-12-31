@@ -30,7 +30,7 @@ struct AppsView: View {
             .frame(minWidth: 420, maxWidth: .infinity, maxHeight: .infinity).focusSection()
         }
         .navigationTitle("Apps")
-        .searchable(text: Bindable(apps).search, placement: .toolbar, prompt: Text("Search apps and places"))
+        .searchable(text: Bindable(apps).search, placement: .toolbar, prompt: Text("Search apps and sites"))
         .searchFocused($searching)
         .onSubmit(of: .search) {
             if let first = shown.first { selection = first.path }
@@ -63,7 +63,7 @@ struct AppsView: View {
             Divider()
             ScrollViewReader { scroll in
                 List(shown, selection: $selection) { e in row(e).tag(e.path) }
-                    .listStyle(.inset).accessibilityLabel("Apps").focused($listFocused)
+                    .listStyle(.inset).accessibilityLabel("Apps").focused($listFocused).alive()
                     .onHover { apps.hold($0) }
                     .onAppear { if let selection { scroll.scrollTo(selection) } }
                     .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
@@ -71,7 +71,7 @@ struct AppsView: View {
                         if all.isEmpty {
                             ContentUnavailableView(
                                 "No Apps Yet", systemImage: "square.grid.2x2",
-                                description: Text("Every app that connects shows up here, with the places it talks to."))
+                                description: Text("Every app that connects shows up here, with the sites it talks to."))
                         } else {
                             ContentUnavailableView("No Matching Apps", systemImage: "magnifyingglass")
                         }
@@ -105,7 +105,7 @@ struct AppsView: View {
             AppIcon(path: e.path, size: 30)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: e.name).lineLimit(1).help(e.path)
-                Text(verbatim: e.places.isEmpty ? tr("Has not connected yet") : tr("%lld places", count: e.places.count)).font(.callout)
+                Text(verbatim: e.places.isEmpty ? tr("Has not connected yet") : tr("%lld sites", count: e.places.count)).font(.callout)
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 6)
@@ -158,6 +158,8 @@ struct AppDetailView: View {
     @Environment(QuickControls.self) private var controls
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ChangeHistory.self) private var history
+    @Environment(Navigator.self) private var navigator
+    @Environment(DestinationsScreenModel.self) private var destinations
     let entry: AppEntry
     var open: (MainDestination) -> Void
     @State private var read: (path: String, signature: CodeSignatureInfo?)?
@@ -178,7 +180,7 @@ struct AppDetailView: View {
                         if entry.places.isEmpty { EmptyRow("It has not connected anywhere yet. What you choose above holds when it does.") }
                         ForEach(entry.places.prefix(Self.placeLimit)) { place($0) }
                         if entry.places.count > Self.placeLimit {
-                            Button("Show All in History") { open(.destinations) }.buttonStyle(.link)
+                            Button("Show All in History") { destinations.showInHistory(site: "", app: entry.path) }.buttonStyle(.link)
                         }
                     }
                 }
@@ -197,9 +199,9 @@ struct AppDetailView: View {
                 Text(verbatim: Self.day(update)).font(.callout).foregroundStyle(.secondary)
             } content: {
                 if news.newServers.isEmpty {
-                    EmptyRow("It talks to the same places as before.")
+                    EmptyRow("It talks to the same sites as before.")
                 } else {
-                    EmptyRow("Places it did not talk to before. That is common after an update and does not mean that something is wrong.")
+                    EmptyRow("Sites it did not talk to before. That is common after an update and does not mean that something is wrong.")
                 }
                 ForEach(news.newServers.prefix(Self.newPlaceLimit), id: \.name) { server in
                     HStack {
@@ -208,10 +210,10 @@ struct AppDetailView: View {
                         Text(verbatim: tr("since %@", Self.day(server.firstSeen))).font(.callout).foregroundStyle(.secondary)
                     }
                     .contentShape(Rectangle()).carries(.site(server.name))
-                    .contextMenu { Button("Copy") { Pasteboard.copy(server.name) } }
+                    .contextMenu { SiteMenu(host: server.name, app: entry.path) }
                 }
                 if news.newServerCount > Self.newPlaceLimit {
-                    Text(verbatim: tr("%lld more places", count: news.newServerCount - Self.newPlaceLimit)).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: tr("%lld more sites", count: news.newServerCount - Self.newPlaceLimit)).font(.callout).foregroundStyle(.secondary)
                 }
             }
         }
@@ -273,25 +275,30 @@ struct AppDetailView: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 8)
+                if allowedAsApple { Button("Change in Settings…") { navigator.showSettings(.general) }.buttonStyle(.link).font(.callout) }
                 if standing?.isDefault == false {
                     Button("Forget This Decision") { set(nil) }.buttonStyle(.link).font(.callout)
-                        .disabled(settingsStore.editingLocked).help("The choice for new apps applies again")
+                        .disabled(settingsStore.editingLocked).help("The choice for undecided apps applies again")
                 }
             }
         }
         .padding(Theme.Spacing.pt16).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
+    }
+    /// Nobody decided about it, and it is allowed because Apple made it, which is a setting.
+    private var allowedAsApple: Bool {
+        standing?.isDefault == true && standing?.access == .allow && controls.operationMode != .silentAllow && apps.subject(of: entry.path).isApple
     }
     /// Why the control stands where it stands, and whether single places differ.
     private var reason: String {
         guard let standing else { return tr("Reading your rules…") }
         let why =
             standing.isDefault
-            ? (apps.subject(of: entry.path).isApple && standing.access == .allow && controls.operationMode != .silentAllow
-                ? tr("Apps from Apple are allowed. You can change this in Settings.")
-                : tr("You have not decided about this app, so the choice for new apps applies."))
+            ? (allowedAsApple
+                ? tr("Apps from Apple are allowed.")
+                : tr("You have not decided about this app, so the choice for undecided apps applies."))
             : tr("You decided this.")
         guard standing.exceptions > 0, standing.access != .block else { return why }
-        return why + " " + tr("%lld places have their own rule.", count: standing.exceptions)
+        return why + " " + tr("%lld sites have their own rule.", count: standing.exceptions)
     }
 
     private func set(_ access: AppAccess?) {
@@ -300,45 +307,52 @@ struct AppDetailView: View {
 
     private func place(_ r: DestinationRecord) -> some View {
         let status = apps.placeStatuses[r.key]
+        let withApp = standing?.stopsWholeApp(status?.kind) == true
+        let facts = [DestinationsScreenModel.place(r), r.lastSeen.formatted(.relative(presentation: .named))]
         return HStack(spacing: 10) {
             Text(verbatim: r.country.map(DestinationsScreenModel.flag) ?? "").frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: r.destination).lineLimit(1).truncationMode(.middle).help(r.destination)
-                Text(verbatim: DestinationsScreenModel.place(r) + " · " + r.lastSeen.formatted(.relative(presentation: .named))).font(.callout)
+                Text(verbatim: (facts + (withApp ? [tr("stopped with the whole app")] : [])).joined(separator: " · ")).font(.callout)
                     .foregroundStyle(.secondary).lineLimit(1)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
-            Menu {
-                placeActions(r)
-            } label: {
-                switch status?.kind {
-                case .blocked?: AccessLabel(access: .block)
-                case .allowed?: AccessLabel(access: .allow)
-                default: standing.map { AccessLabel(access: $0.access) }
+            // The word stands beside the menu and not in it: a menu's button cannot show letters that move.
+            if let access = placeAccess(status?.kind) {
+                HStack(spacing: 4) {
+                    Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
+                    MorphingText(access.title)
                 }
+                .foregroundStyle(access.action.tint).motion(.word, value: access.title).help(Text(verbatim: status?.detail ?? ""))
             }
-            .menuStyle(.button).fixedSize().disabled(settingsStore.editingLocked).help(Text(verbatim: status?.detail ?? ""))
-            .named(spokenAccess(status?.kind), for: r.destination)
+            Menu("Change") { placeActions(r, withApp: withApp) }
+                .fixedSize().disabled(settingsStore.editingLocked).named(tr("Change"), for: r.destination)
         }
         .contentShape(Rectangle()).carries(.site(r.destination))
         .contextMenu {
             Button("Copy") { Pasteboard.copy(r.destination) }
             Divider()
-            placeActions(r).disabled(settingsStore.editingLocked)
+            placeActions(r, withApp: withApp).disabled(settingsStore.editingLocked)
         }
         .accessibilityElement(children: .contain)
     }
-    private func spokenAccess(_ kind: DestinationStatus.Kind?) -> String {
+    private func placeAccess(_ kind: DestinationStatus.Kind?) -> AppAccess? {
         switch kind {
-        case .blocked?: tr("Blocked")
-        case .allowed?: tr("Allowed")
-        default: standing?.access.title ?? ""
+        case .blocked?: .block
+        case .allowed?: .allow
+        default: standing?.access
         }
     }
-    @ViewBuilder private func placeActions(_ r: DestinationRecord) -> some View {
-        Button("Allow for This App") { history.perform(tr("Allow")) { apps.allow(r) } }
-        Button("Block for This App") { history.perform(tr("Block")) { apps.block(r) } }
+    @ViewBuilder private func placeActions(_ r: DestinationRecord, withApp: Bool) -> some View {
+        if withApp {
+            // A rule for one place would change nothing while the whole app is blocked, so none is offered.
+            Text("The whole app is blocked.")
+            Button("Let the App Connect") { set(.allow) }
+        } else {
+            Button("Allow for This App") { history.perform(tr("Allow")) { apps.allow(r) } }
+            Button("Block for This App") { history.perform(tr("Block")) { apps.block(r) } }
+        }
         Divider()
         Button("Block for Every App") {
             history.perform(tr("Block for Every App"), saying: tr("%@ is blocked for every app", r.destination)) { apps.blockForEveryApp(r) }

@@ -25,12 +25,40 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     /// Parents whose full child list is shown ("N more…" was clicked). The empty id stands for the top level.
     public private(set) var showAll: Set<String> = []
     private var seeded = false
-    /// A row name to select once the rows have arrived, for screenshots and checks.
-    private var pendingSelect: String?
+    /// Row names to select once the rows have arrived, the parent first: a link from another page, screenshots and checks.
+    public private(set) var pendingSelect: [String]?
 
-    public init(pendingSelect: String? = nil) { self.pendingSelect = pendingSelect }
+    public init(pendingSelect: String? = nil) { self.pendingSelect = pendingSelect.map { [$0] } }
     /// Asks for a row by name before the rows are there.
-    public mutating func selectWhenThere(_ title: String) { pendingSelect = title }
+    public mutating func selectWhenThere(_ title: String) { pendingSelect = [title] }
+    /// The same for a row under another one, such as a site under its app. The last name counts when the first is not there.
+    public mutating func selectWhenThere(_ titles: [String]) { pendingSelect = titles.isEmpty ? nil : titles }
+
+    /// The rows as they stood when `held` was taken, each brought up to date (`SteadyLines`): nothing moves, and new rows wait.
+    public static func steady(_ fresh: [MonitorRow], held: [MonitorRow]?) -> [MonitorRow] {
+        guard let held, !held.isEmpty else { return fresh }
+        let before = Dictionary(held.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        return SteadyLines.shown(fresh, held: held).map { row in
+            guard let children = before[row.id]?.children else { return row }
+            var row = row
+            row.children = steady(row.children ?? [], held: children)
+            return row
+        }
+    }
+    /// How many rows would show in `fresh` and wait while `shown` is on screen.
+    public func waiting(_ fresh: [MonitorRow], behind shown: [MonitorRow]) -> Int {
+        func ids(_ rows: [MonitorRow]) -> Set<String> {
+            Set(items(rows, hasHidden: false).compactMap { if case .row(let row, _) = $0 { row.id } else { nil } })
+        }
+        return ids(fresh).subtracting(ids(shown)).count
+    }
+    /// One level up from the selected row: to the row it is under, or to no selection. False when nothing was selected.
+    public mutating func goUp(_ rows: [MonitorRow]) -> Bool {
+        guard let id = selection else { return false }
+        let path = Self.path(toID: id, in: rows) ?? []
+        selection = path.count > 1 ? path[path.count - 2] : nil
+        return true
+    }
 
     /// The lines for `rows`: open parents show their first children, long lists a "more" line, and hidden traffic one line at the end.
     public func items(_ rows: [MonitorRow], hasHidden: Bool) -> [Item] {
@@ -126,9 +154,17 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     }
     /// Screenshots and checks: selects the asked-for row with its parents open, once it has arrived.
     public mutating func selectPending(in rows: [MonitorRow]) {
-        guard let name = pendingSelect, let path = Self.path(to: name, in: rows) else { return }
+        guard let names = pendingSelect, let last = names.last else { return }
+        var under: [String]?
+        if names.count > 1, let above = Self.path(to: names[0], in: rows), let row = Self.find(above.last, in: rows),
+            let below = Self.path(to: last, in: row.children ?? [])
+        {
+            under = above + below
+        }
+        guard let path = under ?? Self.path(to: last, in: rows) else { return }
         pendingSelect = nil
         expanded.formUnion(path.dropLast())
+        showAll.formUnion([""] + path.dropLast())
         selection = path.last
     }
 }

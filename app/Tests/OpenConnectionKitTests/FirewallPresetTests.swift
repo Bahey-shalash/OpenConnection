@@ -164,4 +164,9 @@ import Testing
 
 extension FakeBackend {
     fileprivate func setMode(_ mode: OperationMode) { configuration.policy.mode = mode }
+
+    @Test("each level says the choice about new apps in the words of the picker", arguments: FirewallPreset.allCases)
+    func levelNamesItsChoice(preset: FirewallPreset) {
+        #expect(preset.newApps.hasSuffix(preset.mode.shortTitle))
+    }
 }

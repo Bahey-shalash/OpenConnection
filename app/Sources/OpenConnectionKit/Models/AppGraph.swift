@@ -77,6 +77,8 @@ public struct AppPorts {
     public let service: ServiceConnection
     public let verdicts: TemporaryVerdicts
     public let notifier: any UserNotifying
+    /// Opens what a clicked notification is about.
+    private(set) var notifications: NotificationRouter?
     public let ruleActions: RuleActionDispatcher
     public let updates: UpdateModel
     public let backup: BackupController
@@ -167,6 +169,7 @@ public struct AppPorts {
         navigator.trail.put = { [weak self] in self?.pages = $0 }
         wireConfiguration()
         wireAlerts()
+        wireNotifications()
         wireMonitor()
         wireService()
         wireRest()
@@ -200,6 +203,11 @@ public struct AppPorts {
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [alerts] in alerts.rulesChanged() }
         verdicts.loginSessionID = { [service] in service.authenticated ? service.sessionID : "sim-session" }
+    }
+
+    private func wireNotifications() {
+        notifications = NotificationRouter(navigator: navigator, alerts: alerts, destinations: destinationsScreen, notifier: notifier)
+        store.settingsStore.readsNotificationsRefused = { [notifier] in await notifier.isRefused() }
     }
 
     private func wireAlerts() {

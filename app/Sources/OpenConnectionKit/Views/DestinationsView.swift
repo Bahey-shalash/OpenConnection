@@ -11,7 +11,8 @@ struct DestinationsView: View {
     @Environment(SettingsStore.self) private var settingsStore
     @State private var pointerOnList = false
     @FocusState private var searching: Bool
-    @State private var columns = TableColumnCustomization<DestinationRow>()
+    /// Order, widths and which columns show are kept from one start to the next.
+    @AppStorage("history.columns") private var columns = TableColumnCustomization<DestinationRow>()
 
     private var log: DestinationLog { screen.log }
     private var state: DestinationsScreenState { screen.state }
@@ -45,11 +46,16 @@ struct DestinationsView: View {
         }
         .onChange(of: holding, initial: true) { _, holds in screen.state.hold(holds ? rows : nil) }
         .onChange(of: state.arrangement) { if holding { screen.state.hold(state.visible(all, now: repository.now)) } }
-        .searchable(text: $screen.state.search, placement: .toolbar, prompt: Text("Search apps, places and countries"))
+        .searchable(text: $screen.state.search, placement: .toolbar, prompt: Text("Search apps, sites and countries"))
         .searchFocused($searching).findShortcut($searching)
         .toolbar { toolbar }
         .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .errorAlert($screen.state.error)
+        .onChange(of: screen.wantsExport, initial: true) { _, wanted in
+            guard wanted else { return }
+            screen.wantsExport = false
+            exportCopy()
+        }
         .task(id: screen.statusToken) { await screen.keepStatusesFresh { if screen.state.isNews($0) { screen.state.receive(statuses: $0) } } }
     }
 
@@ -96,7 +102,7 @@ struct DestinationsView: View {
         Picker("Last Seen", selection: Bindable(screen).state.timeFilter) {
             ForEach(DestinationTimeFilter.allCases) { Text(verbatim: $0.title).tag($0) }
         }
-        .labelsHidden().fixedSize().help("Show only places reached in this time")
+        .labelsHidden().fixedSize().help("Show only sites reached in this time")
         Spacer(minLength: 8)
         if state.filtersActive {
             Text(verbatim: String(format: tr("%d shown"), shown)).lineLimit(1).font(.callout).foregroundStyle(.secondary)
@@ -107,7 +113,7 @@ struct DestinationsView: View {
     // MARK: table
 
     private func table(_ rows: [DestinationRow]) -> some View {
-        columnsAndRows(rows).accessibilityLabel("Places")
+        columnsAndRows(rows).accessibilityLabel("Sites")
             .contextMenu(forSelectionType: String.self) { ids in
                 actionMenu(records: records(for: ids))
             } primaryAction: { _ in
@@ -125,43 +131,48 @@ struct DestinationsView: View {
         return Table(
             of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: $columns
         ) {
-            TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18)
+            TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18).customizationID("verdict")
             TableColumn("App", value: \.program) { row in
                 HStack(spacing: 6) {
                     AppIcon(path: row.record.processPath, size: 18)
                     Text(verbatim: row.program).lineLimit(1)
                 }.help(row.record.processPath)
-            }.width(min: 80, ideal: 116)
-            TableColumn("Place", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
-                min: 110, ideal: 160)
-            TableColumn("Location", value: \.place) { row in
-                Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1)
-                    .foregroundStyle(.secondary)
-                    // Without the flag, which would be read as another name of the country.
-                    .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
-            }.width(min: 80, ideal: 110)
+            }.width(min: 80, ideal: 116).customizationID("app")
+            TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
+                min: 110, ideal: 160
+            ).customizationID("site")
+            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 80, ideal: 110).customizationID("location")
             TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
-                min: 56, ideal: 70)
+                min: 56, ideal: 70
+            ).customizationID("connections")
             TableColumn("Blocked", value: \.denied) { row in
                 Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
             }.width(min: 44, ideal: 56).customizationID("blocked").defaultVisibility(.hidden)
-            TableColumn("Data", value: \.data) { row in
-                Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(Text(verbatim: tr("Sent %@, received %@", bytes(row.record.bytesSent), bytes(row.record.bytesReceived))))
-            }.width(min: 104, ideal: 120)
+            TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 104, ideal: 120).customizationID("data")
             TableColumn("First seen", value: \.firstSeen) { row in
                 Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
             }.width(min: 84, ideal: 96).customizationID("firstSeen").defaultVisibility(.hidden)
             TableColumn("Last seen", value: \.lastSeen) { row in
                 Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 80, ideal: 92)
+            }.width(min: 80, ideal: 92).customizationID("lastSeen")
             TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 80, ideal: 92)
+                .customizationID("rules")
         } rows: {
             draggable(rows)
         }
     }
-    /// A place can be dragged onto a page that blocks or allows sites.
+    private func location(_ row: DestinationRow) -> some View {
+        Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1)
+            .foregroundStyle(.secondary)
+            // Without the flag, which would be read as another name of the country.
+            .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
+    }
+    private func traffic(_ row: DestinationRow) -> some View {
+        Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
+            .foregroundStyle(.secondary)
+            .accessibilityLabel(Text(verbatim: tr("Sent %@, received %@", bytes(row.record.bytesSent), bytes(row.record.bytesReceived))))
+    }
+    /// A site can be dragged onto a page that blocks or allows sites.
     private func draggable(_ rows: [DestinationRow]) -> some TableRowContent<DestinationRow> {
         ForEach(rows) { row in
             TableRow(row).itemProvider {
@@ -218,13 +229,13 @@ struct DestinationsView: View {
 
     private var emptyState: some View {
         ContentUnavailableView {
-            Label("No places recorded yet", systemImage: "list.bullet.rectangle")
+            Label("No sites recorded yet", systemImage: "list.bullet.rectangle")
         } description: {
             let recording = settingsStore.settings.monitor.recordHistory
             Text(
                 verbatim: tr(
                     """
-                    Every place your apps connect to appears here: when, how often, how much data, and whether it was allowed. Pick one to \
+                    Every site your apps connect to appears here: when, how often, how much data, and whether it was allowed. Pick one to \
                     block or allow it. The list stays on this Mac.
                     """
                 )
@@ -276,22 +287,23 @@ struct DestinationsView: View {
         NSPasteboard.general.setString(lines.joined(separator: "\n"), forType: .string)
     }
 
-    /// The same actions in the context menu and under the inspector.
+    /// The menu a site has everywhere, with what only History offers below it.
     @ViewBuilder private func actionMenu(records: [DestinationRecord]) -> some View {
         if !records.isEmpty {
-            let editable = !settingsStore.editingLocked
-            Button("Block for Every App") { blockForEveryApp(records) }.disabled(!editable)
-            Button("Block for This App") { blockForProgram(records) }.disabled(!editable)
-            Menu("Allow in Profile") {
-                Button("All Profiles") { allow(records, profile: nil) }
-                if !repository.profiles.isEmpty { Divider() }
-                ForEach(repository.shownProfiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
-            }.disabled(!editable)
-            Divider()
-            if records.count == 1 { Button("Show on the Map") { showInMonitor(records[0]) } }
-            Button("Copy Place") { copy(DestinationsScreenModel.serverLines(records)) }
-            Button("Copy App and Place") { copy(DestinationsScreenModel.programAndServerLines(records)) }
-            Button("Copy Address") { copy(DestinationsScreenModel.addressLines(records)) }.disabled(records.allSatisfy(\.addresses.isEmpty))
+            let targets = records.map {
+                SiteTarget(host: $0.destination, app: $0.processPath, ruleID: state.statuses[$0.key]?.ruleID ?? $0.lastRuleID)
+            }
+            SiteMenu(targets, on: .destinations) {
+                Divider()
+                if records.count == 1 { Button("Show Connections") { screen.showConnections(records[0], toThisSiteOnly: true) } }
+                Menu("Allow in Profile") {
+                    Button("All Profiles") { allow(records, profile: nil) }
+                    if !repository.profiles.isEmpty { Divider() }
+                    ForEach(repository.shownProfiles, id: \.id) { p in Button(p.name) { allow(records, profile: p) } }
+                }.disabled(settingsStore.editingLocked)
+                Button("Copy App and Site") { copy(DestinationsScreenModel.programAndServerLines(records)) }
+                Button("Copy Address") { copy(DestinationsScreenModel.addressLines(records)) }.disabled(records.allSatisfy(\.addresses.isEmpty))
+            }
         }
     }
 
@@ -304,14 +316,14 @@ struct DestinationsView: View {
                 title: "History", symbol: "list.bullet.rectangle",
                 text:
                     """
-                    Pick a row to see its details and decide about it. Block for Every App puts the place in My Blocklist. \
+                    Pick a row to see its details and decide about it. Block for Every App puts the site in Sites You Blocked. \
                     Allow in Profile lets one app reach it, even if a blocklist names it.
                     """
             )
         } else if chosen.count > 1 {
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    Text(verbatim: String(format: tr("%d places selected"), chosen.count)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
+                    Text(verbatim: String(format: tr("%d sites selected"), chosen.count)).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
                     actionButtons(chosen)
                 }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)
             }.alive()
@@ -370,11 +382,12 @@ struct DestinationsView: View {
                     }
                 }
             }.controlSize(.small)
+            if records.count == 1 { connectionButtons(records[0]) }
             FittingRow {
                 Button {
                     copy(DestinationsScreenModel.serverLines(records))
                 } label: {
-                    Label("Copy Place", systemImage: "doc.on.doc")
+                    Label("Copy Name", systemImage: "doc.on.doc")
                 }
                 Button {
                     copy(DestinationsScreenModel.addressLines(records))
@@ -384,5 +397,20 @@ struct DestinationsView: View {
             }.controlSize(.small)
             if !editable { Note("Rule editing is turned off in Security settings.") }
         }
+    }
+    /// The single connections, with their times: who it talked to last night.
+    private func connectionButtons(_ record: DestinationRecord) -> some View {
+        FittingRow {
+            Button {
+                screen.showConnections(record, toThisSiteOnly: true)
+            } label: {
+                Label("Show Connections", systemImage: "list.bullet.rectangle")
+            }
+            Button {
+                screen.showConnections(record, toThisSiteOnly: false)
+            } label: {
+                Label("All Connections of This App", systemImage: "app")
+            }
+        }.labelStyle(.titleAndIcon).controlSize(.small)
     }
 }

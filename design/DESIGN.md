@@ -17,7 +17,7 @@ answers them in this order:
 | Principle | What it means here | Source |
 | --- | --- | --- |
 | Match the real world | Apps, sites, places and lists. No "flow", "destination", "operation mode" or "policy service" on a page people use every day. | Nielsen's heuristics 2; `writing.md` |
-| Recognise, do not recall | An app has its name and icon, not its path. A state says what it means: "New apps have to ask you before they connect." | Nielsen's heuristics 6 |
+| Recognise, do not recall | An app has its name and icon, not its path. A state says what it means: "Apps you have not decided about have to ask you before they connect." | Nielsen's heuristics 6 |
 | Show the everyday, keep the rest near | Six everyday pages. Rules, History, DNS and System sit under Advanced in the sidebar. | Nielsen's heuristics 8; `sidebars.md` |
 | Stay out of the way | The calm answer to a new app is preselected on the first run. Nothing asks twice, and a warning shows only when something is wrong, because people stop reading warnings they see often. | Bravo-Lillo 2014; Vance 2019 |
 | Never claim more than is true | Home says "protected" only while the filter, the DNS proxy and the service all work. Every broken state has a Fix It button beside it. | Nielsen's heuristics 1 and 9 |
@@ -93,7 +93,8 @@ How the app answers the hand. A new page follows these before it gets any looks 
 
 - **Take it back, not "Are you sure?".** A change of rules, lists, groups or profiles goes through `ChangeHistory.perform`. Command-Z takes it back,
   and the strip at the bottom of the window offers the same for eight seconds. The app asks first only when there is no way back: more than 5,000
-  entries, a list the service sent only in part, the recorded history. Undo never replaces something that was changed again since.
+  entries, a list the service sent only in part, the recorded history. Undo never replaces something that was changed again since. What a minus
+  button or "Clear" removes in Settings is such a step too.
 - **Nothing typed is lost.** A form for something new (New Rule, New Profile, New Rule Group) that is closed or left with Escape comes back as it
   was for as long as the app runs, with "Start Over" beside its buttons (`FormDraft`). Making the thing empties it.
 - **Pick it up and drop it.** Sites, apps and rules can be dragged between pages and in from the Finder or a browser (`Carried`, `Dragging.swift`). A
@@ -107,9 +108,13 @@ How the app answers the hand. A new page follows these before it gets any looks 
 - **It is as you left it.** Search, filter, order, selection and open folds are still there after a look at another page. An action never touches
   rows that a search or a filter hides. What a link narrowed ("Show Rules" of an app) is put back when the page is left.
 - **There is always a way back.** Back and Forward (toolbar, Command-[ and Command-]) lead through the pages as they looked (`PageTrail`). A click on
-  the sidebar row that is chosen already leads to its first page. Escape goes up one level at a time. No menu opens out of another menu.
+  the sidebar row that is chosen already leads to its first page. Escape goes up one level at a time, and on the map a
+  click on the empty map does the same. "Reset" clears whatever narrows a page. No menu opens out of another menu.
 - **Nothing takes the keyboard.** What comes by itself, a question above all, appears without taking the keys from what the person is typing.
+- **One menu for one thing.** A right-click on a site offers the same everywhere, in the same order and words (`SiteMenu`).
 - **The keyboard does all of it.** Arrows, Return, Space, Delete, Escape, Command-F, Command-C and Command-1 to 9.
+- **A name leads there.** A text that names another page or setting has a button that opens it. A click on a notification opens what it is
+  about.
 - **It answers where you clicked.** The button turns into the result ("Allow" into "Allowed"), a field explains a bad entry while you type, and what
   was just added lights up.
 

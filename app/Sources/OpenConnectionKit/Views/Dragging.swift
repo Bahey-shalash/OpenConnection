@@ -31,10 +31,13 @@ extension View {
 
     /// Takes what is dropped on this view. It lights up only for the kinds in `accepting`, and not for its `own` rows. `saying` stands on it
     /// while something hovers ("Block for Every App").
+    /// With `address`, a web address from another app that it matches goes there whole, before it is read as the name of a site.
     func takes(
         _ saying: LocalizedStringKey, accepting: Set<Carried.Kind>, own: RowMark? = nil, isOff: Bool = false,
-        cornerRadius: CGFloat = Theme.Radius.pt14, _ take: @escaping ([Carried]) -> Void
-    ) -> some View { modifier(DropPlace(saying: saying, accepting: accepting, own: own, isOff: isOff, cornerRadius: cornerRadius, take: take)) }
+        cornerRadius: CGFloat = Theme.Radius.pt14, address: AddressDrop? = nil, _ take: @escaping ([Carried]) -> Void
+    ) -> some View {
+        modifier(DropPlace(saying: saying, accepting: accepting, own: own, isOff: isOff, cornerRadius: cornerRadius, address: address, take: take))
+    }
 
     /// A sidebar row that opens while something is held over it that its page can take, so that a drag can go on there. What the row `takes`
     /// can be dropped on the row itself: only then does it light up. Nothing happens for anything else.
@@ -44,7 +47,21 @@ extension View {
     ) -> some View { modifier(SpringLoaded(kinds: kinds, open: open, takes: isOff ? [] : takes, take: take)) }
 }
 
+/// What a place does with a whole web address, and which ones it wants.
+struct AddressDrop {
+    var matches: (URL) -> Bool
+    var take: (URL) -> Void
+
+    @MainActor func wanted(on pasteboard: NSPasteboard) -> URL? { Carried.webAddress(on: pasteboard).flatMap { matches($0) ? $0 : nil } }
+}
+
 extension Carried {
+    /// The web address another app put there, as it is. nil for the app's own items.
+    static func webAddress(on pasteboard: NSPasteboard) -> URL? {
+        guard kinds(marked: { pasteboard.types?.contains(NSPasteboard.PasteboardType($0.identifier)) == true }).isEmpty else { return nil }
+        let links = pasteboard.readObjects(forClasses: [NSURL.self]) as? [URL] ?? []
+        return links.lazy.compactMap { ListAddress.web($0.absoluteString) }.first ?? pasteboard.string(forType: .string).flatMap(ListAddress.web)
+    }
     /// The kinds of the app's own items, by their marks.
     static func kinds(marked has: (UTType) -> Bool) -> Set<Kind> {
         let marks: [(UTType, Kind)] = [(.openConnectionSite, .site), (.openConnectionApp, .app), (.openConnectionRules, .rules)]
@@ -131,12 +148,16 @@ private struct DropPlace: ViewModifier {
     let own: RowMark?
     let isOff: Bool
     let cornerRadius: CGFloat
+    let address: AddressDrop?
     let take: ([Carried]) -> Void
     @State private var isTargeted = false
 
     func body(content: Content) -> some View {
         content.contentShape(Rectangle())
-            .onDrop(of: DropInfo.types, delegate: Delegate(accepting: accepting, own: own, isOff: isOff, isTargeted: $isTargeted, take: take))
+            .onDrop(
+                of: DropInfo.types,
+                delegate: Delegate(accepting: accepting, own: own, isOff: isOff, address: address, isTargeted: $isTargeted, take: take)
+            )
             .overlay {
                 if isTargeted {
                     RoundedRectangle(cornerRadius: cornerRadius).fill(Color.accentColor.opacity(0.10))
@@ -158,18 +179,24 @@ private struct DropPlace: ViewModifier {
         let accepting: Set<Carried.Kind>
         let own: RowMark?
         let isOff: Bool
+        let address: AddressDrop?
         @Binding var isTargeted: Bool
         let take: ([Carried]) -> Void
 
         func validateDrop(info: DropInfo) -> Bool {
             if isOff { return false }
             if let own, info.hasItemsConforming(to: [own.type]) { return false }
+            if address?.wanted(on: NSPasteboard(name: .drag)) != nil { return true }
             return !accepting.isDisjoint(with: info.kinds)
         }
         func dropEntered(info: DropInfo) { isTargeted = true }
         func dropExited(info: DropInfo) { isTargeted = false }
         func performDrop(info: DropInfo) -> Bool {
             isTargeted = false
+            if let address, let url = address.wanted(on: NSPasteboard(name: .drag)) {
+                address.take(url)
+                return true
+            }
             return info.read(accepting, take)
         }
     }

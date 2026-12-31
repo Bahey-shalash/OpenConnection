@@ -7,11 +7,7 @@ struct DNSLogTable: View {
     @Environment(DNSDashboardModel.self) private var dns
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(RuleRepository.self) private var repository
-    @Environment(SettingsStore.self) private var settingsStore
-    @Environment(ChangeHistory.self) private var history
-    @Environment(Navigator.self) private var navigator
     let rows: [DNSLogRow]
-    @Binding var problem: String?
     @State private var pointerOnList = false
     @State private var scrollToNewest = 0
     private var holding: Bool { pointerOnList || dns.hasListedSelection }
@@ -94,12 +90,12 @@ struct DNSLogTable: View {
     @ViewBuilder private func menu(_ ids: Set<UInt64>) -> some View {
         let chosen = rows.filter { ids.contains($0.id) }.map(\.entry)
         if !chosen.isEmpty {
-            Button("Allow") { change(chosen, block: false) }.disabled(changeable(chosen, block: false).isEmpty)
-            Button("Block") { change(chosen, block: true) }.disabled(changeable(chosen, block: true).isEmpty)
-            if chosen.count == 1, repository.siteAccess(of: chosen[0]) == .ownRule { Button("Show Rule") { navigator.showRules(for: chosen[0].name) } }
-            Divider()
-            Button("Copy") { copy(dns.copyLines(ids)) }
-            Button("Copy Site") { copy(Set(chosen.map(\.name)).sorted().joined(separator: "\n")) }
+            var seen = Set<String>()
+            let targets = chosen.filter { seen.insert(($0.process ?? "") + "\u{1f}" + $0.name.lowercased()).inserted }
+                .map { SiteTarget(host: $0.name, app: $0.process, ruleID: $0.ruleID) }
+            SiteMenu(targets) {
+                Button("Copy") { copy(dns.copyLines(ids)) }
+            }
         }
     }
 
@@ -124,15 +120,6 @@ struct DNSLogTable: View {
         dns.showNew()
         scrollToNewest += 1
     }
-    private func changeable(_ entries: [DNSLogEntry], block: Bool) -> [String] {
-        DNSSiteActions.changeable(entries, block: block, in: repository, locked: settingsStore.editingLocked)
-    }
-    private func change(_ entries: [DNSLogEntry], block: Bool) {
-        do {
-            try DNSSiteActions.change(entries, block: block, in: repository, locked: settingsStore.editingLocked, history: history)
-        } catch { problem = errorText(error) }
-    }
-
     /// "Blocked by Analytics SDKs (*.google-analytics.com)": the list and rule, by name where they still exist.
     private func blockedText(_ e: DNSLogEntry) -> String? {
         guard e.outcome == .blocked else { return nil }

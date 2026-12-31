@@ -83,7 +83,8 @@ import PolicyWire
         guard !added.isEmpty else { return }
         came(added.count, afterNone: wasIdle)
         if !context.appIsActive(), context.notificationsEnabled(.connectionAlert) {
-            context.notifier?.post(kind: .connectionAlert, title: tr("Your Focus ended"), body: tr("%lld questions waiting", count: added.count))
+            context.notifier?.post(
+                kind: .connectionAlert, title: tr("Your Focus ended"), body: tr("%lld questions waiting", count: added.count), target: .question())
         }
         syncFront()
     }
@@ -262,7 +263,7 @@ import PolicyWire
                 if context.notificationsEnabled(.alertTimeout) {
                     context.notifier?.post(
                         kind: .alertTimeout, title: verdict == .allow ? tr("Connection allowed automatically") : tr("Connection blocked automatically"),
-                        body: "\(request.processName) → \(request.displayHost)")
+                        body: "\(request.processName) → \(request.displayHost)", target: .app(path: request.processPath))
                 }
             }
         case .cancel: dismissCurrent()

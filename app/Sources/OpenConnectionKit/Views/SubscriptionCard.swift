@@ -25,9 +25,14 @@ struct SubscriptionCard: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(info.descriptor.url, forType: .string)
             }
-            Button("Update Now") { update(force: false) }.disabled(commands.isBusy(info.descriptor.id))
+            Button(updateWord) { update(force: false) }.disabled(commands.isBusy(info.descriptor.id))
             Button("Remove…", role: .destructive) { remove() }
         }
+    }
+
+    /// The one word for updating, on the button and in the menu.
+    private var updateWord: String {
+        info.lastError == nil && commands.results[info.descriptor.id]?.failed != true ? tr("Update Now") : tr("Try Again")
     }
 
     private var title: some View {
@@ -88,7 +93,6 @@ struct SubscriptionCard: View {
     }
     private var actions: some View {
         HStack {
-            let updateWord = info.lastError == nil && commands.results[info.descriptor.id]?.failed != true ? tr("Update Now") : tr("Try Again")
             Button(updateWord) { update(force: false) }.named(updateWord, for: name)
             Button("Update Without Cache") { update(force: true) }.named(tr("Update Without Cache"), for: name)
             if commands.isBusy(info.descriptor.id) {

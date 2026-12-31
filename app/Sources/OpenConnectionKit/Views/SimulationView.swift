@@ -112,10 +112,14 @@ private struct SimulationForm: View {
 /// What the rules answered, the newest first.
 private struct SimulationResults: View {
     @Environment(Simulation.self) private var sim
+    @Environment(Navigator.self) private var navigator
     var body: some View {
         PageCard("What Would Happen") {
             if sim.entries.isEmpty { EmptyRow("Try a made-up connection and see what your rules would do.") }
             ForEach(sim.entries) { e in row(e).transition(.card) }
+            if sim.entries.contains(where: { $0.decision.ruleID == nil }) {
+                Button("Choice for Undecided Apps…") { navigator.showSettings(.general) }.buttonStyle(.link)
+            }
         }
     }
     private func row(_ e: Simulation.Entry) -> some View {
@@ -146,5 +150,5 @@ extension Simulation.Entry {
         case .ask: tr("Would ask you")
         }
     }
-    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for new apps applies") : tr("One of your rules decided this") }
+    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for undecided apps applies") : tr("One of your rules decided this") }
 }

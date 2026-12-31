@@ -13,6 +13,9 @@ struct BlocklistTableView<Empty: View>: View {
     let selection: Set<String>
     @ViewBuilder let empty: Empty
     private var locked: Bool { settingsStore.editingLocked }
+    /// The column clicked last, kept for every list and over restarts.
+    @AppStorage("blocklistOrder") private var order = BlocklistOrder()
+    @State private var sorted = SortedEntries()
 
     var body: some View {
         ScrollViewReader { scroll in
@@ -35,6 +38,7 @@ struct BlocklistTableView<Empty: View>: View {
                     screen.scrollTarget = nil
                 }
         }
+        .alive()
         .replaced(when: list.isEmpty) { empty }
         .takes(
             "Add to This List", accepting: [.site, .file], own: .entry,
@@ -44,24 +48,28 @@ struct BlocklistTableView<Empty: View>: View {
         }
     }
     private var table: some View {
-        Table(of: RuleRow.self, selection: screen.selectionBinding(actions.item, list: list)) {
+        let shown = sorted.rows(list, by: order)
+        return Table(
+            of: RuleRow.self, selection: screen.selectionBinding(actions.item, list: list),
+            sortOrder: Binding(get: { order.comparators }, set: { order = BlocklistOrder($0) })
+        ) {
             TableColumn("") { row in BlocklistEntrySwitch(row: row, locked: locked) { actions.setEnabled($0, [row.id]) } }.width(44)
-            TableColumn("Site or Address") { row in
+            TableColumn("Site or Address", value: \.endpoint) { row in
                 HStack(spacing: 6) {
                     Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
                     Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
                 }.opacity(row.active ? 1 : 0.5)
             }
-            TableColumn("Last used") { row in
+            TableColumn("Last used", value: \.usedAt) { row in
                 Text(value: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never"), of: "Last used").font(.callout)
                     .foregroundStyle(.secondary)
             }.width(min: 100, ideal: 140)
-            TableColumn("Use count") { row in
+            TableColumn("Use count", value: \.uses) { row in
                 Text(value: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never"), of: "Use count").font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
             }.width(min: 60, ideal: 80)
         } rows: {
-            ForEach(list) { row in TableRow(row).itemProvider { RowMark.entry.provider(.site(row.endpoint)) } }
+            ForEach(shown) { row in TableRow(row).itemProvider { RowMark.entry.provider(.site(row.endpoint)) } }
         }
     }
 }

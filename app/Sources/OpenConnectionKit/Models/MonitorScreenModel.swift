@@ -35,6 +35,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
 
     /// The first open of a run goes back to what was shown last, the map or the log; after that the toolbar decides.
     @ObservationIgnored private var firstOpenDone = false
+    @ObservationIgnored private var mapBeforeLog = true
 
     public init(clock: any WallClock = SystemClock()) {
         feed = MonitorFeed(clock: clock)
@@ -94,10 +95,16 @@ public enum MonitorCentre: Sendable { case map, log, none }
             geo.visible = true
         }
     }
-    /// The log takes the map's place when turned on.
+    /// The log takes the map's place when turned on. Turned off again, what was there before comes back.
     public func setLogShown(_ on: Bool) {
-        showLog = on
-        if on { geo.visible = false }
+        if on {
+            if !showLog { mapBeforeLog = geo.visible }
+            showLog = true
+            geo.visible = false
+        } else {
+            showLog = false
+            if mapBeforeLog { setMapShown(true) }
+        }
     }
     /// The map takes the log's place when turned on, and loads.
     public func setMapShown(_ on: Bool) {

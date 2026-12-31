@@ -334,6 +334,7 @@ struct BlocklistInspector: View {
 }
 
 struct ProfileInspector: View {
+    @Environment(Navigator.self) private var navigator
     @Environment(ProfileController.self) private var profiles
     @Environment(QuickControls.self) private var controls
     @Environment(RuleRepository.self) private var repository
@@ -364,7 +365,7 @@ struct ProfileInspector: View {
                         "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
                     )
                     Picker(
-                        "When a new app connects",
+                        "Apps you have not decided about",
                         selection: Binding(get: { profile.mode }, set: { m in run(tr("Change Profile")) { try profiles.setMode(m, for: profileID) } })
                     ) {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
@@ -393,6 +394,7 @@ struct ProfileInspector: View {
                     }
                     Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
                         .foregroundStyle(.secondary)
+                    Button("Profile Settings…") { navigator.showSettings(.profiles) }.buttonStyle(.link)
                 }
                 Section {
                     Button("Delete Profile", role: .destructive) {
@@ -484,95 +486,6 @@ struct NewGroupSheet: View {
                 try repository.addGroup(name: form.name, details: form.details, enabled: form.active)
             }
             screen.newGroupDraft.clear()
-            onCreated(group)
-            dismiss()
-        } catch { self.error = errorText(error) }
-    }
-}
-
-struct NewBlocklistSheet: View {
-    @Environment(ListDownloader.self) private var lists
-    @Environment(ConfigurationMirror.self) private var mirror
-    @Environment(RuleRepository.self) private var repository
-    @Environment(RulesScreenModel.self) private var screen
-    @Environment(ChangeHistory.self) private var history
-    @Environment(\.dismiss) private var dismiss
-    @FocusState private var nameFocused: Bool
-    @State private var name: String
-    @State private var url: String
-    @State private var error: String?
-    @State private var busy = false
-    var onCreated: (RuleGroup) -> Void
-    /// `name` and `url` prefill the form, for a suggested public list.
-    init(name: String = "", url: String = "", onCreated: @escaping (RuleGroup) -> Void) {
-        self.onCreated = onCreated
-        _name = State(initialValue: name)
-        _url = State(initialValue: url)
-    }
-    /// What is wrong with what is typed so far. While the list is added its name is taken by the list itself.
-    private var typedProblem: String? {
-        guard !busy else { return nil }
-        if let taken = screen.groupNameProblem(name) { return taken }
-        let typed = url.trimmingCharacters(in: .whitespaces)
-        guard !typed.isEmpty else { return nil }
-        do { _ = try BlocklistParser.validateSubscriptionURL(typed) } catch { return errorText(error) }
-        return nil
-    }
-    var body: some View {
-        SheetPage(
-            "Add an Online List", help: .blocklist,
-            text: "The list comes from the site that offers it and is renewed every week. It can only block.",
-            problem: typedProblem ?? error
-        ) {
-            CardSection {
-                RowField("Name", text: $name).focused($nameFocused)
-                RowField("Web address", prompt: "https://example.com/list.txt", text: $url)
-            }
-            Note("If the list cannot be downloaded now, it starts empty and you can fill it from a file.")
-        } buttons: {
-            if busy { ProgressView().controlSize(.small) }
-            Spacer()
-            Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-            Button(busy ? "Adding…" : "Add Online List") { Task { await add() } }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(
-                busy || name.trimmingCharacters(in: .whitespaces).isEmpty || url.isEmpty || typedProblem != nil)
-        }
-        .onAppear { nameFocused = true }
-    }
-    private func add() async {
-        busy = true
-        defer { busy = false }
-        if mirror.isRemote {
-            do {
-                _ = try await mirror.addSubscription(url: url, name: name, kind: .blocklist, interval: .weekly)
-                if let g = repository.blocklists.first(where: { repository.groupName($0.id) == name.trimmingCharacters(in: .whitespacesAndNewlines) }) {
-                    onCreated(g)
-                }
-                dismiss()
-            } catch { self.error = errorText(error) }
-            return
-        }
-        do {
-            let valid = try BlocklistParser.validateSubscriptionURL(url.trimmingCharacters(in: .whitespaces))
-            // Fetched first, so that the new list and its entries are one step to undo.
-            var fetched: Result<Data, Error>?
-            // Without a downloader the list stays empty, to be filled from a file; no download is tried.
-            if lists.canDownloadLocally {
-                do { fetched = .success(try await lists.fetch(url: valid)) } catch { fetched = .failure(error) }
-            }
-            let group = try history.perform(tr("Add Online List")) {
-                let group = try repository.addGroup(name: name, kind: .subscribed, isBlocklist: true, subscriptionURL: valid.absoluteString)
-                do {
-                    if let data = try fetched?.get() {
-                        _ = try repository.importBlocklist(data, name: name, into: group.id, subscriptionURL: valid.absoluteString)
-                    }
-                } catch {
-                    repository.updateGroupMetadata(group.id) {
-                        $0.lastChecked = repository.now
-                        $0.lastError = errorText(error)
-                    }
-                }
-                return group
-            }
             onCreated(group)
             dismiss()
         } catch { self.error = errorText(error) }

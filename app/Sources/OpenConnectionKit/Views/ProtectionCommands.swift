@@ -11,18 +11,25 @@ struct ProtectionCommands: Commands {
         CommandMenu("Protection") {
             ProtectionMenuItems(hasKeys: true).environment(controls).environment(settings).environment(navigator).environment(repository)
             Divider()
-            Toggle("Block Lists by Name", isOn: $settings.settings.dns.dnsBlocking)
+            Toggle(LocalizedStringKey(SettingsText.blockInDNS), isOn: $settings.settings.dns.dnsBlocking)
         }
     }
 }
 
-/// File > New Rule, from any page.
+/// File > New Rule and Export History, from any page.
 struct NewCommands: Commands {
     let navigator: Navigator
     let settings: SettingsStore
+    let sites: DestinationsScreenModel
     var body: some Commands {
         CommandGroup(replacing: .newItem) {
             Button("New Rule…") { navigator.makeRule() }.keyboardShortcut("n", modifiers: .command).disabled(settings.editingLocked)
+        }
+        CommandGroup(replacing: .importExport) {
+            Button("Export History…") {
+                navigator.open(.destinations)
+                sites.wantsExport = true
+            }.disabled(sites.log.records.isEmpty)
         }
     }
 }

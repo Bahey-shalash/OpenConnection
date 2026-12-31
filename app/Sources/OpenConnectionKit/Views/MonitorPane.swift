@@ -8,6 +8,8 @@ struct MonitorPane: View {
     @Environment(DestinationLog.self) private var destinations
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(DNSDashboardModel.self) private var dns
+    @Environment(Navigator.self) private var navigator
+    @Environment(ChangeHistory.self) private var history
     @State private var confirmEraseHistory = false
     @State private var eraseMessage: String?
     @State private var newRange = ""
@@ -37,7 +39,7 @@ struct MonitorPane: View {
             CheckBlock(
                 "Remember what my apps connect to",
                 detail: """
-                    For the Map and the History page. When this is off, no app or place is saved; only totals and when a rule was last used. What \
+                    For the Map and History. When this is off, no app or site is saved; only totals and when a rule was last used. What \
                     was recorded before stays until you erase it.
                     """,
                 isOn: $store.settings.monitor.recordHistory)
@@ -52,27 +54,16 @@ struct MonitorPane: View {
     private var mapSection: some View {
         @Bindable var store = settingsStore
         return CardSection("Map") {
-            ValueRow("Group connections") {
-                Picker("Group connections", selection: $store.settings.monitor.hierarchy) {
-                    ForEach(MonitorHierarchy.allCases) { Text($0.title).tag($0) }
-                }.labelsHidden().fixedSize()
-            }
-            ValueRow("Time range") {
-                Picker("Time range", selection: $store.settings.monitor.range) { ForEach(MonitorRange.allCases) { Text($0.title).tag($0) } }
-                    .labelsHidden().fixedSize()
-            }
-            VStack(alignment: .leading, spacing: 3) {
-                ValueRow("Whose connections") {
-                    Picker("Whose connections", selection: $store.settings.monitor.userScope) {
-                        ForEach(MonitorUserScope.allCases) { Text($0.title).tag($0) }
-                    }.labelsHidden().fixedSize()
+            VStack(alignment: .leading, spacing: 6) {
+                Note("Grouping, time range, whose connections and the local network are chosen on the Map itself.")
+                HStack {
+                    Button("Show Map") { navigator.open(.activity) }
+                    Button("Show History") { navigator.open(.destinations) }
                 }
-                Note("Seeing all users needs an administrator, and “Hide my connections from other users” must be off.")
             }
             Stepper(value: $store.settings.monitor.refreshSeconds, in: 1...60) {
                 Text("Refresh every \(store.settings.monitor.refreshSeconds) seconds").monospacedDigit().frame(maxWidth: .infinity, alignment: .leading)
             }
-            CheckBlock("Include local network traffic", isOn: $store.settings.monitor.includeLocalNetwork)
             CheckBlock("Keep the Map window in front", isOn: $store.settings.monitor.floatOnTop)
         }
     }
@@ -97,7 +88,8 @@ struct MonitorPane: View {
                     Text(verbatim: range).font(.body.monospaced())
                     Spacer()
                     Button {
-                        store.settings.monitor.additionalLocalRanges.removeAll { $0 == range }
+                        history.remove(
+                            range, from: \.monitor.additionalLocalRanges, in: store, name: tr("Remove Address Range"), saying: tr("%@ removed", range))
                     } label: {
                         Image(systemName: "minus.circle")
                     }

@@ -1,13 +1,13 @@
 import Foundation
 import PolicyWire
 
-/// What a name in the DNS log or on the dashboard can still be told: the lists can leave it out, or it can go on My Blocklist.
+/// What a name in the DNS log or on the dashboard can still be told: the lists can leave it out, or it can go on Sites You Blocked.
 enum DNSSiteAccess: Equatable {
     /// Blocked by a list, or nothing is known against it.
     case open
     /// Left out of the lists by an earlier "Allow".
     case allowed
-    /// On My Blocklist.
+    /// On Sites You Blocked.
     case blocked
     /// A rule of the person's own blocks it. Allowing a site only takes away the lists' word, so the rule has to be changed.
     case ownRule
@@ -39,8 +39,8 @@ extension RuleRepository {
     static func block(_ names: [String], in repository: RuleRepository, history: ChangeHistory) throws {
         let said =
             names.count == 1
-            ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), names[0])
-            : String(format: tr("Blocked %d places for every app. They are in My Blocklist."), names.count)
+            ? String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), names[0])
+            : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), names.count)
         try act(tr("Block Site"), saying: said, history: history) { for name in names { try repository.blockSite(name) } }
     }
     /// The names of these log entries that "Allow" or "Block" would change. None while editing is locked.

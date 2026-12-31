@@ -4,9 +4,12 @@ import PolicyCore
 /// Time, process, direction and server for each connection, newest at the top and grouped by day, limited to the selected row.
 struct MonitorLogPane: View {
     @Environment(MonitorScreenModel.self) private var monitor
-    @Environment(MonitorActions.self) private var actions
-    @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow?
+    /// From the connections of one row back to all of them.
+    let showAll: () -> Void
+    /// Escape: one level up.
+    let goUp: () -> Void
+    @State private var why: MonitorConnection?
     @State private var picked: Set<MonitorConnection.ID> = []
     /// Beside the inspector in a small window there is room for the time, the app and the site, and for nothing else.
     @State private var narrow = false
@@ -14,9 +17,12 @@ struct MonitorLogPane: View {
     var body: some View {
         let entries = monitor.logEntries(limitTo: row.map { Set($0.flowIDs) })
         VStack(spacing: 0) {
-            PaneHeader(
-                symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
-                subtitle: tr("%lld connections to %@", count: entries.count, tr("%lld sites", count: MonitorLog.domainCount(entries))))
+            HStack(spacing: 0) {
+                PaneHeader(
+                    symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
+                    subtitle: tr("%lld connections to %@", count: entries.count, tr("%lld sites", count: MonitorLog.domainCount(entries))))
+                if row != nil { Button("All Connections", action: showAll).buttonStyle(.link).fixedSize().padding(.trailing, Theme.Spacing.pt14) }
+            }
             Divider()
             ScrollViewReader { proxy in
                 List(selection: $picked) {
@@ -36,6 +42,7 @@ struct MonitorLogPane: View {
                     let chosen = entries.filter { ids.contains($0.id) }
                     if !chosen.isEmpty { menu(chosen) }
                 }
+                .onExitCommand { if picked.isEmpty { goUp() } else { picked = [] } }
                 .onCopyCommand { picked.isEmpty ? [] : [NSItemProvider(object: Self.places(entries.filter { picked.contains($0.id) }) as NSString)] }
                 .replaced(when: entries.isEmpty) { Text("No connections to show.").font(.callout).foregroundStyle(.secondary) }
                 .overlay(alignment: .bottomTrailing) {
@@ -51,27 +58,20 @@ struct MonitorLogPane: View {
             }
         }
         .background(Color(nsColor: .textBackgroundColor).opacity(0.4))
+        .whySheet($why)
         .onGeometryChange(for: Bool.self) {
             $0.size.width < 430
         } action: {
             narrow = $0
         }
     }
-    @ViewBuilder private func menu(_ chosen: [MonitorConnection]) -> some View {
-        Button("Copy Place") {
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(Self.places(chosen), forType: .string)
-        }
-        if chosen.count == 1, chosen[0].outcome == .denied {
-            Button("Allow for 5 Minutes") { actions.allowTemporarily(chosen[0]) }.disabled(settingsStore.editingLocked)
-        }
-        Button("Block for Every App") { actions.blockForEveryApp(Self.sites(chosen)) }.disabled(settingsStore.editingLocked)
+    private func menu(_ chosen: [MonitorConnection]) -> some View {
+        var seen = Set<String>()
+        let targets = chosen.filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }
+            .map { SiteTarget(host: $0.displayHost, app: $0.processPath, ruleID: $0.ruleID) }
+        return SiteMenu(targets, why: chosen.count == 1 ? { why = chosen[0] } : nil)
     }
     /// Each once, in the order of the list.
-    private static func sites(_ chosen: [MonitorConnection]) -> [String] {
-        var seen = Set<String>()
-        return chosen.map(\.displayHost).filter { seen.insert($0).inserted }
-    }
     private static func places(_ chosen: [MonitorConnection]) -> String {
         var seen = Set<String>()
         return chosen.map(\.place).filter { seen.insert($0).inserted }.joined(separator: "\n")

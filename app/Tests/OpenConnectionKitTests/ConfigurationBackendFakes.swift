@@ -56,6 +56,7 @@ actor FakeBackend: ConfigurationBackend {
     func subscriptions() async throws -> [SubscriptionInfo] { subs }
     func addSubscription(_ d: SubscriptionDescriptor) async throws -> SubscriptionInfo {
         subscriptionCalls.append("add:\(d.url)")
+        await onTheWay(.subscribe)
         guard d.url.hasPrefix("https://") else { throw AgentClientError.service(.invalid("List address must use HTTPS")) }
         var gs = configuration.policy.groups ?? []
         if !gs.contains(where: { $0.id == d.groupID }) {
@@ -129,7 +130,7 @@ actor FakeBackend: ConfigurationBackend {
         settingsRevision += 1
     }
     /// An answer can be held on its way: the service has done its part, the app does not know it until `deliver(_:)`.
-    enum HeldReply: Hashable { case apply, snapshot, settingsRead, settingsSave }
+    enum HeldReply: Hashable { case apply, snapshot, settingsRead, settingsSave, subscribe }
     private var toHold: Set<HeldReply> = []
     private var held: [HeldReply: CheckedContinuation<Void, Never>] = [:]
     func holdNext(_ reply: HeldReply) { toHold.insert(reply) }

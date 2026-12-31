@@ -30,6 +30,8 @@ public enum FirewallPreset: CaseIterable, Sendable {
         case .strict: tr("Strict")
         }
     }
+    /// The choice the preset makes for apps nobody decided about, in the same words.
+    var newApps: String { tr("Undecided apps: %@", mode.shortTitle) }
     var summary: String {
         switch self {
         case .balanced: tr("Recommended. Everything works as usual, except what your lists or you block. No questions.")

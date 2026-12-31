@@ -15,7 +15,7 @@ import Testing
     private let clock = ManualClock()
     private let log = Log()
     private func makeNotices() -> RuleNotices {
-        RuleNotices(clock: clock, isWanted: { [log] _ in log.isWanted }) { [log] _, body, slot in log.posted.append((body, slot)) }
+        RuleNotices(clock: clock, isWanted: { [log] _ in log.isWanted }) { [log] _, body, slot, _ in log.posted.append((body, slot)) }
     }
     private func see(_ count: Int, in notices: RuleNotices, rule: String = "r1", process: String = "curl") {
         for number in 1...count { notices.connectionSeen(ruleID: rule, process: process, host: "\(number).example.com", outcome: "denied") }

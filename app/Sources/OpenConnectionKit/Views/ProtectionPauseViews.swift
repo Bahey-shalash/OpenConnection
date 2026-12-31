@@ -86,7 +86,7 @@ struct ProtectionMenuItems: View {
     }
     @ViewBuilder private var choices: some View {
         @Bindable var controls = controls
-        Picker("When a New App Connects", selection: $controls.operationMode) {
+        Picker("Apps You Have Not Decided About", selection: $controls.operationMode) {
             ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
         }.pickerStyle(.inline)
         if !repository.profiles.isEmpty {

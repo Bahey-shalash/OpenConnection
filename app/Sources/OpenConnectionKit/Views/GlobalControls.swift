@@ -56,7 +56,7 @@ struct NewAppsPicker: View {
         let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 10))
         layout {
             VStack(alignment: .leading, spacing: 2) {
-                Text("When a new app connects").accessibilityHidden(true)  // the choice is called so
+                Text("Apps you have not decided about").accessibilityHidden(true)  // the choice is called so
                 if let profile = repository.profiles.first(where: { $0.id == repository.activeProfileID }) {
                     Text(verbatim: tr("Holds while the profile “%@” is on.", profile.name)).font(.caption).foregroundStyle(.secondary)
                 }
@@ -66,7 +66,7 @@ struct NewAppsPicker: View {
                 }
             }
             SegmentedChoice(
-                "When a new app connects", selection: Binding(get: { controls.knownMode }, set: { if let mode = $0 { controls.operationMode = mode } }),
+                "Apps you have not decided about", selection: Binding(get: { controls.knownMode }, set: { if let mode = $0 { controls.operationMode = mode } }),
                 options: OperationMode.allCases.map { ($0, $0.shortTitle) }
             )
             .fixedSize()

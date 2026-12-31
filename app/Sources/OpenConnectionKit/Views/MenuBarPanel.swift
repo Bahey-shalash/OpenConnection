@@ -318,7 +318,7 @@ private struct PanelAppRow<Actions: View>: View {
             Button(action: open) {
                 figures.contentShape(Rectangle())
             }
-            .buttonStyle(PressableRow()).help("Show this app and the places it talks to").accessibilityActions { actions() }
+            .buttonStyle(PressableRow()).help("Show this app and the sites it talks to").accessibilityActions { actions() }
             Menu {
                 actions()
             } label: {

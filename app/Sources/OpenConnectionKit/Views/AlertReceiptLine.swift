@@ -55,8 +55,9 @@ struct StopAsking: View {
                 HStack(spacing: 8) {
                     Text("Too many questions?").foregroundStyle(.secondary)
                     Spacer(minLength: 8)
-                    Button("Allow New Apps") { stop(.silentAllow) }.help("New apps connect without a question. Your rules and lists still block.")
-                    Button("Block New Apps") { stop(.silentDeny) }.help("New apps stay offline until you allow them.")
+                    Button("Allow Undecided Apps") { stop(.silentAllow) }.help(
+                        "Apps you have not decided about connect without a question. Your rules and lists still block.")
+                    Button("Block Undecided Apps") { stop(.silentDeny) }.help("Apps you have not decided about stay offline until you allow them.")
                 }.controlSize(.small)
                 if let problem { ProblemText(problem) }
             }

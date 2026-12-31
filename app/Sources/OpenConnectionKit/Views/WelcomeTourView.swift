@@ -122,6 +122,8 @@ struct WelcomeTourView: View {
         HStack(spacing: 6) {
             ForEach(pages.indices, id: \.self) { i in
                 Capsule().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == page ? 20 : 8, height: 8)
+                    // A dot is small, so the click counts around it too.
+                    .padding(.vertical, Theme.Spacing.pt8).contentShape(Rectangle()).onTapGesture { turn(i - page) }
             }
         }
         .readsAs(tr("Step %lld of %lld", page + 1, pages.count))
@@ -173,7 +175,7 @@ struct WelcomeTourView: View {
             AppTile(size: 84)
             VStack(spacing: 8) {
                 Text(verbatim: tr("Welcome to OpenConnection")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                Text(verbatim: tr("Your apps talk to places on the internet all day, mostly without telling you. Here you see it, and you can say no."))
+                Text(verbatim: tr("Your apps talk to sites on the internet all day, mostly without telling you. Here you see it, and you can say no."))
                     .font(.title3).foregroundStyle(.secondary)
             }
             .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)

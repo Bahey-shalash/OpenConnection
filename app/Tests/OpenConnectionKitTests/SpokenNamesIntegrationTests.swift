@@ -51,7 +51,8 @@ import Testing
             ("rule", AnyView(RuleEditorView(now: graph.store.now, rule: nil, style: .sheet) { _ in })), ("site", AnyView(AllowedSiteSheet())),
             ("exception", AnyView(DNSExceptionSheet())), ("apps", AnyView(InstalledAppsSheet())), ("backup", AnyView(BackupWizardView())),
             ("place", AnyView(PlaceSearchSheet { _ in })), ("tour", AnyView(WelcomeTourView())),
-            ("online list", AnyView(AddSubscriptionSheet())), ("policy", AnyView(PolicyFileSheet())), ("export", AnyView(PolicyFileExportSheet())),
+            ("online list", AnyView(NewBlocklistSheet(url: "https://lists.example.org/ads.txt") { _ in })), ("policy", AnyView(PolicyFileSheet())),
+            ("export", AnyView(PolicyFileExportSheet())),
             ("import", AnyView(RuleImportSheet(name: "Shop", rules: [], group: nil) { _ in }))
         ]
         for (name, sheet) in sheets { #expect(SpokenTree.faults(in: sheet.appParts(graph)) == [], "\(name)") }

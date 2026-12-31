@@ -54,16 +54,16 @@ extension OperationMode {
     }
     var title: String {
         switch self {
-        case .interactive: tr("Ask About New Apps")
-        case .silentAllow: tr("Allow New Apps")
-        case .silentDeny: tr("Block New Apps")
+        case .interactive: tr("Ask About Undecided Apps")
+        case .silentAllow: tr("Allow Undecided Apps")
+        case .silentDeny: tr("Block Undecided Apps")
         }
     }
     /// What happens to a new app, as a promise in one sentence.
     var promise: String {
         switch self {
-        case .interactive: tr("New apps have to ask you before they connect.")
-        case .silentAllow: tr("New apps may connect. Trackers and everything you blocked stay blocked.")
+        case .interactive: tr("Apps you have not decided about have to ask you before they connect.")
+        case .silentAllow: tr("Apps you have not decided about may connect. Trackers and everything you blocked stay blocked.")
         case .silentDeny: tr("Only apps you allowed may connect.")
         }
     }
@@ -81,7 +81,7 @@ extension Transport { var title: String { rawValue.uppercased() } }
 extension DestinationKind {
     var title: String {
         switch self {
-        case .any: tr("Any place")
+        case .any: tr("Any site")
         case .host: tr("Hostname")
         case .domain: tr("Domain")
         case .ip: tr("IP address")

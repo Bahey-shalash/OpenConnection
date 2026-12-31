@@ -12,7 +12,7 @@ struct DNSLogView: View {
         VStack(spacing: 0) {
             DNSLogBar(rows: rows, problem: $problem)
             Divider()
-            DNSLogTable(rows: rows, problem: $problem)
+            DNSLogTable(rows: rows)
             Divider()
             DNSLogFooter()
         }
@@ -68,7 +68,7 @@ private struct DNSLogBar: View {
     /// "Allow" and "Block" for the picked rows. The word says so once it is done.
     private func actionButton(_ picked: [DNSLogEntry], block: Bool) -> some View {
         let done = !picked.isEmpty && picked.allSatisfy { repository.siteAccess(of: $0) == (block ? .blocked : .allowed) }
-        let title = block ? (done ? tr("Blocked") : tr("Block")) : (done ? tr("Allowed") : tr("Allow"))
+        let title = block ? (done ? tr("Blocked") : tr("Block for Every App")) : (done ? tr("Allowed") : tr("Allow"))
         return Button {
             do {
                 try DNSSiteActions.change(picked, block: block, in: repository, locked: settingsStore.editingLocked, history: history)
@@ -84,12 +84,17 @@ private struct DNSLogBar: View {
 /// Below the list: what the log is doing, and what it could not read.
 private struct DNSLogFooter: View {
     @Environment(DNSDashboardModel.self) private var dns
+    @Environment(Navigator.self) private var navigator
     var body: some View {
         HStack {
             Text(dns.paused ? tr("Paused. Resume to read what was missed.") : dns.status).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             Spacer()
             if dns.missed > 0 { Text("\(dns.missed) entries were lost between reads.").font(.caption).foregroundStyle(Theme.ask) }
-            if !dns.loggingActive && dns.subscribed { Text("The proxy is not producing log entries.").font(.caption).foregroundStyle(Theme.ask) }
+            if !dns.loggingActive && dns.subscribed {
+                Text("The proxy is not producing log entries.").font(.caption).foregroundStyle(Theme.ask)
+                Button("Open System…") { navigator.open(.status()) }.controlSize(.small)
+            }
+            Button("DNS Settings…") { navigator.showSettings(.dns) }.controlSize(.small)
         }.padding(.horizontal, Theme.Spacing.pt12).padding(.vertical, Theme.Spacing.pt6).background(.bar)
     }
 }

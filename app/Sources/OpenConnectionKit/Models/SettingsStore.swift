@@ -26,6 +26,11 @@ import SwiftUI
     @ObservationIgnored private var removedBackupServers: [String: DNSResolverChoice] = [:]
     /// Folds of the settings and System pages that are open, so they stay so while another page shows.
     public var openFolds: Set<String> = []
+    /// macOS was told not to show this app's notifications, so the ones ticked in Settings do not arrive.
+    public private(set) var notificationsRefused = false
+    /// Asks macOS about that. Set by the composition root.
+    @ObservationIgnored var readsNotificationsRefused: () async -> Bool = { false }
+    func refreshNotificationPermission() async { notificationsRefused = await readsNotificationsRefused() }
 
     public init(_ settings: AppSettings) {
         self.settings = settings

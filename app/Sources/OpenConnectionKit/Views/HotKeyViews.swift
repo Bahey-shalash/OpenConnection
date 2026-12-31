@@ -10,6 +10,8 @@ struct HotKeyRecorder: View {
     var problem: HotKeyValidation?
     var others: [HotKeyAction: HotKeyCombo] = [:]
     @Environment(HotKeyCoordinator.self) private var hotKeys
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ChangeHistory.self) private var history
     @State private var monitor: Any?
     /// Why the keys just pressed were not taken.
     @State private var refused: HotKeyValidation?
@@ -25,7 +27,7 @@ struct HotKeyRecorder: View {
                         MorphingText(recording ? tr("Cancel") : tr("Record"))
                     }
                     .motion(.word, value: recording).named(recording ? tr("Cancel") : tr("Record"), for: action.title)
-                    Button("Clear") { combo = nil }.disabled(combo == nil).named(tr("Clear"), for: action.title)
+                    Button("Clear") { clear() }.disabled(combo == nil).named(tr("Clear"), for: action.title)
                 }
                 if recording {
                     Text("Escape cancels. Delete clears.").font(.caption).foregroundStyle(.secondary)
@@ -67,13 +69,17 @@ struct HotKeyRecorder: View {
         switch HotKeyPress(keyCode: keyCode, modifiers: modifiers, action: action, existing: others) {
         case .cancel: stop()
         case .clear:
-            combo = nil
+            clear()
             stop()
         case .take(let new):
             combo = new
             stop()
         case .refuse(let why): refused = why
         }
+    }
+    /// Takes the shortcut away, as a step that Undo brings back.
+    private func clear() {
+        history.remove(in: settingsStore, at: action.setting, name: tr("Clear Shortcut"), saying: tr("Shortcut cleared")) { $0 = nil }
     }
     private func stop() {
         if recording { hotKeys.recording = nil }
@@ -101,6 +107,16 @@ struct ShortcutRows: View {
                 action: .monitor, combo: $store.settings.hotKeys.monitor,
                 detail: "A shortcut works from any app. It needs Control, Option or Command, and cannot be one of the system's own shortcuts.",
                 problem: hotKeys.errors[.monitor], others: combos)
+        }
+    }
+}
+
+extension HotKeyAction {
+    /// Where the shortcut is kept.
+    var setting: WritableKeyPath<AppSettings, HotKeyCombo?> {
+        switch self {
+        case .controlCenter: \.hotKeys.controlCenter
+        case .monitor: \.hotKeys.monitor
         }
     }
 }

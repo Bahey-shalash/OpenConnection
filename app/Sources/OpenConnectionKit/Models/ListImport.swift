@@ -99,3 +99,13 @@ extension RuleRepository {
         return made == entries ? names : nil
     }
 }
+
+extension RuleRepository {
+    /// Makes a list of a file that was picked or dropped, as one step to undo. Returns the list and what to say about it.
+    func importListFile(_ url: URL, history: ChangeHistory) throws -> (groupID: String, notice: String) {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer { if accessed { url.stopAccessingSecurityScopedResource() } }
+        let result = try history.perform(tr("Import List")) { try importList(Data(contentsOf: url), fileName: url.lastPathComponent) }
+        return (result.groupID, ImportNotice.text(imported: result.imported, rejected: result.rejected))
+    }
+}

@@ -23,8 +23,8 @@ struct NewProfileSheet: View {
         ) {
             CardSection {
                 RowField("Name", prompt: "Untitled Profile", text: $form.name).focused($nameFocused)
-                ValueRow("When a new app connects") {
-                    Picker("When a new app connects", selection: $form.mode) {
+                ValueRow("Apps you have not decided about") {
+                    Picker("Apps you have not decided about", selection: $form.mode) {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }

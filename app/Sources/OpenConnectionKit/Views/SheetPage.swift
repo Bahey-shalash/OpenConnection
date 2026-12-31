@@ -37,7 +37,7 @@ struct SheetPage<Content: View, Buttons: View>: View {
             HStack(spacing: 8) { buttons() }
         }
         .motion(.standard, value: problem)
-        .padding(Theme.Spacing.pt20).frame(width: width, alignment: .leading)
+        .padding(Theme.Spacing.pt20).frame(width: width, alignment: .leading).alive()
     }
 }
 

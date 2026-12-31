@@ -14,7 +14,7 @@ public struct DestinationStatus: Equatable, Sendable {
     public var ruleID: String?
     /// One line for a tooltip or the detail panel, already localised.
     public var detail: String
-    public static let unknown = DestinationStatus(kind: .unknown, blocklistName: nil, ruleID: nil, detail: tr("No rule covers this place yet"))
+    public static let unknown = DestinationStatus(kind: .unknown, blocklistName: nil, ruleID: nil, detail: tr("No rule covers this site yet"))
     public var title: String {
         switch kind {
         case .blocked: tr("Blocked")
@@ -66,6 +66,12 @@ extension RuleRepository {
     /// Name of the list that "Block for Every App" fills. It is a normal blocklist group of your own: rename it or switch it off per profile
     /// like any other.
     public static let myBlocklistName = "My Blocklist"
+    /// The name a person reads for a group. Their own list of sites is stored under `myBlocklistName`, so that saved data stays readable, and
+    /// is called like the card that holds it.
+    static func shownName(_ meta: GroupMetadata) -> String {
+        meta.name == myBlocklistName && meta.kind == .local ? tr("Sites You Blocked") : meta.name
+    }
+    var shownGroupNames: [String: String] { groupMetadata.mapValues(Self.shownName) }
     /// Priority of rules made by "Allow": High, so they win over blocklists (`RulePriority.overridesBlocklist`).
     public static let destinationAllowPriority = RulePriority.overridesBlocklist
 
@@ -76,7 +82,7 @@ extension RuleRepository {
     }
     public func statuses(of records: [DestinationRecord], inProfile profileID: String? = nil) -> [String: DestinationStatus] {
         DestinationStatus.evaluate(
-            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: groupMetadata.mapValues(\.name), at: now)
+            records, configuration: configuration, profileID: profileID ?? activeProfileID, groupNames: shownGroupNames, at: now)
     }
 
     // MARK: actions
@@ -179,7 +185,7 @@ extension RuleRepository {
     }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()
-        guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This place has no name or address to block.")) }
+        guard let value = target.value, !value.isEmpty else { throw StoreError.invalid(tr("This site has no name or address to block.")) }
         let group = try myBlocklist()
         // A person who blocks a site again no longer means the exception made for it before.
         try dropExceptions(for: value, inList: group.id)

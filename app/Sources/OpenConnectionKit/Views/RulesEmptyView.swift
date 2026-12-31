@@ -77,7 +77,7 @@ struct RulesEmptyView: View {
         } description: {
             Text(
                 """
-                Rules decide which apps may connect to which places. Make one or answer a question.
+                Rules decide which apps may connect to which sites. Make one or answer a question.
                 """
             )
         } actions: {

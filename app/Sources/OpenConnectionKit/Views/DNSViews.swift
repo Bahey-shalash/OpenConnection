@@ -36,6 +36,11 @@ struct DNSDashboardView: View {
                     blockedCard
                     DisclosureGroup("Details", isExpanded: $dns.showsDetails.moving(.standard)) { details.padding(.top, Theme.Spacing.pt10) }
                 }
+                HStack(spacing: 8) {
+                    Text("DNS servers, encryption and exceptions are set in Settings.").font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("DNS Settings…") { navigator.showSettings(.dns) }
+                }
                 // The empty page says it already.
                 if dns.snapshot != nil { Text(verbatim: dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
             }
@@ -119,7 +124,8 @@ struct DNSDashboardView: View {
         let top = dns.shownTopBlocked
         card("Blocked Sites") {
             if !settingsStore.settings.dns.dnsBlocking {
-                Text("DNS blocking is off. Apps can still look up the sites on your lists, but connections to them are blocked.").font(.callout)
+                Text("“Block Listed Sites in DNS” is off. Apps can still look up the sites on your lists, but connections to them are blocked.")
+                    .font(.callout)
                     .foregroundStyle(
                         .secondary)
             } else if top.isEmpty {
@@ -132,7 +138,7 @@ struct DNSDashboardView: View {
             }
             .onHover { dns.holdTop($0) }
             .onDisappear { dns.holdTop(false) }
-            RowSwitch("Block the sites on your lists in DNS as well", isOn: Bindable(settingsStore).settings.dns.dnsBlocking).padding(.top, Theme.Spacing.pt4)
+            RowSwitch(SettingsText.blockInDNS, isOn: Bindable(settingsStore).settings.dns.dnsBlocking).padding(.top, Theme.Spacing.pt4)
         }
     }
     private func blockedRow(_ name: String, count: Int, ruleID: String?) -> some View {
@@ -156,13 +162,7 @@ struct DNSDashboardView: View {
             .help(access == .ownRule ? "One of your rules blocks this site" : "Lets this site through your lists")
         }
         .carries(.site(name))
-        .contextMenu {
-            Button("Allow") { allow(name) }.disabled(access != .open && access != .blocked || settingsStore.editingLocked)
-            Button("Copy Site") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(name, forType: .string)
-            }
-        }
+        .contextMenu { SiteMenu(host: name, ruleID: ruleID) }
     }
     private func allow(_ name: String) {
         do { try DNSSiteActions.allow([name], in: repository, history: history) } catch { problem = errorText(error) }

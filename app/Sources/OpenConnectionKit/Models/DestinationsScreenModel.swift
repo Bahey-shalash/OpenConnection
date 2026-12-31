@@ -155,6 +155,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public var state = DestinationsScreenState()
     public var selection = Set<String>()
     public var showsInspector = false
+    /// "Export History…" was picked in the menu bar. The page takes it once it shows.
+    var wantsExport = false
     private let history: ChangeHistory
     private let repository: RuleRepository
     private let settings: SettingsStore
@@ -199,7 +201,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         let records = log.records
         let config = repository.configuration
         let profile = repository.activeProfileID
-        let names = repository.groupMetadata.mapValues(\.name)
+        let names = repository.shownGroupNames
         let now = repository.now
         return await Task.detached(priority: .utility) {
             DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, at: now)
@@ -220,10 +222,10 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public func subtitle(servers: Int, programs: Int) -> String {
         let counts: String
         switch (servers, programs) {
-        case (1, 1): counts = tr("1 place, 1 app")
-        case (1, _): counts = String(format: tr("1 place, %d apps"), programs)
-        case (_, 1): counts = String(format: tr("%d places, 1 app"), servers)
-        default: counts = String(format: tr("%d places, %d apps"), servers, programs)
+        case (1, 1): counts = tr("1 site, 1 app")
+        case (1, _): counts = String(format: tr("1 site, %d apps"), programs)
+        case (_, 1): counts = String(format: tr("%d sites, 1 app"), servers)
+        default: counts = String(format: tr("%d sites, %d apps"), servers, programs)
         }
         return settings.settings.monitor.recordsDestinations ? counts : counts + " · " + tr("recording is off")
     }
@@ -250,7 +252,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public static func countries(in rows: [DestinationRow]) -> [String] { Set(rows.compactMap(\.record.country)).sorted { countryName($0) < countryName($1) } }
     /// The inspector's label and value lines for one record.
     public func facts(_ r: DestinationRecord) -> [(String, String)] {
-        var f: [(String, String)] = [(tr("App"), r.processPath), (tr("Place"), r.destination)]
+        var f: [(String, String)] = [(tr("App"), r.processPath), (tr("Site"), r.destination)]
         if !r.addresses.isEmpty { f.append((tr("Addresses"), r.addresses.joined(separator: ", "))) }
         if !r.ports.isEmpty { f.append((tr("Ports"), r.ports.map(String.init).joined(separator: ", "))) }
         f.append((tr("Location"), Self.place(r)))
@@ -286,8 +288,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         return run(
             tr("Block for Every App"),
             servers.count == 1
-                ? String(format: tr("Blocked %@ for every app. It is in My Blocklist."), servers[0])
-                : String(format: tr("Blocked %d places for every app. They are in My Blocklist."), servers.count)
+                ? String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), servers[0])
+                : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), servers.count)
         ) {
             for s in servers { try repository.blockSite(s) }
         }
@@ -297,7 +299,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             tr("Block for This App"),
             records.count == 1
                 ? String(format: tr("Blocked %@ for %@."), records[0].destination, AppName.of(records[0].processPath))
-                : String(format: tr("Blocked %d places for their apps."), records.count)
+                : String(format: tr("Blocked %d sites for their apps."), records.count)
         ) {
             for r in records { try repository.blockForProgram(r) }
         }
@@ -308,7 +310,7 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             tr("Allow in Profile"),
             records.count == 1
                 ? String(format: tr("Allowed %@ to reach %@ %@."), AppName.of(records[0].processPath), records[0].destination, where_)
-                : String(format: tr("Allowed %d places for their apps %@."), records.count, where_)
+                : String(format: tr("Allowed %d sites for their apps %@."), records.count, where_)
         ) {
             for r in records { try repository.allow(r, inProfile: profile?.id) }
         }
@@ -321,9 +323,27 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             return .done(done)
         } catch { return .failed(errorText(error)) }
     }
-    public func showInMonitor(_ r: DestinationRecord) {
-        monitor.search = r.destination
-        navigator.open(.monitor)
+    public func showInMonitor(_ r: DestinationRecord) { showOnMap(site: r.destination, app: r.processPath, lastSeen: r.lastSeen) }
+    /// Goes to the Map page, narrowed to a site an app reached.
+    public func showOnMap(site: String, app: String?, lastSeen: Date? = nil) {
+        navigator.open(.activity) { [monitor, repository] in
+            monitor.show(site: site, app: app, lastSeen: lastSeen, asLog: false, now: repository.now)
+        }
+    }
+    /// The single connections of an app, to one site or to all, in the Map's log.
+    public func showConnections(_ r: DestinationRecord, toThisSiteOnly: Bool) {
+        navigator.open(.activity) { [monitor, repository] in
+            monitor.show(site: toThisSiteOnly ? r.destination : nil, app: r.processPath, lastSeen: r.lastSeen, asLog: true, now: repository.now)
+        }
+    }
+    /// Goes to History, searched for a site, with its row picked when the app is known. Without a site it shows everything of the app.
+    public func showInHistory(site: String, app: String?) {
+        navigator.open(.destinations) { [self] in
+            state.resetFilters()
+            state.search = site
+            state.programFilter = app
+            selection = site.isEmpty ? [] : app.map { [DestinationRecord.key(process: $0, destination: site)] } ?? []
+        }
     }
     /// The lines "Copy Server" copies.
     public static func serverLines(_ records: [DestinationRecord]) -> [String] { Array(Set(records.map(\.destination))).sorted() }

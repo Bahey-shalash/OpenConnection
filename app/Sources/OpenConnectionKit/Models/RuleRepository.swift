@@ -86,7 +86,7 @@ import PolicyWire
     public func metadata(for ruleID: String) -> RuleMetadata { ruleMetadata[ruleID] ?? RuleMetadata(createdAt: .distantPast) }
     /// The group's name. One that came without a name shows no bare UUID.
     public func groupName(_ id: String) -> String {
-        let name = groupMetadata[id]?.name ?? id
+        let name = groupMetadata[id].map(Self.shownName) ?? id
         return UUID(uuidString: name) == nil ? name : tr("Unnamed List")
     }
     public var configuration: Configuration { Configuration(policy: policy, profiles: profiles) }

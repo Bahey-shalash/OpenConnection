@@ -104,7 +104,8 @@ public struct PolicyFileReview: Sendable {
             let snapshot = try await Self.wholeSnapshot(backend)
             let export = try PolicyFile.exporting(
                 Array(lists), of: snapshot.configuration,
-                titles: Dictionary(uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupName($0)) }))
+                titles: Dictionary(
+                    uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupMetadata[$0]?.name ?? self.mirror.repository.groupName($0)) }))
             try await Self.write(export, as: "policy.json", in: folder, replacing: false)
             losses = export.losses
         }
