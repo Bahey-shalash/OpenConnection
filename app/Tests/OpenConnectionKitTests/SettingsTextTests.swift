@@ -154,6 +154,17 @@ struct SettingsTextTests {
         #expect(!DNSResolverChoice(preset: "Quad9", dnsProtocol: .https).isFoundByName)
     }
 
+    @Test("a DNS over HTTPS server is the one its address names, whatever stands as host")
+    func httpsServerIsTheOneInItsURL() {
+        let byNumber = DNSResolverChoice(dnsProtocol: .https, host: "192.0.2.1", url: "https://dns.example.org/dns-query")
+        #expect(byNumber.isFoundByName, "dns.example.org is looked up first")
+        #expect(byNumber.name == "dns.example.org")
+        let byName = DNSResolverChoice(dnsProtocol: .https, host: "dns.example.org", url: "https://192.0.2.7/dns-query")
+        #expect(!byName.isFoundByName)
+        #expect(byName.name == "192.0.2.7")
+        #expect(DNSResolverChoice(dnsProtocol: .tls, host: "dot.example.org", url: "https://other.example/dns-query").name == "dot.example.org")
+    }
+
     @Test("an exception names its profile, all profiles or a profile that is gone")
     func exceptionNamesItsProfileAllProfilesOrAProfileThatIsGone() {
         #expect(SettingsText.exceptionScope(profileID: "p", profileName: "Work") == "Work")

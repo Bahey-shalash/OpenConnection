@@ -567,6 +567,11 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty { return b }
         return preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.bootstrap }
     }
+    /// The server a custom choice is connected to. DoH goes to the one its URL names and never to the host.
+    var reachedHost: String {
+        let h = host.trimmingCharacters(in: .whitespaces)
+        return dnsProtocol == .https ? URL(string: url.trimmingCharacters(in: .whitespaces))?.host ?? h : h
+    }
     /// DoH has no port of its own: the URL names it.
     var hasPortField: Bool { dnsProtocol != .https }
     /// Check against the same constraints the resolver package enforces: valid host, port, HTTPS URL, 32-byte SPKI pin.
@@ -582,9 +587,8 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         } else if h.contains("/") || h.contains(" ") || (dnsProtocol != .https && !Self.isServerName(h)) {
             out.append(tr("Host must be a name or address only."))
         }
-        // DoH goes to the server its URL names and never to the host above.
         let u = url.trimmingCharacters(in: .whitespaces)
-        let reached = dnsProtocol == .https ? URL(string: u)?.host ?? h : h
+        let reached = reachedHost
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty {
             if !IPAddressSyntax.isValid(b) {
                 out.append(tr("The bootstrap address must be a numeric IP address."))

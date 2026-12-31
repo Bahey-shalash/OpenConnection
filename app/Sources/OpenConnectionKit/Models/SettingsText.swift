@@ -235,10 +235,10 @@ enum LocalRangeEntry {
 /// The status dot beside a DNS resolver: whether lookups really use it now.
 extension DNSResolverChoice {
     /// What the page calls the server: "Quad9", or the name or address that was typed.
-    var name: String { preset ?? host.trimmingCharacters(in: .whitespaces) }
+    var name: String { preset ?? reachedHost }
     /// The server is given by a name, with no address to reach it by: that name has to be looked up first, and nothing encrypts that yet.
     var isFoundByName: Bool {
-        let name = host.trimmingCharacters(in: .whitespaces)
+        let name = reachedHost
         return preset == nil && !name.isEmpty && effectiveBootstrap == nil && !IPAddressSyntax.isValid(name)
     }
 }
