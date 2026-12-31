@@ -70,6 +70,7 @@ enum LogCommands {
         let filters = try Filters(args)
         let window = try Format.parseDuration(args.value("last") ?? "10m")
         let stream = args.flag("stream")
+        if !stream { try refuse(args, ["interval", "count"], for: "a listing without --stream") }
         let json = args.flag("json")
         let interval = try number(args.value("interval"), default: 2, name: "--interval")
         let maxPolls = try args.value("count").map { try count($0, "--count") }
@@ -123,7 +124,7 @@ enum LogCommands {
         notes: [
             "Statistics are the calling user's own; for an administrator with those of root and the service accounts, marked user=<id>. "
                 + "'allowed' and 'denied' are the decisions recorded with each connection.",
-            "Options a mode does not use are refused. --top and --geo take only --process and --outcome as filters.",
+            "Options a mode does not use are refused. --top takes no filter; --geo takes only --process and --outcome.",
             "--geo places connections with the host's geolocation database; without one only local-network connections have a place.",
             "--destinations takes --process, --host and --outcome as filters: a pair has an outcome when one of its connections had it, and its "
                 + "counters are shown whole. --top, --geo and --destinations reach back as far as the service keeps data, so a window can be years long."
@@ -138,7 +139,7 @@ enum LogCommands {
         q.ruleID = f.rule
         q.outcome = f.outcome.map(TrafficOutcome.init(rawValue:))
         q.seenSince = since.map { Int64($0.timeIntervalSince1970) }
-        q.minTotalBytes = try args.value("min-bytes").map { try UInt64(count($0, "--min-bytes")) }
+        q.minTotalBytes = try args.value("min-bytes").map(byteCount)
         return q
     }
     /// Reads up to `limit` rows in pages of at most 500. `--end-date` is applied here, to the last time seen: the service
@@ -237,6 +238,7 @@ enum LogCommands {
         }
         let limit = try args.value("limit").map { try count($0, "--limit") } ?? 1000
         if !stream {
+            try refuse(args, ["interval", "count"], for: "a listing without --stream")
             let rows = try await fetch(args, service, filters: filters, since: begin, sort: .firstSeenAscending, end: end, limit: limit)
             if json { ctx.out(try Format.json(rows)) } else { rows.forEach { ctx.out(row($0, zone: zone)) } }
             return
@@ -318,8 +320,12 @@ enum LogCommands {
         guard let n = Double(text), n.isFinite, n >= 0.1, n <= 3600 else { throw CLIError.usage("\(name) needs seconds between 0.1 and 3600") }
         return n
     }
+    static func byteCount(_ text: String) throws -> UInt64 {
+        guard let n = UInt64(text) else { throw CLIError.usage("--min-bytes needs a whole number of bytes") }
+        return n
+    }
     static func count(_ text: String, _ name: String) throws -> Int {
-        guard let n = Int(text), n >= 1, n <= 1_000_000 else { throw CLIError.usage("\(name) needs a whole number of at least 1") }
+        guard let n = Int(text), n >= 1, n <= 1_000_000 else { throw CLIError.usage("\(name) needs a whole number from 1 to 1000000") }
         return n
     }
 }

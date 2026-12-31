@@ -102,6 +102,7 @@ enum ManagementCommands {
         let enable = args.all("enable")
         let disable = args.all("disable")
         if enable.isEmpty && disable.isEmpty {
+            if args.value("profile") != nil { throw CLIError.usage("--profile needs -e or -d") }
             let present = snapshot.configuration.policy.rules.countsByGroup
             func count(_ g: RuleGroup) -> Int { (present[g.id] ?? 0) + (snapshot.omittedRuleCounts[g.id] ?? 0) }
             if args.flag("json") {
@@ -206,6 +207,7 @@ enum ManagementCommands {
     static func updateRuleGroups(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let service = try ctx.service()
         let schedule = try args.value("schedule").map(Self.scheduleSeconds)
+        if schedule != nil && args.flag("force") { throw CLIError.usage("--force goes with an update, not with --schedule") }
         let lists = try await service.subscriptions()
         if let copy = try await service.subscriptionStoreStatus().unreadableCopy {
             ctx.out("The list of online lists could not be read and was kept as \(copy); add the lists again to keep them up to date.")

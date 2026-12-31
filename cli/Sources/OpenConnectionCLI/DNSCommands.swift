@@ -33,6 +33,12 @@ enum DNSCommands {
         ])
 
     static func run(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
+        if args.flag("metrics") {
+            let logOnly = ["stream", "limit", "errors", "name", "process", "resolver", "outcome", "last", "all-users", "interval", "count"]
+            try LogCommands.refuse(args, logOnly, for: "--metrics")
+        } else if !args.flag("stream") {
+            try LogCommands.refuse(args, ["interval", "count"], for: "a listing without --stream")
+        }
         let service = try ctx.service()
         let json = args.flag("json")
         if args.flag("metrics") {
@@ -80,9 +86,12 @@ enum DNSCommands {
                 ctx.err("note: \(result.missed) entries were dropped from the service's buffer before they could be read")
                 warnedGap = true
             }
-            // Follow from here on: only what is newer than the last entry the service has handed out.
-            filter.afterSequence = result.lastSequence
+            // Follow from here on. A full page after a cursor is the oldest part of what is new, so the next one starts at its end;
+            // otherwise only what is newer than the last entry the service has handed out is left.
+            let more = stream && filter.afterSequence != nil && result.entries.count == limit
+            filter.afterSequence = more ? result.entries.last?.sequence : result.lastSequence
             filter.since = nil
+            if more { continue }
             polls += 1
             if !stream {
                 if printed == 0 {

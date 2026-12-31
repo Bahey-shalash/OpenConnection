@@ -87,6 +87,7 @@ enum SettingsCommands {
             // Remove at the exact top-level key if present, else at the dotted path.
             value.set(key, to: nil)
         } else {
+            try refuseBelowValue(key, in: value)
             let isText = args.flag("string") || textKeys.contains(key)
             value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: isText))
         }
@@ -95,6 +96,20 @@ enum SettingsCommands {
             ctx.out("Removed \(key) (settings revision \(revisions.settingsRevision))")
         } else {
             ctx.out("\(key) = \(value.lookup(key)?.compact ?? "") (settings revision \(revisions.settingsRevision))")
+        }
+    }
+
+    /// Writing below a value that is not a group of settings would replace it, and everything it holds, with a new group.
+    private static func refuseBelowValue(_ key: String, in settings: JSONValue) throws {
+        guard case .object(var group) = settings, group[key] == nil else { return }
+        let parts = key.split(separator: ".", omittingEmptySubsequences: false).map(String.init)
+        for (index, part) in parts.dropLast().enumerated() {
+            guard let next = group[part] else { return }
+            guard case .object(let inner) = next else {
+                let path = parts.prefix(index + 1).joined(separator: ".")
+                throw CLIError.failure("\(path) is a single value, not a group of settings; write \(path) itself")
+            }
+            group = inner
         }
     }
 

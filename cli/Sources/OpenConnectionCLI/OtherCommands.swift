@@ -92,6 +92,7 @@ enum OtherCommands {
     static func debug(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let modes = ["add", "delete", "set", "factory-reset"].filter(args.flag)
         guard modes.count <= 1 else { throw CLIError.usage("choose only one of -a, -d, -s and -f") }
+        if args.value("level") != nil && !args.flag("add") && !args.flag("set") { throw CLIError.usage("--level needs -a or -s") }
         let level: LogLevel
         if let text = args.value("level") {
             guard let parsed = LogLevel(rawValue: text.lowercased()) else {
