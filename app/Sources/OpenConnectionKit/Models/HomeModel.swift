@@ -139,7 +139,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if let first = alerts.queue.current {
             needs.append(
                 .questions(
-                    count: alerts.queue.pending.count, app: AppName.of(first.processPath), place: first.displayHost,
+                    count: alerts.queue.pending.count, app: first.whoAsks, place: first.displayHost,
                     isIncoming: first.direction == .incoming))
         }
         let status = mirror.status

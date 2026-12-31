@@ -151,6 +151,16 @@ import Testing
         #expect(HomeNeed.questions(count: 3, app: "Mail", place: "imap.example.com").title == "3 connections are waiting for your answer")
     }
 
+    @Test("the question on Home names the helper that connects for the app", .shippedCatalogue())
+    func theQuestionOnHomeNamesTheHelper() {
+        let graph = AppGraph.testing()
+        graph.alerts.enqueue(
+            AlertRequest(
+                flowID: "f", processPath: "/Applications/Xcode.app/Contents/MacOS/Xcode", helperPath: "/usr/bin/git", remoteAddress: "203.0.113.7",
+                remotePort: 443, verifiedHostnames: ["git.example.com"]))
+        #expect(graph.home.needs.map(\.title) == ["Xcode via git wants to connect to git.example.com"])
+    }
+
     @Test("only programs that seldom talk to new places count as unusual")
     func onlyNotableProgramsAreUnusual() async {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
