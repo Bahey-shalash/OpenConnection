@@ -38,8 +38,9 @@ import PolicyWire
     private let pendingDeactivations: PendingRequests<UUID>
     /// What each extension's removal answered when it failed, by identifier. Uninstall looks again before it believes one: see `stillInstalled(_:)`.
     private var failedRemovals: [String: String] = [:]
-    /// How long uninstall waits for the extensions to answer (macOS asks the user to approve their removal) before it leaves the daemon alone.
-    static let deactivationWaitLimit: TimeInterval = 300
+    /// How long uninstall waits for the extensions to answer before it leaves the daemon alone. macOS answers once the user has typed the password or
+    /// cancelled, so this only ends a wait nobody comes back to: five minutes were over before a user who had stepped away typed it.
+    static let deactivationWaitLimit: TimeInterval = 24 * 60 * 60
     @Published private(set) var uninstallStatus = "Not uninstalled."
     private let systemExtensions: any SystemExtensionService
     private let filterConfiguration: any FilterConfigurationStore

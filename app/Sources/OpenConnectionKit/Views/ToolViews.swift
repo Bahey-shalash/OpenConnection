@@ -69,6 +69,7 @@ struct ActivationView: View {
                     Button("Uninstall OpenConnection…", role: .destructive) { confirmingUninstall = true }
                         .disabled(activation.isChanging)
                 }
+                if activation.uninstalling { Banner(text: "Waiting for macOS to remove the parts. Allow it if macOS asks…", kind: .news) }
                 if let result = activation.uninstallResult { Banner(text: result, kind: activation.hasLeftovers ? .warning : .news).spoken(tr(result)) }
                 if !activation.log.isEmpty {
                     ToolCard {

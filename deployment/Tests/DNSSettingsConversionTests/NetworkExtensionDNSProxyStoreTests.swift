@@ -19,3 +19,13 @@ struct NetworkExtensionDNSProxyStoreTests {
         #expect(NSDictionary(dictionary: stored).isEqual(to: configuration.providerConfiguration))
     }
 }
+
+/// Which of the managers' errors say that there was nothing to remove. Both managers use the number 1 for it.
+struct MissingConfigurationTests {
+    @Test("only a removal of settings that are not there counts as done", arguments: [NEFilterErrorDomain, NEDNSProxyErrorDomain])
+    func onlyMissingSettingsCountAsRemoved(domain: String) {
+        #expect(saysNothingIsSaved(NSError(domain: domain, code: 1)))
+        for other in 2...5 { #expect(!saysNothingIsSaved(NSError(domain: domain, code: other))) }
+        #expect(!saysNothingIsSaved(NSError(domain: NSPOSIXErrorDomain, code: 1)))
+    }
+}

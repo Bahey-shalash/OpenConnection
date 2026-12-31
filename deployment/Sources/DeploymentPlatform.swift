@@ -131,6 +131,17 @@ extension SystemExtensionManagerService: OSSystemExtensionRequestDelegate {
     }
 }
 
+/// `completing` for the removal of a saved configuration: one that is not there counts as removed.
+@MainActor private func removing(_ operation: (@escaping @Sendable (Error?) -> Void) -> Void) async throws {
+    do { try await completing(operation) } catch  where saysNothingIsSaved(error) {}
+}
+/// Whether the Network Extension managers refused a removal because no configuration is saved. They answer "configuration does not exist" with their
+/// number for an invalid one, and still show a provider afterwards, so what a manager holds does not tell (macOS 27.3).
+func saysNothingIsSaved(_ error: any Error) -> Bool {
+    let error = error as NSError
+    return [NEFilterErrorDomain, NEDNSProxyErrorDomain].contains(error.domain) && error.code == NEDNSProxyManagerError.configurationInvalid.rawValue
+}
+
 /// `NEFilterManager.shared()`.
 @MainActor final class NetworkExtensionFilterStore: FilterConfigurationStore {
     private let manager = NEFilterManager.shared()
@@ -139,7 +150,7 @@ extension SystemExtensionManagerService: OSSystemExtensionRequestDelegate {
     var isEnabled: Bool { manager.isEnabled }
 
     func load() async throws { try await completing { manager.loadFromPreferences(completionHandler: $0) } }
-    func remove() async throws { try await completing { manager.removeFromPreferences(completionHandler: $0) } }
+    func remove() async throws { try await removing { manager.removeFromPreferences(completionHandler: $0) } }
 
     func saveEnabled(_ configuration: FilterConfiguration) async throws {
         manager.providerConfiguration = Self.providerConfiguration(for: configuration)
@@ -173,7 +184,7 @@ extension SystemExtensionManagerService: OSSystemExtensionRequestDelegate {
     var isEnabled: Bool { manager.isEnabled }
 
     func load() async throws { try await completing { manager.loadFromPreferences(completionHandler: $0) } }
-    func remove() async throws { try await completing { manager.removeFromPreferences(completionHandler: $0) } }
+    func remove() async throws { try await removing { manager.removeFromPreferences(completionHandler: $0) } }
 
     func saveEnabled(_ configuration: DNSProxyConfiguration) async throws {
         manager.providerProtocol = Self.providerProtocol(for: configuration)
