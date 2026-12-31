@@ -72,7 +72,9 @@ private struct SimulationForm: View {
         ForEach([Action.deny, .allow, .ask], id: \.self) { action in Button(action.title) { keep(action, forEveryApp: forEveryApp) } }
     }
     private func keep(_ action: Action, forEveryApp: Bool) {
-        let blocked = forEveryApp && action == .deny ? sim.site.map { tr("%@ is blocked for every app", SiteEntry.toBlock($0)) } : nil
+        let blocked =
+            forEveryApp && action == .deny
+            ? sim.site.map(SiteEntry.toBlock).map { sim.store.repository.saying(tr("%@ is blocked for every app", $0), blocking: [$0]) } : nil
         Motion.run(.lively) {
             do {
                 try history.perform(tr("Make This a Rule"), saying: blocked ?? tr("Rule saved")) { try sim.keep(action, forEveryApp: forEveryApp) }

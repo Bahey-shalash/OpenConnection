@@ -29,7 +29,8 @@ import PolicyCore
         let new = names.filter { repository.blockedSite(covering: $0) == nil }
         guard !new.isEmpty else { return false }
         var added: [String] = []
-        let saying = new.count == 1 ? tr("%@ is blocked for every app", new[0]) : tr("%lld sites blocked", count: new.count)
+        let blocked = new.count == 1 ? tr("%@ is blocked for every app", new[0]) : tr("%lld sites blocked", count: new.count)
+        let saying = repository.saying(blocked, blocking: new)
         let done = act(tr("Block Site"), saying: saying) { added = try repository.blockInstead(new) }
         if done { page.show(added.map { "blocked:" + $0 }) }
         return done
