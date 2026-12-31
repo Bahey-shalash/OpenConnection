@@ -14,6 +14,11 @@ import PolicyCore
     @ObservationIgnored private var starting: Task<Void, Never>?
     /// How long the service and the filter may take to find each other.
     static let startTime: TimeInterval = 45
+    /// What protected this Mac when the service went away a moment ago. macOS starts it again within a second and the filter lets nothing new
+    /// through undecided for as long as this, so until then nothing is broken.
+    private var beforeLoss: ProtectionState?
+    @ObservationIgnored private var returning: Task<Void, Never>?
+    static let returnTime: TimeInterval = 3
 
     init(store: RuleStore, profiles: ProfileController, clock: any WallClock) {
         self.clock = clock
@@ -42,10 +47,14 @@ import PolicyCore
     private func state(filterEnabled: Bool) -> ProtectionState {
         let dns = store.settings.dns
         let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
-        return ProtectionState(
+        let now = ProtectionState(
             filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
             needsDNSProxy: dns.enabled || listsNeedNames, isStarting: isStarting)
+        guard let beforeLoss, now != .off, now != .protected else { return now }
+        return beforeLoss
     }
+    /// The service went away a moment ago and is expected back at once.
+    var isReturning: Bool { beforeLoss != nil }
     /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left. The switches
     /// here cannot change that, because the service carries them out.
     public var isHeldClosed: Bool {
@@ -72,10 +81,18 @@ import PolicyCore
             self?.isStarting = false
         }
     }
-    /// The service was there and went away: that is no start, and has to be said at once.
-    func endStart() {
+    /// The service was there and went away: that is no start, and has to be said as soon as it is not back at once.
+    func serviceLeft() {
         starting?.cancel()
         isStarting = false
+        // Later tries to reach a service that stays away are no new loss.
+        guard !store.mirror.serviceAway, protection.isFiltering else { return }
+        beforeLoss = protection
+        returning?.cancel()
+        returning = Task { [weak self, clock] in
+            guard (try? await clock.sleep(for: Self.returnTime)) != nil else { return }
+            self?.beforeLoss = nil
+        }
     }
     /// The internet kill switch (LuLu's block mode). The service denies every new connection while it is on.
     public var blockAllTraffic: Bool {

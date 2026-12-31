@@ -121,7 +121,7 @@ import Testing
         #expect(store.mirror.serviceAway)
         #expect(store.isRemote)
         #expect(!store.mirror.pushActive)
-        #expect(store.syncMessage == RuleRepository.serviceAwayMessage)
+        #expect(store.syncMessage == nil, "it may be back in a moment")
         #expect(store.rules.map(\.id) == ["remote"])
         store.detach()
         #expect(!store.mirror.serviceAway)

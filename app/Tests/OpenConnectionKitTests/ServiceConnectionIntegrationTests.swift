@@ -21,7 +21,7 @@ import Testing
         await clock.waitForSleepers()
         #expect(s.status.contains("Trying again"), "\(s.status)")
         #expect(!s.authenticated)
-        clock.advance(by: 49)
+        clock.advance(by: ServiceConnection.firstRetryDelay / 2)
         #expect(clock.sleeperCount == 1, "the retry waits for its whole delay")
         s.disconnect()
         #expect(clock.sleeperCount == 0, "disconnect ends the retry wait")

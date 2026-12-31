@@ -70,10 +70,50 @@ import Testing
         clock.advance(by: 1)
         await until("the start is over") { controls.protection == .noService }
         controls.beginStart()
-        controls.endStart()
+        controls.serviceLeft()
         #expect(controls.protection == .noService, "the service was there and went away")
         controls.beginStart()
         controls.filterEnabled = false
         #expect(controls.protection == .off, "switched off is not starting")
+    }
+
+    @Test("a service that is back within three seconds is no alarm, and one that stays away is")
+    func aServiceThatIsBackAtOnceIsNoAlarm() async throws {
+        let clock = ManualClock()
+        let backend = FakeBackend()
+        await backend.setVerification(reported(filter: true, proxy: true))
+        let graph = AppGraph.testing(clock: clock)
+        let controls = graph.controls
+        await graph.store.attach(backend)
+        graph.store.settings.dns.enabled = true
+        func leave() {
+            controls.serviceLeft()
+            graph.store.suspendRemote()
+        }
+        leave()
+        #expect(controls.protection == .protected && !controls.canSwitch)
+        #expect(graph.store.syncMessage == nil)
+        await clock.waitForSleepers(2)
+        clock.advance(by: QuickControls.returnTime - 1)
+        await backend.setVerification(reported(filter: false, proxy: false))
+        await graph.store.attach(backend)
+        #expect(controls.protection == .protected, "the filter finds the new service in a moment")
+        await backend.setVerification(reported(filter: true, proxy: false))
+        await graph.store.mirror.handleChange(ChangeNotification(sequence: 1, kinds: [.filterVerification]))
+        #expect(controls.protection == .protected, "and so does the DNS proxy, a little later")
+        await backend.setVerification(reported(filter: true, proxy: true))
+        await graph.store.mirror.handleChange(ChangeNotification(sequence: 2, kinds: [.filterVerification]))
+        clock.advance(by: 1)
+        await until("the wait is over") { !controls.isReturning }
+        #expect(controls.protection == .protected)
+
+        leave()
+        controls.serviceLeft()
+        await clock.waitForSleepers(2)
+        clock.advance(by: QuickControls.returnTime)
+        await until("the alarm") { controls.protection == .noService }
+        controls.serviceLeft()
+        #expect(controls.protection == .noService, "another try that fails is no new loss")
+        await until("the message") { graph.store.syncMessage == RuleRepository.serviceAwayMessage }
     }
 }

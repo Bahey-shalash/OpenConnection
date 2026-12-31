@@ -68,7 +68,8 @@ import Testing
     @Test("a service that stays away is asked less often, and still well within the half minute a question waits")
     func aServiceThatStaysAwayIsAskedLessOften() {
         let connection = ServiceConnection()
-        #expect(connection.pause(afterTries: 1) == 3)
+        #expect(connection.pause(afterTries: 1) == 0.5, "macOS has it back within a second")
+        #expect(connection.pause(afterTries: 2) == 3)
         #expect(connection.pause(afterTries: ServiceConnection.quickRetries) == 3)
         #expect(connection.pause(afterTries: ServiceConnection.quickRetries + 1) == 10)
     }

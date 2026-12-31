@@ -37,13 +37,18 @@ import PolicyWire
     /// After a failed request, connect again every few seconds (the service restarts after an update). Set by `useInstalledService`.
     public var reconnectAutomatically = false
     public var retryDelay: TimeInterval = 3
+    /// macOS starts a service that ended again within a second, so the first try comes soon.
+    static let firstRetryDelay: TimeInterval = 0.5
     /// A service that stays away is tried less often after the first tries. Still well within the half minute a question waits.
     static let quickRetries = 20, slowRetryDelay: TimeInterval = 10
     private var retries = 0
     /// Called when the installed service has stayed away for a minute, and every half hour from then on.
     @ObservationIgnored var onSilence: (() async -> Void)?
     static func isSilence(afterTries tries: Int) -> Bool { tries >= quickRetries && (tries - quickRetries) % 180 == 0 }
-    func pause(afterTries tries: Int) -> TimeInterval { tries > Self.quickRetries ? max(retryDelay, Self.slowRetryDelay) : retryDelay }
+    func pause(afterTries tries: Int) -> TimeInterval {
+        if tries == 1 { return min(retryDelay, Self.firstRetryDelay) }
+        return tries > Self.quickRetries ? max(retryDelay, Self.slowRetryDelay) : retryDelay
+    }
     private let clock: any WallClock
 
     public init(clock: any WallClock = SystemClock()) { self.clock = clock }

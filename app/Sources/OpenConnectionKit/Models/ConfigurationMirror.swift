@@ -152,7 +152,11 @@ import PolicyWire
         pendingOps = []
         pushActive = false
         lastPushSequence = nil
-        syncMessage = RuleRepository.serviceAwayMessage
+        // One that is back at once is no news, and a line that comes and goes would only move the page.
+        Task { [weak self, clock] in
+            try? await clock.sleep(for: QuickControls.returnTime)
+            if self?.serviceAway == true { self?.syncMessage = RuleRepository.serviceAwayMessage }
+        }
     }
     public func detach() {
         guard isRemote else { return }

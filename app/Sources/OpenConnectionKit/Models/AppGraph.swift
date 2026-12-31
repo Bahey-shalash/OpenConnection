@@ -285,11 +285,11 @@ public struct AppPorts {
                     await self.focus.attached()
                     self.dnsSettings.settingsMayHaveChanged()
                     // The service may have started just now, and the filter finds it a little later.
-                    if self.controls.protection.isBroken { self.controls.beginStart() }
+                    if self.controls.protection.isBroken || self.controls.isReturning { self.controls.beginStart() }
                     self.lifecycle.installBuiltInBlocklistsOnce()
                 }
             } else {
-                if self.store.isRemote { self.controls.endStart() }
+                if self.store.isRemote { self.controls.serviceLeft() }
                 // A drop that is being retried keeps the service's snapshot read-only. Anything else returns to the local file.
                 if self.service.reconnecting { self.store.suspendRemote() } else { self.store.detach() }
             }

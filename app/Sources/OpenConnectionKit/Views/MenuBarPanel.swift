@@ -34,7 +34,7 @@ public struct MenuBarContent: View {
             status
             needs
             // Without the service these would do nothing, and here is no room for that.
-            if controls.canSwitch { choices.transition(.card) }
+            if controls.canSwitch || controls.isReturning { choices.disabled(!controls.canSwitch).transition(.card) }
             Divider()
             VStack(alignment: .leading, spacing: 14) {
                 talking
@@ -73,7 +73,9 @@ public struct MenuBarContent: View {
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
     private var arrangement: [String] {
-        home.needs.prefix(shown.needs).map(\.id) + [controls.notice ?? verdicts.lastError ?? "", home.explanation, "\(controls.canSwitch)"] + apps.map(\.id)
+        home.needs.prefix(shown.needs).map(\.id) + [
+            controls.notice ?? verdicts.lastError ?? "", home.explanation, "\(controls.canSwitch || controls.isReturning)"
+        ] + apps.map(\.id)
             + blockedLines.map(\.id) + verdicts.active.map { "\($0.id)" }
     }
 
