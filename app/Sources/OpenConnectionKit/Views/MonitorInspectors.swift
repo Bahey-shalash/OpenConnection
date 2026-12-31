@@ -281,7 +281,8 @@ private struct MonitorRowInspector: View {
         if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.quiet) }
         ForEach(found.rules.prefix(MonitorRowFacts.shownRules), id: \.id) { r in
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(r.action.tint).frame(width: 8, height: 8)
+                // A rule that only notifies or hides decides nothing, whatever action it carries.
+                Circle().fill(r.presentation == nil ? r.action.tint : .secondary).frame(width: 8, height: 8)
                 Text(verbatim: RuleSummary.describe(r)).font(.callout).lineLimit(2).opacity(r.enabled == false ? 0.5 : 1)
                     .accessibilityLabel(Text(verbatim: RuleSummary.describe(r) + (r.enabled == false ? ", " + tr("Off") : "")))
             }
