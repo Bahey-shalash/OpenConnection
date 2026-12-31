@@ -49,19 +49,16 @@ struct DestinationTable: Sendable, Equatable {
         entries[key] = entry
     }
 
-    /// Takes a hidden connection's share out of its pair. The pair goes when no connection is left in it, and its address and rule go
-    /// when they were the hidden connection's, so nothing of the hidden connection stays here. The rule's name slot may be freed and
-    /// given to another rule, so the pair must not go on pointing at it.
-    mutating func remove(_ key: Key, counters: Counters, address: String?, ruleKey: UInt32) {
-        guard var entry = entries[key] else { return }
+    /// Takes a hidden connection's share out of its pair. Its address and rule go when they were the hidden connection's, so nothing of the
+    /// hidden connection stays here. The rule's name slot may be freed and given to another rule, so the pair must not go on pointing at it.
+    /// - Returns: whether the pair counts no connection any more. It goes then, unless a row that was counted before still belongs to it.
+    mutating func subtract(_ key: Key, counters: Counters, address: String?, ruleKey: UInt32) -> Bool {
+        guard var entry = entries[key] else { return false }
         entry.counters.subtract(counters)
-        guard entry.counters.connections > 0 else {
-            entries.removeValue(forKey: key)
-            return
-        }
         if address != nil, entry.address == address { entry.address = nil }
         if entry.ruleKey == ruleKey { entry.ruleKey = UserTrafficHistory.none }
         entries[key] = entry
+        return entry.counters.connections == 0
     }
 
     private mutating func evictLeastRecent(_ count: Int) {

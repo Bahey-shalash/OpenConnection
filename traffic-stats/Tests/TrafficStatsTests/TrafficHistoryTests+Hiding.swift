@@ -47,6 +47,31 @@ extension TrafficHistoryTests {
         #expect(h.interns[Int(CounterKind.process.rawValue)].names.count == 3)
     }
 
+    @Test("a connection that goes on after an erase keeps its names and its destination when another one is hidden")
+    func aConnectionFromBeforeAnEraseKeepsItsNames() throws {
+        var h = try TrafficHistory(configuration: .allTime)
+        var running = openEv(base, "running", proc: "app.A", host: "a.example.com", rule: "r1")
+        #expect(h.apply(.event(running)) == nil)
+        h.eraseHistory(includingRuleUsage: false)
+        running.at = base + 1
+        running.wasCounted = true
+        running.detail = ConnectionDetail(processInstanceID: "p", startedAt: base)
+        #expect(h.apply(.event(running)) == nil)
+        #expect(h.apply(.event(openEv(base + 2, "secret", proc: "app.A", host: "a.example.com", rule: "r1"))) == nil)
+        #expect(h.hide(connectionIDs: ["secret"]) == 1)
+        // It would take the slots of the names, were they free.
+        #expect(h.apply(.event(openEv(base + 3, "other", proc: "app.B", host: "b.example.org", rule: "r2"))) == nil)
+        #expect(h.apply(.event(dataEv(base + 4, "running", 500, 5))) == nil)
+        #expect(h.counters(.process, name: "app.A").bytesIn == 500)
+        #expect(h.counters(.process, name: "app.B").bytesIn == 0)
+        #expect(h.counters(.rule, name: "r2").bytesIn == 0)
+        #expect(h.destinations().first { $0.host == "a.example.com" }?.bytesIn == 500)
+        // Hidden itself, it leaves nothing.
+        #expect(h.hide(connectionIDs: ["running"]) == 1)
+        #expect(h.destinations().map(\.host) == ["b.example.org"])
+        #expect(Data(h.encodeSnapshot()).range(of: Data("app.A".utf8)) == nil)
+    }
+
     @Test("when the hidden digests are full the ones touched longest ago make room for the connection hidden now")
     func theNewestHiddenConnectionKeepsItsDigest() throws {
         var configuration = HistoryConfiguration()

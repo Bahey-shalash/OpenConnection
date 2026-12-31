@@ -8,6 +8,8 @@ extension UserTrafficHistory {
     @discardableResult
     public mutating func hide(connectionIDs: [String]) -> Int {
         var n = 0
+        var emptyPairs = Set<DestinationTable.Key>()
+        var emptyKeys = Set<UInt32>()
         for id in connectionIDs {
             guard let conn = connections.removeValue(forKey: id) else { continue }
             n += 1
@@ -19,24 +21,40 @@ extension UserTrafficHistory {
                 if !anon.isZero { bump(p, Self.hiddenKey, anon) }
             }
             if conn.hostKey != Self.none {
-                destinations.remove(
-                    DestinationTable.Key(process: conn.processKey, host: conn.hostKey), counters: conn.totals, address: conn.address, ruleKey: conn.ruleKey)
+                let pair = DestinationTable.Key(process: conn.processKey, host: conn.hostKey)
+                if destinations.subtract(pair, counters: conn.totals, address: conn.address, ruleKey: conn.ruleKey) { emptyPairs.insert(pair) }
             }
             for k in keys {
-                if var t = totals[k] {
-                    t.subtract(conn.totals)
-                    if t.isZero { totals.removeValue(forKey: k) } else { totals[k] = t }
-                }
-                releaseIfUnused(k)
+                totals[k]?.subtract(conn.totals)
+                if totals[k]?.isZero ?? true { emptyKeys.insert(k) }
             }
             totals[Self.hiddenKey, default: Counters()].add(
                 Counters(bytesIn: conn.totals.bytesIn, bytesOut: conn.totals.bytesOut, connections: conn.totals.connections))
             makeRoomForHiddenDigest()
             hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
         }
+        forget(pairs: emptyPairs, keys: emptyKeys)
         // Nothing of a hidden connection stays in memory either.
         if n > 0 { shareValuesAnew() }
         return n
+    }
+
+    /// Forgets the names and pairs that hold no traffic any more. A row that counts no connection keeps its own all the same: it was
+    /// counted before an erase, goes on, and a slot it still uses must not go to another name.
+    private mutating func forget(pairs: Set<DestinationTable.Key>, keys: Set<UInt32>) {
+        guard !pairs.isEmpty || !keys.isEmpty else { return }
+        var (pairs, keys) = (pairs, keys)
+        for index in connections.indices where connections.values[index].totals.connections == 0 {
+            let row = connections.values[index].facts
+            pairs.remove(DestinationTable.Key(process: row.processKey, host: row.hostKey))
+            for key in [row.processKey, row.hostKey, row.domainKey, row.ruleKey] { keys.remove(key) }
+        }
+        for pair in pairs { destinations.entries.removeValue(forKey: pair) }
+        // In order, so that the same names get the same slots each time.
+        for key in keys.sorted() {
+            totals.removeValue(forKey: key)
+            releaseIfUnused(key)
+        }
     }
 
     /// Hides every stored connection matching the filter.
