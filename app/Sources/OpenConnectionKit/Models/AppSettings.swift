@@ -589,15 +589,7 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
             }
         }
         if hasPortField, port == 0 { out.append(tr("Port must be 1-65535.")) }
-        let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
-        if !pin.isEmpty {
-            if let data = Data(base64Encoded: pin) {
-                if data.count != 32 { out.append(tr("SPKI pin must be a base64 SHA-256 hash (32 bytes).")) }
-            } else {
-                out.append(tr("SPKI pin is not valid base64."))
-            }
-            if !dnsProtocol.isEncrypted { out.append(tr("A pin only applies to encrypted protocols.")) }
-        }
+        out += pinProblems()
         if dnsProtocol == .https {
             if u.isEmpty {
                 out.append(tr("Enter the DoH URL."))
@@ -609,6 +601,18 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
                 out.append(tr("The DoH URL must use HTTPS and carry no credentials or fragment."))
             }
         }
+        return out
+    }
+    private func pinProblems() -> [String] {
+        let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
+        guard !pin.isEmpty else { return [] }
+        var out: [String] = []
+        if let data = Data(base64Encoded: pin) {
+            if data.count != 32 { out.append(tr("SPKI pin must be a base64 SHA-256 hash (32 bytes).")) }
+        } else {
+            out.append(tr("SPKI pin is not valid base64."))
+        }
+        if !dnsProtocol.isEncrypted { out.append(tr("A pin only applies to encrypted protocols.")) }
         return out
     }
     /// A numeric address, or a name of letters, digits and hyphens: what the DNS proxy takes as a server.
