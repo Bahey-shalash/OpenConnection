@@ -11,11 +11,13 @@ import Testing
         changed.general.builtInBlocklistsInstalled = true
         changed.general.blockAllTraffic = true
         changed.alert.timeoutEnabled = true
+        changed.dnsProxy = "{}"
         let store = SettingsStore(changed)
         store.restoreDefaults()
         var expected = AppSettings()
         expected.general.welcomeShown = true
         expected.general.builtInBlocklistsInstalled = true
+        expected.dnsProxy = "{}"
         #expect(store.settings == expected, "the welcome tour and lists the person deleted stay away")
     }
 

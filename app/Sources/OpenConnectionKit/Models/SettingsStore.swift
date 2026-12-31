@@ -56,6 +56,8 @@ import SwiftUI
         var fresh = AppSettings()
         fresh.general.welcomeShown = settings.general.welcomeShown
         fresh.general.builtInBlocklistsInstalled = settings.general.builtInBlocklistsInstalled
+        // Set up by the app for the DNS proxy, and no choice of the person: without it the proxy would have no settings until the next start.
+        fresh.dnsProxy = settings.dnsProxy
         settings = fresh
     }
 
