@@ -404,6 +404,9 @@ def check_tests(selected, scratch, mode="all"):
     total = xctest_total = testing_total = 0
     extra = {"unit": ["--skip", INTEGRATION_SUFFIX], "integration": ["--filter", INTEGRATION_SUFFIX]}.get(mode, [])
     os.makedirs(scratch, exist_ok=True)
+    # Without a limit the app's 1,500 tests all start at once and take turns on one main thread: on a busy Mac the last ones wait out
+    # their time limits, and a test that goes on after that can wait for ever.
+    os.environ.setdefault("SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH", "12")
     for name in selected:
         say(f"    {name}: swift test ...")
         started = time.time()

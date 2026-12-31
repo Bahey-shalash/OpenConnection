@@ -110,6 +110,10 @@ and the test **stops there**, where an `XCTAssertEqual(try ...)` recorded a fail
 unless `--parallel` is given), so a suite that shares anything with another test must be `.serialized` (which orders only the
 tests of that suite) or stop sharing. `deinit` and `defer` run when the test ends.
 
+**Not all at once.** `check.py` sets `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=12`. Without it the app's tests all start
+together and take turns on one main thread, so on a busy Mac some wait out their time limits and the run can hang. Set it for a
+full `swift test` of the app package too.
+
 ## Process-wide state (the app package)
 
 `.serialized` orders the tests of one suite. It does nothing about a test in another suite, so it cannot protect one test from
