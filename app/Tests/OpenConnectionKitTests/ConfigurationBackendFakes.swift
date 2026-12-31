@@ -51,7 +51,15 @@ actor FakeBackend: ConfigurationBackend {
         return profileState
     }
     func networkStatus() async throws -> NetworkStatus { network }
-    func filterVerification() async throws -> FilterVerificationStatus { verification }
+    private var verificationCallsToLose = 0
+    func loseVerificationCalls(_ count: Int) { verificationCallsToLose = count }
+    func filterVerification() async throws -> FilterVerificationStatus {
+        if verificationCallsToLose > 0 {
+            verificationCallsToLose -= 1
+            throw AgentClientError.timedOut
+        }
+        return verification
+    }
     func trafficStatus() async throws -> TrafficStoreStatus { traffic }
     func subscriptions() async throws -> [SubscriptionInfo] { subs }
     private var refusesLists = false

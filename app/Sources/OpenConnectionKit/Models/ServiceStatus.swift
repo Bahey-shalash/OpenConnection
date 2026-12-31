@@ -18,6 +18,8 @@ import PolicyWire
         if verification != nil || lostVerification { filterVerification = verification }
         lostVerification = verification == nil
     }
+    /// The service is gone, and what it said about the filter says nothing about the one that comes back.
+    func forgetVerification() { (filterVerification, lostVerification) = (nil, false) }
     public internal(set) var trafficStatus: TrafficStoreStatus?
     public internal(set) var subscriptions: [SubscriptionInfo] = []
     /// The file the online list store was set aside under because it could not be read, until a list is added again.
@@ -76,7 +78,7 @@ import PolicyWire
         activeProfileState = nil
         networkStatus = nil
         focus = nil
-        (filterVerification, lostVerification) = (nil, false)
+        forgetVerification()
         trafficStatus = nil
         subscriptions = []
         unreadableSubscriptionStore = nil

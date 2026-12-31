@@ -171,6 +171,7 @@ import PolicyWire
         state = .away(backend)
         settingsSync.cancelScheduled()
         backend.setChangeHandler(nil)
+        status.forgetVerification()
         completeLastEdit(with: repository.notes)
         refusedEdits += pendingOps
         pendingOps = []
