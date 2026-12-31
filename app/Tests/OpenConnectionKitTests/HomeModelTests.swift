@@ -25,6 +25,20 @@ import Testing
         #expect(graph.home.headline == "Your Mac is not protected", "nothing is blocked either when nothing filters")
     }
 
+    @Test("Show All under Blocked Lately lets go of what else narrows the Map, or blocked connections are missing there")
+    func showAllBlockedLetsGoOfOtherNarrowing() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.onlyPrivateRelay = true
+        graph.monitor.geo.toggle("DE||Berlin")
+        graph.monitor.page.list.selection = "process:/usr/bin/curl"
+        graph.monitor.search = "example"
+        graph.home.narrowToBlocked()
+        #expect(graph.monitor.filter == .denied && graph.monitor.range == .day && graph.monitor.search.isEmpty)
+        #expect(!graph.monitor.onlyPrivateRelay)
+        #expect(!graph.monitor.geo.hasSelection)
+        #expect(graph.monitor.page.list.selection == nil)
+    }
+
     @Test("nothing is listed when nothing waits")
     func nothingIsListedWhenNothingWaits() {
         #expect(AppGraph.testing(notifier: RecordingNotifier()).home.needs.isEmpty)

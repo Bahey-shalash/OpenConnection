@@ -195,6 +195,9 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         monitor.filter = .denied
         monitor.range = .day
         monitor.search = ""
+        monitor.onlyPrivateRelay = false
+        monitor.geo.clearSelection()
+        monitor.page.list.selection = nil
     }
     /// When something was blocked last that no list stopped. What a list stops was meant to be stopped, and happens all day: a menu bar item
     /// that shows each would be red for good.
