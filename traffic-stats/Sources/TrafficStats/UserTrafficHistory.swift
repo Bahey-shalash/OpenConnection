@@ -358,8 +358,9 @@ struct UserTrafficHistory: Sendable {
         return spilled
     }
 
+    /// The rows closed longest ago go, then the lowest identifier, so a journal replay drops the same rows.
     mutating func evictClosedConnections() {
-        let closed = connections.filter { $0.value.closedAt >= 0 }.sorted { $0.value.closedAt < $1.value.closedAt }
+        let closed = connections.filter { $0.value.closedAt >= 0 }.sorted { ($0.value.closedAt, $0.key) < ($1.value.closedAt, $1.key) }
         for (id, _) in closed.prefix(max(1, configuration.maxConnections / 10)) { connections.removeValue(forKey: id) }
     }
 
