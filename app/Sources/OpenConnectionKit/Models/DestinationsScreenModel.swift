@@ -125,7 +125,8 @@ public struct DestinationsScreenState {
             if let countryFilter, row.record.country != countryFilter { return false }
             if q.isEmpty { return true }
             let r = row.record
-            return ([r.processPath, r.destination, r.country ?? "", r.city ?? "", row.place] + r.addresses).contains { $0.lowercased().contains(q) }
+            let fields = [row.program, r.processPath, r.destination, r.country ?? "", r.city ?? "", row.place]
+            return (fields + r.addresses).contains { $0.lowercased().contains(q) }
         }.sorted(using: sortOrder)
         guard let heldOrder else { return sorted }
         let places = Dictionary(heldOrder.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })

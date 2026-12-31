@@ -31,7 +31,9 @@ public enum MonitorAggregator {
                 return false
             }
             if q.isEmpty { return true }
-            return [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""].contains {
+            // The list calls a part of macOS by what it does, so that name is searched as well.
+            let names = [c.processName, c.viaName ?? ""]
+            return (names + [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""]).contains {
                 $0.lowercased().contains(q)
             }
         }

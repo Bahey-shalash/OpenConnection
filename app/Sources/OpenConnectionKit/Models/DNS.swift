@@ -355,7 +355,8 @@ extension DNSLogOutcome {
             if errorsOnly && !e.outcome.isError { return false }
             if blockedOnly && e.outcome != .blocked { return false }
             if q.isEmpty { return true }
-            return [e.name, e.process ?? "", e.resolver ?? "", e.dnsProtocol?.rawValue ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue]
+            let app = e.process.map(AppName.of) ?? ""
+            return [e.name, app, e.process ?? "", e.resolver ?? "", e.dnsProtocol?.rawValue ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue]
                 .contains {
                     $0.lowercased().contains(q)
                 }
