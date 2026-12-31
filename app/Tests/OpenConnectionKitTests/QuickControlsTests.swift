@@ -40,6 +40,25 @@ import Testing
         #expect(model.home.headline == "Your Mac is not protected")
     }
 
+    /// The filter goes by "Block the connection" while protection is on, and lets everything through without the service otherwise.
+    @Test(
+        "without the service everything is blocked only when that was chosen for connections nobody can decide",
+        arguments: [
+            (FilterFailMode.denyAll, true, true), (.denyAll, false, false), (.denyOnOverload, true, false), (.allow, true, false)
+        ])
+    func blockingWithoutADecisionIsSaid(mode: FilterFailMode, isOn: Bool, isBlocked: Bool) async {
+        let graph = AppGraph.testing()
+        var runs = true
+        graph.controls.filterRuns = { runs }
+        graph.controls.switchFilterOff = { runs = false }
+        graph.store.settings.general.filterFailMode = mode
+        graph.controls.filterEnabled = isOn
+        #expect(graph.controls.isHeldClosed == isBlocked)
+        #expect((graph.home.headline == "Every new connection is blocked") == isBlocked)
+        await graph.controls.letEverythingThrough()
+        #expect(!graph.controls.isHeldClosed, "with the filter off nothing blocks")
+    }
+
     @Test("protection that is switched off for a while says when it is on again")
     func aPauseSaysWhenItEnds() {
         let clock = ManualClock()

@@ -57,10 +57,11 @@ import PolicyCore
     }
     /// The service went away a moment ago and is expected back at once.
     var isReturning: Bool { beforeLoss != nil }
-    /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left. The switches
-    /// here cannot change that, because the service carries them out.
+    /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left, or whatever
+    /// nobody can decide is to be blocked. The switches here cannot change that, because the service carries them out.
     public var isHeldClosed: Bool {
-        state(filterEnabled: true) == .noService && filterRuns() && (blockAllTraffic || filterEnabled && operationMode == .silentDeny)
+        let blocksWithoutService = operationMode == .silentDeny || store.settings.general.filterFailMode == .denyAll
+        return state(filterEnabled: true) == .noService && filterRuns() && (blockAllTraffic || filterEnabled && blocksWithoutService)
     }
     /// The switches do something now. The service carries them out, so while it is away they would only say what is not so.
     public var canSwitch: Bool { !store.mirror.serviceAway && !isHeldClosed && !isReading }
