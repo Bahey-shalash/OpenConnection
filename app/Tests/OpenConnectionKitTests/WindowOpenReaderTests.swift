@@ -46,6 +46,22 @@ import Testing
         window.close()
         #expect(HeavyView.alive == 0)
     }
+
+    @Test("a text left being edited in another window, or in a closed one, no longer takes Undo")
+    func textInAWindowThatIsNotInFrontDoesNotTakeUndo() {
+        let (writing, other) = (window(), window())
+        let text = NSTextView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        writing.contentView?.addSubview(text)
+        let watch = TypingWatch()
+        NotificationCenter.default.post(name: NSText.didBeginEditingNotification, object: text)
+        #expect(watch.isTyping)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: other)
+        #expect(!watch.isTyping)
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: writing)
+        #expect(watch.isTyping, "the text is still being edited where the person left it")
+        writing.close()
+        #expect(!watch.isTyping)
+    }
 }
 
 private struct HeldWhileOpen: View {
