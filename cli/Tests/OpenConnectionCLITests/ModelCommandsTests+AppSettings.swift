@@ -28,7 +28,9 @@ extension ModelCommandsTests {
             let run = await invoke(["restore-model", "/tmp/app.lsbackup"], service: target, files: try appBackup())
             #expect(run.status == 0, "\(run.err)")
             let stored = try JSONValue.parse(target.settingsData)
-            #expect(stored.lookup("settings.dnsProxy") == .string("from the file"), "\(stored)")
+            #expect(stored.lookup("settings.general") != nil, "\(stored)")
+            // The proxy's text is written by the Mac it runs on, and no page shows it.
+            #expect(stored.lookup("settings.dnsProxy") == (before.isEmpty ? nil : .string("in force")), "\(stored)")
             #expect(stored.lookup("settings.general.filterEnabled") != .bool(false), "a file does not switch protection off")
             #expect(stored.lookup("settings.update.lastChecked") == nil, "a number where the service's object has a written date")
             #expect(stored.lookup("openconnection-settings") == nil, "nothing reads that key there")

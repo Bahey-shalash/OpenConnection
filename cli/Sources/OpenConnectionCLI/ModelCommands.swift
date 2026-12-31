@@ -271,6 +271,8 @@ enum ModelCommands {
     private static func keepProgramAccess(of current: JSONValue, in restored: inout JSONValue, terminalStaysOn: Bool) {
         let security = "settings.security."
         for key in ["programAccess", "programAccessUntil", "allowProgramAnswers"] { restored.set(security + key, to: current.lookup(security + key)) }
+        // What the DNS proxy runs with is written by this Mac from the DNS settings. A file's text would replace it where no page shows it.
+        restored.set("settings.dnsProxy", to: current.lookup("settings.dnsProxy"))
         let now = ServiceSettings(json: current.encoded())
         let file = ServiceSettings(json: restored.encoded())
         func setSwitch(_ name: String, flat: String, _ on: Bool) {
