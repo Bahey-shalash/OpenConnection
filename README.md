@@ -229,14 +229,18 @@ Activity Monitor shows as Memory. Right after it starts, the service takes up to
 
 ### Does it slow my internet down?
 
-**Your downloads don't pass through OpenConnection**, on Wi-Fi or on a cable. Think of someone at the door, not of a checkpoint on the road. When an app
-wants to open a connection, OpenConnection answers one question: may it? After a yes, macOS moves the data itself.
+**No. Your downloads don't pass through OpenConnection**, on Wi-Fi or on a cable. Think of someone at the door, not of a checkpoint on the road. When
+an app wants to open a connection, OpenConnection answers one question: may it? After a yes, macOS moves the data itself.
 
 - **No detour.** Your traffic isn't sent through another server. OpenConnection is not a VPN.
-- **The cost is that first question**, once for each new connection, and a check of each name that is looked up.
+- **The cost is that first question**, once for each new connection, and a check of each name that is looked up. In our test, opening a
+  connection took 1.4 thousandths of a second, question included.
 - **Pages can even load less**, because blocked ads and trackers are never downloaded.
 
 In *Ask* mode, a new app waits until you have answered. That is the question waiting for you, not a slow connection.
+
+<sub>Measured on 31 December 2026 in a virtual Mac, with a list of about 85,000 sites switched on. The connections went to a router one step away.
+During 200 MB of downloads, at about 3 MB per second, the filter used 0.02 seconds of processor time and the service 0.09.</sub>
 
 ## Built not to fail
 
