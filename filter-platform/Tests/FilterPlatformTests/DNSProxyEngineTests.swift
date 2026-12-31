@@ -197,6 +197,21 @@ struct DNSProxyEngineTests {
         await engine.stop()
     }
 
+    /// Every process has its own audit token, so the limit of one program does not hold for a program that runs as several.
+    @Test("a program that runs as several processes leaves room for the others")
+    func aProgramOfSeveralProcessesLeavesRoomForTheOthers() async throws {
+        let limits = DNSProxyLimits(maximumFlows: 32, maximumFlowsPerProgram: 16, idleTimeout: 5)
+        let engine = engine(limits: limits)
+        func opened(by process: UInt8) -> Int {
+            (0..<limits.maximumFlows).count { _ in engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: Data(repeating: process, count: 32)) }
+        }
+        #expect(opened(by: 1) == limits.maximumFlowsPerProgram, "a program alone gets all that one may have")
+        #expect(opened(by: 2) > 0)
+        #expect(opened(by: 3) > 0)
+        #expect(engine.acceptDatagramFlow(FakeDatagramFlow(), appAuditToken: token), "a program without any flow still gets one")
+        await engine.stop()
+    }
+
     /// The proxy runs all day with some flows always open: a watch that wakes every second for each of them keeps the Mac awake for nothing.
     @Test("the idle watch sleeps until the flow could be idle, and traffic moves that moment")
     func theIdleWatchSleepsUntilTheFlowCouldBeIdle() async throws {

@@ -24,7 +24,8 @@ public protocol DNSStreamIO: DNSFlowIO {
 
 struct DNSProxyLimits: Equatable, Sendable {
     var maximumFlows = 512
-    /// A program that opens more gets no answer for them. mDNSResponder asks for nearly everybody, so it must not run into this.
+    /// A program that opens more gets no answer for them. mDNSResponder asks for nearly everybody, so it must not run into this. It counts one
+    /// process; `DNSProxyEngine` also keeps places free from a program that runs as several.
     var maximumFlowsPerProgram = 256
     var maximumQueriesInFlightPerFlow = 32
     var idleTimeout: TimeInterval = 30
@@ -135,7 +136,10 @@ public final class DNSProxyEngine: Sendable {
     private func start(for program: Data?, _ body: @escaping @Sendable () async -> Void) -> Bool {
         state.withLock { state in
             let open = state.flowsByProgram[program] ?? 0
-            guard !state.stopped, state.sessions.count < limits.maximumFlows, open < limits.maximumFlowsPerProgram else { return false }
+            // Nobody may hold more than is still free. The more processes a program fills, the less each new one gets, so that the last places
+            // go to those that hold few.
+            let free = limits.maximumFlows - state.sessions.count
+            guard !state.stopped, free > 0, open <= free, open < limits.maximumFlowsPerProgram else { return false }
             let id = UUID()
             state.flowsByProgram[program] = open + 1
             state.sessions[id] = Task { [weak self] in
