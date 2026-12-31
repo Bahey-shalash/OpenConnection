@@ -52,6 +52,14 @@ struct GeoDatabaseTests {
         #expect(db.lookup("::ffff:8.8.9.9") == nil)
     }
 
+    @Test("an IPv4 server reached through the NAT64 prefix is where its IPv4 address is")
+    func nat64AddressesAreLookedUpAsIPv4() throws {
+        let db = try Fixture.database()
+        #expect(db.lookup("64:ff9b::808:808")?.city == "Mountain View")
+        #expect(db.lookup("64:ff9b::8.8.8.8")?.city == "Mountain View")
+        #expect(db.lookup("64:ff9b:1::808:808") == nil, "only the well-known prefix says that the last bytes are an IPv4 address")
+    }
+
     @Test("where two IPv6 ranges share a /64 the later one wins it")
     func ipv6PrefixTruncationLaterRangeWinsTheSharedPrefix() throws {
         let db = try Fixture.database()

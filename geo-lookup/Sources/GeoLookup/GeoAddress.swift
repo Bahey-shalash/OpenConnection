@@ -11,7 +11,10 @@ enum GeoAddress {
         if text.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 { return .v4(UInt32(bigEndian: v4.s_addr)) }
         if text.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 {
             let bytes = withUnsafeBytes(of: &v6) { Array($0) }
-            if bytes[0..<10].allSatisfy({ $0 == 0 }), bytes[10] == 0xff, bytes[11] == 0xff {
+            // NAT64 (RFC 6052): on a network with only IPv6 an IPv4 server appears behind 64:ff9b::/96.
+            let mapped = bytes[0..<10].allSatisfy({ $0 == 0 }) && bytes[10] == 0xff && bytes[11] == 0xff
+            let translated = bytes[0..<4].elementsEqual([0, 0x64, 0xff, 0x9b]) && bytes[4..<12].allSatisfy({ $0 == 0 })
+            if mapped || translated {
                 return .v4(UInt32(bytes[12]) << 24 | UInt32(bytes[13]) << 16 | UInt32(bytes[14]) << 8 | UInt32(bytes[15]))
             }
             var high: UInt64 = 0
