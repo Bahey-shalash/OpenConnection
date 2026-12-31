@@ -104,11 +104,7 @@ struct BackupWizardView: View {
                         @Bindable var choice = backup
                         Toggle("Make that account's rules mine instead", isOn: $choice.takesOver).toggleStyle(.checkbox)
                     }
-                    if let m = r.versionMismatch {
-                        ToolNote(
-                            m.found.map { "The file comes from another version than OpenConnection knows (\($0) instead of \(m.expected)). It is still read." }
-                                ?? "The file does not say which version it comes from. It is still read.")
-                    }
+                    if let note = controller.versionNote { ToolNote(note) }
                 }
                 if controller.loss.isEmpty {
                     Label("Nothing is lost.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow)

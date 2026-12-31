@@ -320,6 +320,13 @@ public struct LoadedRules: Equatable, Sendable {
     public var loss: [LSBackupFinding] { preview?.report.lossFindings ?? [] }
     /// Rules of the file that nobody has approved yet. They stay new.
     public var newRules: Int { preview?.configuration.policy.rules.individual.count { $0.isApproved == false } ?? 0 }
+    /// What the review page says about a file of another version of the format.
+    var versionNote: String? {
+        guard let mismatch = preview?.report.versionMismatch else { return nil }
+        guard let found = mismatch.found else { return tr("The file does not say which version it comes from. It is still read.") }
+        return tr(
+            "The file comes from another version than OpenConnection knows (%@ instead of %@). It is still read.", String(found), String(mismatch.expected))
+    }
     public var notes: [LSBackupFinding] { (preview?.report.findings ?? []).filter { !$0.isLoss } }
 
     /// Authorizes, keeps a copy of what is there, then replaces the configuration through the same revision-checked path an

@@ -119,6 +119,20 @@ extension BackupControllerTests {
         #expect(try !isNew("new.example"))
     }
 
+    @Test("the note about a file of another version is translated", .shippedCatalogue("de"))
+    func noteAboutAnotherVersionIsTranslated() throws {
+        let store = makeStore()
+        try store.add(domainRule())
+        let export = try wizard(store).exportBackup(lossless: true)
+        var fields = try #require(JSONSerialization.jsonObject(with: export.data) as? [String: Any])
+        fields["bundleVersion"] = 1
+        let other = try JSONSerialization.data(withJSONObject: fields)
+        let wizard = wizard(store)
+        wizard.choose(data: other, name: "x.lsbackup")
+        #expect(wizard.versionNote?.hasPrefix("Die Datei stammt von einer anderen Version") == true, "\(wizard.versionNote ?? "none")")
+        #expect(wizard.versionNote?.contains("(1 statt ") == true)
+    }
+
     @Test("the sites I blocked are still mine after a restore on another Mac, and more can be blocked")
     func restoreKeepsMyBlocklistMine() throws {
         let origin = makeStore()
