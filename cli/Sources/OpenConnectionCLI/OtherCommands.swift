@@ -55,6 +55,8 @@ enum OtherCommands {
         }
         if args.value("current-password") != nil { ctx.err("note: -c is ignored; the service re-encrypts from the key it holds") }
         if args.flag("dry-run") {
+            let current = try await service.revisions().revision
+            guard expected == current else { throw CLIError.failure("the service is at revision \(current), not \(expected); nothing changed") }
             ctx.out("Would re-encrypt the configuration at revision \(expected) under key '\(newKey)'. Nothing was changed.")
             return
         }
