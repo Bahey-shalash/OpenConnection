@@ -104,11 +104,49 @@ extension CatalogueTests {
     }
 
     /// The literal text that views hand to SwiftUI or to the components that look it up (`Note`, `Banner`, `SettingsRow` and so on) is a
-    /// catalogue key. An interpolation stands for a placeholder of any kind. Literals joined with `+` count as one; a multi-line literal is
-    /// not scanned.
+    /// catalogue key. An interpolation stands for a placeholder of any kind. Literals joined with `+` count as one; the next test reads the
+    /// multi-line ones.
     @Test("every literal text a view shows is in the catalogue")
     func everyLiteralTextAViewShowsIsInTheCatalogue() throws {
         let catalogue = try ShippedCatalogue.cached()
+        let start = try NSRegularExpression(pattern: Self.beforeText + "\"(?!\"\")")
+        var missing: Set<String> = []
+        var checked = 0
+        for file in try sources() where file.name != "SettingsPane.swift" {
+            let text = file.text
+            for m in start.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
+                guard let key = Self.literal(in: text, after: Range(m.range, in: text)!.upperBound), Self.isText(key) else { continue }
+                checked += 1
+                if !Self.holds(catalogue, key) { missing.insert("\(file.name): \(key.replacingOccurrences(of: Self.hole, with: "\\(…)"))") }
+            }
+        }
+        #expect(checked > 600, "the scan finds the literals")
+        #expect(missing.sorted() == [])
+    }
+
+    @Test("every text a view shows that is written over several lines is in the catalogue")
+    func everyMultiLineTextAViewShowsIsInTheCatalogue() throws {
+        let catalogue = try ShippedCatalogue.cached()
+        let block = try NSRegularExpression(pattern: Self.beforeText + #""""\n([\s\S]*?)\n\s*""""#)
+        var missing: Set<String> = []
+        var checked = 0
+        for file in try sources() {
+            for m in block.matches(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)) {
+                // As one line in plain quotes.
+                let written = String(file.text[Range(m.range(at: 1), in: file.text)!]).trimmingCharacters(in: .whitespaces)
+                let joined = written.replacingOccurrences(of: #"\\\n\s*"#, with: "", options: .regularExpression)
+                let line = joined.replacingOccurrences(of: "\"", with: "\\\"") + "\""
+                guard let key = Self.literal(in: line, after: line.startIndex), Self.isText(key) else { continue }
+                checked += 1
+                if !Self.holds(catalogue, key) { missing.insert("\(file.name): \(key.replacingOccurrences(of: Self.hole, with: "\\(…)"))") }
+            }
+        }
+        #expect(checked > 10, "the scan finds the literals")
+        #expect(missing.sorted() == [])
+    }
+
+    /// What stands before a text that a view shows: the view, the component or the modifier that takes it, or the name of the parameter.
+    private static let beforeText: String = {
         let views = [
             "Text", "Button", "Label", "Toggle", "Picker", "Section", "TextField", "LabeledContent", "Menu", "Link", "ProgressView", "Stepper",
             "ContentUnavailableView"
@@ -120,24 +158,14 @@ extension CatalogueTests {
         let modifiers = ["help", "navigationTitle", "accessibilityLabel", "confirmationDialog", "alert"]
         let call = "(?:\\b(?:" + (views + components).joined(separator: "|") + ")\\(|\\.(?:" + modifiers.joined(separator: "|") + ")\\()"
         let named = #"(?:\b(?:label|title|detail|text|subtitle|caption|prompt|button): )"#
-        let start = try NSRegularExpression(pattern: "(?:\(call)|\(named))\\s*\"(?!\"\")")
-        var missing: Set<String> = []
-        var checked = 0
-        for file in try sources() where file.name != "SettingsPane.swift" {
-            let text = file.text
-            for m in start.matches(in: text, range: NSRange(text.startIndex..., in: text)) {
-                guard let key = Self.literal(in: text, after: Range(m.range, in: text)!.upperBound), Self.isText(key) else { continue }
-                checked += 1
-                // With an interpolation a literal percent sign is a format escape in the key.
-                let shaped = key.contains(Self.hole) ? key.replacingOccurrences(of: "%", with: "%%") : key
-                let found = key.contains(Self.hole) ? catalogue.strings.keys.contains { Self.matches(shaped, $0) } : catalogue.strings[key] != nil
-                if !found { missing.insert("\(file.name): \(key.replacingOccurrences(of: Self.hole, with: "\\(…)"))") }
-            }
-        }
-        #expect(checked > 600, "the scan finds the literals")
-        #expect(missing.sorted() == [])
+        return "(?:\(call)|\(named))\\s*"
+    }()
+    private static func holds(_ catalogue: ShippedCatalogue, _ key: String) -> Bool {
+        guard key.contains(hole) else { return catalogue.strings[key] != nil }
+        // With an interpolation a literal percent sign is a format escape in the key.
+        let shaped = key.replacingOccurrences(of: "%", with: "%%")
+        return catalogue.strings.keys.contains { matches(shaped, $0) }
     }
-
     private static let hole = "\u{0}"
     private static func isText(_ key: String) -> Bool {
         key.range(of: "[A-Za-z]{3}", options: .regularExpression) != nil && !key.hasPrefix("http") && !key.hasPrefix("com.") && !key.hasSuffix(".example.com")

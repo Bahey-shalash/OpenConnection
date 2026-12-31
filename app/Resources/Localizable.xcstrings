@@ -21340,13 +21340,13 @@
         }
       }
     },
-    "This deletes the recorded connections, charts, places and DNS lookups of every user on this Mac, and empties the file. It cannot be undone. Your rules stay.": {
+    "This deletes the recorded connections, charts, places and DNS lookups of every user on this Mac, and any places file an older version left. It cannot be undone. Your rules stay.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Damit werden die aufgezeichneten Verbindungen, Diagramme, Orte und DNS-Abfragen aller Benutzer dieses Macs gelöscht und die Datei geleert. Das lässt sich nicht rückgängig machen. Ihre Regeln bleiben."
+            "value": "Damit werden die aufgezeichneten Verbindungen, Diagramme, Orte und DNS-Abfragen aller Benutzer dieses Macs gelöscht, ebenso eine Ortsdatei einer älteren Version. Das lässt sich nicht rückgängig machen. Ihre Regeln bleiben."
           }
         }
       }
