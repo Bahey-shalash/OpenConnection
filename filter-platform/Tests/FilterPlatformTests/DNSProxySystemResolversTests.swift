@@ -64,6 +64,15 @@ struct DNSProxySystemResolversTests {
         #expect(scoped.first?.resolvers.primary.host == "10.8.0.1" && scoped.first?.resolvers.secondary?.host == "10.8.0.2")
     }
 
+    /// Its server became the one for every name, so a company's server heard of all the sites visited.
+    @Test("a resolver for names that cannot be read is not the one for all others")
+    func aResolverForUnreadableNamesIsNotTheGeneralOne() throws {
+        let vpn = NEDNSSettings(servers: ["10.8.0.1"])
+        vpn.matchDomains = ["*.corp.example"]
+        #expect(try DNSProxySystemResolvers.endpoints(from: [vpn, NEDNSSettings(servers: ["192.0.2.1"])]).primary.host == "192.0.2.1")
+        #expect(throws: DNSProxyError.noUsableSystemResolver) { try DNSProxySystemResolvers.endpoints(from: [vpn]) }
+    }
+
     @Test("the services macOS knows give their match domains, never their search domains")
     func servicesGiveTheirMatchDomains() {
         let services: [String: [String: Any]] = [

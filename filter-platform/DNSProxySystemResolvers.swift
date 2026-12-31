@@ -9,7 +9,7 @@ import DNSResolver
 enum DNSProxySystemResolvers {
     static func endpoints(from settings: [NEDNSSettings]?) throws -> DNSRoutedUpstream.SystemResolvers {
         // An entry for some names only is no resolver for the others (see `scoped`).
-        try pair((settings ?? []).filter { scope($0).isEmpty }.flatMap(endpoints))
+        try pair((settings ?? []).filter { isForAllNames($0.matchDomains) }.flatMap(endpoints))
     }
     private static func endpoints(_ entry: NEDNSSettings) -> [ResolverEndpoint] {
         entry.servers.compactMap { server in
@@ -33,11 +33,11 @@ enum DNSProxySystemResolvers {
         guard let primary = endpoints.first else { throw DNSProxyError.noUsableSystemResolver }
         return (primary, endpoints.first { $0 != primary })
     }
-    /// The names an entry is for; none when it is for all of them, which an empty name among them says too.
-    private static func scope(_ entry: NEDNSSettings) -> [DNSDomain] { domains(entry.matchDomains) }
+    /// An empty name among them stands for all names. Names that cannot be read do not.
+    private static func isForAllNames(_ names: [String]?) -> Bool { names.map { $0.isEmpty || $0.contains("") } ?? true }
+    /// The names an entry is for; none when it is for all of them.
     private static func domains(_ names: [String]?) -> [DNSDomain] {
-        guard let names, !names.contains("") else { return [] }
-        return names.compactMap(DNSDomain.init)
+        isForAllNames(names) ? [] : (names ?? []).compactMap(DNSDomain.init)
     }
     /// The resolvers macOS itself uses (`State:/Network/Global/DNS`, plain DNS). `systemDNSSettings` stayed empty for the whole
     /// life of the proxy in the test VM, while mDNSResponder kept sending its queries to these servers.
@@ -59,7 +59,7 @@ enum DNSProxySystemResolvers {
     /// services macOS has a DNS configuration for (`SupplementalMatchDomains`). A search domain is not one: any network can send those.
     static func scoped(_ settings: [NEDNSSettings]?) -> [DNSScopedResolvers] {
         let entries = (settings ?? []).flatMap { entry in
-            scope(entry).compactMap { domain in (try? pair(endpoints(entry))).map { DNSScopedResolvers(domain: domain, resolvers: $0) } }
+            domains(entry.matchDomains).compactMap { domain in (try? pair(endpoints(entry))).map { DNSScopedResolvers(domain: domain, resolvers: $0) } }
         }
         return entries + scoped(fromServices: serviceConfigurations())
     }
