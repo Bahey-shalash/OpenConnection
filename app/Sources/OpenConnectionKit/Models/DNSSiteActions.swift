@@ -17,11 +17,15 @@ extension RuleRepository {
     func siteAccess(of name: String, blockedBy ruleID: String? = nil) -> DNSSiteAccess {
         let name = name.lowercased()
         let covered = { (site: String) in name == site || name.hasSuffix("." + site) }
+        let deciding = ruleID.flatMap { rule($0) }
+        let list = blocklists.first { $0.id == deciding?.groupID }?.id
         let allowed = allowedSites.contains { site in
             (site.name == name || site.includesSubdomains && covered(site.name)) && (site.profiles?.contains { $0 == activeProfileID } ?? true)
+                // A list added after the "Allow" still blocks the name, and can still be told to leave it out.
+                && (list.map(site.lists.contains) ?? true)
         }
         if allowed { return .allowed }
-        if let rule = ruleID.flatMap({ rule($0) }), rule.action == .deny, !blocklists.contains(where: { $0.id == rule.groupID }) { return .ownRule }
+        if deciding?.action == .deny, list == nil { return .ownRule }
         let mine = blocklists.first { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }
         let onIt = mine.map { list in rules(inGroup: list.id).contains { $0.enabled != false && $0.destination?.value.map { covered($0.lowercased()) } == true }
         }

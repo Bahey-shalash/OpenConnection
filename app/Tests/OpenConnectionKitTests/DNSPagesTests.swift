@@ -38,6 +38,18 @@ struct DNSPagesTests {
         #expect(scale.upperBound >= (longest ?? 0) * 1.15 && scale.upperBound > 0)
     }
 
+    @Test("a site allowed in one list is not called allowed where another list blocks it, so it can be allowed there too")
+    func aListThatHasNoExceptionStillBlocks() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        try DNSSiteActions.allow(["ads.example.com"], in: repository, history: graph.history)
+        let later = try graph.store.importBlocklist(Data("ads.example.com\n".utf8), name: "Later").group.id
+        let blocking = try #require(repository.rules(inGroup: later).first).id
+        #expect(repository.siteAccess(of: "ads.example.com", blockedBy: blocking) == .open)
+        try DNSSiteActions.allow(["ads.example.com"], in: repository, history: graph.history)
+        #expect(repository.siteAccess(of: "ads.example.com", blockedBy: blocking) == .allowed)
+    }
+
     @Test("blocking a site puts it on My Blocklist and can be undone")
     func blockingASiteCanBeUndone() throws {
         let graph = try graph()
