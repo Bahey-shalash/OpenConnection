@@ -217,7 +217,7 @@ import PolicyWire
             queue.dropSettled()
             frontLeft()
             receipt = AlertReceipt(
-                app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
+                app: answer.subject(of: request), processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
                 reversible: answer.priority == 0, unsaved: unsaved)
             if queue.current == nil { parting = receipt }
             answersGiven += 1

@@ -56,4 +56,19 @@ import Testing
         graph.alerts.enqueue(request(.incoming))
         #expect(graph.home.needs.first?.title == "sshd wants to accept an incoming connection from 203.0.113.7")
     }
+
+    @Test("the program that connects for another is named with it, and a block of the app with every helper names the app", .shippedCatalogue())
+    func theHelperIsNamed() async {
+        let request = AlertRequest(
+            flowID: "f", processPath: "/usr/bin/xcodebuild", processCodeID: "com.apple.dt.xcodebuild", helperPath: "/usr/bin/git",
+            helperCodeID: "com.apple.git", remoteAddress: "203.0.113.7", remotePort: 443)
+        #expect(AlertRuleBuilder.summary(for: request) == "xcodebuild via git wants to connect to 203.0.113.7 on port 443")
+        let alerts = alerts(request)
+        #expect(notifier.posted.map(\.body) == ["xcodebuild via git → 203.0.113.7"])
+        await alerts.submit(.allow)
+        #expect(alerts.receipt?.app == "xcodebuild via git" && alerts.status.hasPrefix("Allowed xcodebuild via git to 203.0.113.7."))
+        alerts.enqueue(request)
+        await alerts.denyAnyConnection()
+        #expect(alerts.receipt?.app == "xcodebuild")
+    }
 }

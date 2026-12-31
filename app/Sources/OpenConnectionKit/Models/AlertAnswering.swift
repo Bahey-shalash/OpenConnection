@@ -16,6 +16,8 @@ struct AlertAnswer: Equatable {
     /// The rule covers the app with every helper, not only the one that asked (the deny-any-connection panel).
     var everyHelper = false
     var origin = Origin.person
+    /// Whom the answer is about.
+    func subject(of request: AlertRequest) -> String { everyHelper ? request.processName : request.whoAsks }
     var isAutomatic: Bool { origin != .person }
     var sendsRule: Bool { if case .timer(let sends) = origin { sends } else { true } }
 }
@@ -78,7 +80,7 @@ struct AlertAnswer: Equatable {
             return .kept(Self.describe(error, serviceStores: serviceStores && rule != nil))
         }
         queue.remove([request.id])
-        var message = Self.said(answer.action, about: request)
+        var message = Self.said(answer, about: request)
         var storedID: String?
         var unsaved: String?
         if let rule {
@@ -96,13 +98,13 @@ struct AlertAnswer: Equatable {
             var saved: Rule?
             try context.recording(tr("Answer")) { saved = try authoring.add(rule, approved: approved) }
             queue.remove([request.id])
-            return .answered(Self.said(answer.action, about: request), rule: rule, storedID: saved?.id)
+            return .answered(Self.said(answer, about: request), rule: rule, storedID: saved?.id)
         } catch { return .kept(tr("The rule was not saved: %@", errorText(error))) }
     }
     /// What an answer that counted did.
-    private static func said(_ action: Action, about request: AlertRequest) -> String {
-        let (app, place) = (request.processName, request.displayHost)
-        return switch (request.direction == .incoming, request.isLate, action == .allow) {
+    private static func said(_ answer: AlertAnswer, about request: AlertRequest) -> String {
+        let (app, place) = (answer.subject(of: request), request.displayHost)
+        return switch (request.direction == .incoming, request.isLate, answer.action == .allow) {
         case (false, false, true): tr("Allowed %@ to %@.", app, place)
         case (false, false, false): tr("Blocked %@ from connecting to %@.", app, place)
         case (false, true, true): tr("%@ can connect to %@ from its next try on.", app, place)

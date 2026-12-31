@@ -158,7 +158,7 @@ public enum AlertRuleBuilder {
     /// Domain suffix of a hostname from the Public Suffix List when the app can find it, else the last two labels.
     public static func registrableDomain(_ host: String) -> String? { RegistrableDomain.of(host) }
     public static func summary(for request: AlertRequest) -> String {
-        let name = request.processName
+        let name = request.whoAsks
         let host = request.displayHost
         let port = request.remotePort.map(String.init)
         if request.direction == .incoming {
