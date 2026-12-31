@@ -4,9 +4,9 @@ import Foundation
 /// says who wrote the program, not who wrote the script, so "Allow apps from Apple" does not cover them.
 public enum ScriptingTools {
     static let names: Set<String> = [
-        "perl", "python", "ruby", "php", "osascript", "tclsh", "wish", "expect", "swift",  // interpreters
+        "perl", "python", "ruby", "php", "osascript", "tclsh", "wish", "expect", "swift", "swift-frontend",  // interpreters
         "sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh",  // shells
-        "curl", "nc", "ssh", "scp", "sftp", "rsync", "openrsync", "openssl", "ftp", "tftp", "telnet"  // transfer tools
+        "curl", "nscurl", "git-remote-http", "nc", "ssh", "scp", "sftp", "rsync", "openrsync", "openssl", "ftp", "tftp", "telnet"  // transfer tools
     ]
 
     /// Whether the signature's code identifier or the file name is one of the tools, whatever its version (`com.apple.perl5`,
