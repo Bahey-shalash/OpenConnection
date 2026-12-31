@@ -5,7 +5,7 @@
 > [fix-waves.md](fix-waves.md), [defects.md](defects.md), the "Not wired" lines of `deployment/dead-code-allow.txt`, the "split
 > planned" rows of [size-review.md](size-review.md), and a review of the code itself ([rule-status.md](rule-status.md)).
 
-The list has 99 items in four groups: 24 need an owner decision, 30 are real defects or gaps, 15 are left from the UI rebuild and
+The list has 100 items in four groups: 24 need an owner decision, 31 are real defects or gaps, 15 are left from the UI rebuild and
 30 are remaining refactors (updated 31 December 2026: an uninstall can take all data along, demonstration content and developer switches are out of distribution builds, and the
 question about a new network and what it is answered with work). Each item is one line and names where it is recorded. Behind the refactors are the 309
 findings of the audit that are still open: [finding-status.md](finding-status.md) lists every one of the 538 with its status, and the area
@@ -122,6 +122,9 @@ in rule-status.md.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.
+- The Wi-Fi login page behind an encrypted system resolver (a configuration profile) has not been tried on a real login network. Before the login the
+  network's own servers are asked for the login names, unencrypted. The tests cover the routing, not the reading of those servers from the settings
+  macOS keeps (`DNSProxySystemResolvers.ofNetwork`). Needs a run in the test VM with such a profile and a network that has a login page.
 - On the very first start ever, or if the saved DNS settings cannot be read, a proxy with the service down still uses cleartext system DNS until the
   service answers. Owner's choice of 2 November 2026: accepted, against blocking DNS. Recorded in DNSProxyProvider.swift.
 - The shared DoH pool: `HTTPSDNSTransport.sharedPool` and `sharedSessions` are process-wide statics reached by `public init()`,
