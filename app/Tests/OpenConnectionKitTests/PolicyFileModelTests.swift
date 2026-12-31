@@ -3,6 +3,7 @@ import PolicyCore
 import PolicyWire
 import PortsTestSupport
 import SharedTestSupport
+import SwiftUI
 import Testing
 @testable import OpenConnectionKit
 
@@ -28,6 +29,23 @@ import Testing
         let losses = await model.export(["ads"], to: folder)
         #expect(try String(contentsOf: folder.appendingPathComponent("ads.txt"), encoding: .utf8) == "ads.example\n")
         #expect(losses?.count == 1)
+    }
+
+    @Test("the sheet grows with a long problem, so that its buttons stay in sight")
+    func theSheetHoldsALongProblem() async throws {
+        let scratch = ScratchFolder("policy-problem")
+        let file = try scratch.directory().appendingPathComponent("policy.json")
+        try Data(#"{"schema": 1, "mode": "enforce", "lists": [{"id": "ads", "path": "ads.txt"}]}"#.utf8).write(to: file)
+        let graph = AppGraph.testing()
+        let backend = FakeBackend()
+        await backend.setPush(false)
+        await graph.store.attach(backend)
+        func height(_ view: some View) -> CGFloat { NSHostingView(rootView: view.appParts(graph)).fittingSize.height }
+        let empty = height(PolicyFileSheet())
+        await graph.policyFile.open(file)
+        let problem = try #require(graph.policyFile.problem)
+        #expect(height(PolicyFileSheet()) >= empty + height(ProblemText(problem).frame(width: 500)) - 60, "60 points are free without a problem")
+        #expect(height(PolicyFileSheet()) > 170)
     }
 
     @Test("a policy file opened after the one before was cancelled is the one shown")

@@ -43,11 +43,12 @@ struct PolicyFileSheet: View {
                 }
             }
             .transition(.opacity)
+            // A file that cannot be read may name several lists and what is wrong with each.
             if let problem = model.problem { ProblemText(problem) }
             Spacer(minLength: 0)
             HStack { buttons }
         }
-        .padding(Theme.Spacing.pt20).frame(width: 540, height: model.page == .review ? 560 : 170)
+        .padding(Theme.Spacing.pt20).frame(width: 540).frame(minHeight: 170).frame(height: model.page == .review ? 560 : nil)
         .motion(.standard, value: model.page).motion(.standard, value: model.problem)
         .interactiveDismissDisabled(model.approving)
         .onAppear {
