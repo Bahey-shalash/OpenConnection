@@ -28,10 +28,15 @@ extension PolicyFile {
             let listID = freeID(
                 PolicyFilePlan.isManaged(group) ? String(group.id.dropFirst(PolicyFilePlan.groupPrefix.count)) : id(from: title),
                 taken: Set(result.file.lists.map(\.id)))
-            guard let listed = names[group.id], !listed.isEmpty else {
-                result.losses.append("\(title): left out, because it has no names")
+            let all = names[group.id] ?? []
+            // An imported rule file can hold names that a list file cannot, such as `_dmarc.example.com` or `local`.
+            let listed = all.filter(BlocklistParser.reads)
+            guard !listed.isEmpty else {
+                result.losses.append("\(title): left out, because it has no names" + (all.isEmpty ? "" : " that a list file can hold"))
                 continue
             }
+            let unread = Set(all).count - Set(listed).count
+            if unread > 0 { result.losses.append("\(title): \(unread) \(unread == 1 ? "name" : "names") that a list file cannot hold") }
             let others = configuration.policy.rules.rules(inGroup: group.id).count { $0.destination?.kind != .domain }
             if others > 0 { result.losses.append("\(title): \(others) entries that are not names with all below them") }
             let off = Set(group.disabledDomains ?? []).count
@@ -43,6 +48,10 @@ extension PolicyFile {
                 result.file.profiles[profileKeys[profile.id] ?? profile.id, default: []].append(listID)
             }
             for exception in group.exceptions ?? [] {
+                guard domain(exception.name) != nil else {
+                    result.losses.append("\(title): the exception for \(exception.name)")
+                    continue
+                }
                 add(exception, to: &result.file, list: listID, profiles: profileKeys, used: &usedExceptions)
             }
         }

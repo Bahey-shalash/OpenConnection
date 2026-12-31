@@ -116,6 +116,9 @@ public enum BlocklistParser {
         }
     }
 
+    /// Whether `name` alone on a line blocks it.
+    static func reads(_ name: String) -> Bool { domain(name)?.contains(".") == true }
+
     /// Whether `names` holds `name` or a parent of it.
     static func covers(_ names: Set<String>, _ name: String) -> Bool {
         var rest = Substring(name)

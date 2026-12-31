@@ -114,6 +114,28 @@ struct PolicyFilePlanTests {
         #expect(online.names["online.txt"] == ["shared.example"])
     }
 
+    /// Such names come from an imported rule file or a backup. The export wrote them, and the file it made was refused.
+    @Test("an export leaves out the names and exceptions a policy file cannot hold, says so, and can be read")
+    func anExportCanAlwaysBeRead() throws {
+        var current = base
+        for (id, name) in [("under", "_ads.example.com"), ("label", "local")] {
+            var rule = Rule(id: id, action: .deny, destination: Destination(.domain, name))
+            rule.groupID = "online"
+            current.policy.rules.append(rule)
+        }
+        current.policy.groups?[0].exceptions = [ListException(id: "one", name: "local"), ListException(id: "two", name: "x.shared.example")]
+        let export = try PolicyFile.exporting(["online"], of: current)
+        #expect(export.names["online.txt"] == ["shared.example"])
+        #expect(export.losses == ["Online: 2 names that a list file cannot hold", "Online: the exception for local"])
+        let reread = try PolicyFile(parsing: export.file.serialized())
+        #expect(reread.exceptions.map(\.domain) == ["x.shared.example"])
+        let list = try PolicyFileList(reread.lists[0], data: PolicyFileList.text(export.names["online.txt"] ?? []))
+        #expect(list.rejectedLines.isEmpty)
+        current.policy.rules.removeAll { $0.id == "o" }
+        let nothing = try PolicyFile.exporting(["online"], of: current)
+        #expect(nothing.file.lists.isEmpty && nothing.losses == ["Online: left out, because it has no names that a list file can hold"])
+    }
+
     @Test("profiles that cannot be told apart are refused")
     func ambiguousProfilesAreRefused() throws {
         var current = base
