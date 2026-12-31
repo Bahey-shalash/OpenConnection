@@ -38,6 +38,8 @@ import Testing
         }
         model.navigator.handle(URL(string: "openconnection://monitor/showStalledConnections")!)
         #expect(model.navigator.linkMessage?.contains("stuck") == true)
+        #expect(opened.last == "main", "the Map has a window of its own, and only the main one says why it shows")
+        #expect(model.navigator.pending == .activity)
         #expect(model.navigator.handle(URL(string: "https://example.com")!) == nil)
     }
 

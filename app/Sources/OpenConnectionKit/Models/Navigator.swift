@@ -158,7 +158,11 @@ import Observation
             case .denied24h:
                 monitor.range = .day
                 monitor.filter = .denied
-            case .stalled: linkMessage = tr("OpenConnection cannot list connections that are stuck. Here is the Map instead.")
+            case .stalled:
+                // In the main window, which has the Map too: the one of the Map shows no message.
+                linkMessage = tr("OpenConnection cannot list connections that are stuck. Here is the Map instead.")
+                open(.activity)
+                return action
             }
             open(.monitor)
         case .rules(let item, _): open(.rules(item))
