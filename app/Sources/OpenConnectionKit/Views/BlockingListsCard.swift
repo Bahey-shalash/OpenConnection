@@ -78,20 +78,23 @@ struct BlockingListsCard: View {
     }
     private func importFiles(_ urls: [URL]) {
         Task {
+            var failures: [String] = []
             for url in urls {
                 imported = nil
                 importingFile = url.lastPathComponent
                 await Task.yield()  // the progress line shows before a long file is read
-                importFile(url)
+                importFile(url, failures: &failures)
                 importingFile = nil
             }
+            // A file that worked after one that did not must not be all the person hears.
+            if !failures.isEmpty { imported = (nil, CommandOutcome(text: failures.joined(separator: "\n"), failed: true)) }
         }
     }
-    private func importFile(_ url: URL) {
+    private func importFile(_ url: URL, failures: inout [String]) {
         do {
             let result = try repository.importListFile(url, history: history)
             imported = (result.groupID, CommandOutcome(text: result.notice, failed: false))
             page.show(["list:" + result.groupID])
-        } catch { imported = (nil, CommandOutcome(text: tr("Could not import %@: %@", url.lastPathComponent, errorText(error)), failed: true)) }
+        } catch { failures.append(tr("Could not import %@: %@", url.lastPathComponent, errorText(error))) }
     }
 }
