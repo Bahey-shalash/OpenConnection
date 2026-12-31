@@ -116,13 +116,25 @@ extension RuleRepository {
         let before = Set(policy.rules.map(\.id))
         // An imported rule may have the ID of the one it replaces, so what the group had is compared by content.
         let had = Dictionary(self.rules(inGroup: id).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        do { policy = try RuleImporter.merge(rules, into: policy, groupID: id, strategy: strategy) } catch {
+        // A rule of a profile that is not here would spoil every later change. As when a profile is deleted it is kept switched off:
+        // for every profile it would hold for more than it was made for.
+        let known = Set(profiles.map(\.id))
+        var strays = Set<String>()
+        let incoming = rules.map { rule in
+            guard let profile = rule.profileID, !known.contains(profile) else { return rule }
+            var rule = rule
+            (rule.profileID, rule.enabled) = (nil, false)
+            strays.insert(rule.id)
+            return rule
+        }
+        do { policy = try RuleImporter.merge(incoming, into: policy, groupID: id, strategy: strategy) } catch {
             throw StoreError.invalid(errorText(error))
         }
         let changed = self.rules(inGroup: id).filter { had[$0.id] != $0 }
         for r in changed {
             var meta = before.contains(r.id) ? metadata(for: r.id) : RuleMetadata(createdAt: now, approved: !markNewRulesUnapproved)
             meta.modifiedAt = now
+            if strays.contains(r.id) { meta.approved = false }
             ruleMetadata[r.id] = meta
         }
         let after = Set(policy.rules.map(\.id))

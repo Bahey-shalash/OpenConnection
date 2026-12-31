@@ -229,4 +229,18 @@ import Testing
         #expect(store.activeProfileID == nil)
         #expect(store.profiles.isEmpty)
     }
+
+    @Test("a rule imported for a profile this Mac does not have arrives switched off, and later changes still work")
+    func importOfRuleForUnknownProfile() throws {
+        let store = makeStore()
+        let group = try store.addGroup(name: "Mine")
+        var rule = domainRule(.allow, "example.com", id: "a")
+        rule.profileID = "elsewhere"
+        try store.repository.importRules([rule], intoGroup: group.id, strategy: .retainExisting)
+        #expect(store.rule("a")?.profileID == nil)
+        #expect(store.rule("a")?.enabled == false, "for every profile it would allow more than it was made for")
+        #expect(!store.metadata(for: "a").approved)
+        try store.add(domainRule(.deny, "other.example", id: "b"))
+        #expect(store.rules.map(\.id) == ["a", "b"])
+    }
 }
