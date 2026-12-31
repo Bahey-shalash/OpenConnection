@@ -95,15 +95,14 @@ public actor PolicyCoordinator {
         guard !stopped else { throw ServiceError.stopped }
         guard principal.userID == flow.userID, flow.loginSessionID == principal.sessionID else { throw ServiceError.unauthorized }
         expire(at: now)
-        let fingerprint = try FlowLedger.fingerprint(of: flow)
         if let existing = ledger.records[flow.id] {
-            guard existing.fingerprint == fingerprint else { throw ServiceError.flowIdentityConflict }
+            guard FlowLedger.isSameAdmission(existing.flow, flow) else { throw ServiceError.flowIdentityConflict }
             return existing.evaluation
         }
         guard ledger.records.count < limits.maximumFlows else { throw ServiceError.promptLimit }
         if let running {
             let decided = verdicts.verdict(forRunning: flow, running, identityChange: identityChange) { engines.evaluate(flow) }
-            return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now, isKnown: running == .allowed))
+            return .decided(record(decided, of: flow, at: now, isKnown: running == .allowed))
         }
         let waiting = ledger.waitingFlows(like: flow)
         let isFull = waiting.all >= limits.maximumPending || waiting.ofProgram >= limits.maximumPendingPerProgram
@@ -116,42 +115,40 @@ public actor PolicyCoordinator {
             if stage == .questionHeld, let holder, identityChange == nil, let evidence = decided.policyEvidence {
                 hold(flow, principal: principal, evidence: evidence, for: holder)
             }
-            return .decided(record(decided, of: flow, fingerprint: fingerprint, at: now))
+            return .decided(record(decided, of: flow, at: now))
         case .ask(let decision):
-            return .pending(try ask(flow, principal: principal, evidence: decision, identityChange: identityChange, fingerprint: fingerprint, at: now))
+            return .pending(ask(flow, principal: principal, evidence: decision, identityChange: identityChange, at: now))
         }
     }
 
     /// Collects the question `flow` would have asked. One that is on screen already is not asked twice.
     private func hold(_ flow: Flow, principal: AgentPrincipal, evidence: Decision, for holder: UInt32) {
-        guard let onScreen = try? FlowLedger.Question(flow: flow, evidence: evidence), ledger.token(asking: onScreen) == nil,
-            let question = try? FlowLedger.Question(flow: flow, evidence: evidence, anyRun: true), !held.isRepeated(question, for: holder)
-        else { return }
+        guard ledger.token(asking: FlowLedger.Question(flow: flow, evidence: evidence)) == nil else { return }
+        let question = FlowLedger.Question(flow: flow, evidence: evidence, anyRun: true)
+        guard !held.isRepeated(question, for: holder) else { return }
         let prompt = Prompt(
             token: UUID(), flow: flow, principal: principal, ruleID: evidence.ruleID, hideFromMonitor: evidence.hideFromMonitor, policyEvidence: evidence,
             ancestry: ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
         held.hold(prompt, question: question, for: holder)
     }
 
-    private func record(_ decision: ServiceDecision, of flow: Flow, fingerprint: Data, at now: Date, isKnown: Bool = false) -> ServiceDecision {
-        ledger.admit(flow, fingerprint: fingerprint, decision: decision)
+    private func record(_ decision: ServiceDecision, of flow: Flow, at now: Date, isKnown: Bool = false) -> ServiceDecision {
+        ledger.admit(flow, decision: decision)
         observer?.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: now, isKnown: isKnown))
         return decision
     }
 
     /// Lets `flow` wait for an answer: behind the prompt that already asks the same question, else with a prompt of its own. An application
     /// change is resolved flow by flow, so such a prompt stands for one flow.
-    private func ask(
-        _ flow: Flow, principal: AgentPrincipal, evidence: Decision, identityChange: IdentityChange?, fingerprint: Data, at now: Date
-    ) throws -> Prompt {
-        let question = try identityChange == nil ? FlowLedger.Question(flow: flow, evidence: evidence) : nil
+    private func ask(_ flow: Flow, principal: AgentPrincipal, evidence: Decision, identityChange: IdentityChange?, at now: Date) -> Prompt {
+        let question = identityChange == nil ? FlowLedger.Question(flow: flow, evidence: evidence) : nil
         let asked = question.flatMap(ledger.token(asking:))
         let prompt = Prompt(
             token: asked ?? UUID(), flow: flow, principal: principal, ruleID: evidence.ruleID, hideFromMonitor: evidence.hideFromMonitor,
             policyEvidence: evidence, identityChange: identityChange,
             ancestry: asked.flatMap(ledger.waitingPrompt)?.ancestry
                 ?? ancestryProvider.ancestors(ofInstanceID: (flow.helper ?? flow.process).instanceID ?? ""))
-        ledger.admit(flow, fingerprint: fingerprint, asking: prompt, question: question, deadline: now.addingTimeInterval(limits.askDuration))
+        ledger.admit(flow, asking: prompt, question: question, deadline: now.addingTimeInterval(limits.askDuration))
         changes?.publish(.prompts)
         if asked == nil { Log.info(.prompts, "Prompt created", detail: "\(flow.process.path) -> \(flow.remoteAddress)") }
         return prompt
@@ -372,13 +369,13 @@ public actor PolicyCoordinator {
         case .decided(let decided, _):
             guard let result = finish(token: token, source: .policyChanged, now: now, { _ in decided }) else { throw ServiceError.stalePrompt }
             // The flow now carries the resolved requirement state; a repeated admission by the provider presents that state.
-            ledger.setFlow(flow, fingerprint: try FlowLedger.fingerprint(of: flow))
+            ledger.setFlow(flow)
             return .decided(result)
         case .ask(let decision):
             let replaced = Prompt(
                 token: prompt.token, flow: flow, principal: prompt.principal, ruleID: decision.ruleID, hideFromMonitor: decision.hideFromMonitor,
                 policyEvidence: decision, processEnded: prompt.processEnded, identityChange: nil, ancestry: prompt.ancestry)
-            ledger.replace(flow.id, with: FlowLedger.Record(flow: flow, fingerprint: try FlowLedger.fingerprint(of: flow), evaluation: .pending(replaced)))
+            ledger.replace(flow.id, with: FlowLedger.Record(flow: flow, evaluation: .pending(replaced)))
             changes?.publish(.prompts)
             return .pending(replaced)
         }

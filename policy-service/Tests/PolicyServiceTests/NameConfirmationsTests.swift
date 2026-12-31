@@ -106,4 +106,38 @@ struct NameConfirmationsTests {
         #expect(names.confirms("s\(NameConfirmations.maximumEntries - 1).example", at: "192.0.2.1", now: later))
         #expect(names.names(at: "192.0.2.9", now: later).isEmpty, "what the table gave up is not given for its address either")
     }
+
+    @Test("answers past their day are thrown out as later ones come in, and nothing that still counts goes with them")
+    func oldAnswersLeave() {
+        var names = NameConfirmations()
+        for index in 0..<100 { names.record(chain: ["s\(index).example", "e\(index).example"], addresses: ["192.0.2.1"], at: now) }
+        names.record(chain: ["kept.example", "edge.example"], addresses: ["192.0.2.2"], at: now.addingTimeInterval(1))
+        let day = NameConfirmations.lifetime
+        // A moment before the first answers end, all are held.
+        names.record(chain: ["a.example"], addresses: ["192.0.2.3"], at: now.addingTimeInterval(day - 1))
+        #expect(names.held == (203, 101))
+        #expect(names.confirms("s0.example", at: "192.0.2.1", now: now.addingTimeInterval(day - 1)))
+        // The next sweep is an interval after the last one.
+        let later = now.addingTimeInterval(day - 1 + NameConfirmations.sweepInterval)
+        names.record(chain: ["b.example"], addresses: ["192.0.2.3"], at: later)
+        #expect(names.held == (2, 0))
+        #expect(names.names(at: "192.0.2.3", now: later) == ["b.example", "a.example"])
+        #expect(names.names(at: "192.0.2.1", now: later).isEmpty && !names.confirms("s0.example", at: "192.0.2.1", now: later))
+    }
+
+    @Test("a sweep keeps what has not ended, with its aliases and the names of its address")
+    func aSweepKeepsWhatStillCounts() {
+        var names = NameConfirmations()
+        names.record(chain: ["old.example"], addresses: ["192.0.2.9"], at: now)
+        let day = NameConfirmations.lifetime
+        names.record(chain: ["www.example", "edge.example"], addresses: [], at: now.addingTimeInterval(day - 10))
+        names.record(chain: ["edge.example"], addresses: ["192.0.2.9"], at: now.addingTimeInterval(day - 10))
+        // An answer told again is dated before the last sweep, and a fresh one follows it.
+        names.record(chain: ["told.example"], addresses: ["192.0.2.9"], at: now.addingTimeInterval(day - 500))
+        let later = now.addingTimeInterval(day + NameConfirmations.sweepInterval)
+        names.record(chain: ["other.example"], addresses: ["192.0.2.10"], at: later)
+        #expect(names.held == (3, 1))
+        #expect(names.confirms("www.example", at: "192.0.2.9", now: later) && names.confirms("told.example", at: "192.0.2.9", now: later))
+        #expect(names.names(at: "192.0.2.9", now: later) == ["www.example", "told.example"])
+    }
 }

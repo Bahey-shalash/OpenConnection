@@ -12,6 +12,8 @@ struct NameConfirmations {
     static let maximumEntries = 16_384
     /// The most aliases followed from one name, as in one answer.
     static let maximumAliases = 16
+    /// How often answers past their day are thrown out, so one is held at most this much longer than it counts.
+    static let sweepInterval: TimeInterval = 3_600
 
     private struct Place: Hashable { let name: String, address: String }
     private struct Alias { let target: String, seen: Date }
@@ -22,6 +24,9 @@ struct NameConfirmations {
     private var sourcesByTarget: [String: Set<String>] = [:]
     /// The most names given for one address.
     static let maximumNames = 32
+    private var swept = Date.distantPast
+    /// How many answers are held, of both kinds, whether or not they still count.
+    var held: (places: Int, aliases: Int) { (places.count, aliases.count) }
 
     /// Takes in one answer: the queried name, the aliases it led through in order, and the addresses of the last one (none when the
     /// resolver gave only the aliases). One that is told again after a restart does not replace what a newer one said.
@@ -40,6 +45,12 @@ struct NameConfirmations {
                 places[place] = now
                 namesByAddress[address, default: []].insert(name)
             }
+        }
+        // Old answers go before a full table is looked at, so none that still counts makes room for one that does not.
+        let sinceSweep = now.timeIntervalSince(swept)
+        // An answer told again is dated in the past, which only delays the next sweep. A clock set back by more than a day starts over.
+        if sinceSweep >= Self.sweepInterval || sinceSweep < -Self.lifetime || places.count > Self.maximumEntries || aliases.count > Self.maximumEntries {
+            dropExpired(at: now)
         }
         for place in Self.makeRoom(in: &places, seen: { $0 }) { Self.remove(place.key.name, under: place.key.address, from: &namesByAddress) }
         for alias in Self.makeRoom(in: &aliases, seen: \.seen) { Self.remove(alias.key, under: alias.value.target, from: &sourcesByTarget) }
@@ -71,6 +82,23 @@ struct NameConfirmations {
             name = alias.target
         }
         return false
+    }
+
+    /// Forgets what counts no longer at `now`. The tables are built anew, because a dictionary keeps its room for what it has held.
+    private mutating func dropExpired(at now: Date) {
+        swept = now
+        let places = self.places.filter { isCurrent($0.value, now) }
+        if places.count < self.places.count {
+            self.places = places
+            namesByAddress = [:]
+            for place in places.keys { namesByAddress[place.address, default: []].insert(place.name) }
+        }
+        let aliases = self.aliases.filter { isCurrent($0.value.seen, now) }
+        if aliases.count < self.aliases.count {
+            self.aliases = aliases
+            sourcesByTarget = [:]
+            for (name, alias) in aliases { sourcesByTarget[alias.target, default: []].insert(name) }
+        }
     }
 
     private func isCurrent(_ seen: Date, _ now: Date) -> Bool { now.timeIntervalSince(seen) < Self.lifetime }
