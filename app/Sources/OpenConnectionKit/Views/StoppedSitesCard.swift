@@ -6,12 +6,14 @@ struct StoppedSitesCard: View {
     @Environment(HomeModel.self) private var home
     @Environment(SettingsStore.self) private var settingsStore
     private let changes: BlockingChanges
+    @State private var held: [MonitorConnection]?
 
     init(page: BlockingPageState) { changes = BlockingChanges(page: page) }
     private var locked: Bool { settingsStore.editingLocked }
 
     var body: some View {
-        let blocked = home.blockedLately(limit: 8)
+        let fresh = home.blockedLately(limit: 8)
+        let blocked = SteadyLines.shown(fresh, held: held)
         return PageCard("Blocked Lately") {
             if blocked.isEmpty { NothingBlockedRow() }
             ForEach(blocked) { c in
@@ -25,6 +27,7 @@ struct StoppedSitesCard: View {
                 .contextMenu { actions(c.displayHost) }
             }
         }
+        .motion(.standard, value: blocked.map(\.id)).holds($held, as: fresh)
     }
     @ViewBuilder private func actions(_ name: String) -> some View {
         Button("Copy") { Pasteboard.copy(name) }

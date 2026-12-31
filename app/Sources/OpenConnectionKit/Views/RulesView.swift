@@ -6,6 +6,7 @@ struct RulesContentView: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ChangeHistory.self) private var history
+    @Environment(Navigator.self) private var navigator
     let item: RuleSidebarItem
     /// Search text asked for from elsewhere ("Show Rules"). The list takes it and clears it.
     @Binding var searchRequest: String?
@@ -63,6 +64,11 @@ struct RulesContentView: View {
             }
             .errorAlert($error)
             .onAppear { takeSearchRequest() }
+            .onChange(of: navigator.wantsNewRule, initial: true) { _, wanted in
+                guard wanted else { return }
+                navigator.wantsNewRule = false
+                newRule = NewRule()
+            }
             .task(id: repository.rules.count) { await screen.findPrograms() }
             .onChange(of: searchRequest) { takeSearchRequest() }
             .onChange(of: selection) { screen.selectionChanged(selection) }
@@ -118,7 +124,7 @@ struct RulesContentView: View {
                     newRule = NewRule()
                 } label: {
                     Label("New Rule", systemImage: "plus").labelStyle(.titleAndIcon)
-                }.keyboardShortcut("n", modifiers: .command).disabled(locked).help("Create a new rule")
+                }.disabled(locked).help("Create a new rule")
             }
             if item == .unapproved || screen.hasUnapproved(selection) {
                 Button {

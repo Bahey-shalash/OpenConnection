@@ -27,39 +27,79 @@ enum AlertWindowPlacement {
 /// it the window actions at launch.
 @MainActor public final class AlertWindowPresenter {
     public static let windowID = AppWindow.alert.id
-    private let kind: @MainActor () -> AlertKind?
+    /// What the window should show, and how many questions have come so far.
+    struct News: Equatable {
+        var kind: AlertKind?
+        var arrivals = 0
+    }
+    private let news: @MainActor () -> News
     private var open: ((String) -> Void)?
     private var dismiss: ((String) -> Void)?
+    private let isOpen: @MainActor () -> Bool
     private let bringForward: @MainActor () -> Void
-    private var last: AlertKind?
+    private let willOpen: @MainActor () -> Void
+    private let farewell: @MainActor () async -> Void
+    private var last = News()
     private var observing = false
+    /// The app the question came in front of. It gets the keyboard back after the last answer.
+    private var interrupted: NSRunningApplication?
 
-    /// `kind` is what the alert window should show now, `AlertCoordinator.nextKind` in the app.
+    /// `kind` is what the alert window should show now, `AlertCoordinator.nextKind` in the app, and `arrivals` counts the questions: for a new
+    /// one a window that the person closed (`isOpen`) opens again. `willOpen` runs before the window opens by itself, `farewell` after the last
+    /// question, and the window closes when it returns.
     /// `bringForward` runs after the window was opened. A hidden app (`open -j`, or hidden by the user) otherwise keeps the
     /// alert window hidden, and nobody sees the alert. The default shows the app and puts the alert window in front.
-    public init(kind: @escaping @MainActor () -> AlertKind?, bringForward: @escaping @MainActor () -> Void = AlertWindowPresenter.showAlertWindow) {
-        self.kind = kind
+    public init(
+        kind: @escaping @MainActor () -> AlertKind?, arrivals: @escaping @MainActor () -> Int = { 0 },
+        isOpen: @escaping @MainActor () -> Bool = { AlertWindowPresenter.isOnScreen }, willOpen: @escaping @MainActor () -> Void = {},
+        farewell: @escaping @MainActor () async -> Void = {}, bringForward: @escaping @MainActor () -> Void = AlertWindowPresenter.showAlertWindow
+    ) {
+        news = { News(kind: kind(), arrivals: arrivals()) }
+        self.isOpen = isOpen
+        self.willOpen = willOpen
+        self.farewell = farewell
         self.bringForward = bringForward
     }
 
-    /// Unhides and activates the app, then puts the alert window in its place and in front once SwiftUI has created it.
+    public static var isOnScreen: Bool { window != nil }
+    /// The alert window while it is on screen.
+    private static var window: NSWindow? { NSApp?.windows.first { $0.identifier?.rawValue.hasPrefix(windowID) == true && $0.isVisible } }
+
+    /// Puts the alert window in its place and in front once SwiftUI has created it. The app does not come forward with it: the keyboard stays
+    /// where the person is typing. Someone who works with VoiceOver would not notice such a window, so it takes them there.
     public static func showAlertWindow() {
         guard let app = NSApp else { return }
-        app.unhide(nil)
-        app.activate(ignoringOtherApps: true)
+        let typingIn = app.keyWindow
+        if NSWorkspace.shared.isVoiceOverEnabled {
+            app.unhide(nil)
+            app.activate(ignoringOtherApps: true)
+        } else if app.isHidden {
+            app.unhideWithoutActivation()
+        }
         DispatchQueue.main.async {
-            for window in app.windows where window.identifier?.rawValue.hasPrefix(windowID) == true {
-                // The screen the person is looking at.
-                let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
-                if let screen { window.setFrameTopLeftPoint(AlertWindowPlacement.topLeft(ofWidth: window.frame.width, on: screen.visibleFrame)) }
-                window.orderFrontRegardless()
-            }
+            guard let window = app.windows.first(where: { $0.identifier?.rawValue.hasPrefix(windowID) == true }) else { return }
+            // The screen the person is looking at.
+            let screen = NSScreen.screens.first { $0.frame.contains(NSEvent.mouseLocation) } ?? NSScreen.main
+            if let screen { window.setFrameTopLeftPoint(AlertWindowPlacement.topLeft(ofWidth: window.frame.width, on: screen.visibleFrame)) }
+            window.orderFrontRegardless()
+            // The same for someone who types in another window of this app.
+            if let typingIn, typingIn !== window, typingIn.isVisible, window.isKeyWindow, !NSWorkspace.shared.isVoiceOverEnabled { typingIn.makeKey() }
         }
     }
 
     private func openAlertWindow() {
+        willOpen()
+        let front = NSWorkspace.shared.frontmostApplication
+        interrupted = front == .current ? nil : front
         open?(Self.windowID)
         bringForward()
+    }
+    /// A click on Allow made this the app in front. With the question gone the person is back where they were.
+    private func giveBackKeyboard() {
+        guard let interrupted, let app = NSApp, app.isActive, !app.windows.contains(where: { $0.isVisible && $0.canBecomeMain && $0 !== Self.window })
+        else { return }
+        app.yieldActivation(to: interrupted)
+        interrupted.activate()
     }
 
     public var isAttached: Bool { open != nil }
@@ -70,7 +110,7 @@ enum AlertWindowPlacement {
         let first = self.open == nil
         self.open = open
         self.dismiss = dismiss
-        if first, kind() != nil { openAlertWindow() }
+        if first, news().kind != nil { openAlertWindow() }
         observe()
     }
 
@@ -78,16 +118,32 @@ enum AlertWindowPlacement {
         guard !observing else { return }
         observing = true
         last = withObservationTracking {
-            kind()
+            news()
         } onChange: { [weak self] in
-            Task { @MainActor in self?.kindChanged() }
+            Task { @MainActor in self?.newsChanged() }
         }
     }
 
-    private func kindChanged() {
+    private func newsChanged() {
         observing = false
         let old = last
         observe()
-        if last != nil, old == nil { openAlertWindow() } else if last == nil, old != nil { dismiss?(Self.windowID) }
+        if last.kind == nil {
+            if old.kind != nil { close() }
+        } else if old.kind == nil || last.arrivals > old.arrivals && !isOpen() {
+            openAlertWindow()
+        }
+    }
+    private func close() {
+        giveBackKeyboard()
+        Task {
+            await farewell()
+            // Another question may have come meanwhile, and shows in the same window.
+            guard news().kind == nil else { return }
+            // The person may have clicked "Change" on the answer.
+            giveBackKeyboard()
+            interrupted = nil
+            dismiss?(Self.windowID)
+        }
     }
 }

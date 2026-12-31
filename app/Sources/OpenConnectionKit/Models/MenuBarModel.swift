@@ -59,7 +59,15 @@ import PolicyCore
     func wasRemoved() { settings.settings.general.showMenuBarExtra = false }
 
     var clickSwitches: Bool { settings.settings.controlCenter.clickSwitchesProtection }
-    var isOff: Bool { controls.protection == .off }
+    /// What a click did is still so. Its callout goes when it was taken back, there or anywhere else.
+    func stillHolds(_ answer: Answer) -> Bool {
+        switch answer {
+        case .turnOff: controls.protection == .off
+        case .unblock: !controls.blockAllTraffic && controls.filterEnabled
+        case .turnOn, .answerQuestion, .openPanel, .openMenu: true
+        }
+    }
+    func bringUpQuestion(in navigator: Navigator) { navigator.answerNow(alerts) }
 
     var look: Look {
         let choices = settings.settings.controlCenter

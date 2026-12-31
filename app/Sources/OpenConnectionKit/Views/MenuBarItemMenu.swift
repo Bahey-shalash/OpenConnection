@@ -8,7 +8,7 @@ struct MenuBarItemMenuContent: View {
     @Environment(AlertCoordinator.self) private var alerts
     var body: some View {
         Section(home.headline) {
-            if !alerts.queue.pending.isEmpty { Button("Answer Now") { open { navigator.open(.alert) } } }
+            if !alerts.queue.pending.isEmpty { Button("Answer Now") { navigator.answerNow(alerts) } }
             ProtectionMenuItems()
         }
         Divider()

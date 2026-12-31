@@ -59,9 +59,9 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Whether "More About This Connection" and "More Options" are open. They stay so for the next question.
     public var detailsOpen = false
     public var moreScopes = false
-    /// How long the duration the person picked stays the one the next question starts with.
+    /// How long the duration the person picked for an app stays the one its next question starts with. "Forever" is chosen each time anew.
     static let remembersPick: TimeInterval = 600
-    @ObservationIgnored private var picked: (lifetime: LifetimeOption, at: Date)?
+    @ObservationIgnored private var picked: (lifetime: LifetimeOption, app: String, at: Date)?
     private var lastCurrent: UUID?
     /// The answer to the question in front counts for longer than it did a moment ago.
     @ObservationIgnored private var offerChanged = false
@@ -251,7 +251,9 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         next.scope = token.scope
         next.portDetail = token.detail
         let offered = AlertRuleBuilder.lifetimes(for: current)
-        if let picked, context.clock.now().timeIntervalSince(picked.at) < Self.remembersPick, offered.contains(picked.lifetime) {
+        if let picked, picked.app == current.processPath, context.clock.now().timeIntervalSince(picked.at) < Self.remembersPick,
+            offered.contains(picked.lifetime)
+        {
             next.lifetime = picked.lifetime
         }
         if !offered.contains(next.lifetime) { next.lifetime = AlertRuleBuilder.fallbackLifetime(for: current) }
@@ -265,7 +267,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// The person picked how long the answer lasts.
     public func pick(_ lifetime: LifetimeOption) {
         choice.lifetime = lifetime
-        picked = (lifetime, context.clock.now())
+        picked = current.flatMap { lifetime == .forever ? nil : (lifetime, $0.processPath, context.clock.now()) }
     }
     /// Moves a waiting question to the front, keeping the order of the others.
     func bringForward(_ id: UUID) {

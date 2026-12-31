@@ -17,6 +17,9 @@ struct GoCommands: Commands {
     ]
     var body: some Commands {
         CommandMenu("Go") {
+            Button("Back") { navigator.open(.back) }.keyboardShortcut("[", modifiers: .command).disabled(navigator.trail.back.isEmpty)
+            Button("Forward") { navigator.open(.forward) }.keyboardShortcut("]", modifiers: .command).disabled(navigator.trail.ahead.isEmpty)
+            Divider()
             ForEach(Self.pages) { page in
                 Button(page.name) { navigator.open(.page(page.section)) }.keyboardShortcut(KeyEquivalent(page.key), modifiers: .command)
             }

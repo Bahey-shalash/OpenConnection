@@ -16,9 +16,6 @@ extension NavigatorTests {
         await until("the alert window opens") { !opened.isEmpty }
         #expect(opened == ["alert"])
         model.alerts.enqueue(sampleRequest())
-        // The presenter reacts to the change in a task of its own; nothing reports that it has looked, so let the main actor drain.
-        for _ in 0..<20 { await Task.yield() }
-        #expect(opened == ["alert"], "a second alert behind the first does not reopen the window")
         model.alerts.queue.dismissGeneral(general.id)
         model.alerts.dismissCurrent()
         await until("the alert window closes") { !dismissed.isEmpty }

@@ -22,7 +22,8 @@ import Testing
     func whatOpensUnderTheMenuBarItemDraws() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
         draw(MenuBarContent().appParts(graph))
-        draw(OffCallout(close: {}).appParts(graph))
+        draw(ClickCallout(answer: .turnOff, close: {}).appParts(graph))
+        draw(ClickCallout(answer: .unblock, close: {}).appParts(graph))
     }
 
     @Test("the alert and DNS windows draw")

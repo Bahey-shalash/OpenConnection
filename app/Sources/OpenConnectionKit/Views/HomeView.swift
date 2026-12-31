@@ -136,12 +136,16 @@ private struct HomeDaySummary: View {
 
 private struct HomeBlockedCard: View {
     @Environment(HomeModel.self) private var home
+    @Environment(Navigator.self) private var navigator
     @Environment(TemporaryVerdicts.self) private var verdicts
     let open: (MainDestination) -> Void
+    @State private var held: [MonitorConnection]?
     var body: some View {
-        let blocked = home.blockedLately(limit: 5)
+        let fresh = home.blockedLately(limit: 5)
+        let blocked = SteadyLines.shown(fresh, held: held)
         return PageCard("Blocked Lately") {
-            Button("Show All") { open(home.showBlocked()) }.buttonStyle(.link).accessibilityLabel(Text(verbatim: tr("Show All") + ", " + tr("Blocked Lately")))
+            Button("Show All") { navigator.open(.activity, narrowing: home.narrowToBlocked) }.buttonStyle(.link)
+                .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + tr("Blocked Lately")))
                 .help("Everything blocked in the last 24 hours, on the Map")
         } content: {
             if blocked.isEmpty { NothingBlockedRow() }
@@ -161,7 +165,7 @@ private struct HomeBlockedCard: View {
             }
             if let problem = verdicts.lastError { DismissibleProblem(problem) { verdicts.lastError = nil } }
         }
-        .motion(.standard, value: blocked.map(\.id)).frame(maxWidth: .infinity)
+        .motion(.standard, value: blocked.map(\.id)).holds($held, as: fresh).frame(maxWidth: .infinity)
     }
 }
 
@@ -169,9 +173,11 @@ private struct HomeBlockedCard: View {
 private struct HomeRecentCard: View {
     @Environment(AppsScreenModel.self) private var apps
     let open: (MainDestination) -> Void
+    @State private var held: [AppEntry]?
     var body: some View {
         let new = Array(apps.newApps().prefix(5))
-        let list = new.isEmpty ? Array(apps.entries.prefix(5)) : new
+        let fresh = new.isEmpty ? Array(apps.entries.prefix(5)) : new
+        let list = SteadyLines.shown(fresh, held: held)
         return PageCard(new.isEmpty ? "Active Apps" : "New Apps Today") {
             Button("Show All") { open(.apps()) }.buttonStyle(.link)
                 .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + (new.isEmpty ? tr("Active Apps") : tr("New Apps Today"))))
@@ -192,7 +198,7 @@ private struct HomeRecentCard: View {
                 .buttonStyle(PressableRow()).carries(.app(e.path)).contextMenu { AppMenu(path: e.path, open: open) }.transition(.card)
             }
         }
-        .motion(.standard, value: list.map(\.path)).frame(maxWidth: .infinity)
+        .motion(.standard, value: list.map(\.path)).holds($held, as: fresh).frame(maxWidth: .infinity)
     }
 }
 

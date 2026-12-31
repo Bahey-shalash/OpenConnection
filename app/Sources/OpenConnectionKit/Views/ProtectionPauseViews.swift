@@ -44,6 +44,8 @@ struct LetEverythingThroughButton: View {
 
 /// The controls of protection as the lines of a menu: in the toolbar of every page and on a right click on the menu bar item.
 struct ProtectionMenuItems: View {
+    /// In the menu bar at the top of the screen, where the items also have keys.
+    var hasKeys = false
     @Environment(QuickControls.self) private var controls
     @Environment(Navigator.self) private var navigator
     @Environment(RuleRepository.self) private var repository
@@ -65,18 +67,22 @@ struct ProtectionMenuItems: View {
             Button("Turn Off Protection") {}.disabled(true)
         }
     }
+    /// Far from Command-F, which finds: beside it, a slip turned protection off.
+    private static let switchKey = KeyboardShortcut("p", modifiers: [.command, .option])
     @ViewBuilder private var switches: some View {
         @Bindable var controls = controls
         if controls.filterEnabled {
-            Menu("Turn Off Protection") {
+            // Open to see, not in a menu of its own: one move of the hand less.
+            Section("Turn Off Protection") {
                 ForEach(ProtectionPause.allCases, id: \.self) { pause in Button(pause.title) { controls.pause(pause) } }
-                Divider()
-                Button("Until I Turn It On") { controls.pause(nil) }
+                Button("Until I Turn It On") { controls.pause(nil) }.keyboardShortcut(hasKeys ? Self.switchKey : nil)
             }
         } else {
-            Button("Turn On Protection") { controls.filterEnabled = true }
+            Button("Turn On Protection") { controls.filterEnabled = true }.keyboardShortcut(hasKeys ? Self.switchKey : nil)
         }
+        Divider()
         Toggle("Block Everything", isOn: $controls.blockAllTraffic)
+            .keyboardShortcut(hasKeys ? KeyboardShortcut("b", modifiers: [.command, .shift]) : nil)
     }
     @ViewBuilder private var choices: some View {
         @Bindable var controls = controls

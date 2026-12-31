@@ -6,7 +6,10 @@ import Testing
 
 /// A connection alert opens its window in front: a hidden app is brought forward, so the alert is seen.
 @MainActor struct AlertWindowPresenterTests {
-    @MainActor @Observable final class Source { var kind: AlertKind? }
+    @MainActor @Observable final class Source {
+        var kind: AlertKind?
+        var arrivals = 0
+    }
 
     @Test("an alert already waiting at attach is brought forward")
     func alertAlreadyWaitingAtAttachIsBroughtForward() {
@@ -32,6 +35,36 @@ import Testing
         await until("the presenter brings the window forward") { forward == 1 }
         #expect(opened == 1)
         #expect(forward == 1)
+    }
+
+    @Test("a window the person closed opens again for a new question, and not while it is on screen", arguments: [false, true])
+    func closedWindowOpensAgain(isOpen: Bool) async {
+        let source = Source()
+        source.kind = .connection
+        var opened = 0
+        let presenter = AlertWindowPresenter(kind: { source.kind }, arrivals: { source.arrivals }, isOpen: { isOpen }, bringForward: {})
+        presenter.attach(open: { _ in opened += 1 }, dismiss: { _ in })
+        source.arrivals += 1
+        for _ in 0..<100 where opened < 2 { await Task.yield() }
+        #expect(opened == (isOpen ? 1 : 2))
+    }
+
+    @Test("the window stays until the farewell is over, and stays on when another question comes meanwhile", arguments: [false, true])
+    func windowStaysForTheFarewell(another: Bool) async {
+        let source = Source()
+        source.kind = .connection
+        var dismissed = 0
+        var over: CheckedContinuation<Void, Never>?
+        let presenter = AlertWindowPresenter(
+            kind: { source.kind }, farewell: { await withCheckedContinuation { over = $0 } }, bringForward: {})
+        presenter.attach(open: { _ in }, dismiss: { _ in dismissed += 1 })
+        source.kind = nil
+        await until("the farewell begins") { over != nil }
+        #expect(dismissed == 0)
+        if another { source.kind = .connection }
+        over?.resume()
+        for _ in 0..<100 where dismissed == 0 { await Task.yield() }
+        #expect(dismissed == (another ? 0 : 1))
     }
 
     /// Two notifications covered the app's name and the address in the first live alert.

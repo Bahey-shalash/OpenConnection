@@ -48,7 +48,10 @@ public struct OpenConnectionScenes: Scene {
             AboutCommand()
             UndoCommands(history: graph.history)
             GoCommands(navigator: graph.navigator)
-            ProtectionCommands(controls: graph.controls, settings: graph.store.settingsStore)
+            NewCommands(navigator: graph.navigator, settings: graph.store.settingsStore)
+            SidebarCommands()
+            ProtectionCommands(
+                controls: graph.controls, settings: graph.store.settingsStore, navigator: graph.navigator, repository: graph.store.repository)
             HelpCommands(navigator: graph.navigator)
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
@@ -78,7 +81,9 @@ public struct OpenConnectionScenes: Scene {
             model: graph.menuBar, navigator: graph.navigator,
             parts: MenuBarItem.Parts(
                 panel: { FirstClickView(rootView: MenuBarContent(isUnderItem: true).sizesItsWindow().menuBarGround().appParts(graph)) },
-                callout: { close in FirstClickView(rootView: OffCallout(close: close).sizesItsWindow().menuBarGround().appParts(graph)) },
+                callout: { answer, close in
+                    FirstClickView(rootView: ClickCallout(answer: answer, close: close).sizesItsWindow().menuBarGround().appParts(graph))
+                },
                 menu: { NSHostingMenu(rootView: MenuBarItemMenuContent().appParts(graph)) }))
     }
 }

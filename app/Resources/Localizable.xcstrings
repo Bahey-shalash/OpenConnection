@@ -303,6 +303,149 @@
         }
       }
     },
+    "Back (⌘[)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück (⌘[)"
+          }
+        }
+      }
+    },
+    "Block Again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wieder blockieren"
+          }
+        }
+      }
+    },
+    "Blocked until then": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bis dahin blockiert"
+          }
+        }
+      }
+    },
+    "By %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von %@"
+          }
+        }
+      }
+    },
+    "By Apple, part of macOS": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von Apple, Teil von macOS"
+          }
+        }
+      }
+    },
+    "Closes the question without an answer. The app asks again when it tries again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließt die Frage ohne Antwort. Die App fragt erneut, wenn sie es wieder versucht."
+          }
+        }
+      }
+    },
+    "Connections get through again": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen kommen wieder durch"
+          }
+        }
+      }
+    },
+    "Forward": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorwärts"
+          }
+        }
+      }
+    },
+    "Forward (⌘])": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorwärts (⌘])"
+          }
+        }
+      }
+    },
+    "New apps connect without a question. Your rules and lists still block.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Apps verbinden sich ohne Frage. Ihre Regeln und Listen blockieren weiterhin."
+          }
+        }
+      }
+    },
+    "New apps stay offline until you allow them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Apps bleiben offline, bis Sie sie erlauben."
+          }
+        }
+      }
+    },
+    "New Rule…": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Regel …"
+          }
+        }
+      }
+    },
+    "Nobody vouches for this app: it is not signed by a known maker": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Niemand bürgt für diese App: kein bekannter Hersteller hat sie signiert"
+          }
+        }
+      }
+    },
     "The list of places could not be read from the service. %@": {
       "extractionState": "manual",
       "localizations": {
@@ -2985,6 +3128,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Esc bricht ab. Die Löschtaste leert das Feld."
+          }
+        }
+      }
+    },
+    "Too many questions?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu viele Fragen?"
           }
         }
       }
@@ -7328,7 +7482,6 @@
         }
       }
     },
-
     "Schedule": {
       "extractionState": "manual",
       "localizations": {
@@ -8928,6 +9081,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ einschalten"
+          }
+        }
+      }
+    },
+    "Your rules decide again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Regeln entscheiden wieder."
           }
         }
       }

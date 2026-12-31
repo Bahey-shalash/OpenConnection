@@ -13,6 +13,8 @@ enum Octopus {
         case squinting
         /// Two flat lines: nothing gets past.
         case flat
+        /// One eye open and one shut: connections are checked, but names are not.
+        case winking
         /// Smiling: new apps are let through without a question.
         case smiling
         /// Frowning: new apps are blocked without a question.
@@ -75,11 +77,8 @@ enum Octopus {
 
     private static func face(_ eyes: Eyes) -> CGPath {
         switch eyes {
-        case .awake:
-            let eye = CGMutablePath()
-            eye.addArc(center: CGPoint(x: 12.1, y: 17.8), radius: 3.7, startAngle: 0.33, endAngle: .pi + 0.33, clockwise: false)
-            eye.closeSubpath()
-            return both(eye)
+        case .awake: return both(openEye)
+        case .winking: return openEye.union(mirrored(lines([(9.6, 19.7), (15, 19.7)], width: 2.6)))
         case .crossed: return both(lines([(9.8, 17.2), (14.8, 22.2)], [(14.8, 17.2), (9.8, 22.2)], width: 2.2))
         case .squinting: return both(lines([(9.8, 17), (14.4, 19.7), (9.8, 22.4)], width: 2.2))
         case .flat: return both(lines([(9.6, 19.7), (15, 19.7)], width: 2.6))
@@ -89,6 +88,12 @@ enum Octopus {
         case .alarmed: return lines([(18, 15.2), (18, 20.2)], width: 3).union(circle(18, 24, 1.7))
         case .closed: return both(lines([(9.8, 20.4), (14.8, 20.4)], width: 1.6))
         }
+    }
+    private static var openEye: CGPath {
+        let eye = CGMutablePath()
+        eye.addArc(center: CGPoint(x: 12.1, y: 17.8), radius: 3.7, startAngle: 0.33, endAngle: .pi + 0.33, clockwise: false)
+        eye.closeSubpath()
+        return eye
     }
     private static func circle(_ x: CGFloat, _ y: CGFloat, _ radius: CGFloat) -> CGPath {
         CGPath(ellipseIn: CGRect(x: x - radius, y: y - radius, width: 2 * radius, height: 2 * radius), transform: nil)

@@ -49,10 +49,11 @@ struct AlertShortcut: Equatable {
     /// The key to register, for the setting "Confirm with Return and Escape".
     func chord(confirmWithReturnAndEscape: Bool) -> AlertChord { confirmWithReturnAndEscape ? chord : withoutReturnAndEscape }
 
-    /// Whether the key may fire. A key without a modifier is typing while a text field of the alert has focus.
-    func isEnabled(confirmWithReturnAndEscape: Bool, textFieldFocused: Bool) -> Bool {
+    /// Whether the key may fire. A key without a modifier is typing while a text field of the alert has focus, and counts only once the person has
+    /// turned to the question (`AlertKeyboard`).
+    func isEnabled(confirmWithReturnAndEscape: Bool, textFieldFocused: Bool, keysAnswer: Bool) -> Bool {
         let hasModifier = !chord(confirmWithReturnAndEscape: confirmWithReturnAndEscape).modifiers.isEmpty
-        return AlertShortcutPolicy.isEnabled(hasModifier: hasModifier, textFieldFocused: textFieldFocused)
+        return AlertShortcutPolicy.isEnabled(hasModifier: hasModifier, textFieldFocused: textFieldFocused || !keysAnswer)
     }
 
     /// Every shortcut, in the order of the hidden buttons.
@@ -68,12 +69,21 @@ struct AlertShortcut: Equatable {
         AlertShortcut(.toggleProfile, AlertChord("p"))
     ]
 
+    /// The two that answer. Their keys with Command and Option always work.
+    static var answers: [AlertShortcut] {
+        all.filter { if case .answer = $0.intent { true } else { false } }
+    }
+
     /// The key as the Allow and Deny tooltips name it: "Return", "Esc", "⌘Return" or "⌥Return".
     static func keyName(for action: Action, confirmWithReturnAndEscape: Bool) -> String? {
         guard let row = all.first(where: { $0.intent == .answer(action) }) else { return nil }
         let chord = row.chord(confirmWithReturnAndEscape: confirmWithReturnAndEscape)
         let prefix = chord.modifiers.contains(.command) ? "⌘" : chord.modifiers.contains(.option) ? "⌥" : ""
         return prefix + (chord.key == .escape ? "Esc" : tr("Return"))
+    }
+    /// The key as a sign on the button itself.
+    static func keySign(for action: Action, confirmWithReturnAndEscape: Bool) -> String {
+        confirmWithReturnAndEscape ? (action == .allow ? "↩" : "esc") : (action == .allow ? "⌘↩" : "⌥↩")
     }
 }
 

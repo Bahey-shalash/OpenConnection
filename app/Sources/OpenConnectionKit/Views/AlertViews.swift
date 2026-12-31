@@ -28,11 +28,13 @@ struct AlertCardView: View {
             countdown
             DisclosureGroup("More About This Connection", isExpanded: detailsOpen.moving(.standard)) {
                 AlertConnectionDetails(request: request, noteFieldFocused: $noteFieldFocused).padding(.top, Theme.Spacing.pt6)
-            }.font(.callout)
+            }.font(.callout).background { if alerts.queue.detailsOpen { closeDetails } }
         }
         .motion(.standard, value: alerts.countdown.remainingSeconds == nil).motion(.standard, value: alerts.problem)
         .motion(.standard, value: alerts.answersFailed).motion(.quick, value: alerts.isSettling).task(id: alerts.queue.shownAt) { await alerts.settle() }
-        .padding(Theme.Spacing.pt18)
+        .padding(Theme.Spacing.pt18).background(AlertClickWatch { alerts.keyboard.take() })
+        .motion(.quick, value: alerts.keyboard.answers)
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in alerts.keyboard.leave() }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text(verbatim: tr("Question about %@", request.processName)))
         .modifier(
@@ -53,6 +55,10 @@ struct AlertCardView: View {
         .frame(minHeight: headerRoom, alignment: .top)
     }
     private var detailsOpen: Binding<Bool> { Binding(get: { alerts.queue.detailsOpen }, set: { alerts.queue.detailsOpen = $0 }) }
+    /// Escape closes what is open before it answers anything.
+    private var closeDetails: some View {
+        Button("") { Motion.run(.standard) { alerts.queue.detailsOpen = false } }.keyboardShortcut(.cancelAction).opacity(0).accessibilityHidden(true)
+    }
     private var automaticAction: TimeoutAction {
         AlertPresentation.automaticAction(for: request, configured: settingsStore.settings.alert.timeoutAction)
     }
@@ -161,6 +167,12 @@ struct AlertCardView: View {
             Label(title, systemImage: symbol).font(.body.weight(.semibold)).foregroundStyle(.white).frame(maxWidth: .infinity).padding(
                 .vertical, Theme.Spacing.pt9
             ).background(tint, in: RoundedRectangle(cornerRadius: Theme.Radius.pt9)).contentShape(RoundedRectangle(cornerRadius: Theme.Radius.pt9))
+        }.overlay(alignment: .trailing) {
+            // The keys count once the person has clicked into the question. The buttons say from when on.
+            if alerts.keyboard.answers {
+                Text(verbatim: AlertShortcut.keySign(for: action, confirmWithReturnAndEscape: strict)).font(.callout.weight(.medium)).foregroundStyle(.white)
+                    .padding(.trailing, Theme.Spacing.pt10).allowsHitTesting(false).accessibilityHidden(true).transition(.opacity)
+            }
         }.buttonStyle(AnswerButtonStyle()).help(Text(verbatim: answerHelp(action)))
     }
     private var otherButtons: some View {
@@ -169,7 +181,8 @@ struct AlertCardView: View {
                 Button("Cancel") { if siblings > 0 { confirmCancelAll = true } else { Task { await alerts.cancel(all: false) } } }.help(
                     Text("The app has quit. Cancel this attempt."))
             } else {
-                Button("Dismiss") { alerts.dismissCurrent() }.help(Text("Closes the question without an answer. Nothing gets through."))
+                Button("Decide Later") { alerts.dismissCurrent() }.help(Text("Closes the question without an answer. The app asks again when it tries again."))
+                Text("Blocked until then").foregroundStyle(.secondary)
             }
             Spacer()
             if isInWindow {
@@ -182,26 +195,38 @@ struct AlertCardView: View {
         }.buttonStyle(.borderless).font(.callout).disabled(alerts.isSettling)
     }
     /// Keys without a modifier are typing while the notes field has focus.
-    private var plainKeysBlocked: Bool { !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused) }
+    private var plainKeysBlocked: Bool {
+        !AlertShortcutPolicy.isEnabled(hasModifier: false, textFieldFocused: noteFieldFocused || !alerts.keyboard.answers)
+    }
+    private var strict: Bool { settingsStore.settings.alert.confirmWithReturnAndEscape }
     /// "Allow (Return)": the tooltip of an answer button, naming the key from the shortcut table.
     private func answerHelp(_ action: Action) -> String {
-        let key = AlertShortcut.keyName(for: action, confirmWithReturnAndEscape: settingsStore.settings.alert.confirmWithReturnAndEscape) ?? ""
+        let key = AlertShortcut.keyName(for: action, confirmWithReturnAndEscape: strict && alerts.keyboard.answers) ?? ""
         return action == .allow ? tr("Allow (%@)", key) : tr("Block (%@)", key)
     }
     /// Invisible buttons carry the alert's keyboard shortcuts, one for each row of `AlertShortcut.all`. Answering by key is ignored for the
     /// first second, and a held answer key never answers (`AlertHeldKeyGuard`).
     private var shortcuts: some View {
-        let strict = settingsStore.settings.alert.confirmWithReturnAndEscape
+        let strict = strict
         return HStack(spacing: 0) {
             ForEach(Array(AlertShortcut.all.enumerated()), id: \.offset) { _, shortcut in
-                Button("") {
-                    let press = AnswerPress.current()
-                    Task { await shortcut.perform(on: alerts, hasActiveProfile: repository.activeProfileID != nil, by: press) }
-                }
-                .keyboardShortcut(shortcut.chord(confirmWithReturnAndEscape: strict).keyboardShortcut)
-                .disabled(!shortcut.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: noteFieldFocused))
+                let chord = shortcut.chord(confirmWithReturnAndEscape: strict)
+                key(shortcut, chord).disabled(
+                    !shortcut.isEnabled(
+                        confirmWithReturnAndEscape: strict, textFieldFocused: noteFieldFocused, keysAnswer: alerts.keyboard.answers)
+                        || chord.key == .escape && alerts.queue.detailsOpen)
+            }
+            if strict {
+                ForEach(Array(AlertShortcut.answers.enumerated()), id: \.offset) { _, shortcut in key(shortcut, shortcut.withoutReturnAndEscape) }
             }
         }.background(AlertHeldKeyGuard()).frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
+    }
+
+    private func key(_ shortcut: AlertShortcut, _ chord: AlertChord) -> some View {
+        Button("") {
+            let press = AnswerPress.current()
+            Task { await shortcut.perform(on: alerts, hasActiveProfile: repository.activeProfileID != nil, by: press) }
+        }.keyboardShortcut(chord.keyboardShortcut)
     }
 
     // MARK: signature issue
@@ -270,7 +295,7 @@ struct AlertCardView: View {
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Closes the question without an answer. Nothing gets through."))
-                    .modifier(EscapeCancels(isOff: noteFieldFocused)).disabled(alerts.busy)
+                    .modifier(EscapeCancels(isOff: noteFieldFocused || alerts.queue.detailsOpen || !alerts.keyboard.answers)).disabled(alerts.busy)
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature.")).disabled(alerts.busy)
                 Button("It Is Fine") { resolve(.acceptModification) }.disabled(!change.subjects.allSatisfy(\.acceptable))
                     .help(Text("Remember the signature the app has now.")).keepsKeyboard(whileSending: alerts.busy)
@@ -290,7 +315,8 @@ struct AlertCardView: View {
             Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             HStack(spacing: 8) {
-                Button("Cancel") { Task { await alerts.cancel(all: false) } }.modifier(EscapeCancels(isOff: noteFieldFocused))
+                Button("Cancel") { Task { await alerts.cancel(all: false) } }.modifier(
+                    EscapeCancels(isOff: noteFieldFocused || alerts.queue.detailsOpen || !alerts.keyboard.answers))
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(
                     Text("Stop checking this app's signature. Rules made here match by path only."))
                 Spacer(minLength: 0)
@@ -511,17 +537,25 @@ public struct AlertWindowView: View {
                     VStack(spacing: 0) {
                         AlertCardView(request: request, isInWindow: true, headerRoom: $headerRoom).id(request.id)
                         // Below the question, so that Block and Allow do not move.
-                        if let receipt = alerts.receipt {
+                        if alerts.receipt != nil || alerts.offersToStopAsking {
                             Divider()
-                            AlertReceiptLine(receipt: receipt).padding(.horizontal, Theme.Spacing.pt18).padding(.vertical, Theme.Spacing.pt10)
+                            VStack(alignment: .leading, spacing: 8) {
+                                if let receipt = alerts.receipt { AlertReceiptLine(receipt: receipt) }
+                                StopAsking()
+                            }.padding(.horizontal, Theme.Spacing.pt18).padding(.vertical, Theme.Spacing.pt10)
                         }
                     }
                 }
             case .general: if let g = alerts.queue.currentGeneral { GeneralAlertCard(alert: g).id(g.id) }
             case .newNetwork: NewNetworkAlertCard()
             case nil:
-                ContentUnavailableView("No questions right now", systemImage: "checkmark.shield", description: Text(verbatim: alerts.status)).padding(
-                    .vertical, Theme.Spacing.pt20)
+                if let receipt = alerts.parting {
+                    // The last answer, for a moment: what the click did, and the way to change it.
+                    AlertReceiptLine(receipt: receipt).padding(Theme.Spacing.pt18).onHover { alerts.holdsParting = $0 }
+                } else {
+                    ContentUnavailableView("No questions right now", systemImage: "checkmark.shield", description: Text(verbatim: alerts.status)).padding(
+                        .vertical, Theme.Spacing.pt20)
+                }
             }
         }
         .onChange(of: alerts.queue.current == nil) { _, none in if none { headerRoom = 0 } }
@@ -546,6 +580,7 @@ struct AlertQueueView: View {
             VStack(alignment: .leading, spacing: 14) {
                 front
                 if alerts.cancellation.hasEnded { Button("Cancel All Questions of Apps That Quit") { Task { await alerts.cancelAllEnded() } } }
+                StopAsking()
                 if alerts.queue.queuedBehind > 0 { NextQuestions() }
             }
             .motion(.standard, value: alerts.queue.shownKey).motion(.standard, value: alerts.queue.pending.map(\.id))
@@ -614,48 +649,5 @@ private struct NextQuestions: View {
                 }.buttonStyle(PressableRow()).help("Answer this one first").transition(.card)
             }
         }
-    }
-}
-
-/// "Allowed Safari · apple.com · Change": what the last answer did, and the way to change it.
-private struct AlertReceiptLine: View {
-    @Environment(AlertCoordinator.self) private var alerts
-    @Environment(RuleRepository.self) private var repository
-    @Environment(ChangeHistory.self) private var history
-    @Environment(SettingsStore.self) private var settingsStore
-    let receipt: AlertReceipt
-    @State private var problem: String?
-
-    var body: some View {
-        let action = receipt.action(in: repository)
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                VerdictGlyph(action: action, size: 14).accessibilityHidden(true)
-                MorphingText(action == .allow ? tr("Allowed") : tr("Blocked")).fontWeight(.medium)
-                Text(verbatim: receipt.app + " · " + receipt.place).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                    .help(Text(verbatim: receipt.place))
-                Spacer(minLength: 8)
-                if receipt.rule(in: repository) != nil {
-                    Menu("Change") {
-                        if receipt.canReverse(in: repository) {
-                            Button(action == .allow ? tr("Block from Now On") : tr("Allow from Now On")) {
-                                change(letsThrough: action == .deny) { try receipt.reverse(in: repository, history: history) }
-                            }
-                        }
-                        Button("Forget This Answer") { change { try receipt.forget(in: repository, history: history) } }
-                    }
-                    .menuStyle(.button).controlSize(.small).fixedSize().disabled(settingsStore.editingLocked)
-                }
-            }
-            if let problem { ProblemText(problem) }
-        }
-        .font(.callout).motion(.word, value: action).accessibilityElement(children: .contain)
-    }
-    private func change(letsThrough: Bool = false, _ make: () throws -> Void) {
-        problem = letsThrough ? alerts.refusal(of: .current()) : nil
-        guard problem == nil else { return }
-        do {
-            try make()
-        } catch { problem = errorText(error) }
     }
 }

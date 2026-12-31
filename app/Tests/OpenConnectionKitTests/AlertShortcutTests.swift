@@ -43,16 +43,36 @@ import Testing
         for row in AlertShortcut.all {
             for strict in [true, false] {
                 let plain = row.chord(confirmWithReturnAndEscape: strict).modifiers.isEmpty
-                #expect(row.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: false), "\(row.intent) works with no field focused")
                 #expect(
-                    row.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: true) == !plain,
+                    row.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: false, keysAnswer: true), "\(row.intent) works with no field focused")
+                #expect(
+                    row.isEnabled(confirmWithReturnAndEscape: strict, textFieldFocused: true, keysAnswer: true) == !plain,
                     "\(row.intent), strict \(strict): only a key with a modifier works while typing")
             }
         }
         // Return and Escape answer while no field is focused, and the modifier keys answer while typing.
         let allow = AlertShortcut.all[0]
-        #expect(!allow.isEnabled(confirmWithReturnAndEscape: true, textFieldFocused: true))
-        #expect(allow.isEnabled(confirmWithReturnAndEscape: false, textFieldFocused: true))
+        #expect(!allow.isEnabled(confirmWithReturnAndEscape: true, textFieldFocused: true, keysAnswer: true))
+        #expect(allow.isEnabled(confirmWithReturnAndEscape: false, textFieldFocused: true, keysAnswer: true))
+    }
+
+    @Test("a plain key does nothing before the person turned to the question, one with Command or Option does")
+    func plainKeysWaitForThePerson() {
+        for row in AlertShortcut.all { #expect(!row.isEnabled(confirmWithReturnAndEscape: true, textFieldFocused: false, keysAnswer: false)) }
+        #expect(AlertShortcut.answers.count == 2)
+        #expect(AlertShortcut.answers.allSatisfy { !$0.withoutReturnAndEscape.modifiers.isEmpty }, "their other keys always count")
+    }
+
+    @Test("the keys answer once the person asked for the question, until the last one is gone")
+    func keyboardFollowsThePerson() async {
+        let (alerts, _) = await make(clock: ManualClock())
+        #expect(!alerts.keyboard.answers)
+        alerts.queue.minimize()
+        alerts.bringUp()
+        #expect(alerts.keyboard.answers)
+        #expect(!alerts.queue.isMinimized, "Answer Now shows the question and not its badge")
+        alerts.dismissCurrent()
+        #expect(!alerts.keyboard.answers)
     }
 
     @Test("the answer tooltips name the keys")

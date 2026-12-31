@@ -10,8 +10,8 @@ import SwiftUI
     /// What the item opens. Each is built when it opens and goes when it closes.
     struct Parts {
         var panel: () -> NSView
-        /// What a click that turned protection off says under the item.
-        var callout: (_ close: @escaping () -> Void) -> NSView
+        /// What a click that turned protection off, or ended Block Everything, says under the item.
+        var callout: (_ answer: MenuBarModel.Answer, _ close: @escaping () -> Void) -> NSView
         var menu: () -> NSMenu
     }
     private let model: MenuBarModel
@@ -21,6 +21,8 @@ import SwiftUI
     private var removal: NSKeyValueObservation?
     private var pose: Octopus.Pose?
     private var blinking: Task<Void, Never>?
+    /// The click that the callout under the item is about.
+    private var said: MenuBarModel.Answer?
     private lazy var window = MenuBarWindow { [weak self] in self?.windowClosed() }
     /// The press that is going on began with the panel open, or closed it. Letting go does nothing more.
     private var pressIsUsed = false
@@ -53,7 +55,7 @@ import SwiftUI
         button?.toolTip = look.tip
         // The button drops a name given to itself. Its cell keeps it.
         button?.cell?.setAccessibilityLabel(look.name)
-        if window.isShowing(.callout), !model.isOff { window.close() }
+        if window.isShowing(.callout), let said, !model.stillHolds(said) { window.close() }
     }
 
     // MARK: the item
@@ -136,9 +138,11 @@ import SwiftUI
         window.close()
         model.carryOut(answer)
         switch answer {
-        case .turnOff: window.show(.callout, parts.callout { [weak self] in self?.closeCallout() }, under: item?.button)
-        case .turnOn, .unblock: break
-        case .answerQuestion: navigator.open(.alert)
+        case .turnOff, .unblock:
+            said = answer
+            window.show(.callout, parts.callout(answer) { [weak self] in self?.closeCallout() }, under: item?.button)
+        case .turnOn: break
+        case .answerQuestion: model.bringUpQuestion(in: navigator)
         case .openPanel: openPanel()
         case .openMenu:
             guard let button = item?.button else { return }

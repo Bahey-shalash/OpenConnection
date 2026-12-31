@@ -9,6 +9,10 @@ import Observation
     public var settingsPane: SettingsPane = .general
     /// Where the main window was last. It starts there when its content is built again. Not observed: only a window that is built reads it.
     @ObservationIgnored var leftAt: MainLocation?
+    /// Asked for from the menu: the Rules page takes it, opens the sheet and clears it.
+    var wantsNewRule = false
+    /// The way back.
+    let trail = PageTrail()
     /// Closes the menu bar panel. Set while the panel shows.
     @ObservationIgnored var panelCloser: (() -> Void)?
     /// Opens the panel under the menu bar item, or closes it. False without the item: then the panel opens as a window.
@@ -82,6 +86,25 @@ import Observation
         open(.main)
     }
 
+    /// Goes to a page that a link narrows first: a filter, a search, a selection. What the person had set there is put back when they go on.
+    public func open(_ destination: MainDestination, narrowing: @escaping @MainActor () -> Void) {
+        trail.narrow(narrowing)
+        open(destination)
+    }
+
+    /// Opens Rules with the sheet for a new one.
+    func makeRule() {
+        wantsNewRule = true
+        open(.page(.rules))
+    }
+
+    /// The person wants to answer: the question comes to the front out of its badge, and takes their keys.
+    func answerNow(_ alerts: AlertCoordinator) {
+        alerts.bringUp()
+        open(.alert)
+        activator()
+    }
+
     /// Opens Rules searched for a program or server name.
     public func showRules(for name: String) { open(.rules(.all, search: name)) }
 
@@ -107,12 +130,12 @@ import Observation
         switch destination {
         case .groupNamed(let name):
             if let group = repository.groups.first(where: { repository.groupName($0.id) == name || $0.id == name }) {
-                location.go(.rules(group.isBlocklist ? .blocklist(group.id) : .group(group.id)))
+                trail.go(.rules(group.isBlocklist ? .blocklist(group.id) : .group(group.id)), in: &location)
             }
         case .subscriptions(let offering):
             if let offering { pendingSubscriptionURL = offering }
-            location.go(destination)
-        default: location.go(destination)
+            trail.go(destination, in: &location)
+        default: trail.go(destination, in: &location)
         }
     }
 

@@ -32,7 +32,7 @@ import Testing
         #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .awake))
         #expect(graph.menuBar.look.tip.contains("Click to turn protection off"))
         #expect(click(graph) == .turnOff)
-        #expect(graph.controls.protection == .off && graph.menuBar.isOff)
+        #expect(graph.controls.protection == .off && graph.menuBar.stillHolds(.turnOff))
         #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .crossed, isUnlocked: true))
         #expect(graph.menuBar.look.tip.contains("Click to turn protection on"))
         graph.controls.pause(.hour)
@@ -47,6 +47,9 @@ import Testing
         #expect(graph.menuBar.look.status.face.eyes == .flat)
         #expect(click(graph) == .unblock)
         #expect(!graph.controls.blockAllTraffic && graph.controls.protection == .protected)
+        #expect(graph.menuBar.stillHolds(.unblock), "so the callout with Block Again stays")
+        graph.controls.blockAllTraffic = true
+        #expect(!graph.menuBar.stillHolds(.unblock))
     }
 
     @Test("a waiting question is answered first, and protection stays on")

@@ -22,6 +22,8 @@ public enum MainDestination: Hashable, Sendable {
     case home, activity, destinations, alerts, blocklists, dns, profiles
     /// A page as it was left, like a click on its row in the sidebar.
     case page(MainSection)
+    /// The first page of a sidebar row, without what a link picked there.
+    case top(of: MainSection)
     /// The Apps page, showing one app when its program path is given.
     case apps(String? = nil)
     /// A rule category, with the text the list should search for when one is asked for ("Show Rules" of a program).
@@ -33,6 +35,8 @@ public enum MainDestination: Hashable, Sendable {
     case status(StatusTab = .components)
     /// The welcome tour, over whichever section is showing.
     case welcome
+    /// The page before this one, and the one Back was pressed on.
+    case back, forward
 
     /// The one mapper from the developer switch's section names (OPENCONNECTION_START_SECTION). Anything else starts at Home.
     public init(launchSection name: String?) {
@@ -80,6 +84,9 @@ public struct MainLocation: Codable, Equatable, Sendable {
     public mutating func go(_ destination: MainDestination) {
         switch destination {
         case .page(let page): selectRow(page)
+        case .top(let row):
+            section = row
+            if row == .rules { ruleScope = .all }
         case .home: section = .home
         case .activity: section = .activity
         case .apps(let path):
@@ -99,7 +106,8 @@ public struct MainLocation: Codable, Equatable, Sendable {
             statusTab = tab
             section = .status
         case .welcome: showTour = true
-        case .groupNamed: break
+        // Navigator knows the group and the way back.
+        case .groupNamed, .back, .forward: break
         }
     }
 

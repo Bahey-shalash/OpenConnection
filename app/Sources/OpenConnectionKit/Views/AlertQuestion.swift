@@ -20,6 +20,7 @@ struct AlertQuestion: View {
             icon.saidFirst(spoken, startsWithKeyboard: isInWindow)
             VStack(alignment: .leading, spacing: 2) {
                 program
+                AlertMaker(path: request.helperPath ?? request.processPath)
                 Text(verbatim: AlertPresentation.requestText(for: request)).font(.callout).foregroundStyle(.secondary)
                 // The end of a name says whose server it is, so a long one loses its beginning.
                 Text(verbatim: request.displayHost).font(.title2.weight(.semibold)).lineLimit(2).truncationMode(.head).textSelection(.enabled)
@@ -71,9 +72,10 @@ struct AlertQuestion: View {
                 Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: request.processPath)]) }
                 Button("Show on the Map") {
                     // The map's search picks out this app.
-                    monitor.search = request.processName
-                    monitor.filter = .all
-                    navigator.open(.monitor)
+                    navigator.open(.activity) {
+                        monitor.search = request.processName
+                        monitor.filter = .all
+                    }
                 }
                 Button("Show Rules") { navigator.showRules(for: request.processName) }
             } label: {
@@ -93,5 +95,20 @@ struct AlertQuestion: View {
     private func chip(_ text: Text) -> some View {
         text.font(.caption.weight(.medium)).lineLimit(1).fixedSize().padding(.horizontal, Theme.Spacing.pt8).padding(.vertical, Theme.Spacing.pt3)
             .background(.quaternary, in: Capsule())
+    }
+}
+
+/// "By Example Inc.", or that nobody signed the app, which is what to look at before allowing one that is not known. The line keeps its place
+/// while the signature is read, so that nothing below it moves.
+private struct AlertMaker: View {
+    let path: String
+    @State private var signature: CodeSignatureInfo?
+    var body: some View {
+        let known = signature.map { $0.platformBinary || $0.signer != nil } ?? true
+        HStack(spacing: 4) {
+            if !known { Image(systemName: "questionmark.circle.fill").foregroundStyle(Theme.ask).accessibilityHidden(true) }
+            Text(verbatim: signature?.makerSentence ?? " ").foregroundStyle(known ? AnyShapeStyle(.secondary) : AnyShapeStyle(Theme.ask))
+        }
+        .font(.callout).lineLimit(1).task(id: path) { signature = await CodeSignatureInfo.load(path: path) }
     }
 }

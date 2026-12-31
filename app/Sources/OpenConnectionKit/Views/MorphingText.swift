@@ -35,6 +35,19 @@ struct MorphingText: View {
     }
 }
 
+/// The same for a sentence that may be too long for one line in some language: then it wraps, and simply changes.
+struct StateWord: View {
+    private let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            MorphingText(text)
+            Text(verbatim: text).contentTransition(.opacity).fixedSize(horizontal: false, vertical: true)
+        }
+        .motion(.word, value: text)
+    }
+}
+
 /// Draws the letters between two words. The kept ones slide; the space between two of them opens or closes, and the letters that arrive or
 /// leave there grow and shrink with it. The progress from `start` to the next turn may swing a little past 1 with the spring, and the kept
 /// letters swing with it.

@@ -14,6 +14,8 @@ public struct MainWindowView: View {
     @State private var location: MainLocation
     @State private var sheet: Sheet?
     @State private var explainsPage = false
+    /// The row that a click has just chosen. The same click ends as a tap on it, which is not a second one.
+    @State private var justSelected: MainSection?
     enum Sheet: Identifiable, Hashable {
         case group, blocklist(name: String, url: String), profile
         var id: Self { self }
@@ -30,7 +32,7 @@ public struct MainWindowView: View {
                 LinkBanner()
                 // Home says both in its first sentence.
                 if location.section != .home {
-                    ProtectionBanner(isAtParts: location.showsParts) { location.go(.status(.components)) }
+                    ProtectionBanner(isAtParts: location.showsParts) { go(.status(.components)) }
                     BlockAllBanner()
                 }
                 detail.frame(maxWidth: .infinity, maxHeight: .infinity).changeStrip()
@@ -39,7 +41,10 @@ public struct MainWindowView: View {
             // narrowest width made the Rules page higher than the window, which then slid the sidebar and the page's top out of sight.
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         }
-        .toolbar { GlobalControls(page: location.section, explainsPage: $explainsPage) }
+        .toolbar {
+            ToolbarItem(placement: .navigation) { BackAndForward(trail: navigator.trail, go: go) }
+            GlobalControls(page: location.section, explainsPage: $explainsPage)
+        }
         .focusedSceneValue(\.explainsPage, $explainsPage)
         .sheet(item: $sheet, content: making)
         .frame(minWidth: WindowLayout.main, minHeight: 640)
@@ -65,26 +70,31 @@ public struct MainWindowView: View {
 
     @ViewBuilder private func making(_ sheet: Sheet) -> some View {
         switch sheet {
-        case .group: NewGroupSheet { location.go(.rules(.group($0.id))) }
+        case .group: NewGroupSheet { go(.rules(.group($0.id))) }
         // The page they were made from shows the new one.
         case .blocklist(let name, let url): NewBlocklistSheet(name: name, url: url) { _ in }
         case .profile: NewProfileSheet { _ in }
         }
     }
+    private func go(_ destination: MainDestination) { navigator.trail.go(destination, in: &location) }
+    /// The tabs of a page. Another one is a step that Back takes back.
+    private func visiting<Tab>(_ tab: Tab, by destination: @escaping (Tab) -> MainDestination) -> Binding<Tab> {
+        Binding(get: { tab }, set: { go(destination($0)) })
+    }
 
     @ViewBuilder private var detail: some View {
         switch location.section {
-        case .home: HomeView(open: { location.go($0) })
+        case .home: HomeView(open: { go($0) })
         case .activity: MonitorWindowView(embedded: true)
-        case .apps: AppsView(selection: $location.selectedApp, open: { location.go($0) })
+        case .apps: AppsView(selection: $location.selectedApp, open: { go($0) })
         case .destinations: DestinationsView()
         case .alerts: AlertQueueView()
-        case .rules: RulesSection(scope: $location.ruleScope, searchRequest: $location.ruleSearch, newGroup: { sheet = .group })
-        case .blocklists: BlockingView(open: { location.go($0) }, addList: { sheet = .blocklist(name: $0, url: $1) })
+        case .rules: RulesSection(scope: visiting(location.ruleScope) { .rules($0) }, searchRequest: $location.ruleSearch, newGroup: { sheet = .group })
+        case .blocklists: BlockingView(open: { go($0) }, addList: { sheet = .blocklist(name: $0, url: $1) })
         case .subscriptions: SubscriptionsView()
         case .dns: DNSPage()
-        case .profiles: ProfilesPage(open: { location.go($0) }, newProfile: { sheet = .profile })
-        case .status: StatusPage(tab: $location.statusTab)
+        case .profiles: ProfilesPage(open: { go($0) }, newProfile: { sheet = .profile })
+        case .status: StatusPage(tab: visiting(location.statusTab) { .status($0) })
         }
     }
 
@@ -96,43 +106,84 @@ public struct MainWindowView: View {
             get: { location.sidebarRow },
             set: { new in
                 guard let new else { return }
-                location.selectRow(new)
+                justSelected = new
+                go(.page(new))
             })
+    }
+
+    /// A click on the row that is chosen already leads from a page under it, or from what a link picked there, back to its first page.
+    private func choose(_ row: MainSection) {
+        defer { justSelected = nil }
+        if justSelected != row, location.sidebarRow == row { go(.top(of: row)) }
     }
 
     /// Five places for every day, and below them the four for people who want to see how it works.
     private var sidebar: some View {
         List(selection: sidebarSelection) {
             // Not in a group of their own: one without a title gets an empty row above it, which VoiceOver counts.
-            Label("Home", systemImage: "house").tag(MainSection.home)
+            Label("Home", systemImage: "house").again(.home, choose).tag(MainSection.home)
             // The row stays while its page is open, also after the last answer.
             if !alerts.queue.pending.isEmpty || location.section == .alerts {
-                Label("Questions", systemImage: "questionmark.bubble").badge(alerts.queue.pending.count).tag(MainSection.alerts)
+                Label("Questions", systemImage: "questionmark.bubble").badge(alerts.queue.pending.count).again(.alerts, choose).tag(MainSection.alerts)
                     .help("Apps that wait for your answer")
             }
-            Label("Map", systemImage: "globe.europe.africa").tag(MainSection.activity).help("Where apps connect right now")
-            Label("Apps", systemImage: "square.grid.2x2").tag(MainSection.apps).help("What each app may do, and where it goes")
-                .opensUnderDrag(for: [.app], open: { location.go(.page(.apps)) }, takes: [.app]) { items in
-                    if let app = items.compactMap(\.app).first { location.go(.apps(app)) }
+            Label("Map", systemImage: "globe.europe.africa").again(.activity, choose).tag(MainSection.activity).help("Where apps connect right now")
+            Label("Apps", systemImage: "square.grid.2x2").again(.apps, choose).tag(MainSection.apps).help("What each app may do, and where it goes")
+                .opensUnderDrag(for: [.app], open: { go(.page(.apps)) }, takes: [.app]) { items in
+                    if let app = items.compactMap(\.app).first { go(.apps(app)) }
                 }
-            Label("Blocking", systemImage: "hand.raised").tag(MainSection.blocklists).help("Lists and sites that are blocked for every app")
-                .opensUnderDrag(for: [.file], open: { location.go(.blocklists) }, takes: [.site, .app], isOff: settingsStore.editingLocked) { items in
-                    actions.block(items)
-                }
-            Label("Profiles", systemImage: "person.crop.square").tag(MainSection.profiles).help("Different rules for home, work and travel")
-                .opensUnderDrag(for: [.rules], open: { location.go(.profiles) })
+            Label("Blocking", systemImage: "hand.raised").again(.blocklists, choose).tag(MainSection.blocklists).help(
+                "Lists and sites that are blocked for every app"
+            )
+            .opensUnderDrag(for: [.file], open: { go(.blocklists) }, takes: [.site], isOff: settingsStore.editingLocked) { items in
+                actions.blockForEveryApp(items.flatMap(\.sites))
+            }
+            Label("Profiles", systemImage: "person.crop.square").again(.profiles, choose).tag(MainSection.profiles).help(
+                "Different rules for home, work and travel"
+            )
+            .opensUnderDrag(for: [.rules], open: { go(.profiles) })
             Section("Advanced") {
-                Label("Rules", systemImage: "checklist").tag(MainSection.rules).help("Every rule, one by one")
-                    .opensUnderDrag(for: Set(Carried.Kind.allCases), open: { location.go(.page(.rules)) })
-                Label("History", systemImage: "clock.arrow.circlepath").tag(MainSection.destinations).help("Every place each app has connected to")
-                Label("DNS", systemImage: "character.book.closed").tag(MainSection.dns).help("How names are looked up, and through whom")
-                Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").tag(MainSection.status)
-                    .help("What OpenConnection installed on this Mac, and whether it runs")
-                    .accessibilityLabel(Text(verbatim: activation.canRunFilter ? tr("System") : tr("System") + ", " + tr("Warning")))
+                Label("Rules", systemImage: "checklist").again(.rules, choose).tag(MainSection.rules).help("Every rule, one by one")
+                    .opensUnderDrag(for: Set(Carried.Kind.allCases), open: { go(.page(.rules)) })
+                Label("History", systemImage: "clock.arrow.circlepath").again(.destinations, choose).tag(MainSection.destinations).help(
+                    "Every place each app has connected to")
+                Label("DNS", systemImage: "character.book.closed").again(.dns, choose).tag(MainSection.dns).help("How names are looked up, and through whom")
+                Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").again(.status, choose).tag(
+                    MainSection.status
+                )
+                .help("What OpenConnection installed on this Mac, and whether it runs")
+                .accessibilityLabel(Text(verbatim: activation.canRunFilter ? tr("System") : tr("System") + ", " + tr("Warning")))
             }
         }
         // A sidebar draws its sections as folds. Our own fold would give them arrows and another inset.
         .listStyle(.sidebar).disclosureGroupStyle(.automatic).motion(.standard, value: alerts.queue.pending.isEmpty)
+    }
+}
+
+/// The two arrows of every window that shows one page after another.
+private struct BackAndForward: View {
+    let trail: PageTrail
+    let go: (MainDestination) -> Void
+    var body: some View {
+        ControlGroup {
+            Button {
+                go(.back)
+            } label: {
+                Label("Back", systemImage: "chevron.backward")
+            }.disabled(trail.back.isEmpty).help("Back (⌘[)")
+            Button {
+                go(.forward)
+            } label: {
+                Label("Forward", systemImage: "chevron.forward")
+            }.disabled(trail.ahead.isEmpty).help("Forward (⌘])")
+        }.controlGroupStyle(.navigation)
+    }
+}
+
+extension View {
+    /// Hears of a click on a sidebar row also when the row is chosen already, which the list itself says nothing about.
+    fileprivate func again(_ row: MainSection, _ choose: @escaping (MainSection) -> Void) -> some View {
+        frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()).simultaneousGesture(TapGesture().onEnded { choose(row) })
     }
 }
 

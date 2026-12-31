@@ -163,6 +163,8 @@ public struct AppPorts {
             controls: controls, alerts: alerts, monitor: monitor, home: home, repository: store.repository, settings: store.settingsStore,
             isInCharge: { [rest] in rest.isInCharge })
         listFailures = ListFailureNotices(repository: store.repository, settings: store.settingsStore, notifier: ports.notifier)
+        navigator.trail.read = { [weak self] in self?.pages ?? PageMemory() }
+        navigator.trail.put = { [weak self] in self?.pages = $0 }
         wireConfiguration()
         wireAlerts()
         wireMonitor()

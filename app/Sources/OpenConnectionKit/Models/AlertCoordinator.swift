@@ -12,6 +12,7 @@ import PolicyWire
     public let countdown = AlertCountdown()
     public let identity: AlertIdentityReview
     public let cancellation: AlertCancellation
+    public let keyboard = AlertKeyboard()
     private let answering: AlertAnswering
     public private(set) var status = tr("No service connected.")
     /// Why the question in front is still there after an answer. It goes with the question or with the next try.
@@ -19,6 +20,16 @@ import PolicyWire
     public private(set) var busy = false
     /// What was answered last, until questions start again after none was waiting.
     public private(set) var receipt: AlertReceipt?
+    /// The answer to the last question, for the seconds its window stays to say what the click did.
+    private(set) var parting: AlertReceipt?
+    /// The pointer is on that line: it may not go away under it.
+    @ObservationIgnored var holdsParting = false
+    static let partingTime: TimeInterval = 4
+    /// Counts the questions that came, so that a window the person closed opens again for a new one.
+    private(set) var arrivals = 0
+    /// When the last answers were given, for `isFlooded`.
+    @ObservationIgnored private var answeredAt: [Date] = []
+    private(set) var isFlooded = false
     /// Tells two answers apart that did the same.
     private(set) var answersGiven = 0
     /// How many answers did not go through. The same reason twice is still news: without it a second press would seem to do nothing.
@@ -52,7 +63,7 @@ import PolicyWire
         do {
             let wasIdle = queue.current == nil
             let added = queue.merge(try await source.fetchRequests())
-            if wasIdle, !added.isEmpty { receipt = nil }
+            came(added.count, afterNone: wasIdle)
             status = tr("%lld waiting", queue.pending.count)
             for r in added { queue.announce(r) }
             syncFront()
@@ -61,7 +72,7 @@ import PolicyWire
     public func enqueue(_ request: AlertRequest) {
         let wasIdle = queue.current == nil
         guard queue.add(request) else { return }
-        if wasIdle { receipt = nil }
+        came(1, afterNone: wasIdle)
         queue.announce(request)
         syncFront()
     }
@@ -70,11 +81,27 @@ import PolicyWire
         let wasIdle = queue.current == nil
         let added = queue.addLate(held)
         guard !added.isEmpty else { return }
-        if wasIdle { receipt = nil }
+        came(added.count, afterNone: wasIdle)
         if !context.appIsActive(), context.notificationsEnabled(.connectionAlert) {
             context.notifier?.post(kind: .connectionAlert, title: tr("Your Focus ended"), body: tr("%lld questions waiting", count: added.count))
         }
         syncFront()
+    }
+    private func came(_ count: Int, afterNone: Bool) {
+        guard count > 0 else { return }
+        arrivals += count
+        if afterNone { (receipt, parting) = (nil, nil) }
+    }
+    /// The person asked for the question: it leaves its badge, and the keys answer it.
+    func bringUp() {
+        queue.restore()
+        keyboard.take()
+    }
+    /// Keeps the line about the last answer for a moment. Returns when the window may close.
+    func part() async {
+        guard parting != nil else { return }
+        repeat { try? await context.clock.sleep(for: Self.partingTime) } while holdsParting && queue.nextKind == nil
+        parting = nil
     }
     /// The rules changed: late questions they answer by now go.
     func rulesChanged() {
@@ -87,6 +114,7 @@ import PolicyWire
         case .emptied:
             countdown.stop()
             isSettling = false
+            keyboard.leave()
         case .offerChanged: isSettling = true
         case .shown(let request):
             countdown.restart(for: request, settings: context.settings(), now: context.clock.now())
@@ -111,6 +139,8 @@ import PolicyWire
         problem = nil
         queue.forgetFront()
         syncFront()
+        // An empty queue reports no change here.
+        if queue.current == nil { keyboard.leave() }
     }
 
     // MARK: answering
@@ -175,9 +205,25 @@ import PolicyWire
             receipt = AlertReceipt(
                 app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
                 reversible: answer.priority == 0)
+            if queue.current == nil { parting = receipt }
             answersGiven += 1
+            countAnswer()
             onAnswered?(request, answer.action, rule)
         }
+    }
+    /// Five answers within a few minutes, or as many questions waiting at once, are too many: then the question offers to stop asking.
+    static let flood = 5, floodTime: TimeInterval = 300
+    var offersToStopAsking: Bool { isFlooded || queue.pending.count >= Self.flood }
+    private func countAnswer() {
+        let now = context.clock.now()
+        answeredAt = answeredAt.filter { now.timeIntervalSince($0) < Self.floodTime } + [now]
+        isFlooded = answeredAt.count >= Self.flood
+    }
+    /// New apps are decided without a question from now on. What waits is closed: the apps try again by themselves. A failed identity check stays.
+    func stopAsking() {
+        queue.remove(queue.pending.filter { $0.signatureIssue == nil }.map(\.id))
+        (answeredAt, isFlooded) = ([], false)
+        frontLeft()
     }
     /// Closes the alert locally without an answer. The service applies its own expiry.
     public func dismissCurrent() {

@@ -71,16 +71,71 @@ import Testing
         #expect(alerts.receipt == nil)
     }
 
-    @Test("the picked duration starts the next question too, for ten minutes")
+    @Test("the picked duration starts the next question of the same app, for ten minutes, but Forever is picked each time anew")
     func pickedDurationStaysForTheNextQuestion() async {
         await ask([sampleRequest(), sampleRequest(host: "b.example.org"), sampleRequest(host: "c.example.org")])
         let usual = alerts.queue.choice.lifetime
+        let other = LifetimeOption.duration(LifetimeDuration.oneMinute)
+        #expect(usual != other)
+        alerts.queue.pick(other)
+        await alerts.submit(.deny)
+        #expect(alerts.queue.choice.lifetime == other)
         alerts.queue.pick(.forever)
         await alerts.submit(.deny)
-        #expect(alerts.queue.choice.lifetime == .forever)
-        clock.advance(by: AlertQueue.remembersPick)
-        await alerts.submit(.deny)
         #expect(alerts.queue.choice.lifetime == usual)
+    }
+
+    @Test("the picked duration does not reach another app")
+    func pickedDurationIsForOneApp() async {
+        let stranger = AlertRequest(
+            flowID: UUID().uuidString, processPath: "/usr/bin/ssh", remoteAddress: "203.0.113.1", remotePort: 443, verifiedHostnames: ["b.example.org"])
+        await ask([sampleRequest(), stranger])
+        alerts.queue.pick(.duration(LifetimeDuration.oneMinute))
+        await alerts.submit(.deny)
+        #expect(alerts.queue.current?.processPath == "/usr/bin/ssh")
+        #expect(alerts.queue.choice.lifetime != .duration(LifetimeDuration.oneMinute))
+    }
+
+    @Test("the last answer stays in its window for a moment, and longer under the pointer")
+    func lastAnswerStaysForAMoment() async {
+        await ask([sampleRequest(), sampleRequest(host: "b.example.org")])
+        await alerts.submit(.deny)
+        #expect(alerts.parting == nil, "another question shows")
+        await alerts.submit(.deny)
+        #expect(alerts.parting == alerts.receipt && alerts.parting != nil)
+        alerts.holdsParting = true
+        let farewell = Task { await alerts.part() }
+        await clock.waitForSleepers()
+        clock.advance(by: AlertCoordinator.partingTime)
+        await clock.waitForSleepers()
+        #expect(alerts.parting != nil)
+        alerts.holdsParting = false
+        clock.advance(by: AlertCoordinator.partingTime)
+        await farewell.value
+        #expect(alerts.parting == nil && alerts.receipt != nil, "the Questions page still says it")
+    }
+
+    @Test("closed without an answer, the window has nothing to say")
+    func dismissedQuestionPartsAtOnce() async {
+        await ask([sampleRequest()])
+        alerts.dismissCurrent()
+        #expect(alerts.parting == nil)
+        await alerts.part()
+    }
+
+    @Test("many answers in a short time bring the offer to stop asking, which closes what waits")
+    func manyQuestionsOfferToStopAsking() async {
+        await ask((0..<4).map { sampleRequest(host: "\($0).example.org") })
+        #expect(!alerts.offersToStopAsking)
+        alerts.enqueue(sampleRequest(host: "fifth.example.org"))
+        #expect(alerts.offersToStopAsking, "five wait at once")
+        for _ in 0..<4 { await alerts.submit(.deny) }
+        #expect(!alerts.offersToStopAsking)
+        await alerts.submit(.deny)
+        #expect(alerts.offersToStopAsking, "five answers in a row")
+        alerts.enqueue(sampleRequest(host: "another.example.org"))
+        alerts.stopAsking()
+        #expect(alerts.queue.pending.isEmpty && !alerts.offersToStopAsking)
     }
 
     @Test("a waiting question comes forward when it is clicked, and its buttons settle first")

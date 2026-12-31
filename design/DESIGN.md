@@ -103,7 +103,10 @@ How the app answers the hand. A new page follows these before it gets any looks 
 - **Nothing moves under the pointer.** A list keeps its order while the pointer is on it or a row is picked, and says how many entries are waiting.
   Buttons that take the place of others do not answer for half a second (`AlertCoordinator.settle`).
 - **It is as you left it.** Search, filter, order, selection and open folds are still there after a look at another page. An action never touches
-  rows that a search or a filter hides.
+  rows that a search or a filter hides. What a link narrowed ("Show Rules" of an app) is put back when the page is left.
+- **There is always a way back.** Back and Forward (toolbar, Command-[ and Command-]) lead through the pages as they looked (`PageTrail`). A click on
+  the sidebar row that is chosen already leads to its first page. Escape goes up one level at a time. No menu opens out of another menu.
+- **Nothing takes the keyboard.** What comes by itself, a question above all, appears without taking the keys from what the person is typing.
 - **The keyboard does all of it.** Arrows, Return, Space, Delete, Escape, Command-F, Command-C and Command-1 to 9.
 - **It answers where you clicked.** The button turns into the result ("Allow" into "Allowed"), a field explains a bad entry while you type, and what
   was just added lights up.

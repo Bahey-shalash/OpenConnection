@@ -190,12 +190,11 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if monitor.feed.hasData { parts.append(tr("%lld blocked", count: monitor.feed.daily.denied)) }
         return tr("Last 24 hours: %@", parts.joined(separator: " · "))
     }
-    /// "Show All" under Blocked Lately: the map's list, with everything blocked in the last day. Returns where to go.
-    public func showBlocked() -> MainDestination {
+    /// "Show All" under Blocked Lately: the map's list, with everything blocked in the last day. A link narrows it so.
+    public func narrowToBlocked() {
         monitor.filter = .denied
         monitor.range = .day
         monitor.search = ""
-        return .activity
     }
     /// When something was blocked last that no list stopped. What a list stops was meant to be stopped, and happens all day: a menu bar item
     /// that shows each would be red for good.

@@ -9,6 +9,7 @@ public struct MenuBarContent: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(TemporaryVerdicts.self) private var verdicts
     @Environment(Navigator.self) private var navigator
+    @Environment(AlertCoordinator.self) private var alerts
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
@@ -108,7 +109,7 @@ public struct MenuBarContent: View {
         return .handled
     }
     private func open(_ need: HomeNeed) {
-        if case .questions = need { navigator.open(.alert) } else { navigator.open(need) }
+        if case .questions = need { navigator.answerNow(alerts) } else { navigator.open(need) }
     }
 
     // MARK: protection
@@ -120,10 +121,9 @@ public struct MenuBarContent: View {
             HStack(alignment: .top, spacing: Self.markGap) {
                 OctopusMark().frame(width: Self.markWidth, height: Self.markWidth)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(verbatim: home.headline).font(.headline).accessibilityAddTraits(.isHeader).fixedSize(horizontal: false, vertical: true)
+                    StateWord(home.headline).font(.headline).accessibilityAddTraits(.isHeader)
                         // The keyboard starts here, so VoiceOver reads the panel from its top. The arrow keys go to the panel around it.
                         .focusable().focused($focused).focusEffectDisabled()
-                        .contentTransition(.opacity).motion(.quick, value: home.headline)
                     Text(verbatim: home.explanation).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
@@ -247,7 +247,7 @@ public struct MenuBarContent: View {
                 HStack(alignment: .firstTextBaseline) {
                     heading("Blocked Lately")
                     Spacer(minLength: 8)
-                    Button("Show All") { navigator.open(home.showBlocked()) }.buttonStyle(.link).font(.callout)
+                    Button("Show All") { navigator.open(.activity, narrowing: home.narrowToBlocked) }.buttonStyle(.link).font(.callout)
                         .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + tr("Blocked Lately")))
                 }
                 ForEach(list) { c in
@@ -327,7 +327,7 @@ private struct PanelAppRow<Actions: View>: View {
             .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().shownOnHover(isHovered, hasFocus: isSelected || menuFocused)
             .focused($menuFocused).accessibilityLabel(Text(verbatim: tr("More for %@", name)))
         }
-        .panelRow(isSelected: isSelected).contextMenu { actions() }.onHover { isHovered = $0 }
+        .carries(.app(row.subtitle ?? "")).panelRow(isSelected: isSelected).contextMenu { actions() }.onHover { isHovered = $0 }
     }
     private var figures: some View {
         HStack(spacing: 10) {

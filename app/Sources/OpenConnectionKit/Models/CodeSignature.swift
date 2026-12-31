@@ -24,6 +24,14 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         return adHoc ? tr("No known maker") : tr("Not signed")
     }
 
+    /// The same as a line under the name of an app that asks to connect.
+    var makerSentence: String {
+        if platformBinary { return tr("By Apple, part of macOS") }
+        guard let signer else { return tr("Nobody vouches for this app: it is not signed by a known maker") }
+        let maker = Self.maker(signer)
+        return signer.contains(": ") ? tr("By %@", maker) : maker
+    }
+
     /// "Example Inc." for the certificate "Developer ID Application: Example Inc. (ABCDE12345)".
     static func maker(_ certificate: String) -> String {
         if certificate == "Apple Mac OS Application Signing" { return tr("From the App Store") }

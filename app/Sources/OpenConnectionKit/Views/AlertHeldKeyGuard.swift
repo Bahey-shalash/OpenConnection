@@ -35,3 +35,30 @@ struct AlertHeldKeyGuard: NSViewRepresentable {
         }
     }
 }
+
+/// Hears of a press of the mouse anywhere on the view it lies behind, whatever is hit there. The press goes on to its button or text.
+struct AlertClickWatch: NSViewRepresentable {
+    let pressed: @MainActor () -> Void
+    func makeNSView(context: Context) -> WatchView { WatchView() }
+    func updateNSView(_ view: WatchView, context: Context) { view.pressed = pressed }
+    static func dismantleNSView(_ view: WatchView, coordinator: ()) { view.stop() }
+
+    final class WatchView: NSView {
+        var pressed: @MainActor () -> Void = {}
+        private var monitor: Any?
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            stop()
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: .leftMouseDown) { [weak self] event in
+                if let self, event.window === self.window, self.bounds.contains(self.convert(event.locationInWindow, from: nil)) { self.pressed() }
+                return event
+            }
+        }
+        func stop() {
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+        }
+    }
+}

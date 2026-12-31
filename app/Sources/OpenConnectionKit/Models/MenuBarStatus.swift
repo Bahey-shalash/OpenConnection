@@ -40,6 +40,8 @@ public struct MenuBarStatus: Equatable, Sendable {
                 .asking
             } else if justBlocked {
                 .squinting
+            } else if protection == .namesUnchecked {
+                .winking
             } else if operationMode != .interactive && silentModeSymbol {
                 operationMode == .silentAllow ? .smiling : .frowning
             } else {
@@ -47,9 +49,10 @@ public struct MenuBarStatus: Equatable, Sendable {
             }
         face = Octopus.Pose(eyes: eyes, isUnlocked: isOff)
         isWarning = protection.isAlarm || isOff && inactivityWarning
+        let isPartial = protection == .namesUnchecked && !hasPendingAlert
         if !protection.isBroken, everythingBlocked {
             accessibilityDescription = tr("OpenConnection, %@", tr("Everything Blocked"))
-        } else if protection.isBroken || protection == .starting || isOff {
+        } else if protection.isBroken || protection == .starting || isOff || isPartial {
             accessibilityDescription = tr("OpenConnection, %@", protection.title)
         } else if hasPendingAlert {
             accessibilityDescription = tr("OpenConnection, a question is waiting")

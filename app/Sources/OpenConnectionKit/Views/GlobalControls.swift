@@ -145,16 +145,23 @@ struct ProtectionBanner: View {
     /// The page the button leads to is open. It says itself what is not set up yet, and the button would do nothing.
     let isAtParts: Bool
     let openSetup: () -> Void
-    private var isShown: Bool { controls.protection.isAlarm || controls.protection == .notSetUp && !isAtParts }
+    @Environment(HomeModel.self) private var home
+    private var isOff: Bool { controls.protection == .off && controls.canSwitch }
+    private var isShown: Bool { controls.protection.isAlarm || controls.protection == .notSetUp && !isAtParts || isOff }
     var body: some View {
         VStack(spacing: 0) {
-            if isShown {
+            if isOff {
+                // A slip of the hand, or a pause that was forgotten, must be seen on every page.
+                WindowStrip(
+                    symbol: controls.protection.symbol, text: home.headline + ". " + home.explanation, button: tr("Turn On"), isAlarm: false
+                ) { controls.filterEnabled = true }
+            } else if isShown {
                 WindowStrip(
                     symbol: controls.protection.symbol, text: controls.protectionDetail, button: controls.protection.repairTitle,
                     isAlarm: controls.protection.isAlarm, action: openSetup)
             }
         }
-        .clipped().motion(.standard, value: isShown)
+        .clipped().motion(.standard, value: isShown).motion(.standard, value: isOff)
     }
 }
 

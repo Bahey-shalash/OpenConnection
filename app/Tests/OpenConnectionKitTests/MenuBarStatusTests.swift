@@ -32,6 +32,9 @@ struct MenuBarStatusTests {
         #expect(status(mode: .silentAllow).face.eyes == .smiling)
         #expect(status(mode: .silentDeny).face.eyes == .frowning)
         #expect(status(mode: .silentDeny, silentSymbol: false).face.eyes == .awake, "the setting turns the faces of the silent modes off")
+        #expect(status(protection: .namesUnchecked).face.eyes == .winking, "half of it works")
+        #expect(status(protection: .namesUnchecked).accessibilityDescription == "OpenConnection, Partly Protected")
+        #expect(status(protection: .namesUnchecked, pending: true).face.eyes == .asking)
         #expect(status(pending: true, mode: .silentAllow, denied: 1).face.eyes == .asking, "a question outranks the mode and a denial")
     }
 

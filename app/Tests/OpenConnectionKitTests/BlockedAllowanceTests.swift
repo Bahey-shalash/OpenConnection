@@ -66,7 +66,7 @@ import Testing
     func showAllLeadsToEverythingBlocked() {
         let graph = AppGraph.testing()
         graph.monitor.search = "safari"
-        #expect(graph.home.showBlocked() == .activity)
+        graph.home.narrowToBlocked()
         #expect(graph.monitor.filter == .denied)
         #expect(graph.monitor.range == .day)
         #expect(graph.monitor.search.isEmpty)
