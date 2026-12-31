@@ -145,7 +145,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     static func program(of app: String) -> String? {
         app.hasSuffix(".app") ? Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path : app
     }
-    static func notAnApp(_ app: String) -> String { tr("%@ is not an app that can be run.", (app as NSString).lastPathComponent) }
+    static func notAnApp(_ app: String) -> String { tr("%@ is not an app that can be run.", AppName.file(app)) }
     /// Blocks programs, whatever was allowed for single places of theirs.
     func block(_ programs: [String]) throws {
         let pathOnly = settings.settings.alert.preferPathBasedRules

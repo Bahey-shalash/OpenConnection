@@ -136,14 +136,14 @@ struct CodeRequirementsSection: View {
                 ForEach(mirror.status.codeRequirements, id: \.key) { r in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text((r.path as NSString).lastPathComponent).font(.body.bold())
+                            Text(AppName.file(r.path)).font(.body.bold())
                             Text(r.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             Text(verbatim: SettingsText.signatureLine(r)).font(.caption)
                             Text(verbatim: tr("Remembered %@", r.updatedAt.formatted(date: .abbreviated, time: .shortened))).font(.caption2).foregroundStyle(
                                 .secondary)
                         }.accessibilityElement(children: .combine)
                         Spacer()
-                        Button("Remove…", role: .destructive) { removing = r }.named(tr("Remove"), for: (r.path as NSString).lastPathComponent)
+                        Button("Remove…", role: .destructive) { removing = r }.named(tr("Remove"), for: AppName.file(r.path))
                     }
                 }
                 HStack {
@@ -162,7 +162,7 @@ struct CodeRequirementsSection: View {
             }
             Button("Cancel", role: .cancel) { removing = nil }
         } message: {
-            Text(removing.map { ($0.path as NSString).lastPathComponent } ?? "")
+            Text(removing.map { AppName.file($0.path) } ?? "")
         }
     }
 }

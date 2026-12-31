@@ -45,16 +45,16 @@ struct AlertConnectionDetails: View {
     private var origin: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: (request.processPath as NSString).lastPathComponent).font(.callout.weight(.semibold))
+                Text(verbatim: AppName.file(request.processPath)).font(.callout.weight(.semibold))
                 if let helper = request.helperPath {
-                    Text(verbatim: tr("via %@", (helper as NSString).lastPathComponent)).font(.callout).foregroundStyle(.secondary)
+                    Text(verbatim: tr("via %@", AppName.file(helper))).font(.callout).foregroundStyle(.secondary)
                 }
             }
             if let chain = request.ancestry, !chain.isEmpty {
                 ForEach(Array(chain.enumerated()), id: \.offset) { i, parent in
                     HStack(spacing: 4) {
                         Text(verbatim: String(repeating: "  ", count: i) + "└ ").foregroundStyle(.tertiary).accessibilityHidden(true)
-                        Text(verbatim: parent.path.map { ($0 as NSString).lastPathComponent } ?? tr("unknown")).font(.callout)
+                        Text(verbatim: parent.path.map(AppName.file) ?? tr("unknown")).font(.callout)
                         Text(verbatim: tr("pid %lld", Int(parent.pid))).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                     }.help(Text(verbatim: parent.path ?? ""))
                 }

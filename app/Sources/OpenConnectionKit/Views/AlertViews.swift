@@ -249,7 +249,7 @@ struct AlertCardView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(
                         verbatim: subject.role == .helper
-                            ? tr("Via %@", (subject.path as NSString).lastPathComponent) : (subject.path as NSString).lastPathComponent
+                            ? tr("Via %@", AppName.file(subject.path)) : AppName.file(subject.path)
                     ).font(.subheadline.bold())
                     Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 2) {
                         GridRow {

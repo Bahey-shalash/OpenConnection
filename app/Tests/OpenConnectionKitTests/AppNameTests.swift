@@ -50,4 +50,17 @@ struct AppNameTests {
         #expect(AppName.kind("/System/Library/PrivateFrameworks/ApplePushService.framework/apsd") == .partOfMacOS)
         #expect(AppName.kind("/usr/bin/curl") == .tool)
     }
+
+    @Test(
+        "a file name cannot break or turn around the sentence it stands in",
+        arguments: ["/tmp/a\u{202E}b", "/tmp/a\nb", "/tmp/a\u{2028}b", "/tmp/a\u{2067}b", "/Applications/a\u{202E}b.app/Contents/MacOS/x"])
+    func aNameCannotReorderTheSentence(path: String) {
+        #expect(AppName.of(path) == "a?b")
+        #expect(path.contains(".app/") || AppName.ofProcess(path) == "a?b")
+    }
+
+    @Test("umlauts, joined emoji and right-to-left names stay as they are", arguments: ["Übersicht", "👩\u{200D}💻", "תוכנה", "برنامج"])
+    func ordinaryNamesStay(name: String) {
+        #expect(AppName.of("/tmp/" + name) == name)
+    }
 }
