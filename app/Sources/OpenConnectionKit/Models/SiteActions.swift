@@ -52,10 +52,8 @@ public struct SiteTarget: Equatable, Sendable {
                 if target.app == nil || isListed(target) && !IPAddressSyntax.isValid(target.host) {
                     let end = duration == .permanent ? nil : repository.now.addingTimeInterval(TemporaryVerdicts.duration)
                     try repository.allowSite(target.host, includesSubdomains: target.level == .domain, until: end)
-                } else if duration == .permanent, target.level != .domain {
-                    give(.allow, target, duration: duration)
                 } else {
-                    try addRule(.allow, target, duration: duration)
+                    give(.allow, target, duration: duration)
                 }
             }
         }
@@ -67,9 +65,7 @@ public struct SiteTarget: Equatable, Sendable {
             ? String(format: tr("Blocked %@ for %@."), first.host, AppName.of(first.app ?? ""))
             : String(format: tr("Blocked %d sites for their apps."), targets.count)
         perform(tr("Block for This App"), saying: said) {
-            for target in targets where target.app != nil {
-                if target.level == .domain { try addRule(.deny, target, duration: .permanent) } else { give(.deny, target, duration: .permanent) }
-            }
+            for target in targets where target.app != nil { give(.deny, target, duration: .permanent) }
         }
     }
     /// Exactly the sites named, with what is under them, never the domain above.
@@ -93,17 +89,6 @@ public struct SiteTarget: Equatable, Sendable {
                 history.say(said)
             }
         } catch { history.say(errorText(error)) }
-    }
-    private func addRule(_ action: Action, _ target: SiteTarget, duration: VerdictDuration) throws {
-        let level = IPAddressSyntax.isValid(target.host) ? .address : target.level
-        // The new rule has to win over these. The row names the one that decided last, and right after a block no connection names that one yet.
-        let place = Destination(level == .domain ? .domain : level == .address ? .ip : .host, target.host)
-        let contrary = repository.rules.filter { $0.action != action && $0.destination == place && AppSubject.isSame($0.process?.path, target.app) }.map(\.id)
-        let connections = ([target.ruleID] + contrary).map {
-            MonitorConnection(id: "site", processPath: target.app ?? "", remoteAddress: target.host, ruleID: $0, firstSeen: repository.now)
-        }
-        _ = try repository.add(
-            verdicts.rule(action: action, connections: connections, level: level, title: target.host, duration: duration), approved: true)
     }
     /// A verdict as the Map gives one: ranked so that it holds, in the place of what said otherwise. What does not hold is left in
     /// `verdicts.lastError`.

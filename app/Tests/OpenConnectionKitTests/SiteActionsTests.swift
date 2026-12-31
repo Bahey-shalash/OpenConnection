@@ -192,6 +192,28 @@ struct SiteActionsTests {
         #expect(blocked("other.example.com") == (page == .deny), "the rest of the app stays as the page set it")
     }
 
+    @Test("\"Always\" and \"Block for This App\" on a domain take each other's place", arguments: [MonitorLevel.domain, .host])
+    func verdictsOnASiteReplaceEachOther(_ level: MonitorLevel) throws {
+        let target = SiteTarget(host: "example.com", app: "/bin/app", level: level)
+        for action in [Action.deny, .allow, .deny, .allow, .deny, .allow, .deny, .allow] {
+            if action == .allow { actions.allow([target], for: .permanent) } else { actions.blockForApp([target]) }
+            #expect(blocked("example.com") == (action == .deny))
+            #expect(graph.store.rules.map(\.action) == [action])
+        }
+    }
+
+    @Test("a verdict that another rule overrules says so in the strip instead of claiming it")
+    func anOverruledVerdictIsSaid() throws {
+        let group = try graph.store.repository.addGroup(name: "Mine", isBlocklist: false)
+        var block = Rule(id: "group", action: .deny, priority: RulePriority.extraHigh, destination: Destination(.host, "api.example.com"))
+        (block.process, block.groupID) = (IdentityPattern(path: "/bin/app"), group.id)
+        try graph.store.repository.add(block, approved: true)
+        let target = SiteTarget(host: "api.example.com", app: "/bin/app")
+        actions.allow([target], for: .permanent)
+        #expect(graph.history.said?.text == tr("Another rule still blocks %@.", "app"), "\(graph.history.said?.text ?? "nil")")
+        #expect(graph.verdicts.lastError == nil, "it was said, and no alert follows later")
+    }
+
     @Test(
         "a timed allow of another app, or of another site, leaves a block at its ordinary rank",
         arguments: [("/bin/other", nil), ("/bin/app", Destination(.domain, "example.net"))])

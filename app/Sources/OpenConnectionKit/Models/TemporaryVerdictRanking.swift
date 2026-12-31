@@ -77,7 +77,6 @@ struct TemporaryVerdictRanking {
     /// that decides now. It is made only as strong as the engine needs for that. A rule above the regular priority also passes every blocklist and
     /// the person's own blocked sites, so one for good about a whole program never goes there to allow. One about a single place may: it passes
     /// them for that place only.
-    func ranked(_ verdict: Rule, over connections: [MonitorConnection]) -> Rule { rank(verdict, over: connections, without: []).rule }
     private func rank(_ verdict: Rule, over connections: [MonitorConnection], without replaced: Set<String>) -> (rule: Rule, isProven: Bool) {
         // A block for good of a whole program has the rank of the Apps page, and the places are closed after it (`closed`).
         if verdict.lifetime == nil, verdict.destination == nil, verdict.helper == nil, verdict.action == .deny { return (verdict, false) }

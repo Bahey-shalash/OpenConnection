@@ -5,6 +5,16 @@ import Testing
 
 @testable import OpenConnectionKit
 
+extension TemporaryVerdicts {
+    /// The rule a verdict would add, ranked as `apply` ranks it, without adding it.
+    func rule(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) throws
+        -> Rule
+    {
+        let verdict = try draft(action: action, connections: connections, level: level, title: title, via: via, duration: duration)
+        return ranking?.change(for: verdict, over: connections).add ?? verdict
+    }
+}
+
 enum VerdictScope: String, CaseIterable {
     /// `several` is a server's own row that stands for two apps, `listed` a site that one of the lists blocks.
     case app, domain, host, address, helper, several, listed

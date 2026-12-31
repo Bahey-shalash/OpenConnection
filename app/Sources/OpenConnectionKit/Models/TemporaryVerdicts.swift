@@ -113,22 +113,12 @@ public struct Allowance: Equatable, Sendable {
         }
     }
 
-    private func draft(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String?, duration: VerdictDuration) throws
-        -> Rule
-    {
+    func draft(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String?, duration: VerdictDuration) throws -> Rule {
         try TemporaryVerdictRanking.draft(
             action: action, connections: connections, level: level, title: title, via: via, duration: duration, at: store.now, session: loginSessionID)
     }
-    /// Builds the rule for a monitor row or a Control Center entry. `connections` are the connections the row stands for.
-    /// `via` names the helper of an "App via helper" row (and the rows under it): the rule then covers only that helper.
-    public func rule(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) throws
-        -> Rule
-    {
-        let rule = try draft(action: action, connections: connections, level: level, title: title, via: via, duration: duration)
-        return ranking?.ranked(rule, over: connections) ?? rule
-    }
     /// Ranks against the rules as they stand now.
-    private var ranking: TemporaryVerdictRanking? {
+    var ranking: TemporaryVerdictRanking? {
         guard let policy = try? store.configuration.policy(forProfile: store.activeProfileID) else { return nil }
         return TemporaryVerdictRanking(
             rules: store.rules, policy: policy, lists: Set(store.repository.blocklists.map(\.id)), profileID: store.activeProfileID, now: store.now,
