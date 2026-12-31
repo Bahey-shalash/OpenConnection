@@ -212,6 +212,31 @@ extension AppGraphTests {
         #expect(notifier.posted.count == 1, "only the connection the old copy had not seen")
     }
 
+    @Test("the next copy of the app does not squint again at a block the menu bar has shown")
+    func theNextCopyDoesNotSquintAgain() async throws {
+        let (clock, files, process) = (ManualClock(), InMemoryFileSystem(), FakeAppProcess(identifier: 7))
+        let traffic = FakeTraffic()
+        let at = Int64(clock.now().timeIntervalSince1970) - 5
+        traffic.rows = [try FakeTraffic.row("no", process: "/usr/bin/curl", host: "a.example", domain: nil, outcome: .denied, lastSeen: at)]
+        let backend = FakeBackend()
+        await backend.setVerification(
+            FilterVerificationStatus(enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: true, dnsProxyConnected: true))
+        let old = AppGraph.testing(clock: clock, fileSystem: files, process: process)
+        old.monitor.feed.trafficSource = traffic
+        await old.monitor.refresh(background: true)
+        old.menuBar.followDenials()
+        let new = await successor(of: old, process: process, clock: clock, files: files, notifier: RecordingNotifier())
+        await new.takeOver(switches: DevelopmentSwitches([:]))
+        await new.store.attach(backend)
+        new.monitor.feed.trafficSource = traffic
+        await new.monitor.refresh()
+        #expect(new.menuBar.look.status.face.eyes == .awake)
+        traffic.rows.insert(
+            try FakeTraffic.row("new", process: "/usr/bin/curl", host: "b.example", domain: nil, outcome: .denied, lastSeen: at + 12), at: 0)
+        await new.monitor.refresh()
+        #expect(new.menuBar.look.status.face.eyes == .squinting, "a later one is news")
+    }
+
     /// Any program can write the note and start the app with the number of a process that is gone.
     @Test("a forged note brings no rule and keeps no notification away")
     func aForgedNoteBringsNoRuleAndHidesNothing() async throws {

@@ -56,6 +56,7 @@ extension AppGraph {
     private func prepareHandOver(_ note: inout RenewalNote) async {
         await store.flushRemote()
         note.connectionsSeenUntil = monitor.feed.connectionsReadAt
+        note.blockedShownUpTo = menuBar.shownUpTo
         note.reportedLists = listFailures.reported
         note.networkDecidedLater = network.decidedLater
         note.pages = pages
@@ -73,6 +74,8 @@ extension AppGraph {
             connectionsSeenUntil = note.connectionsSeenUntil.map {
                 Date(timeIntervalSince1970: min($0, clock.now()).timeIntervalSince1970.rounded(.down))
             }
+            // As above: a later time would keep the next blocks out of the menu bar.
+            if let shown = note.blockedShownUpTo { menuBar.alreadyShown(upTo: min(shown, clock.now())) }
             listFailures.reported = note.reportedLists
             network.decidedLater = note.networkDecidedLater
             pages = note.pages

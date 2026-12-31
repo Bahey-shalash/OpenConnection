@@ -134,6 +134,9 @@ import PolicyCore
         if let seen, denial == seen || denial < seen && seen <= now { return nil }
         return denial
     }
+    /// Up to when the denials have had their moment here, for the copy of the app that replaces this one.
+    var shownUpTo: Date? { [seen, flash?.denial].compactMap(\.self).max() }
+    func alreadyShown(upTo time: Date) { seen = time }
     /// Ends the look of a new denial when its moment is over.
     func followDenials() {
         guard let denial = newDenial, denial != flash?.denial else { return }
