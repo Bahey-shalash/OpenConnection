@@ -180,6 +180,17 @@ extension PolicyEngineTests {
         input.connectName = "b.example.com."
         #expect(e.evaluate(input).action == .deny)
     }
+    /// Such a label is no host name for the normaliser, but DNS resolves it and programs connect to it.
+    @Test("a dot after a name with an odd label does not step around a rule for its domain")
+    func aDotAfterANameWithAnOddLabelDoesNotStepAroundARule() throws {
+        var e = try makeEngine([Rule(id: "deny", action: .deny, destination: Destination(.domain, "example.com"))], mode: .silentAllow)
+        for name in ["-a.example.com", "-a.example.com.", "A-.Example.com.", "a b.example.com."] {
+            var input = rowFlow(names: [])
+            input.assertedHostname = name
+            #expect(e.evaluate(input).action == .deny, "\(name)")
+            #expect(e.evaluate(rowFlow(names: [name])).action == .deny, "\(name)")
+        }
+    }
     @Test("a trailing dot is significant in the vendor's way of matching")
     func aTrailingDotIsSignificantInTheVendorsWayOfMatching() throws {
         var vendor = PolicyEngine.Options()

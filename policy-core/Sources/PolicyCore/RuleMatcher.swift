@@ -72,7 +72,9 @@ struct RuleMatcher: Sendable {
     /// Lowercase ACE form (rows 10 and 11). A name that cannot be encoded keeps its lowercase text, so it never equals a valid rule value.
     func normalize(_ name: String) -> String { Self.normalize(name, trailingDot: compiled.options.trailingDot) }
     static func normalize(_ name: String, trailingDot: HostnameNormalizer.TrailingDot) -> String {
-        HostnameNormalizer.aceName(name, trailingDot: trailingDot) ?? name.lowercased()
+        if let ace = HostnameNormalizer.aceName(name, trailingDot: trailingDot) { return ace }
+        // A domain rule compares the end of the name, so the root dot has to go here too.
+        return (trailingDot == .stripOne && name.hasSuffix(".") ? String(name.dropLast()) : name).lowercased()
     }
     /// Row 12: the names to evaluate. A known connect name is the only one; inbound flows get one evaluation
     /// without a name; otherwise every distinct DNS-verified name is evaluated separately, in order.
