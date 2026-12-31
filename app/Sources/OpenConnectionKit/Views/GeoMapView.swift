@@ -105,9 +105,8 @@ struct GeoMapView: View, @preconcurrency Equatable {
     /// The map is made when its size and its places are known, or soon after without them. Made earlier it opened on the whole world and then
     /// went to the places: MapKit loaded the pictures of both, and the memory of the app stood at hundreds of megabytes for that moment.
     @State private var begun = false
-    /// The picture that stands for the map in the preview, and whether a live map has to do because none could be made.
-    @State private var still: StillMapPicture?
-    @State private var needsLiveMap = false
+    /// Has the picture that stands for the map in the preview.
+    @State private var stills = StillMapKeeper()
     private static let placesTakeAtMost: TimeInterval = 1.5
     /// Set by hand in the map menu, else the time zone (see `MyLocationProvider`).
     private var me: MyLocation {
@@ -198,7 +197,7 @@ struct GeoMapView: View, @preconcurrency Equatable {
             if look == .plot {
                 plot(focus)
             } else if onScreen && begun {
-                if preview && !needsLiveMap { picture(focus) } else { map(focus) }
+                if preview && !stills.needsLiveMap { picture(focus) } else { map(focus) }
             } else {
                 Color.black
             }
@@ -553,14 +552,14 @@ struct GeoMapView: View, @preconcurrency Equatable {
     private var previewCover: some View {
         ZStack(alignment: .bottomLeading) {
             Color.clear.contentShape(Rectangle()).onTapGesture(perform: clicked).pointerStyle(.link).accessibilityHidden(true)
-            if still != nil { AppleMapsMark() }
+            if stills.still != nil { AppleMapsMark() }
         }
     }
     private func picture(_ focus: GeoMapFocus) -> some View {
         let scene = scene(focus)
         return ZStack {
             Color.black
-            if let still, let point = StillPins.projection(of: still.request.rect, on: still.request.size) {
+            if let still = stills.still, let point = StillPins.projection(of: still.request.rect, on: still.request.size) {
                 ZStack {
                     Image(decorative: still.image, scale: 1).resizable()
                     StillLines(scene: scene, point: point)
@@ -572,31 +571,21 @@ struct GeoMapView: View, @preconcurrency Equatable {
         }
         .frame(width: size.width, height: size.height)
         .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
-        .task(id: wantedStill) { await drawPicture(wantedStill) }
-        // The picture is Apple's, and is not kept longer than it is shown.
-        .onDisappear { still = nil }
-    }
-    private func drawPicture(_ wanted: StillMapRequest) async {
-        guard let area = position.rect else { return await take(wanted) }
-        // Places come and go with the traffic. As long as they are all in the picture it stays.
-        if let still, still.request.size == wanted.size, StillMapFrame.stillDoes(still.request.rect, for: area) { return }
-        await take(wanted)
-    }
-    private func take(_ wanted: StillMapRequest) async {
-        if let still {
-            if still.request == wanted { return }
-            // A window that is being resized asks for many sizes; only the last one counts.
-            guard (try? await monitor.feed.clock.sleep(for: 0.3)) != nil else { return }
+        .onAppear(perform: askForPicture)
+        .onChange(of: StillMapKeeper.Wish(request: wantedStill, area: position.rect)) { askForPicture() }
+        .task {
+            for await isOnline in StillMapKeeper.network() {
+                stills.networkChanged(isOnline: isOnline, clock: monitor.feed.clock, shown: pictureShown)
+            }
         }
-        let image = await StillMapMaker.live.picture(wanted)
-        guard !Task.isCancelled else { return }
-        guard let image else {
-            if still == nil { needsLiveMap = true }
-            return
-        }
-        visibleRect = wanted.rect
-        visibleRegion = MKCoordinateRegion(wanted.rect)
-        Motion.run(.quick) { still = StillMapPicture(request: wanted, image: image) }
+        .onDisappear { stills.stop() }
+    }
+    private func askForPicture() {
+        stills.want(.init(request: wantedStill, area: position.rect), clock: monitor.feed.clock, shown: pictureShown)
+    }
+    private func pictureShown(_ request: StillMapRequest) {
+        visibleRect = request.rect
+        visibleRegion = MKCoordinateRegion(request.rect)
     }
 
     // MARK: map

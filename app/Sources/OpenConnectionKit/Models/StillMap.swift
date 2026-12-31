@@ -12,7 +12,7 @@ import Synchronization
 ///
 /// Apple's terms let map pictures be kept only as long as they are in use: the picture comes through a pipe, is never written to disk and
 /// goes with the page that shows it.
-struct StillMapRequest: Equatable, Sendable {
+struct StillMapRequest: Codable, Equatable, Sendable {
     /// The part of the world, in the shape of `size`.
     var x: Double, y: Double, width: Double, height: Double
     /// In points.
@@ -26,19 +26,19 @@ struct StillMapRequest: Equatable, Sendable {
     }
     var rect: MKMapRect { MKMapRect(x: x, y: y, width: width, height: height) }
 
-    // MARK: as arguments
+    // MARK: on the way to the copy
 
-    static let name = "--draw-map"
-    var arguments: [String] { [Self.name] + [x, y, width, height, size.width, size.height, showsRelief ? 1 : 0].map { "\($0)" } }
-    /// What a copy of the app started with these arguments is to draw. Any program can start one, so sizes that make no sense are refused.
-    init?(arguments: [String]) {
-        guard let at = arguments.firstIndex(of: Self.name) else { return nil }
-        let numbers = arguments[(at + 1)...].prefix(7).compactMap(Double.init)
-        guard numbers.count == 7, numbers.allSatisfy(\.isFinite), numbers[2] > 0, numbers[3] > 0 else { return nil }
-        guard (1...4_000).contains(numbers[4]), (1...4_000).contains(numbers[5]) else { return nil }
-        self.init(
-            rect: MKMapRect(x: numbers[0], y: numbers[1], width: numbers[2], height: numbers[3]), size: CGSize(width: numbers[4], height: numbers[5]),
-            showsRelief: numbers[6] != 0)
+    /// Asks a copy of the app to draw. What to draw comes through its standard input: every user of the Mac can read the arguments of a
+    /// program, and an edge of the area can be the place of this Mac.
+    static let argument = "--draw-map"
+    /// A request is far shorter.
+    static let longestMessage = 4_096
+    var message: Data? { try? JSONEncoder().encode(self) }
+    /// Any program can start a copy, so sizes that make no sense are refused.
+    init?(message: Data) {
+        guard let new = try? JSONDecoder().decode(Self.self, from: message), new.width > 0, new.height > 0 else { return nil }
+        guard (1...4_000).contains(new.size.width), (1...4_000).contains(new.size.height) else { return nil }
+        self = new
     }
 }
 
@@ -61,22 +61,24 @@ enum StillMapFrame {
     }
 
     /// Whether the picture that shows `shown` still does for `wanted`: places come and go with the traffic, and a new picture for each would be
-    /// wasted work and a restless page. It does while all of it is in view and not lost in a much larger part of the world.
-    static func stillDoes(_ shown: MKMapRect, for wanted: MKMapRect) -> Bool {
-        shown.insetBy(dx: -shown.width * 0.02, dy: -shown.height * 0.02).contains(wanted) && shown.width <= wanted.width * 1.8
+    /// wasted work and a restless page. It does while all of it is in view and not lost in a much larger part of the world than a new picture
+    /// of `size` would show.
+    static func stillDoes(_ shown: MKMapRect, for wanted: MKMapRect, on size: CGSize) -> Bool {
+        shown.insetBy(dx: -shown.width * 0.02, dy: -shown.height * 0.02).contains(wanted) && shown.width <= rect(showing: wanted, on: size).width * 1.8
     }
 }
 
 /// Draws a still map and ends. It runs in a copy of the app that was started for nothing else.
 public enum StillMapDrawer {
     /// How long the copy may take. It must not stay behind when something hangs.
-    private static let patience: UInt32 = 20
+    private static let patience: UInt32 = 10
 
     /// Draws and never returns when the arguments ask for a map; does nothing otherwise.
     public static func drawIfAsked(_ arguments: [String] = CommandLine.arguments) {
-        guard arguments.contains(StillMapRequest.name) else { return }
-        guard let request = StillMapRequest(arguments: arguments) else { exit(64) }
+        guard arguments.contains(StillMapRequest.argument) else { return }
         alarm(patience)
+        guard let message = try? FileHandle.standardInput.read(upToCount: StillMapRequest.longestMessage), let request = StillMapRequest(message: message)
+        else { exit(64) }
         let options = MKMapSnapshotter.Options()
         options.mapRect = request.rect
         options.size = request.size
@@ -115,20 +117,25 @@ struct StillMapMaker: Sendable {
     var picture: @Sendable (StillMapRequest) async -> CGImage?
 
     static let live = StillMapMaker { request in
-        guard let program = Bundle.main.executableURL else { return nil }
-        guard let data = await output(of: program, arguments: request.arguments) else { return nil }
+        guard let program = Bundle.main.executableURL, let message = request.message else { return nil }
+        guard let data = await output(of: program, arguments: [StillMapRequest.argument], input: message) else { return nil }
         return image(from: data)
     }
 
-    /// What the program writes until it ends, or nil when it fails. It ends early when nobody waits for it any more.
-    static func output(of program: URL, arguments: [String]) async -> Data? {
+    /// What the program writes until it ends, or nil when it fails. It ends early when nobody waits for it any more. `input` is short enough
+    /// for the pipe to hold, so it is all there before the program starts.
+    static func output(of program: URL, arguments: [String], input: Data = Data()) async -> Data? {
         let process = Process()
-        let pipe = Pipe()
+        let (pipe, words) = (Pipe(), Pipe())
+        do {
+            try words.fileHandleForWriting.write(contentsOf: input)
+            try words.fileHandleForWriting.close()
+        } catch { return nil }
         process.executableURL = program
         process.arguments = arguments
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
-        process.standardInput = FileHandle.nullDevice
+        process.standardInput = words
         let running = Running(process)
         return await withTaskCancellationHandler {
             await withCheckedContinuation { done in

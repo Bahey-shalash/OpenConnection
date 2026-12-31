@@ -8,14 +8,26 @@ import Testing
 struct StillMapTests {
     private let size = CGSize(width: 860, height: 320)
 
-    @Test("a request survives the way through the arguments, and nonsense is refused")
-    func argumentsRoundTrip() throws {
+    @Test("a request survives the way to the copy, and nonsense is refused")
+    func messageRoundTrip() throws {
         let request = StillMapRequest(rect: MKMapRect(x: 9.1e7, y: 6.2e7, width: 8.6e7, height: 3.2e7), size: size, showsRelief: true)
-        #expect(StillMapRequest(arguments: ["/path/OpenConnection"] + request.arguments) == request)
-        #expect(StillMapRequest(arguments: ["/path/OpenConnection"]) == nil)
-        #expect(StillMapRequest(arguments: ["--draw-map", "1", "2", "3"]) == nil)
-        #expect(StillMapRequest(arguments: ["--draw-map", "0", "0", "nan", "1", "10", "10", "0"]) == nil)
-        #expect(StillMapRequest(arguments: ["--draw-map", "0", "0", "1", "1", "90000", "10", "0"]) == nil)
+        let message = try #require(request.message)
+        #expect(message.count < StillMapRequest.longestMessage)
+        #expect(StillMapRequest(message: message) == request)
+        #expect(StillMapRequest(message: Data()) == nil)
+        #expect(StillMapRequest(message: Data("--draw-map".utf8)) == nil)
+        var other = request
+        other.width = .nan
+        #expect(other.message == nil)
+        (other.width, other.size.width) = (1, 90_000)
+        #expect(try StillMapRequest(message: #require(other.message)) == nil)
+    }
+
+    @Test("the copy gets its request through its input, where nobody else can read it")
+    func requestGoesThroughTheInput() async {
+        let cat = URL(fileURLWithPath: "/bin/cat")
+        #expect(await StillMapMaker.output(of: cat, arguments: [], input: Data("a place".utf8)) == Data("a place".utf8))
+        #expect(await StillMapMaker.output(of: cat, arguments: []) ?? Data() == Data(), "no input ends at once")
     }
 
     @Test("the frame shows the whole area in the shape of the card and stays inside the world")
@@ -33,9 +45,12 @@ struct StillMapTests {
     @Test("a picture stays while its places are in view, and goes when one is outside or the area is much smaller")
     func whenAPictureStillDoes() {
         let shown = MKMapRect(x: 1e8, y: 6e7, width: 8e7, height: 3e7)
-        #expect(StillMapFrame.stillDoes(shown, for: MKMapRect(x: 1.1e8, y: 6.2e7, width: 6e7, height: 2e7)))
-        #expect(!StillMapFrame.stillDoes(shown, for: MKMapRect(x: 0.8e8, y: 6.2e7, width: 6e7, height: 2e7)))
-        #expect(!StillMapFrame.stillDoes(shown, for: MKMapRect(x: 1.1e8, y: 6.2e7, width: 2e7, height: 1e7)))
+        #expect(StillMapFrame.stillDoes(shown, for: MKMapRect(x: 1.1e8, y: 6.2e7, width: 6e7, height: 2e7), on: size))
+        #expect(!StillMapFrame.stillDoes(shown, for: MKMapRect(x: 0.8e8, y: 6.2e7, width: 6e7, height: 2e7), on: size))
+        #expect(!StillMapFrame.stillDoes(shown, for: MKMapRect(x: 1.1e8, y: 6.2e7, width: 2e7, height: 1e7), on: size))
+        // A narrow area in a wide card: the picture is as wide as the card asks for, which is no reason for another one.
+        let (narrow, wide) = (MKMapRect(x: 1.2e8, y: 6e7, width: 2e7, height: 2e7), CGSize(width: 1_400, height: 320))
+        #expect(StillMapFrame.stillDoes(StillMapFrame.rect(showing: narrow, on: wide), for: narrow, on: wide))
     }
 
     @Test("a line over the seam of the world is drawn in two pieces")
