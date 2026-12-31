@@ -90,7 +90,7 @@ struct DNSPane: View {
                 Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
             }
         }
-        let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
+        let problems = dns.problems(profileNames: Dictionary(repository.profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
         if !problems.isEmpty {
             CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(Theme.deny) } }
         }

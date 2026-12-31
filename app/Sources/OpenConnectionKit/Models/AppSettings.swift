@@ -777,9 +777,11 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         case .ownResolver: profileResolvers[id] = DNSProfileResolver(primary: DNSResolverChoice(preset: "Quad9", dnsProtocol: .https))
         }
     }
-    /// Everything the DNS proxy would refuse, in plain words. Empty means the settings convert cleanly.
-    public func problems(knownProfileIDs: Set<String>? = nil) -> [String] {
+    /// Everything the DNS proxy would refuse, in plain words. Empty means the settings convert cleanly. `profileNames` has the name of each
+    /// profile there is, by its identifier.
+    public func problems(profileNames: [String: String]? = nil) -> [String] {
         var out: [String] = []
+        func name(_ id: String) -> String { profileNames?[id] ?? id }
         func check(_ server: DNSResolverChoice) -> [String] { enabled ? server.encryptionProblems() : server.validate() }
         if enabled {
             out += check(primary).map { tr("DNS server: %@", $0) }
@@ -796,19 +798,19 @@ public struct DNSSettings: Codable, Equatable, Sendable {
             if let p = e.profileID {
                 if !Self.validProfileID(p) {
                     out.append(tr("Exception %@: invalid profile.", d))
-                } else if let known = knownProfileIDs, !known.contains(p) {
+                } else if let profileNames, profileNames[p] == nil {
                     out.append(tr("Exception %@: its profile no longer exists.", d))
                 }
             }
             if !seen.insert(d + "|" + (e.profileID ?? "")).inserted { out.append(tr("Exception %@: listed twice for the same scope.", d)) }
         }
         let both = Set(disabledInProfiles).intersection(profileResolvers.keys)
-        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own DNS server.", id)) }
+        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own DNS server.", name(id))) }
         if Set(disabledInProfiles).union(profileResolvers.keys).count > Self.maximumProfiles { out.append(tr("At most 256 profiles can change DNS.")) }
         for (id, r) in profileResolvers.sorted(by: { $0.key < $1.key }) {
             if !Self.validProfileID(id) { out.append(tr("A DNS server is set for a profile that does not exist.")) }
-            out += check(r.primary).map { tr("DNS server of profile %@: %@", id, $0) }
-            out += (r.secondary.map(check) ?? []).map { tr("Backup DNS server of profile %@: %@", id, $0) }
+            out += check(r.primary).map { tr("DNS server of profile %@: %@", name(id), $0) }
+            out += (r.secondary.map(check) ?? []).map { tr("Backup DNS server of profile %@: %@", name(id), $0) }
         }
         return out
     }

@@ -62,7 +62,7 @@ struct DNSSettingsTests {
             DNSException(domain: "ok.example.com"), DNSException(domain: "ok.example.com"), DNSException(domain: "bad domain"),
             DNSException(domain: "x.com", plainServer: "nope"), DNSException(domain: "y.com", profileID: "gone")
         ]
-        let p = dns.problems(knownProfileIDs: ["work"])
+        let p = dns.problems(profileNames: ["work": "Work"])
         #expect(p.count == 4)
         #expect(p.contains { $0.contains("listed twice") })
         #expect(p.contains { $0.contains("no longer exists") })
@@ -73,6 +73,11 @@ struct DNSSettingsTests {
         dns.disabledInProfiles = []
         dns.profileResolvers = ["a": DNSProfileResolver(primary: DNSResolverChoice(dnsProtocol: .tls, host: ""))]
         #expect(dns.problems().contains { $0.contains("DNS server of profile a") })
+        dns.disabledInProfiles = ["a"]
+        dns.profileResolvers["a"]?.secondary = DNSResolverChoice(dnsProtocol: .tls, host: "")
+        let named = dns.problems(profileNames: ["a": "Travel"])
+        #expect(named.count >= 3)
+        #expect(named.allSatisfy { $0.contains("Profile Travel cannot both") || $0.contains("DNS server of profile Travel: ") }, "\(named)")
     }
 
     @Test("old settings files still decode")
