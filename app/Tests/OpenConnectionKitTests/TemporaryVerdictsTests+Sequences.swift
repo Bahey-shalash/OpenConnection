@@ -21,10 +21,19 @@ extension TemporaryVerdictsTests {
 
     @Test("every pair of verdicts keeps its promises", arguments: VerdictChoice.verdicts)
     nonisolated func everyPairOfVerdictsKeepsItsPromises(_ first: VerdictChoice) {
+        expectPromisesKept(first, then: VerdictChoice.verdicts, VerdictTable())
+    }
+
+    @Test("every pair of each kind keeps its promises beside a rule for one protocol", arguments: VerdictChoice.kinds)
+    nonisolated func everyPairKeepsItsPromisesBesideARuleForOneProtocol(_ first: VerdictChoice) {
+        expectPromisesKept(first, then: VerdictChoice.kinds, VerdictTable(narrow: true))
+    }
+
+    private nonisolated func expectPromisesKept(_ first: VerdictChoice, then seconds: [VerdictChoice], _ table: VerdictTable) {
         let judge = VerdictJudge()
-        var alone = VerdictTable()
+        var alone = table
         var failures = Self.problems(after: [first], &alone, judge)
-        for second in VerdictChoice.verdicts {
+        for second in seconds {
             var table = alone
             let old = table.rules
             let claimed = table.make(second)

@@ -180,8 +180,8 @@ public struct Allowance: Equatable, Sendable {
             _ = try store.add(r, approved: true)
             if !change.remove.isEmpty { try store.delete(ruleIDs: change.remove) }
             if let subject = change.closes { try store.repository.closePlaces(of: subject) }
-            if ranking?.holds(r, for: connections) == false {
-                let app = AppName.ofProcess(r.process?.path ?? "")
+            if !change.isProven, ranking?.holds(r, for: connections) == false {
+                let app = r.process?.path.map { AppName.ofProcess($0) } ?? r.destination?.value ?? ""
                 lastError = action == .allow ? tr("Another rule still blocks %@.", app) : tr("Another rule still allows %@.", app)
                 return false
             }

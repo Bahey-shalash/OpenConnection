@@ -6,7 +6,8 @@ import Testing
 @testable import OpenConnectionKit
 
 enum VerdictScope: String, CaseIterable {
-    case app, domain, host, address, helper
+    /// `several` is a server's own row that stands for two apps, `listed` a site that one of the lists blocks.
+    case app, domain, host, address, helper, several, listed
 }
 
 enum VerdictChoice: CustomStringConvertible, Sendable {
@@ -19,12 +20,14 @@ enum VerdictChoice: CustomStringConvertible, Sendable {
         } + pages
     static let pages: [VerdictChoice] = [.page(.allow), .page(.block), .page(.ask), .page(nil)]
     static let verdicts = Array(all.dropLast(pages.count))
-    /// One of each kind: of a whole program, of one place and through a helper, with an end and for good.
-    static let kinds: [VerdictChoice] = [Action.allow, .deny].flatMap { action in
-        [VerdictDuration.fiveMinutes, .permanent].flatMap { duration in
-            [VerdictScope.app, .host, .helper].map { VerdictChoice.verdict(action, duration, $0) }
-        }
-    }
+    /// One of each kind: of a whole program, of one place and through a helper, with an end and for good, and for good on a row of several apps
+    /// and on a listed site.
+    static let kinds: [VerdictChoice] =
+        [Action.allow, .deny].flatMap { action in
+            [VerdictDuration.fiveMinutes, .permanent].flatMap { duration in
+                [VerdictScope.app, .host, .helper].map { VerdictChoice.verdict(action, duration, $0) }
+            }
+        } + [.verdict(.allow, .permanent, .several), .verdict(.deny, .permanent, .several), .verdict(.allow, .permanent, .listed)]
 
     var description: String {
         switch self {
@@ -44,6 +47,8 @@ struct VerdictProbe {
     var address: String
     var via = false
     var path = verdictTool
+    var transport = Transport.tcp
+    var incoming = false
     var isListed: Bool { host?.hasSuffix(".other.net") == true }
 
     static let all: [VerdictProbe] = {
@@ -53,7 +58,11 @@ struct VerdictProbe {
             ("tracked.other.net", "203.0.113.9")
         ]
         return places.flatMap { host, address in [false, true].map { VerdictProbe(host: host, address: address, via: $0) } }
-            + [VerdictProbe(host: "api.example.com", address: "203.0.113.7", path: verdictOtherApp)]
+            + [
+                VerdictProbe(host: "api.example.com", address: "203.0.113.7", path: verdictOtherApp),
+                VerdictProbe(host: "api.example.com", address: "203.0.113.7", transport: .udp),
+                VerdictProbe(address: "203.0.113.7", incoming: true)
+            ]
     }()
 
     func flow(at now: Date, session: String) -> Flow {
@@ -62,7 +71,7 @@ struct VerdictProbe {
             id: "p",
             process: ProcessIdentity(
                 path: path, codeIdentifier: mine ? "com.example.tool" : "com.apple.curl", teamIdentifier: mine ? "ABCDE12345" : nil, signatureTrusted: true),
-            userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: 443, timestamp: now)
+            userID: getuid(), direction: incoming ? .incoming : .outgoing, transport: transport, remoteAddress: address, remotePort: 443, timestamp: now)
         flow.verifiedHostnames = host.map { [$0] }
         flow.loginSessionID = session
         if via { flow.helper = ProcessIdentity(path: verdictHelper, codeIdentifier: "com.apple.ssh", signatureTrusted: true) }
@@ -70,6 +79,7 @@ struct VerdictProbe {
     }
 
     func isAbout(_ scope: VerdictScope) -> Bool {
+        if scope == .several { return host == "api.example.com" }
         guard path == verdictTool else { return false }
         switch scope {
         case .app: return true
@@ -77,15 +87,18 @@ struct VerdictProbe {
         case .domain: return host?.hasSuffix(".example.com") == true
         case .host: return host == "api.example.com"
         case .address: return address == "203.0.113.7"
+        case .listed: return host == "tracked.other.net"
+        case .several: return false
         }
     }
     /// What the message "allowed" or "blocked" claims. An allow for the whole app leaves what was decided about single places.
     func isClaimed(by action: Action, _ scope: VerdictScope) -> Bool {
-        guard isAbout(scope), !isListed else { return false }
+        // A block also claims a listed site, which a rule may have opened before.
+        guard isAbout(scope), !isListed || scope == .listed || action == .deny else { return false }
         switch scope {
         case .app: return action == .deny || host == "a-new.place.test" && !via
         case .helper: return action == .deny || host == "a-new.place.test"
-        case .domain, .host, .address: return !via
+        case .domain, .host, .address, .several, .listed: return !via
         }
     }
 }
@@ -105,7 +118,7 @@ final class VerdictJudge {
             let end = rule.lifetime.map { "\($0.kind.rawValue)\($0.deadline?.timeIntervalSince1970 ?? 0)\($0.token ?? "")" } ?? "-"
             let names = [rule.process, rule.helper].map { "\($0?.path ?? "-")\($0?.codeIdentifier ?? "-")" }.joined()
             let place = "\(rule.destination?.kind.rawValue ?? "-")\(rule.destination?.value ?? "")"
-            let narrowed = "\(rule.direction?.rawValue ?? "-")\(rule.userID.map(String.init) ?? "-")\(rule.groupID ?? "-")"
+            let narrowed = "\(rule.direction?.rawValue ?? "-")\(rule.userID.map(String.init) ?? "-")\(rule.groupID ?? "-")\(rule.transport?.rawValue ?? "-")"
             let off = "\(rule.enabled == false)\(rule.profileID ?? "-")\(rule.presentation?.rawValue ?? "-")"
             return [rule.action.rawValue, String(rule.priority ?? 0), end, names, place, narrowed, off].joined(separator: " ")
         }.sorted().joined(separator: ";")
@@ -134,14 +147,20 @@ final class VerdictJudge {
         guard case .verdict(let action, let duration, let scope) = choice, var engine = try? PolicyEngine(policy: policy) else { return false }
         let decided = engine.evaluate(VerdictProbe.all[index].flow(at: now, session: "s1")).ruleID
         guard let rule = rules.first(where: { $0.id == decided }), rule.action != action else { return false }
+        // A rule for every app about one place is narrower than a block of a whole app, which nothing of the same rank gets past.
+        if rule.process == nil && rule.destination != nil && rule.priority == RulePriority.extraHigh { return true }
         // A block for good of the whole app closes every place, those through helpers too.
         if action == .deny && duration == .permanent && scope == .app { return false }
         if rule.helper != nil && scope != .helper { return true }
+        // A rule for incoming connections, or for one protocol, is narrower than any verdict, and at the highest rank nothing gets past it.
+        if rule.direction == .incoming || rule.transport != nil && rule.priority == RulePriority.extraHigh { return true }
+        // Nor does a rule for every app get past one of the highest rank for one app.
+        if scope == .several && rule.process != nil && rule.priority == RulePriority.extraHigh { return true }
         switch rule.destination?.kind {
         case nil: return action == .allow && duration == .permanent && scope == .helper
         case .ip?: return scope != .address
-        case .host?: return scope != .host
-        default: return scope != .domain && scope != .host
+        case .host?: return scope != .host && scope != .several && scope != .listed
+        default: return scope != .domain && scope != .host && scope != .several
         }
     }
 
@@ -164,7 +183,12 @@ final class VerdictJudge {
         guard old != new else { return problems }
         let later = now.addingTimeInterval(duration == .fiveMinutes ? TemporaryVerdicts.duration + 1 : 86_400)
         let session = duration == .fiveMinutes ? "s1" : "s2"
-        let listed = probes.filter(\.element.isListed).map(\.offset)
+        // Only a choice about a listed site itself may open it.
+        var opened: VerdictScope?
+        if case .verdict(.allow, _, .listed) = choice { opened = .listed }
+        // One that was opened for good before comes back when what closed it over goes.
+        if old.contains(where: { $0.action == .allow && $0.destination?.value == "tracked.other.net" && $0.lifetime == nil }) { opened = .listed }
+        let listed = probes.filter { probe in probe.element.isListed && !(opened.map(probe.element.isAbout) ?? false) }.map(\.offset)
         // A choice for good opens no list. One made earlier with an end may still hold them open, so what counts is what is left when all have ended.
         if duration == .permanent, !listed.contains(where: { before[$0] == .deny && after[$0] != .deny }) { return problems }
         let ended = answers(new, policy, at: later, session: session)
@@ -180,12 +204,14 @@ final class VerdictJudge {
     /// The connections of the row a choice is made on, as the monitor holds them.
     static func row(_ scope: VerdictScope, at now: Date, rule: (Flow) -> String? = { _ in nil }) -> [MonitorConnection] {
         VerdictProbe.all.enumerated().compactMap { index, probe in
-            guard probe.isAbout(scope), !probe.isListed, probe.host?.hasPrefix("new.") != true, probe.host != "a-new.place.test",
+            guard probe.isAbout(scope), !probe.isListed || scope == .listed, probe.host?.hasPrefix("new.") != true, probe.host != "a-new.place.test",
                 scope == .helper || !probe.via
             else { return nil }
-            return MonitorConnection(
+            var connection = MonitorConnection(
                 id: "c\(index)", processPath: probe.path, host: probe.host, remoteAddress: probe.address, ruleID: rule(probe.flow(at: now, session: "s1")),
-                firstSeen: now, via: probe.via ? verdictHelper : nil)
+                direction: probe.incoming ? .incoming : .outgoing, firstSeen: now, via: probe.via ? verdictHelper : nil)
+            connection.transport = probe.transport.rawValue
+            return connection
         }
     }
     /// What the row is called, and how deep it stands.
@@ -196,6 +222,8 @@ final class VerdictJudge {
         case .domain: (.domain, "example.com", nil)
         case .host: (.host, "api.example.com", nil)
         case .address: (.address, "203.0.113.7", nil)
+        case .several: (.host, "api.example.com", nil)
+        case .listed: (.host, "tracked.other.net", nil)
         }
     }
 }
@@ -207,12 +235,15 @@ struct VerdictTable {
         rules: [Rule](), groups: [RuleGroup(id: "ads", isBlocklist: true), RuleGroup(id: "mine", isBlocklist: true)], mode: .interactive)
     private(set) var rules: [Rule]
 
-    init() {
+    /// - Parameter narrow: with a rule for one protocol above the usual rank, which only a stronger verdict gets past.
+    init(narrow: Bool = false) {
         var ads = domainRule(.deny, "ads.other.net", id: "entry-ads")
         ads.groupID = "ads"
         var mine = domainRule(.deny, "tracked.other.net", id: "entry-mine")
         mine.groupID = "mine"
-        rules = [ads, mine, domainRule(.allow, "unrelated.example", process: verdictOtherApp, id: "unrelated")]
+        var udp = domainRule(.allow, "example.com", process: verdictTool, id: "udp")
+        (udp.transport, udp.priority) = (.udp, RulePriority.high)
+        rules = [ads, mine, domainRule(.allow, "unrelated.example", process: verdictOtherApp, id: "unrelated")] + (narrow ? [udp] : [])
     }
 
     private var ranking: TemporaryVerdictRanking {
@@ -238,7 +269,7 @@ struct VerdictTable {
                 if let index = rules.firstIndex(where: { $0.id == closed.id }) { rules[index] = closed }
             }
         }
-        return ranking.holds(change.add, for: connections)
+        return change.isProven || ranking.holds(change.add, for: connections)
     }
 }
 
