@@ -74,10 +74,8 @@ struct HistoryCommandsTests {
         #expect(r.status == 0, "\(r.err)")
         let q = try #require(s.destinationQueries.last)
         #expect(q.windowSeconds == Int64(1_793_200_000 - 1_793_102_400), "begin date to now")
-        #expect(q.process == "/usr/bin/curl")
-        #expect(q.hostContains == "example")
+        #expect(q.process == nil && q.hostContains == nil, "the CLI matches the texts itself: the service wants a whole path")
         #expect(q.outcome == .allowed)
-        #expect(q.limit == 1)
         #expect(r.out.split(separator: "\n").count == 1)
     }
 

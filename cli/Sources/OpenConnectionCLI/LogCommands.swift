@@ -50,9 +50,14 @@ enum LogCommands {
             direction: d.direction.rawValue, transport: d.transport.rawValue,
             bytesSent: r.latest?.cumulative.sent ?? 0, bytesReceived: r.latest?.cumulative.received ?? 0, user: d.userID)
     }
+    /// Whether the program's path holds the `--process` text and the host name or the address holds the `--host` text.
+    static func matches(process: String, host: String?, address: String?, _ f: Filters) -> Bool {
+        if let p = f.process, !process.localizedCaseInsensitiveContains(p) { return false }
+        if let h = f.host, !((host ?? "").localizedCaseInsensitiveContains(h) || (address ?? "").localizedCaseInsensitiveContains(h)) { return false }
+        return true
+    }
     static func matches(_ e: LogEntry, _ f: Filters) -> Bool {
-        if let p = f.process, !e.process.localizedCaseInsensitiveContains(p) { return false }
-        if let h = f.host, !((e.host ?? "").localizedCaseInsensitiveContains(h) || e.remote.localizedCaseInsensitiveContains(h)) { return false }
+        if !matches(process: e.process, host: e.host, address: e.remote, f) { return false }
         if let o = f.outcome, e.outcome != o { return false }
         if let r = f.rule, e.rule != r { return false }
         return true
@@ -124,7 +129,8 @@ enum LogCommands {
         notes: [
             "Statistics are the calling user's own; for an administrator with those of root and the service accounts, marked user=<id>. "
                 + "'allowed' and 'denied' are the decisions recorded with each connection.",
-            "Options a mode does not use are refused. --top takes no filter; --geo takes only --process and --outcome.",
+            "Options a mode does not use are refused. --top takes no filter; --geo takes only --process and --outcome, and its --process "
+                + "text has to fit one program.",
             "--geo places connections with the host's geolocation database; without one only local-network connections have a place.",
             "--destinations takes --process, --host and --outcome as filters: a pair has an outcome when one of its connections had it, and its "
                 + "counters are shown whole. --top, --geo and --destinations reach back as far as the service keeps data, so a window can be years long."
@@ -134,8 +140,6 @@ enum LogCommands {
         _ args: ParsedArguments, filters f: Filters, since: Date?, sort: TrafficConnectionsQuery.Sort, limit: Int, offset: Int
     ) throws -> TrafficConnectionsQuery {
         var q = TrafficConnectionsQuery(sort: sort, limit: limit, offset: offset)
-        q.process = f.process
-        q.hostContains = f.host
         q.ruleID = f.rule
         q.outcome = f.outcome.map(TrafficOutcome.init(rawValue:))
         q.seenSince = since.map { Int64($0.timeIntervalSince1970) }
@@ -143,21 +147,23 @@ enum LogCommands {
         return q
     }
     /// Reads up to `limit` rows in pages of at most 500. `--end-date` is applied here, to the last time seen: the service
-    /// bounds the first time seen only (BUG-CLI-06).
+    /// bounds the first time seen only (BUG-CLI-06). `--process` and `--host` are applied here too: the service matches a program by
+    /// its whole path only, and not the address of a server that has a name.
     static func fetch(
         _ args: ParsedArguments, _ service: any ServiceAPI, filters: Filters, since: Date?, sort: TrafficConnectionsQuery.Sort, end: Date?, limit: Int
     ) async throws -> [TrafficConnectionRow] {
         let last = end.map { Int64($0.timeIntervalSince1970) } ?? Int64.max
         var rows: [TrafficConnectionRow] = []
         var offset = 0
+        let sifting = filters.process != nil || filters.host != nil
         while rows.count < limit {
-            let wanted = min(500, limit - rows.count)
+            let wanted = sifting ? 500 : min(500, limit - rows.count)
             let page = try await service.trafficConnections(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: offset))
             offset += page.count
-            rows += page.filter { $0.lastSeen <= last }
+            rows += page.filter { $0.lastSeen <= last && matches(process: $0.process, host: $0.host, address: $0.remoteAddress, filters) }
             if page.count < wanted { break }
         }
-        return rows
+        return Array(rows.prefix(limit))
     }
     /// Options that a mode does not use are refused rather than ignored (BUG-CLI-04).
     static func refuse(_ args: ParsedArguments, _ names: [String], for mode: String) throws {
@@ -282,7 +288,7 @@ enum LogCommands {
         guard limit <= 2000 else { throw CLIError.usage("--limit for --geo is at most 2000") }
         var geoQuery = TrafficGeoSummaryQuery(windowSeconds: window, groupBy: groupBy, limit: limit)
         geoQuery.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
-        geoQuery.process = filters.process
+        if let text = filters.process { geoQuery.process = try await wholePath(text, window: window, service) }
         let summary = try await service.trafficGeoSummary(geoQuery)
         if json {
             ctx.out(try Format.json(summary))
@@ -304,6 +310,15 @@ enum LogCommands {
         if !summary.databaseAvailable { ctx.err("This host has no geolocation database: only local-network connections have a place.") }
         if summary.truncated { ctx.err("More connections matched than the service examines (20,000); the places cover the most recent ones.") }
         if let attribution = summary.attribution { ctx.out(attribution) }
+    }
+    /// The service counts the map summary itself and knows a program by its whole path only: the recorded program that holds `text`.
+    static func wholePath(_ text: String, window: Int64, _ service: any ServiceAPI) async throws -> String {
+        let programs = try await service.trafficTop(TrafficTopQuery(dimension: .process, windowSeconds: window, metric: .totalBytes, limit: 1000))
+        let names = programs.map(\.name)
+        if names.contains(text) { return text }
+        let found = names.filter { $0.localizedCaseInsensitiveContains(text) }.sorted()
+        if found.count > 1 { throw CLIError.usage("--process fits several programs, give one path whole: \(found.joined(separator: ", "))") }
+        return found.first ?? text
     }
     static func placeName(_ location: TrafficLocation) -> String {
         switch location.kind {

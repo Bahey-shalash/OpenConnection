@@ -204,7 +204,9 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             let page = rows.filter { r in
                 (query.seenSince.map { r.lastSeen >= $0 } ?? true) && (query.seenUntil.map { r.firstSeen <= $0 } ?? true)
                     && (query.outcome.map { r.outcome == $0 } ?? true) && (query.ruleID.map { r.ruleID == $0 } ?? true)
-                    && (query.process.map { r.process.contains($0) } ?? true) && (query.hostContains.map { (r.host ?? "").contains($0) } ?? true)
+                    // As the service matches: the program's whole path, and a part of the recorded name (the address for a nameless one).
+                    && (query.process.map { r.process == $0 } ?? true)
+                    && (query.hostContains.map { (r.host ?? r.remoteAddress ?? "").localizedCaseInsensitiveContains($0) } ?? true)
                     && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
             }
             // Sorted as the service sorts, so a page holds the rows the query asks for.

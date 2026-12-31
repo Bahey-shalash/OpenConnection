@@ -113,8 +113,7 @@ struct LogCommandsTests {
         #expect(b.outcome == .denied)
         #expect(b.ruleID == "r1")
         #expect(b.minTotalBytes == 5)
-        #expect(b.process == "curl")
-        #expect(b.hostContains == "example")
+        #expect(b.process == nil && b.hostContains == nil, "the CLI matches the texts itself: the service wants a whole path")
         let v62 = await invoke(["log-traffic", "-b", "2026-10-27", "--limit", "3"], service: s)
         let limited = v62
         #expect(limited.out.split(separator: "\n").count == 3)
@@ -191,6 +190,34 @@ struct LogCommandsTests {
         #expect(status == 0)
         #expect(out.text.split(separator: "\n").count == 601, "600 older connections, then only the new one")
         #expect(out.text.contains("fresh.example:443"), "\(out.text)")
+    }
+
+    @Test("log traffic matches a part of a program's path, of a host name or of an address, as its help says")
+    func logTrafficMatchesAPartOfTheText() async {
+        let s = service()
+        s.rows = [
+            Wire.row("c1", first: 1_793_100_000, last: 1_793_100_050),
+            Wire.row("c2", process: "/usr/bin/ssh", host: "other.test", first: 1_793_100_000, last: 1_793_100_050)
+        ]
+        s.rows[1].remoteAddress = "198.51.100.7"
+        s.destinations = [
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: "example.com", firstSeen: 1, lastSeen: 2, connections: 1, allowed: 1, denied: 0, bytesIn: 0, bytesOut: 0,
+                ruleID: nil, remoteAddress: "93.184.216.34")
+        ]
+        for filter in [["--process", "CURL"], ["--host", "93.184"], ["--host", "Example"]] {
+            for mode in [["-b", "2026-10-27"], ["--destinations"]] {
+                let r = await invoke(["log-traffic"] + mode + filter, service: s)
+                #expect(r.out.contains("/usr/bin/curl") && !r.out.contains("/usr/bin/ssh"), "\(mode + filter): \(r.out) \(r.err)")
+            }
+        }
+        s.ranks = [Wire.make(["name": "/usr/bin/curl", "totals": Wire.totals(1, 1, 1, 1, 0)] as [String: Any]) as TrafficRank]
+        let empty: [String: Any] = [
+            "windowSeconds": 3600, "groupBy": "location", "groups": [] as [Any], "totalConnections": 0, "truncated": false, "databaseAvailable": true
+        ]
+        s.geo = Wire.make(empty) as TrafficGeoSummary
+        _ = await invoke(["log-traffic", "--geo", "--process", "curl"], service: s)
+        #expect(s.geoQueries.last?.process == "/usr/bin/curl", "the map summary is counted by the service, which knows whole paths only")
     }
 
     /// BUG-CLI-04: the totals and `--top` do not use the list filters, so those options are refused rather than ignored.

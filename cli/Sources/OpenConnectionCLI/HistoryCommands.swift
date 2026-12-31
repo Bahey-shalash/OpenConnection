@@ -27,17 +27,20 @@ extension LogCommands {
         }
         let limit = try args.value("limit").map { try count($0, "--limit") } ?? 1000
         var pairs: [TrafficDestinationRow] = []
+        var offset = 0
+        // `--process` and `--host` are applied here, as for connections.
+        let sifting = filters.process != nil || filters.host != nil
         while pairs.count < limit {
-            let wanted = min(500, limit - pairs.count)
-            var query = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: wanted, offset: pairs.count)
+            let wanted = sifting ? 500 : min(500, limit - pairs.count)
+            var query = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: wanted, offset: offset)
             query.windowSeconds = window
-            query.process = filters.process
-            query.hostContains = filters.host
             query.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
             let page = try await service.trafficDestinations(query)
-            pairs += page
+            offset += page.count
+            pairs += page.filter { matches(process: $0.process, host: $0.host, address: $0.remoteAddress, filters) }
             if page.count < wanted { break }
         }
+        pairs = Array(pairs.prefix(limit))
         if json {
             ctx.out(try Format.json(pairs))
         } else if pairs.isEmpty {
