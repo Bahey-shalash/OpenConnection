@@ -260,4 +260,16 @@ import Testing
         #expect(click(graph) == .turnOff)
         #expect(!graph.controls.blockAllTraffic && graph.menuBar.stillHolds(.turnOff), "so its callout with Turn On stays")
     }
+
+    @Test("one question about the filter without an answer is no alarm, two are")
+    func oneLostAnswerIsNoAlarm() async throws {
+        let graph = try await protected()
+        graph.store.mirror.status.take(verification: nil)
+        #expect(graph.controls.protection == .protected && !graph.menuBar.look.status.isWarning)
+        graph.controls.serviceLeft()
+        #expect(graph.controls.isReturning, "the call was lost because the service restarts, which has its moment")
+        let other = try await protected()
+        for _ in 0..<2 { other.store.mirror.status.take(verification: nil) }
+        #expect(other.controls.protection != .protected && other.menuBar.look.status.isWarning)
+    }
 }

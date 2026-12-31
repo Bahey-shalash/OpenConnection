@@ -11,7 +11,13 @@ import PolicyWire
     public internal(set) var focus: FocusStatus?
     /// Hears each report about the network, also one that says what the last one said.
     @ObservationIgnored var onNetworkStatus: ((NetworkStatus) -> Void)?
-    public internal(set) var filterVerification: FilterVerificationStatus?
+    public private(set) var filterVerification: FilterVerificationStatus?
+    /// The last question about it got no answer. One lost call says nothing about the filter, a second one in a row does.
+    @ObservationIgnored private var lostVerification = false
+    func take(verification: FilterVerificationStatus?) {
+        if verification != nil || lostVerification { filterVerification = verification }
+        lostVerification = verification == nil
+    }
     public internal(set) var trafficStatus: TrafficStoreStatus?
     public internal(set) var subscriptions: [SubscriptionInfo] = []
     /// The file the online list store was set aside under because it could not be read, until a list is added again.
@@ -70,7 +76,7 @@ import PolicyWire
         activeProfileState = nil
         networkStatus = nil
         focus = nil
-        filterVerification = nil
+        (filterVerification, lostVerification) = (nil, false)
         trafficStatus = nil
         subscriptions = []
         unreadableSubscriptionStore = nil
@@ -117,7 +123,7 @@ extension ConfigurationMirror {
         guard let backend else { return }
         await readActiveProfile()
         status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus
-        status.filterVerification = try? await backend.filterVerification()
+        status.take(verification: try? await backend.filterVerification())
         status.trafficStatus = try? await backend.trafficStatus()
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
         status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
