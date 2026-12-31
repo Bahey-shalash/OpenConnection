@@ -85,6 +85,25 @@ extension XPCDNSObservationSinkIntegrationTests {
         #expect(entry.answerSummary == "A 192.0.2.5")
     }
 
+    /// A program can ask for long names of odd bytes on purpose. The whole batch was dropped, with the lookups of other programs in it.
+    @Test("long names do not keep other lookups out of the log")
+    func longNamesDoNotKeepOtherLookupsOutOfTheLog() async throws {
+        let rig = try await hubRig()
+        defer { rig.listener.invalidate() }
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        defer { sink.invalidate() }
+        _ = try rig.hub.query(DNSLogFilter(), limit: 1, viewer: geteuid(), includeOthers: false)
+        let odd = String(repeating: "\\001", count: 250)
+        func record(_ name: String, _ answer: String? = nil) -> DNSLogRecord {
+            DNSLogRecord(time: Date(), appAuditToken: rig.token, name: name, queryType: "A", outcome: .answered, answerSummary: answer)
+        }
+        let batch = DNSLogBatch(entries: [record("hidden.example")] + (1..<DNSLogBatch.maximumEntries).map { _ in record(odd, "CNAME " + odd) })
+        #expect(try WireCoding.encoder.encode(batch).count > 524_288, "the batch is larger than one call takes")
+        #expect(await sink.sendLogEntries(batch)?.accepted == DNSLogBatch.maximumEntries)
+        let kept = try rig.hub.query(DNSLogFilter(), limit: 500, viewer: geteuid(), includeOthers: false)
+        #expect(kept.entries.contains { $0.name == "hidden.example" })
+    }
+
     /// The whole way with nobody looking: one report, then silence until somebody asks, and that report comes at once.
     @Test("a question for the statistics calls the running proxy for a report", .timeLimit(.minutes(1)))
     func aQuestionCallsTheRunningProxy() async throws {
