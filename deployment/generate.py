@@ -582,7 +582,7 @@ def filter_target(arguments):
         'SavedFailMode.swift',
         'DecisionBridge.swift',
         'FlowDecisionTable.swift',
-        'FlowNames.swift',
+        'FlowNames.swift', 'RecentAnswers.swift',
         'BridgeConnection.swift',
         'FilterDataProvider.swift',
         'XPCDecisionBridge.swift',

@@ -29,7 +29,7 @@ extension XPCDecisionBridgeIntegrationTests {
         let flow = claimedFlow(f.token)
         f.bridge.decide(flow) { _ in answers.value += 1 }
         _ = try await waitForPrompt(f)
-        await clock.waitForSleepers(2)  // the alert's deadline and the poll for its answer: the bridge knows of the alert
+        await until("the bridge knows of the alert") { f.bridge.openQuestionCount == 1 }
         if end == .serviceGone { f.listener.invalidate() } else { f.bridge.stop() }
         await until("the provider is told") { left.value != nil }
         #expect(left.value == [flow.id])
