@@ -54,8 +54,8 @@ enum TourPage {
     static func turned(_ page: Int, by step: Int, count: Int) -> Int { min(max(page + step, 0), count - 1) }
 }
 
-/// The first run in three steps: what the app does, the one choice that shapes every day, and switching it on. The choice comes first, so that
-/// everyone knows what stays allowed before anything is on. Nothing here explains the interface, because each page says itself what it is for.
+/// The first run in three steps: the idea of the app, the one choice that shapes every day, and switching it on. The choice comes first, so that
+/// everyone knows what stays allowed before anything is on. Nothing here explains the interface, because each page explains itself (`HelpTopic`).
 struct WelcomeTourView: View {
     private enum Page { case welcome, preset, turnOn }
     @Environment(RuleRepository.self) private var repository
@@ -92,7 +92,7 @@ struct WelcomeTourView: View {
             HStack(spacing: 10) {
                 steps
                 Spacer()
-                if page > 0 { Button("Back") { go(page - 1) } }
+                if page > 0 { Button("Back") { go(page - 1) } } else { Button("Skip", action: leave) }
                 forwardButton
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
@@ -155,7 +155,7 @@ struct WelcomeTourView: View {
     }
     private func title(of page: Page) -> String {
         switch page {
-        case .welcome: tr("See what your Mac talks to. Decide once.")
+        case .welcome: tr("Welcome to OpenConnection")
         case .preset: tr("How strict should it be?")
         case .turnOn: tr("Turn on protection")
         }
@@ -166,25 +166,30 @@ struct WelcomeTourView: View {
         dismiss()
     }
 
-    // MARK: 1. what it does
+    // MARK: 1. the idea
 
     private var welcome: some View {
-        VStack(spacing: 24) {
-            AppTile(size: 96)
-            Text("See what your Mac talks to. Decide once.").font(.largeTitle.bold()).multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
-            VStack(alignment: .leading, spacing: 14) {
-                point("globe.europe.africa", "Every app and every place it connects to, on a map.")
-                point("hand.raised", "Ads and trackers blocked for the whole Mac.")
-                point("checkmark.shield", "Runs quietly in the background. No account, no tracking.")
+        VStack(spacing: 22) {
+            AppTile(size: 84)
+            VStack(spacing: 8) {
+                Text(verbatim: tr("Welcome to OpenConnection")).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                Text(verbatim: tr("Your apps talk to places on the internet all day, mostly without telling you. Here you see it, and you can say no."))
+                    .font(.title3).foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            ExampleMinute()
+            VStack(alignment: .leading, spacing: 8) {
+                point("checkmark.shield", tr("Runs quietly in the background. No account, no tracking."))
+                point("info.circle", tr("New to all this? This button on every page explains it from the beginning."))
             }
         }
     }
     private func point(_ symbol: String, _ text: String) -> some View {
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title2).foregroundStyle(.tint).frame(width: 32).accessibilityHidden(true)
-            Text(verbatim: tr(text)).font(.title3).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol).foregroundStyle(.tint).frame(width: 20).accessibilityHidden(true)
+            Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     // MARK: 3. switching it on
@@ -269,6 +274,45 @@ struct WelcomeTourView: View {
             Text(verbatim: tr(title)).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
             Text(verbatim: tr(text)).font(.title3).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+/// The idea in one look: who talks to whom within a minute, and that one of them is told no.
+private struct ExampleMinute: View {
+    private struct Call: Identifiable {
+        let symbol, app, place: String
+        let action: Action
+        var id: String { symbol }
+    }
+    private var calls: [Call] {
+        [
+            Call(symbol: "macwindow", app: tr("Your browser"), place: tr("The page you open"), action: .allow),
+            Call(symbol: "envelope", app: tr("Your mail"), place: tr("New messages"), action: .allow),
+            Call(symbol: "gamecontroller", app: tr("A game"), place: tr("An ad company"), action: .deny)
+        ]
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(verbatim: tr("One minute on a Mac, for example")).font(.headline).accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) {
+                ForEach(calls) { call in
+                    if call.id != calls.first?.id { Divider() }
+                    line(call)
+                }
+            }
+            .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
+        }
+    }
+    private func line(_ call: Call) -> some View {
+        let word = call.action == .allow ? tr("Allowed") : tr("Blocked")
+        return HStack(spacing: 10) {
+            Image(systemName: call.symbol).foregroundStyle(.secondary).frame(width: 24)
+            Text(verbatim: call.app).fontWeight(.medium).frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "arrow.right").font(.callout).foregroundStyle(.secondary)
+            Text(verbatim: call.place).frame(maxWidth: .infinity, alignment: .leading)
+            Label(word, systemImage: call.action.symbol).foregroundStyle(call.action.tint).frame(width: 110, alignment: .leading)
+        }
+        .padding(.vertical, Theme.Spacing.pt9).readsAs("\(call.app), \(call.place), \(word)")
     }
 }
 

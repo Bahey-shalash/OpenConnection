@@ -22,7 +22,7 @@ struct DNSPane: View {
                 }
                 // Why a change made here does not arrive.
                 if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
-                CardSection("Lookups") {
+                CardSection("Lookups", help: .encryptedLookups) {
                     CheckBlock(
                         "Encrypt lookups",
                         detail: SettingsText.dnsEncryptionDetail(

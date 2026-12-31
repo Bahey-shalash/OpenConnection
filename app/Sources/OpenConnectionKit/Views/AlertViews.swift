@@ -133,13 +133,17 @@ struct AlertCardView: View {
                 guard let token = tokens.first(where: { $0.id == id }) else { return }
                 Motion.run(.quick) { alerts.queue.select(token) }
             }.font(.callout)
-            Button {
-                Motion.run(.standard) { alerts.queue.moreScopes.toggle() }
-            } label: {
-                MorphingText(alerts.queue.moreScopes ? tr("Fewer Options") : tr("More Options"))
+            HStack(spacing: 8) {
+                Button {
+                    Motion.run(.standard) { alerts.queue.moreScopes.toggle() }
+                } label: {
+                    MorphingText(alerts.queue.moreScopes ? tr("Fewer Options") : tr("More Options"))
+                }
+                .buttonStyle(.link).motion(.word, value: alerts.queue.moreScopes).keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked)
+                // The options that came are about ports and addresses.
+                if alerts.queue.moreScopes { HelpButton(topic: .addressAndPort).transition(.opacity) }
             }
-            .buttonStyle(.link).font(.callout).motion(.word, value: alerts.queue.moreScopes)
-            .keyboardShortcut("d", modifiers: []).disabled(plainKeysBlocked).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
+            .font(.callout).padding(.horizontal, Theme.Spacing.pt6).padding(.top, Theme.Spacing.pt3)
         }
     }
     /// Two buttons of one size: the alert asks, it does not recommend.

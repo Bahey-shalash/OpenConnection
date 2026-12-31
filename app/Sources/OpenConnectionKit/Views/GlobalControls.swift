@@ -2,9 +2,15 @@ import SwiftUI
 import PolicyCore
 
 /// The state of protection in the toolbar of every page, as one button. Its menu holds the controls that Home shows in the open, so a page
-/// about something else is not topped by a row of switches.
+/// about something else is not topped by a row of switches. The explanation of the page stands beside its title: at the other end it would move
+/// with every button a page adds.
 struct GlobalControls: ToolbarContent {
-    var body: some ToolbarContent { ToolbarItem(placement: .primaryAction) { ProtectionMenu() } }
+    let page: MainSection
+    @Binding var explainsPage: Bool
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .navigation) { PageHelpButton(page: page, isShown: $explainsPage) }
+        ToolbarItem(placement: .primaryAction) { ProtectionMenu() }
+    }
 }
 
 private struct ProtectionMenu: View {

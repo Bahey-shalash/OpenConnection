@@ -164,7 +164,7 @@ public struct MonitorWindowView: View {
                 .toggleStyle(.button).keyboardShortcut("l", modifiers: .command).help("Show where connections went instead of the log").accessibilityLabel(
                     "World Map")
             Toggle(isOn: Binding(get: { showInspector }, set: { state.wrappedValue.inspectorChoice = $0 }).moving(.standard)) {
-                Label("Inspector", systemImage: "info.circle")
+                Label("Inspector", systemImage: "sidebar.right")
             }
             .toggleStyle(.button).keyboardShortcut("i", modifiers: .command)
             .help("Show or hide the inspector").accessibilityLabel("Inspector")

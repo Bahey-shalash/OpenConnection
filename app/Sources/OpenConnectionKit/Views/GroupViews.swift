@@ -507,7 +507,8 @@ struct NewBlocklistSheet: View {
     }
     var body: some View {
         SheetPage(
-            "Add an Online List", text: "The list comes from the site that offers it and is renewed every week. It can only block.",
+            "Add an Online List", help: .blocklist,
+            text: "The list comes from the site that offers it and is renewed every week. It can only block.",
             problem: typedProblem ?? error
         ) {
             CardSection {

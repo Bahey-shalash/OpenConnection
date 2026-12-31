@@ -13,6 +13,7 @@ public struct MainWindowView: View {
     @Environment(\.openSettings) private var openSettings
     @State private var location: MainLocation
     @State private var sheet: Sheet?
+    @State private var explainsPage = false
     enum Sheet: Identifiable, Hashable {
         case group, blocklist(name: String, url: String), profile
         var id: Self { self }
@@ -38,15 +39,9 @@ public struct MainWindowView: View {
             // narrowest width made the Rules page higher than the window, which then slid the sidebar and the page's top out of sight.
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
         }
-        .toolbar { GlobalControls() }
-        .sheet(item: $sheet) { s in
-            switch s {
-            case .group: NewGroupSheet { location.go(.rules(.group($0.id))) }
-            // The page they were made from shows the new one.
-            case .blocklist(let name, let url): NewBlocklistSheet(name: name, url: url) { _ in }
-            case .profile: NewProfileSheet { _ in }
-            }
-        }
+        .toolbar { GlobalControls(page: location.section, explainsPage: $explainsPage) }
+        .focusedSceneValue(\.explainsPage, $explainsPage)
+        .sheet(item: $sheet, content: making)
         .frame(minWidth: WindowLayout.main, minHeight: 640)
         .sheet(isPresented: $location.showTour) { WelcomeTourView() }
         .modifier(DamagedStateQuestion()).modifier(SetupContinues())
@@ -65,6 +60,15 @@ public struct MainWindowView: View {
             for id in (DevelopmentSwitches.current["OPENCONNECTION_OPEN_WINDOWS"] ?? "").split(separator: ",") {
                 if id == "settings" { openSettings() } else { openWindow(id: String(id)) }
             }
+        }
+    }
+
+    @ViewBuilder private func making(_ sheet: Sheet) -> some View {
+        switch sheet {
+        case .group: NewGroupSheet { location.go(.rules(.group($0.id))) }
+        // The page they were made from shows the new one.
+        case .blocklist(let name, let url): NewBlocklistSheet(name: name, url: url) { _ in }
+        case .profile: NewProfileSheet { _ in }
         }
     }
 

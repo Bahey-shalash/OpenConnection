@@ -28,7 +28,7 @@ struct AlertPane: View {
                         isOn: $store.settings.alert.confirmWithReturnAndEscape)
                 }
                 withoutAnswer
-                CardSection("Ports and Protocols") {
+                CardSection("Ports and Protocols", help: .addressAndPort) {
                     ValueRow("Rules made from a question") {
                         Picker("Rules made from a question", selection: $store.settings.alert.portDetail) {
                             ForEach(PortDetail.allCases) { Text($0.title).tag($0) }

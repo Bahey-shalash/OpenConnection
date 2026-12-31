@@ -74,7 +74,12 @@ struct AlertConnectionDetails: View {
     /// below the box.
     private var details: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 10, verticalSpacing: 3) {
-            fact("Address") { Text(verbatim: address).textSelection(.enabled).readsAs(address, of: "Address") }
+            fact("Address") {
+                HStack(spacing: 6) {
+                    Text(verbatim: address).textSelection(.enabled).readsAs(address, of: "Address")
+                    HelpButton(topic: .addressAndPort)
+                }
+            }
             fact("Connection") { Text(value: AlertPresentation.connectionText(for: request), of: "Connection") }
             fact("Made by") {
                 Text(value: AlertPresentation.codeText(for: request), of: "Made by").fixedSize(horizontal: false, vertical: true)

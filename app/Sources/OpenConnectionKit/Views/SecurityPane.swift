@@ -58,7 +58,7 @@ private struct UndecidedSection: View {
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         @Bindable var store = settingsStore
-        CardSection("If OpenConnection Cannot Decide") {
+        CardSection("If OpenConnection Cannot Decide", help: .withoutDecision) {
             VStack(alignment: .leading, spacing: 4) {
                 ValueRow("Then") {
                     Picker("Then", selection: $store.settings.general.filterFailMode) {

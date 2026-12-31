@@ -134,7 +134,7 @@ struct AddSubscriptionSheet: View {
     @FocusState private var addressFocused: Bool
     var body: some View {
         SheetPage(
-            "Add an Online List",
+            "Add an Online List", help: .blocklist,
             text: """
                 It is downloaded when you add it, then on the schedule you pick. Each download contacts the site that offers the list.
                 """, problem: error ?? invalid, width: 500

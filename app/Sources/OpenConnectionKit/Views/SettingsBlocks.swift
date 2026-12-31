@@ -97,15 +97,22 @@ struct ValueRow<Control: View>: View {
 /// Titled group: a heading and a rounded panel whose rows are separated by hairlines.
 struct CardSection<Content: View>: View {
     let title: String?
+    /// Explains a hard word of the group, beside its heading.
+    let help: HelpTopic?
     @ViewBuilder let content: () -> Content
-    init(_ title: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: String? = nil, help: HelpTopic? = nil, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
+        self.help = help
         self.content = content
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let title {
-                Text(verbatim: tr(title)).font(.headline).foregroundStyle(.secondary).padding(.leading, Theme.Spacing.pt4).accessibilityAddTraits(.isHeader)
+                HStack(spacing: 6) {
+                    Text(verbatim: tr(title)).font(.headline).foregroundStyle(.secondary).accessibilityAddTraits(.isHeader)
+                    if let help { HelpButton(topic: help) }
+                }
+                .padding(.leading, Theme.Spacing.pt4)
             }
             VStack(alignment: .leading, spacing: 0) {
                 Group(subviews: content()) { subviews in

@@ -46,8 +46,13 @@ off, a dot when a question waits. A click takes the shortest way: off, on again,
 the octopus and offers the way back, because a click can be a slip. A click with two fingers opens the panel, which is Home in small. Someone
 who does not want the easy click turns it off in Settings.
 
-Settings has seven tabs. The welcome has three steps: what it does, Balanced or Strict, turn it on
-apps.
+Settings has seven tabs. The welcome has three steps: the idea in one example, Balanced or Strict, turn it on. It can be left at any step, and
+Help > Welcome to OpenConnection and Settings > General bring it back.
+
+**Explanations.** Every page has the same quiet ⓘ in the toolbar, beside its title, so it never moves. It explains the page to someone who has never
+heard of the subject, in two short layers: what the word means, with an everyday comparison, and what the page does. The same button stands
+beside the few hard words in Settings, sheets and questions. All of it is at most 90 words, lives in `HelpTopic.swift`, and never opens by itself.
+A new page gets a topic there (the compiler asks for it). ⓘ means an explanation and nothing else: the inspector has its own symbol.
 
 ## Words
 

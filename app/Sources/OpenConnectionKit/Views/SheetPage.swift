@@ -3,16 +3,20 @@ import SwiftUI
 /// The shape of every sheet that asks for something: what it does, one sentence about it, the fields, what went wrong, and the buttons.
 struct SheetPage<Content: View, Buttons: View>: View {
     let title: String
+    /// Explains a hard word of the title, beside it.
+    let help: HelpTopic?
     let text: String?
     let problem: String?
     let width: CGFloat
     @ViewBuilder let content: () -> Content
     @ViewBuilder let buttons: () -> Buttons
     init(
-        _ title: String, text: String? = nil, problem: String? = nil, width: CGFloat = 460, @ViewBuilder content: @escaping () -> Content,
+        _ title: String, help: HelpTopic? = nil, text: String? = nil, problem: String? = nil, width: CGFloat = 460,
+        @ViewBuilder content: @escaping () -> Content,
         @ViewBuilder buttons: @escaping () -> Buttons
     ) {
         self.title = title
+        self.help = help
         self.text = text
         self.problem = problem
         self.width = width
@@ -22,7 +26,10 @@ struct SheetPage<Content: View, Buttons: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             VStack(alignment: .leading, spacing: 4) {
-                Text(verbatim: tr(title)).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    Text(verbatim: tr(title)).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
+                    if let help { HelpButton(topic: help) }
+                }
                 if let text { Text(verbatim: tr(text)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
             content()

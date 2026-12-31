@@ -22018,39 +22018,6 @@
         }
       }
     },
-    "See what your Mac talks to. Decide once.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sehen Sie, mit wem Ihr Mac spricht. Entscheiden Sie einmal."
-          }
-        }
-      }
-    },
-    "Every app and every place it connects to, on a map.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jede App und jeder Ort, mit dem sie sich verbindet, auf einer Karte."
-          }
-        }
-      }
-    },
-    "Ads and trackers blocked for the whole Mac.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Werbung und Tracker für den ganzen Mac blockiert."
-          }
-        }
-      }
-    },
     "Runs quietly in the background. No account, no tracking.": {
       "extractionState": "manual",
       "localizations": {
@@ -27403,7 +27370,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lädt die öffentliche Liste, mit der Pi-hole beginnt, sobald der Schutz an ist, und danach jede Woche. Weitere Listen finden Sie auf der Seite „Blockierung“."
+            "value": "Lädt die öffentliche Liste, mit der Pi-hole beginnt, sobald der Schutz an ist, danach jede Woche. Weitere Listen stehen unter „Blockierung“."
           }
         }
       }
@@ -28303,6 +28270,688 @@
           "stringUnit": {
             "state": "translated",
             "value": "1 Stunde"
+          }
+        }
+      }
+    },
+    "What this page does": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was diese Seite macht"
+          }
+        }
+      }
+    },
+    "What is a connection?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist eine Verbindung?"
+          }
+        }
+      }
+    },
+    "An app that needs something from the internet calls a computer somewhere else, a server. That call is a connection. Apps make many of them, also while you do nothing: to look for updates, or to report how you use them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Braucht eine App etwas aus dem Internet, ruft sie einen Computer an einem anderen Ort an, einen Server. Dieser Anruf ist eine Verbindung. Apps machen das oft, auch wenn Sie nichts tun: um nach Updates zu suchen oder zu melden, wie Sie sie benutzen."
+          }
+        }
+      }
+    },
+    "Why am I being asked?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum werde ich gefragt?"
+          }
+        }
+      }
+    },
+    "An app wants to connect, and you have not decided about that yet. The connection waits for your answer, but not for long: after a while macOS gives up, and it is blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine App möchte sich verbinden, und Sie haben darüber noch nicht entschieden. Die Verbindung wartet auf Ihre Antwort, aber nicht lange: Nach einer Weile gibt macOS auf, und sie wird blockiert."
+          }
+        }
+      }
+    },
+    "Allow or block the connection here. You also say how long your answer lasts. If you are not sure, choose “Once” and block it. If something stops working, allow it the next time the app asks.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erlauben oder blockieren Sie hier die Verbindung, und wählen Sie, wie lange das gilt. Wenn Sie unsicher sind, wählen Sie „Einmal“ und blockieren Sie. Funktioniert dann etwas nicht mehr, erlauben Sie es bei der nächsten Frage."
+          }
+        }
+      }
+    },
+    "How does a connection get a place?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie kommt eine Verbindung auf die Karte?"
+          }
+        }
+      }
+    },
+    "Every server on the internet has a number, its IP address. A list on your Mac says roughly where each number is used. So a place on the map is a good guess, not an exact address.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Server im Internet hat eine Nummer, seine IP-Adresse. Eine Liste auf Ihrem Mac sagt ungefähr, wo jede Nummer benutzt wird. Ein Ort auf der Karte ist also eine gute Schätzung und keine genaue Anschrift."
+          }
+        }
+      }
+    },
+    "The map shows where your apps connect. Choose an app or a place to see more, and to allow or block it. Your own place comes from your time zone, until you set it in the map menu.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Karte zeigt, wohin sich Ihre Apps verbinden. Wählen Sie eine App oder einen Ort, um mehr zu sehen und zu erlauben oder zu blockieren. Ihr eigener Standort folgt aus der Zeitzone, bis Sie ihn im Kartenmenü festlegen."
+          }
+        }
+      }
+    },
+    "Why do apps connect?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum verbinden sich Apps?"
+          }
+        }
+      }
+    },
+    "To fetch what you asked for, to look for updates, and often to report how you use them. Small programs that belong to macOS connect too, for example to set the clock.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um zu holen, was Sie haben möchten, um nach Updates zu suchen und oft auch, um zu melden, wie Sie sie benutzen. Auch kleine Programme von macOS verbinden sich, zum Beispiel um die Uhr zu stellen."
+          }
+        }
+      }
+    },
+    "The list holds every app that used the network. Choose one to see the places it talks to. Then decide: it may connect, it may not, or it has to ask you. A single place can have an answer of its own.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Liste enthält jede App, die das Netzwerk benutzt hat. Wählen Sie eine, um zu sehen, mit welchen Orten sie spricht. Dann entscheiden Sie: Sie darf sich verbinden, sie darf nicht, oder sie muss fragen. Für einzelne Orte können Sie anders entscheiden."
+          }
+        }
+      }
+    },
+    "What is a blocklist?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist eine Blockliste?"
+          }
+        }
+      }
+    },
+    "Switch lists on and off, block sites of your own, and let a site through again when a page needs it. An app that looks up names in its own encrypted way can sometimes get around a list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schalten Sie Listen ein und aus, blockieren Sie eigene Websites, und lassen Sie eine Website wieder durch, wenn eine Seite sie braucht. Eine App, die Namen auf eigenem, verschlüsseltem Weg abfragt, kann eine Liste manchmal umgehen."
+          }
+        }
+      }
+    },
+    "What is an online list?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist eine Online-Liste?"
+          }
+        }
+      }
+    },
+    "A list that someone keeps on the web, mostly of sites to block. New ad and tracking sites appear every day, so a list is only good while it is fresh. OpenConnection can download it again on a schedule.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste, die jemand im Internet pflegt, meist mit Websites zum Blockieren. Jeden Tag kommen neue Werbe- und Tracking-Websites dazu, daher ist eine Liste nur gut, solange sie aktuell ist. OpenConnection kann sie nach Zeitplan neu laden."
+          }
+        }
+      }
+    },
+    "It shows when each list was last updated and whether that worked. You can add a list, change its schedule or remove it. The site that offers a list sees that it was downloaded, but not which sites you visit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sehen, wann jede Liste zuletzt aktualisiert wurde und ob das geklappt hat. Sie können Listen hinzufügen, entfernen und ihren Zeitplan ändern. Der Anbieter einer Liste sieht, dass sie geladen wurde, aber nicht, welche Websites Sie besuchen."
+          }
+        }
+      }
+    },
+    "What is a profile?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist ein Profil?"
+          }
+        }
+      }
+    },
+    "A set of rules with a name, for example “Work” or “Travel”. While it is on, its rules count together with all your others. In a hotel, for example, you may want to allow less than at home.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Sammlung von Regeln mit einem Namen, zum Beispiel „Arbeit“ oder „Reise“. Solange es an ist, gelten seine Regeln zusammen mit allen anderen. In einem Hotel möchten Sie vielleicht weniger erlauben als zu Hause."
+          }
+        }
+      }
+    },
+    "Make a profile here, and turn it on or off. Only one is on at a time. A profile can also turn on by itself, when your Mac joins a network you linked to it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellen Sie hier ein Profil, und schalten Sie es ein oder aus. Es ist immer nur eines an. Ein Profil kann sich auch von selbst einschalten, wenn Ihr Mac in ein Netzwerk kommt, das Sie damit verknüpft haben."
+          }
+        }
+      }
+    },
+    "What is a rule?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist eine Regel?"
+          }
+        }
+      }
+    },
+    "A decision that OpenConnection remembers: which app, which place, allow or block. It counts every time, so you do not have to decide again. If two rules disagree, the more exact one usually wins.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Entscheidung, die sich OpenConnection merkt: welche App, welcher Ort, erlauben oder blockieren. Sie gilt jedes Mal, damit Sie nicht noch einmal entscheiden müssen. Widersprechen sich zwei Regeln, gewinnt meist die genauere."
+          }
+        }
+      }
+    },
+    "Every rule is here, also those that came from your answers and from other pages. Look for one, change it or delete it. Command-Z brings it back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier steht jede Regel, auch die aus Ihren Antworten und von anderen Seiten. Suchen, ändern oder löschen Sie eine. Mit Befehl-Z kommt sie zurück."
+          }
+        }
+      }
+    },
+    "What is remembered?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was wird gemerkt?"
+          }
+        }
+      }
+    },
+    "A connection is over in a moment. So OpenConnection notes which app went where, when, and how much it sent and received. It does not note what was in it. The notes stay on this Mac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Verbindung ist in einem Augenblick vorbei. Deshalb notiert OpenConnection, welche App wann wohin ging und wie viel sie gesendet und empfangen hat. Den Inhalt notiert es nicht. Die Notizen bleiben auf diesem Mac."
+          }
+        }
+      }
+    },
+    "It lists every place each app has connected to. Search or sort the list, and block a place you do not like. Under Settings > History you can stop the recording or erase it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier steht jeder Ort, mit dem sich jede App verbunden hat. Durchsuchen oder sortieren Sie die Liste, und blockieren Sie einen Ort, der Ihnen nicht gefällt. Unter Einstellungen > Verlauf können Sie das Aufzeichnen ausschalten oder alles löschen."
+          }
+        }
+      }
+    },
+    "What is DNS?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was ist DNS?"
+          }
+        }
+      }
+    },
+    "The phone book of the internet. Computers find each other by numbers, so your Mac first looks up the number for a name. Whoever runs the phone book sees each name, and names say a lot about you: your bank, your doctor, your news.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Telefonbuch des Internets. Computer finden einander über Nummern, daher schlägt Ihr Mac zuerst die Nummer zu einem Namen nach. Wer das Telefonbuch betreibt, sieht jeden Namen, und Namen verraten viel über Sie: Ihre Bank, Ihren Arzt, Ihre Nachrichten."
+          }
+        }
+      }
+    },
+    "It shows how many names your apps looked up, and which were blocked. Under Log you see each one, and can allow or block it. You can encrypt the lookups under Settings > DNS.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sehen, wie viele Namen Ihre Apps gerade nachgeschlagen haben und welche blockiert wurden. Unter „Protokoll“ sehen Sie jeden einzelnen und können ihn erlauben oder blockieren. Verschlüsseln können Sie die Abfragen unter Einstellungen > DNS."
+          }
+        }
+      }
+    },
+    "Your Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Mac"
+          }
+        }
+      }
+    },
+    "Phone book": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Telefonbuch"
+          }
+        }
+      }
+    },
+    "Website": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Website"
+          }
+        }
+      }
+    },
+    "What are the parts?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was sind die Bestandteile?"
+          }
+        }
+      }
+    },
+    "An ordinary app cannot see what other apps do. So OpenConnection adds three parts to macOS: one watches the connections, one looks up names, and one keeps your rules. They also work while this app is closed.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine gewöhnliche App sieht nicht, was andere Apps tun. Deshalb fügt OpenConnection macOS drei Bestandteile hinzu: Einer beobachtet die Verbindungen, einer schlägt Namen nach, und einer bewahrt Ihre Regeln auf. Sie arbeiten auch, wenn diese App geschlossen ist."
+          }
+        }
+      }
+    },
+    "It shows whether each part runs, and helps when one does not. You can remove all of them here. Under “Try Your Rules” you make up a connection and see what would happen to it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sehen, ob jeder Bestandteil läuft, und bekommen Hilfe, wenn nicht. Hier können Sie auch alle entfernen. Unter „Regeln ausprobieren“ denken Sie sich eine Verbindung aus und sehen, was mit ihr geschehen würde."
+          }
+        }
+      }
+    },
+    "A list of sites that show ads, follow you around the web or do harm. Other people keep such lists for everyone. When an app wants to reach a site on a list, OpenConnection stops it, whichever app it is.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Liste von Websites, die Werbung zeigen, Sie im Netz verfolgen oder Schaden anrichten. Andere Menschen pflegen solche Listen für alle. Möchte eine App eine Website von der Liste erreichen, hält OpenConnection sie auf, egal welche App es ist."
+          }
+        }
+      }
+    },
+    "Why encrypt lookups?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum Abfragen verschlüsseln?"
+          }
+        }
+      }
+    },
+    "Before an app opens a site, your Mac asks a DNS server for the site's address. Normally that is a postcard: the network you are in and your internet provider can read it. Encryption puts it in an envelope.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bevor eine App eine Website öffnet, fragt Ihr Mac einen DNS-Server nach deren Adresse. Normalerweise ist das eine Postkarte: Das Netzwerk, in dem Sie sind, und Ihr Internetanbieter können sie lesen. Verschlüsselung steckt sie in einen Umschlag."
+          }
+        }
+      }
+    },
+    "What you choose here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Sie hier wählen"
+          }
+        }
+      }
+    },
+    "The DNS server opens the envelope, so choose one you trust. HTTPS, TLS and QUIC are three kinds of envelope. If you are not sure, take HTTPS. Some apps do their own lookups and do not use this.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Server öffnet den Umschlag, wählen Sie also einen, dem Sie vertrauen. HTTPS, TLS und QUIC sind drei Arten von Umschlag. Wenn Sie unsicher sind, nehmen Sie HTTPS. Manche Apps fragen selbst ab und benutzen das nicht."
+          }
+        }
+      }
+    },
+    "When can it not decide?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wann kann es nicht entscheiden?"
+          }
+        }
+      }
+    },
+    "Allowing keeps you online, but something could slip through unchecked. Blocking lets nothing slip through, but the internet can stop until the service is back. For most people, allowing is right.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit „Erlauben“ bleiben Sie online, aber etwas könnte ungeprüft durchkommen. Mit „Blockieren“ kommt nichts durch, aber das Internet kann stillstehen, bis der Dienst wieder da ist. Für die meisten ist „Erlauben“ richtig."
+          }
+        }
+      }
+    },
+    "What to enter here": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Sie hier eingeben"
+          }
+        }
+      }
+    },
+    "The web address of the list itself, not of the page that describes it. Lists made for Pi-hole and for ad blockers work. If a list blocks a site you need, you can allow that site on the Blocking page.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Webadresse der Liste selbst, nicht die der Seite, die sie beschreibt. Listen für Pi-hole und für Werbeblocker funktionieren. Blockiert eine Liste eine Website, die Sie brauchen, können Sie diese auf der Seite „Blockierung“ erlauben."
+          }
+        }
+      }
+    },
+    "What are an address and a port?": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was sind Adresse und Port?"
+          }
+        }
+      }
+    },
+    "Every computer on the internet has a number, its IP address, like the address of a house. A port is a door in that house, and each kind of traffic has its own. Websites, for example, use door 443.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jeder Computer im Internet hat eine Nummer, seine IP-Adresse, wie die Anschrift eines Hauses. Ein Port ist eine Tür in diesem Haus, und jede Art von Datenverkehr hat ihre eigene. Websites benutzen zum Beispiel Tür 443."
+          }
+        }
+      }
+    },
+    "What it means for your answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was das für Ihre Antwort heißt"
+          }
+        }
+      }
+    },
+    "Mostly you need neither: an answer for the site or the whole app is enough. An answer for one address can stop fitting, because large sites change theirs. An answer for one port counts for that door only.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Meist brauchen Sie beides nicht: Eine Antwort für die Website oder die ganze App genügt. Eine Antwort für eine Adresse passt vielleicht bald nicht mehr, weil große Websites ihre Adressen wechseln. Eine Antwort für einen Port gilt nur für diese Tür."
+          }
+        }
+      }
+    },
+    "Welcome to OpenConnection": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Willkommen bei OpenConnection"
+          }
+        }
+      }
+    },
+    "Your apps talk to places on the internet all day, mostly without telling you. Here you see it, and you can say no.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Apps sprechen den ganzen Tag mit Orten im Internet, meist ohne es Ihnen zu sagen. Hier sehen Sie es, und Sie können Nein sagen."
+          }
+        }
+      }
+    },
+    "New to all this? This button on every page explains it from the beginning.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ist das alles neu für Sie? Diese Taste auf jeder Seite erklärt es von Anfang an."
+          }
+        }
+      }
+    },
+    "Your browser": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihr Browser"
+          }
+        }
+      }
+    },
+    "The page you open": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seite, die Sie öffnen"
+          }
+        }
+      }
+    },
+    "Your mail": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Mail-App"
+          }
+        }
+      }
+    },
+    "New messages": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Nachrichten"
+          }
+        }
+      }
+    },
+    "A game": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Spiel"
+          }
+        }
+      }
+    },
+    "An ad company": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Werbefirma"
+          }
+        }
+      }
+    },
+    "One minute on a Mac, for example": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Minute auf einem Mac, zum Beispiel"
+          }
+        }
+      }
+    },
+    "About This Page": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über diese Seite"
+          }
+        }
+      }
+    },
+    "What this page is about": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worum es auf dieser Seite geht"
+          }
+        }
+      }
+    },
+    "Home says whether you are protected, whether something needs you, and where your Mac connects. Click the map to look closer, or “Why?” beside something that was blocked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sie sehen, ob Sie geschützt sind, ob etwas Ihre Aufmerksamkeit braucht und wohin sich Ihr Mac verbindet. Klicken Sie für mehr auf die Karte oder auf „Warum?“ neben etwas, das blockiert wurde."
+          }
+        }
+      }
+    },
+    "The background service decides about every connection in a moment. While it restarts, or when very many connections come at once, there may be no answer in time. The connection cannot wait for long.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst entscheidet in einem Augenblick über jede Verbindung. Während er neu startet oder wenn sehr viele Verbindungen auf einmal kommen, gibt es vielleicht nicht rechtzeitig eine Antwort. Lange warten kann die Verbindung nicht."
           }
         }
       }

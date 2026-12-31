@@ -49,6 +49,7 @@ public struct OpenConnectionScenes: Scene {
             UndoCommands(history: graph.history)
             GoCommands(navigator: graph.navigator)
             ProtectionCommands(controls: graph.controls, settings: graph.store.settingsStore)
+            HelpCommands(navigator: graph.navigator)
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)
         Window("Map", id: AppWindow.monitor.id) { released { MonitorWindowView().changeStrip() } }
