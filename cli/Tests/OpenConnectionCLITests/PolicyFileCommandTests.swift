@@ -104,6 +104,20 @@ struct PolicyFileCommandTests {
         #expect(json.out.contains("\"newlyBlocked\"") && json.out.contains("\"unblocks\" : false"), "\(json.out)")
     }
 
+    @Test("a history too long to read whole is not reported as holding nothing that would be blocked")
+    func aLongHistoryIsNotSaidToBeReadWhole() async {
+        write()
+        func row(_ host: String, seen: Int64) -> TrafficDestinationRow {
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: host, firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 0, bytesOut: 0)
+        }
+        service.destinations = (0..<5_000).map { row("h\($0).fine.example", seen: 1_799_999_000) }
+        #expect(await run("f/policy.json", "--diff").out.contains("Nothing in the last 7 days of history would have been blocked"))
+        service.destinations?.append(row("x.tracker.example", seen: 1_799_990_000))
+        let diff = await run("f/policy.json", "--diff")
+        #expect(!diff.out.contains("Nothing in the last 7 days") && diff.out.contains("only the latest 5000"), "\(diff.out)\(diff.err)")
+    }
+
     @Test("names that an allow rule covers too are said, with the rule")
     func namesAnAllowRuleCoversAreSaid() async {
         write()

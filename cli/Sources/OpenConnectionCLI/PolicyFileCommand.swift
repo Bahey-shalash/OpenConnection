@@ -152,16 +152,18 @@ enum PolicyFileCommand {
         guard !plan.newlyBlocked.isEmpty else { return }
         var rows: [TrafficDestinationRow] = []
         let page = 1000
-        for offset in 0..<5 {
-            var query = TrafficDestinationsQuery(limit: page, offset: offset * page)
+        var readWhole = false
+        // One page more than is looked at tells whether anything is left.
+        for offset in 0...5 where !readWhole {
+            var query = TrafficDestinationsQuery(limit: offset < 5 ? page : 1, offset: offset * page)
             query.windowSeconds = 7 * 86_400
             query.outcome = .allowed
             guard let found = try? await service.trafficDestinations(query) else {
                 ctx.out("Effect on recent connections: the history cannot be read.")
                 return
             }
-            rows += found
-            if found.count < page { break }
+            if offset < 5 { rows += found }
+            readWhole = found.count < query.limit
         }
         let hosts = Set(try plan.newlyBlocked(among: rows.map(\.host), in: snapshot.configuration, profile: snapshot.activeProfileID, now: ctx.env.now()))
         // Two users can have reached the same host with one program.
@@ -169,7 +171,11 @@ enum PolicyFileCommand {
         let affected = rows.filter { hosts.contains($0.host) }.map { "\($0.host) (\(($0.process as NSString).lastPathComponent))" }
             .filter { listed.insert($0).inserted }
         show(affected, as: "reached in the last 7 days and blocked from now on", args, ctx)
-        if affected.isEmpty { ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.") }
+        if !readWhole {
+            ctx.out("The history of the last 7 days is too long to read whole: only the latest \(rows.count) entries were looked at.")
+        } else if affected.isEmpty {
+            ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.")
+        }
     }
 
     private static func apply(_ folder: Folder, _ code: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
