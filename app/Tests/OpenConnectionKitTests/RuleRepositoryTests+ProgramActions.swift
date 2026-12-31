@@ -162,4 +162,23 @@ extension RuleRepositoryTests {
         clock.advance(by: 600)
         #expect(store.repository.status(of: record()).kind == (action == .deny ? .blocked : .allowed))
     }
+
+    @Test("an action from History keeps what is about incoming connections or another account", arguments: [Action.deny, .allow])
+    func historyKeepsRulesItWasNotAskedAbout(action: Action) throws {
+        let store = makeStore()
+        var incoming = Rule(
+            id: "incoming", action: action == .deny ? .allow : .deny, priority: RulePriority.regular,
+            destination: Destination(.ip, "198.51.100.7"))
+        incoming.process = IdentityPattern(path: app)
+        incoming.direction = .incoming
+        var theirs = incoming
+        (theirs.id, theirs.direction, theirs.userID) = ("theirs", nil, getuid() + 1)
+        _ = try store.repository.add([incoming, theirs], approved: true)
+        let r = record(app, "198.51.100.7")
+
+        if action == .deny { _ = try store.repository.blockForProgram(r) } else { _ = try store.repository.allow(r, inProfile: nil) }
+
+        #expect(store.rule("incoming") != nil)
+        #expect(store.rule("theirs") != nil)
+    }
 }
