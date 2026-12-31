@@ -85,4 +85,26 @@ extension LogCommandsTests {
             #expect(sleeps.intervals.isEmpty, "\(command) went on polling: \(sleeps.intervals)")
         }
     }
+
+    @Test("a stream says so when more connections changed since the last poll than --limit prints")
+    func aStreamSaysWhenItLeavesConnectionsOut() async {
+        let now = Date(timeIntervalSince1970: 1_793_200_000)
+        for begin in [[], ["-b", "2026-10-27 12:00:00"]] {
+            let s = service()
+            // Three connections older than the last minute, which a stream with --begin-date prints at its start.
+            s.rows = (0..<3).map { (i: Int) in Wire.row("old\(i)", host: "old\(i).example", first: 1_793_190_000, last: 1_793_190_000) }
+            let sleeps = SleepLog()
+            let out = BufferSink()
+            let err = BufferSink()
+            let env = makeEnvironment(s, now: now, out: out, err: err, sleeps: sleeps)
+            sleeps.onSleep = { n in
+                guard n == 2 else { return }
+                s.rows += (0..<5).map { (i: Int) in Wire.row("new\(i)", host: "new\(i).example", first: 1_793_199_990, last: 1_793_199_995) }
+            }
+            let status = await CLI.run(["log-traffic", "-s", "--limit", "3", "--count", "3"] + begin, env: env)
+            #expect(status == 0)
+            #expect(out.text.split(separator: "\n").count == (begin.isEmpty ? 3 : 6), "\(out.text)")
+            #expect(err.text.components(separatedBy: "left out").count == 2, "said once, for the poll that lost some: \(err.text)")
+        }
+    }
 }

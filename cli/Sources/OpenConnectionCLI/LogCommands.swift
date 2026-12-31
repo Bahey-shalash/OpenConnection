@@ -259,9 +259,15 @@ enum LogCommands {
         repeat {
             let asked = ctx.env.now()
             // Newest activity first: a connection that starts now is on the first page however many older ones match (BUG-CLI-03).
-            let page = try await fetch(args, service, filters: filters, since: begin ?? from, sort: .lastSeenDescending, end: nil, limit: limit)
+            // Only the first poll reaches back to --begin-date: what an earlier one has seen and has not changed since is not asked for again, so
+            // one row over the limit means that rows are lost.
+            let since = polls == 0 ? begin ?? from : max(begin ?? from, from)
+            let page = try await fetch(args, service, filters: filters, since: since, sort: .lastSeenDescending, end: nil, limit: limit + 1)
             from = asked.addingTimeInterval(-60)
-            for r in page {
+            if page.count > limit {
+                ctx.err("note: more than \(limit) connections to print, so the older ones are left out (raise --limit or shorten --interval)")
+            }
+            for r in page.prefix(limit) {
                 let total = r.bytesIn &+ r.bytesOut &+ (r.closedAt == nil ? 0 : 1)
                 if known[r.connectionID] == total { continue }
                 known[r.connectionID] = total
