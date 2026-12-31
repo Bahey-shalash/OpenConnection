@@ -24,7 +24,7 @@ public final class ProgramBuildLog: Sendable {
     private struct State {
         var programs: [String: [ProgramBuild]] = [:]
         var recording = true
-        /// When the first build that is not on disk yet was noted.
+        /// When the first build that is not on disk yet was noted, or the first one the file still has was forgotten.
         var unsavedSince: Int64?
     }
     static let maximumPrograms = 2_000
@@ -116,6 +116,14 @@ public final class ProgramBuildLog: Sendable {
         try fileSystem.replace(url, with: sealed, mode: 0o600, durable: false)
     }
 
+    /// Forgets all programs but `kept` in memory; the file follows like a build noted at `time`.
+    public func forget(allBut kept: Set<String>, at time: Int64) {
+        state.withLock { state in
+            let count = state.programs.count
+            state.programs = state.programs.filter { kept.contains($0.key) }
+            if state.programs.count < count { state.unsavedSince = min(state.unsavedSince ?? time, time) }
+        }
+    }
     /// Forgets every program, in memory and on disk.
     public func erase() throws {
         state.withLock {

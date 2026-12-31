@@ -53,3 +53,14 @@ extension UserTrafficHistory {
         for (digest, _) in oldestFirst.prefix(max(1, configuration.maxHiddenDigests / 10)) { hiddenDigests.removeValue(forKey: digest) }
     }
 }
+
+extension TrafficHistory {
+    /// Every program that a connection or a total of any user names.
+    public var programs: Set<String> {
+        partitions.values.reduce(into: []) { found, user in
+            found.formUnion(user.interns[Int(CounterKind.process.rawValue)].index.keys)
+            // A full table has no slot for a new name, but the connection keeps it.
+            for connection in user.connections.values { found.insert(connection.codeIdentity) }
+        }
+    }
+}

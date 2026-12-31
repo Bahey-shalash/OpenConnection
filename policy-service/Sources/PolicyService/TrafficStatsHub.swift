@@ -250,7 +250,22 @@ public actor TrafficStatsHub: DecisionObserver {
         let inLive = await recorder.hideLive(flowIDs, scope: scope)
         // One that is saved too is one row of the list, so it counts once.
         let onlyLive = inLive.isEmpty ? 0 : Self.count(inLive, missingIn: await store.history)
-        return try await store.hide(connectionIDs: flowIDs, scope: scope) + onlyLive
+        let hidden: Int
+        do { hidden = try await store.hide(connectionIDs: flowIDs, scope: scope) } catch {
+            // Hidden in memory all the same.
+            await forgetUnnamedBuilds()
+            throw error
+        }
+        await forgetUnnamedBuilds()
+        return hidden + onlyLive
+    }
+    /// The record of builds names programs too: one that nothing in the history names any more goes from it, in the file as well.
+    private func forgetUnnamedBuilds() async {
+        guard let named = await store?.history.programs else { return }
+        builds.forget(allBut: named.union(await recorder.live?.programs ?? []), at: nowSeconds)
+        saveBuilds(notedUpTo: nowSeconds)
+        // A write that failed waits for the host's tick.
+        if builds.unsavedSince != nil { onWork() }
     }
     private static func count(_ flowIDs: [String], missingIn history: TrafficHistory) -> Int {
         let users = history.users

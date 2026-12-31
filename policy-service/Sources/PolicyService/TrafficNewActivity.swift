@@ -18,7 +18,7 @@ extension TrafficStatsHub {
     public func saveBuilds(at now: Date) { saveBuilds(notedUpTo: Int64((now.timeIntervalSince1970 - Self.buildSaveDelay).rounded(.down))) }
     /// Writes every new build, for a host that stops.
     public func saveBuilds() { saveBuilds(notedUpTo: .max) }
-    private func saveBuilds(notedUpTo time: Int64) {
+    func saveBuilds(notedUpTo time: Int64) {
         do { try builds.saveBuildsNoted(upTo: time) } catch { Log.error(.statistics, "Program builds could not be saved", detail: "\(error)") }
     }
 
