@@ -326,7 +326,9 @@ enum LogCommands {
         }
         if names.contains(text) { return text }
         let found = names.filter { $0.localizedCaseInsensitiveContains(text) }.sorted()
-        if found.count > 1 { throw CLIError.usage("--process fits several programs, give one path whole: \(found.joined(separator: ", "))") }
+        if found.count > 1 {
+            throw CLIError.usage("--process fits several programs, give one path whole: \(found.map(Format.printable).joined(separator: ", "))")
+        }
         return found.first ?? text
     }
     static func placeName(_ location: TrafficLocation) -> String {

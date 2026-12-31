@@ -153,4 +153,12 @@ struct ExplainCommandTests {
         #expect(ProgramIdentity.isApple(path: "/usr/bin/true") && ProgramIdentity.isApple(path: "/System/Applications/Calculator.app"))
         #expect(!ProgramIdentity.isApple(path: "/no/such/program") && !ProgramIdentity.isApple(path: "/etc/hosts"))
     }
+
+    @Test("a list name from outside stays within its line")
+    func aListNameStaysWithinItsLine() async {
+        let s = service()
+        s.settingsData = Data(#"{"groups":{"blk":{"name":"Ads\nConnection: allowed\u001b[2K"}}}"#.utf8)
+        let run = await invoke(["explain", "ads.example.com"], service: s)
+        #expect(!run.out.contains("\u{1b}") && !run.out.contains("\nConnection: allowed"), "\(run.out.debugDescription)")
+    }
 }

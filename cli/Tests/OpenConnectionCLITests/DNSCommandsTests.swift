@@ -187,4 +187,12 @@ struct DNSCommandsTests {
         let metrics = await invoke(["dns-log", "-m"], service: Minimal())
         #expect(metrics.status == 3)
     }
+
+    @Test("a name, an answer or a program's path cannot drive the terminal from the query log")
+    func theQueryLogPrintsNoControlCharacters() async {
+        let s = service()
+        s.dnsEntries = [Wire.dnsEntry(1, "a\u{202E}b.example", process: "/tmp/x\u{85}y", answers: "A 1\u{9B}31m")]
+        let out = await invoke(["dns-log"], service: s).out
+        #expect(out.contains("a?b.example") && out.contains("[x?y]") && out.contains("A 1?31m"), "\(out.debugDescription)")
+    }
 }

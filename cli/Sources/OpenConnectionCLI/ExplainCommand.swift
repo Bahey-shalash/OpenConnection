@@ -77,35 +77,35 @@ enum ExplainCommand {
 
     private static func report(_ reply: ExplainReply, _ request: ExplainRequest, profiles: [Profile], _ ctx: CommandContext) {
         func title(_ profile: String) -> String { profiles.first { $0.id == profile }?.name ?? profile }
-        if let active = reply.activeProfileID { ctx.out("Profile in force: \(title(active)).") }
+        if let active = reply.activeProfileID { ctx.line("Profile in force: \(title(active)).") }
         let target = request.host ?? request.address ?? ""
         if let lookup = reply.lookup { report(lookup, target, ctx) }
-        ctx.out("Connection: \(verb(reply.connection.action)) by \(source(reply.connection)).")
-        if let other = reply.connectionOtherwise { ctx.out("  Without that: \(verb(other.action)) by \(source(other)).") }
+        ctx.line("Connection: \(verb(reply.connection.action)) by \(source(reply.connection)).")
+        if let other = reply.connectionOtherwise { ctx.line("  Without that: \(verb(other.action)) by \(source(other)).") }
         let decider = reply.connection.rule?.ruleID
-        for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(rule.action.rawValue)).") }
+        for rule in reply.matching where rule.ruleID != decider { ctx.line("  Also matches: \(describe(rule)) (\(rule.action.rawValue)).") }
         for item in reply.exceptions {
             let end = item.exception.expiresAt.map { " until \(Format.timestamp($0, zone: ctx.env.timeZone))" } ?? ""
             let limit = item.exception.profiles.map { ", only in \($0.map(title).joined(separator: ", "))" } ?? ""
-            ctx.out("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name)\(end)\(limit) (ID \(item.exception.id)).")
+            ctx.line("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name)\(end)\(limit) (ID \(item.exception.id)).")
         }
-        if request.process == nil { ctx.out("Rules about a program were not considered; name one with --app.") }
-        if !reply.addressRulesChecked { ctx.out("Rules about IP addresses were not considered; give one with --address.") }
+        if request.process == nil { ctx.line("Rules about a program were not considered; name one with --app.") }
+        if !reply.addressRulesChecked { ctx.line("Rules about IP addresses were not considered; give one with --address.") }
     }
 
     private static func report(_ lookup: ExplainedLookup, _ target: String, _ ctx: CommandContext) {
         if !lookup.blockingEnabled {
-            ctx.out("Name lookup: not checked, because blocking by name is off.")
+            ctx.line("Name lookup: not checked, because blocking by name is off.")
         } else if let rule = lookup.blockedBy {
             func cause(_ rule: ExplainedRule, _ alias: String?) -> String {
                 "blocked by \(describe(rule))" + (alias.map { ", because \(target) points to \($0)" } ?? "") + "."
             }
-            ctx.out("Name lookup: \(cause(rule, lookup.blockedAlias)) A program that asks the system for \(target) gets no address.")
-            ctx.out("  Without that: " + (lookup.otherwiseBlockedBy.map { cause($0, lookup.otherwiseBlockedAlias) } ?? "answered."))
+            ctx.line("Name lookup: \(cause(rule, lookup.blockedAlias)) A program that asks the system for \(target) gets no address.")
+            ctx.line("  Without that: " + (lookup.otherwiseBlockedBy.map { cause($0, lookup.otherwiseBlockedAlias) } ?? "answered."))
         } else if let aliases = lookup.aliases {
-            ctx.out("Name lookup: answered, also with what it pointed to in the last lookup seen: \(aliases.joined(separator: ", ")).")
+            ctx.line("Name lookup: answered, also with what it pointed to in the last lookup seen: \(aliases.joined(separator: ", ")).")
         } else {
-            ctx.out("Name lookup: \(target) itself is not blocked. If it points to a name that is, the lookup is blocked; no such name was seen yet.")
+            ctx.line("Name lookup: \(target) itself is not blocked. If it points to a name that is, the lookup is blocked; no such name was seen yet.")
         }
     }
 
@@ -118,7 +118,7 @@ enum ExplainCommand {
         let lists = Set(deciders.compactMap { $0 }.filter(\.isBlocklist).compactMap(\.groupID)).sorted()
         guard !lists.isEmpty else { return }
         let names = await argumentNames(snapshot, service)
-        ctx.out(
+        ctx.line(
             "To leave only this name out of what blocks it: openconnection list-exception --add \(host)"
                 + lists.map { " --list \(quoted(names[$0] ?? $0))" }.joined())
     }

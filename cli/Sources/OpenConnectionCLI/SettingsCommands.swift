@@ -34,7 +34,7 @@ enum SettingsCommands {
             ctx.out(String(decoding: value.encoded(pretty: true), as: UTF8.self))
             return
         }
-        for (key, leaf) in value.flattened() { ctx.out("\(key) = \(leaf.compact)") }
+        for (key, leaf) in value.flattened() { ctx.line("\(key) = \(leaf.compact)") }
     }
 
     static let readSpec = CommandSpec(
@@ -51,7 +51,8 @@ enum SettingsCommands {
                 continue
             }
             let text = args.flag("json") ? String(decoding: found.encoded(), as: UTF8.self) : found.compact
-            ctx.out(args.positionals.count == 1 ? text : "\(key) = \(text)")
+            let shown = args.positionals.count == 1 ? text : "\(key) = \(text)"
+            args.flag("json") ? ctx.out(shown) : ctx.line(shown)
         }
         if !missing.isEmpty { throw CLIError.failure("no value for: " + missing.joined(separator: ", ")) }
     }

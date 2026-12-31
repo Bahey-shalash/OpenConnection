@@ -47,7 +47,7 @@ enum RuleCommand {
         let blocklists = Set((snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
         let rules = snapshot.configuration.policy.rules.filter { !($0.groupID.map(blocklists.contains) ?? false) }
         if args.flag("json") { return ctx.out(try Format.json(rules)) }
-        if rules.isEmpty { return ctx.out("No rules.") }
+        if rules.isEmpty { return ctx.line("No rules.") }
         let groups = try await GroupNames.load(from: try ctx.service(), for: snapshot.configuration.policy.groups ?? [])
         ctx.out(
             Format.table(
@@ -88,7 +88,7 @@ enum RuleCommand {
         rule.userID = args.flag("all-users") ? nil : service.principal.userID
         let revision = try await service.revisions().revision
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(rule)]))
-        ctx.out("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
+        ctx.line("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
     }
     /// nil for 'any', which needs a program: without one it would decide about everything this Mac does.
     private static func destination(_ text: String, _ args: ParsedArguments) throws -> Destination? {
@@ -138,6 +138,6 @@ enum RuleCommand {
         }
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
         let done = verb == "remove" ? "Removed" : verb == "enable" ? "Enabled" : "Disabled"
-        ctx.out("\(done) \(operations.count) \(operations.count == 1 ? "rule" : "rules").")
+        ctx.line("\(done) \(operations.count) \(operations.count == 1 ? "rule" : "rules").")
     }
 }

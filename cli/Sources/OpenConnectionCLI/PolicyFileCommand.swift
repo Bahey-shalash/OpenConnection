@@ -73,11 +73,11 @@ enum PolicyFileCommand {
             var parts = ["\(list.names.count) names"]
             if !list.repeatedLines.isEmpty { parts.append("\(list.repeatedLines.count) repeated lines") }
             if list.removedByList > 0 { parts.append("\(list.removedByList) names taken out by its own @@ lines") }
-            ctx.out("\(list.source.id) (\(list.source.path)): " + parts.joined(separator: ", "))
+            ctx.line("\(list.source.id) (\(list.source.path)): " + parts.joined(separator: ", "))
             show(rejected(list), as: "rejected", args, ctx)
         }
         noteMissingSuffixes(ctx)
-        ctx.out("Exceptions: \(folder.file.exceptions.count). Profiles: \(folder.file.profiles.keys.sorted().joined(separator: ", ")).")
+        ctx.line("Exceptions: \(folder.file.exceptions.count). Profiles: \(folder.file.profiles.keys.sorted().joined(separator: ", ")).")
         ctx.out(
             folder.file.mode == .preview
                 ? "Valid. The mode is preview, so it cannot be applied." : "Valid. Nothing was applied; --diff shows what it would change.")
@@ -96,11 +96,11 @@ enum PolicyFileCommand {
             let decision = DNSBlockMatcher(engine: engine).decision(name: name, process: nil, now: ctx.env.now())
             if let entry = decision.flatMap({ engine.explain(ruleID: $0.ruleID) })?.destination {
                 deniers.append(list.source.id)
-                ctx.out("\(list.source.id): blocks \(name) with \(entry) (\(list.source.path), line \(list.lines[entry] ?? 0))")
+                ctx.line("\(list.source.id): blocks \(name) with \(entry) (\(list.source.path), line \(list.lines[entry] ?? 0))")
             }
-            for item in engine.exceptions(for: name, at: ctx.env.now()) { ctx.out("\(list.source.id): exception \(item.exception.id) leaves \(name) out") }
+            for item in engine.exceptions(for: name, at: ctx.env.now()) { ctx.line("\(list.source.id): exception \(item.exception.id) leaves \(name) out") }
         }
-        ctx.out(deniers.isEmpty ? "No list of the folder blocks \(name)." : "Blocked by: " + deniers.joined(separator: ", "))
+        ctx.line(deniers.isEmpty ? "No list of the folder blocks \(name)." : "Blocked by: " + deniers.joined(separator: ", "))
     }
 
     // MARK: comparing and applying
@@ -138,7 +138,7 @@ enum PolicyFileCommand {
         try PolicyFileReport(args: args, ctx: ctx, titles: titles).print(plan, snapshot)
         if plan.isEmpty { return }
         try await showRecentEffect(plan, snapshot, service, args, ctx)
-        if folder.file.mode == .preview { return ctx.out("The mode is preview, so it cannot be applied.") }
+        if folder.file.mode == .preview { return ctx.line("The mode is preview, so it cannot be applied.") }
         ctx.out("Nothing was changed. To apply exactly this:\n  " + (try command(folder.path, plan)))
     }
 
@@ -154,7 +154,7 @@ enum PolicyFileCommand {
             query.windowSeconds = 7 * 86_400
             query.outcome = .allowed
             guard let found = try? await service.trafficDestinations(query) else {
-                ctx.out("Effect on recent connections: the history cannot be read.")
+                ctx.line("Effect on recent connections: the history cannot be read.")
                 return
             }
             rows += found
@@ -166,7 +166,7 @@ enum PolicyFileCommand {
         let affected = rows.filter { hosts.contains($0.host) }.map { "\($0.host) (\(($0.process as NSString).lastPathComponent))" }
             .filter { listed.insert($0).inserted }
         show(affected, as: "reached in the last 7 days and blocked from now on", args, ctx)
-        if affected.isEmpty { ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.") }
+        if affected.isEmpty { ctx.line("Nothing in the last 7 days of history would have been blocked by the new names.") }
     }
 
     private static func apply(_ folder: Folder, _ code: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -174,7 +174,7 @@ enum PolicyFileCommand {
         let service = try ctx.service()
         let snapshot = try await service.completeConfiguration()
         let plan = try plan(folder, snapshot)
-        guard !plan.isEmpty else { return ctx.out("Nothing to change.") }
+        guard !plan.isEmpty else { return ctx.line("Nothing to change.") }
         guard try plan.approvalCode() == code.lowercased() else {
             throw CLIError.failure("this is not the change that code stands for: a file or the lists in force changed since. Look at --diff again")
         }
@@ -189,7 +189,7 @@ enum PolicyFileCommand {
         let previousPath = (folder.directory as NSString).appendingPathComponent(PolicyFolder.previousPath)
         try write(previous, to: PolicyFolder.previousPath, in: folder.directory, replacing: true, ctx)
         let result = try await service.updateConfiguration(change)
-        ctx.out("Applied (revision \(result.revision)).")
+        ctx.line("Applied (revision \(result.revision)).")
         let back = try PolicyFolder(previous).plan(for: plan.applied(to: snapshot.configuration))
         if !back.isEmpty { ctx.out("To go back:\n  " + (try command(previousPath, back))) }
     }
@@ -224,7 +224,7 @@ enum PolicyFileCommand {
             throw CLIError.failure("there is a file \(name) already; choose another folder")
         }
         try write(export, to: (path as NSString).lastPathComponent, in: folder, replacing: false, ctx)
-        ctx.out("Wrote \(path) and \(export.file.lists.count) lists beside it.")
+        ctx.line("Wrote \(path) and \(export.file.lists.count) lists beside it.")
         for loss in export.losses { ctx.err("Not in the file: \(loss)") }
     }
     /// Writes the policy file as `path` below `folder` and its lists beside it.
@@ -235,9 +235,9 @@ enum PolicyFileCommand {
     /// `items` below their count: the first ten, or all of them with `--verbose`.
     static func show(_ items: [String], as title: String, _ args: ParsedArguments, _ ctx: CommandContext) {
         guard !items.isEmpty else { return }
-        ctx.out("  \(items.count) \(title):")
+        ctx.line("  \(items.count) \(title):")
         let shown = args.flag("verbose") ? items : Array(items.prefix(10))
-        for item in shown { ctx.out("    \(item)") }
-        if shown.count < items.count { ctx.out("    and \(items.count - shown.count) more (--verbose shows all)") }
+        for item in shown { ctx.line("    \(item)") }
+        if shown.count < items.count { ctx.line("    and \(items.count - shown.count) more (--verbose shows all)") }
     }
 }

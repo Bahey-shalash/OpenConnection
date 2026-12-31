@@ -120,7 +120,7 @@ enum DNSCommands {
         if let answers = e.answerSummary { line += "  \(answers)" } else if let message = e.message { line += "  \(message)" }
         if let rule = e.ruleID { line += "  blocked by \(e.groupID.map { "\($0) / " } ?? "")\(rule)" }
         if let process = e.process { line += "  [\((process as NSString).lastPathComponent)]" }
-        return line + Format.systemAccount(e.userID)
+        return Format.printable(line + Format.systemAccount(e.userID))
     }
 
     static func metricsText(_ snapshot: DNSMetricsSnapshot, zone: TimeZone) -> String {
@@ -162,6 +162,6 @@ enum DNSCommands {
             }
             if let http = m.transportMetrics?.httpVersion { lines.append("  HTTP version \(http)") }
         }
-        return lines.joined(separator: "\n")
+        return lines.map(Format.printable).joined(separator: "\n")
     }
 }

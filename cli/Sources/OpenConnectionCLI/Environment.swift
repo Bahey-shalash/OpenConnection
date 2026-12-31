@@ -224,5 +224,7 @@ public final class CommandContext: @unchecked Sendable {
         return made
     }
     public func out(_ text: String) { env.stdout.write(text.hasSuffix("\n") ? text : text + "\n") }
+    /// One line of text output that holds words from elsewhere: a name, a path, something a file said.
+    func line(_ text: String) { out(Format.printable(text)) }
     public func err(_ text: String) { env.stderr.write(text.hasSuffix("\n") ? text : text + "\n") }
 }

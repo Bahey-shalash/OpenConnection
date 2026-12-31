@@ -69,7 +69,7 @@ enum ListExceptionCommand {
             lines.append("\(titles.title(group.id)) no longer blocks \(describe(exception, snapshot, ctx)). ID: \(exception.id)")
         }
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
-        lines.forEach { ctx.out($0) }
+        lines.forEach { ctx.line($0) }
     }
 
     private static func remove(_ ids: [String], _ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -91,7 +91,7 @@ enum ListExceptionCommand {
         let missing = ids.filter { !found.contains($0) }
         guard missing.isEmpty else { throw CLIError.failure("no list exception with ID " + missing.joined(separator: ", ")) }
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
-        lines.forEach { ctx.out($0) }
+        lines.forEach { ctx.line($0) }
     }
 
     private static func list(_ args: ParsedArguments, _ ctx: CommandContext) async throws {

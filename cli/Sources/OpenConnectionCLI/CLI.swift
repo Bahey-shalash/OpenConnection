@@ -88,17 +88,21 @@ public enum CLI {
             guard status == 0, let failure = env.stdout.failure else { return status }
             throw CLIError.failure("the output is not complete: \(failure)")
         } catch let error as CLIError {
-            env.stderr.write("openconnection: \(error.message)\n")
+            env.stderr.write("openconnection: \(shown(error.message))\n")
             return error.kind.rawValue
         } catch let error as ParseError {
-            env.stderr.write("openconnection: \(error)\n")
+            env.stderr.write("openconnection: \(shown("\(error)"))\n")
             return CLIError.Kind.usage.rawValue
         } catch {
-            env.stderr.write("openconnection: \(Format.describe(error))\n")
+            env.stderr.write("openconnection: \(shown(Format.describe(error)))\n")
             return CLIError.Kind.failure.rawValue
         }
     }
 
+    /// An error message as it goes to the terminal: its own lines, with nothing in them that can drive it (a message can quote a name).
+    private static func shown(_ message: String) -> String {
+        message.split(separator: "\n", omittingEmptySubsequences: false).map { Format.printable(String($0)) }.joined(separator: "\n")
+    }
     static func execute(_ arguments: [String], env: CLIEnvironment) async throws -> Int32 {
         // Global options come before the command name.
         var index = 0
