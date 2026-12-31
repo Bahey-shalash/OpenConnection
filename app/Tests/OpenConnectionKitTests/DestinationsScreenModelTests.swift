@@ -289,4 +289,19 @@ extension DestinationsScreenModelTests {
         #expect(screen.state.search.isEmpty && screen.state.statusFilter == .all)
         #expect(screen.selection.isEmpty, "no single site was asked for")
     }
+
+    /// An answer to an alert names a signed app by its signature and not by its path.
+    @Test("a rule that names an app by its signature shows in the statuses")
+    func ruleThatNamesAnAppBySignatureShowsInTheStatuses() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let pattern = IdentityPattern(codeIdentifier: "com.example.app", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
+        var rule = Rule(id: "r", action: .deny)
+        rule.process = pattern
+        try graph.store.repository.add(rule, approved: true)
+        let screen = graph.destinationsScreen
+        screen.readSignature = { _ in CodeSignatureInfo(identifier: "com.example.app", teamIdentifier: "ABCDE12345") }
+        graph.destinations.show([record()])
+        let statuses = await screen.evaluateStatuses()
+        #expect(statuses[record().key]?.kind == .blocked)
+    }
 }

@@ -155,6 +155,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public var state = DestinationsScreenState()
     public var selection = Set<String>()
     public var showsInspector = false
+    /// Reads a program's signature. Set by tests, which have no programs to read.
+    @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
     /// "Export History…" was picked in the menu bar. The page takes it once it shows.
     var wantsExport = false
     private let history: ChangeHistory
@@ -203,8 +205,11 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         let profile = repository.activeProfileID
         let names = repository.shownGroupNames
         let now = repository.now
-        return await Task.detached(priority: .utility) {
-            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, at: now)
+        // Most rules that an alert made name a signed app by its signature and not by its path.
+        var subjects: [String: AppSubject] = [:]
+        for path in Set(records.map(\.processPath)) { subjects[path] = AppSubject(path: path, signature: await readSignature(path)) }
+        return await Task.detached(priority: .utility) { [subjects] in
+            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, subjects: subjects, at: now)
         }.value
     }
     /// Delivers the statuses now and about every ten seconds until cancelled, each time with the places that are new since.
