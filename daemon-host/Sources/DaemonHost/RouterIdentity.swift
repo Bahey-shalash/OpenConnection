@@ -81,7 +81,8 @@ struct HardwareAddress: Hashable {
     /// Nil for bytes that are no such address, or that many routers share: then they would make two networks look like one, which is
     /// the very mistake the address is read for.
     init?(_ bytes: [UInt8]) {
-        guard bytes.count == 6, bytes[0] & 1 == 0, !Self.shared.contains(where: { bytes.starts(with: $0) }) else { return nil }
+        guard bytes.count == 6, bytes[0] & 1 == 0, !Self.shared.contains(where: { bytes.starts(with: $0) }), !Self.isNumberedGroup(bytes)
+        else { return nil }
         text = bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
     }
     init?(text: String) {
@@ -93,9 +94,13 @@ struct HardwareAddress: Hashable {
         [0, 0, 0, 0, 0, 0],
         // What the kernel shows instead of the real one to a program that may not see it.
         [0x02, 0, 0, 0, 0, 0],
-        // Virtual routers (VRRP for IPv4 and IPv6, HSRP): the last byte is a group number, so unrelated companies have the same address.
-        [0, 0, 0x5e, 0, 0x01], [0, 0, 0x5e, 0, 0x02], [0, 0, 0x0c, 0x07, 0xac]
+        // Virtual routers (VRRP for IPv4 and IPv6, HSRP, GLBP): the last bytes are group numbers, so unrelated companies have the same address.
+        [0, 0, 0x5e, 0, 0x01], [0, 0, 0x5e, 0, 0x02], [0, 0, 0x0c, 0x07, 0xac], [0, 0x07, 0xb4, 0]
     ]
+    /// HSRP version 2 keeps the group in the last twelve bits, above 0000.0c9f.f000 for IPv4 and 0005.73a0.0000 for IPv6.
+    private static func isNumberedGroup(_ bytes: [UInt8]) -> Bool {
+        (bytes.starts(with: [0, 0, 0x0c, 0x9f]) && bytes[4] & 0xf0 == 0xf0) || (bytes.starts(with: [0, 0x05, 0x73, 0xa0]) && bytes[4] & 0xf0 == 0)
+    }
 }
 
 /// The kernel's neighbour table (ARP for IPv4, NDP for IPv6) as `sysctl` returns it: one `rt_msghdr` after another, each followed by the socket
