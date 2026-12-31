@@ -3,6 +3,7 @@ import PolicyCore
 import PolicyService
 import PolicyWire
 import PortsTestSupport
+import SharedTestSupport
 import Testing
 @testable import OpenConnectionKit
 
@@ -13,6 +14,21 @@ extension RuleStoreTests {
         let store = makeStore(clock)
         await store.attach(backend)
         return store
+    }
+
+    @Test("an exported policy file leaves out a public suffix and says so", .publicSuffixList)
+    func anExportedPolicyFileLeavesOutAPublicSuffix() async throws {
+        var shop = domainRule(.deny, "co.uk", id: "suffix")
+        var ads = domainRule(.deny, "ads.example", id: "name")
+        (shop.groupID, ads.groupID) = ("ads", "ads")
+        let backend = FakeBackend(rules: [shop, ads], groups: [RuleGroup(id: "ads", enabled: true, isBlocklist: true, name: "Ads")])
+        let store = await attached(backend)
+        let model = PolicyFileModel(mirror: store.mirror, feed: MonitorFeed(clock: ManualClock()))
+        let scratch = ScratchFolder("policy-export")
+        let folder = try scratch.directory()
+        let losses = await model.export(["ads"], to: folder)
+        #expect(try String(contentsOf: folder.appendingPathComponent("ads.txt"), encoding: .utf8) == "ads.example\n")
+        #expect(losses?.count == 1)
     }
 
     /// Pins invariants.md X48: attaching shows the service's rules instead of the local ones, and detaching brings the local ones back.

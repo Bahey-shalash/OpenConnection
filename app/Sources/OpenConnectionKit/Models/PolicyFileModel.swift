@@ -79,9 +79,8 @@ public struct PolicyFileReview: Sendable {
                 throw StoreError.invalid(tr("The lists are too long to change in one step. Split them into several files."))
             }
             let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
-            try await Self.write(
-                PolicyFile.exporting(managed, of: snapshot.configuration), as: PolicyFolder.previousPath, in: approved.url.deletingLastPathComponent(),
-                replacing: true)
+            let replaced = try PolicyFile.exporting(managed, of: snapshot.configuration, isPublicSuffix: RegistrableDomain.isPublicSuffix)
+            try await Self.write(replaced, as: PolicyFolder.previousPath, in: approved.url.deletingLastPathComponent(), replacing: true)
             _ = try await backend.apply(change)
             await self.mirror.reloadConfiguration()
             self.mirror.repository.onReplaced()
@@ -105,7 +104,8 @@ public struct PolicyFileReview: Sendable {
             let export = try PolicyFile.exporting(
                 Array(lists), of: snapshot.configuration,
                 titles: Dictionary(
-                    uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupMetadata[$0]?.name ?? self.mirror.repository.groupName($0)) }))
+                    uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupMetadata[$0]?.name ?? self.mirror.repository.groupName($0)) }),
+                isPublicSuffix: RegistrableDomain.isPublicSuffix)
             try await Self.write(export, as: "policy.json", in: folder, replacing: false)
             losses = export.losses
         }
