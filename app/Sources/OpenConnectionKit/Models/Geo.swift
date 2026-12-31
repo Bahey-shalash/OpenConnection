@@ -172,7 +172,8 @@ extension TrafficLocation {
     /// Window in seconds for the monitor's time range. "All time" is the service's longest window, 1,000 years.
     public static func windowSeconds(for range: MonitorRange) -> Int64 { range.seconds.map { Int64($0) } ?? TrafficWindow.maximumSeconds }
 
-    public func refresh(range: MonitorRange, userScope: MonitorUserScope) async {
+    /// `keepsSelection` is for a summary of another range than the Map's: what it lacks is still there for the Map.
+    public func refresh(range: MonitorRange, userScope: MonitorUserScope, keepsSelection: Bool = false) async {
         guard let source, !busy else { return }
         busy = true
         defer { busy = false }
@@ -182,7 +183,7 @@ extension TrafficLocation {
             let result = try await source.geoSummary(query)
             // Only what changed is set. The map polls every few seconds, and setting the same places again made MapKit draw them again.
             if result != summary { summary = result }
-            let kept = selection.filter { key in result.groups.contains { $0.key == key } }
+            let kept = keepsSelection ? selection : selection.filter { key in result.groups.contains { $0.key == key } }
             if kept != selection { selection = kept }
             let text = Self.statusText(result)
             if text != status { status = text }

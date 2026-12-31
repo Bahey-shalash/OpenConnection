@@ -66,6 +66,25 @@ extension MonitorScreenModelTests {
         #expect(model.geo.markers.count == 4, "Home's map knows no filter")
     }
 
+    @Test("a look at Home, whose map covers one day, does not take back a place picked on the Map")
+    func aLookAtHomeKeepsThePickedPlace() async throws {
+        let model = MonitorScreenModel(clock: ManualClock(now: Date(timeIntervalSince1970: 1_800_000_000)))
+        let traffic = FakeTraffic()
+        traffic.geo = try GeoMapFakes.standard()
+        model.feed.trafficSource = traffic
+        model.geo.source = traffic
+        model.geo.visible = true
+        await model.refresh()
+        model.geo.toggle("DE||Berlin")
+        // Nothing went to Berlin in the last day.
+        traffic.geo?.groups.removeAll { $0.key == "DE||Berlin" }
+        model.geo.visible = false
+        model.mapOnHome = true
+        await model.refresh()
+        model.mapOnHome = false
+        #expect(model.geo.selection == ["DE||Berlin"])
+    }
+
     /// The map said 76 connections of a place while the list beside it held 5: it only holds the newest of all.
     @Test("a picked place says when the list holds only the newest of its connections")
     func pickedPlaceSaysWhenTheListIsCut() async throws {

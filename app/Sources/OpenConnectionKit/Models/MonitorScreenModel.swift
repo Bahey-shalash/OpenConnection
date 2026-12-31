@@ -244,7 +244,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
         await feed.refresh(background: background)
         if geo.visible || mapOnHome, !feed.isLight(background: background) {
             // Home speaks of the last day, whatever range the Map page is set to.
-            await geo.refresh(range: mapOnHome ? .day : range, userScope: userScope)
+            await geo.refresh(range: mapOnHome ? .day : range, userScope: userScope, keepsSelection: mapOnHome)
         }
     }
     /// Hide is destructive in current history. The caller confirms first via `pendingHide`.
