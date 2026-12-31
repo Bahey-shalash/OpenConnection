@@ -176,6 +176,23 @@ public struct RuleDraft: Equatable, Sendable {
             presentation: rule.presentation, notificationCondition: rule.notificationCondition, bpfTarget: rule.bpfTarget, isApproved: rule.isApproved)
     }
 
+    /// What the rule does instead of deciding: notify, play a sound or leave connections out of the Map. Nil for a rule that decides.
+    var presentation: PresentationKind? { unshown.presentation }
+    /// The decision the editor shows: none for a rule that only presents. Choosing one makes it a rule that decides and still presents.
+    public var decision: Action? {
+        get { unshown.presentation == nil ? action : nil }
+        set {
+            guard let newValue else { return }
+            switch unshown.presentation {
+            case .notify: notify = true
+            case .playSound: playSound = true
+            case .hideFromMonitor: hideFromMonitor = true
+            case nil: break
+            }
+            (unshown.presentation, unshown.notificationCondition) = (nil, nil)
+            action = newValue
+        }
+    }
     public var priorityLevel: PriorityLevel {
         get { PriorityLevel(rawValue: priority) ?? .normal }
         set { priority = newValue.rawValue }

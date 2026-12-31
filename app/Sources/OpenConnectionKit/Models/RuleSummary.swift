@@ -1,6 +1,25 @@
 import Foundation
 import PolicyCore
 
+extension PresentationKind {
+    /// What the list shows where a rule that decides has its decision.
+    var symbol: String {
+        switch self {
+        case .notify: "bell"
+        case .playSound: "speaker.wave.2"
+        case .hideFromMonitor: "eye.slash"
+        }
+    }
+    /// Why the editor shows no decision.
+    var explanation: String {
+        switch self {
+        case .notify: tr("This rule only shows a notification. It allows and blocks nothing until you choose a decision.")
+        case .playSound: tr("This rule only plays a sound. It allows and blocks nothing until you choose a decision.")
+        case .hideFromMonitor: tr("This rule only leaves connections out of the Map. It allows and blocks nothing until you choose a decision.")
+        }
+    }
+}
+
 /// A rule in plain words: "Block connections to example.com on port 443".
 public enum RuleSummary {
     public static func processName(_ pattern: IdentityPattern?) -> String {
@@ -35,10 +54,13 @@ public enum RuleSummary {
         if let via = rule.helper { what += " " + tr("via %@", processName(via)) }
         if let p = rule.protocolNumber { what += " " + tr("(IP protocol %@)", String(p)) }
         let sentence =
-            switch rule.action {
-            case .allow: tr("Allow %@", what)
-            case .deny: tr("Block %@", what)
-            case .ask: tr("Ask about %@", what)
+            switch (rule.presentation, rule.action) {
+            case (.notify, _): tr("Show a notification for %@", what)
+            case (.playSound, _): tr("Play a sound for %@", what)
+            case (.hideFromMonitor, _): tr("Leave %@ out of the Map", what)
+            case (nil, .allow): tr("Allow %@", what)
+            case (nil, .deny): tr("Block %@", what)
+            case (nil, .ask): tr("Ask about %@", what)
             }
         // German puts the connections first and the verb last.
         return sentence.prefix(1).uppercased() + sentence.dropFirst()

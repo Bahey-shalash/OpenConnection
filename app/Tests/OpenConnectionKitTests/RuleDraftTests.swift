@@ -285,4 +285,18 @@ struct RuleDraftTests {
         let rebased = draft.rebased(from: RuleDraft(rule: rule, now: now), onto: RuleDraft(rule: changed, now: now))
         #expect(try rebased.makeRule().notificationCondition == .allowedOnly)
     }
+
+    @Test("choosing a decision for a rule that only notifies makes it a rule that decides, and still notifies")
+    func choosingADecisionMakesANotifyRuleDecide() throws {
+        var rule = Rule(id: "r", action: .allow)
+        rule.presentation = .notify
+        var draft = RuleDraft(rule: rule, now: now)
+        #expect(draft.decision == nil, "none is shown, so that choosing any is a change")
+        #expect(RuleSummary.describe(rule) != RuleSummary.describe(Rule(id: "r", action: .allow)))
+        draft.decision = .deny
+        let saved = try draft.makeRule()
+        #expect(saved.presentation == nil, "a rule that only notifies blocks nothing")
+        #expect(saved.action == .deny)
+        #expect(saved.notify == true)
+    }
 }

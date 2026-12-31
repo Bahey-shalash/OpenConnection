@@ -27,7 +27,12 @@ struct RuleLine: View {
                 .help(row.active ? "Active" : "Inactive: disabled, in an inactive group or profile, or the filter is off").frame(width: 20)
                 // Neither on nor off.
                 .opacity(row.expired ? 0 : 1)
-            VerdictGlyph(action: row.rule.action)
+            if let kind = row.rule.presentation {
+                // The sentence says what it does.
+                Image(systemName: kind.symbol).font(.system(size: Theme.FontSize.pt13)).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
+            } else {
+                VerdictGlyph(action: row.rule.action)
+            }
             Image(systemName: directionSymbol).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {

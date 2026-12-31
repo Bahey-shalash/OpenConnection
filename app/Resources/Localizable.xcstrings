@@ -902,6 +902,17 @@
         }
       }
     },
+    "Leave %@ out of the Map": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ auf der Karte weglassen"
+          }
+        }
+      }
+    },
     "No lookups yet": {
       "extractionState": "manual",
       "localizations": {
@@ -964,6 +975,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wählen Sie eine Zeile, um Details zu sehen und zu entscheiden. „Für alle Apps blockieren“ setzt die Website auf „Von Ihnen blockierte Websites“. „In Profil erlauben“ lässt eine App dorthin, auch wenn eine Blockliste sie nennt."
+          }
+        }
+      }
+    },
+    "Play a sound for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton abspielen für %@"
           }
         }
       }
@@ -1167,6 +1189,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kurzbefehl gelöscht"
+          }
+        }
+      }
+    },
+    "Show a notification for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mitteilung anzeigen für %@"
           }
         }
       }
@@ -2822,6 +2855,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Liste wurde nicht aktualisiert."
+          }
+        }
+      }
+    },
+    "This rule only shows a notification. It allows and blocks nothing until you choose a decision.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Regel zeigt nur eine Mitteilung. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung wählen."
+          }
+        }
+      }
+    },
+    "This rule only plays a sound. It allows and blocks nothing until you choose a decision.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Regel spielt nur einen Ton ab. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung wählen."
+          }
+        }
+      }
+    },
+    "This rule only leaves connections out of the Map. It allows and blocks nothing until you choose a decision.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Regel lässt nur Verbindungen auf der Karte weg. Sie erlaubt und blockiert nichts, bis Sie eine Entscheidung wählen."
           }
         }
       }

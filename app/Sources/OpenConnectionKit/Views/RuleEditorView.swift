@@ -126,9 +126,10 @@ struct RuleEditorView: View {
                     problems("User")
                 }
                 Section("Connection") {
-                    Picker("Decision", selection: form.action) {
-                        ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    Picker("Decision", selection: form.decision) {
+                        ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag(Action?.some($0)) }
                     }.pickerStyle(.segmented)
+                    if let kind = draft.presentation { Text(verbatim: kind.explanation).font(.callout).foregroundStyle(.secondary) }
                     Picker("Direction", selection: form.direction) {
                         Text("Any").tag(Direction?.none)
                         Text("Outgoing").tag(Direction?.some(.outgoing))
@@ -298,8 +299,9 @@ struct RuleEditorView: View {
                 Spacer(minLength: 0)
             }
             Text(verbatim: sentence).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                .padding(Theme.Spacing.pt10).background(draft.action.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(
-                    .enabled)
+                .padding(Theme.Spacing.pt10)
+                .background((draft.decision?.tint ?? .secondary).opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+                .textSelection(.enabled)
             if !isNew {
                 stateNotices
                 RuleFactsGrid(facts: Self.facts(of: repository.metadata(for: draft.id)))
