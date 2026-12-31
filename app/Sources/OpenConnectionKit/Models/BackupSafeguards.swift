@@ -291,6 +291,7 @@ extension RuleRepository {
         if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
         emit([.replaceConfiguration(configuration)])
         persist()
+        onReplaced()
     }
     /// The online lists the service fetches, by group, with their addresses. The command line adds lists without a note of the app's.
     private var onlineLists: [String: String] {

@@ -180,8 +180,12 @@ import Testing
     @Test("after the whole configuration was replaced nothing old can come back")
     func nothingOldComesBackAfterAReplacement() throws {
         let backup = try repository.exportBackup()
+        let options = LSBackupExportOptions(exportDate: repository.now, includeCloneExtensions: true, additionalUserIDs: [getuid()])
+        let file = try LSBackup.export(repository.configuration, options: options).data
+        let restored = try LSBackup.import(file, options: LSBackupImportOptions(now: repository.now))
         let replacements: [() throws -> Void] = [
-            { try repository.replace(with: Policy(rules: [Rule(id: "strict", action: .deny)])) }, { try repository.importBackup(backup) }
+            { try repository.replace(with: Policy(rules: [Rule(id: "strict", action: .deny)])) }, { try repository.importBackup(backup) },
+            { try repository.restoreBackup(restored) }
         ]
         for replace in replacements {
             let id = try #require(ids().first)
