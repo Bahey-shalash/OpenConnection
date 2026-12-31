@@ -18,8 +18,9 @@ import PolicyWire
     var pausedLists: Set<String> { get }
     /// How many entries of the list the service holds and this app has not loaded.
     func entriesNotLoaded(in groupID: String) -> Int?
-    /// Queues operations for the service. Local mode ignores them.
-    func send(_ operations: [ConfigurationOperation])
+    /// Queues operations for the service. Local mode ignores them. `before` is what the app had written down before the edit, which comes back when the
+    /// service refuses it.
+    func send(_ operations: [ConfigurationOperation], since before: RuleRepository.Notes?)
     /// The operation mode was set here: the one that holds while no profile is on.
     func modeChanged(to mode: OperationMode)
     /// The profile that is on got another mode here.

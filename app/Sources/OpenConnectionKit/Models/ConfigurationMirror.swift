@@ -40,7 +40,9 @@ import PolicyWire
     /// The service's rules as last read or changed here. Seen by views whose answer depends on the rules.
     var knownRevision: UInt64 = 0
     /// The edits that wait to be sent, each with its operations. An edit is sent in one piece, so that it happens as a whole or not at all.
-    @ObservationIgnored var pendingOps: [[ConfigurationOperation]] = []
+    @ObservationIgnored var pendingOps: [PendingEdit] = []
+    /// Edits the service did not take. What the app wrote down about them goes back when the service's rules are read again.
+    @ObservationIgnored var refusedEdits: [PendingEdit] = []
     @ObservationIgnored let flushing = AsyncTurnstile()
     /// The screen was set to the service's state while newer edits were still queued, so it lacks them until it is read again.
     @ObservationIgnored private var screenLacksQueuedEdits = false
@@ -83,11 +85,12 @@ import PolicyWire
     var holdsPartialBlocklists: Bool { isRemote && !partialBlocklists.isEmpty }
     func isPartial(blocklist groupID: String) -> Bool { partialBlocklists[groupID] != nil }
     func entriesNotLoaded(in groupID: String) -> Int? { partialBlocklists[groupID] }
-    func send(_ operations: [ConfigurationOperation]) {
+    func send(_ operations: [ConfigurationOperation], since before: RuleRepository.Notes?) {
         guard isRemote, !applyingRemote, !operations.isEmpty else { return }
+        completeLastEdit(with: before ?? repository.notes)
         // Too many for one change: the rules as they are now say the same in one operation.
         let fits = operations.count <= ConfigurationWire.maximumOperations || holdsPartialBlocklists
-        pendingOps.append(fits ? operations : [.replaceConfiguration(repository.configuration)])
+        pendingOps.append(PendingEdit(operations: fits ? operations : [.replaceConfiguration(repository.configuration)], before: before))
         Task { await flushOperations() }
     }
     /// A change is on its way to the service, or waits for its turn.
@@ -96,7 +99,7 @@ import PolicyWire
         guard isRemote else { return }
         // While a profile is on, its own mode is in force and not this one.
         if repository.activeProfileID == nil { remoteEffectiveMode = mode }
-        send([.setOperationMode(mode)])
+        send([.setOperationMode(mode)], since: nil)
     }
     func activeProfileModeChanged(to mode: OperationMode) { if isRemote { remoteEffectiveMode = mode } }
     func localStateChanged() {
@@ -163,6 +166,8 @@ import PolicyWire
         state = .away(backend)
         settingsSync.cancelScheduled()
         backend.setChangeHandler(nil)
+        completeLastEdit(with: repository.notes)
+        refusedEdits += pendingOps
         pendingOps = []
         pushActive = false
         lastPushSequence = nil
@@ -182,6 +187,7 @@ import PolicyWire
         old?.setChangeHandler(nil)
         state = .local
         pendingOps = []
+        refusedEdits = []
         remoteEffectiveMode = nil
         partialBlocklists = [:]
         pausedLists = []
@@ -240,6 +246,7 @@ import PolicyWire
             repository.activeProfileID = snap.activeProfileID
             partialBlocklists = snap.omittedRuleCounts.filter { $0.value > 0 }
             pausedLists = Set(snap.pausedLists ?? [])
+            takeBackRefusedEdits(revision: snap.revision)
             repository.reconcileMetadata()
         }
     }
@@ -264,6 +271,8 @@ import PolicyWire
 
     // MARK: active profile
 
+    /// Nothing chosen until now is sent any more.
+    func withdrawProfileRequest() { profileRequestID += 1 }
     /// Sends the profile choice through `setActiveProfile`. A refusal puts the service's profile back and says why.
     func requestActiveProfile(_ id: String?) {
         profileRequestID += 1
@@ -298,15 +307,20 @@ import PolicyWire
         await profileTask?.value
     }
     func flushOperations() async {
+        completeLastEdit(with: repository.notes)
         await flushing.waitForTurn()
         guard let backend, !pendingOps.isEmpty else { return }
         flushing.enter()
         defer { flushing.leave() }
         while !pendingOps.isEmpty {
-            var batch = pendingOps.removeFirst()
-            while let next = pendingOps.first, batch.count + next.count <= 5_000 { batch += pendingOps.removeFirst() }
+            var batch = [pendingOps.removeFirst()]
+            var operations = batch[0].operations
+            while let next = pendingOps.first, operations.count + next.operations.count <= 5_000 {
+                operations += next.operations
+                batch.append(pendingOps.removeFirst())
+            }
             do {
-                let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: batch))
+                let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: operations))
                 knownRevision = result.revision
                 remoteEffectiveMode = result.effectiveMode
                 applying { repository.activeProfileID = result.activeProfileID }
@@ -315,7 +329,7 @@ import PolicyWire
                 onAnswer(nil)
             } catch {
                 lastChangeFailed = true
-                pendingOps = []
+                dropEdits(batch, after: error)
                 syncMessage = errorText(error)
                 onAnswer(tr("The change was not saved: %@", errorText(error)))
                 await readWhileSending()
@@ -404,7 +418,7 @@ import PolicyWire
         do {
             let revs = try await backend.revisions()
             status.repairs = revs.repairs
-            if revs.revision != knownRevision { await reloadConfiguration() }
+            if revs.revision != knownRevision || !refusedEdits.isEmpty { await reloadConfiguration() }
             if revs.settingsRevision != settingsSync.knownRevision { await settingsSync.readIfMoved() }
             if pollCounter % 3 == 1 || pushActive {
                 if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }

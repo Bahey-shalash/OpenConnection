@@ -14,7 +14,10 @@ import PolicyWire
 /// The rules, groups, profiles and their metadata the app works on, and every edit of them. It saves to the local file; while a
 /// link says the service holds the configuration, edits go out as operations instead. It knows nothing of the service's protocol.
 @MainActor @Observable public final class RuleRepository: RuleAuthoring {
-    public internal(set) var policy: Policy { didSet { onPolicyChange() } }
+    public internal(set) var policy: Policy {
+        willSet { if notesBeforeEdit == nil, let link, link.isRemote, !link.isApplyingRemote { notesBeforeEdit = notes } }
+        didSet { onPolicyChange() }
+    }
     /// Called after every change of the rules, whoever made it.
     @ObservationIgnored var onPolicyChange: () -> Void = {}
     public internal(set) var profiles: [Profile]
@@ -39,6 +42,8 @@ import PolicyWire
     /// Rules the service stored that are not here yet. When one appears it starts out unapproved.
     @ObservationIgnored var unapprovedWhenSeen = Set<String>()
     @ObservationIgnored weak var link: (any ConfigurationLink)?
+    /// What was written down when the edit that is being made began. Every edit sets the policy first and ends with `emit`.
+    @ObservationIgnored private var notesBeforeEdit: Notes?
     private let file: LocalConfigurationFile
     private let settingsStore: SettingsStore
     let clock: any WallClock
@@ -78,6 +83,8 @@ import PolicyWire
         get { link?.effectiveMode ?? policy.mode ?? .interactive }
         set {
             policy.mode = newValue
+            // Nothing is written down with it.
+            notesBeforeEdit = nil
             link?.modeChanged(to: newValue)
             persist()
         }
@@ -119,7 +126,10 @@ import PolicyWire
         if let newProfiles { profiles = newProfiles }
         persist()
     }
-    func emit(_ operations: [ConfigurationOperation]) { link?.send(operations) }
+    func emit(_ operations: [ConfigurationOperation]) {
+        link?.send(operations, since: notesBeforeEdit)
+        notesBeforeEdit = nil
+    }
     public func snapshot() -> PersistedState {
         PersistedState(
             configuration: configuration, ruleMetadata: ruleMetadata, groupMetadata: groupMetadata, activeProfileID: activeProfileID, settings: settings)

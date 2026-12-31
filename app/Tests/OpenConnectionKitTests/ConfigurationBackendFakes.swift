@@ -217,6 +217,12 @@ actor FakeBackend: ConfigurationBackend {
         configuration = Configuration(policy: Policy(rules: rules, groups: groups), profiles: profiles)
     }
     func bump() { revision += 1 }
+    /// The next change is made, or not even that, and its answer never comes.
+    enum LostAnswer { case changeMade, changeNotMade }
+    private var lostAnswer: LostAnswer?
+    func loseNextAnswer(_ how: LostAnswer) { lostAnswer = how }
+    private var readsToFail = 0
+    func failReads(_ count: Int) { readsToFail = count }
     /// Answers from now on as it would have at an earlier revision: a late answer.
     func goBack(to earlier: UInt64, rules: [Rule]) {
         revision = earlier
@@ -233,6 +239,10 @@ actor FakeBackend: ConfigurationBackend {
     func setRepairs(_ found: StorageRepairs?) { repairs = found }
     func snapshot(with lists: BlocklistChoice) async throws -> ConfigurationSnapshot {
         snapshotCalls.append(lists)
+        if readsToFail > 0 {
+            readsToFail -= 1
+            throw AgentClientError.timedOut
+        }
         if listsAreTooLarge && lists == .all { throw AgentClientError.oversizedReply }
         var c = configuration
         var omitted: [String: Int] = [:]
@@ -253,39 +263,40 @@ actor FakeBackend: ConfigurationBackend {
         await onTheWay(.snapshot)
         return answer
     }
-    func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
-        guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
-        var c = configuration
-        var active = activeProfileID
-        var removed: [String] = []
-        for op in change.operations {
-            switch op {
-            case .upsertRule(let r): if let i = c.policy.rules.firstIndex(where: { $0.id == r.id }) { c.policy.rules[i] = r } else { c.policy.rules.append(r) }
-            case .deleteRule(let id):
-                c.policy.rules.removeAll { $0.id == id }
-                removed.append(id)
-            case .setRuleEnabled(let id, let enabled):
-                if let i = c.policy.rules.firstIndex(where: { $0.id == id }) { c.policy.rules[i].enabled = enabled ? nil : false }
-            case .upsertGroup(let g):
-                var gs = c.policy.groups ?? []
-                if let i = gs.firstIndex(where: { $0.id == g.id }) { gs[i] = g } else { gs.append(g) }
-                c.policy.groups = gs
-            case .deleteGroup(let id, let deleteRules):
-                if deleteRules { c.policy.rules.removeAll { $0.groupID == id } }
-                c.policy.groups?.removeAll { $0.id == id }
-            case .upsertProfile(let p): if let i = c.profiles.firstIndex(where: { $0.id == p.id }) { c.profiles[i] = p } else { c.profiles.append(p) }
-            case .deleteProfile(let id): c.profiles.removeAll { $0.id == id }
-            case .setOperationMode(let m): c.policy.mode = m
-            case .setActiveProfile(let id): active = id
-            case .replaceNameList(let group, let names):
-                c.policy.groups = (c.policy.groups ?? []).filter { $0.id != group.id } + [group]
-                var entries = BlocklistParser.rules(for: names, groupID: group.id)
-                entries.switchOff(c.policy.rules.rules(inGroup: group.id).switchedOffIDs)
-                c.policy.rules.removeRules(inGroup: group.id)
-                c.policy.rules.append(entries)
-            case .replaceConfiguration(let n): c = n
-            }
+    private static func make(_ operation: ConfigurationOperation, in c: inout Configuration, active: inout String?) {
+        switch operation {
+        case .upsertRule(let r): if let i = c.policy.rules.firstIndex(where: { $0.id == r.id }) { c.policy.rules[i] = r } else { c.policy.rules.append(r) }
+        case .deleteRule(let id): c.policy.rules.removeAll { $0.id == id }
+        case .setRuleEnabled(let id, let enabled):
+            if let i = c.policy.rules.firstIndex(where: { $0.id == id }) { c.policy.rules[i].enabled = enabled ? nil : false }
+        case .upsertGroup(let g):
+            var gs = c.policy.groups ?? []
+            if let i = gs.firstIndex(where: { $0.id == g.id }) { gs[i] = g } else { gs.append(g) }
+            c.policy.groups = gs
+        case .deleteGroup(let id, let deleteRules):
+            if deleteRules { c.policy.rules.removeAll { $0.groupID == id } }
+            c.policy.groups?.removeAll { $0.id == id }
+        case .upsertProfile(let p): if let i = c.profiles.firstIndex(where: { $0.id == p.id }) { c.profiles[i] = p } else { c.profiles.append(p) }
+        case .deleteProfile(let id): c.profiles.removeAll { $0.id == id }
+        case .setOperationMode(let m): c.policy.mode = m
+        case .setActiveProfile(let id): active = id
+        case .replaceNameList(let group, let names):
+            c.policy.groups = (c.policy.groups ?? []).filter { $0.id != group.id } + [group]
+            var entries = BlocklistParser.rules(for: names, groupID: group.id)
+            entries.switchOff(c.policy.rules.rules(inGroup: group.id).switchedOffIDs)
+            c.policy.rules.removeRules(inGroup: group.id)
+            c.policy.rules.append(entries)
+        case .replaceConfiguration(let n): c = n
         }
+    }
+    func apply(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult {
+        let lost = lostAnswer
+        lostAnswer = nil
+        if lost == .changeNotMade { throw AgentClientError.timedOut }
+        guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
+        var (c, active) = (configuration, activeProfileID)
+        for operation in change.operations { Self.make(operation, in: &c, active: &active) }
+        let removed = change.operations.compactMap { if case .deleteRule(let id) = $0 { id } else { nil } }
         do { _ = try ConfigurationProjection.effectivePolicy(configuration: c, activeProfileID: active) } catch {
             throw AgentClientError.service(.invalid(String(describing: error)))
         }
@@ -293,6 +304,7 @@ actor FakeBackend: ConfigurationBackend {
         activeProfileID = active
         revision += 1
         applied.append(change)
+        if lost != nil { throw AgentClientError.timedOut }
         let reply: ConfigurationChangeResult = try Self.decode(
             [
                 "revision": Int(revision),

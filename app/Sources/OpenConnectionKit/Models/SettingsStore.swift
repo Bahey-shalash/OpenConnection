@@ -140,7 +140,7 @@ extension AppSettings {
         }
         return try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: result))
     }
-    private func savedSections() throws -> [String: Any] {
+    func savedSections() throws -> [String: Any] {
         try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
     }
 }
