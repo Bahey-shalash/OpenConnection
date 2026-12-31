@@ -67,7 +67,7 @@ public struct HTTPSDNSTransport: DNSExchangeTransport {
 }
 
 /// One long-lived URLSession per resolver endpoint, so URLSession reuses (and multiplexes over) its connection. A session closes
-/// after `idleTimeout` without queries, and is replaced when a query on it fails because its connection was lost.
+/// after `idleTimeout` without queries, and is replaced when a query on it fails because its connection was lost or when nothing comes back on it.
 final class DoHSessionCache {
     fileprivate let queue = DispatchQueue(label: "local.openconnection.doh.sessions")
     fileprivate let configurationFactory: @Sendable () -> URLSessionConfiguration
@@ -99,7 +99,7 @@ final class DoHSessionCache {
     func renew() { queue.async { [self] in for entry in Array(entries.values) { discard(entry) } } }
     fileprivate func entry(for endpoint: ResolverEndpoint) -> DoHCachedSession {
         let key = endpoint.connectionKey
-        if let entry = entries[key], entry.isStale { discard(entry) }
+        if let entry = entries[key], entry.isStale || entry.isSilent { discard(entry) }
         if let entry = entries[key] { return entry }
         let entry = DoHCachedSession(cache: self, key: key, endpoint: endpoint)
         entries[key] = entry
@@ -129,6 +129,10 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
     private var idleSince: Date?
     /// Idle for longer than the idle timeout, although its timer has not fired: the Mac slept.
     fileprivate var isStale: Bool { idleSince.map { cache.clock.hasPassed(cache.idleTimeout, since: $0) } ?? false }
+    /// Uptime of the first query after anything last came back; nil when none was sent since.
+    private var silentSince: TimeInterval?
+    /// Taken for dead, as in the pools: URLSession goes on with a dead connection until TCP gives it up, which can take minutes.
+    fileprivate var isSilent: Bool { silentSince.map { cache.clock.uptime() - $0 >= DNSConnectionPool.silenceLimit } ?? false }
 
     init(cache: DoHSessionCache, key: String, endpoint: ResolverEndpoint) {
         self.cache = cache
@@ -152,6 +156,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
 
     func register(_ task: URLSessionTask, _ exchange: DoHURLExchange) {
         cancelIdle()
+        silentSince = silentSince ?? cache.clock.uptime()
         active[task.taskIdentifier] = exchange
     }
     func unregister(_ task: URLSessionTask) {
@@ -175,6 +180,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
         _ session: URLSession, didReceive challenge: URLAuthenticationChallenge,
         completionHandler: @escaping (URLSession.AuthChallengeDisposition, URLCredential?) -> Void
     ) {
+        silentSince = nil
         let verification = cache.verification
         guard challenge.protectionSpace.authenticationMethod == NSURLAuthenticationMethodServerTrust,
             endpoint.spkiSHA256 != nil || verification.usesTestAnchors
@@ -198,6 +204,7 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
         _ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse,
         completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
     ) {
+        silentSince = nil
         let exchange = active[dataTask.taskIdentifier]
         guard let response = response as? HTTPURLResponse else {
             completionHandler(.cancel)
@@ -226,6 +233,8 @@ final class DoHCachedSession: NSObject, URLSessionDataDelegate {
         active[dataTask.taskIdentifier]?.receive(data)
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        // A query that was given up here, or that ran out of time, says nothing about the connection.
+        if active[task.taskIdentifier] != nil, (error as? URLError)?.code != .timedOut { silentSince = nil }
         active[task.taskIdentifier]?.completed(error: error)
     }
     func urlSession(

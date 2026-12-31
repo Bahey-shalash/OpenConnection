@@ -218,4 +218,29 @@ struct DoHSessionCacheTests {
         #expect(try await transport.exchange(queryPacket(id: 2), endpoint: try endpoint(), timeout: 5) == queryPacket(id: 2, response: true))
         #expect(sessions.count == 1)
     }
+
+    /// Until TCP gave the dead connection up, every lookup failed after its full time.
+    @Test("a session on which nothing came back for a whole query is replaced, one that is only slow is not", arguments: [5, 2])
+    func aSilentSessionIsReplaced(wait: TimeInterval) async throws {
+        let held = DispatchSemaphore(value: 0)
+        CountingURLProtocol.reset { number in
+            if number == 2 { _ = held.wait(timeout: .now() + 10) }
+            return queryPacket(id: 0, response: true)
+        }
+        let sessions = SessionCounter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
+        let shared = try endpoint()
+        _ = try await transport.exchange(queryPacket(id: 1), endpoint: shared, timeout: 5)
+        let second = Task { try await transport.exchange(queryPacket(id: 2), endpoint: shared, timeout: wait) }
+        await until("the second query to reach the server") { CountingURLProtocol.requests == 2 }
+        clock.advance(by: wait)
+        await #expect(throws: ResolverError.timeout) { try await second.value }
+        held.signal()
+        _ = try await transport.exchange(queryPacket(id: 3), endpoint: shared, timeout: 5)
+        #expect(sessions.count == (wait == 5 ? 2 : 1))
+        clock.advance(by: 5)
+        _ = try await transport.exchange(queryPacket(id: 4), endpoint: shared, timeout: 5)
+        #expect(sessions.count == (wait == 5 ? 2 : 1), "it answered, so time alone does not end it")
+    }
 }
