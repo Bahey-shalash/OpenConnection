@@ -74,11 +74,13 @@ actor TrafficRecorder {
     /// Flows whose last data time is kept; past it, the entries older than the row retention go.
     static let trackedFlowLimit = 100_000
     /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
-    /// and rows kept 5 minutes after their last traffic.
+    /// and closed rows kept 5 minutes. A connection that is open and quiet stays, or what it transfers later would show nowhere.
     static var liveConfiguration: HistoryConfiguration {
         var configuration = HistoryConfiguration()
         configuration.tiers = Array(HistoryConfiguration.threeDayTiers.prefix(3))
+        configuration.openRetentionSeconds = configuration.connectionRetentionSeconds
         configuration.connectionRetentionSeconds = 300
+        configuration.longestSilence = quietDataSeconds
         return configuration
     }
 

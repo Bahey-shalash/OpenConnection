@@ -159,17 +159,18 @@ struct UserTrafficHistory: Sendable {
     private mutating func sweep(closedOnly: Bool = false) {
         nextSweep = watermark + Self.sweepInterval
         let cutoff = watermark - configuration.connectionRetentionSeconds
+        let openCutoff = watermark - (configuration.openRetentionSeconds ?? configuration.connectionRetentionSeconds)
         var expired: [String] = []
         var fat: [String] = []
         for (id, c) in connections {
-            if c.closedAt >= 0 ? c.closedAt < cutoff : !closedOnly && c.lastSeen < cutoff {
+            if c.closedAt >= 0 ? c.closedAt < cutoff : !closedOnly && c.lastSeen < openCutoff {
                 expired.append(id)
             } else if c.ledger.count > Self.ledgerCompactionThreshold {
                 fat.append(id)
             }
         }
         for id in expired { connections.removeValue(forKey: id) }
-        if !closedOnly, !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < cutoff { hiddenDigests.removeValue(forKey: d) } }
+        if !closedOnly, !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < openCutoff { hiddenDigests.removeValue(forKey: d) } }
         for id in fat { compactLedger(id) }
     }
 

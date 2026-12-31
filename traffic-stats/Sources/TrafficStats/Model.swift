@@ -212,6 +212,8 @@ public struct HistoryConfiguration: Sendable, Equatable {
     public var maxDestinations = 0
     /// Closed (or stale) connection detail and hidden digests older than this are dropped.
     public var connectionRetentionSeconds: Int64 = 259_200
+    /// The same for connections not known to be closed and for hidden digests, when it differs: a quiet connection may go on.
+    public var openRetentionSeconds: Int64?
     /// A writer that reports even silent connections says here how often at the latest. A longer time without any operation then means that
     /// the Mac slept, and connections not known to be closed get that time to report before they count as stale. The default knows no sleep.
     public var longestSilence: Int64 = .max
@@ -241,7 +243,8 @@ public struct HistoryConfiguration: Sendable, Equatable {
             }
         }
         guard maxKeysPerKind >= 2, maxKeysPerKind < 1 << 28, maxKeysPerBucket >= 4, maxConnections > 0, maxHiddenDigests > 0,
-            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, longestSilence > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
+            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, openRetentionSeconds ?? 1 > 0, longestSilence > 0,
+            maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
         else { throw TrafficStatsError.invalidConfiguration("limits") }
     }
 }

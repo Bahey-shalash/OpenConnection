@@ -188,8 +188,8 @@ How `HistorySnapshotProjection` builds the `history` reply:
   - Two things are still recorded: anonymous `all`-key counters (bytes, connections, allowed and denied per time) for
     the meter and the daily totals, and rule usage.
   - For the live monitor, the hub feeds an in-memory `TrafficHistory` that has tiers 1 to 3 and a 5-minute row
-    retention, is never journaled and is lost at restart. Queries merge it with the persisted one the way
-    `TrafficHistory` already merges partitions.
+    retention for closed connections, is never journaled and is lost at restart. Queries merge it with the persisted
+    one the way `TrafficHistory` already merges partitions.
 - **Existing data when off.** It is kept and stays readable (question 2). Nothing ages while the persistent store
   receives no events. When recording is switched on again, the next event moves the watermark and the roll-up catches
   up. Erasing is a separate, deliberate action.

@@ -85,4 +85,26 @@ struct HistorySwitchTrafficTests {
         #expect(try await hub.settledStore().ruleUsage("allow")?.matchCount == 2)
         await next.close()
     }
+
+    @Test("with the history off a quiet connection stays in the monitor for what it transfers later, and a closed one goes after minutes")
+    func aQuietConnectionStaysInTheMonitorWithTheHistoryOff() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        hub.setRecording(false)
+        let (quiet, busy, hidden, closed) = (UUID(), UUID(), UUID(), UUID())
+        for id in [quiet, busy, hidden, closed] {
+            try await rig.admit(id)
+            try await rig.report(id, sequence: 1, sent: 5, received: 5, closed: id == closed)
+        }
+        try await hub.hide(userID: rig.user, flowIDs: [hidden.uuidString])
+        for minute in UInt64(1)...21 {
+            rig.clock.advance(by: 60)
+            try await rig.report(busy, sequence: 1 + minute, sent: 5 + minute, received: 5)
+        }
+        for id in [quiet, hidden] { try await rig.report(id, sequence: 2, sent: 1_000, received: 5) }
+        let rows = try await hub.connections(userID: rig.user, TrafficConnectionsQuery())
+        #expect(rows.reduce(into: [:]) { $0[$1.connectionID] = $1.bytesOut } == [quiet.uuidString: 1_000, busy.uuidString: 26])
+        #expect(try await hub.overview(userID: rig.user).hidden.bytesOut == 1_000)
+    }
 }
