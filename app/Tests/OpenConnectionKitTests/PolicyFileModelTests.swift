@@ -1,0 +1,66 @@
+import Foundation
+import PolicyCore
+import PortsTestSupport
+import SharedTestSupport
+import Testing
+@testable import OpenConnectionKit
+
+/// Policy files in the app against a service that is played: what an export holds, and which file a review is of.
+@MainActor struct PolicyFileModelTests {
+    private func attached(_ backend: FakeBackend) async -> RuleStore {
+        await backend.setPush(false)
+        let store = makeStore()
+        await store.attach(backend)
+        return store
+    }
+
+    @Test("an exported policy file leaves out a public suffix and says so", .publicSuffixList)
+    func anExportedPolicyFileLeavesOutAPublicSuffix() async throws {
+        var shop = domainRule(.deny, "co.uk", id: "suffix")
+        var ads = domainRule(.deny, "ads.example", id: "name")
+        (shop.groupID, ads.groupID) = ("ads", "ads")
+        let backend = FakeBackend(rules: [shop, ads], groups: [RuleGroup(id: "ads", enabled: true, isBlocklist: true, name: "Ads")])
+        let store = await attached(backend)
+        let model = PolicyFileModel(mirror: store.mirror, feed: MonitorFeed(clock: ManualClock()))
+        let scratch = ScratchFolder("policy-export")
+        let folder = try scratch.directory()
+        let losses = await model.export(["ads"], to: folder)
+        #expect(try String(contentsOf: folder.appendingPathComponent("ads.txt"), encoding: .utf8) == "ads.example\n")
+        #expect(losses?.count == 1)
+    }
+
+    @Test("a policy file opened after the one before was cancelled is the one shown")
+    func aCancelledPolicyFileIsNotShown() async throws {
+        let scratch = ScratchFolder("policy-cancel")
+        func file(blocking name: String) throws -> URL {
+            let folder = try scratch.directory()
+            let list = PolicyFile.List(id: "ads", path: "ads.txt", format: .domains)
+            try PolicyFile(mode: .enforce, profiles: [:], lists: [list], exceptions: []).serialized().write(to: folder.appendingPathComponent("policy.json"))
+            try Data((name + "\n").utf8).write(to: folder.appendingPathComponent("ads.txt"))
+            return folder.appendingPathComponent("policy.json")
+        }
+        let store = await attached(FakeBackend())
+        let feed = MonitorFeed(clock: ManualClock())
+        let traffic = FakeTraffic()
+        feed.trafficSource = traffic
+        let (asked, gate) = (Occurrence(), AsyncStream<Void>.makeStream())
+        traffic.beforeDestinationsAnswer = {
+            asked.fulfill()
+            for await _ in gate.stream { break }
+        }
+        let model = PolicyFileModel(mirror: store.mirror, feed: feed)
+        let (first, second) = (try file(blocking: "first.example"), try file(blocking: "second.example"))
+        let opening = Task { await model.open(first) }
+        await asked.wait()
+        // Cancel closes the sheet. A file dropped on the settings opens it again, which resets the model and opens that file.
+        model.reset()
+        let next = Task { await model.open(second) }
+        for _ in 0..<50 { await Task.yield() }
+        gate.continuation.finish()
+        await opening.value
+        await next.value
+        #expect(model.review?.url == second)
+        #expect(model.review?.plan.newlyBlocked == ["second.example"])
+        #expect(!model.busy)
+    }
+}
