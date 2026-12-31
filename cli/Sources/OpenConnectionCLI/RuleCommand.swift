@@ -112,7 +112,7 @@ enum RuleCommand {
             guard !args.flag("subdomains") else { throw CLIError.usage("--subdomains goes with a host name") }
             return address
         }
-        guard !text.contains("/"), let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne) else {
+        guard !text.contains("/"), let name = HostArgument.name(text) else {
             throw CLIError.usage("'\(text)' is not a host name, an address or a range")
         }
         return Destination(args.flag("subdomains") ? .domain : .host, name)

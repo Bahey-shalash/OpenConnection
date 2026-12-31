@@ -28,7 +28,7 @@ enum ProposeRuleCommand {
             guard !args.flag("subdomains") else { throw CLIError.usage("--subdomains goes with a host name") }
             proposal.address = target
         } else {
-            guard let name = HostnameNormalizer.aceName(target, trailingDot: .stripOne) else { throw CLIError.usage("'\(target)' is not a host name") }
+            guard let name = HostArgument.name(target) else { throw CLIError.usage("'\(target)' is not a host name") }
             proposal.host = name
             if args.flag("subdomains") { proposal.includeSubdomains = true }
         }

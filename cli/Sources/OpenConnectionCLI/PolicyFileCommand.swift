@@ -87,7 +87,7 @@ enum PolicyFileCommand {
 
     /// What each list does with a name, decided by the matcher the DNS proxy uses, on the folder's own lists and profiles only.
     private static func look(up text: String, in folder: Folder, _ args: ParsedArguments, _ ctx: CommandContext) throws {
-        guard let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne) else { throw CLIError.usage("'\(text)' is not a host name") }
+        guard let name = HostArgument.name(text) else { throw CLIError.usage("'\(text)' is not a host name") }
         let profile = args.value("profile")
         if let profile, folder.file.profiles[profile] == nil { throw CLIError.failure("the policy file has no profile '\(profile)'") }
         let empty = Configuration(policy: Policy(rules: []))

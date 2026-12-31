@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 
 /// One option of a command. `value` names the argument in help text; nil means a flag.
 public struct OptionSpec: Sendable {
@@ -189,5 +190,15 @@ public enum ArgumentParser {
         }
         if let extra = remaining.first { throw ParseError.tooManyArguments(extra) }
         return result
+    }
+}
+
+enum HostArgument {
+    /// The name as rules hold it, or nil. No name ends in a number, so `999.1.1.1` or `010.0.0.1` is a mistyped address: taken as a name, a
+    /// rule for it would match nothing.
+    static func name(_ text: String) -> String? {
+        guard let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne), let last = name.split(separator: ".").last else { return nil }
+        let isNumber = last.allSatisfy(\.isNumber) || last.hasPrefix("0x") && last.dropFirst(2).allSatisfy(\.isHexDigit)
+        return isNumber ? nil : name
     }
 }

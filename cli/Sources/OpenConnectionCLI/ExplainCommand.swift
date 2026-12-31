@@ -25,7 +25,7 @@ enum ExplainCommand {
             guard args.value("address") == nil else { throw CLIError.usage("--address goes with a host name") }
             request.address = target
         } else {
-            guard let name = HostnameNormalizer.aceName(target, trailingDot: .stripOne) else { throw CLIError.usage("'\(target)' is not a host name") }
+            guard let name = HostArgument.name(target) else { throw CLIError.usage("'\(target)' is not a host name") }
             request.host = name
         }
         if let address = args.value("address") {
