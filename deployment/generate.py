@@ -158,6 +158,8 @@ def app_info(build_number):
         'CFBundleIconFile': 'AppIcon',
         'CFBundleLocalizations': ['en', 'de'],
         'NSHighResolutionCapable': True,
+        # The app waits in the menu bar all day. macOS's space-saving allocator took it from 25 to 18 MB there, and from 194 to 118 with Home open.
+        'LSEnvironment': {'MallocSpaceEfficient': '1'},
         # `DeepLink.scheme`: links such as openconnection://monitor open the app.
         'CFBundleURLTypes': [{
             'CFBundleURLName': '$(PRODUCT_BUNDLE_IDENTIFIER)',
