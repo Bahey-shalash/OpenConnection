@@ -54,8 +54,15 @@ enum DNSProxySystemResolvers {
         let port = (dns[kSCPropNetDNSServerPort as String] as? Int).flatMap(UInt16.init(exactly:))
         return try endpoints(fromServers: dns[kSCPropNetDNSServerAddresses as String] as? [String] ?? [], port: port == 0 ? nil : port)
     }
-    static func globalConfiguration() -> [String: Any] {
-        SCDynamicStoreCopyValue(nil, "State:/Network/Global/DNS" as CFString) as? [String: Any] ?? [:]
+    static func globalConfiguration() -> [String: Any] { value("State:/Network/Global/DNS") }
+    private static func value(_ key: String) -> [String: Any] { SCDynamicStoreCopyValue(nil, key as CFString) as? [String: Any] ?? [:] }
+    /// The servers the network itself named, unencrypted, whatever macOS uses instead: those of the service the Mac reaches the network
+    /// through, else the global ones. Looked up only when `system`, what macOS uses, is encrypted.
+    static func ofNetwork(besides system: DNSRoutedUpstream.SystemResolvers?) -> DNSRoutedUpstream.SystemResolvers? {
+        guard let system, system.primary.kind != .udp || system.secondary.map({ $0.kind != .udp }) == true else { return nil }
+        let service = ["IPv4", "IPv6"].compactMap { value("State:/Network/Global/" + $0)[kSCDynamicStorePropNetPrimaryService as String] as? String }.first
+        let own = service.map { value("State:/Network/Service/\($0)/DNS") } ?? [:]
+        return (try? endpoints(fromConfiguration: own)) ?? (try? endpoints(fromConfiguration: globalConfiguration()))
     }
     /// What the provider uses: the NetworkExtension view when it has one, otherwise the global configuration.
     static func current(_ settings: [NEDNSSettings]?) -> DNSRoutedUpstream.SystemResolvers? {

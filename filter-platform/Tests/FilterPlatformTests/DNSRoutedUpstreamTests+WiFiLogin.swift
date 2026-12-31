@@ -42,6 +42,31 @@ extension DNSRoutedUpstreamTests {
         #expect(log.entries.map(\.primary) == [systemA, systemA])
     }
 
+    /// A configuration profile makes the system's resolver an encrypted one, which cannot be reached before the login either.
+    @Test("the login page is found when the system's own resolver is encrypted, and nothing else is asked readably", arguments: [true, false])
+    func theLoginPageIsFoundWithAnEncryptedSystemResolver(isSystemBase: Bool) async throws {
+        let system = endpoint(.tls, "dot.system.example")
+        let chosen = isSystemBase ? system : encryptedPrimary
+        let (router, handler, log) = make(DNSRoutingTable(base: isSystemBase ? .system : base), system: (system, nil))
+        router.setSystemResolvers((system, nil), network: (systemA, systemB))
+        _ = await ask(handler, "captive.apple.com")
+        _ = await askFromLoginWindow(handler, "login.hotel.example")
+        #expect(log.entries.map(\.primary) == [systemA, systemA])
+        for name in ["login.hotel.example", "www.example", "fritz.box", "nas.home.arpa", "1.1.168.192.in-addr.arpa"] { _ = await ask(handler, name) }
+        #expect(log.entries.dropFirst(2).map(\.primary) == [chosen, chosen, chosen, chosen, chosen])
+        router.setSystemResolvers((system, nil))
+        _ = await askFromLoginWindow(handler, "login.hotel.example")
+        #expect(log.entries.last?.primary == chosen, "the network named no server")
+    }
+    @Test("with a plain system resolver the login page is asked for like any other name")
+    func aPlainSystemResolverIsAskedAsUsual() async throws {
+        let (router, handler, log) = make(DNSRoutingTable(base: .system))
+        router.setSystemResolvers((systemA, nil), network: (systemB, nil))
+        _ = await askFromLoginWindow(handler, "login.hotel.example")
+        #expect(log.entries.map(\.primary) == [systemA])
+        #expect(router.statistics.base == 1)
+    }
+
     @Test("the user's exceptions and a VPN's names come first, and without a network server the encrypted one is asked")
     func theUsersChoiceComesBeforeTheLoginWindow() async throws {
         let (router, handler, log) = make(DNSRoutingTable(base: base, exceptions: [rule("hotel.example", server: "192.0.2.53")]))

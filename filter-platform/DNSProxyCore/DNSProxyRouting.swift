@@ -35,6 +35,13 @@ public final class DNSRoutedUpstream: DNSUpstream {
         var profile: String?
         var system: SystemResolvers?
         var scoped: [DNSScopedResolvers] = []
+        /// The network's own servers, unencrypted, for when `system` is encrypted.
+        var network: SystemResolvers?
+        /// The servers that can be reached before the login on a Wi-Fi.
+        var beforeLogin: SystemResolvers? {
+            guard let system, [system.primary, system.secondary].compactMap(\.self).allSatisfy({ $0.kind == .udp || $0.kind == .tcp }) else { return network }
+            return system
+        }
         var upstreams: [String: any DNSUpstream] = [:]
         var counts = DNSRoutingStatisticsSnapshot()
     }
@@ -53,10 +60,12 @@ public final class DNSRoutedUpstream: DNSUpstream {
     /// Takes effect for the next query; queries already in flight finish on the route they started with.
     public func setActiveProfile(_ id: String?) { state.withLock { $0.profile = id } }
     /// The resolvers the OS reports now, which the system route and the exceptions to it follow, and those it uses for some names only.
-    public func setSystemResolvers(_ resolvers: SystemResolvers?, scoped: [DNSScopedResolvers] = []) {
+    /// - Parameter network: the servers the network named, unencrypted. Only the login on a Wi-Fi needs them.
+    public func setSystemResolvers(_ resolvers: SystemResolvers?, scoped: [DNSScopedResolvers] = [], network: SystemResolvers? = nil) {
         state.withLock { state in
             state.system = resolvers
             state.scoped = scoped
+            state.network = network
         }
     }
     /// True while every query would go to the system resolvers and none is known.
@@ -90,8 +99,9 @@ public final class DNSRoutedUpstream: DNSUpstream {
             if case .exception = decision.reason { reason = decision.reason }
             return try await forward(to: .system, reason: reason, query, network: scope.resolvers)
         }
-        // Before the login on a Wi-Fi's own page no other server can be reached, so this must not wait for the encrypted one.
-        if case .encrypted = decision.target, forLoginWindow || WiFiLogin.checkNames.contains(name), let network = state.withLock({ $0.system }) {
+        // Before the login on a Wi-Fi's own page no other server can be reached, so this must not wait for the encrypted one, which the
+        // system's own can be too.
+        if forLoginWindow || WiFiLogin.checkNames.contains(name), let network = serversBeforeLogin(insteadOf: decision.target) {
             return try await forward(to: .system, reason: .exception(domain: name.description, profile: nil), query, network: network)
         }
         // An encrypted server on this network is the user's own and may know such names, so it keeps them.
@@ -102,6 +112,14 @@ public final class DNSRoutedUpstream: DNSUpstream {
                 to: .system, reason: .exception(domain: local.zone.description, profile: nil), query, network: local.resolvers)
         }
         return try await forward(to: decision.target, reason: decision.reason, query)
+    }
+    /// The network's own servers, or nil when they are unknown or `target` is them already.
+    private func serversBeforeLogin(insteadOf target: DNSRouteTarget) -> SystemResolvers? {
+        state.withLock { state in
+            guard let network = state.beforeLogin else { return nil }
+            if case .system = target, let system = state.system, system == network { return nil }
+            return network
+        }
     }
     /// The resolvers the network has for `name` alone; the longest domain wins, then the first.
     private func scope(for name: DNSDomain) -> DNSScopedResolvers? {

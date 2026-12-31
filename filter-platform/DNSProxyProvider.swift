@@ -285,7 +285,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private func followSystemResolvers() {
         guard let router = lock.withLock({ router }) else { return }
         let (resolvers, scoped) = systemResolvers()
-        router.setSystemResolvers(resolvers, scoped: scoped)
+        router.setSystemResolvers(resolvers, scoped: scoped, network: DNSProxySystemResolvers.ofNetwork(besides: resolvers))
     }
     private func networkChanged(_ network: Bool) {
         followSystemResolvers()
