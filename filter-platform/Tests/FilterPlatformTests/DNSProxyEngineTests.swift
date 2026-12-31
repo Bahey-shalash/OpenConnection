@@ -233,4 +233,34 @@ struct DNSProxyEngineTests {
         await engine.stop()  // returns only once the query has ended, so the clock was never moved
         #expect(flow.writes.isEmpty, "a cancelled query must not produce a late reply")
     }
+
+    /// A program that keeps one socket for all its lookups, such as a resolver on this Mac, holds its flow open for days.
+    @Test("a flow keeps nothing of the queries it is done with", arguments: [DNSChannel.datagram, .stream])
+    func flowKeepsNothingOfTheQueriesItIsDoneWith(channel: DNSChannel) async throws {
+        let count = 50_000
+        let engine = engine(limits: DNSProxyLimits(maximumQueriesInFlightPerFlow: count, idleTimeout: 600))
+        // A bare header that says it is an answer, which is dropped at once.
+        let message = Data([0, 1, 0x80, 0] + [UInt8](repeating: 0, count: 8))
+        let datagrams = FakeDatagramFlow()
+        let stream = FakeStreamFlow()
+        let before = blocksInUse()
+        if channel == .datagram {
+            #expect(engine.acceptDatagramFlow(datagrams, appAuditToken: token))
+            datagrams.push(Array(repeating: (message, 1), count: count))
+        } else {
+            #expect(engine.acceptStreamFlow(stream, appAuditToken: token))
+            let frame = try #require(DNSStreamFrameBuffer.encode(message))
+            stream.push(Data(Array(repeating: frame, count: count).joined()))
+        }
+        await until("every query to be done") { engine.handler.statistics.snapshot.dropped == count }
+        // Other tests use memory at the same time, but far less than one block for each query.
+        await until("the memory of the queries to be freed") { blocksInUse() < before + count / 2 }
+        #expect(engine.activeFlowCount == 1)
+        await engine.stop()
+    }
+    private func blocksInUse() -> Int {
+        var statistics = malloc_statistics_t()
+        malloc_zone_statistics(nil, &statistics)
+        return Int(statistics.blocks_in_use)
+    }
 }

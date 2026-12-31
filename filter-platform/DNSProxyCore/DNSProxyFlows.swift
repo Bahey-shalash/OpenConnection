@@ -178,7 +178,8 @@ public final class DNSProxyEngine: Sendable {
             let limiter = DNSInFlightLimiter(limit: limits.maximumQueriesInFlightPerFlow)
             let watcher = watchIdle(activity) { io.close(nil) }
             let handler = self.handler
-            await withTaskGroup(of: Void.self) { group in
+            // A discarding group: a flow can stay open for days, and an ordinary group keeps every finished task until it ends.
+            await withDiscardingTaskGroup { group in
                 var emptyReads = 0
                 while !Task.isCancelled {
                     let batch: [(Data, IO.Peer)]
@@ -230,7 +231,7 @@ public final class DNSProxyEngine: Sendable {
             let limiter = DNSInFlightLimiter(limit: limits.maximumQueriesInFlightPerFlow)
             let watcher = watchIdle(activity) { io.close(nil) }
             let handler = self.handler
-            await withTaskGroup(of: Void.self) { group in
+            await withDiscardingTaskGroup { group in
                 var buffer = DNSStreamFrameBuffer()
                 var finishedCleanly = false
                 reading: while !Task.isCancelled {
@@ -263,9 +264,12 @@ public final class DNSProxyEngine: Sendable {
                 }
                 // After a clean end of the client's stream, let answers already in flight complete
                 // (each is bounded by the upstream query timeout); otherwise abandon them.
-                if finishedCleanly { await group.waitForAll() } else { group.cancelAll() }
-                io.close(nil)
+                if !finishedCleanly {
+                    group.cancelAll()
+                    io.close(nil)
+                }
             }
+            io.close(nil)
             watcher.cancel()
         } onCancel: {
             io.close(nil)
