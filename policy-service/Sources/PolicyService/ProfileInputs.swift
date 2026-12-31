@@ -70,6 +70,8 @@ struct ProfileInputs: Codable, Equatable {
     mutating func choose(_ profileID: String?) {
         byHand = nil
         if profileID != nil || forTheMac.profileID != nil || focus.contains(where: { $0.choice.profileID != nil }) { byHand = Choice(profileID: profileID) }
+        // Chosen while the router is looked for: it holds for the network being joined, not for the one whose router was known before.
+        if decidedNetwork?.isSettling == true { decidedNetwork?.routerHardwareAddress = nil }
     }
     /// The person takes the choice back.
     mutating func release() { byHand = nil }
@@ -77,22 +79,28 @@ struct ProfileInputs: Codable, Equatable {
     /// The network's decision. A choice by hand ends when the network is another one, when it now decides something else, or when `isNew`:
     /// the person just changed how networks choose.
     mutating func decide(_ profileID: String?, for snapshot: NetworkSnapshot, isNew: Bool) {
-        var place = snapshot
-        place.observedAt = Date(timeIntervalSince1970: 0)
-        // The router is looked for after the join, so reports of one stay differ in what is known of it.
-        place.isSettling = nil
-        var last = decidedNetwork
-        last?.isSettling = nil
-        if place.routerHardwareAddress == nil || last?.routerHardwareAddress == nil {
-            var known = place
-            known.routerHardwareAddress = place.routerHardwareAddress ?? last?.routerHardwareAddress
-            last?.routerHardwareAddress = known.routerHardwareAddress
-            if known == last { place = known }
+        var place = Self.place(of: snapshot)
+        var last = decidedNetwork.map(Self.place)
+        // Until the router is found or the search for it is over, it may be the one from before. One found later is no other network either.
+        if place.routerHardwareAddress == nil, place.isSettling == true {
+            place.routerHardwareAddress = last?.routerHardwareAddress
+        } else if last?.routerHardwareAddress == nil {
+            last?.routerHardwareAddress = place.routerHardwareAddress
         }
+        last?.isSettling = place.isSettling
         let decision = Choice(profileID: profileID)
         if isNew || decision != network || place != last { byHand = nil }
         network = decision
         decidedNetwork = place
+    }
+
+    /// `snapshot` without what does not tell its network from another one: the time, and a VPN, which runs over it.
+    private static func place(of snapshot: NetworkSnapshot) -> NetworkSnapshot {
+        var place = snapshot
+        place.observedAt = Date(timeIntervalSince1970: 0)
+        place.vpnRemoteHostname = nil
+        place.vpns = nil
+        return place
     }
 
     func focus(of userID: UInt32) -> PersonFocus? { focus.first { $0.userID == userID } }

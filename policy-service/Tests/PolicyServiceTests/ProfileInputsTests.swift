@@ -74,16 +74,17 @@ struct ProfileInputsTests {
         #expect(inputs.effective(for: me).profileID == nil, "the network now decides something else")
     }
 
+    /// Home and the café share the router's address, and Wi-Fi names are not told: only the router's hardware address tells them apart.
+    private func joined(router: String?, isSettling: Bool? = nil, vpn: String? = nil) -> NetworkSnapshot {
+        NetworkSnapshot(
+            satisfied: true, interfaceName: "en0", interfaceKind: .wifi, gateway: "192.168.1.1", routerHardwareAddress: router, isSettling: isSettling,
+            vpnRemoteHostname: vpn, vpns: vpn.map { [VPNConnection(name: "Office", server: $0)] }, observedAt: start)
+    }
+    private let homeRouter = "10:00:00:00:00:01"
+
     @Test("a choice by hand stays when the router of the same network is identified a moment later")
     func aChoiceByHandOutlastsSettling() {
-        func joined(router: String?, isSettling: Bool? = nil, ssid: String = "Home") -> NetworkSnapshot {
-            var snapshot = network(ssid)
-            snapshot.gateway = "192.168.1.1"
-            snapshot.routerHardwareAddress = router
-            snapshot.isSettling = isSettling
-            return snapshot
-        }
-        for found in ["10:00:00:00:00:01", nil] {
+        for found in [homeRouter, nil] {
             var inputs = ProfileInputs(startup: nil)
             inputs.decide("home", for: joined(router: nil, isSettling: true), isNew: false)
             inputs.choose("work")
@@ -91,12 +92,46 @@ struct ProfileInputsTests {
             #expect(inputs.effective(for: me).profileID == "work", "router \(found ?? "never found")")
         }
         var inputs = ProfileInputs(startup: nil)
-        inputs.decide("home", for: joined(router: "10:00:00:00:00:01"), isNew: false)
+        inputs.decide("home", for: joined(router: homeRouter), isNew: false)
         inputs.choose("work")
-        inputs.decide("home", for: joined(router: nil), isNew: false)
-        #expect(inputs.effective(for: me).profileID == "work", "the router is not told for a while")
+        inputs.decide("home", for: joined(router: nil, isSettling: true), isNew: false)
+        inputs.decide("home", for: joined(router: homeRouter), isNew: false)
+        #expect(inputs.effective(for: me).profileID == "work", "the same network after a pause")
         inputs.decide("home", for: joined(router: "10:00:00:00:00:02"), isNew: false)
         #expect(inputs.effective(for: me).profileID == "home", "another router with the same address is another network")
+    }
+
+    @Test("a choice by hand ends in a network whose router is another one or stays unknown")
+    func aChoiceByHandEndsInTheCafe() {
+        for found in ["10:00:00:00:00:02", nil] {
+            var inputs = ProfileInputs(startup: nil)
+            inputs.decide("home", for: joined(router: homeRouter), isNew: false)
+            inputs.choose("permissive")
+            inputs.decide("home", for: joined(router: nil, isSettling: true), isNew: false)
+            inputs.decide("home", for: joined(router: found), isNew: false)
+            #expect(inputs.effective(for: me).profileID == "home", "router \(found ?? "never found")")
+        }
+        for found in ["10:00:00:00:00:02", nil] {
+            var inputs = ProfileInputs(startup: nil)
+            inputs.decide("home", for: joined(router: homeRouter), isNew: false)
+            inputs.decide("home", for: joined(router: nil, isSettling: true), isNew: false)
+            inputs.choose("work")
+            inputs.decide("home", for: joined(router: found), isNew: false)
+            #expect(inputs.effective(for: me).profileID == "work", "chosen in the café itself, router \(found ?? "never found")")
+        }
+    }
+
+    @Test("a VPN that comes or goes ends a choice by hand only when the network then decides something else")
+    func aVPNDoesNotEndAChoiceByHand() {
+        var inputs = ProfileInputs(startup: nil)
+        inputs.decide("home", for: joined(router: homeRouter), isNew: false)
+        inputs.choose("work")
+        inputs.decide("home", for: joined(router: homeRouter, vpn: "vpn.example.com"), isNew: false)
+        #expect(inputs.effective(for: me).profileID == "work")
+        inputs.decide("home", for: joined(router: homeRouter), isNew: false)
+        #expect(inputs.effective(for: me).profileID == "work")
+        inputs.decide("vpn", for: joined(router: homeRouter, vpn: "vpn.example.com"), isNew: false)
+        #expect(inputs.effective(for: me).profileID == "vpn")
     }
 
     @Test("no profile by hand holds against a Focus only when there was something to hold against")
