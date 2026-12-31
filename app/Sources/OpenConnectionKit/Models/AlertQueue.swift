@@ -68,9 +68,9 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     @ObservationIgnored private var offerChanged = false
     /// Questions that left here while the service may still name them: answered a moment ago, or dismissed.
     private var gone: Set<UUID> = []
-    /// The answers saved as rules lately, which the app's own rules may not hold yet, and the questions they settled.
-    @ObservationIgnored private var answers: [(rule: Rule, at: Date)] = []
-    private var settled: [UUID: Date] = [:]
+    /// The answers saved as rules lately, which the app's own rules may not hold yet, and the questions they settled. In uptime.
+    @ObservationIgnored private var answers: [(rule: Rule, at: TimeInterval)] = []
+    private var settled: [UUID: TimeInterval] = [:]
     /// The question whose answer is on its way. The service drops it before its reply is here, which is not the end of its connection.
     var answering: UUID? { didSet { if answering != nil { leftWhileAnswering = false } } }
     private(set) var leftWhileAnswering = false
@@ -169,12 +169,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         rule.lifetime?.token = token
         return rule
     }
-    private func hasCaughtUp(since date: Date) -> Bool { context.clock.now().timeIntervalSince(date) >= Self.catchUp }
+    private func hasCaughtUp(since time: TimeInterval) -> Bool { context.clock.uptime() - time >= Self.catchUp }
     /// An answer became a rule. Programs often open several connections at once: the others it decides go too. The service lets them through or
     /// refuses them at that moment, and what is left of them must not look as if the answer had come too late.
     func answerSaved(_ rule: Rule, to answered: AlertRequest) {
         guard let rule = Self.asSaved(rule, to: answered) else { return }
-        let now = context.clock.now()
+        let now = context.clock.uptime()
         answers.removeAll { hasCaughtUp(since: $0.at) }
         answers.append((rule, now))
         let open = pending.filter { !$0.isLate && $0.signatureIssue == nil }
@@ -263,7 +263,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         next.scope = token.scope
         next.portDetail = token.detail
         let offered = AlertRuleBuilder.lifetimes(for: current)
-        if let picked, picked.app == current.processPath, context.clock.now().timeIntervalSince(picked.at) < Self.remembersPick,
+        if let picked, picked.app == current.processPath, (0..<Self.remembersPick).contains(context.clock.now().timeIntervalSince(picked.at)),
             offered.contains(picked.lifetime)
         {
             next.lifetime = picked.lifetime

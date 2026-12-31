@@ -2,6 +2,7 @@ import AgentClient
 import Foundation
 import PolicyCore
 import PolicyWire
+import PortsTestSupport
 import Testing
 
 @testable import OpenConnectionKit
@@ -160,6 +161,23 @@ extension AlertCoordinatorTests {
         #expect(lateMeanwhile == false)
         #expect(alerts.queue.current?.isLate == (accepted ? nil : true), "an answer that did not count leaves a question for the next try")
         #expect(alerts.queue.answering == nil)
+    }
+
+    @Test("a question the service still asks comes back although the clock was set back")
+    func aSettledQuestionComesBackAfterTheClockWasSetBack() async throws {
+        let clock = ManualClock()
+        let r = try await rig([question(), question()])
+        r.alerts.context.clock = clock
+        let (first, second) = (r.alerts.queue.pending[0], r.alerts.queue.pending[1])
+        r.alerts.context.settled = { flows, _ in Set(flows.map(\.id)) }
+        r.alerts.queue.answerSaved(Rule(id: "r", action: .deny), to: first)
+        await r.source.setRequests([second])
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.isEmpty, "the answer settled it")
+        clock.setWallClock(to: clock.now().addingTimeInterval(-3_600))
+        clock.advance(by: AlertQueue.catchUp)
+        await r.alerts.refresh()
+        #expect(r.alerts.queue.pending.map(\.id) == [second.id])
     }
 }
 

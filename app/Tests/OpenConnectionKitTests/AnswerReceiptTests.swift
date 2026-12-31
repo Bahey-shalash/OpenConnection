@@ -163,4 +163,13 @@ import Testing
         await farewell.value
         #expect(alerts.parting == nil)
     }
+
+    @Test("answers from before the clock was set back do not count as many in a short time")
+    func answersBeforeTheClockWasSetBackDoNotCount() async {
+        await ask((0..<7).map { sampleRequest(host: "\($0).example.org") })
+        for _ in 0..<4 { await alerts.submit(.deny) }
+        clock.setWallClock(to: clock.now().addingTimeInterval(-3_600))
+        await alerts.submit(.deny)
+        #expect(!alerts.isFlooded)
+    }
 }

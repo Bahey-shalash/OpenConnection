@@ -233,7 +233,8 @@ import PolicyWire
     var offersToStopAsking: Bool { isFlooded || queue.pending.count >= Self.flood }
     private func countAnswer() {
         let now = context.clock.now()
-        answeredAt = answeredAt.filter { now.timeIntervalSince($0) < Self.floodTime } + [now]
+        // Not what lies in the future, after the clock was set back.
+        answeredAt = answeredAt.filter { (0..<Self.floodTime).contains(now.timeIntervalSince($0)) } + [now]
         isFlooded = answeredAt.count >= Self.flood
     }
     /// New apps are decided without a question from now on. What waits is closed: the apps try again by themselves. A failed identity check stays.
