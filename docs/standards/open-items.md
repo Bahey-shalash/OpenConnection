@@ -117,8 +117,6 @@ in rule-status.md.
   program stopped after 6 s). The question stays until its limit of 29 s, and the answer counts from the next try on.
 - An answer to a question that came too late is a plain rule. For a program that is signed without a developer certificate it holds the path and the
   identifier only, like a rule made by hand, so another program put in its place matches it without a warning.
-- "Allow Apple programs" lets Apple's command-line tools through (`curl`, `nc`, `python3`) when an Apple program such as Terminal started them. Started
-  by any other program they are treated as that program's (seen in the VM). LuLu always asks about these tools.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.
