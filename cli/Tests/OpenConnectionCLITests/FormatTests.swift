@@ -34,6 +34,14 @@ struct FormatTests {
         #expect(throws: (any Error).self) { try Format.parseDate("2026-02-30", zone: zurich) }
     }
 
+    /// Read as written, `26` is the year 26, and a listing since then is the whole history.
+    @Test("a date needs its year in full")
+    func aDateNeedsItsYearInFull() {
+        for short in ["26-10-27", "26-10-27 14:03:11", "6-10-27", "926-10-27T00:00:00"] {
+            #expect(throws: (any Error).self, "\(short)") { try Format.parseDate(short, zone: .gmt) }
+        }
+    }
+
     @Test("formatting")
     func formatting() {
         #expect(Format.bytes(0) == "0 B")

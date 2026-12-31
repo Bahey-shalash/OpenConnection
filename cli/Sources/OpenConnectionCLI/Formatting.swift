@@ -26,6 +26,8 @@ public enum Format {
         f.timeZone = zone
         f.isLenient = false
         let trimmed = text.trimmingCharacters(in: .whitespaces)
+        // Fewer digits are read as written: `26` is the year 26.
+        guard trimmed.prefix(while: \.isNumber).count == 4 else { throw CLIError.usage("cannot read date '\(text)'; use YYYY-MM-DD HH:MM:SS") }
         for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss"] {
             f.dateFormat = pattern
             if let d = f.date(from: trimmed) { return d }
