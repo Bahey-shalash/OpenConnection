@@ -260,7 +260,7 @@ extension RuleRepository {
         try requireCompleteForReplacement()
         let before = settings
         let incoming = keepingOnlineLists(in: result.configuration.policy, profiles: result.configuration.profiles)
-        let notes = (incoming.groups ?? []).map { ($0.id, described($0)) }
+        let notes = (incoming.groups ?? []).map { ($0.id, described($0, restoring: incoming.rules)) }
         try commit(incoming, profiles: result.configuration.profiles)
         let now = self.now
         ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
@@ -298,12 +298,18 @@ extension RuleRepository {
         return result
     }
     /// What the app notes beside the rules of a group that a restore brings. A backup holds no more than its name and description.
-    func described(_ group: RuleGroup) -> GroupMetadata {
+    func described(_ group: RuleGroup, restoring restored: RuleList? = nil) -> GroupMetadata {
         // A list that came with the app has another identifier on another Mac, and the same name.
-        var note =
-            groupMetadata[group.id]
-            ?? groupMetadata.values.first { $0.builtInID != nil && $0.name == group.name }
-            ?? GroupMetadata(name: group.id, kind: group.isBlocklist ? .imported : .local)
+        let held =
+            groupMetadata[group.id] != nil ? group.id : groupMetadata.first { $0.value.builtInID != nil && $0.value.name == group.name }?.key
+        var note = held.flatMap { groupMetadata[$0] } ?? GroupMetadata(name: group.id, kind: group.isBlocklist ? .imported : .local)
+        // Names a shipped list gained since the file was saved go with the restore. Forgetting that they were read lets them come again,
+        // while what the person had removed by then stays removed.
+        if let restored, let held, let read = note.shippedNames {
+            let back = Set(restored.rules(inGroup: group.id).compactMap { $0.destination?.value })
+            let lost = Set(rules(inGroup: held).compactMap { $0.destination?.value }).subtracting(back)
+            note.shippedNames = read.filter { !lost.contains($0) }
+        }
         if let name = group.name { note.name = name }
         if let details = group.descriptionText { note.details = details }
         if let url = onlineLists[group.id] { (note.kind, note.subscriptionURL) = (.subscribed, url) }

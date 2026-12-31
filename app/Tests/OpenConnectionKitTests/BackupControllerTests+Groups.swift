@@ -51,6 +51,27 @@ extension BackupControllerTests {
         expectKept(ids, in: target)
     }
 
+    @Test("what a shipped list gained after a backup comes back at the next start after restoring it, what the person removed does not")
+    func restoreLetsAShippedListCatchUp() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let item = BuiltInBlocklists.catalogue[0]
+        func ship(_ names: String) throws { try Data(names.utf8).write(to: folder.appendingPathComponent(item.id + ".txt")) }
+        let store = makeStore()
+        try ship("a.example\nb.example\n")
+        let group = try store.repository.installBuiltIn(item, from: folder)
+        func names() -> [String] { store.rules(inGroup: group.id).compactMap { $0.destination?.value }.sorted() }
+        try store.delete(ruleIDs: [try #require(store.rules(inGroup: group.id).first { $0.destination?.value == "b.example" }).id])
+        let backup = try wizard(store).exportBackup(lossless: true).data
+        try ship("a.example\nb.example\nc.example\n")
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        #expect(names() == ["a.example", "c.example"])
+        try restore(backup: backup, into: store)
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        #expect(names() == ["a.example", "c.example"])
+    }
+
     /// Version 1.0 wrote no names into its backups.
     @Test("a backup without names keeps the names this Mac has")
     func aBackupWithoutNamesKeepsTheNamesHeld() throws {
