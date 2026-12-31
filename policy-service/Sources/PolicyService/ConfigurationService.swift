@@ -126,9 +126,11 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// What the filter keeps while the service is away (F-02): `closed` for Block Everything or Silent Deny, `ask` for the interactive mode,
     /// `open` for Silent Allow. As for every verdict, Block Everything wins over a protection that is switched off, and that over any mode.
     /// The filter has one answer for the whole Mac, so a person's own Focus does not count here.
-    public func filterProtection() -> FilterProtection {
-        if enforced.settings.blockAllTraffic { return .closed }
-        guard enforced.settings.filterEnabled else { return .open }
+    /// It goes by the switches in force: a pause that ends is over before the settings that say so are saved.
+    public func filterProtection() async -> FilterProtection {
+        let controls = await coordinator.currentControls()
+        if controls.blockAllTraffic { return .closed }
+        guard controls.filterEnabled else { return .open }
         switch effectiveMode(for: nil) {
         case .silentDeny: return .closed
         case .interactive: return .ask

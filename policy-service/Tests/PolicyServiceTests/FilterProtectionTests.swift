@@ -51,6 +51,23 @@ struct FilterProtectionTests {
         }
     }
 
+    /// The filter is called when a pause ends and asks at once, while the settings are still being saved.
+    @Test("after a pause the filter hears the protection that is on again, also when that cannot be saved")
+    func aPauseThatEndedIsNotOpenAnyMore() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        let revision = await h.configuration.settings().revision
+        let paused = #"{"schema":1,"settings":{"general":{"filterEnabled":false,"filterResumesAt":"2001-01-01T00:00:00Z"}}}"#
+        _ = try await h.configuration.updateSettings(SettingsChange(expectedRevision: revision, data: Data(paused.utf8)))
+        #expect(await h.configuration.filterProtection() == .open)
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: h.directory.path)
+        let next = await h.configuration.endPauseIfDue()
+        let protection = await h.configuration.filterProtection()
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.directory.path)
+        #expect(next != nil, "the end could not be saved and is tried again")
+        #expect(protection == .ask)
+    }
+
     @Test("a changed switch or mode answers the filter's open call, so it asks for the protection at once")
     func aChangeWakesTheFilter() async throws {
         let coordinator = try PolicyCoordinator(policy: Policy(rules: [], mode: .interactive))
