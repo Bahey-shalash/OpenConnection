@@ -327,6 +327,21 @@ extension DestinationLogTests {
 }
 
 extension DestinationLogTests {
+    @Test("the log knows when the service keeps more places than it reads")
+    func theLogKnowsThatItIsCut() async {
+        let traffic = service((0..<DestinationLog.maximumRecords).map { row("h\($0).example", last: 1_799_000_000 + Int64($0)) })
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        traffic.destinationRows.removeLast()
+        await log.refresh()
+        #expect(!log.isCut && log.records.count == DestinationLog.maximumRecords - 1)
+        traffic.destinationRows += [row("older.example", last: 1), row("oldest.example", last: 0)]
+        await log.refresh()
+        #expect(log.isCut && log.records.count == DestinationLog.maximumRecords)
+        log.release()
+        #expect(!log.isCut)
+    }
+
     /// An administrator sees what the service accounts did too, and the same tool runs as root and as the person.
     @Test("a site that one program reached for two accounts is one line with the numbers of both")
     func aSiteOfTwoAccountsAddsUp() async throws {

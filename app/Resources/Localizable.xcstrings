@@ -28200,6 +28200,17 @@
         }
       }
     },
+    "Only the %lld entries seen last are listed here, and only those are exported.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier stehen nur die %lld zuletzt gesehenen Einträge, und nur diese werden exportiert."
+          }
+        }
+      }
+    },
     "Expanded": {
       "extractionState": "manual",
       "localizations": {

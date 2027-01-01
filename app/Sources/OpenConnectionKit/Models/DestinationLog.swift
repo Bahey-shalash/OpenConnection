@@ -96,6 +96,8 @@ extension DestinationRecord {
     var isOnItsWay: Bool { isAway && source?() != nil }
     /// The rows read per refresh, newest first. The CSV file this app kept before had the same limit.
     public static let maximumRecords = 20_000
+    /// The last whole read stopped at `maximumRecords`: the service keeps older places that are not here.
+    public private(set) var isCut = false
     /// `refreshIfDue` reads again no sooner than this after the last read.
     public static let refreshInterval: TimeInterval = 60
     /// Rows `refreshNewest` reads. More places than this in ten seconds wait for the next whole read.
@@ -148,6 +150,7 @@ extension DestinationRecord {
                 if next.count < page { break }
             }
             show(rows.map(DestinationRecord.init(row:)))
+            isCut = rows.count >= Self.maximumRecords
             lastError = nil
         } catch {
             guard drops == wanted else { return }
@@ -231,6 +234,7 @@ extension DestinationRecord {
         drops += 1
         records = []
         shares = [:]
+        isCut = false
         lastRefreshed = nil
     }
 

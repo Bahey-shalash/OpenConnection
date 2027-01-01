@@ -28,6 +28,10 @@ struct DestinationsView: View {
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
             if let problem = log.lastError { Banner(text: problem).transition(.strip) }
+            if log.isCut {
+                Text(verbatim: tr("Only the %lld entries seen last are listed here, and only those are exported.", DestinationLog.maximumRecords))
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
             if all.rows.isEmpty { nothingRecorded.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
         }
         .motion(.standard, value: log.lastError)
