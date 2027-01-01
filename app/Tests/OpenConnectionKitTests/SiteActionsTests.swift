@@ -92,6 +92,49 @@ struct SiteActionsTests {
         #expect(graph.verdicts.lastError == nil)
     }
 
+    @Test("the menu of the connection log decides about the connections that were picked, also those of another account", arguments: [true, false])
+    func loggedConnectionOfAnotherAccount(allows: Bool) throws {
+        let repository = graph.store.repository
+        var rule = Rule(id: "theirs", action: allows ? .deny : .allow, priority: RulePriority.high)
+        rule.userID = 777
+        _ = try repository.add(rule, approved: true)
+        var theirs = MonitorFakes.connection("1", process: "/bin/app", host: "cdn.example.com", address: "203.0.113.7")
+        theirs.userID = 777
+        let picked = [theirs, MonitorFakes.connection("2", process: "/bin/app", host: "img.example.com"), theirs]
+        let sites = SiteTarget.sites(of: picked)
+        #expect(sites.map(\.host) == ["cdn.example.com", "img.example.com"])
+        #expect(sites.map(\.connections.count) == [2, 1])
+        let holds = allows ? actions.allow(sites, for: .permanent) : actions.blockForApp(sites)
+        var engine = try PolicyEngine(policy: repository.configuration.policy(forProfile: nil))
+        let flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/bin/app"), userID: 777, direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.7",
+            remotePort: 443, verifiedHostnames: ["cdn.example.com"], timestamp: repository.now)
+        #expect(holds && engine.evaluate(flow).action == (allows ? .allow : .deny))
+    }
+
+    @Test("a block in History holds for the account that the row is of", arguments: [true, false])
+    func historyRowOfAnotherAccount(fromTheMenu: Bool) throws {
+        let repository = graph.store.repository
+        var rule = Rule(id: "theirs", action: .allow, priority: RulePriority.high)
+        rule.userID = 777
+        _ = try repository.add(rule, approved: true)
+        var record = DestinationRecord(
+            key: DestinationRecord.key(process: "/bin/app", destination: "cdn.example.com"), processPath: "/bin/app", destination: "cdn.example.com",
+            addresses: ["203.0.113.7"], firstSeen: repository.now, lastSeen: repository.now)
+        record.userID = 777
+        if fromTheMenu {
+            let connections = RuleRepository.connections(of: record, at: repository.now)
+            #expect(actions.blockForApp([SiteTarget(host: record.destination, app: record.processPath, connections: connections)]))
+        } else {
+            _ = try repository.blockForProgram(record)
+        }
+        var engine = try PolicyEngine(policy: repository.configuration.policy(forProfile: nil))
+        let flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/bin/app"), userID: 777, direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.7",
+            remotePort: 443, verifiedHostnames: ["cdn.example.com"], timestamp: repository.now)
+        #expect(engine.evaluate(flow).action == .deny)
+    }
+
     private func blocked(_ host: String) -> Bool {
         let repository = graph.store.repository
         let record = DestinationRecord(

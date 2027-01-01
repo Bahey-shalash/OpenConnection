@@ -67,10 +67,7 @@ struct MonitorLogPane: View {
         }
     }
     private func menu(_ chosen: [MonitorConnection]) -> some View {
-        var seen = Set<String>()
-        let targets = chosen.filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }
-            .map { SiteTarget(host: $0.displayHost, app: $0.processPath, ruleID: $0.ruleID) }
-        return SiteMenu(targets, why: chosen.count == 1 ? { why = chosen[0] } : nil)
+        SiteMenu(SiteTarget.sites(of: chosen), why: chosen.count == 1 ? { why = chosen[0] } : nil)
     }
     /// What Command-C copies: each place once, in the order of the list. Nil when a search hides every picked row or they left the log, so that
     /// the clipboard keeps what it has.

@@ -298,7 +298,9 @@ struct DestinationsView: View {
     @ViewBuilder private func actionMenu(records: [DestinationRecord]) -> some View {
         if !records.isEmpty {
             let targets = records.map {
-                SiteTarget(host: $0.destination, app: $0.processPath, ruleID: state.statuses[$0.key]?.ruleID ?? $0.lastRuleID)
+                SiteTarget(
+                    host: $0.destination, app: $0.processPath, ruleID: state.statuses[$0.key]?.ruleID ?? $0.lastRuleID,
+                    connections: RuleRepository.connections(of: $0, at: repository.now))
             }
             SiteMenu(targets, on: .destinations) {
                 Divider()

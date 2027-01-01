@@ -21,6 +21,25 @@ public struct SiteTarget: Equatable, Sendable {
     }
 }
 
+extension SiteTarget {
+    /// The sites of these connections, each app and site once and in their order. The connections go with them: what decides can be the address,
+    /// the port or the account behind a name.
+    static func sites(of connections: [MonitorConnection]) -> [SiteTarget] {
+        var (targets, places): ([SiteTarget], [String: Int]) = ([], [:])
+        for connection in connections {
+            let key = connection.processPath + "\u{1f}" + connection.displayHost
+            if let i = places[key] {
+                targets[i].connections.append(connection)
+            } else {
+                places[key] = targets.count
+                targets.append(
+                    SiteTarget(host: connection.displayHost, app: connection.processPath, ruleID: connection.ruleID, connections: [connection]))
+            }
+        }
+        return targets
+    }
+}
+
 /// What "Allow" and the two "Block"s of `SiteMenu` do. Each is one step that can be taken back, and says in the strip what happened.
 @MainActor struct SiteActions {
     let repository: RuleRepository

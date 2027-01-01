@@ -379,13 +379,15 @@ extension RuleRepository {
         return kept
     }
     /// What the row stands for, as the ranking is asked about it: each address it was seen at, under its name.
-    private static func connections(of record: DestinationRecord, at now: Date) -> [MonitorConnection] {
+    static func connections(of record: DestinationRecord, at now: Date) -> [MonitorConnection] {
         let isAddress = IPAddressSyntax.isValid(record.destination)
         let addresses = isAddress || record.addresses.isEmpty ? [record.destination] : record.addresses
         return addresses.map { address in
-            MonitorConnection(
+            var connection = MonitorConnection(
                 id: record.key, processPath: record.processPath, host: isAddress ? nil : record.destination.lowercased(), remoteAddress: address,
                 remotePort: record.ports.first, firstSeen: now)
+            connection.userID = record.userID
+            return connection
         }
     }
 }
