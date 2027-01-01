@@ -326,6 +326,10 @@ public struct TrafficConnectionsQuery: Codable, Sendable {
     /// "Show connections of other users". Honoured only for an administrator, and only while the setting "Hide my
     /// connections from other users" is off; otherwise the answer holds the caller's own connections. Default false.
     public var includeOtherUsers: Bool? = nil
+    /// Part of the program, the helper, the site or the address, in upper or lower case. What a person types into a search.
+    public var text: String? = nil
+    /// Only connections that came in, or only those that went out.
+    public var direction: HistoryDirection? = nil
     public init(sort: Sort = .lastSeenDescending, limit: Int = 200, offset: Int = 0) {
         self.sort = sort
         self.limit = limit

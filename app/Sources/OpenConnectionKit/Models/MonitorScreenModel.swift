@@ -43,7 +43,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
         geo = GeoMapModel(clock: clock)
         here.manual = { [unowned self] in self.myLocation }
         geo.narrowed = { [unowned self] in self.isNarrowed && !self.mapOnHome ? self.beforePlaces : nil }
-        geo.isCut = { [feed] in feed.isCut }
+        geo.isCut = { [feed] in feed.isNarrowedCut }
         feed.readNarrowing = { [unowned self] in (self.filter, self.search) }
     }
     /// A list that was cut does not hold everything it may now be narrowed to.

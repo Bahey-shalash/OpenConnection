@@ -68,6 +68,10 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         let wanted = rows.filter { row in
             (query.outcome.map { row.outcome == $0 } ?? true) && (query.process.map { row.process == $0 } ?? true)
                 && (query.hostContains.map { row.host?.localizedCaseInsensitiveContains($0) ?? false } ?? true)
+                && (query.direction.map { row.direction == $0 } ?? true)
+                && (query.text.map { text in
+                    [row.process, row.host, row.remoteAddress].contains { $0?.localizedCaseInsensitiveContains(text) ?? false }
+                } ?? true)
         }
         return Array(wanted.sorted { $0.lastSeen > $1.lastSeen }.dropFirst(query.offset).prefix(query.limit))
     }

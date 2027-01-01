@@ -239,6 +239,32 @@ struct TrafficHistoryTests {
         #expect(h.ruleUsage("r1")?.lastMatch == base + 30)
     }
 
+    @Test("the connection list finds a part of an address, a helper or a name that was claimed, and a direction")
+    func connectionListFindsWhatARowIsKnownBy() throws {
+        var h = try make()
+        func open(_ id: String, address: String, via: String? = nil, detail: ConnectionDetail? = nil) {
+            let event = TrafficEvent.open(
+                at: base, connectionID: id, codeIdentity: "app.A", host: "a.example.com", remoteAddress: address, outcome: .allowed, via: via, detail: detail)
+            h.apply(.event(event))
+        }
+        open("old version", address: "192.0.2.7")
+        open("in", address: "198.51.100.1", detail: ConnectionDetail(processInstanceID: "1", direction: .incoming, startedAt: base))
+        open(
+            "out", address: "198.51.100.2", via: "/usr/bin/ssh",
+            detail: ConnectionDetail(processInstanceID: "2", assertedHostname: "claimed.example.net", startedAt: base))
+        func found(_ change: (inout ConnectionFilter) -> Void) -> Set<String> {
+            var filter = ConnectionFilter()
+            change(&filter)
+            return Set(h.connections(matching: filter).map(\.connectionID))
+        }
+        #expect(found { $0.text = "198.51.100." } == ["in", "out"])
+        #expect(found { $0.text = "bin/SSH" } == ["out"])
+        #expect(found { $0.text = "claimed" } == ["out"])
+        #expect(found { $0.text = "192.0.2.8" }.isEmpty)
+        #expect(found { $0.direction = .incoming } == ["in"])
+        #expect(found { $0.direction = .outgoing } == ["out"], "a row of an old version is neither")
+    }
+
     @Test("the connection list filters, sorts and pages")
     func connectionListFiltersSortsAndPages() throws {
         var h = try make()
@@ -257,6 +283,9 @@ struct TrafficHistoryTests {
         f = ConnectionFilter()
         f.hostContains = "EXAMPLE"
         #expect(h.connections(matching: f).count == 3)
+        f = ConnectionFilter()
+        f.text = "APP.b"
+        #expect(Set(h.connections(matching: f).map(\.connectionID)) == ["b1", "b2"], "a part of the program")
         f = ConnectionFilter()
         f.domain = "example.com"
         f.minTotalBytes = 1000

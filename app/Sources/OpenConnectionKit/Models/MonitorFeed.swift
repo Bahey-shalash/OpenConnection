@@ -77,6 +77,8 @@ import PolicyWire
     static let mostConnections = 1000
     /// There are more connections in the range than were fetched.
     var isCut: Bool { trafficSource != nil && connections.count >= Self.mostConnections }
+    /// What the Map is narrowed to has more of them, too.
+    @ObservationIgnored private(set) var isNarrowedCut = false
     private static let blockedPageSize = 1000
     private static let blockedMaxPages = 10
     /// What the day's denials were last read for. The service is asked for them again only after a new one, or when some may have grown older
@@ -167,7 +169,8 @@ import PolicyWire
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             let older = try await PickedConnections.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
             guard before == hides else { return }
-            await adopt(rows: r, older: older, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
+            isNarrowedCut = !older.isAll
+            await adopt(rows: r, older: older.rows, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
         } catch {
             recent = []
             failed(error)
@@ -370,27 +373,30 @@ import PolicyWire
 @MainActor private enum PickedConnections {
     private static let mostDenials = 50
     /// The list is cut to the newest connections, and what it is narrowed to may be older than all of them: of hundreds blocked in a day the page
-    /// showed a handful. The service is asked for those by themselves, as far as its query can say what is wanted.
+    /// showed a handful. The service is asked for those by themselves. `isAll`: together with `newest` they are all there are.
     static func behindTheCut(
         _ newest: [TrafficConnectionRow], like query: TrafficConnectionsQuery, narrowing: (filter: MonitorFilter, search: String),
         from traffic: any TrafficSource
-    ) async throws -> [TrafficConnectionRow] {
-        guard newest.count >= query.limit else { return [] }
+    ) async throws -> (rows: [TrafficConnectionRow], isAll: Bool) {
+        guard newest.count >= query.limit else { return ([], true) }
         var wanted = query
         switch narrowing.filter {
+        case .all: break
         case .allowed: wanted.outcome = .allowed
         case .denied: wanted.outcome = .denied
-        case .all, .incoming, .outgoing: break
+        case .incoming: wanted.direction = .incoming
+        case .outgoing: wanted.direction = .outgoing
         }
-        var found = wanted.outcome == nil ? [] : try await traffic.connections(wanted)
+        var found = narrowing.filter == .all ? [] : try await traffic.connections(wanted)
+        let isAll = narrowing.filter != .all && found.count < query.limit
         let text = narrowing.search.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !text.isEmpty {
-            // A link about an app searches for its program's whole path, which is what the service knows it by.
-            if text.hasPrefix("/") { wanted.process = text } else { wanted.hostContains = text }
+        // The service does not know the names this app gives to parts of macOS, so what a search finds is never sure to be all.
+        if !text.isEmpty, !isAll {
+            wanted.text = text
             found += try await traffic.connections(wanted)
         }
         var seen = Set(newest.map(\.connectionID))
-        return found.filter { seen.insert($0.connectionID).inserted }
+        return (found.filter { seen.insert($0.connectionID).inserted }, isAll)
     }
     /// The newest blocked connection of each app and place since `cutoff`, newest first, no more than any page shows.
     static func newestOfEachPlace(_ connections: [MonitorConnection], since cutoff: Date) -> [MonitorConnection] {

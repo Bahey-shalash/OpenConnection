@@ -44,6 +44,8 @@ enum TrafficQueryMapping {
         filter.seenSince = query.seenSince
         filter.seenUntil = query.seenUntil
         filter.minTotalBytes = query.minTotalBytes
+        filter.text = query.text
+        filter.direction = query.direction.map { $0 == .incoming ? .incoming : .outgoing }
         switch query.outcome {
         case nil: break
         case .allowed: filter.outcome = .allowed

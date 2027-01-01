@@ -322,9 +322,13 @@ public struct ConnectionSummary: Sendable, Equatable {
 public struct ConnectionFilter: Sendable {
     public var codeIdentity: String?
     public var hostContains: String?
+    /// Part of anything a row is known by: its program, the helper it went through, its site and its address.
+    public var text: String?
     public var domain: String?
     public var ruleID: String?
     public var outcome: Outcome?
+    /// A row of an old version has no direction and matches neither.
+    public var direction: FlowDirection?
     public var activeOnly: Bool?
     public var seenSince: Int64?
     public var seenUntil: Int64?

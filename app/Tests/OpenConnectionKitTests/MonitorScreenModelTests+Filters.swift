@@ -164,7 +164,9 @@ extension MonitorScreenModelTests {
         traffic.rows = try (0..<1000).map { try FakeTraffic.row("new\($0)", process: "/bin/a", host: "a.example.com", domain: nil, lastSeen: at - 1) }
         traffic.rows.append(
             try FakeTraffic.row("old blocked", process: "/bin/b", host: "ads.example.net", domain: nil, outcome: .denied, lastSeen: at - 600))
-        traffic.rows.append(try FakeTraffic.row("old", process: "/bin/c", host: "quiet.example.org", domain: nil, lastSeen: at - 700))
+        traffic.rows[1000].direction = .incoming
+        traffic.rows.append(
+            try FakeTraffic.row("old", process: "/bin/c", host: "quiet.example.org", domain: nil, lastSeen: at - 700, address: "192.0.2.7"))
         model.feed.trafficSource = traffic
         var prefs = AppSettings.Monitor()
         prefs.range = .day
@@ -192,11 +194,35 @@ extension MonitorScreenModelTests {
         #expect(model.records.map(\.id) == ["old"])
     }
 
-    @Test("a search for an app's program finds it behind the newest thousand")
-    func programSearchReachesBehindTheCut() async throws {
+    @Test("a search for an app or an address finds it behind the newest thousand", arguments: ["/bin/c", "N/C", "192.0.2."])
+    func programSearchReachesBehindTheCut(text: String) async throws {
         let model = try model()
-        model.search = "/bin/c"
+        model.search = text
         await model.refresh()
         #expect(model.records.map(\.id) == ["old"])
+    }
+
+    @Test("Incoming shows the connections that are older than the newest thousand")
+    func incomingReachesBehindTheCut() async throws {
+        let model = try model()
+        model.filter = .incoming
+        await model.refresh()
+        #expect(model.records.map(\.id) == ["old blocked"])
+    }
+
+    @Test("the map says that connections were left out only when some were", .shippedCatalogue())
+    func theMapSaysWhatWasLeftOut() async throws {
+        let model = try model()
+        let places = FakeTraffic()
+        places.geo = try GeoMapFakes.standard()
+        model.geo.source = places
+        model.geo.visible = true
+        model.filter = .denied
+        await model.refresh()
+        #expect(model.geo.caption == "1 connection")
+        model.filter = .all
+        model.onlyPrivateRelay = true
+        await model.refresh()
+        #expect(model.geo.caption == "0 connections. Only the most recent connections were examined.")
     }
 }
