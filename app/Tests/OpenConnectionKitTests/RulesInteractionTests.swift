@@ -88,6 +88,21 @@ import Testing
         #expect(screen.selection(.all, list: screen.list(.all)) == ["a", "b"])
     }
 
+    @Test("a rule that ran out is not left picked in the list it went from")
+    func aRuleThatRanOutIsNotLeftPicked() throws {
+        var rule = Self.allow("t")
+        rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
+        try repository.add(rule, approved: true)
+        let expired = RuleSidebarItem.suggestion(.expiredTemporary)
+        screen.select(["t"], in: .all)
+        clock.advance(by: 61)
+        #expect(try graph.store.removeExpiredRules() == 1)
+        try #require(repository.expiredTemporary.map(\.id) == ["t"])
+        #expect(screen.selection(.all, list: screen.list(.all)) == [], "Delete would do nothing to it here")
+        screen.select(["t"], in: expired)
+        #expect(screen.selection(expired, list: screen.list(expired)) == ["t"])
+    }
+
     @Test("a new rule is selected and scrolled to, and a filter that hides it is cleared")
     func newRuleIsRevealed() {
         #expect(screen.reveal("b", in: .all) == .shown)

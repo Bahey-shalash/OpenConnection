@@ -173,7 +173,8 @@ extension RuleSidebarItem {
         let listed = shown(ids)
         if isNarrowed(item) || listed.count == ids.count || ids.count > 1 { return listed }
         // The one rule in the editor stays there when it leaves the list, say by being approved. Of several, nothing is done to unseen ones.
-        let there = repository.rules.rules(withIDs: ids) + repository.expiredTemporary
+        // A rule that ran out is among the expired ones now: in the list it was in nothing could be done to it.
+        let there = item == .suggestion(.expiredTemporary) ? repository.expiredTemporary : repository.rules.rules(withIDs: ids)
         return ids.intersection(there.map(\.id))
     }
     public func hasUnapproved(_ ids: Set<String>) -> Bool { ids.contains { !repository.metadata(for: $0).approved } }
