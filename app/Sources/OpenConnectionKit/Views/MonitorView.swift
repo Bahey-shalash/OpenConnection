@@ -177,11 +177,11 @@ public struct MonitorWindowView: View {
         SelectedRowReader(list: list, held: held) { row in
             MonitorInspector(
                 row: row, collapsed: state.collapsed, showSummary: { state.wrappedValue.list.selection = nil },
-                open: { title in
+                open: { top in
                     // A place that was clicked narrows the list. The row may be outside of it.
-                    if !state.wrappedValue.list.show(title, in: monitor.rows) {
+                    if !state.wrappedValue.list.show(top.title, of: top.program, in: monitor.rows) {
                         monitor.geo.clearSelection()
-                        state.wrappedValue.list.show(title, in: monitor.rows)
+                        state.wrappedValue.list.show(top.title, of: top.program, in: monitor.rows)
                     }
                 }
             )

@@ -9,7 +9,7 @@ struct MonitorInspector: View {
     /// Clears the row selection.
     let showSummary: () -> Void
     /// Selects the row of this name in the list.
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
 
     var body: some View {
         if let row {
@@ -47,14 +47,14 @@ private struct InspectorSection<Content: View>: View {
 private struct MonitorTopRow: View {
     @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
     @State private var isHovered = false
     @FocusState private var rowFocused: Bool
     @FocusState private var menuFocused: Bool
     var body: some View {
         HStack(spacing: 6) {
             Button {
-                open(row.title)
+                open(row)
             } label: {
                 figures.contentShape(Rectangle())
             }
@@ -89,7 +89,7 @@ private struct MonitorTopRow: View {
 private struct MonitorSummaryInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Binding var collapsed: Set<String>
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
 
     var body: some View {
         let t = monitor.totals
@@ -158,7 +158,7 @@ private struct MonitorSummaryInspector: View {
 private struct MonitorPlaceInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Binding var collapsed: Set<String>
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
 
     var body: some View {
         let geo = monitor.geo
