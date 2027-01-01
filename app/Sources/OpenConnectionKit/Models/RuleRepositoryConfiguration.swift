@@ -113,14 +113,7 @@ extension RuleRepository {
         }
         // As in a restore, an online list stays when the file lacks it, and its address is not forgotten. Going back keeps one added since.
         incoming = keepingOnlineLists(in: incoming, profiles: state.configuration.profiles)
-        for group in incoming.groups ?? [] {
-            let here = described(group)
-            if notes[group.id] == nil { notes[group.id] = here }
-            if notes[group.id]?.subscriptionURL == nil, let url = here.subscriptionURL {
-                notes[group.id]?.kind = .subscribed
-                notes[group.id]?.subscriptionURL = url
-            }
-        }
+        notes = completed(notes, for: incoming.groups ?? [])
         // What was kept from here has to fit what the file holds, or the service refuses all of it later.
         do { try Configuration(policy: incoming, profiles: state.configuration.profiles).validate() } catch {
             throw StoreError.invalid(errorText(error))
@@ -136,6 +129,22 @@ extension RuleRepository {
         persist()
         onReplaced()
         return aboutOwners
+    }
+    /// The notes a file has on `groups`, with what the app knows here where it has none. Only a list that the service fetches has an address: another
+    /// one would offer an update that never comes, and could not be added from the web again.
+    private func completed(_ carried: [String: GroupMetadata], for groups: [RuleGroup]) -> [String: GroupMetadata] {
+        let online = onlineLists
+        var notes = carried
+        for group in groups {
+            let here = described(group)
+            var note = notes[group.id] ?? here
+            if let url = here.subscriptionURL, note.subscriptionURL == nil { (note.kind, note.subscriptionURL) = (.subscribed, url) }
+            if isRemote, online[group.id] == nil, note.subscriptionURL != nil {
+                (note.kind, note.subscriptionURL) = (group.isBlocklist ? .imported : .local, nil)
+            }
+            notes[group.id] = note
+        }
+        return notes
     }
     /// A copy that lacks a list would empty it when it is loaded.
     func requireCompleteForBackup() throws {

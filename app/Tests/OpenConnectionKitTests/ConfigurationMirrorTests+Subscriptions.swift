@@ -97,6 +97,21 @@ extension ConfigurationMirrorTests {
         #expect(store.blocklists.map(\.id) == [list] && store.groupName(list) == "Ads" && store.rules(inGroup: list).count == 1)
         #expect(store.repository.groupMetadata[list]?.subscriptionURL == online.descriptor.url)
     }
+    @Test("a list that comes back with a file has no address, because nothing updates it, and can be added from the web again")
+    func aListOfAFileIsNotUpdated() async throws {
+        let suggested = BuiltInBlocklists.adList
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        let online = try await store.mirror.addSubscription(url: suggested.url, name: "Ads", kind: .blocklist)
+        let list = online.descriptor.groupID
+        let file = try store.exportBackup()
+        try store.repository.importBackup(file, chosenFile: true)
+        #expect(store.repository.groupMetadata[list]?.subscriptionURL == suggested.url, "the service fetches it")
+        try await store.mirror.removeSubscription(online, deleteRules: true)
+        try store.repository.importBackup(file, chosenFile: true)
+        #expect(store.groupName(list) == "Ads" && store.repository.groupMetadata[list]?.kind == .imported)
+        #expect(store.repository.groupMetadata[list]?.subscriptionURL == nil && !store.repository.has(suggested))
+    }
     @Test("a file is offered to a list of the person's own, and not to one whose next update would drop it")
     func importingIntoAList() async throws {
         let store = makeStore()
