@@ -45,8 +45,10 @@ extension ConfigurationMirror {
     func takeBackRefusedEdits(revision: UInt64) {
         guard !refusedEdits.isEmpty else { return }
         for edit in refusedEdits.reversed() where edit.unansweredSince == nil || edit.unansweredSince == revision { repository.takeBack(edit) }
+        let wereCleanups = refusedEdits.allSatisfy(\.isCleanup)
         refusedEdits = []
-        if !serviceAway { settingsSync.schedule() }
+        guard !serviceAway else { return }
+        if wereCleanups { settingsSync.scheduleQuietly() } else { settingsSync.schedule() }
     }
 }
 

@@ -112,7 +112,7 @@ extension SettingsEnvelope {
     /// A service that cannot save for long is not asked with every poll: the pause doubles, up to ten minutes.
     private var pause: TimeInterval = 0
     private var nextTry: TimeInterval = 0
-    /// The push on its way is such a second try: nothing the person did, so they hear nothing of it.
+    /// The push on its way is such a second try, or follows a cleanup of the app's own: nothing the person did, so they hear nothing of it.
     private var isSecondTry = false
     private weak var mirror: ConfigurationMirror?
     private let repository: RuleRepository
@@ -186,6 +186,8 @@ extension SettingsEnvelope {
 
     /// The service answers again: what a failed save left behind goes now.
     func sendWaitingNotes() { if notesWait, task == nil, clock.uptime() >= nextTry { schedule(isSecondTry: true) } }
+    /// For notes on a cleanup of the app's own. A change of the person that waits to be saved is still reported.
+    func scheduleQuietly() { schedule(isSecondTry: task == nil || isSecondTry) }
     func schedule(isSecondTry: Bool = false) {
         guard !envelopeUnreadable else { return }
         self.isSecondTry = isSecondTry

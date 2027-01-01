@@ -139,6 +139,31 @@ import Testing
         #expect(store.syncMessage != nil)
     }
 
+    /// The settings that wait to be saved go now, as they do a moment later in the running app.
+    private func letSettingsGo() async {
+        let save = store.mirror.settingsSync.task
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
+        await save?.value
+    }
+
+    @Test("a person who is no administrator does not hear either that the notes about an ended rule were not saved")
+    func theNotesOfACleanupAreNoNews() async throws {
+        try await addEndedRule()
+        await backend.refuseDeleting(["ended"])
+        await backend.refuseSettings(.unauthorized)
+        _ = try store.removeExpiredRules()
+        await store.flushRemote()
+        await letSettingsGo()
+        #expect(graph.history.said == nil)
+        #expect(store.syncMessage == nil)
+        store.settings.monitor.recordHistory.toggle()
+        _ = try store.removeExpiredRules()
+        await store.flushRemote()
+        await letSettingsGo()
+        #expect(graph.history.said != nil, "a switch the person pressed in the same moment is another matter")
+    }
+
     @Test("a change made while an ended rule is deleted does not share its refusal")
     func anEditIsSentApartFromTheCleanup() async throws {
         try await addEndedRule()

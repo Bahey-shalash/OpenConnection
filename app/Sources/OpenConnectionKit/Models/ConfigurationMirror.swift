@@ -110,7 +110,8 @@ import PolicyWire
     }
     func activeProfileModeChanged(to mode: OperationMode) { if isRemote { remoteEffectiveMode = mode } }
     func localStateChanged() {
-        if !applyingRemote { settingsSync.schedule() }
+        guard !applyingRemote else { return }
+        if isCleaningUp { settingsSync.scheduleQuietly() } else { settingsSync.schedule() }
     }
     /// Writes the service's state into the repository: nothing written here is sent back.
     func applying(_ write: () -> Void) {
