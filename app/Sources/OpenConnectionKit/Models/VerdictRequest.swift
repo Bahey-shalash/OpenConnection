@@ -39,7 +39,7 @@ struct VerdictRequest {
         if level == .process, program?.isEmpty != false { throw StoreError.invalid(tr("The application's path is unknown.")) }
         // For a whole program "blocked" has to mean blocked, whatever was allowed one place at a time: the rank of the Apps page. No deny passes a list.
         if duration == .permanent, level == .process, action == .deny { rule.priority = RulePriority.extraHigh }
-        rule.notes = tr("Set in the menu bar or on the Map.")
+        rule.notes = tr("Set with “Allow” or “Block”.")
         switch duration {
         case .fiveMinutes: rule.lifetime = Lifetime(.untilDate, deadline: now.addingTimeInterval(TemporaryVerdicts.duration))
         case .untilLogout:

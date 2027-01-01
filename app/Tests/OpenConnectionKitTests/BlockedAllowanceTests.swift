@@ -76,6 +76,12 @@ import Testing
         #expect(rule.deadline == nil)
     }
 
+    @Test("a rule made from a blocked row does not say it was made in the menu bar or on the map")
+    func noteClaimsNoPlace() {
+        verdicts.allowBlocked(blocked(), duration: .permanent)
+        #expect(store.rules.individual.map(\.notes) == [tr("Set with “Allow” or “Block”.")])
+    }
+
     @Test("an app blocked for now is known as blocked until the block ends")
     func blockedAppIsKnown() throws {
         verdicts.denyTemporarily(processPath: "/usr/bin/curl")

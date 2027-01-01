@@ -26114,13 +26114,13 @@
         }
       }
     },
-    "Set in the menu bar or on the Map.": {
+    "Set with “Allow” or “Block”.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "In der Menüleiste oder auf der Karte festgelegt."
+            "value": "Mit „Erlauben“ oder „Blockieren“ festgelegt."
           }
         }
       }
