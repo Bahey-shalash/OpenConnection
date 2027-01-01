@@ -83,10 +83,23 @@ struct BlocklistFactsTests {
     func originNamesWhereTheListComesFrom() {
         let builtIn = BuiltInBlocklist(id: "apple", name: "Apple Analytics", summary: "", onByDefault: false)
         #expect(BlocklistFacts.originText(builtIn: builtIn, kind: .builtIn) == "Built-in list · blocklists/apple.txt")
-        #expect(BlocklistFacts.originText(builtIn: nil, kind: .subscribed) == "Online list, updates automatically")
+        #expect(BlocklistFacts.originText(builtIn: nil, kind: .subscribed) == "Online list", "without the service nothing updates it")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .imported) == "Imported list")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .builtIn) == "Built-in list")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .local) == "Your own list")
+    }
+
+    /// A list set to "Only When I Ask" was said to update automatically.
+    @Test("only a list that is on and has a schedule is said to update by itself")
+    func onlyAScheduledListUpdatesByItself() {
+        func origin(every interval: SubscriptionInterval, active: Bool = true) -> String {
+            let descriptor = SubscriptionDescriptor(
+                id: "s", url: "https://lists.example.org/ads.txt", kind: .blocklist, groupID: "g", updateIntervalSeconds: interval.rawValue, active: active)
+            return BlocklistFacts.originText(builtIn: nil, kind: .subscribed, online: SubscriptionInfo(descriptor: descriptor, phase: .upToDate))
+        }
+        #expect(origin(every: .weekly) == "Online list, updates automatically")
+        #expect(origin(every: .manual) == "Online list")
+        #expect(origin(every: .weekly, active: false) == "Online list")
     }
 
     @Test("a list the service updates shows the service's last look and problem, not an old note of the app's")

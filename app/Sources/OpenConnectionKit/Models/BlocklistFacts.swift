@@ -28,11 +28,14 @@ enum BlocklistFacts {
     /// Why the last update by the app failed. What the service fetches has its own status, which names a problem only while there is one.
     static func problem(meta: GroupMetadata?, online: SubscriptionInfo?) -> String? { online == nil ? meta?.lastError : nil }
 
-    /// Where the list comes from: the shipped file, the web, an imported file or the person's own list.
-    static func originText(builtIn: BuiltInBlocklist?, kind: GroupKind) -> String {
+    /// Where the list comes from: the shipped file, the web, an imported file or the person's own list. Only the service updates by itself, and
+    /// only a list that is on and has a schedule.
+    static func originText(builtIn: BuiltInBlocklist?, kind: GroupKind, online: SubscriptionInfo? = nil) -> String {
         if let builtIn { return tr("Built-in list") + " · blocklists/" + builtIn.id + ".txt" }
         switch kind {
-        case .subscribed: return tr("Online list, updates automatically")
+        case .subscribed:
+            let isScheduled = online.map { $0.descriptor.active && $0.descriptor.updateIntervalSeconds > 0 } ?? false
+            return isScheduled ? tr("Online list, updates automatically") : tr("Online list")
         case .imported: return tr("Imported list")
         case .builtIn: return tr("Built-in list")
         case .local: return tr("Your own list")

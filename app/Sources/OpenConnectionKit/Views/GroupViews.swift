@@ -215,7 +215,7 @@ struct BlocklistInspector: View {
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var builtIn: BuiltInBlocklist? { meta?.builtInID.flatMap { id in BuiltInBlocklists.catalogue.first { $0.id == id } } }
     private var online: SubscriptionInfo? { mirror.subscription(forGroup: groupID) }
-    private var kindText: String { BlocklistFacts.originText(builtIn: builtIn, kind: meta?.kind ?? .local) }
+    private var kindText: String { BlocklistFacts.originText(builtIn: builtIn, kind: meta?.kind ?? .local, online: online) }
 
     var body: some View {
         let entries = repository.rules(inGroup: groupID)
