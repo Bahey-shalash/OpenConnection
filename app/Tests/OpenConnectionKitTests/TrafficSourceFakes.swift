@@ -74,12 +74,14 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     /// Answers `connections` as the service does: what the query asks for, newest first, one page.
     var narrowsAndCuts = false
     var seriesCalls = 0
+    var seriesQueries: [TrafficSeriesQuery] = []
     var seriesFailure: (any Error)?
     /// Periods start at multiples of their length, as the service's do, and not at the moment that was asked for.
     var alignsSeries = false
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
         let refused: (any Error)? = lock.withLock {
             seriesCalls += 1
+            seriesQueries.append(query)
             return seriesFailure
         }
         if let refused { throw refused }

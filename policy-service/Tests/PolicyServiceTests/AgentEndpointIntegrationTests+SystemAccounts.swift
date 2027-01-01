@@ -54,9 +54,9 @@ extension AgentEndpointIntegrationTests {
         }
         #expect(maps.map(\.totalConnections) == [rows.count, rows.count])
         let now = Int64(Date().timeIntervalSince1970)
-        let series = try await read([TrafficSeriesPoint].self, TrafficSeriesQuery(dimension: .all, from: now - 300, to: now + 60, step: 10), h, agent) {
-            $0.trafficSeries(payload: $1, withReply: $2)
-        }
+        var seriesQuery = TrafficSeriesQuery(dimension: .all, from: now - 300, to: now + 60, step: 10)
+        seriesQuery.includeOtherUsers = others
+        let series = try await read([TrafficSeriesPoint].self, seriesQuery, h, agent) { $0.trafficSeries(payload: $1, withReply: $2) }
         let overview = try await h.agentDecode(TrafficOverview.self, agent) { $0.trafficOverview(withReply: $1) }
         let news = try await read(TrafficNewActivity.self, TrafficNewActivityQuery(), h, agent) { $0.trafficNewActivity?(payload: $1, withReply: $2) }
         let history = try await h.agentDecode(UserHistorySnapshot.self, agent) { $0.history(withReply: $1) }
@@ -119,6 +119,7 @@ extension AgentEndpointIntegrationTests {
         let seen = try await seen(h, others: true)
         #expect(seen.bytes["rows"] == 1_111)
         #expect(seen.bytes["pairs"] == 1_111)
+        #expect(seen.bytes["series"] == 1_111, "the chart is of the same users as the list above it")
         #expect(seen.owners["rows"] == [0, 65, me, person])
         #expect(seen.bytes["overview"] == 111, "the totals stay the caller's")
         #expect(seen.rules == ["r-me", "r-person", "r-root", "r-service"])

@@ -17,13 +17,16 @@ extension TrafficStatsHub {
         ).map { TrafficRank(name: $0.name, totals: TrafficQueryMapping.totals($0.counters)) }
     }
 
-    public func series(userID: UInt32, systemAccounts: Bool = false, _ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
+    /// The sums of the users whose rows `connections` lists for the same arguments.
+    public func series(
+        userID: UInt32, includeOtherUsers: Bool = false, systemAccounts: Bool = false, _ query: TrafficSeriesQuery
+    ) async throws -> [TrafficSeriesPoint] {
         guard let kind = TrafficQueryMapping.counterKind(query.dimension), query.name.utf8.count <= 4096, TrafficQueryMapping.isValid(series: query)
         else { throw ServiceError.invalidConfiguration("Invalid time-series query") }
         let (store, live) = try await settled()
         return TrafficQueryMapping.series(
             store, live: live, kind: kind, name: query.name, from: query.from, to: query.to, step: query.step,
-            scope: .visible(to: userID, systemAccounts: systemAccounts, in: store, live)
+            scope: includeOtherUsers ? .all : .visible(to: userID, systemAccounts: systemAccounts, in: store, live)
         )
         .map { TrafficSeriesPoint(start: $0.start, totals: TrafficQueryMapping.totals($0.counters)) }
     }

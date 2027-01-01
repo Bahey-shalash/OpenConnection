@@ -161,9 +161,9 @@ import PolicyWire
             let query = Self.connectionsQuery(preferences, since: preferences.range.seconds.map { now.addingTimeInterval(-$0) })
             async let rows = traffic.connections(query)
             async let overview = traffic.overview()
-            async let series = traffic.series(MonitorAggregator.seriesQuery(range: preferences.range, now: now))
-            async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
-            async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
+            async let series = traffic.series(MonitorAggregator.seriesQuery(range: preferences.range, now: now, userScope: preferences.userScope))
+            async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now, userScope: preferences.userScope))
+            async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now, userScope: preferences.userScope))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             let older = try await PickedConnections.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
             guard before == hides else { return }
@@ -181,7 +181,8 @@ import PolicyWire
     private func refreshLight(traffic: any TrafficSource, now: Date) async {
         if showsRate() {
             // Without an answer the speed is not known. The last one must not stand still for the one of now.
-            recent = (try? await traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))).map(MonitorAggregator.chart) ?? []
+            let query = MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now, userScope: readPreferences().userScope)
+            recent = (try? await traffic.series(query)).map(MonitorAggregator.chart) ?? []
         }
         guard !hasData || abs(now.timeIntervalSince(lastFull)) >= idleFullRefresh else { return }
         lastFull = now

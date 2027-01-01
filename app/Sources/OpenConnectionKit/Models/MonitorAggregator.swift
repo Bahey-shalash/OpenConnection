@@ -215,7 +215,7 @@ public enum MonitorAggregator {
     private static let mostBars = 2_000
     /// Series window for a range: step sized to give about 30 to 170 points, up to all time as the last ten years in 30-day steps (the
     /// service's last tier).
-    public static func seriesQuery(range: MonitorRange, now: Date) -> TrafficSeriesQuery {
+    public static func seriesQuery(range: MonitorRange, now: Date, userScope: MonitorUserScope = .own) -> TrafficSeriesQuery {
         let to = Int64(now.timeIntervalSince1970)
         let (span, step): (Int64, Int64) = {
             switch range {
@@ -228,6 +228,8 @@ public enum MonitorAggregator {
             case .all: (3650 * 86_400, 30 * 86_400)
             }
         }()
-        return TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
+        var query = TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
+        if userScope == .all { query.includeOtherUsers = true }
+        return query
     }
 }

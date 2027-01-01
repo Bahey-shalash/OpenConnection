@@ -40,6 +40,24 @@ import Testing
         #expect(!feed.recent.isEmpty)
     }
 
+    @Test("the charts are of the same users as the list, watched or not", arguments: [MonitorUserScope.own, .all])
+    func theChartsAreOfTheSameUsersAsTheList(scope: MonitorUserScope) async {
+        let model = MonitorScreenModel(clock: clock)
+        let feed = model.feed
+        feed.trafficSource = traffic
+        feed.readPreferences = {
+            var preferences = AppSettings.Monitor()
+            preferences.userScope = scope
+            return preferences
+        }
+        await feed.refresh(background: true)
+        feed.watch()
+        await feed.refresh(background: true)
+        #expect(traffic.seriesQueries.count == 4, "the speed, then the range, the speed and the day")
+        #expect(traffic.seriesQueries.allSatisfy { $0.includeOtherUsers == traffic.lastQuery?.includeOtherUsers })
+        #expect(traffic.lastQuery?.includeOtherUsers == (scope == .all ? true : nil))
+    }
+
     @Test("a gap between two quiet polls is read in full, so no connection is missed")
     func aGapBetweenTwoPollsIsReadInFull() async {
         let feed = makeFeed()

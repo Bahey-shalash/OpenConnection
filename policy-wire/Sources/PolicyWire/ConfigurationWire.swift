@@ -287,6 +287,8 @@ public struct TrafficSeriesQuery: Codable, Sendable {
     public var from: Int64
     public var to: Int64
     public var step: Int64
+    /// The same view as `TrafficConnectionsQuery.includeOtherUsers`, under the same conditions. Default false.
+    public var includeOtherUsers: Bool? = nil
     public init(dimension: TrafficDimension = .all, name: String = "", from: Int64, to: Int64, step: Int64) {
         self.dimension = dimension
         self.name = name
