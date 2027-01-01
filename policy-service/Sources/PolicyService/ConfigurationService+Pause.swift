@@ -46,7 +46,7 @@ extension ConfigurationService {
     private func pauseLeft(until end: Date, now: Date) -> TimeInterval {
         let uptime = coordinator.currentUptime
         let left = end.timeIntervalSince(now)
-        let pause = enforced.pause.flatMap { $0.end == end ? $0 : nil } ?? PauseInForce(end: end, isOverAtUptime: uptime + left)
+        let pause = enforced.pause.flatMap { $0.end == end ? $0 : nil } ?? EndInForce(end: end, isOverAtUptime: uptime + left)
         enforced.pause = pause
         return min(left, pause.isOverAtUptime - uptime)
     }
@@ -63,8 +63,8 @@ extension ConfigurationService {
     }
 }
 
-/// A pause that goes on, in a time that nobody can set.
-struct PauseInForce {
+/// The end of a pause, or of what programs may do, in a time that nobody can set.
+struct EndInForce {
     /// The saved end.
     let end: Date
     /// The uptime at which it is over, whatever the clock says then.

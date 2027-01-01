@@ -99,6 +99,29 @@ struct ProgramAccessIntegrationTests {
         await rig.stop()
     }
 
+    @Test("a permission lasts no longer when the clock is set back meanwhile, and a program cannot restart it")
+    func aClockSetBackDoesNotStretchAPermission() async throws {
+        let clock = ManualClock()
+        let end = Int64(clock.now().timeIntervalSince1970) + 3_600
+        let rig = try await rig(clock: clock)
+        let h = rig.service
+        let program = h.connectAgent()
+        let app = rig.connectApp()
+        try await rig.save(permitting([.readHistory, .changeSettings], until: end), from: app)
+        clock.setWallClock(to: clock.now().addingTimeInterval(-86_400))
+        clock.advance(by: 3_000)
+        _ = try await h.agentCall(program) { $0.history(withReply: $1) }
+        try await rig.save(permitting([.readHistory, .changeSettings], until: end - 1), from: program)
+        clock.advance(by: 600)
+        await #expect(throws: ServiceReplyError.unauthorized) { _ = try await h.agentCall(program) { $0.history(withReply: $1) } }
+        await #expect(throws: ServiceReplyError.unauthorized) { try await rig.save("{}", from: program) }
+        let another = Int64(clock.now().timeIntervalSince1970) + 3_600
+        try await rig.save(permitting([.readHistory], until: another), from: app)
+        clock.advance(by: 3_000)
+        _ = try await h.agentCall(program) { $0.history(withReply: $1) }
+        await rig.stop()
+    }
+
     /// Pins invariants.md F36: a program with no permission may suggest a rule and nothing more; the owner switches it on, and the log names it.
     @Test("a suggested rule waits for the owner")
     func aSuggestedRuleWaitsForTheOwner() async throws {
