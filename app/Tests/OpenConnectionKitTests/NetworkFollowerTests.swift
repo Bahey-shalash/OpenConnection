@@ -292,16 +292,6 @@ import Testing
         #expect(model.store.settings.profiles.rememberedNetworks.entries.isEmpty)
     }
 
-    @Test("with rule editing locked, a refused answer does not turn the profile on")
-    func aLockedAnswerChangesNothing() throws {
-        let home = try model.profiles.create(name: "Home")
-        report(snapshot("Library"))
-        model.store.settings.security.allowRuleEditing = false
-        #expect(throws: StoreError.self) { try network.turnOn(profileID: home.id) }
-        #expect(model.store.activeProfileID == nil)
-        #expect(network.question != nil)
-    }
-
     // MARK: the notification
 
     @Test("each switch by the network is said once, by the profile's name or as turned off")
@@ -346,6 +336,19 @@ import Testing
         model.store.settings.notifications.profileSwitching = true
         report(snapshot("Airport"), .unknownNetworkProfile, switched: 20)
         #expect(notifier.posted.isEmpty, "a switch that came while the setting was off is not said later")
+    }
+}
+
+/// Answers and notices where a lock or a changed clock is in the way.
+extension NetworkFollowerTests {
+    @Test("with rule editing locked, a refused answer does not turn the profile on")
+    func aLockedAnswerChangesNothing() throws {
+        let home = try model.profiles.create(name: "Home")
+        report(snapshot("Library"))
+        model.store.settings.security.allowRuleEditing = false
+        #expect(throws: StoreError.self) { try network.turnOn(profileID: home.id) }
+        #expect(model.store.activeProfileID == nil)
+        #expect(network.question != nil)
     }
 
     @Test("a switch is said although an earlier one carries a later time because the clock was set back")
