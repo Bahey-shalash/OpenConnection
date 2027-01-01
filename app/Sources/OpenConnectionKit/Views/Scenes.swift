@@ -52,7 +52,8 @@ public struct OpenConnectionScenes: Scene {
             MapCommands(monitor: graph.monitor)
             SidebarCommands()
             ProtectionCommands(
-                controls: graph.controls, settings: graph.store.settingsStore, navigator: graph.navigator, repository: graph.store.repository)
+                controls: graph.controls, settings: graph.store.settingsStore, navigator: graph.navigator, repository: graph.store.repository,
+                mirror: graph.store.mirror)
             HelpCommands(navigator: graph.navigator)
         }
         Window("About OpenConnection", id: AppWindow.about.id) { AboutView() }.windowResizability(.contentSize)

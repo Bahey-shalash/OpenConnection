@@ -127,6 +127,16 @@ import Testing
         #expect(locked().contains(tr("Turn On Recording")) && locked().contains(tr("Turn On")))
     }
 
+    @Test("the menu bar cannot switch blocking in DNS while the settings are locked or the service is away", arguments: [true, false])
+    func menuRespectsTheLockOfTheSettings(isLocked: Bool) async {
+        let graph = AppGraph.testing()
+        await graph.store.attach(FakeBackend())
+        func locked() -> [String] { SpokenTree.lockedButtons(in: BlockInDNSItem().appParts(graph), roles: ["AXCheckBox"]) }
+        #expect(locked() == [])
+        if isLocked { graph.store.settings.security.allowSettingsEditing = false } else { graph.store.mirror.suspendRemote() }
+        #expect(locked() == [tr(SettingsText.blockInDNS)])
+    }
+
     /// A Mac on which macOS lists every part as on.
     private final class AllOn: SystemExtensionActivating {
         func state(of component: ActivationComponent) -> ActivationState { .active }
@@ -216,7 +226,9 @@ import Testing
     /// What the elements are called, from top to bottom.
     static func names(in view: some View) -> [String] { read(view) { names(of: $0, depth: 0) } }
     /// The buttons that cannot be pressed.
-    static func lockedButtons(in view: some View) -> [String] { read(view) { lockedButtons(of: $0, depth: 0) } }
+    static func lockedButtons(in view: some View, roles: [String] = ["AXButton", "AXLink"]) -> [String] {
+        read(view) { lockedButtons(of: $0, roles, depth: 0) }
+    }
     private static func read(_ view: some View, _ look: (NSWindow) -> [String]) -> [String] {
         // SwiftUI builds the tree only for a reader.
         NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
@@ -244,13 +256,13 @@ import Testing
         return [name.isEmpty ? text(element, "accessibilityValue") : name] + children.flatMap { names(of: $0, depth: depth + 1) }
     }
 
-    private static func lockedButtons(of element: NSObject, depth: Int) -> [String] {
+    private static func lockedButtons(of element: NSObject, _ roles: [String], depth: Int) -> [String] {
         guard depth < 60 else { return [] }
         let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
         let isLocked =
-            ["AXButton", "AXLink"].contains(text(element, "accessibilityRole")) && text(element, "accessibilitySubrole").isEmpty
+            roles.contains(text(element, "accessibilityRole")) && text(element, "accessibilitySubrole").isEmpty
             && element.responds(to: NSSelectorFromString("isAccessibilityEnabled")) && element.value(forKey: "accessibilityEnabled") as? Bool == false
-        return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, depth: depth + 1) }
+        return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, roles, depth: depth + 1) }
     }
 
     private static func faults(of element: NSObject, depth: Int) -> [String] {
