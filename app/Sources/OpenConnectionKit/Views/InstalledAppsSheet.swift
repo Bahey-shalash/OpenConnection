@@ -8,6 +8,7 @@ struct InstalledAppsSheet: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
     @Environment(ChangeHistory.self) private var history
+    @Environment(SettingsStore.self) private var settings
     struct Candidate: Identifiable {
         let id: String
         let name: String
@@ -106,12 +107,7 @@ struct InstalledAppsSheet: View {
     }
     private func allow() {
         let outcome = InstalledAppsAllowing.run(apps) { chosen in
-            let rules = chosen.map { app -> Rule in
-                var r = Rule(id: UUID().uuidString, action: .allow)
-                r.process = IdentityPattern(path: app.executable, codeIdentifier: app.signature?.identifier, teamIdentifier: app.signature?.teamIdentifier)
-                r.notes = tr("Allowed as an app installed before OpenConnection.")
-                return r
-            }
+            let rules = chosen.map { InstalledAppsAllowing.rule(for: $0, pathOnly: settings.settings.alert.preferPathBasedRules) }
             _ = try history.perform(tr("Allow Apps"), saying: tr("%lld apps allowed", count: rules.count)) { try repository.add(rules, approved: true) }
         }
         // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
@@ -146,6 +142,14 @@ enum InstalledAppsAllowing {
         guard let i = apps.firstIndex(where: { $0.id == id }), matches(apps[i], search) else { return false }
         apps[i].chosen.toggle()
         return true
+    }
+    /// The rule "Allowed" on the Apps page makes: the app may connect, but nobody may connect to it.
+    static func rule(for app: InstalledAppsSheet.Candidate, pathOnly: Bool) -> Rule {
+        var rule = Rule(id: UUID().uuidString, action: .allow)
+        rule.process = AppSubject(path: app.executable, signature: app.signature).pattern(pathOnly: pathOnly)
+        rule.direction = .outgoing
+        rule.notes = tr("Allowed as an app installed before OpenConnection.")
+        return rule
     }
     static func run(
         _ apps: [InstalledAppsSheet.Candidate], add: ([InstalledAppsSheet.Candidate]) throws -> Void

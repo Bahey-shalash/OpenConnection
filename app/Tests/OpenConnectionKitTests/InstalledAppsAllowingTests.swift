@@ -69,6 +69,28 @@ struct InstalledAppsAllowingTests {
         #expect(apps[0].chosen)
     }
 
+    @Test("a ticked app may reach any place, as with Allowed on the Apps page, and nobody gets in to it")
+    func tickedAppMayConnectButNotBeReached() throws {
+        let path = "/Applications/Mail.app/x"
+        let signature = CodeSignatureInfo(identifier: "com.example.mail", teamIdentifier: "TEAM")
+        let mail = InstalledAppsSheet.Candidate(id: "Mail", name: "Mail", executable: path, signature: signature, chosen: true)
+        let subject = AppSubject(path: path, signature: signature)
+        for pathOnly in [false, true] {
+            let rule = InstalledAppsAllowing.rule(for: mail, pathOnly: pathOnly)
+            #expect(rule.process == subject.pattern(pathOnly: pathOnly))
+            var engine = try PolicyEngine(policy: Policy(rules: RuleList([rule]), mode: .silentDeny))
+            func answer(_ direction: Direction) -> Action {
+                engine.evaluate(
+                    Flow(
+                        id: "\(direction)", process: subject.process, userID: getuid(), direction: direction, transport: .tcp,
+                        remoteAddress: "192.0.2.9", remotePort: 443, timestamp: Date(timeIntervalSince1970: 1000))
+                ).action
+            }
+            #expect(answer(.outgoing) == .allow)
+            #expect(answer(.incoming) == .deny)
+        }
+    }
+
     @Test("success adds every ticked app once")
     func successAddsEveryTickedAppOnce() {
         var added: [String] = []
