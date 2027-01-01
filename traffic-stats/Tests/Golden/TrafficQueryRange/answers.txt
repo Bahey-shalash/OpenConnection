@@ -17,7 +17,7 @@ top host 60 connections: h6.co.uk=4662/540/1/1/0
 top domain 60 totalBytes: h32.co.uk=5168/1252/0/0/0 h6.co.uk=4662/540/1/1/0
 top domain 60 connections: h6.co.uk=4662/540/1/1/0
 top rule 60 totalBytes: r0=9830/1792/1/1/0
-top rule 60 connections: r0=4662/540/1/1/0
+top rule 60 connections: r0=9830/1792/1/1/0
 all 300: 40800/5565/8/8/0
 top process 300 totalBytes: /Applications/P1.app=10390/1002/2/2/0 /Applications/P7.app=9353/1126/3/3/0 /Applications/P2.app=7752/1878/1/1/0 /Applications/P10.app=7473/1123/1/1/0 /Applications/P0.app=5832/436/1/1/0
 top process 300 connections: /Applications/P7.app=9353/1126/3/3/0 /Applications/P1.app=10390/1002/2/2/0 /Applications/P0.app=5832/436/1/1/0 /Applications/P10.app=7473/1123/1/1/0 /Applications/P2.app=7752/1878/1/1/0
