@@ -127,14 +127,19 @@ import Testing
         #expect(locked().contains(tr("Turn On Recording")) && locked().contains(tr("Turn On")))
     }
 
-    @Test("the menu bar cannot switch blocking in DNS while the settings are locked or the service is away", arguments: [true, false])
-    func menuRespectsTheLockOfTheSettings(isLocked: Bool) async {
+    @Test("neither menu bar nor DNS page switches blocking in DNS while the settings are locked or the service is away", arguments: [true, false])
+    func blockingInDNSRespectsTheLockOfTheSettings(isLocked: Bool) async throws {
         let graph = AppGraph.testing()
         await graph.store.attach(FakeBackend())
+        graph.dns.source = try FakeDNS()
+        await graph.dns.refreshMetrics()
         func locked() -> [String] { SpokenTree.lockedButtons(in: BlockInDNSItem().appParts(graph), roles: ["AXCheckBox"]) }
-        #expect(locked() == [])
+        func lockedOnThePage() -> [String] { SpokenTree.lockedButtons(in: DNSDashboardView().appParts(graph), roles: ["AXCheckBox"]) }
+        #expect(locked() == [] && lockedOnThePage() == [])
+        #expect(SpokenTree.names(in: DNSDashboardView().appParts(graph)).contains(tr(SettingsText.blockInDNS)))
         if isLocked { graph.store.settings.security.allowSettingsEditing = false } else { graph.store.mirror.suspendRemote() }
         #expect(locked() == [tr(SettingsText.blockInDNS)])
+        #expect(lockedOnThePage().count == 1, "it is the only switch there")
     }
 
     /// A Mac on which macOS lists every part as on.
@@ -260,7 +265,7 @@ import Testing
         guard depth < 60 else { return [] }
         let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
         let isLocked =
-            roles.contains(text(element, "accessibilityRole")) && text(element, "accessibilitySubrole").isEmpty
+            roles.contains(text(element, "accessibilityRole")) && ["", "AXSwitch"].contains(text(element, "accessibilitySubrole"))
             && element.responds(to: NSSelectorFromString("isAccessibilityEnabled")) && element.value(forKey: "accessibilityEnabled") as? Bool == false
         return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, roles, depth: depth + 1) }
     }

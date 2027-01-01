@@ -168,7 +168,8 @@ struct DNSDashboardView: View {
             }
             .onHover { dns.holdTop($0) }
             .onDisappear { dns.holdTop(false) }
-            RowSwitch(SettingsText.blockInDNS, isOn: Bindable(settingsStore).settings.dns.dnsBlocking).padding(.top, Theme.Spacing.pt4)
+            RowSwitch(SettingsText.blockInDNS, isOn: Bindable(settingsStore).settings.dns.dnsBlocking).changesSettings()
+                .padding(.top, Theme.Spacing.pt4)
         }
     }
     private func blockedRow(_ name: String, count: Int, ruleID: String?) -> some View {
