@@ -160,14 +160,11 @@ struct DestinationsView: View {
                 TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 148, ideal: 148, max: 152).customizationID("data")
             }
             if !leftOut.contains("firstSeen") {
-                TableColumn("First seen", value: \.firstSeen) { row in
-                    Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                }.width(min: 114, ideal: 114, max: 118).customizationID("firstSeen").defaultVisibility(.hidden)
+                TableColumn("First seen", value: \.firstSeen) { row in moment(row.firstSeen) }.width(min: 114, ideal: 114, max: 118)
+                    .customizationID("firstSeen").defaultVisibility(.hidden)
             }
             if !leftOut.contains("lastSeen") {
-                TableColumn("Last seen", value: \.lastSeen) { row in
-                    Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                }.width(min: 114, ideal: 114, max: 118).customizationID("lastSeen")
+                TableColumn("Last seen", value: \.lastSeen) { row in moment(row.lastSeen) }.width(min: 114, ideal: 114, max: 118).customizationID("lastSeen")
             }
             TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 78, ideal: 78, max: 82)
                 .customizationID("rules")
@@ -180,6 +177,9 @@ struct DestinationsView: View {
             AppIcon(path: row.record.processPath, size: 18)
             Text(verbatim: row.program).lineLimit(1)
         }.help(row.record.processPath)
+    }
+    private func moment(_ date: Date) -> some View {
+        Text(verbatim: Self.short(date)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
     }
     private func location(_ row: DestinationRow) -> some View {
         Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).help(

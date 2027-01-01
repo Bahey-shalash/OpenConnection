@@ -319,6 +319,10 @@ public struct RuleDraft: Codable, Equatable, Sendable {
     /// Only the "expiry is in the past" warning depends on the time, so the checks for errors pass a time before any deadline.
     public var hasErrors: Bool { validate(now: .distantPast).contains { $0.severity == .error } }
 
+    private var storedNotes: String? {
+        let trimmed = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed.replacingOccurrences(of: RuleRepository.shownTimeoutMarker, with: RuleRepository.alertTimeoutMarker)
+    }
     public func makeRule() throws -> Rule {
         if let first = validate(now: .distantPast).first(where: { $0.severity == .error }) { throw PolicyError.invalid("\(first.field): \(first.message)") }
         var rule = Rule(id: id, action: action, priority: priority)
@@ -331,9 +335,7 @@ public struct RuleDraft: Codable, Equatable, Sendable {
         rule.direction = direction
         rule.transport = transport
         rule.protocolNumber = customProtocolNumber.isEmpty ? nil : UInt32(customProtocolNumber)
-        let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: RuleRepository.shownTimeoutMarker, with: RuleRepository.alertTimeoutMarker)
-        rule.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
+        rule.notes = storedNotes
         rule.requiresLocalIdentityBaseline = requiresLocalIdentityBaseline ? true : nil
         let portList = try Self.parsePorts(ports)
         rule.ports = portList.isEmpty ? nil : portList

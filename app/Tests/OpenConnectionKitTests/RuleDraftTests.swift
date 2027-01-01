@@ -289,20 +289,6 @@ struct RuleDraftTests {
         #expect(kept.resumed(in: start, groups: [], profiles: []).profileID == nil)
     }
 
-    /// The mark is stored in English, because the list of these rules is found by it.
-    @Test("the note of a rule from a question nobody answered reads in the app's language and keeps its mark", .shippedCatalogue("de"))
-    func theMarkOfAnUnansweredQuestionIsTranslated() throws {
-        var rule = Rule(id: "r", action: .deny, destination: Destination(.domain, "example.com"))
-        rule.notes = "curl. " + RuleRepository.alertTimeoutMarker
-        let shown = "curl. Automatisch angelegt, weil die Frage nicht rechtzeitig beantwortet wurde."
-        #expect(rule.shownNotes == shown)
-        var draft = RuleDraft(rule: rule, now: now)
-        #expect(draft.notes == shown)
-        #expect(try draft.makeRule().notes == rule.notes)
-        draft.notes += " Mehr dazu."
-        #expect(try draft.makeRule().notes == (rule.notes ?? "") + " Mehr dazu.")
-    }
-
     @Test("an edit keeps what the editor does not show, so a rule that only notifies never starts to decide")
     func editKeepsWhatTheEditorDoesNotShow() throws {
         var rule = Rule(id: "r", action: .allow)

@@ -139,7 +139,9 @@ public enum AlertRuleBuilder {
             }
         }.filter { !$0.isEmpty }
     }
-    public static func lifetimes(for request: AlertRequest) -> [LifetimeOption] { lifetimeGroups(for: request).flatMap { $0 } }
+    public static func lifetimes(for request: AlertRequest, editingLocked: Bool = false) -> [LifetimeOption] {
+        lifetimeGroups(for: request, editingLocked: editingLocked).flatMap { $0 }
+    }
     /// What an answer lasts when the wanted time is not on offer: this connection only, or two hours when nobody waits for it any more.
     static func fallbackLifetime(for request: AlertRequest) -> LifetimeOption { request.isLate ? .duration(7200) : .once }
     /// Why an item of the pop-up is greyed out, or nil when it can be chosen. Forever needs permission to edit rules and a

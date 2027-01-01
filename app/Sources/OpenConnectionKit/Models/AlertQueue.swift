@@ -198,9 +198,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     }
     /// How long an answer to `request` can last, as the menu has it.
     func lifetimes(for request: AlertRequest) -> [[LifetimeOption]] { AlertRuleBuilder.lifetimeGroups(for: request, editingLocked: context.editingLocked) }
+    func offers(_ lifetime: LifetimeOption, for request: AlertRequest) -> Bool {
+        AlertRuleBuilder.lifetimes(for: request, editingLocked: context.editingLocked).contains(lifetime)
+    }
     /// A late answer cannot count for the one connection only, and no rule ends with an app that has quit.
     private func offerWhatHolds() {
-        guard let current, current.id == lastCurrent, !lifetimes(for: current).joined().contains(choice.lifetime) else { return }
+        guard let current, current.id == lastCurrent, !offers(choice.lifetime, for: current) else { return }
         choice.lifetime = AlertRuleBuilder.fallbackLifetime(for: current)
         offerChanged = true
     }
@@ -268,13 +271,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         let token = AlertRuleBuilder.defaultToken(for: current, choice: next)
         next.scope = token.scope
         next.portDetail = token.detail
-        let offered = lifetimes(for: current).joined()
         if let picked, picked.app == current.processPath, (0..<Self.remembersPick).contains(context.clock.now().timeIntervalSince(picked.at)),
-            offered.contains(picked.lifetime)
+            offers(picked.lifetime, for: current)
         {
             next.lifetime = picked.lifetime
         }
-        if !offered.contains(next.lifetime) { next.lifetime = AlertRuleBuilder.fallbackLifetime(for: current) }
+        if !offers(next.lifetime, for: current) { next.lifetime = AlertRuleBuilder.fallbackLifetime(for: current) }
         choice = next
         return .shown(current)
     }
