@@ -152,6 +152,7 @@ private struct MonitorConnections: View {
                 showsBars: !isNarrow,
                 onMap: monitor.centre == .map && state.list.selection == r.id,
                 given: actions.verdict(for: r),
+                canDecide: !settingsStore.editingLocked,
                 toggle: { state.list.toggle(r.id) },
                 verdict: { actions.apply($0 ? .allow : .deny, to: r, for: .permanent) }
             )

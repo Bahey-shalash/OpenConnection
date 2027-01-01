@@ -114,12 +114,14 @@ struct ConnectionListRow: View, @preconcurrency Equatable {
     var onMap = false
     /// The verdict a person gave here a moment ago.
     var given: Action?
+    /// Off while the rules are locked: the chip shows what happened and takes no press.
+    var canDecide = true
     let toggle: () -> Void
     let verdict: (Bool) -> Void
     static let indent: CGFloat = 16
     static func == (a: ConnectionListRow, b: ConnectionListRow) -> Bool {
         a.row == b.row && a.depth == b.depth && a.expanded == b.expanded && a.peak == b.peak && a.bits == b.bits && a.showsBars == b.showsBars
-            && a.onMap == b.onMap && a.given == b.given
+            && a.onMap == b.onMap && a.given == b.given && a.canDecide == b.canDecide
     }
     private var expandable: Bool { row.children?.isEmpty == false }
     /// Whether the rows under it show.
@@ -148,7 +150,7 @@ struct ConnectionListRow: View, @preconcurrency Equatable {
                 ActivityStrip(
                     sent: row.activitySent, received: row.activityReceived, peak: peak, totalSent: row.sent, totalReceived: row.received, bits: bits)
             }
-            AllowDenyChip(allowed: allowed, onChange: verdict)
+            AllowDenyChip(allowed: allowed, onChange: canDecide ? verdict : nil)
                 .motion(.lively, value: allowed).help("Allow or block permanently")
         }
         .frame(height: 24)
@@ -160,8 +162,10 @@ struct ConnectionListRow: View, @preconcurrency Equatable {
         .accessibilityLabel(Text(verbatim: row.title + ", " + row.spokenFacts(outcome: allowed, isOnMap: onMap, bits: bits) + spokenFold))
         .accessibilityActions {
             if expandable { Button(expanded ? "Collapse" : "Expand", action: toggle) }
-            Button("Allow Permanently") { verdict(true) }
-            Button("Block Permanently") { verdict(false) }
+            if canDecide {
+                Button("Allow Permanently") { verdict(true) }
+                Button("Block Permanently") { verdict(false) }
+            }
         }
     }
 }
