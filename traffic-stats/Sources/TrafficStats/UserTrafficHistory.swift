@@ -111,6 +111,9 @@ struct UserTrafficHistory: Sendable {
 
     // MARK: Tier placement and roll-up
 
+    /// The latest bucket of a tier that has aged out of it at `now`.
+    func agedIndex(of spec: TierSpec, at now: Int64) -> Int64 { floorDiv(now - spec.retentionSeconds, spec.bucketSeconds) - 1 }
+
     /// Which tier and bucket index hold time `t` given the current watermark; nil when older than all retention.
     func place(_ t: Int64) -> (tier: Int, index: Int64)? {
         for (i, spec) in configuration.tiers.enumerated() {
@@ -138,8 +141,7 @@ struct UserTrafficHistory: Sendable {
         watermark = now
         for i in tiers.indices where !configuration.tiers[i].keepsForever {
             let spec = configuration.tiers[i]
-            let threshold = floorDiv(now - spec.retentionSeconds, spec.bucketSeconds) - 1
-            for (b, entries) in tiers[i].takeAged(through: threshold) where i + 1 < tiers.count {
+            for (b, entries) in tiers[i].takeAged(through: agedIndex(of: spec, at: now)) where i + 1 < tiers.count {
                 tiers[i + 1].rollIn(entries, at: b * spec.bucketSeconds / configuration.tiers[i + 1].bucketSeconds, cap: keyCaps[i + 1])
             }
         }

@@ -86,6 +86,23 @@ struct HistorySwitchTrafficTests {
         await next.close()
     }
 
+    @Test("with the history off the monitor goes on showing connections after a clock that ran ahead is set back")
+    func theMonitorGoesOnAfterTheClockIsSetBack() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let hub = try #require(rig.hub)
+        hub.setRecording(false)
+        let (right, ahead, after) = (rig.clock.now(), UUID(), UUID())
+        rig.clock.advance(by: 30 * 86_400)
+        try await rig.admit(ahead)
+        _ = try await hub.settled()
+        rig.clock.setWallClock(to: right)
+        try await rig.admit(after)
+        let live = try #require(try await hub.settled().live)
+        #expect(Set(live.connections(limit: 10, scope: .user(rig.user)).map(\.connectionID)) == [ahead.uuidString, after.uuidString])
+        #expect(live.now == Int64(right.timeIntervalSince1970))
+    }
+
     @Test("a connection whose row was closed while the history was off goes on counting when it is switched on")
     func bytesOfARowClosedMeanwhileCount() async throws {
         let rig = try FeedRig.make(scratch: scratch)

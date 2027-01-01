@@ -18,7 +18,7 @@ extension UserTrafficHistory {
             hiddenFacts.insert(conn.facts)
             let keys = [conn.processKey, conn.hostKey, conn.domainKey, conn.ruleKey].filter { $0 != Self.none }
             for (t, c) in conn.ledger {
-                guard let p = place(t) else { continue }
+                guard let p = bucket(holding: keys, at: t) else { continue }
                 for k in keys { unbump(p, k, c, spilled: conn.overflowed[t]?[k] ?? Counters()) }
                 let anon = Counters(bytesIn: c.bytesIn, bytesOut: c.bytesOut, connections: c.connections)
                 if !anon.isZero { bump(p, Self.hiddenKey, anon) }

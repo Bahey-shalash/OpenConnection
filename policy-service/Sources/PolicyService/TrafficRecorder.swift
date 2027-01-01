@@ -237,6 +237,7 @@ actor TrafficRecorder {
             failedJobs += 1
             return
         }
+        live?.follow(clock: Int64(clock.now().timeIntervalSince1970))
         switch job {
         case .decision(let event): record(event)
         case .report(let report, let at): record(report, at: at)
