@@ -11,7 +11,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
 @MainActor @Observable public final class MonitorScreenModel {
     public let feed: MonitorFeed
     public var writePreferences: (AppSettings.Monitor) -> Void = { _ in }
-    public var filter: MonitorFilter = .all { didSet { if filter != oldValue { fetchBehindTheCut() } } }
+    public var filter: MonitorFilter = .all { didSet { if filter != oldValue { narrowingChanged() } } }
     /// Only connections through iCloud Private Relay (the map's Private Relay pill).
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
@@ -26,7 +26,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public var mapOnHome = false
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
-    public var search = "" { didSet { if search != oldValue { fetchBehindTheCut() } } }
+    public var search = "" { didSet { if search != oldValue { narrowingChanged() } } }
     public var pendingHide: MonitorRow?
     #if OPENCONNECTION_DEVELOPMENT
         /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
@@ -46,7 +46,8 @@ public enum MonitorCentre: Sendable { case map, log, none }
         feed.readNarrowing = { [unowned self] in (self.filter, self.search) }
     }
     /// A list that was cut does not hold everything it may now be narrowed to.
-    private func fetchBehindTheCut() {
+    private func narrowingChanged() {
+        linkShowsLocal = false
         if feed.isCut { Task { await refresh() } }
     }
 
@@ -77,9 +78,15 @@ public enum MonitorCentre: Sendable { case map, log, none }
         set { edit { $0.showLog = newValue } }
     }
     public var includeLocalNetwork: Bool {
-        get { feed.readPreferences().includeLocalNetwork }
-        set { edit { $0.includeLocalNetwork = newValue } }
+        get { linkShowsLocal || feed.readPreferences().includeLocalNetwork }
+        set {
+            linkShowsLocal = false
+            edit { $0.includeLocalNetwork = newValue }
+        }
     }
+    /// What a link asks for may be on the local network. It shows for as long as the filter and the search stay as the link set them, and the
+    /// switch is left as the person set it.
+    var linkShowsLocal = false
     public var myLocation: AppSettings.ManualLocation? {
         get { feed.readPreferences().myLocation }
         set { edit { $0.myLocation = newValue } }

@@ -259,6 +259,16 @@ struct DestinationsScreenModelTests {
         #expect(!graph.monitor.narrowedBy.contains(tr("No local network")))
     }
 
+    @Test("a link shows the local network for the visit and leaves the switch as the person set it")
+    func aLinkLeavesTheLocalNetworkSwitchAlone() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.includeLocalNetwork = false
+        graph.destinationsScreen.showConnections(record("192.168.1.5"), toThisSiteOnly: true)
+        #expect(!graph.monitor.feed.readPreferences().includeLocalNetwork)
+        graph.monitor.search = ""
+        #expect(!graph.monitor.includeLocalNetwork)
+    }
+
     @Test("\"Show in History\" searches for the site and picks its row")
     func showInHistoryPicksTheRow() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())

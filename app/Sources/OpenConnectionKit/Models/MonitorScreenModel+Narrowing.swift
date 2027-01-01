@@ -56,10 +56,9 @@ extension MonitorScreenModel {
     public func show(site: String?, app: String?, lastSeen: Date?, asLog: Bool, now: Date) {
         filter = .all
         onlyPrivateRelay = false
-        // What is asked for may be on the local network, which a switch left off would hide.
-        if !includeLocalNetwork { includeLocalNetwork = true }
         geo.clearSelection()
         search = site ?? app ?? ""
+        linkShowsLocal = true
         // "What did it do last night" needs a day at least, and what is asked for has to be inside the range.
         var wanted = asLog && Self.order(range) < Self.order(.day) ? MonitorRange.day : range
         if let lastSeen {

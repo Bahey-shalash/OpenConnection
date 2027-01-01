@@ -112,7 +112,10 @@ extension AppGraph {
             (monitor.page, monitor.window, monitor.filter, monitor.search) = (map.page, map.window, map.filter, map.search)
             (monitor.onlyPrivateRelay, monitor.mapLook, monitor.camera) = (map.onlyPrivateRelay, map.look, map.camera)
             if let range = map.range, range != monitor.range { monitor.range = range }
-            if let local = map.includeLocalNetwork, local != monitor.includeLocalNetwork { monitor.includeLocalNetwork = local }
+            // Going back to where a link led shows the local network again, and does not turn the switch on by that.
+            if let local = map.includeLocalNetwork, local != monitor.includeLocalNetwork {
+                if local { monitor.linkShowsLocal = true } else { monitor.includeLocalNetwork = false }
+            }
         }
     }
 }
