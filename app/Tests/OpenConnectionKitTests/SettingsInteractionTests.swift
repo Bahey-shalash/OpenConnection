@@ -1,7 +1,9 @@
+import AppKit
 import Carbon.HIToolbox
 import Foundation
 import PolicyCore
 import PortsTestSupport
+import SwiftUI
 import Testing
 @testable import OpenConnectionKit
 
@@ -193,6 +195,34 @@ struct SettingsInteractionTests {
         sim.port = "443"
         sim.address = "12"
         #expect(sim.addressProblem != nil)
+    }
+
+    /// The digits up to the last one that still made a port were kept: "70000" became 7000 without a word.
+    @Test("a number that is no port is refused, and not cut to one that is", arguments: [("70000", UInt16(0)), ("8443", 8443)])
+    func typedPortIsKeptOrRefused(typed: String, kept: UInt16) throws {
+        let graph = AppGraph.testing()
+        graph.store.settings.dns.primary = DNSResolverChoice(dnsProtocol: .tls, host: "dns.example.org")
+        graph.store.settings.dns.enabled = true
+        let size = NSSize(width: 900, height: 1400)
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer {
+            window.contentViewController = nil
+            window.close()
+        }
+        window.contentViewController = NSHostingController(rootView: DNSPane().appParts(graph))
+        window.setContentSize(size)
+        window.layoutIfNeeded()
+        func fields(_ view: NSView) -> [NSTextField] { (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields) }
+        // The server, the address to reach it by, and then the port.
+        let content = try #require(window.contentView)
+        let port = try #require(fields(content).dropFirst(2).first)
+        #expect(window.makeFirstResponder(port))
+        let editor = try #require(port.currentEditor() as? NSTextView)
+        for digit in typed { editor.insertText(String(digit), replacementRange: editor.selectedRange()) }
+        window.makeFirstResponder(nil)
+        #expect(graph.store.settings.dns.primary.port == kept)
+        #expect(graph.store.settings.dns.primary.validate().isEmpty == (kept != 0))
     }
 
     @Test("a local range that cannot be added says why")

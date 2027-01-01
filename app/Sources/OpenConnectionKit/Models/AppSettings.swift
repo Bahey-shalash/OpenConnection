@@ -572,6 +572,12 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         let h = host.trimmingCharacters(in: .whitespaces)
         return dnsProtocol == .https ? URL(string: url.trimmingCharacters(in: .whitespaces))?.host ?? h : h
     }
+    /// The port as it is typed. A number that is none becomes 0, which `validate` refuses: what was typed before its last digit is a port too,
+    /// and one that nobody meant.
+    var typedPort: Int? {
+        get { port.map(Int.init) }
+        set { port = newValue.map { UInt16(exactly: $0) ?? 0 } }
+    }
     /// DoH has no port of its own: the URL names it.
     var hasPortField: Bool { dnsProtocol != .https }
     /// Check against the same constraints the resolver package enforces: valid host, port, HTTPS URL, 32-byte SPKI pin.

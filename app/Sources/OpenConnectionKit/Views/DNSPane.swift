@@ -253,7 +253,7 @@ private struct ResolverEditor: View {
                     }
                     if choice.hasPortField {
                         field("Server port") {
-                            TextField("", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
+                            TextField("", value: $choice.typedPort, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
                         }
                     }
                     if choice.dnsProtocol == .https { field("Server URL") { TextField("", text: $choice.url) } }
