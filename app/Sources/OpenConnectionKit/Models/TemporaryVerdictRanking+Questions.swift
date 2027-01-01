@@ -16,8 +16,16 @@ extension TemporaryVerdictRanking {
         /// The server's port; for an incoming connection the one of this Mac.
         var port: UInt16?
         var user = getuid()
-        /// Asked without the signature of a program that is not always recognised by it.
-        var isBare = false
+        /// The programs of it that are asked about without their signature, which the filter may not be able to check.
+        var bare: Set<String> = []
+        var isBare: Bool { !bare.isEmpty }
+        /// Asked about the same program in another folder.
+        var isMoved = false
+        var moved: Probe {
+            var probe = self
+            probe.isMoved = true
+            return probe
+        }
     }
 
     /// The probes, and of the rules in force those that match one of them. So neither thousands of places nor thousands of rules about other
@@ -37,21 +45,22 @@ extension TemporaryVerdictRanking {
         }
         let claimed = claim(verdict, connections, paths, others, aiming: aiming)
         if rules.count > individual.count { others += packed(at: claimed.probes, asksLists: asksLists) }
-        let asked = narrowed(claimed.probes + unsigned(claimed.probes), others, about: verdict, byName: asksLists)
+        let asked = narrowed(claimed.probes + unsigned(claimed.probes, verdict), others, about: verdict, byName: asksLists)
         return (asked.probes, asked.rules, claimed.isWhole)
     }
-    /// A signature read from the file is not proof of what the filter will see, and some programs it saw with theirs and without. What is said of
-    /// such a program has to hold both ways.
-    private func unsigned(_ probes: [Probe]) -> [Probe] {
-        probes.filter { probe in
-            [probe.path, probe.via].compactMap { $0 }.contains { path in
-                let identity = identity(path)
-                return !subject(path).isSettled && (identity.codeIdentifier != nil || identity.teamIdentifier != nil)
-            }
-        }.map { probe in
+    /// The filter passes a signature on only where it can check the running program, which an update in place puts an end to. A block has to hold
+    /// then too. An allow does for a program that was seen like that, or that it names by path; else the person is asked again.
+    private func unsigned(_ probes: [Probe], _ verdict: Rule) -> [Probe] {
+        func isUncertain(_ path: String, _ name: IdentityPattern?) -> Bool {
+            let (identity, subject) = (identity(path), subject(path))
+            guard identity.codeIdentifier != nil || identity.teamIdentifier != nil else { return false }
+            return verdict.action == .deny || !subject.isSettled && (subject.seen != nil || name?.teamIdentifier == nil)
+        }
+        return probes.compactMap { probe in
             var probe = probe
-            probe.isBare = true
-            return probe
+            if isUncertain(probe.path, verdict.process) { probe.bare.insert(probe.path) }
+            if let via = probe.via, isUncertain(via, verdict.helper) { probe.bare.insert(via) }
+            return probe.isBare ? probe : nil
         }
     }
     /// The entries of long lists at the places asked, from their tables: going through the lists would take far longer than a click may.

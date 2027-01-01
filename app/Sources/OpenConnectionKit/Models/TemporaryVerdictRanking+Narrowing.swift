@@ -76,13 +76,13 @@ extension TemporaryVerdictRanking {
         var transport: Transport
         var protocolNumber: UInt32?
         var about: Bool
-        var isBare: Bool
+        var bare: Set<String>
         var rules: Set<Int>
         var name: String?
         var address: String?
         init(_ probe: Probe, about: Bool, rules: Set<Int>) {
             (path, via, user, direction, transport) = (probe.path, probe.via, probe.user, probe.direction, probe.transport)
-            (protocolNumber, self.about, self.rules, isBare) = (probe.protocolNumber, about, rules, probe.isBare)
+            (protocolNumber, self.about, self.rules, bare) = (probe.protocolNumber, about, rules, probe.bare)
         }
     }
     /// Numbers what rules say, whatever place they say it about. Only how deep a name is counts for the ranking.

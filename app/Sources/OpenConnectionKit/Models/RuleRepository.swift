@@ -177,18 +177,25 @@ import PolicyWire
         guard let index = policy.rules.position(ofID: rule.id) else { throw StoreError.notFound }
         var candidate = policy
         candidate.rules[index] = rule
+        let second = policy.rules.second(after: rule)
+        let dropped = second == nil && !policy.rules.isSecond(rule.id) ? self.rule(rule.id + RulePair.suffix)?.id : nil
+        if let second, let place = candidate.rules.position(ofID: second.id) { candidate.rules[place] = second }
+        if let dropped { candidate.rules.removeRules(withIDs: [dropped]) }
         try commit(candidate)
-        var meta = metadata(for: rule.id)
-        meta.modifiedAt = now
-        ruleMetadata[rule.id] = meta
-        emit([.upsertRule(rule)])
+        for id in [rule.id, second?.id].compactMap({ $0 }) {
+            var meta = metadata(for: id)
+            meta.modifiedAt = now
+            ruleMetadata[id] = meta
+        }
+        if let dropped { ruleMetadata[dropped] = nil }
+        emit([rule, second].compactMap { $0 }.map { .upsertRule($0) } + (dropped.map { [.deleteRule(id: $0)] } ?? []))
         persist()
     }
     public func setEnabled(_ enabled: Bool, ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
         // Only what changes counts as modified and is sent: "Recent Changes" lists rules by that date.
-        let changed = policy.rules.rules(withIDs: Set(ruleIDs)).filter { ($0.enabled != false) != enabled }.map(\.id)
+        let changed = policy.rules.rules(withIDs: Set(policy.rules.withPartners(ruleIDs))).filter { ($0.enabled != false) != enabled }.map(\.id)
         candidate.rules.setEnabled(enabled ? nil : false, of: Set(changed))
         try commit(candidate)
         for id in changed {
@@ -201,6 +208,7 @@ import PolicyWire
     }
     public func delete(ruleIDs: [String]) throws {
         try guardEditing()
+        let ruleIDs = policy.rules.withPartners(ruleIDs)
         let ids = Set(ruleIDs)
         var candidate = policy
         candidate.rules.removeRules(withIDs: ids)
@@ -220,7 +228,7 @@ import PolicyWire
         }
     }
     public func approve(ruleIDs: [String]) {
-        for id in ruleIDs {
+        for id in policy.rules.withPartners(ruleIDs) {
             var m = metadata(for: id)
             m.approved = true
             ruleMetadata[id] = m
@@ -231,7 +239,7 @@ import PolicyWire
     public func makePermanent(ruleIDs: [String]) throws {
         try guardEditing()
         var candidate = policy
-        let changed = policy.rules.rules(withIDs: Set(ruleIDs)).filter { ($0.lifetime?.kind ?? .forever) != .forever }.map(\.id)
+        let changed = policy.rules.rules(withIDs: Set(policy.rules.withPartners(ruleIDs))).filter { ($0.lifetime?.kind ?? .forever) != .forever }.map(\.id)
         for id in changed { if let i = candidate.rules.position(ofID: id) { candidate.rules[i].lifetime = nil } }
         try commit(candidate)
         for id in changed {
@@ -242,30 +250,8 @@ import PolicyWire
         emit(changed.compactMap { id in rule(id).map { .upsertRule($0) } })
         persist()
     }
-    /// Whether a rule names a group that is gone, of which nobody knows any more whether it was on.
-    func hasLostGroup(_ rule: Rule) -> Bool { rule.groupID.map { id in !groups.contains { $0.id == id } } ?? false }
-    /// Brings an expired temporary rule back as a permanent one. Its group or its profile may be gone by now. Without one of them it is kept
-    /// switched off, as when the profile was deleted: for every profile it would hold for more than it was made for, and out of a group that
-    /// was off it would begin to hold.
-    @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
-        guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
-        rule.lifetime = nil
-        rule.id = UUID().uuidString
-        rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
-        let (lostGroup, lostProfile) = (hasLostGroup(rule), rule.profileID.map { id in !profiles.contains { $0.id == id } } ?? false)
-        if lostGroup { rule.groupID = nil }
-        if lostProfile { rule.profileID = nil }
-        let isStray = lostGroup || lostProfile
-        if isStray { rule.enabled = false }
-        let added = try add(rule, approved: !isStray)
-        expiredTemporary.removeAll { $0.id == ruleID }
-        return added
-    }
-    public func dismissExpired(_ ruleID: String) {
-        expiredTemporary.removeAll { $0.id == ruleID }
-        persist()
-    }
     public func recordUse(ruleID: String, at date: Date? = nil) {
+        let ruleID = policy.rules.isSecond(ruleID) ? RulePair.first(of: ruleID) : ruleID
         guard policy.rules.position(ofID: ruleID) != nil else { return }
         var m = metadata(for: ruleID)
         m.lastUsedAt = date ?? now
@@ -324,11 +310,19 @@ import PolicyWire
         // The service sends every rule's usage every few seconds, mostly as before. Going through all rules, which blocklists make many, and
         // telling every view about each entry is only for what is new.
         var fresh: [String: RuleMetadata] = [:]
+        let entries = policy.rules.addedUp(entries)
         for e in entries {
             var m = ruleMetadata[e.ruleID] ?? RuleMetadata(createdAt: .distantPast)
             m.lastUsedAt = e.lastMatch > 0 ? Date(timeIntervalSince1970: TimeInterval(e.lastMatch)) : nil
             m.useCount = Int(min(e.matchCount, UInt64(Int.max)))
             if m != ruleMetadata[e.ruleID] { fresh[e.ruleID] = m }
+        }
+        // The service names every rule it has a count of. The counts of the others were erased, there or with its statistics.
+        let counted = Set(entries.map(\.ruleID))
+        for (id, old) in ruleMetadata where (old.useCount > 0 || old.lastUsedAt != nil) && !counted.contains(id) {
+            fresh[id] = old
+            fresh[id]?.lastUsedAt = nil
+            fresh[id]?.useCount = 0
         }
         guard !fresh.isEmpty else { return }
         let known = policy.rules.rules(withIDs: Set(fresh.keys)).map(\.id)
@@ -336,5 +330,40 @@ import PolicyWire
         var all = ruleMetadata
         for id in known { all[id] = fresh[id] }
         ruleMetadata = all
+    }
+}
+
+// MARK: rules whose time ran out
+
+extension RuleRepository {
+    /// Whether a rule names a group that is gone, of which nobody knows any more whether it was on.
+    func hasLostGroup(_ rule: Rule) -> Bool { rule.groupID.map { id in !groups.contains { $0.id == id } } ?? false }
+    /// Brings an expired temporary rule back as a permanent one. Its group or its profile may be gone by now. Without one of them it is kept
+    /// switched off, as when the profile was deleted: for every profile it would hold for more than it was made for, and out of a group that
+    /// was off it would begin to hold.
+    @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
+        guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
+        rule.lifetime = nil
+        rule.id = UUID().uuidString
+        rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
+        let (lostGroup, lostProfile) = (hasLostGroup(rule), rule.profileID.map { id in !profiles.contains { $0.id == id } } ?? false)
+        if lostGroup { rule.groupID = nil }
+        if lostProfile { rule.profileID = nil }
+        let isStray = lostGroup || lostProfile
+        if isStray { rule.enabled = false }
+        let (firstID, secondID) = (rule.id, ruleID + RulePair.suffix)
+        var pair = [rule]
+        if let old = expiredTemporary.first(where: { $0.id == secondID }) {
+            var second = rule
+            (second.id, second.process, second.helper) = (firstID + RulePair.suffix, old.process, old.helper)
+            pair.append(second)
+        }
+        try add(pair, approved: !isStray)
+        expiredTemporary.removeAll { $0.id == ruleID || $0.id == secondID }
+        return rule
+    }
+    public func dismissExpired(_ ruleID: String) {
+        expiredTemporary.removeAll { $0.id == ruleID || $0.id == ruleID + RulePair.suffix }
+        persist()
     }
 }

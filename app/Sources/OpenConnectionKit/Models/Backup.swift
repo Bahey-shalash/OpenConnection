@@ -160,13 +160,13 @@ public struct LoadedRules: Equatable, Sendable {
         let state = try store.repository.compactBackup()
         _ = try keepCopy()
         let before = store.settings
-        let count = store.rules.count
+        let count = store.rules.shownCount
         let notes = try store.repository.importBackup(data, chosenFile: true, hasAccount: hasAccount)
         beforeLoad = state
         afterLoad = contents
         goBackCopyPath = nil
         loaded = LoadedRules(
-            fileName: name, rulesBefore: count, rulesAfter: store.rules.count, changedProtection: !before.protectedChanges(to: store.settings).isEmpty,
+            fileName: name, rulesBefore: count, rulesAfter: store.rules.shownCount, changedProtection: !before.protectedChanges(to: store.settings).isEmpty,
             ownerNotes: notes)
     }
     /// The service can still refuse what was loaded. It then shows what it holds again, and the page must not say that the file is in.
@@ -304,7 +304,7 @@ public struct LoadedRules: Equatable, Sendable {
     public var newRules: Int {
         guard let policy = preview?.configuration.policy else { return 0 }
         let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
-        return policy.rules.individual.count { $0.isApproved == false && $0.groupID.map(lists.contains) != true }
+        return policy.rules.individual.count { $0.isApproved == false && $0.groupID.map(lists.contains) != true && !policy.rules.isSecond($0.id) }
     }
     /// What the review page says about a file of another version of the format.
     var versionNote: String? {

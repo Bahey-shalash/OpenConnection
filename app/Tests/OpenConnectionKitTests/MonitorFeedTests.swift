@@ -12,6 +12,8 @@ import Testing
     private func makeFeed() -> MonitorFeed {
         let model = MonitorScreenModel(clock: clock)
         model.feed.trafficSource = traffic
+        // The feed outlives the model here.
+        model.feed.readNarrowing = { (.all, "") }
         return model.feed
     }
 
@@ -131,7 +133,7 @@ import Testing
 
     private let recognised = SeenProgram.seen("/opt/tool", as: CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345"))
 
-    @Test("how the filter recognised the programs is handed on once for each change, by a quiet poll too")
+    @Test("how the filter recognised the programs is handed on once for each change")
     func seenProgramsAreHandedOnWhenTheyChange() async {
         traffic.seen = SeenProgramsReply(revision: UUID(), programs: [recognised])
         let model = MonitorScreenModel(clock: clock)
@@ -144,24 +146,34 @@ import Testing
             await feed.refresh(background: false)
             clock.advance(by: 30)
         }
-        #expect(handed == [[recognised]])
+        #expect(handed == [[recognised]] && traffic.seenQueries.count == 1)
         traffic.seen = SeenProgramsReply(revision: UUID(), programs: [])
-        await feed.refresh(background: true)
+        await feed.refresh(background: false)
         #expect(handed == [[recognised], []], "a service that started again has seen nothing yet")
     }
 
-    @Test("a service without that call is not asked with every poll, and the connections are read all the same")
-    func anOlderServiceIsNotAskedForSeenProgramsEachTime() async {
+    // macOS drops the connection to a service that is sent a call it does not know.
+    @Test("a service without that call is never asked, and the connections are read all the same")
+    func anOlderServiceIsNotAskedForSeenPrograms() async {
         let feed = makeFeed()
-        for _ in 0..<5 {
-            await feed.refresh(background: true)
+        for _ in 0..<3 {
+            await feed.refresh(background: false)
             clock.advance(by: 30)
         }
-        #expect(traffic.seenQueries.count == 1)
-        #expect(traffic.connectionCalls == 5 && feed.hasData)
-        clock.advance(by: 300)
-        await feed.refresh(background: true)
-        #expect(traffic.seenQueries.count == 2)
+        #expect(traffic.seenQueries.isEmpty && feed.hasData)
+    }
+
+    @Test("the rows show before the service answers how it recognised the programs")
+    func noRowWaitsForSeenPrograms() async throws {
+        traffic.rows = [try FakeTraffic.row("a", process: "/opt/tool", host: "a.example", domain: "a.example", lastSeen: 999_990)]
+        traffic.seen = SeenProgramsReply(revision: UUID(), programs: [recognised])
+        let model = MonitorScreenModel(clock: clock)
+        let feed = model.feed
+        feed.trafficSource = traffic
+        var shown: Int?
+        feed.seenPrograms.onChange = { _ in shown = feed.connections.count }
+        await feed.refresh(background: false)
+        #expect(shown == 1)
     }
 
     @Test("what one service saw is forgotten with it")
@@ -170,13 +182,14 @@ import Testing
         let feed = makeFeed()
         var known: [SeenProgram] = []
         feed.seenPrograms.onChange = { known = $0 }
-        await feed.refresh(background: true)
+        await feed.refresh(background: false)
         #expect(known == [recognised])
         let next = FakeTraffic()
+        next.seen = SeenProgramsReply(revision: UUID(), programs: [])
         feed.trafficSource = next
         #expect(known.isEmpty)
         clock.advance(by: 30)
-        await feed.refresh(background: true)
+        await feed.refresh(background: false)
         #expect(next.seenQueries == [nil], "it is asked for all it has")
     }
 }

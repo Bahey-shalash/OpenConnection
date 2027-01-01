@@ -180,6 +180,7 @@ public actor PolicyCoordinator {
 
     /// After the history was erased: `explain` no longer tells which names were looked up, and nothing which programs connected.
     func forgetWhatWasSeen() { (observedAliases, seen) = (ObservedAliases(), SeenProgramTable()) }
+    var seenRevision: UUID { seen.revision }
     func seenPrograms(_ query: SeenProgramsQuery, for viewer: UInt32, systemAccounts: Bool) -> SeenProgramsReply {
         seen.answer(query, for: viewer, systemAccounts: systemAccounts)
     }

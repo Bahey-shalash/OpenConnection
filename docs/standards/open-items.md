@@ -118,8 +118,8 @@ in rule-status.md.
 - An answer to a question that came too late is a plain rule. For a program that is signed without a developer certificate it holds the path and the
   identifier only, like a rule made by hand, so another program put in its place matches it without a warning.
 - A rule by signature holds a program only while the filter can check it against the running program. When that fails later, for example for an app
-  that runs on while its file is replaced, a block by signature does not match until the app starts again, and the mode decides. This is so for
-  answers to questions as for Allow and Block. From then on the app names such a program by path in new rules (F42), but it does not change old ones.
+  that runs on while its file is replaced, a rule by signature alone does not match until the app starts again, and the mode decides. This is so for
+  answers to questions, for rules made by hand and for Allow, where the person is asked again. Block names the program by path as well (F42).
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and a lookup failed in that gap in the VM. The
   delay grew from about 0 to 72 seconds over repeated kills and was 10 seconds right after an update, so it looks like macOS's own back-off; the cause is
   not confirmed. The proxy cannot act until it is restarted.

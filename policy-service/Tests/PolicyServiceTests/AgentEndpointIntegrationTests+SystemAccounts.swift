@@ -63,6 +63,8 @@ extension AgentEndpointIntegrationTests {
         let usage = try await h.agentDecode([RuleUsageEntry].self, agent) { $0.ruleUsage(withReply: $1) }
         #expect(news.programs.first?.newServers.map(\.hosts) == [1], "one server, however many accounts reached it")
         #expect(overview.activeConnections == history.connections.count)
+        let seen = try await read(SeenProgramsReply.self, SeenProgramsQuery(), h, agent) { $0.seenPrograms?(payload: $1, withReply: $2) }
+        #expect(overview.seenPrograms == seen.revision, "an app knows by it that it can ask, and whether there is anything new")
         return (
             [
                 "top": top.reduce(0) { $0 + $1.totals.bytesIn }, "series": series.reduce(0) { $0 + $1.totals.bytesIn }, "overview": overview.all.bytesIn,

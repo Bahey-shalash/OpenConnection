@@ -202,6 +202,7 @@ extension RuleSidebarItem {
     }
     /// Selects a rule and asks the list to scroll to it, clearing what hides it.
     public func reveal(_ id: String, in item: RuleSidebarItem) -> Revealed {
+        let id = repository.rules.isSecond(id) ? RulePair.first(of: id) : id
         var result = Revealed.shown
         if !ruleRows(item).ids.contains(id) {
             let (oldSearch, oldQuery, oldKind) = (search, queries[item.id], changeKind)

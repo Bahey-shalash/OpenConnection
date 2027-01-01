@@ -128,6 +128,7 @@ extension TemporaryVerdictsTests {
         let change = ranking.change(for: verdict, over: row)
         #expect(change.add.priority == RulePriority.high)
         #expect(ranking.work.engines <= 2, "\(ranking.work.engines) engines")
-        #expect(ranking.work.questions <= 8, "\(ranking.work.questions) questions")
+        // A block is ranked by path and by signature.
+        #expect(ranking.work.questions <= 12, "\(ranking.work.questions) questions")
     }
 }

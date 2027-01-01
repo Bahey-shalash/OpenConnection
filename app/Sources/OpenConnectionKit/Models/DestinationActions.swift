@@ -37,14 +37,11 @@ public struct DestinationStatus: Equatable, Sendable {
         for record in records {
             let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
             let named = !IPAddressSyntax.isValid(record.destination)
-            let decisions = (subjects[record.processPath] ?? AppSubject(path: record.processPath)).appearances.map { process in
-                engine.evaluate(
-                    Flow(
-                        id: "destination-" + record.key, process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: address,
-                        remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID, timestamp: now))
-            }
-            // Blocked is said only of a program that is blocked however the filter sees it.
-            let d = decisions.first { $0.action != .deny } ?? decisions[0]
+            let d = engine.evaluate(
+                Flow(
+                    id: "destination-" + record.key, process: (subjects[record.processPath] ?? AppSubject(path: record.processPath)).process,
+                    userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: record.ports.first ?? 443,
+                    verifiedHostnames: named ? [record.destination] : nil, profileID: profileID, timestamp: now))
             let decided = d.selectionStatus != .operationMode && d.selectionStatus != .filterDisabled && d.selectionStatus != .unresolved
             guard decided, d.action != .ask else {
                 result[record.key] = .unknown
@@ -109,8 +106,11 @@ extension RuleRepository {
                 return false
             }
             if process.codeIdentifier == nil { return AppSubject.isSame(process.path, record.processPath) }
-            let signed = subject(of: record.processPath, signature: readSignature).claimedPattern(pathOnly: false)
-            return signed.path == nil && process == signed
+            // One by its path as well is of this program alone too.
+            guard process.path == nil || AppSubject.isSame(process.path, record.processPath) else { return false }
+            var signed = process
+            signed.path = nil
+            return signed == subject(of: record.processPath, signature: readSignature).signed
         }
     }
 
@@ -299,9 +299,11 @@ extension RuleRepository {
         try guardEditing()
         let target = Self.exactDestination(record.destination)
         let pair = pair(record, target, readSignature: readSignature)
-        let rule = rule(.deny, record, target)
+        let rule = rule(.deny, record, target, IdentityPattern(path: record.processPath))
         let opposing = rules.filter { $0.action == .allow && $0.enabled != false && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id)
-        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) && Self.isNamedAlike($0, rule) }
+        let existing = rules.individual.first {
+            $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) && Self.isNamedAlike($0, rule) && !rules.isSecond($0.id)
+        }
         return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
     }
 
@@ -315,13 +317,13 @@ extension RuleRepository {
         if let profileID, !profiles.contains(where: { $0.id == profileID }) { throw StoreError.notFound }
         let target = Self.exactDestination(record.destination)
         let pair = pair(record, target, readSignature: readSignature)
-        var rule = rule(.allow, record, target)
+        var rule = rule(.allow, record, target, self.pattern(for: record.processPath, signature: readSignature))
         let opposing =
             profileID == nil
             ? rules.filter { $0.action == .deny && $0.enabled != false && $0.profileID == nil && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id) : []
         let existing = rules.first {
             $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && Self.isNamedAlike($0, rule)
-                && ($0.priority ?? 0) >= Self.destinationAllowPriority
+                && ($0.priority ?? 0) >= Self.destinationAllowPriority && !rules.isSecond($0.id)
         }
         rule.priority = Self.destinationAllowPriority
         rule.profileID = profileID
@@ -337,46 +339,47 @@ extension RuleRepository {
         isAboutWhatGoesOut(r) && r.lifetime == nil && r.transport == nil && r.protocolNumber == nil
     }
 
-    private func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {
+    private func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination, _ process: IdentityPattern) -> Rule {
         var rule = Rule(id: UUID().uuidString, action: action, priority: RulePriority.regular, destination: target)
-        rule.process = pattern(for: record.processPath)
+        rule.process = process
         rule.direction = .outgoing
         rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         return rule
     }
 
-    /// Ranks `rule` against the rules in force, as the menu bar and the Map do, and saves it, or `existing` at that rank where there is one.
-    /// Says so when a rule that is not this action's to touch still decides.
+    /// Ranks `rule` against the rules in force, as the menu bar and the Map do, and saves it, as `existing` where there is one: that keeps its
+    /// notes, and a rank it was given. Says so when a rule that is not this action's to touch still decides.
     private func decide(
         _ rule: Rule, for record: DestinationRecord, existing: Rule?, removing: [String], readSignature: @escaping (String) -> CodeSignatureInfo?
     ) throws -> Rule {
-        let profile = rule.profileID ?? activeProfileID
         let connections = Self.connections(of: record, at: now)
         func ranking() -> TemporaryVerdictRanking? {
-            var ranking = self.ranking(inProfile: profile, readSignature: readSignature)
+            var ranking = self.ranking(inProfile: rule.profileID ?? activeProfileID, readSignature: readSignature, isIntact: CodeSignatureInfo.isIntact)
             ranking?.programs = [record.processPath]
             return ranking
         }
-        let change = ranking()?.change(for: rule, over: connections, removing: removing, keeping: existing?.id)
-        let ranked = change?.add ?? rule
-        var kept = ranked
-        if var old = existing {
-            old.enabled = nil
-            old.priority = max(old.priority ?? RulePriority.regular, (change?.bare ?? ranked).priority ?? RulePriority.regular)
-            if old != existing { try update(old) }
-            kept = old
-            if change?.bare != nil { try add(ranked, approved: true) }
-        } else {
-            kept = try add(ranked, approved: true)
-            if let bare = change?.bare { try add(bare, approved: true) }
+        let change =
+            ranking()?.change(for: rule, over: connections, removing: removing + [existing?.id].compactMap { $0 })
+            ?? TemporaryVerdictRanking.Change(add: rule, remove: removing)
+        var (first, second, replaced) = (change.add, change.second, change.remove)
+        if let existing {
+            (first.id, first.notes) = (existing.id, existing.notes)
+            second?.id = RulePair.partner(of: existing.id)
+            let rank = max(first.priority ?? RulePriority.regular, existing.priority ?? RulePriority.regular)
+            first.priority = rank
+            let secondRank = max(second?.priority ?? RulePriority.regular, rank)
+            second?.priority = secondRank
+            replaced.removeAll { RulePair.first(of: $0) == existing.id }
         }
-        let replaced = change?.remove ?? removing
+        for rule in [first, second].compactMap({ $0 }) where self.rule(rule.id) != rule {
+            if self.rule(rule.id) == nil { try add(rule, approved: true) } else { try update(rule) }
+        }
         if !replaced.isEmpty { try delete(ruleIDs: replaced) }
-        if change?.isProven != true || existing != nil, ranking()?.holds(kept, for: connections) == false {
+        if !change.isProven, ranking()?.holds(first, for: connections) == false {
             let app = AppName.ofProcess(record.processPath)
             throw StoreError.invalid(rule.action == .allow ? tr("Another rule still blocks %@.", app) : tr("Another rule still allows %@.", app))
         }
-        return kept
+        return first
     }
     /// What the row stands for, as the ranking is asked about it: each address it was seen at, under its name.
     static func connections(of record: DestinationRecord, at now: Date) -> [MonitorConnection] {

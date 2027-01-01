@@ -23,9 +23,10 @@ struct VerdictRequest {
         return level == .process || paths.count == 1 ? connections.first?.processPath : nil
     }
 
-    /// The rule as asked for, before it is ranked against the rules in force. `naming` says how it names the program and its helper: by path
-    /// unless the filter is known to recognise them in a closer way (`RuleRepository.pattern(for:)`).
+    /// The rule as asked for, before it is ranked against the rules in force. A block names the program and its helper by path, and the ranking
+    /// adds their signatures; `naming` says how an allow names them (`RuleRepository.pattern(for:)`).
     func draft(at now: Date, session: () -> String?, naming: (String) -> IdentityPattern = { IdentityPattern(path: $0) }) throws -> Rule {
+        let naming = action == .deny ? { IdentityPattern(path: $0) } : naming
         let priority = duration == .permanent ? RulePriority.regular : RulePriority.high
         var rule = Rule(id: TemporaryVerdicts.originPrefix + UUID().uuidString, action: action, priority: priority)
         rule.process = program.map(naming)

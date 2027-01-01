@@ -282,7 +282,7 @@ extension TemporaryVerdictsTests {
         for action in [Action.deny, .allow, .deny, .allow, .deny, .allow] {
             #expect(v.apply(action: action, connections: [c], level: .host, title: "files.example.org", duration: .permanent))
             #expect(try verdict(toolFlow(to: "files.example.org", store), store) == action)
-            let own = store.rules.individual.filter { $0.destination?.value == "files.example.org" }
+            let own = store.rules.firsts.filter { $0.destination?.value == "files.example.org" }
             #expect(own.map(\.priority) == [0])
         }
     }
@@ -297,7 +297,7 @@ extension TemporaryVerdictsTests {
         #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .allow)
         #expect(v.apply(action: .deny, connections: [c], level: .host, title: "files.example.org", duration: .fiveMinutes))
         #expect(try verdict(toolFlow(to: "files.example.org", store), store) == .deny)
-        #expect(store.rules.individual.filter { $0.lifetime != nil }.count == 1, "the timed allow gave way")
+        #expect(store.rules.firsts.filter { $0.lifetime != nil }.map(\.action) == [.deny], "the timed allow gave way")
     }
 
     @Test("a verdict that cannot win says so")

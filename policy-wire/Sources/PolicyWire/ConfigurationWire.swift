@@ -408,11 +408,14 @@ public struct TrafficOverview: Codable, Equatable, Sendable {
     public var hidden: TrafficTotals
     public var activeConnections: Int
     public var watermark: Int64
-    public init(all: TrafficTotals, hidden: TrafficTotals, activeConnections: Int, watermark: Int64) {
+    /// The revision of `SeenProgramsReply`, so that it is asked for only when it changed. nil from a service that has no such call.
+    public var seenPrograms: UUID?
+    public init(all: TrafficTotals, hidden: TrafficTotals, activeConnections: Int, watermark: Int64, seenPrograms: UUID? = nil) {
         self.all = all
         self.hidden = hidden
         self.activeConnections = activeConnections
         self.watermark = watermark
+        self.seenPrograms = seenPrograms
     }
 }
 public struct RuleUsageEntry: Codable, Equatable, Sendable {

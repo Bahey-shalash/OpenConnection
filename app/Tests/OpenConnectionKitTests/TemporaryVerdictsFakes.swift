@@ -157,8 +157,6 @@ final class VerdictJudge {
         policy.rules = RuleList(rules)
         guard case .verdict(let action, let duration, let scope) = choice, var engine = try? PolicyEngine(policy: policy) else { return false }
         let decision = engine.evaluate(VerdictProbe.all[index].flow(at: now, session: "s1"))
-        // Two rules that name the program in different words cannot be ordered, so the person is asked there.
-        if decision.selectionStatus == .unresolved { return true }
         let decided = decision.ruleID
         guard let rule = rules.first(where: { $0.id == decided }), rule.action != action else { return false }
         // A rule for every app about one place is narrower than a block of a whole app, which nothing of the same rank gets past.
@@ -293,7 +291,7 @@ struct VerdictTable {
                 at: Self.now, session: { "s1" }, naming: { subject($0).pattern(pathOnly: false) })
         else { return false }
         let change = ranking.change(for: verdict, over: connections)
-        rules += [change.add, change.bare].compactMap { $0 }
+        rules += [change.add, change.second].compactMap { $0 }
         rules.removeAll { change.remove.contains($0.id) }
         if let subject = change.closes {
             for closed in TemporaryVerdictRanking.closed(rules, of: subject, comingInToo: true) {

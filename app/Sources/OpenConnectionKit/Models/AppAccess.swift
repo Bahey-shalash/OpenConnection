@@ -51,11 +51,14 @@ public struct AppSubject: Equatable, Sendable {
     public var isApple: Bool
     /// How the filter recognised it. nil: not seen since the service started.
     private(set) var seen: SeenProgram?
+    /// The developer's signature that the file shows, whatever the filter made of it.
+    private(set) var claim: IdentityPattern?
     public init(path: String, codeIdentifier: String? = nil, teamIdentifier: String? = nil, isApple: Bool = false) {
         self.path = path
         self.codeIdentifier = codeIdentifier
         self.teamIdentifier = teamIdentifier
         self.isApple = isApple
+        claim = ProgramNames(path: path, codeIdentifier: codeIdentifier, teamIdentifier: teamIdentifier, isTrusted: true).signed
     }
     /// What the file on disk says. Anyone can write a team into a signature that Apple issued no certificate for.
     init(path: String, signature: CodeSignatureInfo?) {
@@ -83,8 +86,6 @@ public struct AppSubject: Equatable, Sendable {
     }
     /// Whether the filter knows the program and never saw it in another way, so that `process` is all there is to ask about.
     var isSettled: Bool { seen.map { $0.varies != true } ?? false }
-    /// The program in every way the filter saw it.
-    var appearances: [ProcessIdentity] { seen?.varies == true ? [process, ProcessIdentity(path: path)] : [process] }
     /// Whether a rule names this program. A rule for any process names none.
     func isNamed(by pattern: IdentityPattern?) -> Bool {
         guard let pattern, pattern.path != nil || pattern.codeIdentifier != nil else { return false }
@@ -100,17 +101,21 @@ public struct AppSubject: Equatable, Sendable {
         guard let path, let other else { return path == other }
         return StablePathKey.isSameProgram(path, other)
     }
-    /// How a new rule names this program: by its developer's signature, which survives an update and a move, where the filter has always
-    /// recognised it by that, else by path. A signature that only the file shows may be one the filter never passes on, and the rule would match nothing.
-    func pattern(pathOnly: Bool) -> IdentityPattern {
-        guard isSettled, seen?.hasDeveloper == true else { return IdentityPattern(path: path) }
-        KnownPrograms.shared.learn(identifier: codeIdentifier, team: teamIdentifier, path: path)
-        return claimedPattern(pathOnly: pathOnly)
+    /// The program by its developer's signature, wherever it stands: as the filter checked it, else as the file shows it. nil without a developer.
+    var signed: IdentityPattern? { seen.flatMap { ProgramNames($0.identity).signed } ?? claim }
+    func names(pathOnly: Bool) -> ProgramNames {
+        var names = ProgramNames(path: path, codeIdentifier: nil, teamIdentifier: nil, isTrusted: false)
+        if !pathOnly { names.signed = signed }
+        return names
     }
-    /// The same by what the file says. Only to allow a program that has not connected yet: should the filter not confirm it, the person is asked.
-    func claimedPattern(pathOnly: Bool) -> IdentityPattern {
-        guard !pathOnly, let codeIdentifier, let teamIdentifier else { return IdentityPattern(path: path) }
-        return IdentityPattern(codeIdentifier: codeIdentifier, teamIdentifier: teamIdentifier, requireTrustedSignature: true)
+    /// How an allow names this program: by its developer's signature, which nobody else can show and which survives an update and a move, and
+    /// by path alone only without one, or where the filter was seen not to be able to check it. One that did not connect yet is asked about
+    /// should the filter not confirm what its file shows.
+    func pattern(pathOnly: Bool) -> IdentityPattern {
+        let isUnchecked = seen.map { $0.varies == true || !$0.hasDeveloper } ?? false
+        guard !pathOnly, !isUnchecked, let signed else { return IdentityPattern(path: path) }
+        KnownPrograms.shared.learn(identifier: signed.codeIdentifier, team: signed.teamIdentifier, path: path)
+        return signed
     }
 }
 
@@ -136,20 +141,16 @@ extension AppStanding {
         var result: [String: AppStanding] = [:]
         for subject in subjects {
             // 192.0.2.1 is reserved for documentation (RFC 5737), and `.invalid` never resolves (RFC 2606).
-            let decisions = subject.appearances.map { process in
-                engine.evaluate(
-                    Flow(
-                        id: "standing-" + subject.path, process: process, userID: getuid(), direction: .outgoing, transport: .tcp,
-                        remoteAddress: "192.0.2.1", remotePort: 443, verifiedHostnames: ["a-new-place.invalid"], profileID: profileID, timestamp: now))
-            }
-            // Blocked is said only of a program that is blocked however the filter sees it.
-            let decision = decisions.first { $0.action != .deny } ?? decisions[0]
+            let decision = engine.evaluate(
+                Flow(
+                    id: "standing-" + subject.path, process: subject.process, userID: getuid(), direction: .outgoing, transport: .tcp,
+                    remoteAddress: "192.0.2.1", remotePort: 443, verifiedHostnames: ["a-new-place.invalid"], profileID: profileID, timestamp: now))
             let own = named.filter { subject.isNamed(by: $0.process) }
             let decided = decision.ruleID.flatMap { id in own.first { $0.id == id } }
             var access = AppAccess(decision.action)
             if decision.noRuleMatched == true, allowApplePrograms, subject.isApple, !subject.process.isScriptingTool, access != .allow { access = .allow }
-            result[subject.path] = AppStanding(
-                access: access, ruleID: decided?.id, exceptions: own.filter { !coversWholeApp($0) && $0.direction != .incoming }.count)
+            let places = own.filter { !coversWholeApp($0) && $0.direction != .incoming && !policy.rules.isSecond($0.id) }
+            result[subject.path] = AppStanding(access: access, ruleID: decided?.id, exceptions: places.count)
         }
         return result
     }
@@ -159,31 +160,48 @@ extension RuleRepository {
     func subject(of path: String, signature: (String) -> CodeSignatureInfo?) -> AppSubject {
         AppSubject.of(path, seen: seenPrograms[path], signature: signature)
     }
-    /// How a new rule names the program at `path` (`AppSubject.pattern`). The file is not read: what only that claims makes no rule.
-    func pattern(for path: String) -> IdentityPattern {
-        subject(of: path) { _ in nil }.pattern(pathOnly: settings.alert.preferPathBasedRules)
+    /// How a rule that allows the program at `path` names it (`AppSubject.pattern`).
+    func pattern(for path: String, signature: (String) -> CodeSignatureInfo?) -> IdentityPattern {
+        subject(of: path, signature: signature).pattern(pathOnly: settings.alert.preferPathBasedRules)
+    }
+    /// The program as a choice about it has to take it. Where the filter could not check it, as after an update in place, its file is read after
+    /// all. If that is what its developer signed, the filter will know the program by it from the next start on, so what is chosen has to hold
+    /// both ways, and the rules by that signature are this program's too. A file that only carries somebody's signature gets no rule of theirs.
+    func chosen(
+        _ subject: AppSubject, signature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) },
+        isIntact: (String) -> Bool = CodeSignatureInfo.isIntact
+    ) -> AppSubject {
+        guard subject.seen?.hasDeveloper != true else { return subject }
+        let read = subject.claim == nil ? AppSubject(path: subject.path, signature: signature(subject.path)) : subject
+        guard let seen = subject.seen else { return read }
+        guard let claim = read.claim, isIntact(subject.path) else { return AppSubject(path: subject.path).recognised(as: seen) }
+        let identity = ProcessIdentity(
+            path: subject.path, codeIdentifier: claim.codeIdentifier, teamIdentifier: claim.teamIdentifier, signatureTrusted: true)
+        return read.recognised(as: SeenProgram(identity: identity, varies: true))
     }
     /// Decides for a whole app: replaces the rules that decided for it before, and keeps the ones for single places. nil forgets the decision,
     /// so the general choice applies again. Blocking wins over the places allowed one by one, because "blocked" has to mean blocked.
-    public func setAccess(_ access: AppAccess?, for subject: AppSubject, pathOnly: Bool) throws {
+    /// A block takes two rules where the program has a signature (`RulePair`).
+    public func setAccess(
+        _ access: AppAccess?, for subject: AppSubject, pathOnly: Bool, isIntact: (String) -> Bool = CodeSignatureInfo.isIntact
+    ) throws {
         try guardEditing()
+        let subject = chosen(subject, isIntact: isIntact)
         // What is switched off decides nothing now and can be switched on again, and another user's choice is not this person's to take back.
-        var old = rules.filter {
+        let old = rules.filter {
             AppStanding.coversWholeApp($0) && $0.enabled != false && ($0.userID == nil || $0.userID == getuid()) && subject.isNamed(by: $0.process)
         }
-        var new: Rule?
+        var new: [Rule] = []
         if let access {
             var rule = Rule(id: UUID().uuidString, action: access.action, priority: access == .block ? RulePriority.extraHigh : RulePriority.regular)
             rule.process = subject.pattern(pathOnly: pathOnly)
             // Blocking covers both directions. Allowing or asking covers only what the app itself starts.
             if access != .block { rule.direction = .outgoing }
             rule.notes = tr("Set on the Apps page.")
-            // A block by signature goes on holding the app in every other folder.
-            if access == .block, rule.process?.codeIdentifier == nil, !pathOnly { old.removeAll { $0.action == .deny && $0.process?.path == nil } }
-            new = rule
+            new = access == .block ? subject.names(pathOnly: pathOnly).rules(from: rule) : [rule]
         }
         // The new rule first: if it cannot be saved, the old decision still stands.
-        if let new { _ = try add(new, approved: true) }
+        try add(new, approved: true)
         if !old.isEmpty { try delete(ruleIDs: old.map(\.id)) }
         if access == .block { try closePlaces(of: subject) }
     }

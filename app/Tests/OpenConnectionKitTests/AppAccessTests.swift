@@ -233,14 +233,43 @@ extension AppAccessTests {
         let repository = repository()
         let subject = signed.recognised(as: seen(report))
         try repository.setAccess(access, for: subject, pathOnly: false)
-        if report != .checked { #expect(try answer(nil, in: repository) == access.action) }
-        if report != .unchecked { #expect(try answer(signature, in: repository) == access.action) }
+        // Allowed by a signature that the filter does not confirm after all, the app is asked about: another program may stand there.
+        let isBySignature = access == .allow && (report == .notYet || report == .checked)
+        #expect(try answer(nil, in: repository) == (isBySignature ? .ask : access.action))
+        #expect(try answer(signature, in: repository) == access.action)
         #expect(standing(subject, in: repository)?.access == access)
-        #expect(repository.rules.first?.process?.path == (report == .checked ? nil : signed.path))
+        #expect(repository.rules.first?.process?.path == (isBySignature ? nil : signed.path))
         let other: AppAccess = access == .allow ? .block : .allow
         try repository.setAccess(other, for: subject, pathOnly: false)
         #expect(standing(subject, in: repository)?.access == other)
-        #expect(repository.rules.count == 1, "the other choice takes its place")
+        #expect(repository.rules.firsts.count == 1, "the other choice takes its place")
+        #expect(try answer(signature, in: repository) == other.action)
+    }
+
+    @Test("a blocked app stays blocked when it is updated in place, moved, or started from another folder", arguments: Report.allCases)
+    private func aBlockGoesWithTheApp(report: Report) throws {
+        let repository = repository(.silentAllow)
+        try repository.setAccess(.block, for: signed.recognised(as: seen(report)), pathOnly: false) { _ in true }
+        #expect(try answer(nil, in: repository) == .deny, "the running program is no longer the file's")
+        #expect(try answer(signature, "/Volumes/Mail/Mail.app/Contents/MacOS/Mail", in: repository) == .deny)
+        #expect(repository.rules.count == 2 && repository.rules.firsts.map(\.process) == [IdentityPattern(path: signed.path)])
+        // By location only, as the setting says.
+        try repository.setAccess(.block, for: signed.recognised(as: seen(report)), pathOnly: true) { _ in true }
+        #expect(repository.rules.map(\.process) == [IdentityPattern(path: signed.path)])
+    }
+
+    @Test("an app that the filter could not check is allowed for good, also once it can be checked again")
+    func anAllowLiftsABlockBySignature() throws {
+        let repository = repository()
+        try repository.setAccess(.block, for: signed.recognised(as: checked), pathOnly: false)
+        try repository.delete(ruleIDs: repository.rules.map(\.id))
+        var answered = Rule(id: "answered", action: .deny, priority: RulePriority.regular)
+        answered.process = signed.signed
+        try repository.add(answered, approved: true)
+        try repository.setAccess(.allow, for: signed.recognised(as: seen(.unchecked)), pathOnly: false) { _ in true }
+        #expect(repository.rule("answered") == nil)
+        #expect(try answer(signature, in: repository) == .allow)
+        #expect(try answer(nil, in: repository) == .allow)
     }
 
     @Test("blocking again by location keeps an older block by signature, which holds the app in other folders")
@@ -256,12 +285,14 @@ extension AppAccessTests {
         #expect(repository.rules.count == 1, "one choice takes both away")
     }
 
-    @Test("an app is shown as blocked only when it is blocked however the filter sees it")
-    func blockedIsSaidOnlyWhenItAlwaysHolds() throws {
+    @Test("an app that a rule by signature blocks is shown as blocked once the filter could check it, and not before")
+    func blockedIsSaidOfTheCheckedProgram() throws {
         let repository = repository(.silentAllow)
-        try repository.setAccess(.block, for: signed.recognised(as: checked), pathOnly: false)
+        var answered = Rule(id: "answered", action: .deny, priority: RulePriority.regular)
+        answered.process = signed.signed
+        try repository.add(answered, approved: true)
         #expect(standing(signed.recognised(as: checked), in: repository)?.access == .block)
-        #expect(standing(signed.recognised(as: seen(.both)), in: repository)?.access == .allow)
+        #expect(standing(signed.recognised(as: seen(.both)), in: repository)?.access == .block)
         #expect(standing(signed.recognised(as: seen(.unchecked)), in: repository)?.access == .allow)
     }
 
@@ -281,7 +312,7 @@ extension AppAccessTests {
         var signature = CodeSignatureInfo(identifier: "com.example.mail", teamIdentifier: "TEAM123456")
         signature.adHoc = true
         let subject = AppSubject(path: "/Users/someone/Downloads/Mail", signature: signature)
-        #expect(subject.claimedPattern(pathOnly: false) == IdentityPattern(path: subject.path))
+        #expect(subject.pattern(pathOnly: false) == IdentityPattern(path: subject.path) && subject.signed == nil)
         let real = IdentityPattern(codeIdentifier: "com.example.mail", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
         #expect(!subject.isNamed(by: real), "a rule about the real app is not about this one")
         #expect(signed.isNamed(by: real))

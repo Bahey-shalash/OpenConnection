@@ -148,8 +148,7 @@ enum InstalledAppsAllowing {
     /// The rule "Allowed" on the Apps page makes: the app may connect, but nobody may connect to it.
     static func rule(for app: InstalledAppsSheet.Candidate, seen: SeenProgram? = nil, pathOnly: Bool) -> Rule {
         var rule = Rule(id: UUID().uuidString, action: .allow)
-        let subject = AppSubject(path: app.executable, signature: app.signature).recognised(as: seen)
-        rule.process = seen == nil ? subject.claimedPattern(pathOnly: pathOnly) : subject.pattern(pathOnly: pathOnly)
+        rule.process = AppSubject(path: app.executable, signature: app.signature).recognised(as: seen).pattern(pathOnly: pathOnly)
         rule.direction = .outgoing
         rule.notes = tr("Allowed as an app installed before OpenConnection.")
         return rule

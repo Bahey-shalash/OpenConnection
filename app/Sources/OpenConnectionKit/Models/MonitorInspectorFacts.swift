@@ -118,8 +118,10 @@ public struct MonitorRowFacts {
             app?.isNamed(by: r.process) == true
                 && (r.helper == nil || helper.map { $0.isNamed(by: r.helper) } ?? true)
         }
-        let rules = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
-        return (rules, Array(deciding.subtracting(rules.map(\.id))).sorted())
+        let found = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
+        // Of two that go together the first stands for both.
+        let rules = all.rules(withIDs: Set(found.map { all.isSecond($0.id) ? RulePair.first(of: $0.id) : $0.id }))
+        return (Array(rules), Array(deciding.subtracting(found.map(\.id))).sorted())
     }
 }
 

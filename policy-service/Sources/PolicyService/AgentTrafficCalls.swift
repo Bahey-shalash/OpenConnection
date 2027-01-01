@@ -28,7 +28,11 @@ struct AgentTrafficCalls: Sendable {
         let others = await authority.mayShowOthers(query.includeOtherUsers)
         return try AgentPayload.encode(try await available(traffic).connections(viewer: viewer, includeOtherUsers: others, systemAccounts: system, query))
     }
-    func overview() async throws -> Data { try AgentPayload.encode(try await available(traffic).overview(userID: viewer, systemAccounts: system)) }
+    func overview() async throws -> Data {
+        var overview = try await available(traffic).overview(userID: viewer, systemAccounts: system)
+        overview.seenPrograms = await coordinator.seenRevision
+        return try AgentPayload.encode(overview)
+    }
     func ruleUsage() async throws -> Data {
         let hub = try available(traffic)
         // Every user's counts under the same rule as other users' connections (SRP-SVC-06).

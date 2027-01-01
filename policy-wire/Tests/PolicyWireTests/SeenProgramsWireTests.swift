@@ -25,6 +25,15 @@ struct SeenProgramsWireTests {
         #expect(AgentOperation.seenPrograms.authority == OperationAuthority(.boundConnection, origin: .access(.readHistory)))
     }
 
+    @Test("an overview from a service without the call says so by leaving the revision out")
+    func anOlderServiceLeavesTheRevisionOut() throws {
+        let none = TrafficTotals(bytesIn: 0, bytesOut: 0, connections: 0, allowed: 0, denied: 0)
+        let overview = TrafficOverview(all: none, hidden: none, activeConnections: 2, watermark: 7)
+        let data = try WireCoding.encoder.encode(overview)
+        #expect(!String(decoding: data, as: UTF8.self).contains("seenPrograms"))
+        #expect(try WireCoding.decoder.decode(TrafficOverview.self, from: data) == overview)
+    }
+
     @Test("only a trusted signature with a team and an identifier is a developer's")
     func whatIsADevelopers() {
         func has(_ code: String?, _ team: String?, _ trusted: Bool?) -> Bool {

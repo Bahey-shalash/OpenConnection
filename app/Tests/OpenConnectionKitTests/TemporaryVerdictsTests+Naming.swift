@@ -61,7 +61,7 @@ extension TemporaryVerdictsTests {
         let graph = signedGraph()
         let row = connection(graph, via: Self.helper)
         #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .host, title: "mail.example.com", via: Self.helper, duration: duration))
-        let rule = try #require(graph.store.rules.individual.last)
+        let rule = try #require(graph.store.rules.firsts.last)
         #expect(rule.process == IdentityPattern(path: Self.program) && rule.helper == IdentityPattern(path: Self.helper))
         #expect(try answer(graph, reported: false) == .deny)
         #expect(try answer(graph, reported: true) == .deny)
@@ -109,8 +109,8 @@ extension TemporaryVerdictsTests {
         for (access, action) in [(AppAccess.block, Action.deny), (.allow, .allow)] {
             page.setAccess(access, for: Self.program)
             #expect(page.problem == nil)
-            let rule = try #require(graph.store.rules.individual.last)
-            #expect(rule.process == (reported ? Self.signed("com.example.signed") : IdentityPattern(path: Self.program)))
+            let rule = try #require(graph.store.rules.firsts.last)
+            #expect(rule.process == (reported && access == .allow ? Self.signed("com.example.signed") : IdentityPattern(path: Self.program)))
             #expect(try answer(graph, reported: reported) == action)
             await page.evaluate(showing: nil)
             #expect(page.standings[Self.program]?.access == access)
@@ -151,22 +151,68 @@ extension TemporaryVerdictsTests {
         #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .process, title: "Signed", duration: .permanent))
         #expect(graph.verdicts.apply(action: .allow, connections: [row], level: .process, title: "Signed", duration: .permanent))
         #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .process, title: "Signed", duration: .permanent))
-        #expect(graph.store.rules.individual.count == 1)
+        #expect(graph.store.rules.firsts.count == 1 && graph.store.rules.count == 2)
     }
 
     @Test(
-        "an app that the filter recognised by its signature each time is named by that, and the block goes with it to another folder",
-        arguments: [VerdictDuration.fiveMinutes, .permanent])
-    func aRecognisedAppIsNamedByItsSignature(duration: VerdictDuration) throws {
-        let graph = signedGraph(seen: true)
+        "a block holds the app that is updated in place, and goes with it to another folder",
+        arguments: [VerdictDuration.fiveMinutes, .permanent], [true, nil])
+    func aBlockIsByPathAndBySignature(duration: VerdictDuration, seen: Bool?) throws {
+        let graph = signedGraph(seen: seen)
         let row = connection(graph, via: Self.helper)
         #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .host, title: "mail.example.com", via: Self.helper, duration: duration))
         let rule = try #require(graph.store.rules.individual.last)
         #expect(rule.process == Self.signed("com.example.signed") && rule.helper == Self.signed("com.example.helper"))
+        #expect(graph.store.rules.firsts.count == 1, "shown as one")
         #expect(try answer(graph, reported: true) == .deny)
+        #expect(try answer(graph, reported: false) == .deny)
         #expect(try answer(graph, reported: true, from: "/Applications/Old/Signed.app/Contents/MacOS/Signed") == .deny)
         graph.store.settings.alert.preferPathBasedRules = true
-        #expect(graph.store.repository.pattern(for: Self.program) == IdentityPattern(path: Self.program), "the setting wins")
+        #expect(graph.verdicts.apply(action: .deny, connections: [row], level: .process, title: "Signed", duration: duration))
+        #expect(graph.store.rules.individual.last?.process == IdentityPattern(path: Self.program), "the setting wins")
+    }
+
+    // Without a question: the path alone would let through whatever stands there.
+    @Test(
+        "an app that has not connected yet is allowed by its signature, and no other program at its path",
+        arguments: [VerdictDuration.fiveMinutes, .permanent])
+    func anAllowIsNotForWhateverStandsThere(duration: VerdictDuration) throws {
+        let graph = signedGraph()
+        #expect(graph.verdicts.apply(action: .allow, connections: [connection(graph)], level: .process, title: "Signed", duration: duration))
+        #expect(try answer(graph, reported: true) == .allow)
+        #expect(try answer(graph, reported: false) != .allow)
+    }
+
+    @Test("an app that was updated in place is allowed also once the filter can check it again", arguments: [VerdictDuration.fiveMinutes, .permanent])
+    func anAllowLiftsWhatWouldBlockLater(duration: VerdictDuration) throws {
+        let graph = signedGraph(seen: false)
+        graph.verdicts.isIntact = { _ in true }
+        _ = try question(graph, .deny)
+        #expect(graph.verdicts.apply(action: .allow, connections: [connection(graph)], level: .host, title: "mail.example.com", duration: duration))
+        #expect(try answer(graph, reported: false) == .allow)
+        #expect(try answer(graph, reported: true) == .allow)
+    }
+}
+
+/// The two rules of a choice, and what is told about a program from how the filter saw it.
+extension TemporaryVerdictsTests {
+    @Test("a verdict takes back both rules of the one before, and Undo brings both back")
+    func aPairIsReplacedAndUndoneAsOne() throws {
+        let graph = signedGraph(seen: true)
+        let row = connection(graph)
+        func make(_ action: Action) {
+            graph.history.perform("Choice") {
+                _ = graph.verdicts.apply(action: action, connections: [row], level: .process, title: "Signed", duration: .permanent)
+            }
+        }
+        make(.deny)
+        let blocked = Array(graph.store.rules)
+        make(.allow)
+        #expect(graph.store.rules.map(\.action) == [.allow])
+        graph.history.undo()
+        #expect(Array(graph.store.rules) == blocked && blocked.count == 2)
+        graph.history.undo()
+        #expect(graph.store.rules.isEmpty)
     }
 
     @Test(
@@ -187,7 +233,7 @@ extension TemporaryVerdictsTests {
             _ = try question(graph, .allow)
             var blocked = connection(graph)
             blocked.lastSeen = graph.store.now.addingTimeInterval(1)
-            #expect(graph.verdicts.standing(of: blocked) == (seen == true ? .allowed(nil) : .blocked(listed: false)))
+            #expect(graph.verdicts.standing(of: blocked) == (seen == false ? .blocked(listed: false) : .allowed(nil)))
         }
     }
 
@@ -204,7 +250,8 @@ extension TemporaryVerdictsTests {
         for action in [Action.allow, .deny, .allow] {
             #expect(graph.verdicts.apply(action: action, connections: [row], level: .process, title: "Signed", duration: .fiveMinutes))
             #expect(try answer(graph, reported: true) == action)
-            if seen != true { #expect(try answer(graph, reported: false) == action) }
+            // Allowed by its signature, the app has to show it.
+            if seen == false || action == .deny { #expect(try answer(graph, reported: false) == action) }
             #expect(graph.verdicts.active.map(\.action) == [action])
         }
         graph.verdicts.cancel(try #require(graph.verdicts.active.first?.id))
@@ -219,6 +266,7 @@ extension TemporaryVerdictsTests {
         var claimed = Self.signatures[Self.program]
         claimed?.adHoc = selfMade
         graph.verdicts.readSignature = { _ in claimed }
+        graph.verdicts.isIntact = { _ in false }
         if !selfMade { graph.store.repository.seenPrograms[copy] = .seen(copy, as: nil) }
         let row = connection(graph, from: copy)
         #expect(graph.verdicts.apply(action: .allow, connections: [row], level: .host, title: "mail.example.com", duration: .permanent))
@@ -226,22 +274,22 @@ extension TemporaryVerdictsTests {
         #expect(try answer(graph, reported: false, from: copy) == .allow)
     }
 
-    @Test("History names a recognised app by its signature, and its opposite takes that rule away again")
-    func historyNamesARecognisedAppByItsSignature() throws {
+    @Test("History blocks by path and by signature, and its opposite takes both away again")
+    func historyBlocksByPathAndBySignature() throws {
         let graph = signedGraph(seen: true)
         let repository = graph.store.repository
         let record = DestinationRecord(
             key: DestinationRecord.key(process: Self.program, destination: "mail.example.com"), processPath: Self.program, destination: "mail.example.com",
             firstSeen: graph.store.now, lastSeen: graph.store.now)
         let block = try repository.blockForProgram(record)
-        #expect(block.process == Self.signed("com.example.signed"))
-        #expect(try repository.blockForProgram(record).id == block.id)
+        #expect(repository.rules.map(\.process) == [IdentityPattern(path: Self.program), Self.signed("com.example.signed")])
+        let rules = Array(repository.rules)
+        #expect(try repository.blockForProgram(record).id == block.id && Array(repository.rules) == rules)
         #expect(repository.status(of: record).kind == .blocked)
         #expect(repository.isOnly(block, about: record))
         try repository.allow(record, inProfile: nil)
         #expect(repository.status(of: record).kind == .allowed && repository.rules.count == 1)
         repository.seenPrograms[Self.program]?.varies = true
-        #expect(repository.status(of: record).kind != .blocked)
         try repository.blockForProgram(record)
         #expect(try answer(graph, reported: true) == .deny)
         #expect(try answer(graph, reported: false) == .deny)
@@ -275,7 +323,7 @@ extension TemporaryVerdictsTests {
         try opposing(graph, .deny, priority: priority)
         for _ in 0..<3 {
             graph.verdicts.apply(action: .allow, connections: [connection(graph)], level: .host, title: "mail.example.com", duration: .permanent)
-            #expect(graph.store.rules.individual.count == 2)
+            #expect(graph.store.rules.firsts.count == 2)
         }
     }
 

@@ -131,4 +131,20 @@ import Testing
         #expect(calls.count == 1)
         #expect(repository.metadata(for: "a").useCount == 4)
     }
+
+    /// Erased in the service, from the command line for example, and still on the Rules page: when the rule was used last, and how often.
+    @Test("usage that the service erased goes from the rules here too")
+    func erasedUsageGoesHereToo() throws {
+        let repository = RuleStore(persistence: InMemoryPersistence()).repository
+        for id in ["a", "b"] { try repository.add(Rule(id: id, action: .allow), approved: true) }
+        repository.applyUsage(["a", "b"].map { RuleUsageEntry(ruleID: $0, lastMatch: 1_000, matchCount: 3) })
+        let before = repository.metadata(for: "a")
+        repository.applyUsage([RuleUsageEntry(ruleID: "b", lastMatch: 1_000, matchCount: 3)])
+        #expect(repository.metadata(for: "a").useCount == 0 && repository.metadata(for: "a").lastUsedAt == nil)
+        #expect(repository.metadata(for: "a").createdAt == before.createdAt && repository.metadata(for: "a").approved == before.approved)
+        #expect(repository.metadata(for: "b").useCount == 3)
+        let calls = Calls.ofChange { _ = repository.ruleMetadata }
+        repository.applyUsage([RuleUsageEntry(ruleID: "b", lastMatch: 1_000, matchCount: 3)])
+        #expect(calls.count == 0)
+    }
 }

@@ -58,14 +58,18 @@ private enum Report: CaseIterable {
     /// It has not connected yet, so either may come.
     case unknown
     case checked, unchecked, both
-    var ways: [Bool] {
+    /// How what a click says is asked. A block holds however the program comes, a copy in another folder too. An allow names the signature, so
+    /// it is for a program that shows it, unless the filter was seen not to check this one.
+    func ways(for action: Action) -> [Way] {
         switch self {
-        case .checked: [true]
-        case .unchecked: [false]
-        case .unknown, .both: [true, false]
+        // The file is not there either, so its signature counts for nothing.
+        case .unchecked: [.bare]
+        case .both: action == .deny ? [.signed, .bare, .moved] : [.signed, .bare]
+        case .unknown, .checked: action == .deny ? [.signed, .bare, .moved] : [.signed]
         }
     }
 }
+private enum Way { case signed, bare, moved }
 
 @MainActor private struct RandomWorld {
     private static let programs = ["/bin/app", "/usr/bin/tool"]
@@ -314,16 +318,15 @@ private enum Report: CaseIterable {
         // A click about a name says nothing about what comes in from its address.
         if claim.level == .host || claim.level == .domain { asked = asked.filter { $0.direction != .incoming } }
         for _ in 0..<24 { asked.append(inside(claim).connection) }
-        // The filter passes a signature on only when it could check it against the running program, so what is said has to hold either way.
-        return asked.flatMap { c in report.ways.compactMap { reported in answered(otherwise: claim, c, reported: reported, by: &engine) } }
+        return asked.flatMap { c in report.ways(for: claim.action).compactMap { way in answered(otherwise: claim, c, way, by: &engine) } }
     }
-    private func answered(otherwise claim: Claim, _ c: MonitorConnection, reported: Bool, by engine: inout PolicyEngine) -> String? {
+    private func answered(otherwise claim: Claim, _ c: MonitorConnection, _ way: Way, by engine: inout PolicyEngine) -> String? {
         // Allowing a whole program lifts no list.
         if claim.action == .allow, claim.level == .process, c.host.map(isListed) == true || isListed(c.remoteAddress) { return nil }
-        let signature = reported ? Self.read(c.processPath) : nil
+        let signature = way == .bare ? nil : Self.read(c.processPath)
         let process = ProcessIdentity(
-            path: c.processPath, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier,
-            signatureTrusted: signature.map { _ in true })
+            path: way == .moved && signature != nil ? "/another-folder/tool" : c.processPath, codeIdentifier: signature?.identifier,
+            teamIdentifier: signature?.teamIdentifier, signatureTrusted: signature.map { _ in true })
         var flow = Flow(
             id: "f", process: process, userID: getuid(), direction: c.direction == .incoming ? .incoming : .outgoing,
             transport: c.transport == "udp" ? .udp : .tcp, remoteAddress: c.remoteAddress,
@@ -338,6 +341,6 @@ private enum Report: CaseIterable {
         guard !holds, decision.selectionStatus != .unresolved else { return nil }
         let rule = decision.ruleID.flatMap { store.repository.rule($0) }.map(Self.described) ?? "-"
         return "\(c.processPath) via \(c.via ?? "-") \(c.host ?? "-") \(c.remoteAddress):\(c.remotePort ?? 0) \(flow.direction) "
-            + "\(flow.transport): \(decision.action) by \(rule)\(reported ? "" : ", signature not passed on")"
+            + "\(flow.transport): \(decision.action) by \(rule)\(way == .signed ? "" : ", \(way)")"
     }
 }

@@ -168,10 +168,11 @@ import PolicyWire
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now, userScope: preferences.userScope))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
             let older = try await PickedConnections.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
-            await seenPrograms.read(from: traffic, uptime: clock.uptime())
             guard before == hides else { return }
             isNarrowedCut = !older.isAll
             await adopt(rows: r, older: older.rows, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
+            // Last, so that no row waits for it.
+            if let revision = o.seenPrograms { await seenPrograms.read(revision, from: traffic) }
         } catch {
             recent = []
             failed(error)
@@ -195,7 +196,6 @@ import PolicyWire
         // The first reading catches up on the time before the app ran. A later one goes back far enough to miss nothing.
         let since =
             connectionsReadAt.map { min($0, now.addingTimeInterval(-Self.panelSeconds)) } ?? preferences.range.seconds.map { now.addingTimeInterval(-$0) }
-        await seenPrograms.read(from: traffic, uptime: clock.uptime())
         let before = hides
         do {
             let list = try await traffic.connections(PickedConnections.query(preferences, since: since)).map(MonitorConnection.init(traffic:))

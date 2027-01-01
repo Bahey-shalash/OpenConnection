@@ -168,7 +168,9 @@ private struct ParityRig {
         var active = TrafficConnectionsQuery()
         active.activeOnly = true
         out["connections.active"] = try json(try await calls.connections(try encode(active)))
-        out["overview"] = try json(try await calls.overview())
+        var overview = try json(try await calls.overview()) as? [String: Any]
+        overview?["seenPrograms"] = nil  // The retired store had none, and it is another one after each start.
+        out["overview"] = overview
         out["ruleUsage"] = try json(try await calls.ruleUsage())
         out["status"] = try json(try await calls.status())
         var geo = TrafficGeoSummaryQuery()

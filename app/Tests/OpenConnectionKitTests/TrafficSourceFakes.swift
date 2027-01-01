@@ -11,7 +11,11 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     var hidden: [String] = []
     var failure: (any Error)?
     func overview() async throws -> TrafficOverview {
-        try FakeBackend.decode(["all": totals(rows), "hidden": totals([], conns: 3, bytesIn: 900, bytesOut: 100), "activeConnections": 1, "watermark": 0])
+        var overview: TrafficOverview = try FakeBackend.decode([
+            "all": totals(rows), "hidden": totals([], conns: 3, bytesIn: 900, bytesOut: 100), "activeConnections": 1, "watermark": 0
+        ])
+        overview.seenPrograms = lock.withLock { seen?.revision }
+        return overview
     }
     func totals(_ r: [TrafficConnectionRow], conns: Int? = nil, bytesIn: UInt64? = nil, bytesOut: UInt64? = nil) -> [String: Any] {
         [

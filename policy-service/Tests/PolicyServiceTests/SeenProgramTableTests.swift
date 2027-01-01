@@ -71,11 +71,37 @@ struct SeenProgramTableTests {
         #expect(programs(table, system: true)?.map(\.identity.path) == ["/mine", "/root"])
     }
 
-    @Test("a full table starts afresh instead of growing")
+    @Test("a full table lets go of what did not connect for longest, and last of what varies")
     func theTableIsBounded() {
         var table = SeenProgramTable()
-        for number in 0...SeenProgramTable.maximum { table.note(flow(process("/tool-\(number)"))) }
-        #expect(programs(table)?.map(\.identity.path) == ["/tool-\(SeenProgramTable.maximum)"])
+        for team in ["TEAM123456", nil] { table.note(flow(process("/varies", team: team))) }
+        for number in 0..<SeenProgramTable.maximumPerUser - 1 { table.note(flow(process("/tool-\(number)"))) }
+        #expect(programs(table)?.count == SeenProgramTable.maximumPerUser)
+        table.note(flow(process("/tool-0")))
+        table.note(flow(process("/one-more")))
+        let left = programs(table) ?? []
+        #expect(left.count <= SeenProgramTable.maximumPerUser)
+        #expect(left.first { $0.identity.path == "/varies" }?.varies == true)
+        #expect(Set(["/tool-0", "/one-more"]).isSubset(of: left.map(\.identity.path)))
+        #expect(!left.map(\.identity.path).contains("/tool-1"))
+    }
+
+    @Test("one person's programs take no room from another's and change nothing about them")
+    func peopleAreKeptApart() {
+        var table = SeenProgramTable()
+        table.note(flow(process()))
+        table.note(flow(process(team: nil), user: 502))
+        for number in 0...SeenProgramTable.maximumPerUser { table.note(flow(process("/tool-\(number)"), user: 502)) }
+        #expect(programs(table) == [SeenProgram(identity: process())])
+    }
+
+    @Test("what an administrator and a system account saw in two ways varies for the administrator")
+    func aSharedProgramVariesForBoth() {
+        var table = SeenProgramTable()
+        table.note(flow(process()))
+        table.note(flow(process(team: nil), user: 0))
+        #expect(programs(table) == [SeenProgram(identity: process())])
+        #expect(programs(table, system: true) == [SeenProgram(identity: process(), varies: true)])
     }
 
     /// The signature in the file claims the same developer every time. Only the first program is one the service could check.

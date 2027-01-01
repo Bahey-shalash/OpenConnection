@@ -76,6 +76,16 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
     }
 
+    /// Whether the program file is what its developer signed, with a certificate from Apple. Reads the file, but not the rest of its app.
+    public static func isIntact(path: String) -> Bool {
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code,
+            SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess
+        else { return false }
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources | kSecCSCheckAllArchitectures), requirement) == errSecSuccess
+    }
+
     /// Which file stood at the path, without reading it. An update puts another one there, or changes this one.
     private struct FileState: Equatable {
         let volume: dev_t, file: ino_t, size: off_t, changed: Int, nanoseconds: Int
