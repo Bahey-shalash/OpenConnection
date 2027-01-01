@@ -11,6 +11,7 @@ struct NewProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
     @State private var form = NewProfileForm()
+    @State private var blank = NewProfileForm()
     @State private var resumed = false
     @State private var error: String?
     var onCreated: (Profile) -> Void
@@ -35,7 +36,7 @@ struct NewProfileSheet: View {
             if resumed {
                 StartOverButton {
                     screen.newProfileDraft.clear()
-                    Motion.run(.standard) { (form, resumed) = (NewProfileForm(), false) }
+                    Motion.run(.standard) { (form, resumed) = (blank, false) }
                 }
             }
             Spacer()
@@ -43,10 +44,11 @@ struct NewProfileSheet: View {
             Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
         }
         .onAppear {
-            if let kept = screen.newProfileDraft.kept { (form, resumed) = (kept, true) }
+            blank = controls.newProfileForm
+            (form, resumed) = screen.newProfileDraft.kept.map { ($0, true) } ?? (blank, false)
             nameFocused = true
         }
-        .onChange(of: form) { screen.newProfileDraft.keep(form, isBlank: form == NewProfileForm()) }
+        .onChange(of: form) { screen.newProfileDraft.keep(form, isBlank: form == blank) }
     }
     private var maySwitch: Bool { settingsStore.settings.security.allowProfileSwitching }
     private var networkCard: some View {

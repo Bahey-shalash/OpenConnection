@@ -28,6 +28,11 @@ struct NewProfileForm: Codable, Equatable {
     }
 }
 
+extension QuickControls {
+    /// An untouched "New Profile" sheet. It starts with the answer in force, so that a person who only types a name keeps what they have.
+    var newProfileForm: NewProfileForm { NewProfileForm(mode: operationMode) }
+}
+
 /// What the "New Rule Group" sheet asks for.
 struct NewGroupForm: Codable, Equatable {
     var name = ""
