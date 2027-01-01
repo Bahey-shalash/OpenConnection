@@ -281,7 +281,7 @@ struct RuleImportSheet: View {
                     Picker("Into", selection: $target.moving(.standard)) {
                         Text("A New Group").tag(String?.none)
                         ForEach(repository.shownRuleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
-                    }.labelsHidden().fixedSize()
+                    }.fitsItsRow().labelsHidden()
                 }
                 if target != nil {
                     ValueRow("Rules that are there already") {

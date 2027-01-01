@@ -117,6 +117,17 @@ struct ValueRow<Control: View>: View {
     }
 }
 
+extension Picker {
+    /// For a menu of names that a person gave. It is as wide as its longest name, which is shortened where the row has less room: otherwise the row
+    /// grows out of its window.
+    func fitsItsRow() -> some View {
+        ViewThatFits(in: .horizontal) {
+            fixedSize()
+            self
+        }
+    }
+}
+
 /// Titled group: a heading and a rounded panel whose rows are separated by hairlines.
 struct CardSection<Content: View>: View {
     let title: String?

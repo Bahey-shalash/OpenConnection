@@ -330,7 +330,7 @@ struct DNSExceptionSheet: View {
                     Picker("Counts", selection: $profileID) {
                         Text("In every profile").tag(String?.none)
                         ForEach(repository.shownProfiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
-                    }.labelsHidden().fixedSize()
+                    }.fitsItsRow().labelsHidden()
                 }
             }
         } buttons: {

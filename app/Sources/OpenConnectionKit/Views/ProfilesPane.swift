@@ -42,7 +42,7 @@ struct ProfilesPane: View {
                             ) {
                                 Text("None").tag(String?.none)
                                 ForEach(repository.shownProfiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
-                            }.labelsHidden().fixedSize().disabled(!on)
+                            }.fitsItsRow().labelsHidden().disabled(!on)
                         }
                     }
                 }
