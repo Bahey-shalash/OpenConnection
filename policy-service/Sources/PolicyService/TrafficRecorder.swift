@@ -27,6 +27,7 @@ struct FlowReport: Sendable {
 ///   so a decision is counted once in the rule usage.
 /// - A report becomes one journal record: its bytes, its close and its report state. A report with no new bytes keeps a quiet flow's
 ///   row alive with a zero-byte data event, at most once an hour (BUG-MON-03).
+/// - A connection that never reports is closed once its process is gone (`SilentFlows`).
 /// - A blocked lookup is a denied row without an address, so what a list stops before it is a connection is in the history too (`BlockedLookups`).
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
 ///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes. A row
@@ -41,6 +42,7 @@ actor TrafficRecorder {
         case decision(DecisionEvent)
         case report(FlowReport, at: Int64)
         case close(userID: UInt32, flowIDs: [String], at: Int64)
+        case closeSilent(flowIDs: [String])
         case forgetRules([String])
         case ruleMatch(ruleID: String, userID: UInt32, at: Int64)
         case blockedLookup(BlockedLookup, at: Int64)
@@ -48,7 +50,7 @@ actor TrafficRecorder {
 
         var isAboutConnections: Bool {
             switch self {
-            case .decision, .report, .close, .ruleMatch, .blockedLookup: true
+            case .decision, .report, .close, .closeSilent, .ruleMatch, .blockedLookup: true
             case .forgetRules, .recording: false
             }
         }
@@ -73,16 +75,6 @@ actor TrafficRecorder {
     static let hideWriteInterval: TimeInterval = 60
     /// Flows whose last data time is kept; past it, the entries older than the row retention go.
     static let trackedFlowLimit = 100_000
-    /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
-    /// and closed rows kept 5 minutes. A connection that is open and quiet stays, or what it transfers later would show nowhere.
-    static var liveConfiguration: HistoryConfiguration {
-        var configuration = HistoryConfiguration()
-        configuration.tiers = Array(HistoryConfiguration.threeDayTiers.prefix(3))
-        configuration.openRetentionSeconds = configuration.connectionRetentionSeconds
-        configuration.connectionRetentionSeconds = 300
-        configuration.longestSilence = quietDataSeconds
-        return configuration
-    }
 
     private nonisolated let queue = TrafficJobQueue()
     private let clock: any WallClock
@@ -104,6 +96,7 @@ actor TrafficRecorder {
     private var pumping = false
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastData: [FlowKey: Int64] = [:]
+    private var silent = SilentFlows()
     private var lookups = BlockedLookups(run: UUID().uuidString)
     private var failedJobs = 0
     private var batch = Batch()
@@ -202,6 +195,14 @@ actor TrafficRecorder {
         }
     }
 
+    /// Closes the rows of the connections that never reported and whose process is gone. Cheap to call on every tick.
+    func closeEnded(isAlive: @Sendable (String) -> Bool?) async {
+        await drain()
+        let ended = silent.ended(at: clock.uptime(), isAlive: isAlive)
+        // In order with the reports that wait.
+        if !ended.isEmpty { enqueue(.closeSilent(flowIDs: ended)) }
+    }
+
     /// Erases the history of every user in `store` (`PersistentTrafficHistory.eraseHistory`) and clears the memory-only view, after
     /// everything queued so far, together with what the recorder remembers of flows. The recording switch stays as it was.
     func erase(in store: PersistentTrafficHistory, includingRuleUsage: Bool) async throws -> ErasedHistory {
@@ -214,6 +215,7 @@ actor TrafficRecorder {
     func forgetFlows() {
         pendingHides.removeAll()
         lastData.removeAll()
+        silent.removeAll()
         lookups.forget()
         withoutRow.removeAll()
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
@@ -242,6 +244,7 @@ actor TrafficRecorder {
         case .decision(let event): record(event)
         case .report(let report, let at): record(report, at: at)
         case .close(let userID, let ids, let at): close(ids, userID: userID, at: at)
+        case .closeSilent(let ids): closeSilent(ids)
         case .ruleMatch(let ruleID, let userID, let at): batch.operations.append(.ruleMatch(ruleID: ruleID, at: at, userID: userID))
         case .blockedLookup(let lookup, let at): record(lookup, at: at)
         case .forgetRules(let ids):
@@ -289,6 +292,7 @@ actor TrafficRecorder {
         let rule = event.decision.ruleID
         let key = FlowKey(userID: open.userID, flowID: open.connectionID)
         track(key, at: open.at)
+        silent.add(event.flow, row: open, at: clock.uptime())
         let match = rule.map { HistoryOperation.ruleMatch(ruleID: $0, at: open.at, userID: open.userID) }
         if recording {
             withoutRow.remove(key)
@@ -336,6 +340,7 @@ actor TrafficRecorder {
             ops.append(
                 .event(Self.openEvent(flow: flow, ruleID: nil, outcome: report.disposition ?? .unknown, at: Date(timeIntervalSince1970: TimeInterval(at)))))
         }
+        if let row = silent.reported(report.flowID, at: at) { ops.append(.event(row)) }
         let quietLongEnough = lastData[key].map { at - $0 >= Self.quietDataSeconds } ?? true
         if report.bytesIn > 0 || report.bytesOut > 0 || quietLongEnough {
             ops.append(.event(.data(at: at, connectionID: report.flowID, bytesIn: report.bytesIn, bytesOut: report.bytesOut, userID: report.userID)))
@@ -367,11 +372,23 @@ actor TrafficRecorder {
         for key in ids.map({ FlowKey(userID: userID, flowID: $0) }) {
             lastData.removeValue(forKey: key)
             withoutRow.remove(key)
+            silent.remove(key.flowID)
         }
         let ops = ids.map { HistoryOperation.event(.close(at: at, connectionID: $0, userID: userID)) }
         guard !recording else { return batch.operations += ops }
         for op in ops { live?.apply(op) }
         for id in ids { closeRecorded(FlowKey(userID: userID, flowID: id)) }
+    }
+
+    private func closeSilent(_ ids: [String]) {
+        for close in ids.compactMap({ silent.close($0) }) {
+            if recording { batch.operations.append(.event(close)) }
+            // The live store takes nothing older than a day.
+            if live?.apply(.event(close)) == .tooOld {
+                live?.apply(.event(.close(at: Int64(clock.now().timeIntervalSince1970), connectionID: close.connectionID, userID: close.userID)))
+            }
+            closeRecorded(FlowKey(userID: close.userID, flowID: close.connectionID))
+        }
     }
 
     /// Closes the row of a flow recorded before recording went off.
@@ -383,5 +400,18 @@ actor TrafficRecorder {
     private func track(_ key: FlowKey, at: Int64) {
         lastData[key] = at
         if lastData.count > Self.trackedFlowLimit { lastData = lastData.filter { at - $0.value < 259_200 } }
+    }
+}
+
+extension TrafficRecorder {
+    /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
+    /// and closed rows kept 5 minutes. A connection that is open and quiet stays, or what it transfers later would show nowhere.
+    static var liveConfiguration: HistoryConfiguration {
+        var configuration = HistoryConfiguration()
+        configuration.tiers = Array(HistoryConfiguration.threeDayTiers.prefix(3))
+        configuration.openRetentionSeconds = configuration.connectionRetentionSeconds
+        configuration.connectionRetentionSeconds = 300
+        configuration.longestSilence = quietDataSeconds
+        return configuration
     }
 }

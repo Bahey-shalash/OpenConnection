@@ -193,6 +193,8 @@ public actor TrafficStatsHub: DecisionObserver {
     nonisolated func recordReport(_ report: FlowReport) { recorder.enqueue(.report(report, at: nowSeconds)) }
     /// Closes the rows of flows a provider connection admitted and that never reported closed: the connection ended (BUG-MON-03).
     nonisolated func closeFlows(_ flowIDs: [String], userID: UInt32) { recorder.enqueue(.close(userID: userID, flowIDs: flowIDs, at: nowSeconds)) }
+    /// Closes the rows of connections that the filter never reported and whose process has ended. For the host's tick.
+    public func closeEndedConnections(liveness: any ProcessLivenessChecking) async { await recorder.closeEnded { liveness.isAlive(instanceID: $0) } }
     /// Drops usage statistics of deleted rules (time series and totals keep the history).
     public nonisolated func forgetRules(_ ids: [String]) {
         guard !ids.isEmpty else { return }

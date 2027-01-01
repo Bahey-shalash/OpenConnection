@@ -34,7 +34,7 @@ struct HostWiring {
         _ = await LegacyHistoryImport(url: URL(fileURLWithPath: settings.historyPath), key: inputs.historyKey, fileSystem: environment.fileSystem)
             .run(into: core.traffic)
         var services = HostServices()
-        services.register(makeTicker(core))
+        services.register(makeTicker(core, liveness: liveness))
         services.register(PauseEnd(configuration: core.configuration, changes: core.changes, clock: environment.clock))
         services.register(EndedRulesCleanup(configuration: core.configuration, liveness: liveness, clock: environment.clock))
         services.register(
@@ -119,14 +119,16 @@ struct HostWiring {
 
     /// Prompt deadlines expire on the service clock even when no RPC arrives; batched monitor hides, new program builds and the record of
     /// program access are written too.
-    /// The same tick looks for prompts whose process has ended, which announces a prompt change to subscribed agents.
-    private func makeTicker(_ core: HostCore) -> ServiceTicker {
+    /// The same tick looks for prompts whose process has ended, which announces a prompt change to subscribed agents, and closes the
+    /// connections an ended process left open in the history.
+    private func makeTicker(_ core: HostCore, liveness: any ProcessLivenessChecking) -> ServiceTicker {
         let traffic = core.traffic
         let coordinator = core.coordinator
         let accessLog = core.accessLog
         return ServiceTicker.expiry(
             of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock, alarm: core.alarm,
             also: { now in
+                await traffic.closeEndedConnections(liveness: liveness)
                 await traffic.settle()
                 await traffic.saveBuilds(at: now)
                 accessLog.saveDue()
