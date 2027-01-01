@@ -103,21 +103,7 @@ private struct MonitorSummaryInspector: View {
                     TrafficCapsule(direction: .sent, bytes: t.sent)
                     TrafficCapsule(direction: .received, bytes: t.received)
                 }
-                InspectorSection("Connections", collapsed: $collapsed) {
-                    statLine("xmark.rectangle", tr("%lld blocked", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
-                    if facts.unconfirmed > 0 {
-                        statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
-                    }
-                    statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
-                        monitor.toggleFilter(.incoming)
-                    }
-                    if monitor.feed.hiddenConnections > 0 {
-                        statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
-                    }
-                    if monitor.listIsCut {
-                        Text("Only the most recent connections were examined.").font(.callout).foregroundStyle(.quiet)
-                    }
-                }
+                connections(blocked: t.denied, facts)
                 if !monitor.geo.markers.isEmpty {
                     InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
                 }
@@ -133,6 +119,24 @@ private struct MonitorSummaryInspector: View {
                 }
             }.padding(Theme.Spacing.pt14)
         }.alive()
+    }
+
+    private func connections(blocked: Int, _ facts: MonitorSummaryFacts) -> some View {
+        InspectorSection("Connections", collapsed: $collapsed) {
+            statLine("xmark.rectangle", tr("%lld blocked", blocked), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
+            if facts.unconfirmed > 0 {
+                statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
+            }
+            statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
+                monitor.toggleFilter(.incoming)
+            }
+            if monitor.feed.hiddenConnections > 0 {
+                statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
+            }
+            if monitor.listIsCut {
+                Text("Only the most recent connections were examined.").font(.callout).foregroundStyle(.quiet)
+            }
+        }
     }
 
     @ViewBuilder private func statLine(_ symbol: String, _ text: String, active: Bool, action: (() -> Void)?) -> some View {

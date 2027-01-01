@@ -84,6 +84,23 @@ extension MonitorScreenModelTests {
         #expect(model.feed.denials.map(\.id) == ["d0"])
     }
 
+    @Test("an app that tries one blocked place all day does not push the others out of Blocked Lately", arguments: [true, false])
+    func oneBusyPlaceDoesNotHideTheOthers(hasList: Bool) async throws {
+        let ts = Int64(blockedCountNow.timeIntervalSince1970)
+        let traffic = PagedTraffic()
+        traffic.rows = try (0..<1_200).map {
+            try FakeTraffic.row("d\($0)", process: "/bin/a", host: "ads.example.net", domain: nil, outcome: .denied, lastSeen: ts - Int64($0))
+        }
+        traffic.rows.append(try FakeTraffic.row("other", process: "/bin/b", host: "t.example.org", domain: nil, outcome: .denied, lastSeen: ts - 7_200))
+        traffic.base.seriesDenied = traffic.rows.count
+        let model = MonitorScreenModel()
+        model.feed.trafficSource = traffic
+        model.feed.clock = ManualClock(now: blockedCountNow)
+        if hasList { model.feed.listedRules = { ListedRules(counts: ["list": 1]) { $0.intersection(["bl-1"]) } } }
+        await model.refresh()
+        #expect(model.feed.denials.map(\.id) == ["d0", "other"])
+    }
+
     @Test("the poll asks for the day's denials again after a new one or a minute, and not every time")
     func pollAsksForTheDaysDenialsOnlyAfterANewOne() async throws {
         let ts = Int64(blockedCountNow.timeIntervalSince1970)

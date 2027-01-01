@@ -77,6 +77,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     }
     /// Answers `connections` as the service does: what the query asks for, newest first, one page.
     var narrowsAndCuts = false
+    var seriesDenied = 0
     var seriesCalls = 0
     var seriesQueries: [TrafficSeriesQuery] = []
     var seriesFailure: (any Error)?
@@ -91,7 +92,7 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
         if let refused { throw refused }
         let start = alignsSeries ? query.from / query.step * query.step : query.from
         return [
-            try FakeBackend.decode(["start": start, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50)]),
+            try FakeBackend.decode(["start": start, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50).merging(["denied": seriesDenied]) { $1 }]),
             try FakeBackend.decode(["start": start + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
         ]
     }
