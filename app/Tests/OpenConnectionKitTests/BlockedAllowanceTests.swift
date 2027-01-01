@@ -91,6 +91,17 @@ import Testing
         #expect(verdicts.block(of: "/usr/bin/curl") == nil)
     }
 
+    @Test("a rule for now that was switched off does nothing, so it is not among what holds for now")
+    func switchedOffRuleIsNotActive() throws {
+        verdicts.denyTemporarily(processPath: "/usr/bin/curl")
+        let id = try #require(verdicts.active.first?.id)
+        try store.repository.setEnabled(false, ruleIDs: [id])
+        #expect(verdicts.active.isEmpty)
+        #expect(verdicts.block(of: "/usr/bin/curl") == nil)
+        try store.repository.setEnabled(true, ruleIDs: [id])
+        #expect(verdicts.active.map(\.id) == [id])
+    }
+
     @Test("Show All under Blocked Lately opens the map's list with everything blocked in the last day")
     func showAllLeadsToEverythingBlocked() {
         let graph = AppGraph.testing()

@@ -63,10 +63,11 @@ public enum BlockedStanding: Equatable, Sendable {
 
     public init(store: RuleStore) { self.store = store }
 
+    /// The answers that hold now and end by themselves. One that was switched off does nothing.
     public var active: [TemporaryVerdict] {
         let now = store.now
         return store.rules.individual.compactMap { r in
-            guard r.id.hasPrefix(Self.originPrefix), let lifetime = r.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now),
+            guard r.id.hasPrefix(Self.originPrefix), r.enabled != false, let lifetime = r.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now),
                 let d = lifetime.deadline, r.action != .ask, !isSecond(r.id)
             else { return nil }
             return TemporaryVerdict(id: r.id, action: r.action, title: Self.title(r), deadline: d)
