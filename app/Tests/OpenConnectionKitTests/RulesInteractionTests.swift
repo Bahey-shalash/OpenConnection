@@ -255,6 +255,18 @@ import Testing
         #expect(RuleFile.rules(at: other) == nil)
     }
 
+    @Test("several files dropped on the rules are taken one after the other, and the others are named")
+    func severalFilesAreTakenInTurn() {
+        let files = ["notes.txt", "one.json", "two.JSON"].map { URL(fileURLWithPath: "/oc-test/" + $0) }
+        var drop = RuleFileDrop()
+        drop.add(files)
+        #expect(drop.next() == files[1])
+        #expect(drop.next() == files[2])
+        #expect(drop.next() == nil)
+        #expect(drop.problem()?.contains("notes.txt") == true)
+        #expect(drop.problem() == nil)
+    }
+
     @Test("imported rules go into a new group named after the file, and Undo takes both back")
     func importedRulesGoIntoANewGroup() throws {
         var rule = Self.allow("n")
@@ -402,15 +414,14 @@ extension RulesInteractionTests {
     func unusablePartsOfADropAreCounted() throws {
         let list = try repository.addGroup(name: "Mine", isBlocklist: true)
         let folder = try scratch.directory()
-        let files = try ["one.example.com\nhttps://two.example.com/path only\n", "no name here\n", "three.example.com\n"].enumerated().map { place, text in
+        let texts = ["one.example.com\nhttps://two.example.com/path only\n", "no name here\n", "three.example.com\n"]
+        let files = try texts.enumerated().map { place, text in
             let file = folder.appending(path: "\(place).txt")
             try Data(text.utf8).write(to: file)
             return Carried.file(file)
         }
         var problem: String?
-        let actions = RuleActions(
-            screen: screen, repository: repository, history: graph.history, item: .blocklist(list.id), report: { problem = $0 }, ask: { _ in }, showScope: { _ in }
-        )
+        let actions = actions(.blocklist(list.id), report: { problem = $0 })
         actions.addSites(files, toBlocklist: list.id)
         #expect(Set(repository.rules(inGroup: list.id).compactMap { $0.destination?.value }) == ["one.example.com", "three.example.com"])
         #expect(graph.history.said?.text == ImportNotice.text(imported: 2, rejected: 2) && problem == nil)

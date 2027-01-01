@@ -202,6 +202,22 @@ public struct PolicyFileReview: Sendable {
     }
 }
 
+/// Files dropped on the rules. They are looked at one after the other, and the ones that cannot hold rules are named once that is done.
+struct RuleFileDrop: Equatable {
+    private var waiting: [URL] = []
+    private var others: [URL] = []
+    mutating func add(_ files: [URL]) {
+        for url in files { url.pathExtension.lowercased() == "json" ? waiting.append(url) : others.append(url) }
+    }
+    mutating func next() -> URL? { waiting.isEmpty ? nil : waiting.removeFirst() }
+    /// What there is to say about the other files. Said once.
+    @MainActor mutating func problem() -> String? {
+        defer { others = [] }
+        let why = tr("This file holds no rules.")
+        return others.isEmpty ? nil : others.map { tr("Could not import %@: %@", $0.lastPathComponent, why) }.joined(separator: "\n")
+    }
+}
+
 /// A file of rules, as "Export Rules" writes one.
 public enum RuleFile {
     /// The rules of a file, or nil when it holds none: then it may be a policy file.

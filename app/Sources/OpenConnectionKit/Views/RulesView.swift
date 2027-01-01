@@ -19,6 +19,7 @@ struct RulesContentView: View {
     /// The blocklist a file is being imported into.
     @State private var importingInto: String?
     @State private var importingFile: ImportedFile?
+    @State private var dropped = RuleFileDrop()
     @FocusState private var searching: Bool
     @State private var kept = KeptRows()
 
@@ -46,7 +47,7 @@ struct RulesContentView: View {
         let selection = screen.selection(item, rows: list)
         page(list, selection)
             .sheet(item: $newRule) { new in newRuleSheet(new) }
-            .sheet(item: $importingFile) { file in ruleFileSheet(file) }
+            .sheet(item: $importingFile, onDismiss: takeNextFile) { file in ruleFileSheet(file) }
             .confirmationDialog(
                 "Delete \(confirmDelete?.count ?? 0) rules?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                 titleVisibility: .visible
@@ -182,13 +183,18 @@ struct RulesContentView: View {
             PolicyFileSheet(file: file.url)
         }
     }
+    private func takeNextFile() {
+        if let url = dropped.next() {
+            importingFile = ImportedFile(url: url, rules: RuleFile.rules(at: url))
+        } else if let problem = dropped.problem() {
+            error = problem
+        }
+    }
     private func drop(_ items: [Carried]) {
-        if let url = items.compactMap(\.file).first {
-            if url.pathExtension.lowercased() == "json" {
-                importingFile = ImportedFile(url: url, rules: RuleFile.rules(at: url))
-            } else {
-                error = tr("This file holds no rules.")
-            }
+        let files = items.compactMap(\.file)
+        if !files.isEmpty {
+            dropped.add(files)
+            if importingFile == nil { takeNextFile() }
         } else if items.contains(where: { $0.app != nil || !$0.sites.isEmpty }) {
             newRule = NewRule(prefill: items)
         }
