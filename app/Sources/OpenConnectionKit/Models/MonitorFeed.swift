@@ -79,7 +79,6 @@ import PolicyWire
     var isCut: Bool { trafficSource != nil && connections.count >= Self.mostConnections }
     private static let blockedPageSize = 1000
     private static let blockedMaxPages = 10
-    private static let mostDenials = 50
     /// What the day's denials were last read for. The service is asked for them again only after a new one, or when some may have grown older
     /// than a day: on a Mac that blocks a lot they are thousands of rows, too many for every poll.
     private struct DenialsBasis: Equatable {
@@ -166,7 +165,7 @@ import PolicyWire
             async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
-            let older = try await NarrowedList.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
+            let older = try await PickedConnections.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
             guard before == hides else { return }
             await adopt(rows: r, older: older, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
         } catch {
@@ -245,7 +244,7 @@ import PolicyWire
         // Hidden while the blocked ones were being read: what they are and what was kept of them go.
         guard before == hides else { return lastDenials = nil }
         day.blocked = blocked?.byLists ?? blockedCount(now: now)
-        denials = blocked?.newest ?? Self.newestOfEachPlace(connections, since: now.addingTimeInterval(-86_400))
+        denials = blocked?.newest ?? PickedConnections.newestOfEachPlace(connections, since: now.addingTimeInterval(-86_400))
         daily = day
         chart = MonitorAggregator.chart(series)
         hiddenTraffic = TrafficCounter(sent: overview.hidden.bytesOut, received: overview.hidden.bytesIn)
@@ -283,7 +282,7 @@ import PolicyWire
             take(fetched)
         #endif
         onConnections?(connections)
-        denials = Self.newestOfEachPlace(connections, since: clock.now().addingTimeInterval(-86_400))
+        denials = PickedConnections.newestOfEachPlace(connections, since: clock.now().addingTimeInterval(-86_400))
         let range = readPreferences().range
         chart = MonitorAggregator.chart(s, range: range, now: clock.now())
         recent = MonitorAggregator.chart(s, range: .fiveMinutes, now: clock.now())
@@ -338,18 +337,10 @@ import PolicyWire
             count += denied.filter { $0.ruleID.map(listed.contains) ?? false }.count
             if rows.count < Self.blockedPageSize || fresh.isEmpty { break }
         }
-        let answer = (Self.newestOfEachPlace(newest, since: now.addingTimeInterval(-86_400)), count)
+        let answer = (PickedConnections.newestOfEachPlace(newest, since: now.addingTimeInterval(-86_400)), count)
         lastDenials = (basis, answer, now)
         return answer
     }
-    /// The newest blocked connection of each app and place since `cutoff`, newest first, no more than any page shows.
-    private static func newestOfEachPlace(_ connections: [MonitorConnection], since cutoff: Date) -> [MonitorConnection] {
-        var seen = Set<String>()
-        return Array(
-            connections.filter { $0.outcome == .denied && $0.lastSeen >= cutoff }.sorted { $0.lastSeen > $1.lastSeen }
-                .filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }.prefix(mostDenials))
-    }
-
     /// Hide is destructive in current history. The caller confirms first.
     func hide(flowIDs: [String]) async {
         busy = true
@@ -374,8 +365,9 @@ import PolicyWire
     }
 }
 
-/// What lies behind the cut of the Map's list.
-@MainActor private enum NarrowedList {
+/// Which connections are asked for or kept besides the newest ones.
+@MainActor private enum PickedConnections {
+    private static let mostDenials = 50
     /// The list is cut to the newest connections, and what it is narrowed to may be older than all of them: of hundreds blocked in a day the page
     /// showed a handful. The service is asked for those by themselves, as far as its query can say what is wanted.
     static func behindTheCut(
@@ -392,10 +384,18 @@ import PolicyWire
         var found = wanted.outcome == nil ? [] : try await traffic.connections(wanted)
         let text = narrowing.search.trimmingCharacters(in: .whitespacesAndNewlines)
         if !text.isEmpty {
-            wanted.hostContains = text
+            // A link about an app searches for its program's whole path, which is what the service knows it by.
+            if text.hasPrefix("/") { wanted.process = text } else { wanted.hostContains = text }
             found += try await traffic.connections(wanted)
         }
         var seen = Set(newest.map(\.connectionID))
         return found.filter { seen.insert($0.connectionID).inserted }
+    }
+    /// The newest blocked connection of each app and place since `cutoff`, newest first, no more than any page shows.
+    static func newestOfEachPlace(_ connections: [MonitorConnection], since cutoff: Date) -> [MonitorConnection] {
+        var seen = Set<String>()
+        return Array(
+            connections.filter { $0.outcome == .denied && $0.lastSeen >= cutoff }.sorted { $0.lastSeen > $1.lastSeen }
+                .filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }.prefix(mostDenials))
     }
 }

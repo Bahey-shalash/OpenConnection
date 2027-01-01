@@ -191,4 +191,12 @@ extension MonitorScreenModelTests {
         await model.refresh()
         #expect(model.records.map(\.id) == ["old"])
     }
+
+    @Test("a search for an app's program finds it behind the newest thousand")
+    func programSearchReachesBehindTheCut() async throws {
+        let model = try model()
+        model.search = "/bin/c"
+        await model.refresh()
+        #expect(model.records.map(\.id) == ["old"])
+    }
 }
