@@ -269,7 +269,10 @@ struct WelcomeTourView: View {
     }
 
     /// macOS can list a part as on that does not answer. Its line says so then.
-    private var allAnswer: Bool { ActivationComponent.allCases.allSatisfy { activation.shownState($0, protection: controls.protection).isActive } }
+    private var allAnswer: Bool {
+        // While it starts and with protection off nothing is called silent, and nothing has answered either.
+        controls.protection == .protected && ActivationComponent.allCases.allSatisfy { activation.state($0).isActive }
+    }
     /// macOS waits for the person's word in System Settings.
     private var waits: Bool { ActivationComponent.allCases.contains { activation.state($0) == .awaitingUserApproval } }
 

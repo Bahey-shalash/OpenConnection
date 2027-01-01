@@ -108,6 +108,14 @@ import Testing
         graph.store.settings.general.welcomeShown = true
         await graph.activation.refreshFromSystem()
         try #require(graph.controls.protection == .noService)
+        // Just turned on, and with protection off: no part has answered yet, although none is called silent.
+        graph.controls.beginStart()
+        try #require(graph.controls.protection == .starting)
+        #expect(!SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
+        graph.controls.serviceLeft()
+        graph.controls.filterEnabled = false
+        #expect(!SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
+        graph.controls.filterEnabled = true
         let silent = SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph))
         #expect(!silent.contains("Everything is running.") && silent.contains { $0.contains(ActivationState.notAnswering.title) })
         let backend = FakeBackend()
