@@ -114,6 +114,9 @@ private struct MonitorSummaryInspector: View {
                     if monitor.feed.hiddenConnections > 0 {
                         statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
                     }
+                    if monitor.listIsCut {
+                        Text("Only the most recent connections were examined.").font(.callout).foregroundStyle(.quiet)
+                    }
                 }
                 if !monitor.geo.markers.isEmpty {
                     InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }

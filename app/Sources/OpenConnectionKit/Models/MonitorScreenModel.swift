@@ -177,6 +177,8 @@ public enum MonitorCentre: Sendable { case map, log, none }
     }
     /// Places are picked, and the list holds only the newest of their connections while the map counts all of them.
     var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && feed.isCut }
+    /// The list holds only the newest connections of what is asked for. What is counted in it is then not all there is.
+    var listIsCut: Bool { isNarrowed ? feed.isNarrowedCut : feed.isCut }
     /// The bars under the list.
     public var chart: [ChartPoint] {
         guard isNarrowed || geo.hasSelection else { return feed.chart }
@@ -202,7 +204,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     /// What the title of the log counts: the entries it shows, which are the newest when there are more.
     func logSubtitle(of entries: [MonitorConnection], limitTo ids: Set<String>? = nil) -> String {
         let sites = tr("%lld sites", count: MonitorLog.domainCount(entries))
-        let isCut = (ids.map { ids in records.count { ids.contains($0.id) } } ?? records.count) > entries.count
+        let isCut = listIsCut || (ids.map { ids in records.count { ids.contains($0.id) } } ?? records.count) > entries.count
         return isCut ? tr("The newest %lld connections, to %@", count: entries.count, sites) : tr("%lld connections to %@", count: entries.count, sites)
     }
     /// The five most active applications in the last five minutes by traffic.
@@ -216,8 +218,12 @@ public enum MonitorCentre: Sendable { case map, log, none }
         let ids = Set(row.flowIDs)
         return feed.connections.filter { ids.contains($0.id) }
     }
+    /// What the Summary inspector adds up. Of a whole range that is cut the service's sums say more than the list.
     public var totals: (sent: UInt64, received: UInt64, connections: Int, denied: Int) {
         let rs = records
+        if listIsCut, !isNarrowed, !geo.hasSelection {
+            return (chart.reduce(0) { $0 + $1.sent }, chart.reduce(0) { $0 + $1.received }, rs.count, chart.reduce(0) { $0 + $1.denied })
+        }
         return (rs.reduce(0) { $0 + $1.sent }, rs.reduce(0) { $0 + $1.received }, rs.count, rs.filter { $0.outcome == .denied }.count)
     }
     public func records(for row: MonitorRow) -> [MonitorConnection] {

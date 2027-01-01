@@ -210,6 +210,20 @@ extension MonitorScreenModelTests {
         #expect(model.records.map(\.id) == ["old blocked"])
     }
 
+    @Test("the summary of a cut list has the sums of the whole range, and the log says that it is cut", .publicSuffixList, .shippedCatalogue())
+    func theSummaryIsOfTheWholeRange() async throws {
+        let model = try model()
+        await model.refresh()
+        #expect(model.listIsCut)
+        #expect(model.totals.received == model.feed.chart.reduce(0) { $0 + $1.received } && model.totals.received > 0)
+        let one = model.logEntries(limitTo: ["new1"])
+        #expect(model.logSubtitle(of: one, limitTo: ["new1"]) == "The newest connection (1), to 1 site")
+        // Every blocked connection is in the list, so it is the better source.
+        model.filter = .denied
+        await model.refresh()
+        #expect(!model.listIsCut && model.totals.denied == 1)
+    }
+
     @Test("the map says that connections were left out only when some were", .shippedCatalogue())
     func theMapSaysWhatWasLeftOut() async throws {
         let model = try model()
