@@ -24,6 +24,8 @@ for option in ['team','identity','app_profile','filter_profile','endpoint_securi
  if getattr(a,option):commands[0]+=['--'+option.replace('_','-'),getattr(a,option)]
 commands.append(['xcodebuild','-project',str(root/'OpenConnection.xcodeproj'),'-scheme','OpenConnection','-configuration',a.configuration,'-destination','platform=macOS,arch=arm64','-derivedDataPath',str(derived),'CODE_SIGNING_ALLOWED='+('YES' if a.signed or a.development else 'NO')]+(['-allowProvisioningUpdates'] if a.development else [])+['build'])
 record={'started':stamp,'build_number':build_number,'commands':commands,'build_log':str(log),'signed':a.signed,'development':a.development,'status':'running'}
+# The folder is not in the repository.
+log.parent.mkdir(exist_ok=True)
 recordfile=root/'Verification'/('build-'+stamp+'.json');recordfile.write_text(json.dumps(record,indent=2))
 # An executable no source change touched is not linked again, but its .dSYM is made again, from the file the last build already stripped: an
 # empty one, useless for a crash report. Removing the executables makes every build link them, so each .dSYM is made before the strip.
