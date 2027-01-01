@@ -139,6 +139,28 @@ import Testing
         #expect(state.selection == nil, "it applies once")
     }
 
+    @Test("of two apps with the same name, the one that was asked for is selected")
+    func appsOfTheSameNameAreToldApart() {
+        let rows = MonitorAggregator.rows(
+            [
+                MonitorFakes.connection("1", process: "/usr/bin/tool", host: "a.example.com"),
+                MonitorFakes.connection("2", process: "/opt/bin/tool", host: "a.example.com")
+            ], hierarchy: .process)
+        #expect(Set(rows.map(\.title)) == ["tool"] && rows.count == 2)
+        for row in rows {
+            var state = MonitorListState()
+            state.selectWhenThere([row.title], program: row.program)
+            state.selectPending(in: rows)
+            #expect(state.selection == row.id)
+            state.show(row.title, of: row.program, in: rows)
+            #expect(state.selection == row.id)
+        }
+        var state = MonitorListState()
+        state.selectWhenThere(["tool"], program: "/sbin/tool")
+        state.selectPending(in: rows)
+        #expect(state.selection == nil, "a third one is not there")
+    }
+
     @Test("showing a name opens its parents and selects it, also past the first few")
     func showingANameOpensItsParents() {
         var state = MonitorListState()

@@ -70,6 +70,6 @@ extension MonitorScreenModel {
         if wanted != range { range = wanted }
         if asLog { setLogShown(true) } else { setMapShown(true) }
         page.list.selection = nil
-        page.list.selectWhenThere([app.map(AppName.ofProcess), site].compactMap { $0 })
+        page.list.selectWhenThere([app.map(AppName.ofProcess), site].compactMap { $0 }, program: app)
     }
 }
