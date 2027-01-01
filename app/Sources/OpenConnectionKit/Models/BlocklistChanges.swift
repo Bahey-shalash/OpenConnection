@@ -19,6 +19,18 @@ import Foundation
         }
         return (sites.isEmpty ? [] : [Data(sites.joined(separator: "\n").utf8)]) + files
     }
+    /// Removes a list or a group of rules. One that the service fetches from the web is taken from the service as well, which would otherwise make
+    /// it again with its next update, without its name.
+    static func remove(
+        _ groupID: String, withRules: Bool, as name: String, saying text: String, from mirror: ConfigurationMirror, history: ChangeHistory
+    ) async throws {
+        guard let online = mirror.subscription(forGroup: groupID) else {
+            return try history.perform(name, saying: text) { try mirror.repository.deleteGroup(groupID, deleteRules: withRules) }
+        }
+        try await mirror.removeSubscription(online, deleteRules: withRules)
+        // With its entries kept, the list is still there and only stops updating.
+        if withRules { history.say(text) }
+    }
     /// Why removing a list has to be asked about first. Nothing for one that Undo brings back whole.
     enum NoWayBack { case partlyLoaded, tooLong }
     static func noWayBack(_ groupID: String, repository: RuleRepository, mirror: ConfigurationMirror) -> NoWayBack? {

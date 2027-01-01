@@ -1,5 +1,7 @@
 @testable import OpenConnectionKit
 import Foundation
+import PolicyWire
+import PortsTestSupport
 import Testing
 
 extension ConfigurationMirrorTests {
@@ -45,6 +47,50 @@ extension ConfigurationMirrorTests {
         let calls = await backend.subscriptionCalls
         #expect(calls.last?.hasPrefix("remove:") == true)
         #expect(calls.last?.hasSuffix(":true") == true)
+    }
+
+    @Test("a list from the web that is removed on the Rules page is not updated any more", arguments: [SubscriptionKindWire.blocklist, .ruleGroup])
+    func removingAnOnlineListOnTheRulesPage(kind: SubscriptionKindWire) async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        let history = ChangeHistory(repository: store.repository, clock: ManualClock())
+        await store.attach(backend)
+        let online = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: kind).descriptor
+        _ = try await store.mirror.updateSubscription(store.mirror.status.subscriptions[0], force: false)
+        try await BlocklistChanges.remove(online.groupID, withRules: true, as: "Remove", saying: "Removed", from: store.mirror, history: history)
+        await store.flushRemote()
+        #expect(try await backend.subscriptions().isEmpty, "the service would bring it back")
+        #expect(store.repository.groups.isEmpty && store.rules.isEmpty && store.mirror.status.subscriptions.isEmpty)
+        #expect(history.said?.text == "Removed" && history.said?.offersUndo == false)
+    }
+    @Test("a list from the web whose entries are kept stops updating and is not said to be removed")
+    func keepingTheEntriesOfAnOnlineList() async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        let history = ChangeHistory(repository: store.repository, clock: ManualClock())
+        await store.attach(backend)
+        let online = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist).descriptor
+        _ = try await store.mirror.updateSubscription(store.mirror.status.subscriptions[0], force: false)
+        try await BlocklistChanges.remove(online.groupID, withRules: false, as: "Remove", saying: "Removed", from: store.mirror, history: history)
+        #expect(try await backend.subscriptions().isEmpty)
+        #expect(store.groupName(online.groupID) == "Ads" && store.rules(inGroup: online.groupID).count == 1)
+        #expect(history.said == nil)
+    }
+    @Test("a list of the person's own is removed with a way back, and the lists from the web stay")
+    func removingAnOwnListOnTheRulesPage() async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        let history = ChangeHistory(repository: store.repository, clock: ManualClock())
+        await store.attach(backend)
+        _ = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
+        let own = try store.repository.addGroup(name: "Mine", isBlocklist: true).id
+        try await BlocklistChanges.remove(own, withRules: true, as: "Remove", saying: "Removed", from: store.mirror, history: history)
+        await store.flushRemote()
+        #expect(try await backend.subscriptions().count == 1)
+        #expect(store.blocklists.map { store.groupName($0.id) } == ["Ads"])
+        #expect(history.said?.offersUndo == true)
+        history.undo()
+        #expect(store.groupName(own) == "Mine")
     }
 
     @Test("a row that is leaving still says what it said, and a failure is not told twice")

@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PolicyCore
+import PolicyWire
 
 // MARK: inspectors shown while no rule is selected in a group, blocklist or profile
 
@@ -24,6 +25,7 @@ struct GroupInspector: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RulesScreenModel.self) private var screen
     @Environment(ChangeHistory.self) private var history
+    @Environment(ConfigurationMirror.self) private var mirror
     let groupID: String
     @Binding var error: String?
     @State private var name = ""
@@ -32,6 +34,7 @@ struct GroupInspector: View {
     @FocusState private var typing: Bool
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var nameProblem: String? { screen.groupNameProblem(name, of: groupID) }
+    private var online: SubscriptionInfo? { mirror.subscription(forGroup: groupID) }
 
     var body: some View {
         Form {
@@ -67,8 +70,8 @@ struct GroupInspector: View {
                 }
                 Button("Export Rules…") { export() }
                 Button("Delete Group", role: .destructive) {
-                    // Only a group with rules leaves something to choose.
-                    if repository.rules(inGroup: groupID).isEmpty { remove(deleteRules: true) } else { confirmDelete = true }
+                    // Only a group with rules leaves something to choose, and one from the web stops updating.
+                    if online == nil, repository.rules(inGroup: groupID).isEmpty { remove(deleteRules: true) } else { confirmDelete = true }
                 }.disabled(settingsStore.editingLocked)
             }
         }
@@ -79,11 +82,15 @@ struct GroupInspector: View {
         .onDisappear(perform: commit)
         .onChange(of: repository.groupMetadata[groupID]) { load() }
         .confirmationDialog("Delete \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
-            Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
-            Button("Cancel", role: .cancel) {}
+            if let online {
+                ListRemovalChoices(info: online, remove: remove)
+            } else {
+                Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
+                Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
+                Button("Cancel", role: .cancel) {}
+            }
         } message: {
-            Text("Kept rules leave the group, are turned off and wait under New.")
+            Text(verbatim: online.map(ListRemovalChoices.message) ?? tr("Kept rules leave the group, are turned off and wait under New."))
         }
     }
     private func load() {
@@ -98,7 +105,12 @@ struct GroupInspector: View {
         run(tr("Rename Group")) { try repository.renameGroup(groupID, name: name, details: details) }
     }
     private func remove(deleteRules: Bool) {
-        run(tr("Delete Group"), saying: tr("Group deleted")) { try repository.deleteGroup(groupID, deleteRules: deleteRules) }
+        Task {
+            do {
+                try await BlocklistChanges.remove(
+                    groupID, withRules: deleteRules, as: tr("Delete Group"), saying: tr("Group deleted"), from: mirror, history: history)
+            } catch { self.error = errorText(error) }
+        }
     }
     private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
@@ -202,6 +214,7 @@ struct BlocklistInspector: View {
     private var meta: GroupMetadata? { repository.groupMetadata[groupID] }
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var builtIn: BuiltInBlocklist? { meta?.builtInID.flatMap { id in BuiltInBlocklists.catalogue.first { $0.id == id } } }
+    private var online: SubscriptionInfo? { mirror.subscription(forGroup: groupID) }
     private var kindText: String { BlocklistFacts.originText(builtIn: builtIn, kind: meta?.kind ?? .local) }
 
     var body: some View {
@@ -256,17 +269,23 @@ struct BlocklistInspector: View {
                 }
                 Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
                 Button("Remove Blocklist", role: .destructive) {
-                    // A list that Undo cannot bring back whole is asked about first.
-                    if noWayBack == nil { remove() } else { confirmDelete = true }
+                    // A list from the web may leave its entries behind, and one that Undo cannot bring back whole goes only after a question.
+                    if online == nil, noWayBack == nil { remove(withEntries: true) } else { confirmDelete = true }
                 }.disabled(settingsStore.editingLocked)
             }
         }
         .formStyle(.grouped)
         .confirmationDialog("Remove \(repository.shortName(ofBlocklist: groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Remove Blocklist", role: .destructive) { remove() }
-            Button("Cancel", role: .cancel) {}
+            if let online {
+                ListRemovalChoices(info: online, remove: remove)
+            } else {
+                Button("Remove Blocklist", role: .destructive) { remove(withEntries: true) }
+                Button("Cancel", role: .cancel) {}
+            }
         } message: {
-            if noWayBack == .partlyLoaded {
+            if let online {
+                Text(verbatim: ListRemovalChoices.message(online))
+            } else if noWayBack == .partlyLoaded {
                 Text("Only part of this list is loaded here, so Undo cannot bring it back.")
             } else {
                 Text("This removes its \(repository.rules(inGroup: groupID).count) entries.")
@@ -280,8 +299,13 @@ struct BlocklistInspector: View {
     private func reload(_ item: BuiltInBlocklist) {
         run(tr("Reload from File"), saying: tr("List read again")) { try repository.installBuiltIn(item) }
     }
-    private func remove() {
-        run(tr("Remove Blocklist"), saying: tr("Blocklist removed")) { try repository.deleteGroup(groupID, deleteRules: true) }
+    private func remove(withEntries: Bool) {
+        Task {
+            do {
+                try await BlocklistChanges.remove(
+                    groupID, withRules: withEntries, as: tr("Remove Blocklist"), saying: tr("Blocklist removed"), from: mirror, history: history)
+            } catch { self.error = errorText(error) }
+        }
     }
     private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
