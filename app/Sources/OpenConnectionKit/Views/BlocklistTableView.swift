@@ -56,7 +56,7 @@ struct BlocklistTableView<Empty: View>: View {
                     Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
                     Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
                 }.opacity(row.active ? 1 : 0.5).letsRowsBeReused()
-            }.width(min: 160, ideal: 320)
+            }.width(min: 160, ideal: 200)
             TableColumn("Last used", value: \.usedAt) { row in
                 Text(value: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never"), of: "Last used").font(.callout)
                     .foregroundStyle(.secondary)

@@ -1,5 +1,6 @@
 import AppKit
 import Clocks
+import PolicyCore
 import SwiftUI
 import Testing
 
@@ -66,6 +67,31 @@ import Testing
                 return wish.row == nil && place.minY >= top - 1 && place.maxY <= clip.bounds.maxY + 1
             }
         }
+    }
+
+    /// 595 points is what the list has in a window of the default size with the details open.
+    @Test("no column of a blocklist is cut, and the names get the room that is left", arguments: [595.0, 940])
+    func theColumnsOfABlocklistFit(width: Double) async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        await graph.store.attach(
+            FakeBackend(
+                rules: Array(BlocklistParser.rules(for: (0..<30).map { "n\($0).example" }, groupID: "l")), groups: [RuleGroup(id: "l", isBlocklist: true)]))
+        let (screen, item) = (graph.rulesScreen, RuleSidebarItem.blocklist("l"))
+        let actions = RuleActions(
+            screen: screen, repository: graph.store.repository, history: graph.history, item: item, report: { _ in }, ask: { _ in }, showScope: { _ in })
+        let rows = screen.ruleRows(item)
+        let list = BlocklistTableView(actions: actions, groupID: "l", list: rows, selection: []) { EmptyView() }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: 480), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.contentView = NSHostingView(rootView: list.appParts(graph))
+        window.layoutIfNeeded()
+        let table = try #require(window.contentView.flatMap { Self.table(in: $0) })
+        let room = try #require(table.enclosingScrollView).contentView.bounds.width
+        #expect(table.numberOfRows == 30)
+        #expect(table.rect(ofColumn: 3).maxX <= room, "the last column ends in sight")
+        #expect(table.rect(ofColumn: 3).maxX > room - 40, "no room is left empty")
+        #expect(table.tableColumns[1].width > table.tableColumns[2].width, "the names have the most")
     }
 
     private static func table(in view: NSView) -> NSTableView? {

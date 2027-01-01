@@ -280,7 +280,7 @@ None changes behaviour. The counts are measured at this commit.
 
 ## 5. Left from the bug hunt
 
-Added 1 January 2027, after 489 fixes on the branch `fix-hunted-bugs`. These are not in the count at the top. Items marked "read" were found by
+Added 1 January 2027, after 490 fixes on the branch `fix-hunted-bugs`. These are not in the count at the top. Items marked "read" were found by
 reading the code and have no test yet; look first whether a later fix covers them.
 
 ### Owner decisions
