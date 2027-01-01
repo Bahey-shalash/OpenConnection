@@ -160,7 +160,7 @@ struct BlockingListRow: View {
     }
     private var isThere: Bool { repository.groups.contains { $0.id == g.id } }
     private var shortName: String { memory.text("name", isThere: isThere) { repository.shortName(ofBlocklist: g.id) } }
-    private var about: String { memory.text("about", isThere: isThere) { repository.groupMetadata[g.id]?.details ?? "" } }
+    private var about: String { memory.text("about", isThere: isThere) { BuiltInBlocklists.shownDetails(repository.groupMetadata[g.id]) } }
     private var detail: String { memory.text("detail", isThere: isThere) { facts } }
     private var facts: String {
         let sites = repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0)

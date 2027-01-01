@@ -47,6 +47,31 @@ import Testing
         #expect(store.repository.shortName(ofBlocklist: mine.id) == "Ads · Home")
     }
 
+    @Test("a list the app brought speaks the app's language, and one of the person keeps its words", .shippedCatalogue("de"))
+    func shippedListsSpeakTheAppsLanguage() throws {
+        let repository = makeStore().repository
+        func list(_ name: String, _ details: String, builtIn: String? = nil) throws -> String {
+            let id = try repository.addGroup(name: name, details: details, isBlocklist: true).id
+            repository.updateGroupMetadata(id) { $0.builtInID = builtIn }
+            return id
+        }
+        for item in BuiltInBlocklists.catalogue {
+            // As an installation in English left it.
+            let id = try list("Telemetry · " + item.name, item.summary, builtIn: item.id)
+            #expect(repository.groupName(id) == tr("Telemetry") + " · " + tr(item.name))
+            #expect(repository.shownGroupNames[id] == repository.groupName(id))
+            #expect(repository.shortName(ofBlocklist: id) == tr(item.name))
+            #expect(tr(item.summary) != item.summary)
+            #expect(BuiltInBlocklists.shownDetails(repository.groupMetadata[id]) == tr(item.summary))
+            #expect(repository.groupMetadata[id]?.name == "Telemetry · " + item.name, "what is stored stays as it is, for backups")
+        }
+        let mine = try list("Crash Reporting", "Google Analytics, Firebase logging and Crashlytics.")
+        #expect(repository.groupName(mine) == "Crash Reporting")
+        #expect(BuiltInBlocklists.shownDetails(repository.groupMetadata[mine]) == "Google Analytics, Firebase logging and Crashlytics.")
+        let renamed = try list("My trackers", "Mine.", builtIn: "google")
+        #expect(repository.groupName(renamed) == "My trackers" && BuiltInBlocklists.shownDetails(repository.groupMetadata[renamed]) == "Mine.")
+    }
+
     @Test("a newer shipped file reaches an installed list and leaves the person's choices as they are")
     func newerShippedFileReachesAnInstalledList() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

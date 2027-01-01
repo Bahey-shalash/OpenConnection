@@ -70,7 +70,7 @@ extension RuleRepository {
     /// The name a person reads for a group. Their own list of sites is stored under `myBlocklistName`, so that saved data stays readable, and
     /// is called like the card that holds it.
     static func shownName(_ meta: GroupMetadata) -> String {
-        meta.name == myBlocklistName && meta.kind == .local ? tr("Sites You Blocked") : meta.name
+        meta.name == myBlocklistName && meta.kind == .local ? tr("Sites You Blocked") : BuiltInBlocklists.shownName(meta) ?? meta.name
     }
     var shownGroupNames: [String: String] { groupMetadata.mapValues(Self.shownName) }
     /// Priority of rules made by "Allow": High, so they win over blocklists (`RulePriority.overridesBlocklist`).

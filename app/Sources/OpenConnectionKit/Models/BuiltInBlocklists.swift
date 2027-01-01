@@ -34,6 +34,18 @@ public enum BuiltInBlocklists {
     }
     /// The number of this build of the app, which grows with every one (`CFBundleVersion`).
     static var bundledBuild: Int { (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String).flatMap(Int.init) ?? 0 }
+    /// What the app calls a shipped list, in the language it speaks now. The name is stored in the one it spoke at the installation, which was
+    /// English for a list the service put there. nil for every other list, and for one that bears another name.
+    static func shownName(_ meta: GroupMetadata) -> String? {
+        guard let item = item(of: meta), meta.name == "Telemetry · " + item.name else { return nil }
+        return tr("Telemetry") + " · " + tr(item.name)
+    }
+    /// The same for the sentence below the name.
+    static func shownDetails(_ meta: GroupMetadata?) -> String {
+        guard let meta else { return "" }
+        return item(of: meta).map { $0.summary == meta.details ? tr(meta.details) : meta.details } ?? meta.details
+    }
+    private static func item(of meta: GroupMetadata) -> BuiltInBlocklist? { meta.builtInID.flatMap { id in catalogue.first { $0.id == id } } }
     /// The names a shipped file blocks.
     static func names(of data: Data) throws -> [String] { try BlocklistParser.parse(data, isPublicSuffix: RegistrableDomain.isPublicSuffix).domains }
     public static func data(for item: BuiltInBlocklist, in directory: URL?) throws -> Data {
@@ -64,7 +76,7 @@ extension RuleRepository {
             return order == .orderedSame ? id(a.item) < id(b.item) : order == .orderedAscending
         }.map(\.item)
     }
-    /// The list's name without the "Telemetry · " that sorts the shipped ones together elsewhere. The word is in the language the list was
+    /// The list's name without the "Telemetry · " that sorts the shipped ones together elsewhere. The word can be in the language the list was
     /// installed in, which need not be the one the app now speaks.
     func shortName(ofBlocklist id: String) -> String {
         let name = groupName(id)

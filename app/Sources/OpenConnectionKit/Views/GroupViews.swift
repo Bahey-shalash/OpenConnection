@@ -218,7 +218,7 @@ struct BlocklistInspector: View {
                 } icon: {
                     Image(systemName: builtIn != nil ? "shippingbox" : meta?.subscriptionURL != nil ? "arrow.down.circle" : "doc.text")
                 }.font(.callout).foregroundStyle(.secondary)
-                if let d = meta?.details, !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary) }
+                if let d = meta.map(BuiltInBlocklists.shownDetails), !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary) }
                 Text("Blocklist entries only block. Override one with a higher-priority allow rule.").font(.callout).foregroundStyle(.secondary)
             }
             Section("Blocking") {
