@@ -119,6 +119,12 @@ public struct MainLocation: Codable, Equatable, Sendable {
     public mutating func selectRow(_ row: MainSection) { section = row }
 }
 
+extension AppsScreenModel {
+    /// Where an app that was dropped on "Apps" leads: from the Finder it comes as its bundle, and the page knows it by its program. One that cannot
+    /// run opens the page too, which says so.
+    func page(forDropped app: String) -> MainDestination { .apps(show(app: app)) }
+}
+
 /// Tells a click on the sidebar row that is chosen already from the click that has just chosen it: the list reports the choice first, and then the
 /// same click ends on the row.
 struct SidebarClicks {

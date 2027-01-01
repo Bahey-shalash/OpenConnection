@@ -8,6 +8,7 @@ public struct MainWindowView: View {
     @Environment(ActivationModel.self) private var activation
     @Environment(AlertCoordinator.self) private var alerts
     @Environment(MonitorActions.self) private var actions
+    @Environment(AppsScreenModel.self) private var apps
     @Environment(QuickControls.self) private var controls
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
@@ -138,7 +139,7 @@ public struct MainWindowView: View {
             Label("Map", systemImage: "globe.europe.africa").again(.activity, choose).tag(MainSection.activity).help("Where apps connect right now")
             Label("Apps", systemImage: "square.grid.2x2").again(.apps, choose).tag(MainSection.apps).help("What each app may do, and where it goes")
                 .opensUnderDrag(for: [.app], open: { go(.page(.apps)) }, takes: [.app]) { items in
-                    if let app = items.compactMap(\.app).first { go(.apps(app)) }
+                    if let app = items.compactMap(\.app).first { go(apps.page(forDropped: app)) }
                 }
             Label("Blocking", systemImage: "hand.raised").again(.blocklists, choose).tag(MainSection.blocklists).help(
                 "Lists and sites that are blocked for every app"
