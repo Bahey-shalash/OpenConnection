@@ -20,7 +20,10 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     /// A click on a map pin opens the list down to the servers only when it is this short, and this deep.
     static let openOnPlaceRowLimit = 40, openOnPlaceDepth = 3
 
-    public var selection: String?
+    public var selection: String? {
+        // Who picked a row has gone on from the one a link asked for. That one must not take its place when it arrives.
+        didSet { if selection != nil { pendingSelect = nil } }
+    }
     public private(set) var expanded: Set<String> = []
     /// Parents whose full child list is shown ("N more…" was clicked). The empty id stands for the top level.
     public private(set) var showAll: Set<String> = []
@@ -119,6 +122,7 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     public mutating func placesPicked(_ places: Set<String>, rows: [MonitorRow]) {
         guard !places.isEmpty else { return }
         selection = nil
+        pendingSelect = nil
         var open = expanded
         func openAll(_ rs: [MonitorRow], depth: Int) {
             for r in rs where depth < Self.openOnPlaceDepth {

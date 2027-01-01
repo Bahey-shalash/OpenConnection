@@ -139,6 +139,23 @@ import Testing
         #expect(state.selection == nil, "it applies once")
     }
 
+    @Test("the row a link asked for does not take the place of what was picked while it was not there")
+    func lateRowLeavesTheSelectionAlone() {
+        let here = [row("x")]
+        let later = [row("x"), row("a", children: [row("b")])]
+        var state = MonitorListState()
+        state.selectWhenThere(["title-a", "title-b"])
+        state.selectPending(in: here)
+        state.selection = "x"
+        state.selectPending(in: later)
+        #expect(state.selection == "x")
+        state.selectWhenThere("title-b")
+        state.selectPending(in: here)
+        state.placesPicked(["place"], rows: here)
+        state.selectPending(in: later)
+        #expect(state.selection == nil, "the inspector shows the place")
+    }
+
     @Test("of two apps with the same name, the one that was asked for is selected")
     func appsOfTheSameNameAreToldApart() {
         let rows = MonitorAggregator.rows(
