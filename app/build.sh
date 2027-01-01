@@ -17,7 +17,7 @@ from pathlib import Path
 identities = json.loads(Path('../deployment/identities.json').read_text())
 Path('build/OpenConnection.app/Contents/Info.plist').write_bytes(plistlib.dumps({
  'CFBundleIdentifier':identities['bundleIdentifiers']['app'],'CFBundleName':'OpenConnection','CFBundleExecutable':'OpenConnection','CFBundlePackageType':'APPL',
- 'CFBundleShortVersionString':'0.1.0','CFBundleVersion':'1','LSMinimumSystemVersion':'15.0','NSHighResolutionCapable':True,
+ 'CFBundleShortVersionString':'0.1.1','CFBundleVersion':'1','LSMinimumSystemVersion':'15.0','NSHighResolutionCapable':True,
  'CFBundleDevelopmentRegion':'en','CFBundleLocalizations':['en','de'],
  'CFBundleURLTypes':[{'CFBundleURLName':'OpenConnection link','CFBundleURLSchemes':['openconnection']}]}))
 PY
