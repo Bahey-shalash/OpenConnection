@@ -33,11 +33,7 @@ struct BlocklistTableView<Empty: View>: View {
                 .onDeleteCommand { if !locked { actions.delete(selection) } }
                 .onExitCommand { screen.search = "" }
                 .onChange(of: order, initial: true) { screen.blocklistOrder = order }
-                .onChange(of: screen.scrollTarget, initial: true) { _, target in
-                    guard let target else { return }
-                    scroll.scrollTo(target)
-                    screen.scrollTarget = nil
-                }
+                .modifier(RowJump(target: Bindable(screen).scrollTarget, scroll: scroll, clock: repository.clock))
         }
         .alive()
         .replaced(when: list.isEmpty) { empty }
@@ -59,16 +55,16 @@ struct BlocklistTableView<Empty: View>: View {
                 HStack(spacing: 6) {
                     Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
                     Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
-                }.opacity(row.active ? 1 : 0.5)
-            }
+                }.opacity(row.active ? 1 : 0.5).letsRowsBeReused()
+            }.width(min: 160, ideal: 320)
             TableColumn("Last used", value: \.usedAt) { row in
                 Text(value: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never"), of: "Last used").font(.callout)
                     .foregroundStyle(.secondary)
-            }.width(min: 100, ideal: 140)
+            }.width(min: 100, ideal: 140, max: 180)
             TableColumn("Use count", value: \.uses) { row in
                 Text(value: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never"), of: "Use count").font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
-            }.width(min: 60, ideal: 80)
+            }.width(min: 60, ideal: 80, max: 120)
         } rows: {
             // Over the places, not the rows: a row is made when the table shows it.
             ForEach(shown.places) { place in
