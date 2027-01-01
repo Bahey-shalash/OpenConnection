@@ -445,6 +445,7 @@ import PolicyWire
             status.repairs = revs.repairs
             if revs.revision != knownRevision || !refusedEdits.isEmpty { await reloadConfiguration() }
             if revs.settingsRevision != settingsSync.knownRevision { await settingsSync.readIfMoved() }
+            settingsSync.sendWaitingNotes()
             if pollCounter % 3 == 1 || pushActive {
                 if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }
                 await refreshStatus()

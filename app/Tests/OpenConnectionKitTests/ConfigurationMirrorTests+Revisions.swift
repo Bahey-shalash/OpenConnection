@@ -266,6 +266,27 @@ extension ConfigurationMirrorTests {
         #expect(store.syncMessage != nil, "and the user is told")
     }
 
+    @Test("the name of a list whose save failed is saved once the service answers again", arguments: [ServiceReplyError.storageFailure, nil])
+    func theNameOfAListWhoseSaveFailedIsSavedLater(refusal: ServiceReplyError?) async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        if let refusal { await backend.refuseSettings(refusal) } else { await backend.storeSettings(try settings(timeout: 22)) }
+        let list = try store.importBlocklist(Data("ads.example.com".utf8), name: "Ads").group.id
+        await store.flushRemote()
+        await store.pushSettingsNow()
+        #expect(try await SettingsEnvelope.decode(backend.settingsData).groups[list] == nil)
+        let problem = try #require(store.syncMessage)
+        await backend.refuseSettings(nil)
+        await store.poll()
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("the name is sent") { !store.mirror.isSending }
+        #expect(try await SettingsEnvelope.decode(backend.settingsData).groups[list]?.name == "Ads")
+        #expect(store.syncMessage == problem, "the setting that went back is still told about")
+        #expect(store.groupName(list) == "Ads")
+    }
+
     @Test("the line that settings were not saved goes when they are saved")
     func theLineAboutUnsavedSettingsGoes() async throws {
         let backend = FakeBackend()

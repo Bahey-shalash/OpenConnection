@@ -105,6 +105,10 @@ extension SettingsEnvelope {
     private let inFlight = AsyncTurnstile()
     /// What the last save that failed made the page say. The next save of a change takes it away.
     private var said: String?
+    /// A save did not get through. The settings went back, but a name or a note on a new rule is only here now, so it is sent again with the next poll.
+    private var notesWait = false
+    /// The push on its way is such a second try: nothing the person did, so they hear nothing of it.
+    private var isSecondTry = false
     private weak var mirror: ConfigurationMirror?
     private let repository: RuleRepository
     private let settings: SettingsStore
@@ -121,6 +125,7 @@ extension SettingsEnvelope {
     /// Drops a scheduled push: the connection is gone or going.
     func cancelScheduled() {
         latest += 1
+        isSecondTry = false
         task?.cancel()
         task = nil
     }
@@ -169,8 +174,11 @@ extension SettingsEnvelope {
         apply(snap)
     }
 
-    func schedule() {
+    /// The service answers again: what a failed save left behind goes now.
+    func sendWaitingNotes() { if notesWait, task == nil { schedule(isSecondTry: true) } }
+    func schedule(isSecondTry: Bool = false) {
         guard !envelopeUnreadable else { return }
+        self.isSecondTry = isSecondTry
         latest += 1
         task?.cancel()
         let mine = latest
@@ -194,6 +202,7 @@ extension SettingsEnvelope {
     /// The push itself. Nothing cancels it once it has started: the service may have stored what it sent.
     private func perform() async {
         let mine = latest
+        let isSecondTry = isSecondTry
         await inFlight.waitForTurn()
         // Looked up after the wait: the connection may have gone meanwhile.
         guard let mirror, mirror.isRemote, let backend = mirror.backend, !envelopeUnreadable else { return }
@@ -204,22 +213,30 @@ extension SettingsEnvelope {
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
             guard mirror.isRemote else { return }
             knownRevision = revs.settingsRevision
-            if let said, mirror.syncMessage == said { mirror.syncMessage = nil }
-            said = nil
-            mirror.onAnswer(nil)
+            notesWait = false
+            if !isSecondTry {
+                if let said, mirror.syncMessage == said { mirror.syncMessage = nil }
+                said = nil
+                mirror.onAnswer(nil)
+            }
             await mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
             // Gone back to the local file meanwhile: nothing of the service belongs on it.
             guard mirror.isRemote else { return }
             if case AgentClientError.service(.revisionConflict(_)) = error {
-                say(tr("Settings changed elsewhere; the service's copy was loaded."))
+                if !isSecondTry { say(tr("Settings changed elsewhere; the service's copy was loaded.")) }
+                notesWait = true
                 if let snap = try? await backend.settingsSnapshot(), mirror.isRemote { apply(snap) }
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
-                let problem = tr("Settings were not saved: %@", errorText(error))
-                say(problem)
-                mirror.onAnswer(problem)
+                // Somebody who may not save settings is not helped by a second try.
+                if case AgentClientError.service(let reason) = error { notesWait = reason == .storageFailure } else { notesWait = true }
+                if !isSecondTry {
+                    let problem = tr("Settings were not saved: %@", errorText(error))
+                    say(problem)
+                    mirror.onAnswer(problem)
+                }
                 // The switch goes back: protection must never look off or on when it is not. While the service is away there is nothing to read,
                 // and its settings come back with it.
                 // Not over a newer change, which is on its way.
