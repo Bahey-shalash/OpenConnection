@@ -193,4 +193,10 @@ struct SettingsTextTests {
         #expect(SettingsText.milliseconds(9.5, locale: Locale(identifier: "en_US")) == "9.5 ms")
         #expect(SettingsText.milliseconds(120.4, locale: Locale(identifier: "de_DE")) == "120 ms")
     }
+
+    @Test("a choice by hand is said to end with a network only while networks choose", .shippedCatalogue("de"))
+    func aChoiceByHandEndsWithANetworkOnlyWhileNetworksChoose() {
+        #expect(SettingsText.choiceByHand(networksChoose: true).contains("Netzwerk"))
+        #expect(SettingsText.choiceByHand(networksChoose: false) == "Ihre Wahl geht vor, bis Sie wieder Ihren Fokus wählen lassen.")
+    }
 }

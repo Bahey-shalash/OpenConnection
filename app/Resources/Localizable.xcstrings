@@ -26917,6 +26917,17 @@
         }
       }
     },
+    "Your choice goes first, until you let your Focus choose again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ihre Wahl geht vor, bis Sie wieder Ihren Fokus wählen lassen."
+          }
+        }
+      }
+    },
     "Your saved rules and settings could not be read, so OpenConnection started without them. The old file was kept as %@. (%@)": {
       "extractionState": "manual",
       "localizations": {

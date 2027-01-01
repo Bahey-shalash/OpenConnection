@@ -76,6 +76,12 @@ enum SettingsText {
         case .focus: tr("by your Focus")
         }
     }
+    /// How long a profile chosen by hand goes before the others. Without `networksChoose` no network ends the choice.
+    static func choiceByHand(networksChoose: Bool) -> String {
+        networksChoose
+            ? tr("Your choice goes first, until you join another network you have decided on.")
+            : tr("Your choice goes first, until you let your Focus choose again.")
+    }
     /// What the Focus asks for: "Profile “Work” · Questions wait". nil when it asks for nothing.
     static func focusLine(_ choice: FocusChoice, profileName: (String) -> String?) -> String? {
         let parts = [

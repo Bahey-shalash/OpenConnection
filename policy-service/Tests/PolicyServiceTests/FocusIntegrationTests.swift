@@ -90,6 +90,19 @@ struct FocusIntegrationTests {
         #expect(state.chosenByHand == nil)
     }
 
+    @Test("a choice by hand ends in the next network that decides, and in none while networks choose nothing", arguments: [true, false])
+    func howLongAChoiceByHandHolds(networksChoose: Bool) async throws {
+        let h = try await ServiceHarness.make(profiles: [work, home, Profile(id: "own", name: "Own")])
+        defer { Task { await h.shutdown() } }
+        try await setSettings(h, #""profiles":{"automaticSwitching":\#(networksChoose)}"#)
+        _ = try await set(FocusChoice(profileID: "work"), at: now, h, h.connectAgent())
+        _ = try await h.configuration.setActiveProfile("own", as: ConfigurationActor(userID: me, isAdministrator: true))
+        _ = try await h.configuration.networkChanged(network("Cafe"))
+        #expect(await h.configuration.activeProfileState(for: me).profileID == "own", "nobody decided on this network")
+        _ = try await h.configuration.networkChanged(network("Home"))
+        #expect(await h.configuration.activeProfileState(for: me).profileID == (networksChoose ? "work" : "own"))
+    }
+
     @Test("the same change twice and an old one arriving late do nothing, not even work")
     func duplicateAndLateChanges() async throws {
         let h = try await ServiceHarness.make(profiles: [work, home])

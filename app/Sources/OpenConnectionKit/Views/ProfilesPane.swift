@@ -153,7 +153,7 @@ struct NetworkStatusSection: View {
                 value: SettingsText.activeProfileLine(name: controls.activeProfileName, source: mirror.status.activeProfileState?.source))
             // Without either there is nothing the choice goes before.
             if mirror.status.activeProfileState?.chosenByHand == true, settings.settings.profiles.automaticSwitching || mirror.status.focus?.changedAt != nil {
-                Note("Your choice goes first, until you join another network you have decided on.")
+                Note(SettingsText.choiceByHand(networksChoose: settings.settings.profiles.automaticSwitching))
                 Button("Let Focus and Network Choose") { Task { await mirror.releaseProfileChoice() } }
             }
             if mirror.status.activeProfileState?.persisted == false {
