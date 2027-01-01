@@ -118,11 +118,14 @@ public enum BlockedStanding: Equatable, Sendable {
     }
     /// The rule that blocks the whole app for now, if one does.
     public func block(of processPath: String) -> TemporaryVerdict? {
-        let whole = store.rules.individual.filter {
-            $0.action == .deny && $0.destination == nil && $0.helper == nil && isNamed(processPath, by: $0.process)
-        }
-        let ids = Set(whole.map(\.id))
-        return active.first { ids.contains($0.id) }
+        // Only the rules a click made for a while are looked at: this is asked for every row, and reading a signature takes the main thread.
+        let timed = active.filter { $0.action == .deny }
+        let ids = Set(timed.map(\.id))
+        let whole = Set(
+            store.rules.individual.filter {
+                ids.contains($0.id) && $0.destination == nil && $0.helper == nil && isNamed(processPath, by: $0.process)
+            }.map(\.id))
+        return timed.first { whole.contains($0.id) }
     }
     /// The signature is read only for a rule that does not name a path.
     private func isNamed(_ path: String, by pattern: IdentityPattern?) -> Bool {
