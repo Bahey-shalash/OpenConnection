@@ -75,8 +75,10 @@ import PolicyWire
     func follow(_ status: NetworkStatus) {
         if let left = decidedLater { decidedLater = status.snapshot?.stay.flatMap { $0.isSameStay(as: left) ? $0 : nil } }
         let switchedAt = status.switchedAt ?? .distantPast
-        defer { lastSwitch = max(switchedAt, lastSwitch ?? .distantPast) }
-        guard let lastSwitch, switchedAt > lastSwitch, store.settings.notifications.profileSwitching else { return }
+        // One dated after now was made before the clock was set back, and one dated before now that is reported now came later.
+        let last = lastSwitch.flatMap { $0 > store.now && status.switchedAt != nil && switchedAt <= store.now ? .distantPast : $0 }
+        defer { lastSwitch = max(switchedAt, last ?? .distantPast) }
+        guard let last, switchedAt > last, store.settings.notifications.profileSwitching else { return }
         let wanted =
             switch status.outcome {
             case .switched, .unchanged, .unknownNetworkProfile: status.matchedProfileID

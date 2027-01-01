@@ -337,4 +337,19 @@ import Testing
         report(snapshot("Airport"), .unknownNetworkProfile, switched: 20)
         #expect(notifier.posted.isEmpty, "a switch that came while the setting was off is not said later")
     }
+
+    @Test("a switch is said although an earlier one carries a later time because the clock was set back")
+    func aSwitchIsSaidAfterTheClockWasSetBack() throws {
+        let cafe = try model.profiles.create(name: "Café")
+        let now = model.store.now.timeIntervalSince(start)
+        report(snapshot("Library"), switched: nil)
+        // Made while the clock ran a day ahead.
+        report(snapshot("Airport"), .unknownNetworkProfile, switched: now + 86_400)
+        report(snapshot("Airport"), .unknownNetworkProfile, switched: now + 86_400)
+        #expect(notifier.posted.count == 1)
+        report(snapshot("CafeNet"), .switched, profile: cafe.id, switched: now - 5)
+        #expect(notifier.posted.last?.body == "Profile Café is active.")
+        report(snapshot("CafeNet"), .switched, profile: cafe.id, switched: now - 5)
+        #expect(notifier.posted.count == 2, "the same switch again")
+    }
 }
