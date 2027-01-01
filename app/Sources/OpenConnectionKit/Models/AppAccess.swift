@@ -143,11 +143,6 @@ extension RuleRepository {
         if !old.isEmpty { try delete(ruleIDs: old.map(\.id)) }
         if access == .block { try closePlaces(of: subject) }
     }
-    /// How Allow and Block on a connection name its program: as the Apps page and the questions do, under the same setting.
-    func pattern(of path: String, readSignature: (String) -> CodeSignatureInfo?) -> IdentityPattern {
-        let pathOnly = settings.alert.preferPathBasedRules
-        return AppSubject(path: path, signature: pathOnly ? nil : readSignature(path)).pattern(pathOnly: pathOnly)
-    }
     /// "Allow" on a blocked connection lifts one place to the priority of the block, where the narrower rule wins. Blocked was chosen after it.
     func closePlaces(of subject: AppSubject, comingInToo: Bool = false) throws {
         for rule in TemporaryVerdictRanking.closed(Array(rules.individual), of: subject, comingInToo: comingInToo) { try update(rule) }

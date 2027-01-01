@@ -293,28 +293,31 @@ private struct Claim {
         // A click about a name says nothing about what comes in from its address.
         if claim.level == .host || claim.level == .domain { asked = asked.filter { $0.direction != .incoming } }
         for _ in 0..<24 { asked.append(inside(claim).connection) }
-        return asked.compactMap { c in
-            // Allowing a whole program lifts no list.
-            if claim.action == .allow, claim.level == .process, c.host.map(isListed) == true || isListed(c.remoteAddress) { return nil }
-            let signature = Self.read(c.processPath)
-            let process = ProcessIdentity(
-                path: c.processPath, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier,
-                signatureTrusted: signature.map { _ in true })
-            var flow = Flow(
-                id: "f", process: process, userID: getuid(), direction: c.direction == .incoming ? .incoming : .outgoing,
-                transport: c.transport == "udp" ? .udp : .tcp, remoteAddress: c.remoteAddress,
-                remotePort: c.direction == .incoming ? 50_000 : c.remotePort, timestamp: store.now)
-            if c.direction == .incoming { flow.localPort = c.remotePort }
-            flow.verifiedHostnames = c.host.map { [$0] }
-            flow.helper = c.via.map { ProcessIdentity(path: $0) }
-            flow.loginSessionID = "s1"
-            let decision = engine.evaluate(flow)
-            let opposite: Action = claim.action == .allow ? .deny : .allow
-            let holds = claim.everyApp ? decision.action != opposite : decision.action == claim.action || claim.mayAsk && decision.action == .ask
-            guard !holds, decision.selectionStatus != .unresolved else { return nil }
-            let rule = decision.ruleID.flatMap { store.repository.rule($0) }.map(Self.described) ?? "-"
-            return "\(c.processPath) via \(c.via ?? "-") \(c.host ?? "-") \(c.remoteAddress):\(c.remotePort ?? 0) \(flow.direction) "
-                + "\(flow.transport): \(decision.action) by \(rule)"
-        }
+        // The filter passes a signature on only when it could check it against the running program, so a block has to hold either way.
+        let ways = claim.action == .deny ? [true, false] : [true]
+        return asked.flatMap { c in ways.compactMap { reported in answered(otherwise: claim, c, reported: reported, by: &engine) } }
+    }
+    private func answered(otherwise claim: Claim, _ c: MonitorConnection, reported: Bool, by engine: inout PolicyEngine) -> String? {
+        // Allowing a whole program lifts no list.
+        if claim.action == .allow, claim.level == .process, c.host.map(isListed) == true || isListed(c.remoteAddress) { return nil }
+        let signature = reported ? Self.read(c.processPath) : nil
+        let process = ProcessIdentity(
+            path: c.processPath, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier,
+            signatureTrusted: signature.map { _ in true })
+        var flow = Flow(
+            id: "f", process: process, userID: getuid(), direction: c.direction == .incoming ? .incoming : .outgoing,
+            transport: c.transport == "udp" ? .udp : .tcp, remoteAddress: c.remoteAddress,
+            remotePort: c.direction == .incoming ? 50_000 : c.remotePort, timestamp: store.now)
+        if c.direction == .incoming { flow.localPort = c.remotePort }
+        flow.verifiedHostnames = c.host.map { [$0] }
+        flow.helper = c.via.map { ProcessIdentity(path: $0) }
+        flow.loginSessionID = "s1"
+        let decision = engine.evaluate(flow)
+        let opposite: Action = claim.action == .allow ? .deny : .allow
+        let holds = claim.everyApp ? decision.action != opposite : decision.action == claim.action || claim.mayAsk && decision.action == .ask
+        guard !holds, decision.selectionStatus != .unresolved else { return nil }
+        let rule = decision.ruleID.flatMap { store.repository.rule($0) }.map(Self.described) ?? "-"
+        return "\(c.processPath) via \(c.via ?? "-") \(c.host ?? "-") \(c.remoteAddress):\(c.remotePort ?? 0) \(flow.direction) "
+            + "\(flow.transport): \(decision.action) by \(rule)\(reported ? "" : ", signature not passed on")"
     }
 }

@@ -131,15 +131,17 @@ struct TemporaryVerdictRanking {
     private func flow(_ probe: Probe, id: String) -> Flow {
         let incoming = probe.direction == .incoming
         var flow = Flow(
-            id: id, process: identity(probe.path), userID: probe.user, direction: probe.direction, transport: probe.transport,
+            id: id, process: seen(probe.path, bare: probe.isBare), userID: probe.user, direction: probe.direction, transport: probe.transport,
             remoteAddress: probe.address, remotePort: incoming ? 50_000 : probe.port, timestamp: now)
         if incoming { flow.localPort = probe.port }
         flow.verifiedHostnames = probe.host.map { [$0] }
-        flow.helper = probe.via.map(identity)
+        flow.helper = probe.via.map { seen($0, bare: probe.isBare) }
         flow.protocolNumber = probe.protocolNumber
         flow.profileID = profileID
         return flow
     }
+
+    private func seen(_ path: String, bare: Bool) -> ProcessIdentity { bare ? ProcessIdentity(path: path) : identity(path) }
 
     /// The rule as asked for, then made to name the program as closely as a rule that says otherwise does, and narrower in whose connections and
     /// which direction it covers. All else being equal a block wins, so an allow has to be narrower and a block only as narrow.

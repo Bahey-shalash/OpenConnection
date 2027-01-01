@@ -16,6 +16,8 @@ extension TemporaryVerdictRanking {
         /// The server's port; for an incoming connection the one of this Mac.
         var port: UInt16?
         var user = getuid()
+        /// Asked without the signature: the filter passes on none that it could not check against the running program.
+        var isBare = false
     }
 
     /// The probes, and of the rules in force those that match one of them. So neither thousands of places nor thousands of rules about other
@@ -35,8 +37,20 @@ extension TemporaryVerdictRanking {
         }
         let claimed = claim(verdict, connections, paths, others, aiming: aiming)
         if rules.count > individual.count { others += packed(at: claimed.probes, asksLists: asksLists) }
-        let asked = narrowed(claimed.probes, others, about: verdict, byName: asksLists)
+        let probes = claimed.probes + (verdict.action == .deny ? unsigned(claimed.probes) : [])
+        let asked = narrowed(probes, others, about: verdict, byName: asksLists)
         return (asked.probes, asked.rules, claimed.isWhole)
+    }
+    /// A signature read from the file is not proof of what the filter will see, so a block of a signed program has to hold without it too. An
+    /// allow does not: one that the filter cannot follow lets nothing through.
+    private func unsigned(_ probes: [Probe]) -> [Probe] {
+        probes.filter { probe in
+            [probe.path, probe.via].compactMap { $0 }.map(identity).contains { $0.codeIdentifier != nil || $0.teamIdentifier != nil }
+        }.map { probe in
+            var probe = probe
+            probe.isBare = true
+            return probe
+        }
     }
     /// The entries of long lists at the places asked, from their tables: going through the lists would take far longer than a click may.
     private func packed(at probes: [Probe], asksLists: Bool) -> [Rule] {

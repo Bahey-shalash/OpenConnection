@@ -151,7 +151,7 @@ public enum BlockedStanding: Equatable, Sendable {
         return ranking
     }
     func draft(_ request: VerdictRequest) throws -> Rule {
-        try request.draft(at: store.now, session: loginSessionID) { store.repository.pattern(of: $0, readSignature: readSignature) }
+        try request.draft(at: store.now, session: loginSessionID)
     }
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         let connections = monitor.records(for: row)
