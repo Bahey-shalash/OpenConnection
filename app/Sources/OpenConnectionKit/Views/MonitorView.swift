@@ -246,7 +246,7 @@ struct MonitorRowMenu: View {
                 Section("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
             }.disabled(settingsStore.editingLocked)
             Divider()
-            Button("Show Rules") { navigator.showRules(for: row.title) }
+            Button("Show Rules") { navigator.showRules(for: row.rulesSearch) }
             Button("Copy Name") {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(row.title, forType: .string)
