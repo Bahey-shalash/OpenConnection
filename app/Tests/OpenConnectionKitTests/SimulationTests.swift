@@ -97,6 +97,26 @@ import Testing
         #expect(answer() == .deny)
     }
 
+    @Test("the answer names the list or the rule that decided, in the words of “Why?”")
+    func theAnswerNamesWhatDecided() throws {
+        let model = AppGraph.testing()
+        let sim = model.simulation
+        let list = try model.store.repository.addGroup(name: "Ads", isBlocklist: true)
+        var entry = domainRule(.deny, "ads.example.com", id: "entry")
+        entry.groupID = list.id
+        try model.store.add(entry)
+        let own = domainRule(.deny, "example.org", id: "own")
+        try model.store.add(own)
+        func why(_ site: String) -> String? {
+            sim.hostname = site
+            sim.simulate()
+            return sim.entries.first?.why
+        }
+        #expect(why("cdn.ads.example.com") == "Blocked by the list “Ads”.\nEntry in the list: ads.example.com", "no rule of one's own is about it")
+        #expect(why("example.org") == "Blocked by your rule: " + RuleSummary.describe(own))
+        #expect(why("example.net") == "The choice for apps without a rule applies")
+    }
+
     @Test("a made-up connection is the current user's, so a rule for that user decides it")
     func aMadeUpConnectionIsTheCurrentUsers() throws {
         let store = makeStore()

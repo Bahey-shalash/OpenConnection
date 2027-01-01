@@ -10,6 +10,14 @@ import PolicyCore
         public let decision: Decision
         /// No rule decided, and "Allow Apple apps automatically" lets it through.
         public var allowedAsApple = false
+        /// The rule or the list that decided, in the words of "Why?"; empty when none did.
+        var decidedBy: [String] = []
+        /// What decided, for the page.
+        public var why: String {
+            if allowedAsApple { return tr("Apps from Apple are allowed") }
+            guard decision.ruleID != nil else { return tr("The choice for apps without a rule applies") }
+            return decidedBy.isEmpty ? tr("One of your rules decided this") : decidedBy.joined(separator: "\n")
+        }
         public var id: String { flow.id }
     }
     private struct Answers {
@@ -122,6 +130,7 @@ import PolicyCore
             let policy = try store.configuration.enforcedPolicy(forProfile: store.activeProfileID, localRanges: ranges)
             var engine = try PolicyEngine(policy: policy)
             let allowsApple = store.settings.general.allowApplePrograms
+            let names = ConnectionReason.Names(store.repository)
             return Answers(
                 entries: flows.map { flow in
                     var decision = engine.evaluate(flow)
@@ -130,7 +139,9 @@ import PolicyCore
                         allowsApple && decision.noRuleMatched == true && decision.action != .allow && applePrograms.contains(flow.process.path)
                         && !flow.process.isScriptingTool
                     if isLetThrough { decision.action = .allow }
-                    return Entry(flow: flow, decision: decision, allowedAsApple: isLetThrough)
+                    let decider = decision.ruleID.flatMap { engine.explain(ruleID: $0) }
+                    let words = decider.map { ConnectionReason.sentences(decision.action, by: $0, names: names) } ?? []
+                    return Entry(flow: flow, decision: decision, allowedAsApple: isLetThrough, decidedBy: words)
                 })
         } catch { return Answers(problem: errorText(error)) }
     }

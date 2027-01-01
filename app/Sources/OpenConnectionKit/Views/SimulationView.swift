@@ -138,7 +138,7 @@ private struct SimulationResults: View {
                     Image(systemName: e.decision.action.symbol)
                 }
                 .foregroundStyle(e.decision.action.tint)
-                Text(verbatim: e.why).font(.callout).foregroundStyle(.secondary)
+                Text(verbatim: e.why).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
@@ -152,9 +152,5 @@ extension Simulation.Entry {
         case .deny: tr("Would be blocked")
         case .ask: tr("Would ask you")
         }
-    }
-    fileprivate var why: String {
-        if allowedAsApple { return tr("Apps from Apple are allowed") }
-        return decision.ruleID == nil ? tr("The choice for apps without a rule applies") : tr("One of your rules decided this")
     }
 }

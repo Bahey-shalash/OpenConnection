@@ -42,7 +42,7 @@ public struct ConnectionReason: Equatable, Sendable {
         title = reply.lookup?.blockedBy == nil ? Self.sentence(reply.connection, names) : Self.sentence(access, source, names)
         var details: [String] = []
         if let alias = reply.lookup?.blockedAlias { details.append(tr("This site points to %@.", alias)) }
-        if let source, source.isBlocklist, let entry = source.destination { details.append(tr("Entry in the list: %@", entry)) }
+        if let source, let entry = Self.entry(of: source) { details.append(entry) }
         // Two entries of one list would say the same sentence twice.
         if source != nil, let other, other != title { details.append(tr("Without that: %@", other)) }
         for item in reply.exceptions {
@@ -87,6 +87,15 @@ public struct ConnectionReason: Equatable, Sendable {
         case nil: sentence(AppAccess(verdict.action), verdict.rule, names)
         }
     }
+    /// "Entry in the list: ads.example.com", for a rule of a blocklist.
+    private static func entry(of rule: ExplainedRule) -> String? {
+        guard rule.isBlocklist, let entry = rule.destination else { return nil }
+        return tr("Entry in the list: %@", entry)
+    }
+    /// What decided, for a made-up connection: the words "Why?" has for a real one.
+    static func sentences(_ action: Action, by rule: ExplainedRule, names: Names) -> [String] {
+        [sentence(AppAccess(action), rule, names)] + [entry(of: rule)].compactMap(\.self)
+    }
     private static func sentence(_ access: AppAccess, _ rule: ExplainedRule?, _ names: Names) -> String {
         guard let rule else {
             switch access {
@@ -105,6 +114,14 @@ public struct ConnectionReason: Equatable, Sendable {
     }
 }
 
+extension ConnectionReason.Names {
+    @MainActor init(_ repository: RuleRepository) {
+        list = { repository.groupMetadata[$0].map(RuleRepository.shownName) }
+        profile = { id in repository.profiles.first { $0.id == id }?.name }
+        rule = { repository.rule($0) }
+    }
+}
+
 extension ConfigurationMirror {
     /// Asks the service why a connection like this one is decided the way it is. It opens no connection and records nothing.
     public func reason(for c: MonitorConnection) async throws -> ConnectionReason {
@@ -120,10 +137,6 @@ extension ConfigurationMirror {
             host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,
             transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, direction: c.direction == .incoming ? .incoming : nil,
             process: program.process, isAppleProgram: program.isApple, helper: helper?.process, isAppleHelper: helper?.isApple)
-        let names = ConnectionReason.Names(
-            list: { [repository] in repository.groupMetadata[$0].map(RuleRepository.shownName) },
-            profile: { [repository] id in repository.profiles.first { $0.id == id }?.name },
-            rule: { [repository] in repository.rule($0) })
-        return ConnectionReason(try await backend.explain(request), names: names)
+        return ConnectionReason(try await backend.explain(request), names: ConnectionReason.Names(repository))
     }
 }
