@@ -12,11 +12,15 @@ private struct LateClock: WallClock {
     let manual: ManualClock
     func now() -> Date { manual.now() }
     func uptime() -> TimeInterval { manual.uptime() }
+    func elapsed() -> TimeInterval { manual.elapsed() }
     func sleep(until deadline: Date, tolerance: TimeInterval) async throws {
         try await manual.sleep(until: deadline.addingTimeInterval(tolerance), tolerance: 0)
     }
     func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws {
         try await manual.sleep(untilUptime: deadline + tolerance, tolerance: 0)
+    }
+    func sleep(untilElapsed deadline: TimeInterval, tolerance: TimeInterval) async throws {
+        try await manual.sleep(untilElapsed: deadline + tolerance, tolerance: 0)
     }
 }
 

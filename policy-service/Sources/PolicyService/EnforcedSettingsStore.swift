@@ -24,7 +24,7 @@ final class EnforcedSettingsStore {
 
     /// The saved object was damaged and the one before it is in force.
     private(set) var restored = false
-    /// The pause that `endPauseIfDue` last saw. Not saved: uptime means nothing after a restart of the Mac.
+    /// The pause that `endPauseIfDue` last saw. Not saved: elapsed time means nothing after a restart of the Mac.
     var pause: EndInForce?
     /// The end of what programs other than the app may do, measured when it was loaded or picked.
     private var programAccess: EndInForce?
@@ -78,20 +78,20 @@ final class EnforcedSettingsStore {
         return !isResumed
     }
 
-    /// `inForce` for a caller at `uptime`: what programs may do is also over when it has lasted as long as it was meant to.
-    func inForce(at uptime: TimeInterval) -> ServiceSettings {
+    /// `inForce` for a caller at `elapsed`: what programs may do is also over when it has lasted as long as it was meant to.
+    func inForce(at elapsed: TimeInterval) -> ServiceSettings {
         var settings = inForce
-        if let programAccess, uptime >= programAccess.isOverAtUptime { settings.programAccessUntil = nil }
+        if let programAccess, elapsed >= programAccess.isOverAtElapsed { settings.programAccessUntil = nil }
         return settings
     }
     /// Measures an end that is new.
     /// - Parameter byTheApp: whether the person picked it. What a program saves can only bring the end forward, whatever the clock says now.
-    func measureProgramAccess(byTheApp: Bool, now: Date, uptime: TimeInterval) {
+    func measureProgramAccess(byTheApp: Bool, now: Date, elapsed: TimeInterval) {
         guard let end = settings.programAccessUntil.map({ Date(timeIntervalSince1970: TimeInterval($0)) }) else { return programAccess = nil }
         guard programAccess?.end != end else { return }
-        let measured = uptime + end.timeIntervalSince(now)
-        let before = byTheApp ? nil : programAccess?.isOverAtUptime
-        programAccess = EndInForce(end: end, isOverAtUptime: min(measured, before ?? measured))
+        let measured = elapsed + end.timeIntervalSince(now)
+        let before = byTheApp ? nil : programAccess?.isOverAtElapsed
+        programAccess = EndInForce(end: end, isOverAtElapsed: min(measured, before ?? measured))
     }
 
     /// The revision of the file after `StoreRekeyer` rewrote it.

@@ -51,7 +51,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let enforced = EnforcedSettingsStore(store: settingsStore)
         let profiles = ActiveProfileTracker(store: stateStore, activeProfileID: activeProfileID)
         try await enforced.load()
-        enforced.measureProgramAccess(byTheApp: true, now: coordinator.currentTime, uptime: coordinator.currentUptime)
+        enforced.measureProgramAccess(byTheApp: true, now: coordinator.currentTime, elapsed: coordinator.currentElapsed)
         self.enforced = enforced
         self.profiles = profiles
         repairs = carefulStart.adding(
@@ -153,7 +153,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     // MARK: authorization
 
     /// The authorization table answered against the settings in force now (`RequestAuthorizer`).
-    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.inForce(at: coordinator.currentUptime), now: coordinator.currentTime) }
+    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.inForce(at: coordinator.currentElapsed), now: coordinator.currentTime) }
     /// What the endpoint asks before every call, whichever part of the service answers it.
     func authorizeOrigin(of operation: AgentOperation, as actor: ConfigurationActor) throws { try authorizer.authorizeOrigin(of: operation, as: actor) }
     /// For the endpoint's own operations (log levels, other users' rows); the service's methods check their own.
@@ -342,7 +342,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         let inForce = (configuration, profiles.inputs)
         try authorizer.authorizeEffect(from: inForce, to: inForce, proposed: proposed, as: actor)
         let previous = try await enforced.save(change)
-        enforced.measureProgramAccess(byTheApp: actor.origin == .direct, now: coordinator.currentTime, uptime: coordinator.currentUptime)
+        enforced.measureProgramAccess(byTheApp: actor.origin == .direct, now: coordinator.currentTime, elapsed: coordinator.currentElapsed)
         let parsed = enforced.settings
         filterVerifier.setEnabled(parsed.filterVerification)
         traffic?.setRecording(parsed.recordHistory)

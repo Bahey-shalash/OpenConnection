@@ -81,8 +81,8 @@ public actor PolicyCoordinator {
 
     /// The service's trusted time. Every decision, deadline and expiry below is judged against it, never a caller's.
     public nonisolated var currentTime: Date { clock.now() }
-    /// For what must last its time also when the clock is set meanwhile.
-    nonisolated var currentUptime: TimeInterval { clock.uptime() }
+    /// For what must last its time also when the clock is set meanwhile, and no longer because the Mac sleeps.
+    nonisolated var currentElapsed: TimeInterval { clock.elapsed() }
 
     // MARK: admission
 

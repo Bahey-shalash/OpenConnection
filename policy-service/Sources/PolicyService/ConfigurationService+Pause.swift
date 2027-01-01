@@ -44,11 +44,11 @@ extension ConfigurationService {
     }
     /// The seconds until `end`, or until the pause has lasted its time if that comes first. It is measured anew when the person picks another end.
     private func pauseLeft(until end: Date, now: Date) -> TimeInterval {
-        let uptime = coordinator.currentUptime
+        let elapsed = coordinator.currentElapsed
         let left = end.timeIntervalSince(now)
-        let pause = enforced.pause.flatMap { $0.end == end ? $0 : nil } ?? EndInForce(end: end, isOverAtUptime: uptime + left)
+        let pause = enforced.pause.flatMap { $0.end == end ? $0 : nil } ?? EndInForce(end: end, isOverAtElapsed: elapsed + left)
         enforced.pause = pause
-        return min(left, pause.isOverAtUptime - uptime)
+        return min(left, pause.isOverAtElapsed - elapsed)
     }
     /// The saved object with the filter on and nothing else changed, also what only a newer app knows.
     private static func withoutPause(_ data: Data) throws -> Data {
@@ -67,6 +67,6 @@ extension ConfigurationService {
 struct EndInForce {
     /// The saved end.
     let end: Date
-    /// The uptime at which it is over, whatever the clock says then.
-    let isOverAtUptime: TimeInterval
+    /// The elapsed time (`WallClock.elapsed`) at which it is over, whatever the clock says then.
+    let isOverAtElapsed: TimeInterval
 }

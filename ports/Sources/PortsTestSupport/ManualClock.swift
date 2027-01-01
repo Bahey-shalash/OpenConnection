@@ -7,6 +7,7 @@ public final class ManualClock: WallClock, @unchecked Sendable {
     private enum Deadline {
         case wall(Date)
         case uptime(TimeInterval)
+        case elapsed(TimeInterval)
     }
 
     private struct Sleeper {
@@ -18,6 +19,7 @@ public final class ManualClock: WallClock, @unchecked Sendable {
     private let lock = NSLock()
     private var current: Date
     private var monotonic: TimeInterval = 0
+    private var asleep: TimeInterval = 0
     private var sleepers: [Sleeper] = []
     private var sleeperWaiters: [(id: UUID, count: Int, continuation: CheckedContinuation<Void, Never>)] = []
     /// The longest real time a test waits for the code. The test goes on then and fails on what it expected next, instead of hanging the run.
@@ -27,12 +29,23 @@ public final class ManualClock: WallClock, @unchecked Sendable {
 
     public func now() -> Date { lock.withLock { current } }
     public func uptime() -> TimeInterval { lock.withLock { monotonic } }
+    public func elapsed() -> TimeInterval { lock.withLock { monotonic + asleep } }
 
     /// Moves wall time and uptime forward and wakes every sleeper whose deadline has passed.
     public func advance(by seconds: TimeInterval) {
         let woken: [Sleeper] = lock.withLock {
             current = current.addingTimeInterval(seconds)
             monotonic += max(seconds, 0)
+            return takeDue()
+        }
+        for sleeper in woken { sleeper.continuation.resume() }
+    }
+
+    /// Lets the Mac sleep for `seconds`: all but uptime goes on, and who is due wakes at the end.
+    public func sleepMac(for seconds: TimeInterval) {
+        let woken: [Sleeper] = lock.withLock {
+            current = current.addingTimeInterval(seconds)
+            asleep += max(seconds, 0)
             return takeDue()
         }
         for sleeper in woken { sleeper.continuation.resume() }
@@ -116,6 +129,10 @@ public final class ManualClock: WallClock, @unchecked Sendable {
         try await sleep(on: .uptime(deadline))
     }
 
+    public func sleep(untilElapsed deadline: TimeInterval, tolerance: TimeInterval) async throws {
+        try await sleep(on: .elapsed(deadline))
+    }
+
     private func sleep(on deadline: Deadline) async throws {
         try Task.checkCancellation()
         let id = UUID()
@@ -161,6 +178,7 @@ public final class ManualClock: WallClock, @unchecked Sendable {
         switch deadline {
         case .wall(let date): date.timeIntervalSince(current)
         case .uptime(let value): value - monotonic
+        case .elapsed(let value): value - monotonic - asleep
         }
     }
 }

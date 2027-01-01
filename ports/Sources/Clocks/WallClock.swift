@@ -4,18 +4,24 @@ import Foundation
 /// never calls `Date()` itself, so tests can set and advance the time instead of sleeping.
 ///
 /// `now()` is wall time: it can jump when the user or the network changes the clock. `uptime()` is monotonic seconds
-/// since an arbitrary origin and is what durations and timeouts are measured with.
+/// since an arbitrary origin and is what durations and timeouts are measured with. It stands still while the Mac sleeps, so whatever
+/// must not outlast its time, such as a permission, is measured with `elapsed()`.
 ///
 /// `tolerance` is how much later than its deadline a sleep may end, so that macOS can wake the processor once for several timers.
 public protocol WallClock: Sendable {
     func now() -> Date
     func uptime() -> TimeInterval
+    /// Monotonic seconds since an arbitrary origin that run on while the Mac sleeps. Like uptime, nobody can set them.
+    func elapsed() -> TimeInterval
     /// Returns once `now()` has reached `deadline`: for schedules set in wall time ("at 03:00", "until this date"). A deadline is met
     /// after the machine sleeps or the wall clock is set forward. Throws `CancellationError` when its task is cancelled.
     func sleep(until deadline: Date, tolerance: TimeInterval) async throws
     /// Returns once `uptime()` has reached `deadline`: for timeouts and delays, which a change of the wall clock must neither
     /// cut short nor stretch. Throws `CancellationError` when its task is cancelled.
     func sleep(untilUptime deadline: TimeInterval, tolerance: TimeInterval) async throws
+    /// Returns once `elapsed()` has reached `deadline`, right after waking if that was while the Mac slept. Throws `CancellationError`
+    /// when its task is cancelled.
+    func sleep(untilElapsed deadline: TimeInterval, tolerance: TimeInterval) async throws
 }
 
 extension WallClock {
@@ -56,6 +62,8 @@ public struct SystemClock: WallClock {
 
     public func now() -> Date { Date() }
     public func uptime() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+    /// The raw clock counts sleep, and no correction of the time moves it.
+    public func elapsed() -> TimeInterval { TimeInterval(clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW)) / 1_000_000_000 }
 
     public func sleep(until deadline: Date, tolerance: TimeInterval) async throws {
         while true {
@@ -82,6 +90,16 @@ public struct SystemClock: WallClock {
             // the clock's own arithmetic could not hold.
             try await Task.sleep(
                 until: .now.advanced(by: .seconds(min(remaining, 31_536_000))), tolerance: .seconds(max(tolerance, 0)), clock: .suspending)
+        }
+    }
+
+    public func sleep(untilElapsed deadline: TimeInterval, tolerance: TimeInterval) async throws {
+        while true {
+            try Task.checkCancellation()
+            let remaining = deadline - elapsed()
+            if remaining <= 0 { return }
+            try await Task.sleep(
+                until: .now.advanced(by: .seconds(min(remaining, 31_536_000))), tolerance: .seconds(max(tolerance, 0)), clock: .continuous)
         }
     }
 }

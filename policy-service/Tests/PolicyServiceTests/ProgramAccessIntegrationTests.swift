@@ -122,6 +122,21 @@ struct ProgramAccessIntegrationTests {
         await rig.stop()
     }
 
+    @Test("the time a Mac sleeps counts for a permission when the clock was set back")
+    func aPermissionEndsDuringSleep() async throws {
+        let clock = ManualClock()
+        let end = Int64(clock.now().timeIntervalSince1970) + 3_600
+        let rig = try await rig(clock: clock)
+        let program = rig.service.connectAgent()
+        try await rig.save(permitting([.readHistory], until: end), from: rig.connectApp())
+        clock.setWallClock(to: clock.now().addingTimeInterval(-86_400))
+        clock.sleepMac(for: 1_800)
+        _ = try await rig.service.agentCall(program) { $0.history(withReply: $1) }
+        clock.sleepMac(for: 8 * 3_600)
+        await #expect(throws: ServiceReplyError.unauthorized) { _ = try await rig.service.agentCall(program) { $0.history(withReply: $1) } }
+        await rig.stop()
+    }
+
     /// Pins invariants.md F36: a program with no permission may suggest a rule and nothing more; the owner switches it on, and the log names it.
     @Test("a suggested rule waits for the owner")
     func aSuggestedRuleWaitsForTheOwner() async throws {

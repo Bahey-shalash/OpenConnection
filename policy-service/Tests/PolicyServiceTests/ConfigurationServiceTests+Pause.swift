@@ -80,6 +80,19 @@ extension ConfigurationServiceTests {
         #expect(await fixture.coordinator.currentControls().filterEnabled)
     }
 
+    @Test("the time a Mac sleeps counts for a pause when the clock was set back")
+    func aPauseEndsDuringSleep() async throws {
+        let clock = ManualClock(now: now)
+        let fixture = try await fixture(savedSettings: paused(until: "1970-01-01T00:31:40Z"), clock: clock)
+        _ = await fixture.service.endPauseIfDue()
+        clock.setWallClock(to: now.addingTimeInterval(-86_400))
+        clock.sleepMac(for: 300)
+        #expect(await fixture.service.endPauseIfDue() == clock.now().addingTimeInterval(600), "a third of it is over")
+        clock.sleepMac(for: 600)
+        #expect(await fixture.service.endPauseIfDue() == nil)
+        #expect(await fixture.coordinator.currentControls().filterEnabled)
+    }
+
     @Test("a pause ends at its date when the clock is set forward past it")
     func aClockSetForwardEndsAPause() async throws {
         let clock = ManualClock(now: now)
