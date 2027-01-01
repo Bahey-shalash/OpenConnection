@@ -205,8 +205,8 @@ enum LogCommands {
     }
     static func row(_ r: TrafficConnectionRow, zone: TimeZone) -> String {
         let target = Format.target(r.host ?? r.remoteAddress ?? "?", port: r.remotePort, incoming: r.direction == .incoming)
-        return
-            "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(program(r.process, via: r.via))  "
+        let outcome = r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0)
+        return "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(outcome)  \(program(r.process, via: r.via))  "
             + "\(target)\(claim(r.reportedHost))  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
             + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")" + Format.systemAccount(r.userID)
     }

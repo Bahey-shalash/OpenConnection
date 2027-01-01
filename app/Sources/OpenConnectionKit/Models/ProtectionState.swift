@@ -79,7 +79,7 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
         case .filterMissing: tr("The network filter is not connected to the service, so your rules are not applied.")
         case .namesUnchecked:
             tr(
-                "Connections are checked. The DNS proxy is not connected, so blocked names still resolve, sites allowed by name can stay blocked and encrypted DNS is off."
+                "Connections are checked. Without the DNS proxy, blocked names still resolve, sites allowed by name can stay blocked and encrypted DNS is off."
             )
         case .protected: tr("Every connection is checked. Switch off to let everything through.")
         }

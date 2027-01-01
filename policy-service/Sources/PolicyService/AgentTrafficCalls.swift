@@ -59,8 +59,8 @@ struct AgentTrafficCalls: Sendable {
         return try AgentPayload.encode(await coordinator.seenPrograms(query, for: viewer, systemAccounts: system))
     }
     /// Erases the recorded history of every user: a writer's call, checked here because the hub knows nothing of callers. The names looked up
-    /// go too, the DNS log and the aliases kept for `explain`, and so does the list of programs seen. `NameConfirmations` stays: macOS answers from its own cache for up to a day, so
-    /// without it the rules for a site would miss its connections until the next lookup.
+    /// go too, the DNS log and the aliases kept for `explain`, and so does the list of programs seen. `NameConfirmations` stays: macOS
+    /// answers from its own cache for up to a day, so without it the rules for a site would miss its connections until the next lookup.
     func eraseHistory(_ payload: Data) async throws -> Data {
         let hub = try available(traffic)
         try await authority.authorize(.eraseHistory)

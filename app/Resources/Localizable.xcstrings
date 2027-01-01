@@ -12483,13 +12483,13 @@
         }
       }
     },
-    "Connections are checked. The DNS proxy is not connected, so blocked names still resolve, sites allowed by name can stay blocked and encrypted DNS is off.": {
+    "Connections are checked. Without the DNS proxy, blocked names still resolve, sites allowed by name can stay blocked and encrypted DNS is off.": {
       "extractionState": "manual",
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Verbindungen werden geprüft. Der DNS-Proxy ist nicht verbunden, daher werden blockierte Namen weiterhin aufgelöst, per Name erlaubte Seiten können blockiert bleiben und verschlüsseltes DNS ist aus."
+            "value": "Verbindungen werden geprüft. Ohne den DNS-Proxy werden blockierte Namen weiterhin aufgelöst, per Name erlaubte Seiten können blockiert bleiben und verschlüsseltes DNS ist aus."
           }
         }
       }
