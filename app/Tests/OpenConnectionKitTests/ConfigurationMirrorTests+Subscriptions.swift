@@ -76,6 +76,27 @@ extension ConfigurationMirrorTests {
         #expect(store.groupName(online.groupID) == "Ads" && store.rules(inGroup: online.groupID).count == 1)
         #expect(history.said == nil)
     }
+    @Test("a list from the web that was added after a file was loaded stays when the person goes back")
+    func goingBackKeepsAnOnlineListAddedSince() async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        await store.attach(backend)
+        let old = try store.repository.addGroup(name: "Old").id
+        let clock = ManualClock()
+        let backup = BackupController(store: store, authorizer: FixedAuthorizer(true), vault: NoCopies(), clock: clock)
+        try backup.loadRules(try store.exportBackup(), name: "rules.json")
+        let online = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
+        _ = try await store.mirror.updateSubscription(online, force: false)
+        try store.repository.deleteGroup(old, deleteRules: true)
+        try store.repository.addGroup(name: "Mine", isBlocklist: true)
+        try backup.goBack()
+        try backup.confirmGoBack()
+        await store.flushRemote()
+        #expect(store.repository.ruleGroups.map(\.id) == [old] && store.groupName(old) == "Old", "the rest is as it was")
+        let list = online.descriptor.groupID
+        #expect(store.blocklists.map(\.id) == [list] && store.groupName(list) == "Ads" && store.rules(inGroup: list).count == 1)
+        #expect(store.repository.groupMetadata[list]?.subscriptionURL == online.descriptor.url)
+    }
     @Test("a file is offered to a list of the person's own, and not to one whose next update would drop it")
     func importingIntoAList() async throws {
         let store = makeStore()
@@ -155,4 +176,10 @@ extension ConfigurationMirrorTests {
             _ = try await store.mirror.addSubscription(url: "https://example.org/z", name: "Locked", kind: .blocklist)
         }
     }
+}
+
+/// Keeps nothing, and says that it did.
+private struct NoCopies: BackupVaulting {
+    func saveCopy(lsbackup: Data, appState: Data, now: Date) throws -> URL { URL(fileURLWithPath: "/copies/x.lsbackup") }
+    func copies() -> [URL] { [] }
 }

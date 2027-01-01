@@ -110,20 +110,20 @@ extension RuleRepository {
             let owners = FileOwners(ruleCounts: Dictionary(owned, uniquingKeysWith: +), me: getuid()) { !hasAccount($0) }
             owners.adopt(&incoming.rules, as: getuid())
             aboutOwners = owners.notes
-            // As in a restore, an online list stays when the file lacks it, and its address is not forgotten.
-            incoming = keepingOnlineLists(in: incoming, profiles: state.configuration.profiles)
-            for group in incoming.groups ?? [] {
-                let here = described(group)
-                if notes[group.id] == nil { notes[group.id] = here }
-                if notes[group.id]?.subscriptionURL == nil, let url = here.subscriptionURL {
-                    notes[group.id]?.kind = .subscribed
-                    notes[group.id]?.subscriptionURL = url
-                }
+        }
+        // As in a restore, an online list stays when the file lacks it, and its address is not forgotten. Going back keeps one added since.
+        incoming = keepingOnlineLists(in: incoming, profiles: state.configuration.profiles)
+        for group in incoming.groups ?? [] {
+            let here = described(group)
+            if notes[group.id] == nil { notes[group.id] = here }
+            if notes[group.id]?.subscriptionURL == nil, let url = here.subscriptionURL {
+                notes[group.id]?.kind = .subscribed
+                notes[group.id]?.subscriptionURL = url
             }
-            // What was kept from here has to fit what the file holds, or the service refuses all of it later.
-            do { try Configuration(policy: incoming, profiles: state.configuration.profiles).validate() } catch {
-                throw StoreError.invalid(errorText(error))
-            }
+        }
+        // What was kept from here has to fit what the file holds, or the service refuses all of it later.
+        do { try Configuration(policy: incoming, profiles: state.configuration.profiles).validate() } catch {
+            throw StoreError.invalid(errorText(error))
         }
         policy = incoming
         policy.filterEnabled = nil
