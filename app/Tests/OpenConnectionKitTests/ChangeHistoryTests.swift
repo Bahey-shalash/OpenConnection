@@ -80,6 +80,24 @@ import Testing
         #expect(repository.rule("a")?.enabled != false)
     }
 
+    @Test("a new group that something else has changed meanwhile keeps its name when it stays")
+    func aGroupThatStaysKeepsItsName() throws {
+        let group = try history.perform("New Rule Group") { try repository.addGroup(name: "Work") }
+        try repository.setGroupEnabled(false, groupID: group.id)
+        history.undo()
+        #expect(repository.groups.map(\.id) == [group.id])
+        #expect(repository.groupMetadata[group.id]?.name == "Work")
+    }
+
+    @Test("the name of a list that undo takes away is free again, also when the list was looked at since")
+    func aListThatGoesFreesItsName() throws {
+        func importAds() throws -> String { try repository.importList(Data("ads.example.com".utf8), fileName: "Ads.txt").groupID }
+        let id = try history.perform("Import List File", importAds)
+        repository.updateGroupMetadata(id) { $0.lastError = "offline" }
+        history.undo()
+        #expect(try repository.groups.isEmpty && repository.groupName(importAds()) == "Ads")
+    }
+
     @Test("a profile comes back and is active again when it was")
     func profileComesBackAndIsActiveAgain() throws {
         try repository.addProfile(Profile(id: "p", name: "Travel"))
