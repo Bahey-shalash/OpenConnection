@@ -119,7 +119,7 @@ struct WelcomeTourView: View {
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
         }
-        .frame(width: 620, height: 560)
+        .frame(width: 620, height: 590)
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
     }
     /// One button for the way on, whose word changes with the step.
