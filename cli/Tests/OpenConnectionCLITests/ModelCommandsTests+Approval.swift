@@ -53,6 +53,37 @@ extension ModelCommandsTests {
         #expect(try approvals(target) == [id: true])
     }
 
+    @Test("a restored rule keeps the dates the file has noted for it")
+    func theDatesOfARuleGoThroughABackup() async throws {
+        let source = FakeService(configuration: sampleConfiguration())
+        source.settingsData = Data(noted.replacingOccurrences(of: "false", with: "true").utf8)
+        let files = MemoryFiles()
+        _ = await invoke(["export-model", "--format", "lsbackup", "--clone-extensions", "/tmp/b"], service: source, files: files)
+        let target = FakeService()
+        let run = await invoke(["restore-model", "/tmp/b"], service: target, files: files)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(target.configuration.policy.rules.contains { $0.id == "r1" })
+        #expect(try JSONValue.parse(target.settingsData).lookup("rules.r1.created") == .string("2026-01-01T00:00:00Z"))
+    }
+
+    @Test("the notes stay within what the service takes, those on waiting rules first")
+    func theNotesStayWithinTheSizeLimit() async throws {
+        var configuration = sampleConfiguration()
+        var rule = try #require(configuration.policy.rules.first)
+        configuration.policy.rules = .init(
+            (0..<3_000).map { index in
+                rule.id = "rule-\(index)-\(UUID().uuidString)"
+                rule.isApproved = false
+                return rule
+            })
+        let settings = try JSONValue.parse(Data(#"{"schema":1,"settings":{}}"#.utf8))
+        let written = try #require(
+            try await BackupSettings.approvalNoted(configuration, over: settings, service: FakeService(), at: Date(timeIntervalSince1970: 0)))
+        #expect(written.encoded().count <= ConfigurationWire.maximumSettingsBytes - 16 * 1024)
+        guard case .object(let notes)? = written.lookup("rules") else { return #expect(Bool(false), "no notes") }
+        #expect(notes.count > 1_000)
+    }
+
     /// `openconnection-lists` is for a restore in the app. Among the settings it would stay and go into every later backup made here.
     @Test("the notes of the app on its own lists do not become settings", arguments: [#"{"openconnection-settings":{}}"#, #"{"settings":{}}"#])
     func theNotesOnShippedListsAreNotSettings(file: String) throws {

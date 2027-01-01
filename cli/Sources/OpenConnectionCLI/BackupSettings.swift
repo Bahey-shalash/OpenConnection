@@ -95,11 +95,7 @@ enum BackupSettings {
         var restored = file
         let live = try await service.settings().data
         let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
-        if merged {
-            restored = members(of: restored, over: current)
-            // Each rule of the file says itself whether it waits for a look (`approvalNoted`).
-            restored.set("rules", to: nil)
-        }
+        if merged { restored = members(of: restored, over: current) }
         do { try PreferenceKinds.check(all: restored) } catch {
             throw CLIError.failure("the app could not read the settings of this file: \(error) (--no-settings restores the rest)")
         }
@@ -112,7 +108,7 @@ enum BackupSettings {
         return !merged || restored.lookup("settings") != nil ? restored : nil
     }
 
-    /// `settings`, or the settings in force, with the notes on which rules of a `.lsbackup` wait for a look.
+    /// `settings`, or the settings in force, with the notes of the restored rules: which wait for a look, as each rule of the file says.
     static func approvalNoted(
         _ configuration: Configuration, over settings: JSONValue?, service: any ServiceAPI, at date: Date
     ) async throws -> JSONValue? {
@@ -121,8 +117,38 @@ enum BackupSettings {
             let live = try await service.settings().data
             target = live.isEmpty ? nil : try JSONValue.parse(live)
         }
-        guard var noted = target, BackupSettings.noteApproval(of: configuration.policy.rules.individual, in: &noted, at: date) else { return settings }
-        return noted
+        guard var noted = target else { return settings }
+        let rules = configuration.policy.rules.individual
+        // A file can carry notes for rules it does not have, and an import gives rules without our keys new identifiers.
+        keepNotes(on: Set(rules.map(\.id)), in: &noted)
+        _ = noteApproval(of: rules, in: &noted, at: date)
+        fitNotes(in: &noted)
+        return noted != target ? noted : settings
+    }
+
+    private static func keepNotes(on ids: Set<String>, in settings: inout JSONValue) {
+        guard case .object(let notes)? = settings.lookup("rules") else { return }
+        settings.set("rules", to: .object(notes.filter { ids.contains($0.key) }))
+    }
+
+    /// Drops notes until the service takes the object, in the app's order (`SettingsEnvelope.encoded(within:)`): what waits for a look stays
+    /// longest, then what changed last. The rules are restored before the settings, so a refusal here would leave half a restore.
+    private static func fitNotes(in settings: inout JSONValue) {
+        let limit = ConfigurationWire.maximumSettingsBytes - 16 * 1024
+        guard settings.encoded().count > limit, case .object(let notes)? = settings.lookup("rules") else { return }
+        func rank(_ note: (key: String, value: JSONValue)) -> (Int, String, String) {
+            var changed = ""
+            if case .string(let text)? = note.value.lookup("modified") { changed = text }
+            return (note.value.lookup("approved") == .bool(false) ? 1 : 0, changed, note.key)
+        }
+        let order = notes.sorted { rank($0) > rank($1) }
+        var (fits, tooMany) = (0, order.count)
+        while tooMany - fits > 1 {
+            let count = (fits + tooMany) / 2
+            settings.set("rules", to: .object(Dictionary(uniqueKeysWithValues: order.prefix(count).map { ($0.key, $0.value) })))
+            if settings.encoded().count > limit { tooMany = count } else { fits = count }
+        }
+        settings.set("rules", to: .object(Dictionary(uniqueKeysWithValues: order.prefix(fits).map { ($0.key, $0.value) })))
     }
 
     /// What programs may do is given in the app, so a file cannot widen it and the service would refuse the settings that try. The current
