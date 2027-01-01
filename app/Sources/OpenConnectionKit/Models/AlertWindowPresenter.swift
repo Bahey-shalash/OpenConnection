@@ -157,9 +157,10 @@ enum AlertWindowPlacement {
             await farewell()
             // A later answer has a farewell of its own, which ends the window.
             guard mine == closes else { return }
-            keepInSight(false)
-            // Another question may have come meanwhile, and shows in the same window.
-            guard news().kind == nil else { return }
+            // Another question may have come meanwhile, and shows in the same window: shrunk to its badge it stays over the others.
+            let now = news()
+            keepInSight(now.kind != nil && now.isMinimized)
+            guard now.kind == nil else { return }
             // The person may have clicked "Change" on the answer.
             giveBackKeyboard()
             interrupted = nil

@@ -84,6 +84,28 @@ import Testing
         #expect(dismissed == (another ? 0 : 1))
     }
 
+    @Test("a badge made while the last answer's line still shows stays in sight when that line goes")
+    func aBadgeMadeDuringTheFarewellStaysInSight() async {
+        let source = Source()
+        source.kind = .connection
+        var inSight: [Bool] = []
+        var opened = 0
+        var over: CheckedContinuation<Void, Never>?
+        let presenter = AlertWindowPresenter(
+            kind: { source.kind }, isMinimized: { source.isMinimized }, isOpen: { false }, farewell: { await withCheckedContinuation { over = $0 } },
+            bringForward: {}, keepInSight: { inSight.append($0) })
+        presenter.attach(open: { _ in opened += 1 }, dismiss: { _ in })
+        source.kind = nil
+        await until("the farewell begins") { over != nil }
+        source.kind = .connection
+        await until("the next question shows") { opened == 2 }
+        source.isMinimized = true
+        await until("the badge is kept in sight") { inSight.count == 2 }
+        over?.resume()
+        await until("the farewell is over") { inSight.count == 3 }
+        #expect(inSight.last == true)
+    }
+
     @Test("the farewell of an earlier answer does not close the window before the later one's is over")
     func earlierFarewellLeavesTheLaterOne() async {
         let source = Source()
