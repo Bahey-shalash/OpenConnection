@@ -110,6 +110,27 @@ import Testing
         #expect(repository.siteAccess(of: "b.example.com") == .blocked)
     }
 
+    @Test("a site that is switched off is not shown as blocked, alone, with its list or in a profile")
+    func switchedOffSitesAreNotShownAsBlocked() throws {
+        try repository.blockSites(["a.example.com", "b.example.com"])
+        let list = try #require(repository.ownBlocklist?.id)
+        func reasons() -> [String?] { repository.myBlockedRules.map { SiteRows.whyNotBlocked($0, in: repository) } }
+        let off = tr("Switched off, so it is not blocked")
+        #expect(reasons() == [nil, nil])
+        try repository.setEnabled(false, ruleIDs: [repository.myBlockedRules[0].id])
+        #expect(reasons() == [off, nil])
+        try repository.setGroupEnabled(false, groupID: list)
+        #expect(reasons() == [off, off])
+        try repository.blockSites(["a.example.com"])
+        #expect(reasons() == [nil, nil], "blocking one again switches the list on")
+        let travel = try graph.profiles.create(name: "Travel", mode: .silentAllow, networks: [])
+        try repository.setGroup(list, disabled: true, inProfile: travel.id)
+        #expect(reasons() == [nil, nil], "the profile is not on")
+        repository.activeProfileID = travel.id
+        let paused = tr("Not blocked while the profile “%@” is on", "Travel")
+        #expect(reasons() == [paused, paused])
+    }
+
     @Test("a file becomes a list named after it, and a second one of the same name gets a number")
     func fileBecomesAListNamedAfterIt() throws {
         let first = try repository.importList(Data("ads.example.com\n".utf8), fileName: "Ads.txt")

@@ -69,9 +69,17 @@ struct BlockedSitesCard: View {
     private func siteLine(_ rule: Rule) -> some View {
         let name = rule.destination?.value ?? ""
         let row = "blocked:" + name
+        let pause = SiteRows.whyNotBlocked(rule, in: repository)
         return HStack {
-            Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(name)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(name)
+                if let pause { Text(verbatim: pause).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
+            if pause != nil, repository.blockedSite(covering: name.lowercased()) == nil {
+                Button("Block") { changes.block([name]) }.controlSize(.small).disabled(locked).named(tr("Block"), for: name)
+            }
             Button("Unblock") { unblock(rule) }.controlSize(.small).disabled(locked).named(tr("Unblock"), for: name)
         }
         .siteRow(row, mark: .blocked, focus: focusedRow, lit: page.lit.contains(row), name: name, delete: locked ? nil : { unblock(rule) }) { down in

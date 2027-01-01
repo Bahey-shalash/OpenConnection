@@ -51,6 +51,14 @@ import PolicyCore
     static func keys(_ repository: RuleRepository) -> [String] {
         repository.myBlockedRules.map { "blocked:" + ($0.destination?.value ?? "") } + repository.allowedSites.map { "allowed:" + $0.id }
     }
+    /// Why an entry of "Sites You Blocked" does not block now: on the Rules page it can be switched off, alone or with its list. nil while it blocks.
+    static func whyNotBlocked(_ entry: Rule, in repository: RuleRepository) -> String? {
+        guard let list = repository.ownBlocklist else { return nil }
+        if entry.enabled == false || !list.enabled { return tr("Switched off, so it is not blocked") }
+        guard !repository.group(list.id, appliesIn: repository.activeProfileID) else { return nil }
+        let profile = repository.profiles.first { $0.id == repository.activeProfileID }
+        return tr("Not blocked while the profile “%@” is on", profile?.name ?? "")
+    }
     static func step(from row: String?, down: Bool, in repository: RuleRepository) -> String? {
         let all = keys(repository)
         guard let row, let i = all.firstIndex(of: row) else { return row }
