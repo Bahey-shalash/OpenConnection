@@ -14,6 +14,20 @@ import Testing
         try GeoMapFakes.summary(groups, database: database, truncated: truncated)
     }
 
+    /// The notice covered the map, with the pin of the Local Network and its connections on it.
+    @Test("a map with only the Local Network shows something", arguments: [true, false])
+    func localNetworkIsSomethingToShow(database: Bool) async throws {
+        let source = FakeTraffic()
+        let geo = GeoMapModel()
+        geo.source = source
+        source.geo = try summary([], database: database)
+        await geo.refresh(range: .hour, userScope: .own)
+        #expect(geo.showsNothing)
+        source.geo = try summary([GeoMapFakes.group("local", kind: "localNetwork", connections: 5)], database: database)
+        await geo.refresh(range: .hour, userScope: .own)
+        #expect(geo.placed.isEmpty && !geo.showsNothing)
+    }
+
     @Test("markers are ordered by bytes and split into placed and unplaced")
     func markersAreOrderedByBytesAndSplitIntoPlacedAndUnplaced() async throws {
         let source = FakeTraffic()

@@ -127,6 +127,8 @@ extension TrafficLocation {
     public var placed: [GeoMarker] { places.placed }
     /// Local network and unknown places: listed beside the map, not drawn.
     public var unplaced: [GeoMarker] { places.unplaced }
+    /// No pin at all. The Local Network has one too, which stands at this Mac or at the edge.
+    var showsNothing: Bool { places.all.isEmpty }
     public var maximumBytes: UInt64 { places.maximumBytes }
     func place(_ id: String) -> GeoMarker? { places.byID[id] }
 

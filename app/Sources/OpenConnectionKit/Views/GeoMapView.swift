@@ -586,7 +586,7 @@ struct GeoMapView: View, @preconcurrency Equatable {
                 .scaleEffect(max(1, size.width / still.request.size.width, size.height / still.request.size.height)).transition(.opacity)
             }
         }
-        .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
+        .overlay { if geo.showsNothing, monitor.feed.hasData { emptyNote } }
         .onAppear(perform: askForPicture)
         .onChange(of: StillMapKeeper.Wish(request: wantedStill, area: position.rect)) { askForPicture() }
         .task {
@@ -616,7 +616,7 @@ struct GeoMapView: View, @preconcurrency Equatable {
         )
         .overlay { LivePins(scene: scene, camera: camera, isInteractive: !preview, monitor: monitor).equatable() }
         .onTapGesture(coordinateSpace: .local) { clicked(at: $0) }
-        .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
+        .overlay { if geo.showsNothing, monitor.feed.hasData { emptyNote } }
     }
     private func cameraTaken() {
         movedByHand = true
