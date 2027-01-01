@@ -64,7 +64,7 @@ struct ProtectionMenuItems: View {
             Divider()
             choices
         } else if !controls.protection.isBroken {
-            Button("Turn Off Protection") {}.disabled(true)
+            Button(controls.filterEnabled ? "Turn Off Protection" : "Turn On Protection") {}.disabled(true)
         }
     }
     /// Far from Command-F, which finds: beside it, a slip turned protection off.

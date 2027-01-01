@@ -65,6 +65,16 @@ import Testing
         #expect(SpokenTree.faults(in: DNSLogView().appParts(graph())) == [])
     }
 
+    @Test("the dimmed line of the menu, with the service away, names the way the switch would go")
+    func theDimmedSwitchNamesItsDirection() async {
+        let graph = AppGraph.testing()
+        await graph.store.attach(FakeBackend())
+        graph.store.settings.general.filterEnabled = false
+        graph.store.mirror.suspendRemote()
+        let menu = VStack { ProtectionMenuItems() }.appParts(graph)
+        #expect(SpokenTree.lockedButtons(in: menu).contains(tr("Turn On Protection")))
+    }
+
     @Test("every control of the question window has a name, and the question is there in one sentence")
     func questionControlsHaveNames() {
         let graph = graph()
