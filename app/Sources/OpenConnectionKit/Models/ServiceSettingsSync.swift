@@ -103,6 +103,8 @@ extension SettingsEnvelope {
     /// Goes up with every scheduled or cancelled push, so that an older one knows it was overtaken.
     private var latest = 0
     private let inFlight = AsyncTurnstile()
+    /// What the last save that failed made the page say. The next save of a change takes it away.
+    private var said: String?
     private weak var mirror: ConfigurationMirror?
     private let repository: RuleRepository
     private let settings: SettingsStore
@@ -202,19 +204,21 @@ extension SettingsEnvelope {
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
             guard mirror.isRemote else { return }
             knownRevision = revs.settingsRevision
+            if let said, mirror.syncMessage == said { mirror.syncMessage = nil }
+            said = nil
             mirror.onAnswer(nil)
             await mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
             // Gone back to the local file meanwhile: nothing of the service belongs on it.
             guard mirror.isRemote else { return }
             if case AgentClientError.service(.revisionConflict(_)) = error {
-                mirror.syncMessage = tr("Settings changed elsewhere; the service's copy was loaded.")
+                say(tr("Settings changed elsewhere; the service's copy was loaded."))
                 if let snap = try? await backend.settingsSnapshot(), mirror.isRemote { apply(snap) }
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
                 let problem = tr("Settings were not saved: %@", errorText(error))
-                mirror.syncMessage = problem
+                say(problem)
                 mirror.onAnswer(problem)
                 // The switch goes back: protection must never look off or on when it is not. While the service is away there is nothing to read,
                 // and its settings come back with it.
@@ -222,6 +226,10 @@ extension SettingsEnvelope {
                 if let snap = try? await backend.settingsSnapshot(), mine == latest, mirror.isRemote { apply(snap) }
             }
         }
+    }
+    private func say(_ problem: String) {
+        said = problem
+        mirror?.syncMessage = problem
     }
     private func envelope() -> SettingsEnvelope {
         var compact: [String: SettingsEnvelope.CompactRule] = [:]

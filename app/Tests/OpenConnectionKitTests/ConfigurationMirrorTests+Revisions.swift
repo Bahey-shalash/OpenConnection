@@ -265,4 +265,18 @@ extension ConfigurationMirrorTests {
         #expect(store.settings.alert.timeoutSeconds == 22, "the other writer was first")
         #expect(store.syncMessage != nil, "and the user is told")
     }
+
+    @Test("the line that settings were not saved goes when they are saved")
+    func theLineAboutUnsavedSettingsGoes() async throws {
+        let backend = FakeBackend()
+        let store = await settled(backend, ManualClock())
+        await backend.refuseSettings(.storageFailure)
+        store.settings.alert.timeoutSeconds = 45
+        await store.pushSettingsNow()
+        #expect(store.syncMessage != nil && store.settings.alert.timeoutSeconds != 45)
+        await backend.refuseSettings(nil)
+        store.settings.alert.timeoutSeconds = 45
+        await store.pushSettingsNow()
+        #expect(store.syncMessage == nil && store.settings.alert.timeoutSeconds == 45)
+    }
 }
