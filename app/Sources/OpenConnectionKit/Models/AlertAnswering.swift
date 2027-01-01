@@ -53,6 +53,9 @@ struct AlertAnswer: Equatable {
                     for: request, action: answer.action, choice: choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
                     priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID(),
                     everyHelper: answer.everyHelper)
+                if let asking = request.askRuleID.flatMap({ (context.authoring as? RuleRepository)?.rule($0) }) {
+                    rule = rule.map { AlertRuleBuilder.named($0, like: asking) }
+                }
             }
         } catch {
             return .kept(tr("%@ Choose another duration, or change what your answer counts for.", errorText(error)))

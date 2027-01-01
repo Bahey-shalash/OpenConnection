@@ -249,6 +249,17 @@ public enum AlertRuleBuilder {
             + (automatic ? " " + RuleRepository.alertTimeoutMarker : "")
         return rule
     }
+    /// The answer to a question that a rule of one's own raised. That rule stays, and two rules about the same place are told apart by how they
+    /// name the app. An answer that names it in other words would not win for certain, and the app would go on asking.
+    static func named(_ answer: Rule, like asking: Rule) -> Rule {
+        guard asking.action == .ask, answer.destination == asking.destination, let process = asking.process,
+            process.path != nil || process.codeIdentifier != nil
+        else { return answer }
+        var answer = answer
+        answer.process = process
+        if answer.helper != nil, let helper = asking.helper { answer.helper = helper }
+        return answer
+    }
     /// Approval of a rule made in an alert: approved when the user clicked, except a Forever rule while "mark new rules as
     /// unapproved" is on; never approved when the alert answered itself.
     public static func approval(for choice: AlertChoice, automatic: Bool, markNewRulesUnapproved: Bool) -> Bool {

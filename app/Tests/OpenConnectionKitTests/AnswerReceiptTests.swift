@@ -40,6 +40,36 @@ import Testing
         #expect(repository.policy.rules.count == 1)
     }
 
+    @Test(
+        "an answer for any server holds for an app that is set to ask, however its signature names it", arguments: [Action.allow, .deny],
+        [nil, "ABCDE12345"] as [String?])
+    func answerHoldsAgainstTheRuleThatAsks(action: Action, team: String?) async throws {
+        let tool = AppSubject(path: "/opt/tool", codeIdentifier: "tool", teamIdentifier: team)
+        try repository.setAccess(.ask, for: tool, pathOnly: false)
+        let asking = try #require(repository.rules.individual.first)
+        // Since the app was set to ask, new rules know apps by their location only.
+        repository.settings.alert.preferPathBasedRules = team != nil
+        await ask([
+            AlertRequest(
+                flowID: "f", processPath: tool.path, processCodeID: tool.codeIdentifier, processTeam: team, remoteAddress: "203.0.113.7", remotePort: 443,
+                verifiedHostnames: ["a.example.org"], userID: getuid(), askRuleID: asking.id)
+        ])
+        alerts.queue.pick(.forever)
+        alerts.queue.choice.scope = .anyServer
+        await alerts.submit(action)
+        #expect(repository.rule(asking.id) != nil, "the choice for the app stays")
+        func answer(_ process: ProcessIdentity) throws -> Action {
+            var engine = try PolicyEngine(policy: repository.policy)
+            return engine.evaluate(
+                Flow(
+                    id: "next", process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.9", remotePort: 443,
+                    verifiedHostnames: ["b.example.org"], timestamp: repository.now)
+            ).action
+        }
+        #expect(try answer(tool.process) == action)
+        #expect(try answer(ProcessIdentity(path: "/opt/other")) == .ask, "another app still asks")
+    }
+
     @Test("an answer that counted once has nothing to change")
     func answerForOnceHasNothingToChange() async throws {
         await ask([sampleRequest()])
