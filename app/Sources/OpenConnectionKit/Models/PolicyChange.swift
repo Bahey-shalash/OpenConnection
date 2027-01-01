@@ -208,6 +208,8 @@ extension RuleRepository {
                 + change.groups.filter { $0.new == nil }.map { .deleteGroup(id: $0.id, deleteRules: false) }
                 + change.profiles.filter { $0.new == nil }.map { .deleteProfile(id: $0.id) })
         if let active = change.activeProfile { activeProfileID = active.new }
+        // One that was made and turned on in two steps goes with the first of them.
+        if let id = activeProfileID, !profiles.contains(where: { $0.id == id }) { activeProfileID = nil }
         // Without the service the app applies the mode itself.
         if !isRemote, let mode = change.mode, let new = mode.new { self.mode = new }
         if let new = change.strictness?.new {

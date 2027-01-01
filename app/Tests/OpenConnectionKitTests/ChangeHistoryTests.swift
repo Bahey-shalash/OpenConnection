@@ -91,6 +91,16 @@ import Testing
         #expect(repository.activeProfileID == "p")
     }
 
+    @Test("taking back a new profile that was turned on since leaves no profile on")
+    func takingBackANewProfileTurnsItOff() throws {
+        let profiles = ProfileController(store: graph.store)
+        let work = try history.perform("New Profile") { try profiles.create(name: "Work") }
+        try profiles.activate(work.id)
+        history.undo()
+        #expect(repository.profiles.isEmpty)
+        #expect(repository.activeProfileID == nil)
+    }
+
     @Test("what others changed in the meantime stays")
     func whatOthersChangedInTheMeantimeStays() throws {
         try history.perform("Delete Rule") { try repository.delete(ruleIDs: ["a"]) }
