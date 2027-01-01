@@ -96,7 +96,7 @@ struct InstalledAppsSheet: View {
         var list: [Candidate] = []
         for (bundle, name, exe) in found {
             let sig = await CodeSignatureInfo.load(path: exe)
-            let subject = AppSubject(path: exe, signature: sig)
+            let subject = AppSubject(path: exe, signature: sig).recognised(as: repository.seenPrograms[exe])
             guard !InstalledAppsAllowing.isDecided(subject, by: rules, groups: repository.groups, now: repository.now) else { continue }
             list.append(Candidate(id: bundle, name: name, executable: exe, signature: sig, chosen: InstalledAppsAllowing.startsChosen(sig)))
         }
@@ -107,7 +107,9 @@ struct InstalledAppsSheet: View {
     }
     private func allow() {
         let outcome = InstalledAppsAllowing.run(apps) { chosen in
-            let rules = chosen.map { InstalledAppsAllowing.rule(for: $0, pathOnly: settings.settings.alert.preferPathBasedRules) }
+            let rules = chosen.map {
+                InstalledAppsAllowing.rule(for: $0, seen: repository.seenPrograms[$0.executable], pathOnly: settings.settings.alert.preferPathBasedRules)
+            }
             _ = try history.perform(tr("Allow Apps"), saying: tr("%lld apps allowed", count: rules.count)) { try repository.add(rules, approved: true) }
         }
         // Apps that got their rule leave the list, so pressing Allow again after a failure does not add a second rule for them.
@@ -144,9 +146,10 @@ enum InstalledAppsAllowing {
         return true
     }
     /// The rule "Allowed" on the Apps page makes: the app may connect, but nobody may connect to it.
-    static func rule(for app: InstalledAppsSheet.Candidate, pathOnly: Bool) -> Rule {
+    static func rule(for app: InstalledAppsSheet.Candidate, seen: SeenProgram? = nil, pathOnly: Bool) -> Rule {
         var rule = Rule(id: UUID().uuidString, action: .allow)
-        rule.process = AppSubject(path: app.executable, signature: app.signature).pattern(pathOnly: pathOnly)
+        let subject = AppSubject(path: app.executable, signature: app.signature).recognised(as: seen)
+        rule.process = seen == nil ? subject.claimedPattern(pathOnly: pathOnly) : subject.pattern(pathOnly: pathOnly)
         rule.direction = .outgoing
         rule.notes = tr("Allowed as an app installed before OpenConnection.")
         return rule

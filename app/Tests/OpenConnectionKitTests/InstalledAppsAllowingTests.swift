@@ -77,7 +77,10 @@ struct InstalledAppsAllowingTests {
         let subject = AppSubject(path: path, signature: signature)
         for pathOnly in [false, true] {
             let rule = InstalledAppsAllowing.rule(for: mail, pathOnly: pathOnly)
-            #expect(rule.process == subject.pattern(pathOnly: pathOnly))
+            #expect(rule.process == subject.claimedPattern(pathOnly: pathOnly))
+            #expect(rule.process?.path == (pathOnly ? path : nil))
+            let unchecked = InstalledAppsAllowing.rule(for: mail, seen: .seen(path, as: nil), pathOnly: pathOnly)
+            #expect(unchecked.process == IdentityPattern(path: path), "the filter would not match its signature")
             var engine = try PolicyEngine(policy: Policy(rules: RuleList([rule]), mode: .silentDeny))
             func answer(_ direction: Direction) -> Action {
                 engine.evaluate(

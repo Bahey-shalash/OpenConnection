@@ -159,7 +159,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         for path in programs { try repository.setAccess(.block, for: subject(of: path), pathOnly: pathOnly) }
         changes += 1
     }
-    public func subject(of path: String) -> AppSubject { subjects[path] ?? AppSubject(path: path) }
+    public func subject(of path: String) -> AppSubject { (subjects[path] ?? AppSubject(path: path)).recognised(as: repository.seenPrograms[path]) }
 
     /// The apps the list shows. Before the first evaluation an app has no standing, and then only "All" shows it.
     public func visible(_ entries: [AppEntry], filter: AppsFilter, search: String) -> [AppEntry] {
@@ -209,7 +209,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     /// What the standings follow from, without the times and amounts that change with every connection.
     private struct Question: Equatable {
         struct Place: Equatable { let key: String, address: String?, port: UInt16? }
-        let apps: Set<String>, places: [Place], rules: Int, profile: String?, allowsApple: Bool
+        let apps: Set<String>, places: [Place], rules: Int, profile: String?, allowsApple: Bool, seen: [String: SeenProgram]
     }
     /// Counts how often the rules were written: comparing them would take as long as asking them.
     @ObservationIgnored private let keptRules = Kept<Bool, Void>()
@@ -221,7 +221,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         }
         return Question(
             apps: Set(entries.map(\.path)), places: places.sorted { $0.key < $1.key }, rules: keptRules.timesWorkedOut, profile: repository.activeProfileID,
-            allowsApple: settings.settings.general.allowApplePrograms)
+            allowsApple: settings.settings.general.allowApplePrograms, seen: repository.seenPrograms)
     }
     /// How often the rules were asked. For tests.
     @ObservationIgnored private(set) var timesEvaluated = 0
@@ -234,7 +234,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         let profile = repository.activeProfileID
         let apple = settings.settings.general.allowApplePrograms
         let now = repository.now
-        let known = subjects
+        let known = Dictionary(entries.map { ($0.path, subject(of: $0.path)) }, uniquingKeysWith: { a, _ in a })
         let names = repository.shownGroupNames
         let ranges = repository.settings.monitor.additionalLocalRanges
         let list = entries.map { known[$0.path] ?? AppSubject(path: $0.path) }
