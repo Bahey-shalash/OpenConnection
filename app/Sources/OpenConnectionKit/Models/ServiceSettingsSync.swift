@@ -234,14 +234,7 @@ extension SettingsEnvelope {
             // Gone back to the local file meanwhile: nothing of the service belongs on it.
             guard mirror.isRemote else { return }
             if case AgentClientError.service(.revisionConflict(_)) = error {
-                notesWait = true
-                // A newer change is on its way. It meets the same conflict, and that is when the person hears that it went back.
-                let snap = try? await backend.settingsSnapshot()
-                guard mine == latest, mirror.isRemote else { return }
-                if !isSecondTry {
-                    say(snap == nil ? tr("Settings were not saved: %@", errorText(error)) : tr("Settings changed elsewhere; the service's copy was loaded."))
-                }
-                if let snap { putBack(snap) }
+                await loadAfterConflict(error, from: backend, change: mine, isSecondTry: isSecondTry)
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
@@ -261,6 +254,17 @@ extension SettingsEnvelope {
                 if let snap = try? await backend.settingsSnapshot(), mine == latest, mirror.isRemote { putBack(snap) }
             }
         }
+    }
+    /// Somebody else saved settings first: theirs are shown, unless the person has changed something again since.
+    private func loadAfterConflict(_ error: any Error, from backend: any ConfigurationBackend, change mine: Int, isSecondTry: Bool) async {
+        notesWait = true
+        // A newer change is on its way. It meets the same conflict, and that is when the person hears that it went back.
+        let snap = try? await backend.settingsSnapshot()
+        guard mine == latest, mirror?.isRemote == true else { return }
+        if !isSecondTry {
+            say(snap == nil ? tr("Settings were not saved: %@", errorText(error)) : tr("Settings changed elsewhere; the service's copy was loaded."))
+        }
+        if let snap { putBack(snap) }
     }
     /// Shows the service's settings again after a save it did not take.
     private func putBack(_ snap: SettingsSnapshot) {
