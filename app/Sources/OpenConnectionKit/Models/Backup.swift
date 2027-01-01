@@ -86,6 +86,8 @@ public struct LoadedRules: Equatable, Sendable {
     public private(set) var wentBack = false
     private var afterLoad: Contents?
     private var copied: Contents?
+    /// The load that "Go Back" took back, until the service has answered.
+    private var takenBack: (loaded: LoadedRules?, beforeLoad: Data, afterLoad: Contents?)?
     /// Set when "Go Back" would lose changes made since the load: where the copy of them is. Cleared by the answer.
     public private(set) var goBackCopyPath: String?
     private let store: RuleStore
@@ -207,11 +209,24 @@ public struct LoadedRules: Equatable, Sendable {
     }
     /// The service can still refuse what was loaded. It then shows what it holds again, and the page must not say that the file is in.
     public func confirmLoaded() async throws {
+        guard let refusal = await refusal() else { return }
+        (loaded, beforeLoad, afterLoad) = (nil, nil, nil)
+        throw refusal
+    }
+    /// The service can refuse the way back as well. What was loaded is then still in force, and "Go Back" is there for another try.
+    public func confirmWentBack() async throws {
+        let refusal = await refusal()
+        defer { takenBack = nil }
+        guard let refusal else { return }
+        if loaded == nil, let takenBack { (loaded, beforeLoad, afterLoad) = takenBack }
+        throw refusal
+    }
+    /// Why the service did not take the last change, or nil.
+    private func refusal() async -> BackupError? {
         await store.flushRemote()
         // Edits still waiting to be taken back were refused, whatever a later change was answered.
-        guard store.lastChangeFailed || !store.mirror.refusedEdits.isEmpty else { return }
-        (loaded, beforeLoad, afterLoad) = (nil, nil, nil)
-        throw BackupError.refused(store.syncMessage ?? tr("The service did not accept the configuration."))
+        guard store.lastChangeFailed || !store.mirror.refusedEdits.isEmpty else { return nil }
+        return .refused(store.syncMessage ?? tr("The service did not accept the configuration."))
     }
     /// Takes the last load back, after keeping a copy of what is there. When rules or settings changed since the load, nothing is
     /// replaced yet: `goBackCopyPath` asks, and `confirmGoBack` or `keepChanges` answers.
@@ -231,6 +246,7 @@ public struct LoadedRules: Equatable, Sendable {
     private func restore() throws {
         guard let beforeLoad else { return }
         try store.repository.importBackup(beforeLoad)
+        takenBack = (loaded, beforeLoad, afterLoad)
         self.beforeLoad = nil
         afterLoad = nil
         copied = nil

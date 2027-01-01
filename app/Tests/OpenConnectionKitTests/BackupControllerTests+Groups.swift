@@ -248,6 +248,29 @@ extension BackupControllerTests {
         #expect(wizard.loaded == nil)
     }
 
+    @Test("a way back that the service refused can be tried again")
+    func aRefusedWayBackStays() async throws {
+        let store = makeStore()
+        let backend = FakeBackend()
+        await store.attach(backend)
+        let other = makeStore()
+        try other.add(domainRule(.deny, "ads.example.com", id: "theirs"), approved: true)
+        let wizard = wizard(store)
+        try wizard.loadRules(try other.exportBackup(), name: "rules.json")
+        try await wizard.confirmLoaded()
+        await backend.loseNextAnswer(.changeNotMade)
+        try wizard.goBack()
+        await #expect(throws: BackupError.self) { try await wizard.confirmWentBack() }
+        #expect(store.repository.rule("theirs") != nil, "the service kept what was loaded")
+        #expect(wizard.loaded != nil)
+
+        try wizard.goBack()
+        if wizard.goBackCopyPath != nil { try wizard.confirmGoBack() }
+        try await wizard.confirmWentBack()
+        #expect(store.repository.rule("theirs") == nil)
+        #expect(wizard.loaded == nil)
+    }
+
     @Test("what the service refused before it was disconnected does not count against a file loaded afterwards")
     func aRefusalBeforeDisconnectingDoesNotStick() async throws {
         let store = makeStore()

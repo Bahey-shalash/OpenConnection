@@ -324,8 +324,14 @@ private struct LoadResult: View {
         do {
             if confirmed { try backup.confirmGoBack() } else { try backup.goBack() }
             problem = nil
-            // The line with the button goes away with it.
-            if backup.loaded == nil { history.say(tr("Everything is as it was before the file was loaded.")) }
-        } catch { problem = errorText(error) }
+        } catch { return problem = errorText(error) }
+        // The line with the button went away, unless it asks first. It comes back when the service refuses.
+        guard backup.loaded == nil else { return }
+        Task {
+            do {
+                try await backup.confirmWentBack()
+                history.say(tr("Everything is as it was before the file was loaded."))
+            } catch { problem = errorText(error) }
+        }
     }
 }
