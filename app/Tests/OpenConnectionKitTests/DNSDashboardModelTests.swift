@@ -36,6 +36,24 @@ import Testing
         #expect(m.routes.map(\.count) == [2, 8])
     }
 
+    /// With the proxy off for 40 minutes the page called its last report "the last 2 minutes".
+    @Test("numbers of a proxy that stopped are called by their time, and not the last two minutes", .shippedCatalogue())
+    func oldNumbersAreCalledByTheirTime() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let m = DNSDashboardModel(clock: ManualClock(now: now))
+        var report = try FakeDNS.snapshot(queries: 9)
+        report.receivedAt = now.addingTimeInterval(-60)
+        m.apply(report)
+        let live = "What your apps looked up in the last 2 minutes."
+        #expect(m.period(proxyRuns: true) == live)
+        #expect(m.period(proxyRuns: false) != live, "it was turned off a moment ago")
+        report.stale = true
+        report.receivedAt = now.addingTimeInterval(-3 * 86_400)
+        m.apply(report)
+        let end = report.receivedAt?.formatted(date: .abbreviated, time: .shortened) ?? ""
+        #expect(m.period(proxyRuns: true) == "What your apps looked up in the 2 minutes before \(end).")
+    }
+
     /// The page opened with "Connect the background service" for a moment, although it was there.
     @Test("a page that opens is reading, and says that the service is missing only when it is")
     func openingPageIsReading() async throws {

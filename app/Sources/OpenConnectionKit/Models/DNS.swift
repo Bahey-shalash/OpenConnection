@@ -117,6 +117,7 @@ extension DNSLogOutcome {
     public private(set) var capacity = 0
     public private(set) var missed: UInt64 = 0
     public private(set) var status = noService
+    static var live: String { tr("Live. Lookups are listed only while you look, and kept only in memory.") }
     private static var noService: String { tr("Connect the background service to see DNS activity.") }
     /// The first answer is on its way. The page says nothing yet, so that opening it does not begin with a false alarm.
     public private(set) var reading = false
@@ -208,7 +209,7 @@ extension DNSLogOutcome {
             merge(initial.entries, replacing: true)
             loggingActive = initial.loggingActive
             capacity = initial.capacity
-            status = tr("Live. Lookups are listed only while you look, and kept only in memory.")
+            status = Self.live
         } catch {
             status = tr("DNS activity could not be read: %@", errorText(error))
         }
@@ -382,6 +383,12 @@ extension DNSLogOutcome {
     /// Something was blocked, but nobody looked: the counts run always, the names are read only while a page shows them.
     public var blockedUnseen: Bool { topBlocked.isEmpty && (summary?.blockedCount ?? 0) > 0 }
     public var stale: Bool { snapshot?.stale ?? false }
+    /// Which two minutes the numbers are of. A proxy that stopped leaves its last ones behind, and they can be of this morning.
+    func period(proxyRuns: Bool) -> String {
+        guard stale || !proxyRuns, let end = snapshot?.receivedAt else { return tr("What your apps looked up in the last 2 minutes.") }
+        let today = Calendar.current.isDate(end, inSameDayAs: clock.now())
+        return tr("What your apps looked up in the 2 minutes before %@.", end.formatted(date: today ? .omitted : .abbreviated, time: .shortened))
+    }
     public var cards: [DNSResolverCard] {
         guard let r = snapshot?.report else { return [] }
         func card(_ kind: DNSResolverCard.Kind, _ m: DNSResolverMetrics?) -> DNSResolverCard? {

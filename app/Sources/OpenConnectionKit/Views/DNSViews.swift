@@ -11,17 +11,25 @@ struct DNSDashboardView: View {
     @Environment(ChangeHistory.self) private var history
     @Environment(Navigator.self) private var navigator
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @State private var problem: String?
 
-    private var proxyRuns: Bool { activation.state(.dnsProxy).isActive }
+    /// macOS can list the proxy as on while the service has lost it.
+    private var proxyRuns: Bool { activation.shownState(.dnsProxy, protection: controls.protection).isActive }
     var body: some View {
         @Bindable var dns = dns
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
                 if dns.snapshot?.report != nil {
-                    Text("What your apps looked up in the last 2 minutes.").font(.title3).foregroundStyle(.secondary)
+                    Text(verbatim: dns.period(proxyRuns: proxyRuns)).font(.title3).foregroundStyle(.secondary)
+                    if !proxyRuns {
+                        BannerWithLink(text: "The DNS proxy is not running, so nothing new appears here.", button: "Open System…") {
+                            navigator.open(.status())
+                        }
+                    } else if dns.stale {
+                        Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.")
+                    }
                 }
-                if dns.stale { Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.") }
                 if dns.reading, dns.snapshot == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 240)
                 } else if dns.snapshot?.report == nil {
@@ -44,9 +52,11 @@ struct DNSDashboardView: View {
                     Button("DNS Settings…") { navigator.showSettings(.dns) }
                 }
                 // The empty page says it already.
-                if dns.snapshot != nil { Text(verbatim: dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                if dns.snapshot != nil, proxyRuns || dns.status != DNSDashboardModel.live {
+                    Text(verbatim: dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
             }
-            .motion(.standard, value: dns.stale).motion(.quick, value: dns.summary?.queryCount)
+            .motion(.standard, value: dns.stale).motion(.standard, value: proxyRuns).motion(.quick, value: dns.summary?.queryCount)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
         .alive()

@@ -17378,6 +17378,17 @@
         }
       }
     },
+    "The DNS proxy is not running, so nothing new appears here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der DNS-Proxy läuft nicht, daher erscheint hier nichts Neues."
+          }
+        }
+      }
+    },
     "The DNS proxy is not running, so your DNS servers could not be tested.": {
       "extractionState": "manual",
       "localizations": {
@@ -25989,6 +26000,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbinden Sie den Hintergrunddienst, um Listen aus dem Web hinzuzufügen. Bis dahin können Sie Listendateien auf der Seite „Blockierung“ importieren."
+          }
+        }
+      }
+    },
+    "What your apps looked up in the 2 minutes before %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was Ihre Apps in den 2 Minuten vor %@ nachgeschlagen haben."
           }
         }
       }
