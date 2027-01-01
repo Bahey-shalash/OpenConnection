@@ -45,6 +45,9 @@ enum ExplainCommand {
         // What the reply leaves to the reader's own names; an answer without them is still an answer.
         let snapshot = try? await service.configuration(includeBlocklistRules: false)
         report(reply, request, configuration: snapshot?.configuration, ctx)
+        if await needsProxy(reply, request, snapshot?.configuration, service) {
+            ctx.out("The DNS proxy is not connected, so the name is not recognised and a rule that allows it by name does not apply now.")
+        }
         if let host = request.host { await suggestException(host, reply, snapshot, service, ctx) }
     }
 
@@ -111,6 +114,16 @@ enum ExplainCommand {
         } else {
             ctx.out("Name lookup: \(target) itself is not blocked. If it points to a name that is, the lookup is blocked; no such name was seen yet.")
         }
+    }
+
+    /// A name allows a connection only when the DNS proxy saw it looked up: the program's own word for it does not.
+    private static func needsProxy(
+        _ reply: ExplainReply, _ request: ExplainRequest, _ configuration: Configuration?, _ service: any ServiceAPI
+    ) async -> Bool {
+        guard request.host != nil, reply.connection.action == .allow, let id = reply.connection.rule?.ruleID,
+            let kind = configuration?.policy.rules.rule(id)?.destination?.kind, kind == .host || kind == .domain
+        else { return false }
+        return (try? await service.filterVerification())?.dnsProxyConnected == false
     }
 
     /// The command that leaves the name out of the lists that block it. A rule of the user's that blocks it too is named above.

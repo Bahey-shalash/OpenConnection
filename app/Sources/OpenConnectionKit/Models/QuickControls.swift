@@ -51,9 +51,16 @@ import PolicyCore
         let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
         let now = ProtectionState(
             filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
-            needsDNSProxy: dns.enabled || listsNeedNames, isSetUp: isSetUp(), isStarting: isStarting)
+            needsDNSProxy: dns.enabled || listsNeedNames || (store.mirror.status.filterVerification?.dnsProxyConnected != true && allowsByName),
+            isSetUp: isSetUp(), isStarting: isStarting)
         guard let beforeLoss, now != .off, now != .notSetUp, now != .protected else { return now }
         return beforeLoss
+    }
+    /// A site allowed by its name is only recognised from the lookup the DNS proxy saw: a program's own word for the name allows nothing.
+    private var allowsByName: Bool {
+        store.repository.rules.individual.contains {
+            $0.action == .allow && $0.enabled != false && $0.presentation == nil && ($0.destination?.kind == .host || $0.destination?.kind == .domain)
+        }
     }
     /// The service went away a moment ago and is expected back at once.
     var isReturning: Bool { beforeLoss != nil }

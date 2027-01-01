@@ -1,0 +1,23 @@
+import Foundation
+import PolicyCore
+import PolicyWire
+import PortsTestSupport
+import Testing
+
+@testable import OpenConnectionKit
+
+/// A site allowed by name is recognised only through the DNS proxy, so without it the Mac must not be called protected as asked.
+@MainActor struct AllowedByNameTests {
+    @Test("a site allowed by name makes a missing DNS proxy be said, a blocked one does not")
+    func allowedByName() async throws {
+        let backend = FakeBackend()
+        await backend.setVerification(
+            FilterVerificationStatus(enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: true, dnsProxyConnected: false))
+        let graph = AppGraph.testing(clock: ManualClock())
+        await graph.store.attach(backend)
+        try graph.store.repository.add(Rule(id: "deny", action: .deny, destination: Destination(.host, "ads.example.com")))
+        #expect(graph.controls.protection == .protected)
+        try graph.store.repository.add(Rule(id: "allow", action: .allow, destination: Destination(.domain, "example.com")))
+        #expect(graph.controls.protection == .namesUnchecked)
+    }
+}
