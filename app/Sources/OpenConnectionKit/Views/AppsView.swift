@@ -11,6 +11,7 @@ struct AppsView: View {
     @Binding var selection: String?
     var open: (MainDestination) -> Void
     @State private var addingApp = false
+    @State private var pointerOnList = false
     @FocusState private var searching: Bool
     @FocusState private var listFocused: Bool
 
@@ -47,7 +48,7 @@ struct AppsView: View {
         .onAppear {
             if selection == nil { selection = apps.selected }
         }
-        .onDisappear { apps.hold(false) }
+        .modifier(StillWhileAimedAt(holding: pointerOnList || selection != nil, rows: shown.map(\.id), left: { pointerOnList = false }))
         .onChange(of: selection, initial: true) { _, new in if let new { apps.selected = new } }
         // The strip's words change with every undo, so the standings are read again at once.
         .task(id: apps.token + (selection ?? "") + String(history.said?.id ?? 0)) {
@@ -57,7 +58,10 @@ struct AppsView: View {
     }
 
     private func add(_ app: String) {
-        if let path = apps.show(app: app) { Motion.run(.lively) { selection = path } }
+        guard let path = apps.show(app: app) else { return }
+        // The app that was just brought in takes its place in the order, not the end of the held one.
+        apps.hold(false)
+        Motion.run(.lively) { selection = path }
     }
 
     private func list(all: [AppEntry], shown: [AppEntry]) -> some View {
@@ -67,7 +71,7 @@ struct AppsView: View {
             ScrollViewReader { scroll in
                 List(shown, selection: $selection) { e in row(e).tag(e.path) }
                     .listStyle(.inset).accessibilityLabel("Apps").focused($listFocused).alive()
-                    .onHover { apps.hold($0) }
+                    .onHover { pointerOnList = $0 }
                     .onAppear { if let selection { scroll.scrollTo(selection) } }
                     .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
                     .onChange(of: apps.isAwaitingPlaces) { _, waits in
@@ -150,6 +154,25 @@ struct AppsView: View {
     }
     private func set(_ access: AppAccess, for path: String) {
         history.perform(tr("Change App Access")) { apps.setAccess(access, for: path) }
+    }
+}
+
+/// Nothing moves while the pointer is on the list or an app is picked. Leaving the page lets the order follow again.
+private struct StillWhileAimedAt: ViewModifier {
+    @Environment(AppsScreenModel.self) private var apps
+    let holding: Bool
+    let rows: [String]
+    let left: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onDisappear {
+                left()
+                apps.hold(false)
+            }
+            .onChange(of: holding, initial: true) { _, holds in apps.hold(holds) }
+            // Held again after the search, the filter or the order was changed, and once the list has its rows.
+            .onChange(of: rows) { if holding { apps.hold(true) } }
     }
 }
 
