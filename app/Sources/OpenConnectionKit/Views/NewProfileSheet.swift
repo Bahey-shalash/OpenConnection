@@ -78,7 +78,7 @@ struct NewProfileSheet: View {
                     Text("Switching with the network is off.").font(.callout).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     Button("Turn On") { Motion.run(.standard) { settingsStore.settings.profiles.automaticSwitching = true } }.controlSize(.small)
-                        .disabled(settingsStore.editingLocked)
+                        .changesSettings()
                 }
             }
         }

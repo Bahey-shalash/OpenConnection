@@ -246,7 +246,7 @@ struct DestinationsView: View {
                     + (recording ? "" : "\n\n" + tr("Recording is off right now.")))
         } actions: {
             if !settingsStore.settings.monitor.recordHistory {
-                Button("Turn On Recording") { settingsStore.settings.monitor.recordHistory = true }
+                Button("Turn On Recording") { settingsStore.settings.monitor.recordHistory = true }.changesSettings()
             }
         }
     }

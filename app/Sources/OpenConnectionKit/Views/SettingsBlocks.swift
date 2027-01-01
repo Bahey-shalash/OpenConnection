@@ -51,6 +51,16 @@ struct PaneScaffold<Content: View>: View {
     }
 }
 
+/// A control outside the settings that changes one of them: it is off whenever the settings are.
+private struct ChangesSettings: ViewModifier {
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
+    func body(content: Content) -> some View { content.disabled(!settingsStore.settings.security.allowSettingsEditing || mirror.serviceAway) }
+}
+extension View {
+    func changesSettings() -> some View { modifier(ChangesSettings()) }
+}
+
 /// A banner that names another page or setting, with the button that leads there.
 struct BannerWithLink: View {
     let text: String

@@ -113,6 +113,20 @@ import Testing
         #expect(!SpokenTree.lockedButtons(in: inspector).contains(tr("Show Rules")))
     }
 
+    @Test("a page cannot change a setting while the settings are locked or the service is away", arguments: [true, false])
+    func pagesRespectTheLockOfTheSettings(isLocked: Bool) async {
+        let graph = AppGraph.testing()
+        await graph.store.attach(FakeBackend())
+        graph.store.settings.monitor.recordHistory = false
+        graph.store.settings.profiles.automaticSwitching = false
+        func locked() -> [String] {
+            SpokenTree.lockedButtons(in: DestinationsView().appParts(graph)) + SpokenTree.lockedButtons(in: NewProfileSheet { _ in }.appParts(graph))
+        }
+        #expect(!locked().contains(tr("Turn On Recording")) && !locked().contains(tr("Turn On")))
+        if isLocked { graph.store.settings.security.allowSettingsEditing = false } else { graph.store.mirror.suspendRemote() }
+        #expect(locked().contains(tr("Turn On Recording")) && locked().contains(tr("Turn On")))
+    }
+
     /// A Mac on which macOS lists every part as on.
     private final class AllOn: SystemExtensionActivating {
         func state(of component: ActivationComponent) -> ActivationState { .active }
