@@ -128,11 +128,11 @@ enum TrafficQueryMapping {
         guard let live else { return store.top(kind, windowSeconds: windowSeconds, metric: metric, limit: limit, now: now, scope: scope) }
         var merged: [String: Counters] = [:]
         for history in [store, live] {
-            for entry in history.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: now, scope: scope) {
+            for entry in history.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: now, scope: scope, keepingUnscored: true) {
                 merged[entry.name, default: Counters()].add(entry.counters)
             }
         }
-        let ranked = merged.map { RankedEntry(name: $0.key, counters: $0.value) }.sorted {
+        let ranked = merged.map { RankedEntry(name: $0.key, counters: $0.value) }.filter { score($0.counters, metric) > 0 }.sorted {
             let (a, b) = (score($0.counters, metric), score($1.counters, metric))
             return a != b ? a > b : $0.name < $1.name
         }

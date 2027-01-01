@@ -189,16 +189,21 @@ public struct TrafficHistory: Sendable {
 
     public func top(
         _ kind: CounterKind, windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10,
-        now: Int64? = nil, scope: UserScope = .all
+        now: Int64? = nil, scope: UserScope = .all, keepingUnscored: Bool = false
     ) -> [RankedEntry] {
         let t = targets(scope)
         let end = now ?? watermark
-        if t.count == 1 { return t[0].1.top(kind, windowSeconds: windowSeconds, metric: metric, limit: limit, now: end) }
+        if t.count == 1 { return t[0].1.top(kind, windowSeconds: windowSeconds, metric: metric, limit: limit, now: end, keepingUnscored: keepingUnscored) }
         var merged: [String: Counters] = [:]
         for (_, p) in t {
-            for e in p.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: end) { merged[e.name, default: Counters()].add(e.counters) }
+            // Also what one user has nothing of in the measure: its connections belong to the sum another user's bytes put on the list.
+            for e in p.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: end, keepingUnscored: true) {
+                merged[e.name, default: Counters()].add(e.counters)
+            }
         }
-        var rows = merged.map { RankedEntry(name: $0.key, counters: $0.value) }
+        var rows = merged.map { RankedEntry(name: $0.key, counters: $0.value) }.filter {
+            keepingUnscored || UserTrafficHistory.score($0.counters, metric) > 0
+        }
         rows.sort {
             let a = UserTrafficHistory.score($0.counters, metric)
             let b = UserTrafficHistory.score($1.counters, metric)

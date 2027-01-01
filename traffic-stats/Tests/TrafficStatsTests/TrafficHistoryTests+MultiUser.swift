@@ -56,6 +56,17 @@ extension TrafficHistoryTests {
         #expect(h.topHosts(windowSeconds: nil, scope: .user(999)).count == 0)
     }
 
+    @Test("a top list counts a user's connections that moved nothing when another user's bytes put the name on it")
+    func aTopListCountsAUsersConnectionsWithoutBytes() throws {
+        var h = try twoUsers()
+        #expect(h.apply(.event(userOpen(t0 + 3, "c3", user: 503, proc: "app.A", rule: "r1"))) == nil)
+        let all = h.topProcesses(windowSeconds: nil, scope: .all)
+        #expect(all.map(\.name) == ["app.A", "app.B"])
+        #expect(all.first?.counters.connections == 3)
+        #expect(h.topProcesses(windowSeconds: 3600, scope: .all).first?.counters.connections == 3)
+        #expect(h.topProcesses(windowSeconds: nil, scope: .user(503)).isEmpty, "a name without bytes is still not listed")
+    }
+
     @Test("time series merges and filters by user")
     func timeSeriesMergesAndFiltersByUser() throws {
         let h = try twoUsers()
