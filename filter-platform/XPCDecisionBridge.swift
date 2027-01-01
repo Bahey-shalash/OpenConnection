@@ -171,7 +171,7 @@ final class XPCDecisionBridge: DecisionBridge {
     /// The service may just have started: it learns the names of the last lookups before it is asked about a connection. Those that take longer
     /// than `tellingDuration` arrive while connections are asked about already.
     private func tellAnswers() {
-        let payloads = answers.all(at: clock.now()).compactMap { try? WireCoding.encoder.encode($0) }
+        let payloads = answers.all(at: clock.elapsed()).compactMap { try? WireCoding.encoder.encode($0) }
         guard !payloads.isEmpty else { return run() }
         untold = payloads.count
         handshakeTimer?.cancel()

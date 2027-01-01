@@ -32,8 +32,7 @@ extension XPCDecisionBridgeIntegrationTests {
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: try PolicyCoordinator(policy: policy), dns: names)
         listener.activate()
         defer { listener.invalidate() }
-        // It starts at the live time, by which the sink dated the answer.
-        let clock = ManualClock(now: testObservedAt)
+        let clock = ManualClock()
         let bridge = try XPCDecisionBridge(endpoint: listener.listener.endpoint, daemonPin: pin, clock: clock, answers: answers)
         defer { bridge.stop() }
         try await start(bridge)
@@ -59,6 +58,26 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("the answer arrives through the filter") { service.observations.count == 1 }
     }
 
+    @Test("a lookup is as old as the time that passed, whatever was done to the clock", .timeLimit(.minutes(1)), arguments: [-86_400, 200_000])
+    func theAgeOfALookup(correction: TimeInterval) async throws {
+        let answers = RecentAnswers()
+        let clock = ManualClock()
+        let refusing = ScriptedProviderService(ready: false)
+        defer { refusing.invalidate() }
+        let sink = XPCDNSObservationSink(endpoint: refusing.endpoint, daemonPin: pin, clock: clock, answers: answers)
+        defer { sink.invalidate() }
+        #expect(await sink.record(lookup("www.example")) == false)
+        clock.sleepMac(for: 60)
+        clock.setWallClock(to: clock.now().addingTimeInterval(correction))
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: clock, answers: answers)
+        defer { bridge.stop() }
+        try await start(bridge)
+        let told = try service.observations.map { try WireCoding.decoder.decode(DNSObservationEnvelope.self, from: $0) }
+        #expect(told.map(\.secondsAgo) == [60])
+    }
+
     @Test("a service that does not take the names is asked about connections all the same", .timeLimit(.minutes(1)))
     func namesDoNotHoldUpConnections() async throws {
         let service = ScriptedProviderService()
@@ -66,7 +85,7 @@ extension XPCDecisionBridgeIntegrationTests {
         service.takesNames = false
         let answers = RecentAnswers()
         let clock = ManualClock()
-        for host in ["a.example", "b.example"] { answers.keep(try #require(XPCDNSObservationSink.envelope(lookup(host))), at: clock.now()) }
+        for host in ["a.example", "b.example"] { answers.keep(try #require(XPCDNSObservationSink.envelope(lookup(host))), at: clock.elapsed()) }
         let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: clock, answers: answers)
         defer { bridge.stop() }
         async let started: Void = start(bridge)

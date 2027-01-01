@@ -25,7 +25,7 @@ extension XPCDNSObservationSink {
     /// `ProviderRPC.observeDNS`: one completed exchange, at most 262,144 bytes, within the request timeout.
     func record(_ observation: DNSExchangeObservation) async -> Bool {
         guard let envelope = Self.envelope(observation), let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 262_144 else { return false }
-        answers.keep(envelope, at: clock.now())
+        answers.keep(envelope, at: clock.elapsed())
         guard let connection = await connectionAfterHandshake() else {
             answers.passOn(payload)
             return false

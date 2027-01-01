@@ -17,7 +17,8 @@ final class RecentAnswers: Sendable {
 
     private struct Entry {
         let envelope: DNSObservationEnvelope
-        let seen: Date
+        /// In the clock's `elapsed()`: a correction of the clock must make no answer younger or older.
+        let seen: TimeInterval
         var bytes: Int { envelope.appAuditToken.count + envelope.query.count + envelope.response.count }
         /// The same question by the same program, whatever number the program gave it.
         func isRepeated(by other: Entry) -> Bool {
@@ -28,7 +29,7 @@ final class RecentAnswers: Sendable {
     private let entries = Mutex<[Entry]>([])
     private let teller = Mutex<(@Sendable (Data) -> Void)?>(nil)
 
-    func keep(_ envelope: DNSObservationEnvelope, at now: Date) {
+    func keep(_ envelope: DNSObservationEnvelope, at now: TimeInterval) {
         let new = Entry(envelope: envelope, seen: now)
         guard new.bytes <= Self.maximumBytes else { return }
         entries.withLock { entries in
@@ -49,10 +50,10 @@ final class RecentAnswers: Sendable {
     func setTeller(_ tell: @escaping @Sendable (Data) -> Void) { teller.withLock { $0 = tell } }
 
     /// What was kept, oldest first, each with its age: an answer must not count for longer because it is told twice.
-    func all(at now: Date) -> [DNSObservationEnvelope] {
+    func all(at now: TimeInterval) -> [DNSObservationEnvelope] {
         entries.withLock { $0 }.map { entry in
             var envelope = entry.envelope
-            envelope.secondsAgo = max(0, now.timeIntervalSince(entry.seen))
+            envelope.secondsAgo = max(0, now - entry.seen)
             return envelope
         }
     }
