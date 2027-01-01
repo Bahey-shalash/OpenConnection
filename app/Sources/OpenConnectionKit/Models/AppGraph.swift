@@ -202,7 +202,11 @@ public struct AppPorts {
                 return
             }
             history.say(problem)
-            alerts.changeRefused()
+            // Only once the rules are read again: until then the mode still says not to ask, and a late question would go for good.
+            Task {
+                await store.mirror.flushRemote()
+                alerts.changeRefused()
+            }
         }
         store.mirror.status.onVerification = { [activation, controls] in activation.hear(silent: controls.protection.silentPart) }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }

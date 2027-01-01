@@ -97,8 +97,16 @@ import Testing
         graph.alerts.context.source = FakeSource([])
         graph.alerts.enqueue(sampleRequest().turnedLate())
         if isRefused { await backend.goBack(to: 7, rules: []) }
+        // After a refusal the rules are read again, and the questions are looked at before that answer is here.
+        if isRefused { await backend.holdNext(.snapshot) }
         #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
-        await graph.store.mirror.flushRemote()
+        let sending = Task { await graph.store.mirror.flushRemote() }
+        if isRefused {
+            while await !backend.isHolding(.snapshot) { try? await Task.sleep(for: .milliseconds(1)) }
+            await graph.alerts.refresh()
+            await backend.deliver(.snapshot)
+        }
+        await sending.value
         // Taken or not: a change refused afterwards has nothing to do with the asking.
         if !isRefused {
             await backend.goBack(to: 7, rules: [])
@@ -106,6 +114,7 @@ import Testing
             await graph.store.mirror.flushRemote()
             #expect(graph.controls.notice != nil)
         }
+        if isRefused { await until("the late question is back") { graph.alerts.queue.pending.count == 1 } }
         #expect(graph.alerts.queue.pending.count == (isRefused ? 1 : 0))
     }
 
