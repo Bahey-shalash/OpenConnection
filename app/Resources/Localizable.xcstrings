@@ -550,6 +550,17 @@
         }
       }
     },
+    "Amount not known": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menge nicht bekannt"
+          }
+        }
+      }
+    },
     "Another app's DNS proxy, for example of a VPN, has taken its place, or it was switched off in System Settings. macOS runs one DNS proxy at a time.": {
       "extractionState": "manual",
       "localizations": {
@@ -634,6 +645,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Durch Ausnahmen ausgelassene Namen"
+          }
+        }
+      }
+    },
+    "Not known": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht bekannt"
           }
         }
       }
@@ -9908,6 +9930,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "TCP"
+          }
+        }
+      }
+    },
+    "macOS did not say how much this was. It often leaves that out for very short connections.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat nicht gesagt, wie viel es war. Bei sehr kurzen Verbindungen fehlt diese Angabe oft."
           }
         }
       }

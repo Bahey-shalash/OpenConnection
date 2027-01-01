@@ -280,7 +280,7 @@ None changes behaviour. The counts are measured at this commit.
 
 ## 5. Left from the bug hunt
 
-Added 1 January 2027, after 488 fixes on the branch `fix-hunted-bugs`. These are not in the count at the top. Items marked "read" were found by
+Added 1 January 2027, after 489 fixes on the branch `fix-hunted-bugs`. These are not in the count at the top. Items marked "read" were found by
 reading the code and have no test yet; look first whether a later fix covers them.
 
 ### Owner decisions
@@ -296,7 +296,9 @@ reading the code and have no test yet; look first whether a later fix covers the
 
 ### Seen or measured
 
-- Very short connections often show 0 bytes (issue 512). Mostly macOS sends no report about their end.
+- macOS often reports no amount for a connection shorter than about 0.1 s. Two builds on one Mac, twice in turn: 38 to 78 % of such connections
+  got no report on the older, 38 to 88 % on the newer, so it is not ours. Rows without any amount say so now (issue 512). A site whose other
+  connections were counted still shows too little, and nothing says so.
 - One run of the `dns-resolver` tests hung for six minutes. 440 later runs did not, so the test and the cause are unknown.
 - With 10,000 connections really open at once, further ones still get the fail mode's verdict.
 - A silent connection of a program that still runs stays "active" until it makes room.

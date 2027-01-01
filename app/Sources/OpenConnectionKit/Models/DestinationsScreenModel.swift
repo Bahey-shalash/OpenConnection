@@ -293,8 +293,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         if !r.ports.isEmpty { f.append((tr("Ports"), r.ports.map(String.init).joined(separator: ", "))) }
         f.append((tr("Location"), Self.place(r)))
         f.append((tr("Connections"), r.connections.formatted() + (r.denied > 0 ? " (" + String(format: tr("%d blocked"), r.denied) + ")" : "")))
-        f.append((tr("Sent"), ByteFormat.file(r.bytesSent)))
-        f.append((tr("Received"), ByteFormat.file(r.bytesReceived)))
+        f.append((tr("Sent"), r.isAmountUnknown ? tr("Not known") : ByteFormat.file(r.bytesSent)))
+        f.append((tr("Received"), r.isAmountUnknown ? tr("Not known") : ByteFormat.file(r.bytesReceived)))
         f.append((tr("First seen"), r.firstSeen.formatted(date: .abbreviated, time: .standard)))
         f.append((tr("Last seen"), r.lastSeen.formatted(date: .abbreviated, time: .standard)))
         f.append((tr("What happened"), Self.verdictText(r.lastOutcome)))

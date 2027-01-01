@@ -33,6 +33,22 @@ struct HistoryCommandsTests {
         return s
     }
 
+    /// Very short connections often get no amount from macOS, and "0 B" claimed that nothing was sent.
+    @Test("an amount that nobody reported is a question mark", arguments: [TrafficOutcome.allowed, .denied])
+    func anUnreportedAmountIsAQuestionMark(outcome: TrafficOutcome) async {
+        let isAllowed = outcome == .allowed
+        let row = TrafficConnectionRow(
+            connectionID: "x", process: "/bin/app", remoteAddress: "192.0.2.7", remotePort: 443, outcome: outcome, firstSeen: 1_793_199_000,
+            lastSeen: 1_793_199_000, bytesIn: 0, bytesOut: 0)
+        let shown = isAllowed ? "  in=? out=?  " : "  in=0 B out=0 B  "
+        #expect(LogCommands.row(row, zone: .gmt).contains(shown))
+        let none = TrafficDestinationRow(
+            process: "/bin/app", host: "example.com", firstSeen: 1_793_199_000, lastSeen: 1_793_199_000, connections: 2, allowed: isAllowed ? 1 : 0,
+            denied: isAllowed ? 1 : 2, bytesIn: 0, bytesOut: 0, ruleID: nil, remoteAddress: nil)
+        #expect(LogCommands.line(none, zone: .gmt).contains(shown))
+        #expect(Format.amounts(in: 0, out: 5, wasAllowed: true) == "in=0 B out=5 B")
+    }
+
     // MARK: log-traffic --destinations
 
     @Test("destinations lists pairs newest first with all time by default")

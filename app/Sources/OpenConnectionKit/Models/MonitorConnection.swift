@@ -177,6 +177,8 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
     public var activitySent: [UInt64] = []
     public var activityReceived: [UInt64] = []
     public var total: UInt64 { sent + received }
+    /// Something was let through and no byte of it is counted (`DestinationRecord.isAmountUnknown`).
+    var isAmountUnknown: Bool { total == 0 && allowed > 0 }
     /// What to search the rules for. No rule says "Editor via ssh", which is what such a row is called.
     var rulesSearch: String { level == .process ? program.map(AppName.ofProcess) ?? title : title }
 }

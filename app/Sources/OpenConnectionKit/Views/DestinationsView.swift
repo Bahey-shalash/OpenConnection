@@ -190,9 +190,13 @@ struct DestinationsView: View {
         .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
     }
     private func traffic(_ row: DestinationRow) -> some View {
-        Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
+        let (r, isUnknown) = (row.record, row.record.isAmountUnknown)
+        return Text(verbatim: isUnknown ? "–" : "↑ " + bytes(r.bytesSent) + "  ↓ " + bytes(r.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
             .foregroundStyle(.secondary)
-            .accessibilityLabel(Text(verbatim: tr("Sent %@, received %@", bytes(row.record.bytesSent), bytes(row.record.bytesReceived))))
+            .accessibilityLabel(
+                Text(verbatim: isUnknown ? tr("Amount not known") : tr("Sent %@, received %@", bytes(r.bytesSent), bytes(r.bytesReceived)))
+            )
+            .help(Text(verbatim: isUnknown ? tr("macOS did not say how much this was. It often leaves that out for very short connections.") : ""))
     }
     /// A site can be dragged onto a page that blocks or allows sites.
     private func draggable(_ rows: [DestinationRow]) -> some TableRowContent<DestinationRow> {

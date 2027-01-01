@@ -8,7 +8,7 @@ extension LogCommands {
     /// One pair on one line: when it was last seen, program, server, its counters, when it was first seen, its latest rule and address.
     static func line(_ d: TrafficDestinationRow, zone: TimeZone) -> String {
         let counters = "connections=\(d.connections) (\(d.allowed) allowed, \(d.denied) denied)"
-        let bytes = "in=\(Format.bytes(d.bytesIn)) out=\(Format.bytes(d.bytesOut))"
+        let bytes = Format.amounts(in: d.bytesIn, out: d.bytesOut, wasAllowed: d.allowed > 0)
         return "\(Format.timestamp(unix: d.lastSeen, zone: zone))  \(d.process)  -> \(d.host)  \(counters)  \(bytes)  "
             + "first=\(Format.timestamp(unix: d.firstSeen, zone: zone))  rule=\(d.ruleID ?? "-")" + (d.remoteAddress.map { "  [\($0)]" } ?? "")
             + Format.systemAccount(d.userID)

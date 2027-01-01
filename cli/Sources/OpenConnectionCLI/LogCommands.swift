@@ -161,6 +161,8 @@ enum LogCommands {
                 + "'allowed' and 'denied' are the decisions recorded with each connection.",
             "Options a mode does not use are refused. --top takes no filter; --geo takes only --process and --outcome, and its --process "
                 + "text has to fit one program.",
+            "'in=? out=?' means that the connection was allowed but no amount is known: macOS often reports none for very short connections. "
+                + "JSON has 0 for both.",
             "--geo places connections with the host's geolocation database; without one only local-network connections have a place.",
             "--destinations takes --process, --host and --outcome as filters: a pair has an outcome when one of its connections had it, and its "
                 + "counters are shown whole. --top, --geo and --destinations reach back as far as the service keeps data, so a window can be years long."
@@ -207,7 +209,7 @@ enum LogCommands {
         let target = Format.target(r.host ?? r.remoteAddress ?? "?", port: r.remotePort, incoming: r.direction == .incoming)
         let outcome = r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0)
         return "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(outcome)  \(program(r.process, via: r.via))  "
-            + "\(target)\(claim(r.reportedHost))  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
+            + "\(target)\(claim(r.reportedHost))  \(Format.amounts(in: r.bytesIn, out: r.bytesOut, wasAllowed: r.outcome == .allowed))  "
             + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")" + Format.systemAccount(r.userID)
     }
 

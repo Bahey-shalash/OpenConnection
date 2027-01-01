@@ -83,6 +83,7 @@ struct DestinationsScreenModelTests {
         r.denied = 2
         r.connections = 5
         r.bytesSent = 0
+        r.bytesReceived = 7
         r.lastOutcome = .denied
         r.lastRuleID = "r"
         let facts = Dictionary(graph.destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
@@ -98,6 +99,20 @@ struct DestinationsScreenModelTests {
         let more = Dictionary(graph.destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
         #expect(more[tr("Ports")] == "443, 80")
         #expect(more[tr("Last rule")] == nil)
+    }
+
+    /// Very short connections often get no amount from macOS, and "0 bytes" claimed that nothing was sent.
+    @Test("an amount that nobody reported is not called 0 bytes", arguments: [(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 5, 0), (0, 0, 5)])
+    func anUnreportedAmountIsNotZero(denied: Int, sent: UInt64, received: UInt64) {
+        var r = record()
+        (r.connections, r.denied, r.bytesSent, r.bytesReceived) = (2, denied, sent, received)
+        let isUnknown = denied < 2 && sent + received == 0
+        let facts = Dictionary(AppGraph.testing(notifier: RecordingNotifier()).destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
+        #expect(facts[tr("Sent")] == (isUnknown ? tr("Not known") : ByteFormat.file(sent)))
+        #expect(facts[tr("Received")] == (isUnknown ? tr("Not known") : ByteFormat.file(received)))
+        var row = MonitorFakes.row()
+        (row.allowed, row.denied, row.sent, row.received) = (2 - denied, denied, sent, received)
+        #expect(row.isAmountUnknown == isUnknown)
     }
 
     @Test("copied lines are distinct servers or program and server pairs")

@@ -70,15 +70,17 @@ private struct MonitorTopRow: View {
         }
         .contextMenu { MonitorRowMenu(row: row) }.onHover { isHovered = $0 }
     }
+    private func amount(bits: Bool) -> String {
+        if row.isAmountUnknown { return tr("Amount not known") }
+        return String(format: tr("%@ down, %@ up"), ByteFormat.string(row.received, bits: bits), ByteFormat.string(row.sent, bits: bits))
+    }
     private var figures: some View {
         let bits = settingsStore.settings.controlCenter.rateUnit == .bits
         return HStack(spacing: 10) {
             EntityIcon(level: row.level, path: row.subtitle, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.body).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: String(format: tr("%@ down, %@ up"), ByteFormat.string(row.received, bits: bits), ByteFormat.string(row.sent, bits: bits))).font(
-                    .callout
-                ).foregroundStyle(.quiet).lineLimit(1)
+                Text(verbatim: amount(bits: bits)).font(.callout).foregroundStyle(.quiet).lineLimit(1)
             }
             Spacer(minLength: 0)
         }.accessibilityElement(children: .combine)

@@ -63,6 +63,11 @@ public enum Format {
     static func count(_ number: some BinaryInteger, _ one: String, _ many: String? = nil) -> String {
         "\(number) \(number == 1 ? one : many ?? one + "s")"
     }
+    /// "in=… out=…". Two question marks for something let through without a byte counted: macOS often reports no amount for a very short
+    /// connection.
+    static func amounts(in received: UInt64, out sent: UInt64, wasAllowed: Bool) -> String {
+        wasAllowed && received == 0 && sent == 0 ? "in=? out=?" : "in=\(bytes(received)) out=\(bytes(sent))"
+    }
     public static func bytes(_ n: UInt64) -> String {
         if n < 1024 { return "\(n) B" }
         var value = Double(n)

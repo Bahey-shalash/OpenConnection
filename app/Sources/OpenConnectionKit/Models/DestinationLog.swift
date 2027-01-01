@@ -32,6 +32,8 @@ public struct DestinationRecord: Identifiable, Equatable, Sendable {
     /// The account the service's row is of.
     var userID: UInt32?
     public var processName: String { (processPath as NSString).lastPathComponent }
+    /// Something was let through and no byte of it is counted. macOS often reports no end, and so no amount, of a very short connection.
+    var isAmountUnknown: Bool { bytesSent == 0 && bytesReceived == 0 && connections > denied }
 
     static func key(process: String, destination: String) -> String { process + "\u{1f}" + destination.lowercased() }
 }
