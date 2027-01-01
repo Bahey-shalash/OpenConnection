@@ -316,6 +316,20 @@ import Testing
             screen: screen, repository: repository, history: graph.history, item: item, report: report, ask: { _ in }, showScope: { _ in })
     }
 
+    @Test("Delete on rules that ran out takes them off the list, and says just that")
+    func deletingWhatRanOutIsDismissing() throws {
+        var rule = Self.allow("short")
+        rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
+        try repository.add(rule)
+        clock.advance(by: 120)
+        try graph.store.removeExpiredRules()
+        #expect(repository.expiredTemporary.map(\.id) == ["short"])
+        actions(.suggestion(.expiredTemporary)).delete(["short"])
+        #expect(repository.expiredTemporary.isEmpty)
+        #expect(graph.history.said?.text == tr("%lld rules dismissed", count: 1), "it was no rule any more")
+        #expect(graph.history.undoName == tr("Dismiss Rules"))
+    }
+
     @Test("Space on one rule says whether it is on now, and a rule that leaves the list is not told twice")
     func spaceSaysWhatItDid() throws {
         try repository.add(Self.allow("d"))

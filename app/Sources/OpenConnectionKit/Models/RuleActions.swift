@@ -25,6 +25,8 @@ import PolicyCore
     }
     func delete(_ ids: Set<String>, asked: Bool = false) {
         guard !ids.isEmpty else { return }
+        // The rule ended by itself. Only its line in the list goes.
+        if item == .suggestion(.expiredTemporary) { return dismiss(ids) }
         if ids.count > ChangeHistory.largest && !asked { return ask(ids) }
         perform(
             ids.count == 1 ? tr("Delete Rule") : tr("Delete Rules"), saying: ids.count == 1 ? tr("Rule deleted") : tr("%lld rules deleted", count: ids.count)

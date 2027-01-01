@@ -25,8 +25,10 @@ struct RuleActionsMenu: View {
             if !actions.item.isBlocklist { places }
         }
         Button("Copy") { copy() }
-        Divider()
-        Button("Delete", role: .destructive) { actions.delete(ids) }.disabled(locked || expired)
+        if !expired {
+            Divider()
+            Button("Delete", role: .destructive) { actions.delete(ids) }.disabled(locked)
+        }
     }
     /// What only makes sense for one rule.
     @ViewBuilder private var editing: some View {
