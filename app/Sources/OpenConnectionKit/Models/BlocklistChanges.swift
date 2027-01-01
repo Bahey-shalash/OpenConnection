@@ -9,6 +9,8 @@ import Foundation
         return meta?.subscriptionURL == nil && meta?.builtInID == nil && mirror.subscription(forGroup: groupID) == nil
             && mirror.partialBlocklists[groupID] == nil
     }
+    /// Whether a file can be imported into a list. The next update of one that the service fetches would drop what the file brought.
+    static func takesFiles(_ groupID: String, mirror: ConfigurationMirror) -> Bool { mirror.subscription(forGroup: groupID) == nil }
     /// The dropped sites as one list of lines, and each dropped text file as it is. Apps and rules are of no use here.
     static func data(from items: [Carried]) throws -> [Data] {
         let sites = items.flatMap(\.sites)

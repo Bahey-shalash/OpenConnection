@@ -5,6 +5,7 @@ import PolicyCore
 struct RulesScopeHeader: View {
     @Environment(RulesScreenModel.self) private var screen
     @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
     let actions: RuleActions
     let importing: () -> Void
     private var item: RuleSidebarItem { actions.item }
@@ -15,7 +16,7 @@ struct RulesScopeHeader: View {
                 .accessibilityAddTraits(.isHeader)
             RulesScopeSwitch(actions: actions)
             Spacer()
-            if item.isBlocklist {
+            if case .blocklist(let id) = item, BlocklistChanges.takesFiles(id, mirror: mirror) {
                 Button(action: importing) {
                     Label("Import List File…", systemImage: "square.and.arrow.down")
                 }.disabled(settingsStore.editingLocked).help("Add entries from a text file with one site per line")

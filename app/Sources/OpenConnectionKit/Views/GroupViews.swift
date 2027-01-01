@@ -267,7 +267,9 @@ struct BlocklistInspector: View {
                 if (meta?.subscriptionURL != nil && (mirror.isRemote || lists.canDownloadLocally)) || mirror.subscription(forGroup: groupID) != nil {
                     Button(updating ? "Updating…" : "Update Now") { Task { await update() } }.disabled(updating)
                 }
-                Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
+                if BlocklistChanges.takesFiles(groupID, mirror: mirror) {
+                    Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
+                }
                 Button("Remove Blocklist", role: .destructive) {
                     // A list from the web may leave its entries behind, and one that Undo cannot bring back whole goes only after a question.
                     if online == nil, noWayBack == nil { remove(withEntries: true) } else { confirmDelete = true }

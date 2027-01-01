@@ -76,6 +76,17 @@ extension ConfigurationMirrorTests {
         #expect(store.groupName(online.groupID) == "Ads" && store.rules(inGroup: online.groupID).count == 1)
         #expect(history.said == nil)
     }
+    @Test("a file is offered to a list of the person's own, and not to one whose next update would drop it")
+    func importingIntoAList() async throws {
+        let store = makeStore()
+        await store.attach(FakeBackend())
+        let online = try await store.mirror.addSubscription(url: "https://lists.example.org/ads.txt", name: "Ads", kind: .blocklist)
+        let own = try store.repository.addGroup(name: "Mine", isBlocklist: true).id
+        #expect(!BlocklistChanges.takesFiles(online.descriptor.groupID, mirror: store.mirror))
+        #expect(BlocklistChanges.takesFiles(own, mirror: store.mirror))
+        try await store.mirror.removeSubscription(online, deleteRules: false)
+        #expect(BlocklistChanges.takesFiles(online.descriptor.groupID, mirror: store.mirror), "it does not update any more")
+    }
     @Test("a list of the person's own is removed with a way back, and the lists from the web stay")
     func removingAnOwnListOnTheRulesPage() async throws {
         let backend = FakeBackend()
