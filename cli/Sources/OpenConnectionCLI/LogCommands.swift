@@ -248,6 +248,7 @@ enum LogCommands {
             try refuse(args, ["interval", "count"], for: "a listing without --stream")
             let rows = try await fetch(args, service, filters: filters, since: begin, sort: .firstSeenAscending, end: end, limit: limit)
             if json { ctx.raw(try Format.json(rows)) } else { rows.forEach { ctx.out(row($0, zone: zone)) } }
+            noteDefaultLimit(args, ctx, reached: rows.count >= limit, Format.count(limit, "connection"), missing: "newer")
             return
         }
         let interval = try number(args.value("interval"), default: 2, name: "--interval")
@@ -277,6 +278,12 @@ enum LogCommands {
             if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
+    }
+
+    /// A list that ends at the default limit looks complete. Someone who gave a limit knows of it.
+    static func noteDefaultLimit(_ args: ParsedArguments, _ ctx: CommandContext, reached: Bool, _ printed: String, missing: String) {
+        guard reached, args.value("limit") == nil else { return }
+        ctx.err("note: stopped after \(printed); there may be \(missing) ones (raise --limit)")
     }
 
     /// `log-traffic --geo`: the service's map summary, one row per place or country. The window is `--begin-date` to now, or the
@@ -318,6 +325,10 @@ enum LogCommands {
         }
         ctx.out("\(Format.count(summary.totalConnections, "connection")) in the last \(Format.count(summary.windowSeconds, "second")).")
         if !summary.databaseAvailable { ctx.err("This host has no geolocation database: only local-network connections have a place.") }
+        let placed = summary.groups.reduce(0) { $0 + $1.connections }
+        if placed < summary.totalConnections {
+            ctx.err("note: \(Format.count(summary.totalConnections - placed, "connection")) to more places than are listed (raise --limit)")
+        }
         if summary.truncated { ctx.err("More connections matched than the service examines (20,000); the places cover the most recent ones.") }
         if let attribution = summary.attribution { ctx.out(attribution) }
     }

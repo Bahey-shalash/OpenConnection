@@ -151,6 +151,24 @@ struct LogCommandsTests {
         #expect(last.seenUntil == nil)
     }
 
+    @Test("a listing that ends at its default limit says so, and one that a person limited does not", arguments: [["-b", "2026-10-27"], ["--destinations"]])
+    func aListingSaysWhenItWasCut(mode: [String]) async {
+        let s = service()
+        s.rows = (0..<1_001).map { (i: Int) in Wire.row("c\(i)", first: 1_793_100_000 + Int64(i), last: 1_793_190_000) }
+        s.destinations = (0..<1_001).map { (i: Int) in
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: "h\(i).example", firstSeen: 1, lastSeen: 2, connections: 1, allowed: 1, denied: 0, bytesIn: 0, bytesOut: 0,
+                ruleID: nil, remoteAddress: nil)
+        }
+        for format in [[], ["--json"]] {
+            let cut = await invoke(["log-traffic"] + mode + format, service: s)
+            #expect(cut.status == 0 && cut.err.contains("note: stopped after 1000 "), "\(cut.err)")
+            #expect(!cut.out.contains("note:"))
+        }
+        #expect(await invoke(["log-traffic", "--limit", "5"] + mode, service: s).err.isEmpty)
+        #expect(await invoke(["log-traffic", "--host", "h7.", "--destinations"], service: s).err.isEmpty, "all there are")
+    }
+
     @Test("log traffic matches a part of a program's path, of a host name or of an address, as its help says")
     func logTrafficMatchesAPartOfTheText() async {
         let s = service()
@@ -283,6 +301,9 @@ struct LogCommandsTests {
         let countryQueryAgain = try #require(s.geoQueries.last)
         #expect(countryQueryAgain.groupBy == .country)
         #expect(country.out.contains("\"groupBy\""), "\(country.out)")
+        #expect(!r.err.contains("more places"), "the two places hold all six connections")
+        s.geo = Wire.make(summary.merging(["totalConnections": 9]) { $1 }) as TrafficGeoSummary
+        #expect(await invoke(["log-traffic", "--geo"], service: s, now: now).err.contains("note: 3 connections to more places than are listed"))
         let none: [String: Any] = [
             "windowSeconds": 3600, "groupBy": "location", "groups": [] as [Any], "totalConnections": 0, "truncated": false, "databaseAvailable": true
         ]

@@ -48,6 +48,7 @@ extension LogCommands {
         } else {
             pairs.forEach { ctx.out(line($0, zone: ctx.env.timeZone)) }
         }
+        noteDefaultLimit(args, ctx, reached: pairs.count >= limit, Format.count(limit, "destination"), missing: "older")
     }
 }
 
