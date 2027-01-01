@@ -31,8 +31,8 @@ import PolicyWire
     /// When the last answers were given, for `isFlooded`.
     @ObservationIgnored private var answeredAt: [Date] = []
     private(set) var isFlooded = false
-    /// The questions that were closed when apps were to stop asking.
-    @ObservationIgnored private var closedUnanswered: [UUID] = []
+    /// The questions that were closed when apps were to stop asking, until the service took that.
+    @ObservationIgnored private var closedUnanswered: [AlertRequest] = []
     /// Tells two answers apart that did the same.
     private(set) var answersGiven = 0
     /// How many answers did not go through. The same reason twice is still news: without it a second press would seem to do nothing.
@@ -241,18 +241,25 @@ import PolicyWire
     }
     /// New apps are decided without a question from now on. What waits is closed: the apps try again by themselves. A failed identity check stays.
     func stopAsking() {
-        closedUnanswered = queue.pending.filter { $0.signatureIssue == nil }.map(\.id)
-        queue.remove(closedUnanswered)
+        let closed = queue.pending.filter { $0.signatureIssue == nil }
+        closedUnanswered += closed
+        queue.remove(closed.map(\.id))
         (answeredAt, isFlooded) = ([], false)
         frontLeft()
     }
     /// The service refused a change. It may have been the one that stopped the asking, so what was closed for it is read again.
     func changeRefused() {
         guard !closedUnanswered.isEmpty else { return }
-        queue.reopen(closedUnanswered)
+        let wasIdle = queue.current == nil
+        queue.reopen(closedUnanswered.map(\.id))
+        // A late one was handed over once and no read lists it again.
+        came(closedUnanswered.filter { $0.isLate && queue.add($0) }.count, afterNone: wasIdle)
         closedUnanswered = []
+        syncFront()
         Task { await refresh() }
     }
+    /// The service took everything that was changed here: what was closed for it stays closed.
+    func changesTaken() { closedUnanswered = [] }
     /// Closes the alert locally without an answer. The service applies its own expiry.
     public func dismissCurrent() {
         guard let request = queue.current else { return }

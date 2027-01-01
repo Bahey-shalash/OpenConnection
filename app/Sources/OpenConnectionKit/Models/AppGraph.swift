@@ -194,9 +194,13 @@ public struct AppPorts {
         store.onPromptsChanged = { [alerts] in Task { await alerts.refresh() } }
         store.onActiveProfileChange = { [activation] in activation.activeProfileDidChange($0) }
         store.mirror.onStrictBeforeService = { [history, store] in history.use(.strict, in: store.repository) }
-        store.mirror.onAnswer = { [alerts, controls, history] problem in
+        store.mirror.onAnswer = { [alerts, controls, history, store] problem in
             controls.serviceAnswered(problem)
-            guard let problem else { return }
+            guard let problem else {
+                // An earlier batch can be taken while the one that stops the asking is still to go.
+                if store.mirror.pendingOps.isEmpty { alerts.changesTaken() }
+                return
+            }
             history.say(problem)
             alerts.changeRefused()
         }

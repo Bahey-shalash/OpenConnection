@@ -88,6 +88,27 @@ import Testing
         await until("the question is back") { graph.alerts.queue.pending.count == 1 }
     }
 
+    @Test("a question that came in late comes back too, and only when stopping was refused", arguments: [true, false])
+    func aLateQuestionComesBackOnlyWhenStoppingIsRefused(isRefused: Bool) async {
+        let backend = FakeBackend()
+        let graph = AppGraph.testing()
+        await graph.store.attach(backend)
+        // The service hands a question it held back over once: no later read lists it.
+        graph.alerts.context.source = FakeSource([])
+        graph.alerts.enqueue(sampleRequest().turnedLate())
+        if isRefused { await backend.goBack(to: 7, rules: []) }
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
+        await graph.store.mirror.flushRemote()
+        // Taken or not: a change refused afterwards has nothing to do with the asking.
+        if !isRefused {
+            await backend.goBack(to: 7, rules: [])
+            graph.controls.operationMode = .silentAllow
+            await graph.store.mirror.flushRemote()
+            #expect(graph.controls.notice != nil)
+        }
+        #expect(graph.alerts.queue.pending.count == (isRefused ? 1 : 0))
+    }
+
     @Test("what happens to new apps is locked with the rules while a profile is on, and a refusal goes with the next choice that counts")
     func theModeOfAProfileIsLockedWithTheRules() throws {
         let graph = AppGraph.testing()
