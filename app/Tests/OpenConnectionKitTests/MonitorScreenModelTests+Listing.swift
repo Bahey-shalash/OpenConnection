@@ -70,6 +70,9 @@ extension MonitorScreenModelTests {
     @Test("a log that does not show every connection says that these are the newest", .publicSuffixList, .shippedCatalogue())
     func aCutLogSaysSo() async {
         let m = await model((0..<4).map { conn("\($0)", $0 == 0 ? "/bin/b" : "/bin/a", host: "a.example.com", age: Double($0)) })
+        // The chart of a longer range would hold traffic that no connection is kept of.
+        m.range = .day
+        await m.refresh()
         #expect(m.logSubtitle(of: m.logEntries()) == "4 connections to 1 site")
         #expect(m.logSubtitle(of: m.logEntries(limit: 3)) == "The newest 3 connections, to 1 site")
         #expect(m.logSubtitle(of: m.logEntries(limitTo: ["0"], limit: 3), limitTo: ["0"]) == "1 connection to 1 site")

@@ -4,6 +4,7 @@ import PolicyCore
 import PolicyWire
 import SharedTestSupport
 import Testing
+import TrafficStats
 
 @testable import PolicyService
 
@@ -79,6 +80,7 @@ extension TrafficStatsHubTests {
     @Test("the window of a top list is nil or up to a thousand years")
     func theWindowOfATopListIsNilOrUpToAThousandYears() async throws {
         let r = try await rig()
+        #expect(TrafficWindow.connectionSeconds == HistoryConfiguration.allTime.connectionRetentionSeconds, "what the app tells of the list")
         let ok: [Int64?] = [nil, 1, 2_592_000, 2_592_001, TrafficWindow.maximumSeconds]
         for window in ok { _ = try await r.hub.top(userID: 501, TrafficTopQuery(dimension: .process, windowSeconds: window)) }
         let bad: [Int64] = [0, -1, TrafficWindow.maximumSeconds + 1, .max]

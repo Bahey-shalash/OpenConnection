@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 
 /// What the monitor's Summary inspector counts in the connections shown.
 public struct MonitorSummaryFacts {
@@ -17,6 +18,18 @@ public struct MonitorSummaryFacts {
         topDomains = Array(MonitorAggregator.rows(records, hierarchy: .domain).prefix(3))
         unconfirmed = records.filter { $0.outcome == .unknown }.count
         incoming = records.filter { $0.direction == .incoming }.count
+    }
+}
+
+extension [ChartPoint] {
+    /// Whether these bars show traffic from before the time the service keeps single connections for, so that no list of them can be whole.
+    /// A long bar that began before may hold only newer traffic: then the age of the oldest of `connections` tells.
+    func reachesBehindConnections(_ connections: [MonitorConnection], now: Date) -> Bool {
+        let kept = now.addingTimeInterval(-TimeInterval(TrafficWindow.connectionSeconds))
+        let old = indices.prefix { self[$0].date < kept }.filter { self[$0].sent + self[$0].received > 0 || self[$0].denied > 0 }
+        guard let last = old.last else { return false }
+        if old.count > 1 || last + 1 < count && self[last + 1].date <= kept { return true }
+        return connections.contains { $0.firstSeen < kept.addingTimeInterval(86_400) }
     }
 }
 

@@ -107,6 +107,43 @@ extension MonitorScreenModelTests {
         #expect(!model.placeListIsCut, "with a filter the map counts the list's own connections")
     }
 
+    /// Single connections are kept for three days, the sums for good. Over a month the Summary told the three days' traffic as the month's.
+    @Test("a range that reaches behind the kept connections says that the list is not whole")
+    func longRangeSaysThatItsListIsNotWhole() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let model = MonitorScreenModel(clock: ManualClock(now: now))
+        let traffic = FakeTraffic()
+        traffic.rows = [try FakeTraffic.row("c", process: "/bin/a", host: "a.example", domain: "a.example", lastSeen: Int64(now.timeIntervalSince1970))]
+        model.feed.trafficSource = traffic
+        var prefs = AppSettings.Monitor()
+        prefs.range = .day
+        model.feed.readPreferences = { prefs }
+        await model.refresh()
+        #expect(!model.listIsCut, "a day's connections are all kept")
+        prefs.range = .month
+        await model.refresh()
+        #expect(model.listIsCut)
+        #expect(model.totals.sent == 120 && model.totals.received == 1_200, "what the chart beside it adds up to")
+        model.toggleFilter(.outgoing)
+        #expect(model.listIsCut, "no filter brings the older ones back")
+    }
+
+    @Test("only traffic from before the kept connections makes a long range's list incomplete")
+    func freshHistoryIsWhole() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func bar(daysAgo: Double, _ bytes: UInt64) -> ChartPoint { ChartPoint(date: now.addingTimeInterval(-daysAgo * 86_400), sent: bytes, received: 0) }
+        func seen(daysAgo: Double) -> [MonitorConnection] {
+            let first = now.addingTimeInterval(-daysAgo * 86_400)
+            return [MonitorConnection(id: "c", processPath: "/bin/a", remoteAddress: "192.0.2.1", outcome: .allowed, firstSeen: first, lastSeen: now)]
+        }
+        #expect(![ChartPoint]().reachesBehindConnections([], now: now))
+        #expect(![bar(daysAgo: 20, 0), bar(daysAgo: 10, 0), bar(daysAgo: 1, 5)].reachesBehindConnections(seen(daysAgo: 1), now: now))
+        #expect([bar(daysAgo: 20, 5), bar(daysAgo: 10, 0), bar(daysAgo: 1, 5)].reachesBehindConnections(seen(daysAgo: 1), now: now))
+        // One bar over ten days: new traffic alone, or older too.
+        #expect(![bar(daysAgo: 10, 5)].reachesBehindConnections(seen(daysAgo: 1), now: now))
+        #expect([bar(daysAgo: 10, 5)].reachesBehindConnections(seen(daysAgo: 2.9), now: now))
+    }
+
     @Test("bars from single connections add up to them and carry what was blocked")
     func barsFromSingleConnections() {
         let start = Date(timeIntervalSince1970: 1_800_000_000)

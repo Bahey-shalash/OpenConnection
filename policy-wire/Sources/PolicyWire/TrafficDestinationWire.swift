@@ -7,6 +7,8 @@ import Foundation
 /// window is limited only to keep its arithmetic far from overflowing.
 public enum TrafficWindow {
     public static let maximumSeconds: Int64 = 1_000 * 365 * 86_400
+    /// How long the service keeps single connections after their last traffic. What was before is in the sums and the destinations only.
+    public static let connectionSeconds: Int64 = 3 * 86_400
 }
 
 public struct TrafficDestinationsQuery: Codable, Sendable {

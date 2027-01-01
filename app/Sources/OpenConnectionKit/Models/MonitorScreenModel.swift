@@ -43,7 +43,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
         geo = GeoMapModel(clock: clock)
         here.manual = { [unowned self] in self.myLocation }
         geo.narrowed = { [unowned self] in self.isNarrowed && !self.mapOnHome ? self.beforePlaces : nil }
-        geo.isCut = { [feed] in feed.isNarrowedCut }
+        geo.isCut = { [unowned self] in self.listIsCut }
         feed.readNarrowing = { [unowned self] in (self.filter, self.search) }
     }
     /// A list that was cut does not hold everything it may now be narrowed to.
@@ -176,9 +176,9 @@ public enum MonitorCentre: Sendable { case map, log, none }
         filter != .all || onlyPrivateRelay || !includeLocalNetwork || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     /// Places are picked, and the list holds only the newest of their connections while the map counts all of them.
-    var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && feed.isCut }
+    var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && listIsCut }
     /// The list holds only the newest connections of what is asked for. What is counted in it is then not all there is.
-    var listIsCut: Bool { isNarrowed ? feed.isNarrowedCut : feed.isCut }
+    var listIsCut: Bool { (isNarrowed ? feed.isNarrowedCut : feed.isCut) || feed.chart.reachesBehindConnections(feed.connections, now: feed.moment) }
     /// The bars under the list.
     public var chart: [ChartPoint] {
         guard isNarrowed || geo.hasSelection else { return feed.chart }
