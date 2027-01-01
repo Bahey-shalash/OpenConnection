@@ -132,11 +132,11 @@ public struct TouchIDOrAdminAuthorizer: AdminAuthorizing {
         return true
     }
     private func confirmed(_ reason: String) async -> Bool {
-        if let confirmedUntil, clock.uptime() < confirmedUntil { return true }
+        if let confirmedUntil, clock.elapsed() < confirmedUntil { return true }
         confirming = true
         defer { confirming = false }
         guard await authorizer.authorize(reason: reason) else { return false }
-        confirmedUntil = clock.uptime() + Self.confirmationLasts
+        confirmedUntil = clock.elapsed() + Self.confirmationLasts
         return true
     }
 }

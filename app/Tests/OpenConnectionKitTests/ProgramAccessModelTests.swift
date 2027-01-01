@@ -54,6 +54,18 @@ import Testing
         #expect(store.settings.security.programAccessUntil == now + 86_400)
     }
 
+    @Test("a confirmation does not outlast its minute while the Mac sleeps")
+    func aConfirmationEndsDuringSleep() async {
+        let (_, access) = await connected()
+        #expect(await access.setTerminal(true, reason: "why"))
+        clock.sleepMac(for: 50)
+        #expect(await access.permit(.changeRules, true, reason: "why"))
+        #expect(await sheet.shown == 1, "the minute is not over")
+        clock.sleepMac(for: 20)
+        #expect(await access.permit(.changeSettings, true, reason: "why"))
+        #expect(await sheet.shown == 2)
+    }
+
     @Test("a refused confirmation changes nothing, and less access needs none")
     func refusedAndNarrowed() async {
         let (store, access) = await connected()
