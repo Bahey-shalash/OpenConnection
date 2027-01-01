@@ -151,6 +151,12 @@ extension RuleRepository {
             return value == host || (target.kind == .domain && host.hasSuffix("." + value)) ? value : nil
         }.first
     }
+    /// Those of `names` that "Block for Every App" still changes something for. A site that is allowed for another profile or for some lists is
+    /// one of them, even if a domain above it is blocked now.
+    func leftToBlock(_ names: [String]) -> [String] {
+        let allowed = Set(allowedSites.map(\.name))
+        return names.filter { allowed.contains($0) || blockedSite(covering: $0) == nil }
+    }
     /// `blockSite` for several at once, saved in one go. Returns the sites that were not blocked by it before.
     @discardableResult public func blockSites(_ servers: [String]) throws -> [String] {
         try guardEditing()
@@ -271,8 +277,8 @@ extension RuleRepository {
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target, readSignature: readSignature)
         let opposing = rules.filter { $0.action == .allow && $0.enabled != false && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id)
-        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) }
-        let rule = rule(.deny, record, target, readSignature: readSignature)
+        let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) && Self.isByPath($0) }
+        let rule = Self.rule(.deny, record, target)
         return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
     }
 
@@ -290,9 +296,10 @@ extension RuleRepository {
             profileID == nil
             ? rules.filter { $0.action == .deny && $0.enabled != false && $0.profileID == nil && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id) : []
         let existing = rules.first {
-            $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
+            $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && Self.isByPath($0)
+                && ($0.priority ?? 0) >= Self.destinationAllowPriority
         }
-        var rule = rule(.allow, record, target, readSignature: readSignature)
+        var rule = Self.rule(.allow, record, target)
         rule.priority = Self.destinationAllowPriority
         rule.profileID = profileID
         return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
@@ -300,16 +307,16 @@ extension RuleRepository {
 
     /// About what this person's programs send: only such a rule is an action's to take away.
     private static func isAboutWhatGoesOut(_ r: Rule) -> Bool { r.direction != .incoming && (r.userID == nil || r.userID == getuid()) }
+    /// A rule by signature does not stand for the one an action makes: it matches only where the filter could check the signature.
+    private static func isByPath(_ r: Rule) -> Bool { r.process?.codeIdentifier == nil }
     /// For good, and of all of that: only such a rule stands for the one an action would make.
     private static func coversAll(_ r: Rule) -> Bool {
         isAboutWhatGoesOut(r) && r.lifetime == nil && r.transport == nil && r.protocolNumber == nil
     }
 
-    private func rule(
-        _ action: Action, _ record: DestinationRecord, _ target: Destination, readSignature: (String) -> CodeSignatureInfo?
-    ) -> Rule {
+    private static func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {
         var rule = Rule(id: UUID().uuidString, action: action, priority: RulePriority.regular, destination: target)
-        rule.process = pattern(of: record.processPath, readSignature: readSignature)
+        rule.process = IdentityPattern(path: record.processPath)
         rule.direction = .outgoing
         rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         return rule

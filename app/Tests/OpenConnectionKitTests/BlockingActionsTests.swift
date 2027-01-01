@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PortsTestSupport
+import SwiftUI
 import Testing
 
 @testable import OpenConnectionKit
@@ -51,6 +52,48 @@ import Testing
         history.hush()
         try block()
         #expect(history.said?.text.contains("example.com") == true, "it was blocked already, and the click is answered all the same")
+        #expect(blocked == ["example.com"])
+    }
+
+    /// The changes of the page's cards, as a card on screen has them.
+    private func changes(on page: BlockingPageState) throws -> BlockingChanges {
+        final class Box { var changes: BlockingChanges? }
+        struct Card: View {
+            let changes: BlockingChanges
+            let box: Box
+            var body: some View {
+                box.changes = changes
+                return Color.clear.frame(width: 10, height: 10)
+            }
+        }
+        let box = Box()
+        let host = NSHostingView(rootView: Card(changes: BlockingChanges(page: page), box: box).appParts(graph))
+        host.frame = NSRect(x: 0, y: 0, width: 10, height: 10)
+        host.layoutSubtreeIfNeeded()
+        return try #require(box.changes)
+    }
+
+    @Test("a site that is allowed for another profile can be blocked for every app, though a domain above it is blocked")
+    func allowedSiteUnderABlockedDomainIsBlocked() throws {
+        try repository.blockSites(["example.com"])
+        try repository.addProfile(Profile(id: "travel", name: "Travel"))
+        try repository.allowSite("shop.example.com", profiles: ["travel"])
+        let page = BlockingPageState()
+        let changes = try changes(on: page)
+        changes.block(["shop.example.com"])
+        #expect(repository.allowedSites.isEmpty)
+        #expect(history.said != nil)
+        #expect(!page.lit.isEmpty)
+        history.undo()
+        #expect(repository.allowedSites.map(\.name) == ["shop.example.com"])
+    }
+
+    @Test("dropping a site that is blocked already shows where it stands, and changes nothing")
+    func blockedSiteIsShown() throws {
+        try repository.blockSites(["example.com"])
+        let page = BlockingPageState()
+        try changes(on: page).block(["ads.example.com"])
+        #expect(page.lit == ["blocked:example.com"])
         #expect(blocked == ["example.com"])
     }
 

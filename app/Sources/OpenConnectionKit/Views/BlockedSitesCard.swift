@@ -99,7 +99,7 @@ struct BlockedSitesCard: View {
         let (hosts, others) = SiteEntry.severalToBlock(in: newSite)
         if toBlock.isEmpty {
             // Shows where the site already is.
-            page.show(hosts.compactMap(repository.blockedSite).map { "blocked:" + $0 })
+            changes.showBlocked(hosts)
         } else if changes.block(toBlock) {
             newSite = others.joined(separator: " ")
         }

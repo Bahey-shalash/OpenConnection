@@ -27,17 +27,21 @@ import PolicyCore
             return false
         }
     }
-    /// Blocks for every app the sites that are not blocked yet.
+    /// Blocks for every app the sites that are not blocked yet, and shows where the sites are.
     @discardableResult func block(_ names: [String]) -> Bool {
-        let new = names.filter { repository.blockedSite(covering: $0) == nil }
-        guard !new.isEmpty else { return false }
+        let new = repository.leftToBlock(names)
+        guard !new.isEmpty else {
+            showBlocked(names)
+            return false
+        }
         var added: [String] = []
         let blocked = new.count == 1 ? tr("%@ is blocked for every app", new[0]) : tr("%lld sites blocked", count: new.count)
         let saying = repository.saying(blocked, blocking: new)
         let done = act(tr("Block Site"), telling: { repository.told(saying, blocked: new) }) { added = try repository.blockInstead(new) }
-        if done { page.show(added.map { "blocked:" + $0 }) }
+        if done { showBlocked(added.isEmpty ? new : added) }
         return done
     }
+    func showBlocked(_ names: [String]) { page.show(names.compactMap(repository.blockedSite).map { "blocked:" + $0 }) }
     /// Sites moved to "Allowed Anyway".
     func allowInstead(_ names: [String]) {
         var result: (allowed: [String], addresses: [String]) = ([], [])
