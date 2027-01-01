@@ -230,7 +230,8 @@ enum ConfigurationEdits {
             configuration.policy.rules.remove(at: index)
         case .setRuleEnabled(let id, let enabled):
             guard let index = configuration.policy.rules.position(ofID: id) else { throw ServiceError.invalidConfiguration("Unknown rule") }
-            configuration.policy.rules[index].enabled = enabled
+            // As the app writes it: a rule that is on says nothing about it.
+            configuration.policy.rules[index].enabled = enabled ? nil : false
         case .upsertGroup(let group): upsert(group, in: &configuration)
         case .deleteGroup(let id, let deleteRules):
             guard (configuration.policy.groups ?? []).contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown group") }

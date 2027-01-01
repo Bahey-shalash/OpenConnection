@@ -176,6 +176,17 @@ struct ConfigurationServiceTests {
         #expect(result.revision == 2)
     }
 
+    @Test("a rule switched off and on again is the rule it was")
+    func aRuleSwitchedOffAndOnIsTheRuleItWas() async throws {
+        let rule = Rule(id: "r", action: .deny, destination: Destination(.host, "ads.example.com"))
+        let f = try await fixture(Configuration(policy: Policy(rules: [rule])))
+        for (revision, enabled) in [(1, false), (2, true)] {
+            try await f.service.apply(
+                ConfigurationChange(expectedRevision: UInt64(revision), operations: [.setRuleEnabled(id: "r", enabled: enabled)]), as: administrator())
+        }
+        #expect(await f.service.currentPolicy().rules.map { $0 } == [rule])
+    }
+
     /// Pins invariants.md X20: origin first, then administrator, then the settings revision.
     @Test("settings checks run in order")
     func settingsChecksRunInOrder() async throws {

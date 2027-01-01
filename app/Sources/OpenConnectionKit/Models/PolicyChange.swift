@@ -130,7 +130,7 @@ struct PolicyChange {
         let (nowProfiles, nowExpired) = (
             current(now.profiles, profiles.map(\.id), id: \.id), current(now.expiredTemporary, expired.map(\.id), id: \.id)
         )
-        c.rules = rules.filter { fits($0, nowRules[$0.id]) }
+        c.rules = rules.filter { Self.same(Self.plain($0.old), Self.plain(nowRules[$0.id])) }
         c.groups = groups.filter { fits($0, nowGroups[$0.id]) }
         c.profiles = profiles.filter { fits($0, nowProfiles[$0.id]) }
         c.expired = expired.filter { fits($0, nowExpired[$0.id]) }
@@ -144,6 +144,13 @@ struct PolicyChange {
     }
     var size: Int {
         rules.count + groups.count + profiles.count + groupMetadata.count + expired.count + (activeProfile == nil ? 0 : 1) + (strictness == nil ? 0 : 1)
+    }
+
+    /// A rule that is on may say so or say nothing, as in a policy file written by hand. Both are the same rule.
+    private static func plain(_ rule: Rule?) -> Rule? {
+        guard var rule, rule.enabled == true else { return rule }
+        rule.enabled = nil
+        return rule
     }
 
     /// Whether two values are the same after a round trip to the service, which keeps dates in whole seconds.

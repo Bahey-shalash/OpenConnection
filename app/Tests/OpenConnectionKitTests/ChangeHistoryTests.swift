@@ -101,6 +101,20 @@ import Testing
         #expect(repository.activeProfileID == nil)
     }
 
+    @Test("a rule that says it is on is the one that says nothing, and one switched off meanwhile is not", arguments: [true, false])
+    func aRuleThatSaysItIsOnIsTheSame(on: Bool) throws {
+        try history.perform("Edit Rule") {
+            var rule = try #require(repository.rule("a"))
+            rule.action = .allow
+            try repository.update(rule)
+        }
+        var stored = try #require(repository.rule("a"))
+        stored.enabled = on
+        try repository.update(stored)
+        history.undo()
+        #expect(repository.rule("a")?.action == (on ? .deny : .allow))
+    }
+
     @Test("what others changed in the meantime stays")
     func whatOthersChangedInTheMeantimeStays() throws {
         try history.perform("Delete Rule") { try repository.delete(ruleIDs: ["a"]) }
