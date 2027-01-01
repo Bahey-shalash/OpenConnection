@@ -97,6 +97,26 @@ extension TemporaryVerdictsTests {
         #expect(try answer(graph, reported: false) == .deny)
     }
 
+    // The page knows the signature from the file, and the filter may not have been able to check it.
+    @Test("the Apps page blocks and allows an app by how the filter recognised it", arguments: [true, false])
+    func theAppsPageNamesAnAppAsTheFilterDoes(reported: Bool) async throws {
+        let graph = signedGraph(seen: reported)
+        graph.controls.operationMode = .interactive
+        let page = graph.appsScreen
+        page.readSignature = { Self.signatures[$0] }
+        _ = page.show(app: Self.program)
+        await page.evaluate(showing: nil)
+        for (access, action) in [(AppAccess.block, Action.deny), (.allow, .allow)] {
+            page.setAccess(access, for: Self.program)
+            #expect(page.problem == nil)
+            let rule = try #require(graph.store.rules.individual.last)
+            #expect(rule.process == (reported ? Self.signed("com.example.signed") : IdentityPattern(path: Self.program)))
+            #expect(try answer(graph, reported: reported) == action)
+            await page.evaluate(showing: nil)
+            #expect(page.standings[Self.program]?.access == access)
+        }
+    }
+
     @Test("\"End Block\" knows a rule that names the app by its signature")
     func aSignedRuleIsStillFound() throws {
         let graph = signedGraph()
