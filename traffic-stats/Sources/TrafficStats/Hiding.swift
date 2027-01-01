@@ -51,12 +51,17 @@ extension UserTrafficHistory {
     private mutating func forget(_ times: [DestinationTable.Key: ClosedRange<Int64>]) {
         guard !times.isEmpty else { return }
         var left: [DestinationTable.Key: (first: Int64, last: Int64, connections: UInt64)] = [:]
+        // A connection that has no row any more was seen last before this. Rows go by age and, at the cap, those closed longest ago.
+        var beforeTheRows = Int64.max
         for row in connections.values {
+            if row.closedAt >= 0 { beforeTheRows = min(beforeTheRows, row.closedAt) }
             let pair = DestinationTable.Key(process: row.processKey, host: row.hostKey)
             guard times[pair] != nil else { continue }
             let known = left[pair] ?? (row.firstSeen, row.lastSeen, 0)
             left[pair] = (min(known.first, row.firstSeen), max(known.last, row.lastSeen), known.connections &+ row.totals.connections)
         }
+        let byAge = watermark - configuration.connectionRetentionSeconds
+        beforeTheRows = beforeTheRows == .max ? byAge : max(byAge, beforeTheRows)
         for (pair, hidden) in times {
             guard var entry = destinations.entries[pair] else { continue }
             let rows = left[pair]
@@ -64,7 +69,7 @@ extension UserTrafficHistory {
                 (entry.firstSeen, entry.lastSeen) = (rows.first, rows.last)
             } else {
                 let (tellsFirst, tellsLast) = (entry.firstSeen >= hidden.lowerBound, rows == nil && entry.lastSeen <= hidden.upperBound)
-                let older = tellsFirst || tellsLast ? seenBeforeTheRows(pair) : nil
+                let older = tellsFirst || tellsLast ? seen(pair, before: beforeTheRows) : nil
                 if tellsFirst { entry.firstSeen = [older?.first, rows?.first].compactMap { $0 }.min() ?? beforeTheRows }
                 if let rows { entry.lastSeen = rows.last } else if tellsLast { entry.lastSeen = max(entry.firstSeen, older?.last ?? entry.firstSeen) }
                 entry.firstSeen = min(entry.firstSeen, entry.lastSeen)
@@ -72,15 +77,13 @@ extension UserTrafficHistory {
             destinations.entries[pair] = entry
         }
     }
-    /// A connection that has no row any more was seen last before this.
-    private var beforeTheRows: Int64 { watermark - configuration.connectionRetentionSeconds }
-    /// The first and the last bucket from before the rows in which both the program and the host have traffic.
-    private func seenBeforeTheRows(_ pair: DestinationTable.Key) -> (first: Int64, last: Int64)? {
+    /// The first and the last bucket that began before `end` and in which both the program and the host have traffic.
+    private func seen(_ pair: DestinationTable.Key, before end: Int64) -> (first: Int64, last: Int64)? {
         var found: (first: Int64, last: Int64)?
         for (tier, spec) in zip(tiers, configuration.tiers) {
             for (index, bucket) in tier.buckets {
                 let start = index * spec.bucketSeconds
-                guard start < beforeTheRows, bucket[pair.process] != nil, bucket[pair.host] != nil else { continue }
+                guard start < end, bucket[pair.process] != nil, bucket[pair.host] != nil else { continue }
                 found = (min(found?.first ?? start, start), max(found?.last ?? start, start))
             }
         }

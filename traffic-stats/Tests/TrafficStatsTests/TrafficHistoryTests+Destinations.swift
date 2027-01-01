@@ -240,6 +240,28 @@ extension TrafficHistoryTests {
         #expect(pair.firstSeen <= pair.lastSeen)
     }
 
+    /// At the cap rows go before they are three days old.
+    @Test("a pair whose other rows went at the cap keeps the time of the last one of them")
+    func aPairWhoseRowsWentAtTheCapKeepsItsTime() throws {
+        var configuration = HistoryConfiguration.allTime
+        configuration.maxConnections = 10
+        var h = try TrafficHistory(configuration: configuration)
+        func apply(_ event: TrafficEvent) { #expect(h.apply(.event(event)) == nil) }
+        func short(_ at: Int64, _ id: String, _ host: String) {
+            apply(openEv(at, id, host: host))
+            apply(.close(at: at + 5, connectionID: id))
+        }
+        let (day, hour): (Int64, Int64) = (86_400, 3_600)
+        short(t0, "older", "h.example")
+        short(t0 + day, "old", "h.example")
+        for i in 0..<12 { short(t0 + day + 2 * hour + Int64(i), "filler \(i)", "other.example") }
+        apply(openEv(t0 + 2 * day, "hidden", host: "h.example"))
+        #expect(h.hide(connectionIDs: ["hidden"]) == 1)
+        let pair = try #require(h.destinations().first { $0.host == "h.example" })
+        #expect(pair.connections == 2 && pair.firstSeen == t0)
+        #expect(abs(pair.lastSeen - (t0 + day)) <= hour)
+    }
+
     @Test("a store without a destination table has no rows")
     func aStoreWithoutADestinationTableHasNoRows() throws {
         var h = try TrafficHistory()
