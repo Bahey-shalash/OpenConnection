@@ -1210,6 +1210,17 @@
         }
       }
     },
+    "Only the newest connections are listed here. The map counts more of them, but not all.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier stehen nur die neuesten Verbindungen. Die Karte zählt mehr davon, aber nicht alle."
+          }
+        }
+      }
+    },
     "Open History Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -2146,6 +2157,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Verlauf der letzten Woche ist zu lang, um ihn ganz zu lesen. Geprüft wurde nur sein jüngster Teil."
+          }
+        }
+      }
+    },
+    "The list address is not a usable https address: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Adresse der Liste ist keine brauchbare https-Adresse: %@"
           }
         }
       }
@@ -7363,6 +7385,61 @@
         }
       }
     },
+    "Not a usable list: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine brauchbare Liste: %@"
+          }
+        }
+      }
+    },
+    "Not a usable list: it is a web page, not a list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine brauchbare Liste: Es ist eine Webseite, keine Liste"
+          }
+        }
+      }
+    },
+    "Not a usable list: it is binary data": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine brauchbare Liste: Es sind Binärdaten"
+          }
+        }
+      }
+    },
+    "Not a usable list: it is empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine brauchbare Liste: Sie ist leer"
+          }
+        }
+      }
+    },
+    "Not a usable list: the server calls it %@, not a list": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine brauchbare Liste: Der Server nennt es %@, nicht eine Liste"
+          }
+        }
+      }
+    },
     "Not answering": {
       "extractionState": "manual",
       "localizations": {
@@ -8283,6 +8360,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Aufzeichnung ist gerade aus."
+          }
+        }
+      }
+    },
+    "Redirect refused, because it did not lead to a secure (https) address: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umleitung abgelehnt, weil sie nicht zu einer sicheren Adresse (https) führte: %@"
           }
         }
       }
@@ -9831,6 +9919,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "der Netzwerkfilter ist aus"
+          }
+        }
+      }
+    },
+    "The result of the last update could not be saved (%@). The list is downloaded again later": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Ergebnis der letzten Aktualisierung konnte nicht gesichert werden (%@). Die Liste wird später erneut geladen"
           }
         }
       }
@@ -17290,6 +17389,17 @@
         }
       }
     },
+    "No connection to the server could be made (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es kam keine Verbindung zum Server zustande (%@)"
+          }
+        }
+      }
+    },
     "No connections to show.": {
       "extractionState": "manual",
       "localizations": {
@@ -17561,6 +17671,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Woche wurde keine Regel geändert"
+          }
+        }
+      }
+    },
+    "No secure connection to the server could be made (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es kam keine sichere Verbindung zum Server zustande (%@)"
           }
         }
       }
@@ -19267,6 +19388,28 @@
         }
       }
     },
+    "The download exceeds %@ bytes, the largest list that can be read": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Download ist größer als %@ Bytes, die größte Liste, die gelesen werden kann"
+          }
+        }
+      }
+    },
+    "The download was cut off: %@ of %@ bytes arrived": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Download brach ab: %@ von %@ Bytes sind angekommen"
+          }
+        }
+      }
+    },
     "The address must use HTTPS and carry no credentials or fragment.": {
       "extractionState": "manual",
       "localizations": {
@@ -19421,6 +19564,17 @@
         }
       }
     },
+    "The connection broke before the whole answer arrived (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Verbindung brach ab, bevor die ganze Antwort angekommen war (%@)"
+          }
+        }
+      }
+    },
     "The connection was blocked, but the rule could not be saved: %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -19527,6 +19681,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die neue Signatur wurde akzeptiert."
+          }
+        }
+      }
+    },
+    "The new version has only %@ entries, down from %@, so the old one was kept. Update Without Cache (--force) accepts it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die neue Version hat nur %@ Einträge statt %@, daher blieb die alte. „Ohne Cache aktualisieren“ übernimmt sie"
           }
         }
       }
@@ -19748,6 +19913,61 @@
         }
       }
     },
+    "The server answered with HTTP status %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat mit HTTP-Status %@ geantwortet"
+          }
+        }
+      }
+    },
+    "The server answered with HTTP status %@ (access refused)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat mit HTTP-Status %@ geantwortet (Zugriff verweigert)"
+          }
+        }
+      }
+    },
+    "The server answered with HTTP status %@ (the server has a problem)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat mit HTTP-Status %@ geantwortet (der Server hat ein Problem)"
+          }
+        }
+      }
+    },
+    "The server answered with HTTP status %@ (the server is asked too often)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat mit HTTP-Status %@ geantwortet (der Server wird zu oft gefragt)"
+          }
+        }
+      }
+    },
+    "The server answered with HTTP status %@ (there is no list at this address)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat mit HTTP-Status %@ geantwortet (unter dieser Adresse gibt es keine Liste)"
+          }
+        }
+      }
+    },
     "The server could not be reached": {
       "extractionState": "manual",
       "localizations": {
@@ -19755,6 +19975,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server war nicht erreichbar"
+          }
+        }
+      }
+    },
+    "The server could not be reached (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server war nicht erreichbar (%@)"
+          }
+        }
+      }
+    },
+    "The server said the list had not changed, although no earlier version was named": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server meldete die Liste als unverändert, obwohl keine frühere Version genannt war"
+          }
+        }
+      }
+    },
+    "The server sent too many redirects": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat zu oft umgeleitet"
           }
         }
       }
@@ -19788,6 +20041,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Antwort des Servers war ungültig"
+          }
+        }
+      }
+    },
+    "The server's name could not be found (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Name des Servers wurde nicht gefunden (%@)"
           }
         }
       }
@@ -26935,6 +27199,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Schlüssel, der die Echtheit von Updates belegt, ist beschädigt. Laden Sie OpenConnection erneut herunter."
+          }
+        }
+      }
+    },
+    "This Mac was not connected to the internet (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieser Mac war nicht mit dem Internet verbunden (%@)"
           }
         }
       }

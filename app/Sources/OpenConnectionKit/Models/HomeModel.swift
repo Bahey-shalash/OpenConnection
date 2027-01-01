@@ -147,7 +147,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         let off = repository.blocklists.filter { $0.enabled && status.listsOff.contains($0.id) }.count
         if off > 0, let notice = status.listNotice(groupName: repository.groupName) { needs.append(.listsOff(count: off, notice: notice)) }
         for g in repository.blocklists where g.enabled {
-            if let problem = mirror.subscription(forGroup: g.id)?.lastError { needs.append(.listFailed(name: repository.groupName(g.id), reason: problem)) }
+            if let problem = mirror.subscription(forGroup: g.id)?.shownError { needs.append(.listFailed(name: repository.groupName(g.id), reason: problem)) }
         }
         if monitor.feed.statisticsProblem != nil {
             needs.append(.historyStopped(olderCopy: mirror.status.trafficStatus?.state == .rollbackDetected))

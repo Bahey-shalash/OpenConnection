@@ -61,7 +61,7 @@ public enum SubscriptionText {
         // A click updates a list also before it is due, so it was switched off or is gone.
         case .skipped:
             return r.info.descriptor.active ? tr("This list was not updated.") : tr("This list is switched off, so it was not updated.")
-        default: return tr("Update failed: %@.", r.detail ?? r.info.lastError ?? tr("unknown reason"))
+        default: return tr("Update failed: %@.", r.detail.map(ListFailureText.shown) ?? r.info.shownError ?? tr("unknown reason"))
         }
     }
 }

@@ -42,7 +42,7 @@ struct BlockingListRow: View {
                 Spacer(minLength: 8)
                 controls
             }
-            if let outcome = commands.results[key], !outcome.repeats(sub?.lastError) { OutcomeLine(outcome: outcome) }
+            if let outcome = commands.results[key], !outcome.repeats(sub?.shownError) { OutcomeLine(outcome: outcome) }
             if let imported, imported.list == g.id { OutcomeLine(outcome: imported.outcome) }
         }
         .contentShape(Rectangle())
@@ -61,7 +61,7 @@ struct BlockingListRow: View {
             } else {
                 Text(verbatim: shortName).fontWeight(.medium).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1).help(shortName)
             }
-            if let problem = sub?.lastError {
+            if let problem = sub?.shownError {
                 Text(verbatim: tr("Could not update: %@", problem)).font(.callout).foregroundStyle(Theme.deny).lineLimit(2)
             } else {
                 Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).lineLimit(2)

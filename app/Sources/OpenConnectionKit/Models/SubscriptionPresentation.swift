@@ -32,6 +32,64 @@ enum SubscriptionPresentation {
     static func listCountText(_ count: Int) -> String { tr("%lld lists from the web", count: count) }
 }
 
+extension SubscriptionInfo {
+    /// Why the last update failed, in the person's language.
+    var shownError: String? { lastError.map(ListFailureText.shown) }
+}
+
+/// Why an online list could not be updated. The service keeps the reason as an English sentence. One this table does not know is shown as it came.
+enum ListFailureText {
+    /// The service's sentences, with `%@` where a number, a name or an address stands. The special ones come before the general ones.
+    static let sentences = [
+        "The list address is not a usable https address: %@",
+        "Redirect refused, because it did not lead to a secure (https) address: %@",
+        "The server sent too many redirects",
+        "The download exceeds %@ bytes, the largest list that can be read",
+        "The server answered with HTTP status %@ (access refused)",
+        "The server answered with HTTP status %@ (there is no list at this address)",
+        "The server answered with HTTP status %@ (the server is asked too often)",
+        "The server answered with HTTP status %@ (the server has a problem)",
+        "The server answered with HTTP status %@",
+        "The server did not answer in time",
+        "Not a usable list: the server calls it %@, not a list",
+        "Not a usable list: it is binary data",
+        "Not a usable list: it is empty",
+        "Not a usable list: it is a web page, not a list",
+        "Not a usable list: %@",
+        "The server said the list had not changed, although no earlier version was named",
+        "The download was cut off: %@ of %@ bytes arrived",
+        "The new version has only %@ entries, down from %@, so the old one was kept. Update Without Cache (--force) accepts it",
+        "This Mac was not connected to the internet (%@)",
+        "The server's name could not be found (%@)",
+        "No connection to the server could be made (%@)",
+        "The connection broke before the whole answer arrived (%@)",
+        "No secure connection to the server could be made (%@)",
+        "The server could not be reached (%@)",
+        "The result of the last update could not be saved (%@). The list is downloaded again later"
+    ]
+
+    static func shown(_ reason: String) -> String {
+        for sentence in sentences {
+            if let values = values(in: reason, of: sentence) { return String(format: tr(sentence), arguments: values) }
+        }
+        return reason
+    }
+    /// What stands in `reason` where the sentence has `%@`; nil when the words around it are others.
+    private static func values(in reason: String, of sentence: String) -> [String]? {
+        let words = sentence.components(separatedBy: "%@")
+        guard words.count > 1 else { return reason == sentence ? [] : nil }
+        guard let last = words.last, reason.hasPrefix(words[0]), reason.hasSuffix(last) else { return nil }
+        var rest = reason.dropFirst(words[0].count)
+        var values: [String] = []
+        for word in words.dropFirst().dropLast() {
+            guard let found = rest.range(of: word) else { return nil }
+            values.append(String(rest[..<found.lowerBound]))
+            rest = rest[found.upperBound...]
+        }
+        return rest.count < last.count ? nil : values + [String(rest.dropLast(last.count))]
+    }
+}
+
 /// What a command said, to be shown where it was started.
 struct CommandOutcome: Equatable, Sendable {
     let text: String

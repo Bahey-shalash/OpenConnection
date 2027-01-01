@@ -22,7 +22,7 @@ struct SubscriptionCard: View {
         ToolCard {
             title
             facts
-            if let e = info.lastError { Banner(text: tr("Last update failed: %@", e)) }
+            if let e = info.shownError { Banner(text: tr("Last update failed: %@", e)) }
             actions
         }
         .contextMenu {
@@ -103,7 +103,7 @@ struct SubscriptionCard: View {
             Button("Update Without Cache") { update(force: true) }.named(tr("Update Without Cache"), for: name)
             if commands.isBusy(info.descriptor.id) {
                 ProgressView().controlSize(.small)
-            } else if let outcome = commands.results[info.descriptor.id], !outcome.repeats(info.lastError) {
+            } else if let outcome = commands.results[info.descriptor.id], !outcome.repeats(info.shownError) {
                 Label {
                     Text(verbatim: outcome.text).fixedSize(horizontal: false, vertical: true)
                 } icon: {
