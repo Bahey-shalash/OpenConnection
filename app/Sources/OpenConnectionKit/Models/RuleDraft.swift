@@ -14,6 +14,8 @@ public enum IdentificationMode: String, CaseIterable, Codable, Identifiable, Sen
         case .trustedSignature: tr("Any app with a trusted signature")
         }
     }
+    /// What the editor calls it for the helper: a rule that names none holds for connections made without one too.
+    var helperTitle: String { self == .any ? tr("With or without") : title }
 }
 
 public enum PriorityLevel: Int, CaseIterable, Identifiable, Sendable {

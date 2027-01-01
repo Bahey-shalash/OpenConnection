@@ -118,7 +118,8 @@ struct RuleEditorView: View {
                     )
                     .takes("Use This App", accepting: [.app], isOff: locked, take)
                     problems("App")
-                    IdentityEditor(label: "Through a helper", draft: form.via, options: [.any, .path, .codeID, .teamAndCodeID], focus: $focus)
+                    IdentityEditor(
+                        label: "Through a helper", draft: form.via, options: [.any, .path, .codeID, .teamAndCodeID], title: \.helperTitle, focus: $focus)
                     Text("A helper is a program the app connects through, such as the shell inside Terminal.").font(.callout).foregroundStyle(.secondary)
                     problems("Via")
                     Toggle("Only for one user", isOn: form.restrictToUser.moving(.standard))
@@ -385,9 +386,10 @@ private struct IdentityEditor: View {
     let label: String
     @Binding var draft: RuleDraft.IdentityDraft
     let options: [IdentificationMode]
+    var title: KeyPath<IdentificationMode, String> = \.title
     var focus: FocusState<EditorField?>.Binding
     var body: some View {
-        Picker(LocalizedStringKey(label), selection: $draft.mode.moving(.standard)) { ForEach(options) { Text($0.title).tag($0) } }
+        Picker(LocalizedStringKey(label), selection: $draft.mode.moving(.standard)) { ForEach(options) { Text($0[keyPath: title]).tag($0) } }
         switch draft.mode {
         case .path:
             // A path is longer than the column is wide. In one line its end was cut off, and that is the part that names the program.

@@ -46,6 +46,21 @@ struct RuleDraftTests {
         }
     }
 
+    @Test("a rule that names no helper says that it holds with and without one, as the engine takes it")
+    func noHelperMeansWithOrWithout() throws {
+        #expect(IdentificationMode.any.helperTitle == "With or without")
+        #expect(IdentificationMode.path.helperTitle == IdentificationMode.path.title)
+        var draft = RuleDraft(now: now)
+        draft.action = .deny
+        let engine = try PolicyEngine(policy: Policy(rules: [draft.makeRule()]))
+        var flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/bin/zsh"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "203.0.113.10",
+            remotePort: 443, timestamp: now)
+        #expect(engine.preview(flow).action == .deny)
+        flow.helper = ProcessIdentity(path: "/usr/bin/curl")
+        #expect(engine.preview(flow).action == .deny)
+    }
+
     @Test("a new rule that says nothing about the connections cannot be made")
     func emptyRuleIsNotChosen() {
         var draft = RuleDraft(now: now)
