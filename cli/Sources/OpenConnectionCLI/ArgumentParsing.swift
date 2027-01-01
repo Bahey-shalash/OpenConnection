@@ -202,4 +202,14 @@ enum HostArgument {
         let isNumber = last.allSatisfy(\.isNumber) || last.hasPrefix("0x") && last.dropFirst(2).allSatisfy(\.isHexDigit)
         return isNumber ? nil : name
     }
+
+    /// Why `text` is no name, with what to write instead for the two things people paste: a web address and `*.example.com`.
+    static func refusal(of text: String, or kinds: String, subdomains: Bool) -> String {
+        let plain = "'\(text)' is not \(kinds)"
+        if text.hasPrefix("*."), let site = name(String(text.dropFirst(2))) {
+            return plain + "; write \(site)" + (subdomains ? " --subdomains for the names below it" : "")
+        }
+        if text.contains("://"), let host = URL(string: text)?.host, let site = name(host) { return plain + "; write the name alone: \(site)" }
+        return plain
+    }
 }

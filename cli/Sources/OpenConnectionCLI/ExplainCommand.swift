@@ -7,8 +7,10 @@ enum ExplainCommand {
     static let spec = CommandSpec(
         "explain", summary: "Tell why a connection to a server is allowed, blocked or asked about.",
         options: [
-            OptionSpec("a", "app", value: "path", help: "The program that connects: an app or an executable. Without it no rule about a program counts. The answer is for the program "
-                    + "started on its own, not inside another app such as a terminal."),
+            OptionSpec(
+                "a", "app", value: "path",
+                help: "The program that connects: an app or an executable. Without it no rule about a program counts. The answer is "
+                    + "for the program started on its own, not inside another app such as a terminal."),
             OptionSpec("i", "address", value: "IP address", help: "The address the name has. Without it rules about addresses are left out."),
             OptionSpec("p", "port", value: "port", help: "The port (default 443)."), OptionSpec("u", "udp", help: "UDP instead of TCP."),
             OptionSpec("j", "json", help: "Print the answer as JSON.")
@@ -26,7 +28,7 @@ enum ExplainCommand {
             guard args.value("address") == nil else { throw CLIError.usage("--address goes with a host name") }
             request.address = target
         } else {
-            guard let name = HostArgument.name(target) else { throw CLIError.usage("'\(target)' is not a host name") }
+            guard let name = HostArgument.name(target) else { throw CLIError.usage(HostArgument.refusal(of: target, or: "a host name", subdomains: false)) }
             request.host = name
         }
         if let address = args.value("address") {

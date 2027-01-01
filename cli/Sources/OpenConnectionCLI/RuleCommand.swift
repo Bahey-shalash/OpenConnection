@@ -148,7 +148,7 @@ enum RuleCommand {
             return address
         }
         guard !text.contains("/"), let name = HostArgument.name(text) else {
-            throw CLIError.usage("'\(text)' is not a host name, an address or a range")
+            throw CLIError.usage(HostArgument.refusal(of: text, or: "a host name, an address or a range", subdomains: true))
         }
         return Destination(args.flag("subdomains") ? .domain : .host, name)
     }

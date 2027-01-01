@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 import Testing
 
 @testable import OpenConnectionCLI
@@ -8,11 +9,17 @@ import Testing
 @Suite struct InsideAnotherAppTests {
     private func run(_ arguments: [String], program: String) async -> String {
         let out = BufferSink()
+        let err = BufferSink()
+        let service = FakeService(configuration: sampleConfiguration())
+        service.explanation = ExplainReply(
+            revision: 7, activeProfileID: nil, mode: .interactive, lookup: nil, connection: ExplainedVerdict(action: .ask, reason: "r"),
+            connectionOtherwise: nil, matching: [], exceptions: [], addressRulesChecked: false)
+        service.proposalResult = RuleProposalResult(ruleID: "p", revision: 8)
         var env = makeEnvironment(
-            FakeService(configuration: sampleConfiguration()), files: MemoryFiles(), now: Date(timeIntervalSince1970: 1_800_000_000), origin: .direct,
-            out: out, err: BufferSink(), sleeps: SleepLog(), environment: [:])
+            service, files: MemoryFiles(), now: Date(timeIntervalSince1970: 1_800_000_000), origin: .direct,
+            out: out, err: err, sleeps: SleepLog(), environment: [:])
         env.programIdentity = { _ in ProcessIdentity(path: program) }
-        #expect(await CLI.run(arguments + ["--app", program], env: env) == 0)
+        #expect(await CLI.run(arguments + ["--app", program], env: env) == 0, "\(err.text)")
         return out.text
     }
 
