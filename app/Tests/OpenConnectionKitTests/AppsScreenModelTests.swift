@@ -37,6 +37,24 @@ import Testing
         #expect(one.lastSeen.timeIntervalSince(one.firstSeen) == 890)
     }
 
+    /// The numbers of an app fell behind the service's after the first 20,000 places, and nothing on the page told why.
+    @Test("the page says when it counts only the places seen last")
+    func cutListIsToldOf() async {
+        let graph = graph([])
+        let traffic = FakeTraffic()
+        graph.destinations.source = { traffic }
+        func row(_ n: Int) -> TrafficDestinationRow {
+            TrafficDestinationRow(
+                process: "/bin/one", host: "h\(n).example", firstSeen: 1, lastSeen: 2, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 0)
+        }
+        traffic.destinationRows = [row(0)]
+        await graph.destinations.refresh()
+        #expect(graph.appsScreen.cutNote == nil && graph.appsScreen.entries.count == 1)
+        traffic.destinationRows = (0...DestinationLog.maximumRecords).map(row)
+        await graph.destinations.refresh()
+        #expect(graph.appsScreen.cutNote != nil && graph.appsScreen.entries.first?.places.count == DestinationLog.maximumRecords)
+    }
+
     @Test("a decision about one site can be forgotten, and a wider rule cannot be from there")
     func decisionAboutASiteIsForgotten() async throws {
         let (site, other) = (record("a.example.com", "/bin/one", first: 9, last: 8), record("b.example.com", "/bin/one", first: 9, last: 8))

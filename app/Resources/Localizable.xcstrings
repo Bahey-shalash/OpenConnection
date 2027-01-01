@@ -28640,6 +28640,17 @@
         }
       }
     },
+    "Apps, sites and data are counted from the %lld places seen last.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps, Websites und Daten sind aus den %lld zuletzt gesehenen Orten gezählt."
+          }
+        }
+      }
+    },
     "Only the %lld places with the most traffic are shown.": {
       "extractionState": "manual",
       "localizations": {

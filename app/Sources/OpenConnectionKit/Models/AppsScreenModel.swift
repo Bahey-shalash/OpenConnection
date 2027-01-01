@@ -109,6 +109,10 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
             return seen + pinned.filter { !known.contains($0) }.map { AppEntry(path: $0, places: [], firstSeen: now, lastSeen: now, bytes: 0) }
         }
     }
+    /// Said under the list when the service holds more places than were read: apps, sites and data are counted in those that were.
+    var cutNote: String? {
+        log.isCut ? tr("Apps, sites and data are counted from the %lld places seen last.", DestinationLog.maximumRecords) : nil
+    }
     @ObservationIgnored private let keptList = Kept<Bool, [AppEntry]>()
     /// How often the list was filtered and sorted. For tests.
     var timesListed: Int { keptList.timesWorkedOut }

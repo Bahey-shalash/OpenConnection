@@ -90,6 +90,11 @@ struct AppsView: View {
                         }
                     }
             }
+            if let note = apps.cutNote {
+                Divider()
+                Text(verbatim: note).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.Spacing.pt10)
+            }
         }
         // Its own rows are in it already: taking one back would only clear the search and the filter.
         .takes("Show This App", accepting: [.app], own: .app, cornerRadius: Theme.Radius.pt6) { items in
