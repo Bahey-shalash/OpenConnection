@@ -1067,6 +1067,17 @@
         }
       }
     },
+    "Gets through, because “%@” is under Allowed Anyway": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kommt durch, weil „%@“ unter „Trotzdem erlaubt“ steht"
+          }
+        }
+      }
+    },
     "Grouping, time range, whose connections and the local network are chosen on the Map itself.": {
       "extractionState": "manual",
       "localizations": {

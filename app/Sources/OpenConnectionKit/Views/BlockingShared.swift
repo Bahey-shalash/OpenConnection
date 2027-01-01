@@ -59,13 +59,24 @@ import PolicyCore
     static func keys(_ repository: RuleRepository) -> [String] {
         repository.myBlockedRules.map { "blocked:" + ($0.destination?.value ?? "") } + repository.allowedSites.map { "allowed:" + $0.id }
     }
-    /// Why an entry of "Sites You Blocked" does not block now: on the Rules page it can be switched off, alone or with its list. nil while it blocks.
+    /// Why an entry of "Sites You Blocked" does not block now: on the Rules page it can be switched off, alone or with its list, and its site can be
+    /// allowed anyway. nil while it blocks.
     static func whyNotBlocked(_ entry: Rule, in repository: RuleRepository) -> String? {
         guard let list = repository.ownBlocklist else { return nil }
         if entry.enabled == false || !list.enabled { return tr("Switched off, so it is not blocked") }
-        guard !repository.group(list.id, appliesIn: repository.activeProfileID) else { return nil }
+        guard !repository.group(list.id, appliesIn: repository.activeProfileID) else {
+            return allowance(over: entry, in: list, repository).map { tr("Gets through, because “%@” is under Allowed Anyway", $0) }
+        }
         let profile = repository.profiles.first { $0.id == repository.activeProfileID }
         return tr("Not blocked while the profile “%@” is on", profile?.name ?? "")
+    }
+    /// The name in "Allowed Anyway" that lets the site of this entry through now: its own, or one above it with everything under it.
+    private static func allowance(over entry: Rule, in list: RuleGroup, _ repository: RuleRepository) -> String? {
+        guard let value = entry.destination?.value, let name = HostnameNormalizer.aceName(value, trailingDot: .stripOne) else { return nil }
+        return list.exceptions?.first {
+            !$0.hasExpired(at: repository.now) && $0.holds(inProfile: repository.activeProfileID)
+                && ($0.name == name || $0.includesSubdomains == true && name.hasSuffix("." + $0.name))
+        }?.name
     }
     static func step(from row: String?, down: Bool, in repository: RuleRepository) -> String? {
         let all = keys(repository)
