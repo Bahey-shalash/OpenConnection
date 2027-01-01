@@ -5,7 +5,7 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
     case general, controlCenter, alert, monitor, profiles, security, dns, notifications, update, hotKeys, advanced
     public var id: String { rawValue }
 
-    /// One tab of the settings window: its label, its symbol and the height of the window while it shows.
+    /// One tab of the settings window: its label, its symbol and the most the window grows to while it shows.
     public struct Tab: Identifiable, Sendable {
         public let pane: SettingsPane
         public let title: String
@@ -42,7 +42,7 @@ public enum SettingsPane: String, CaseIterable, Identifiable, Sendable {
     public var tab: SettingsPane { Self.hostedIn[self] ?? self }
     /// The tab's entry in the table.
     public var tabEntry: Tab? { Self.tabs.first { $0.pane == tab } }
-    /// The height of the settings window while this pane shows.
+    /// The most the settings window grows to for this pane. What is longer scrolls.
     public var height: Double { tabEntry?.height ?? 600 }
 
     /// The title bar and the row of tabs above the pane, and a little air below the window.
