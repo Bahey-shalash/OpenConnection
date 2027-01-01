@@ -178,6 +178,8 @@ extension RuleSidebarItem {
         return ids.intersection(there.map(\.id))
     }
     public func hasUnapproved(_ ids: Set<String>) -> Bool { ids.contains { !repository.metadata(for: $0).approved } }
+    /// Whether one of them ends by itself: only such a rule can be made permanent.
+    func hasTemporary(_ ids: Set<String>) -> Bool { repository.rules.rules(withIDs: ids).contains { ($0.lifetime?.kind ?? .forever) != .forever } }
     /// Selecting rules approves them when the Advanced setting asks for it.
     public func selectionChanged(_ ids: Set<String>) {
         if settings.settings.advanced.approveRulesAutomatically { repository.approve(ruleIDs: ids.filter { !repository.metadata(for: $0).approved }) }

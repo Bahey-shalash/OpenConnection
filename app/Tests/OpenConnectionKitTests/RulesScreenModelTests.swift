@@ -204,6 +204,21 @@ import Testing
         #expect(repository.metadata(for: "a").modifiedAt == untouched)
     }
 
+    /// The menu of every rule had it, and said "0 rules made permanent".
+    @Test("only rules with one among them that ends by itself can be made permanent")
+    func onlyTemporaryRulesCanBeMadePermanent() throws {
+        let clock = ManualClock()
+        let graph = AppGraph.testing(clock: clock)
+        var timed = allow("timed")
+        timed.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(3_600))
+        for rule in [allow("a"), timed] { try graph.store.repository.add(rule, approved: true) }
+        #expect(!graph.rulesScreen.hasTemporary(["a"]))
+        #expect(graph.rulesScreen.hasTemporary(["timed"]))
+        #expect(graph.rulesScreen.hasTemporary(["a", "timed"]))
+        try graph.store.repository.makePermanent(ruleIDs: ["timed"])
+        #expect(!graph.rulesScreen.hasTemporary(["a", "timed"]))
+    }
+
     @Test("the composed actions change the rules")
     func composedActionsChangeTheRules() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())

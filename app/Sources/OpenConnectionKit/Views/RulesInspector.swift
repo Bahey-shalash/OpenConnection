@@ -78,7 +78,8 @@ private struct SeveralRulesInspector: View {
                 button("Disable", symbol: "square") { actions.setEnabled(false, selection) }.disabled(locked)
                 button("Approve", symbol: "checkmark.seal") { actions.approve(selection) }.disabled(!screen.hasUnapproved(selection))
             }
-            button("Make Permanent", symbol: "infinity") { actions.makePermanent(Array(selection)) }.disabled(locked)
+            button("Make Permanent", symbol: "infinity") { actions.makePermanent(Array(selection)) }
+                .disabled(locked || actions.item != .suggestion(.expiredTemporary) && !screen.hasTemporary(selection))
             button("Delete", symbol: "trash", role: .destructive) { actions.delete(selection) }.disabled(locked)
             Spacer()
         }.padding(Theme.Spacing.pt16).frame(maxWidth: .infinity, alignment: .leading)

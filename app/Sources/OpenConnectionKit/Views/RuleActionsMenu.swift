@@ -21,7 +21,7 @@ struct RuleActionsMenu: View {
             if screen.hasUnapproved(ids) { Button("Approve") { actions.approve(ids) } }
             Button("Enable") { actions.setEnabled(true, ids) }.disabled(locked)
             Button("Disable") { actions.setEnabled(false, ids) }.disabled(locked)
-            Button("Make Permanent") { actions.makePermanent(Array(ids)) }.disabled(locked)
+            if screen.hasTemporary(ids) { Button("Make Permanent") { actions.makePermanent(Array(ids)) }.disabled(locked) }
             if !actions.item.isBlocklist { places }
         }
         Button("Copy") { copy() }
