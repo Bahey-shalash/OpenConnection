@@ -277,3 +277,44 @@ None changes behaviour. The counts are measured at this commit.
   `ESClientAPI` port, 35 test files that do not name a production type. Recorded in rule-status.md FR-49, FR-11; TST-*-03/04.
 - `Rule` is one 24-property struct of three roles (hide/notify/sound, presentation, decision): a `RuleRole` enum; and about 130 `Task {}` sites in
   production, many without an owner that cancels them. Recorded in policy-core.md SRP-CORE-04; rule-status.md FR-39; CC-MDL-03, CC-SVC-05.
+
+## 5. Left from the bug hunt
+
+Added 1 January 2027, after 488 fixes on the branch `fix-hunted-bugs`. These are not in the count at the top. Items marked "read" were found by
+reading the code and have no test yet; look first whether a later fix covers them.
+
+### Owner decisions
+
+- The History page shows a bare address for a connection whose name was only reported by the program, which is every one while another app holds
+  the DNS proxy. The live list and the command line show the reported name as "not confirmed"; the history stores none and needs a new field.
+- A new rule with nothing chosen but Block can be created without a question, and then blocks every app. A test says this is a choice.
+- A temporary rule is stored with its end date, so it lasts longer when the clock is set back. Pauses and program access are measured instead.
+- Whether a settings lock also covers the question about a damaged startup file and "Do Nothing" on a new network.
+- "Sites" are domains on the Map and hosts on Home, History and Apps, so the numbers differ. These three pages also ignore "All users".
+- "Hide" on a list that was cut hides only the connections listed.
+- The command line cannot make a rule for a tool inside another program (`--via` is missing), and `--destinations` does not name the tool.
+
+### Seen or measured
+
+- Very short connections often show 0 bytes (issue 512). Mostly macOS sends no report about their end.
+- One run of the `dns-resolver` tests hung for six minutes. 440 later runs did not, so the test and the cause are unknown.
+- With 10,000 connections really open at once, further ones still get the fail mode's verdict.
+- A silent connection of a program that still runs stays "active" until it makes room.
+- After large changes of the window's width, the table on the History page stays wider than the window.
+- A connection to the service lost within 0.4 s of "remove the list, keep its entries" can lose the app's note of it.
+- A rule pair (path and signature) loses its pairing when it is exported for other apps, and a block given as an answer to a question is no pair.
+- While the history is off, a connection hidden by hand is listed again after the filter reconnects.
+
+### Read, not proven
+
+- Adding a local range has no Undo. The DNS log's menu judges for one's own account only.
+- A name typed for an online rule group may be lost when the service is away during its update.
+- The tour leaves an ad list switched on that was ticked, added and then unticked after going back.
+- A list can still block a site whose row says "Allowed" when a second list blocks the same site.
+- After an administrator logs out during a Focus that holds questions, the Mac's profile may go on following that person's Focus.
+
+### Needs a virtual machine or another setting
+
+- Whether the DNS proxy comes back by itself after its extension was disallowed and allowed again in System Settings.
+- A pause and program access over a real sleep and a real change of the clock.
+- Larger text and increased contrast were not looked at.
