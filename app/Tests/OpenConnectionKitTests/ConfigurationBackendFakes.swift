@@ -228,6 +228,9 @@ actor FakeBackend: ConfigurationBackend {
         configuration = Configuration(policy: Policy(rules: rules, groups: groups), profiles: profiles)
     }
     func bump() { revision += 1 }
+    /// Rules that belong to an administrator, for an app whose person is none.
+    private var undeletable: Set<String> = []
+    func refuseDeleting(_ ids: Set<String>) { undeletable = ids }
     /// The next change is made, or not even that, and its answer never comes.
     enum LostAnswer { case changeMade, changeNotMade }
     private var lostAnswer: LostAnswer?
@@ -312,6 +315,8 @@ actor FakeBackend: ConfigurationBackend {
         lostAnswer = nil
         if lost == .changeNotMade { throw AgentClientError.timedOut }
         guard change.expectedRevision == revision else { throw AgentClientError.service(.revisionConflict(current: revision)) }
+        let isRefused = change.operations.contains { if case .deleteRule(let id) = $0 { undeletable.contains(id) } else { false } }
+        if isRefused { throw AgentClientError.service(.unauthorized) }
         var (c, active) = (configuration, activeProfileID)
         for operation in change.operations { Self.make(operation, in: &c, active: &active) }
         let removed = change.operations.compactMap { if case .deleteRule(let id) = $0 { id } else { nil } }

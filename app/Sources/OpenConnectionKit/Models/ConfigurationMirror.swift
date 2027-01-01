@@ -47,6 +47,7 @@ import PolicyWire
     @ObservationIgnored var pendingOps: [PendingEdit] = []
     /// Edits the service did not take. What the app wrote down about them goes back when the service's rules are read again.
     @ObservationIgnored var refusedEdits: [PendingEdit] = []
+    @ObservationIgnored var isCleaningUp = false
     @ObservationIgnored let flushing = AsyncTurnstile()
     /// The screen lacks something the service has: edits that were still queued when it was set to the service's state, or what the service
     /// changed in a configuration sent to it. The rules are read again after sending.
@@ -95,7 +96,8 @@ import PolicyWire
         completeLastEdit(with: before ?? repository.notes)
         // Too many for one change: the rules as they are now say the same in one operation.
         let fits = operations.count <= ConfigurationWire.maximumOperations || holdsPartialBlocklists
-        pendingOps.append(PendingEdit(operations: fits ? operations : [.replaceConfiguration(repository.configuration)], before: before))
+        let sent = fits ? operations : [.replaceConfiguration(repository.configuration)]
+        pendingOps.append(PendingEdit(operations: sent, before: before, isCleanup: isCleaningUp))
         Task { await flushOperations() }
     }
     /// A change is on its way to the service, or waits for its turn.
@@ -336,7 +338,7 @@ import PolicyWire
         while !pendingOps.isEmpty {
             var batch = [pendingOps.removeFirst()]
             var operations = batch[0].operations
-            while let next = pendingOps.first, operations.count + next.operations.count <= 5_000 {
+            while let next = pendingOps.first, !next.isCleanup, !batch[0].isCleanup, operations.count + next.operations.count <= 5_000 {
                 operations += next.operations
                 batch.append(pendingOps.removeFirst())
             }
@@ -355,6 +357,10 @@ import PolicyWire
                 guard isRemote else { return }
                 lastChangeFailed = true
                 dropEdits(batch, after: error)
+                if batch[0].isCleanup {
+                    readsAgainAfterSending = true
+                    continue
+                }
                 syncMessage = errorText(error)
                 onAnswer(tr("The change was not saved: %@", errorText(error)))
                 await readWhileSending()

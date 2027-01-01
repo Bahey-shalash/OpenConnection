@@ -117,6 +117,43 @@ import Testing
         #expect(store.expiredTemporary.map(\.id) == ["r"], "no rule came of it, so it is still offered")
     }
 
+    private func addEndedRule() async throws {
+        var rule = domainRule(.allow, "a.example", id: "ended")
+        rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(5))
+        try store.add(rule)
+        await save()
+        clock.advance(by: 6)
+    }
+
+    @Test("nobody hears of it when the app may not delete an ended rule, or another app was first", arguments: [true, false])
+    func aRefusedCleanupIsNoNews(belongsToAnother: Bool) async throws {
+        try await addEndedRule()
+        if belongsToAnother { await backend.refuseDeleting(["ended"]) } else { await backend.bump() }
+        #expect(try store.removeExpiredRules() == 1)
+        await store.flushRemote()
+        #expect(store.rule("ended") != nil, "the service still has it")
+        #expect(store.syncMessage == nil)
+        #expect(graph.history.said == nil)
+        try await refused { try store.add(domainRule(.allow, "b.example", id: "own")) }
+        #expect(graph.history.said != nil, "what the person does is another matter")
+        #expect(store.syncMessage != nil)
+    }
+
+    @Test("a change made while an ended rule is deleted does not share its refusal")
+    func anEditIsSentApartFromTheCleanup() async throws {
+        try await addEndedRule()
+        await backend.refuseDeleting(["ended"])
+        try store.add(domainRule(.allow, "b.example", id: "before"))
+        _ = try store.removeExpiredRules()
+        await store.flushRemote()
+        #expect(await backend.configuration.policy.rules.map(\.id).sorted() == ["before", "ended"])
+        #expect(graph.history.said == nil)
+        _ = try store.removeExpiredRules()
+        try store.add(domainRule(.allow, "c.example", id: "after"))
+        await store.flushRemote()
+        #expect(await backend.configuration.policy.rules.map(\.id).sorted() == ["after", "before", "ended"])
+    }
+
     @Test("a profile whose deletion was refused stays on")
     func profileStaysOn() async throws {
         try repository.addProfile(Profile(id: "p", name: "Travel"))

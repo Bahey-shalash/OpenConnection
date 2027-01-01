@@ -9,6 +9,8 @@ struct PendingEdit {
     let operations: [ConfigurationOperation]
     /// What was written down before the edit. Nil for one that writes nothing down.
     let before: RuleRepository.Notes?
+    /// The app made it, not the person: it is sent alone, and nobody is told when the service refuses it.
+    let isCleanup: Bool
     /// What was written down once the edit was complete, which is after its operations were queued.
     var after: RuleRepository.Notes?
     /// The revision it was sent against when no answer came. The service holds the edit if its rules have moved on from there.
@@ -16,16 +18,24 @@ struct PendingEdit {
 }
 
 extension ConfigurationMirror {
+    /// Runs an edit that nobody asked for. Every open app deletes ended rules, also the one of a person who may not, and only one is first.
+    func cleanUp<Result>(_ edit: () throws -> Result) rethrows -> Result {
+        isCleaningUp = true
+        defer { isCleaningUp = false }
+        return try edit()
+    }
     /// Whatever was written down until now belongs to the last edit. Called before anything else can happen.
     func completeLastEdit(with notes: RuleRepository.Notes) {
         guard let last = pendingOps.indices.last, pendingOps[last].after == nil else { return }
         pendingOps[last].after = notes
     }
     /// The service refused these edits, or did not answer and may hold them. Everything queued behind them goes too, because it was made on top of them.
+    /// A cleanup takes nothing with it: what is queued behind it does not build on it.
     func dropEdits(_ sent: [PendingEdit], after error: any Error) {
         var sent = sent
         // Only an answer of the service says for certain that it did not take them.
         if case AgentClientError.service = error {} else { for i in sent.indices { sent[i].unansweredSince = knownRevision } }
+        guard !sent.contains(where: \.isCleanup) else { return refusedEdits += sent }
         refusedEdits += sent + pendingOps
         pendingOps = []
         // A profile that was chosen as part of the edit, as when the active one is deleted, is not asked for either.
