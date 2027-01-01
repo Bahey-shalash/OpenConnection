@@ -82,7 +82,10 @@ import PolicyCore
     /// Switches the filter off at macOS. Set by the graph.
     @ObservationIgnored var switchFilterOff: () async -> Void = {}
     /// The way back online when the service does not answer. The filter is switched on again under System.
-    public func letEverythingThrough() async { await switchFilterOff() }
+    public func letEverythingThrough() async {
+        notice = nil
+        await switchFilterOff()
+    }
     /// The app or the service has just started.
     func beginStart() {
         isStarting = true

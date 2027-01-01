@@ -113,10 +113,22 @@ extension DeploymentControllerTests {
         #expect(log.entries == ["dnsProxy.load", "dnsProxy.save"])
     }
 
-    @Test("disabling the filter saves it switched off and says when macOS refuses")
+    @Test("disabling the filter saves it switched off")
     func disablingTheFilterSavesItSwitchedOff() async {
-        await controller.disableFilter()
+        #expect(await controller.disableFilter() == nil)
         #expect(log.entries == ["filter.load", "filter.saveDisabled"])
+        #expect(controller.filterConfigurationStep == .idle)
+    }
+
+    @Test("a filter that macOS does not switch off is still on, and the reason is given", arguments: [true, false])
+    func filterThatStaysOnIsStillOn(loads: Bool) async throws {
+        try await activateFilterAndAnswer()
+        if loads { filter.saveFailure = FakeFailure(message: "denied") } else { filter.loadFailure = FakeFailure(message: "denied") }
+        #expect(await controller.disableFilter() == "denied")
+        #expect(controller.filterConfigurationStep == .completed)
+        (filter.saveFailure, filter.loadFailure) = (nil, nil)
+        #expect(await controller.disableFilter() == nil)
+        await controller.refreshInstalledState()
         #expect(controller.filterConfigurationStep == .idle)
     }
 

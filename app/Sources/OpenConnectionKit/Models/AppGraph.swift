@@ -214,6 +214,10 @@ public struct AppPorts {
         controls.isSetUp = { [activation] in activation.isSetUp }
         activation.onSetUp = { [controls] in controls.beginStart() }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
+        activation.onRefusal = { [controls, history] in
+            controls.notice = $0
+            history.say($0)
+        }
         controls.switchFilterOff = { [activation] in await activation.deactivate(.filterExtension) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [alerts] in alerts.rulesChanged() }

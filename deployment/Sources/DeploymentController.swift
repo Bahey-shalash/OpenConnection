@@ -305,16 +305,19 @@ import PolicyWire
         filterConfigurationStep = .requested
         Task { [weak self] in await self?.saveFilterConfiguration() }
     }
-    /// Switches the filter off at macOS, which works without the background service. It stays installed and approved.
-    func disableFilter() async {
+    /// Switches the filter off at macOS, which works without the background service. It stays installed and approved. Returns why it did not work:
+    /// the filter then still does what it did, and may keep everything blocked, so the step goes on saying what macOS says.
+    func disableFilter() async -> String? {
         do {
             try await filterConfiguration.load()
             try await filterConfiguration.saveDisabled()
             filterConfigurationStep = .idle
             status = "Filter disabled."
+            return nil
         } catch {
-            filterConfigurationStep = .failed(errorText(error))
             status = "Filter could not be disabled: \(errorText(error))"
+            await readAgain(\.filterConfigurationStep, from: filterConfiguration)
+            return errorText(error)
         }
     }
     /// Has macOS start the filter again: it does so when the configuration is switched off and on. Nothing was filtered before either.

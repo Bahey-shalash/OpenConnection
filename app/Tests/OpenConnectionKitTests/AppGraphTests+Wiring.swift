@@ -56,6 +56,38 @@ extension AppGraphTests {
         await until("macOS is asked again") { graph.activation.state(.dnsProxy).isActive }
     }
 
+    /// A filter that macOS lists as on and does not switch off while `refuses`.
+    private final class StubbornFilter: SystemExtensionActivating {
+        var refuses = true
+        private var isOn = true
+        func state(of component: ActivationComponent) -> ActivationState { isOn || component != .filterExtension ? .active : .turnedOff }
+        func activate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func deactivate(_ component: ActivationComponent) async -> ActivationState {
+            if refuses { return .failed("No permission.") }
+            isOn = false
+            return .turnedOff
+        }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
+    }
+    /// The app said "Your Mac is not protected" then and took the button away, while every connection was still blocked.
+    @Test("when the filter cannot be switched off, the app goes on saying that everything is blocked, and says why")
+    func filterThatCannotBeSwitchedOffStillBlocks() async {
+        let filter = StubbornFilter()
+        let graph = AppGraph.testing(activator: filter)
+        graph.controls.operationMode = .silentDeny
+        #expect(graph.controls.isHeldClosed)
+
+        await graph.controls.letEverythingThrough()
+        #expect(graph.controls.isHeldClosed && graph.activation.state(.filterExtension).isActive)
+        #expect(graph.controls.notice?.contains("No permission.") == true)
+        #expect(graph.history.said?.text == graph.controls.notice)
+
+        filter.refuses = false
+        await graph.controls.letEverythingThrough()
+        #expect(!graph.controls.isHeldClosed && graph.controls.notice == nil)
+    }
+
     private final class CountingUpdater: SoftwareUpdating, @unchecked Sendable {
         private let lock = NSLock()
         private var forced: [Bool] = []

@@ -131,6 +131,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// The DNS proxy was turned on, or found to be on. It takes a moment until it runs and says with which settings.
     @ObservationIgnored var onDNSProxyActive: (() -> Void)?
+    /// Hears why a part could not be turned off.
+    @ObservationIgnored var onRefusal: ((String) -> Void)?
     /// Returns once a part that was just turned on or started again answers, or after a while without it.
     @ObservationIgnored var waitForAnswer: ((ActivationComponent) async -> Void)?
     public private(set) var busy: Set<ActivationComponent> = []
@@ -293,8 +295,14 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         defer { busy.remove(c) }
         log.append(tr("Requested removal of %@", c.title))
         await eraser?.takeBackOrder()
-        let s = await realActivator().deactivate(c)
+        let real = realActivator()
+        let s = await real.deactivate(c)
         states[c] = s
+        if case .failed(let reason) = s {
+            // It did not stop because it could not be turned off.
+            states[c] = real.state(of: c)
+            onRefusal?(tr("%@ could not be turned off: %@", c.title, reason))
+        }
         log.append(tr("%@: %@", c.title, s.title))
     }
     public private(set) var uninstalling = false
