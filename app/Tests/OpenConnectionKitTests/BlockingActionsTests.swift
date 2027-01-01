@@ -118,6 +118,65 @@ import Testing
         #expect(history.said?.text == AppsScreenModel.notAnApp(broken))
     }
 
+    /// What the list matcher of the filter answers for a connection to `host`.
+    private func decision(_ host: String) throws -> Action {
+        var engine = try PolicyEngine(policy: repository.configuration.policy(forProfile: repository.activeProfileID))
+        let flow = Flow(
+            id: "f", process: ProcessIdentity(path: "/bin/app"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
+            remotePort: 443, verifiedHostnames: [host], timestamp: repository.now)
+        return engine.evaluate(flow).action
+    }
+
+    @Test("a www address that was allowed does not get through once it is blocked, wherever that is done", arguments: 0..<7)
+    func blockedWWWAddressLosesItsException(place: Int) throws {
+        let picked = "www.example.com"
+        try repository.blockSites(["other.example"])
+        try DNSSiteActions.allow([picked, "shop.example.com"], in: repository, history: history)
+        #expect(repository.myBlockedRules.count == 1 && repository.allowedSites.count == 2)
+        let record = DestinationRecord(
+            key: DestinationRecord.key(process: "/bin/app", destination: picked), processPath: "/bin/app", destination: picked,
+            firstSeen: graph.store.now, lastSeen: graph.store.now)
+        switch place {
+        case 0: graph.monitorActions.blockForEveryApp([picked])
+        case 1: graph.appsScreen.blockForEveryApp(record, history: history)
+        case 2: _ = graph.destinationsScreen.blockForEveryApp([record])
+        case 3: try DNSSiteActions.block([picked], in: repository, history: history)
+        case 4:
+            SiteActions(repository: repository, verdicts: graph.verdicts, history: history).blockEveryApp([SiteTarget(host: picked, app: "/bin/app")])
+        case 5: try changes(on: BlockingPageState()).block([SiteEntry.toBlock(picked)])
+        default:
+            graph.simulation.use(site: picked)
+            try graph.simulation.keep(.deny, forEveryApp: true)
+        }
+        #expect(try decision(picked) == .deny)
+        #expect(try decision("example.com") == .deny)
+        #expect(try decision("shop.example.com") != .deny, "that exception was not about the picked site")
+        #expect(repository.allowedSites.contains { $0.name == "shop.example.com" })
+        if place < 6, place != 2 { #expect(history.said?.text.contains("shop.example.com") == true, "the answer names what still gets through") }
+    }
+
+    @Test("an allowed www address is still to block although its domain is blocked, and one of a public suffix is a site of its own")
+    func allowedWWWAddressIsLeftToBlock() throws {
+        try repository.blockSites(["example.com", "gov.uk"])
+        try repository.allowSite("www.example.com")
+        try repository.allowSite("www.gov.uk")
+        #expect(repository.leftToBlock(["example.com", "gov.uk"]) == ["example.com"])
+        try changes(on: BlockingPageState()).block(["example.com"])
+        #expect(try decision("www.example.com") == .deny)
+        try repository.blockSite("gov.uk")
+        #expect(try decision("www.gov.uk") != .deny)
+    }
+
+    @Test("a site that is allowed for another profile can be typed and blocked though a domain above it is blocked")
+    func siteAllowedElsewhereCanBeTyped() throws {
+        try repository.blockSites(["example.com"])
+        try repository.addProfile(Profile(id: "travel", name: "Travel"))
+        try repository.allowSite("shop.example.com", profiles: ["travel"])
+        #expect(repository.settledSite(covering: "shop.example.com") == nil)
+        #expect(SiteEntry.problem(in: "shop.example.com", covering: repository.settledSite) == nil)
+        #expect(SiteEntry.problem(in: "ads.example.com", covering: repository.settledSite) != nil)
+    }
+
     @Test("the shipped lists come first, the others by name, and a removed list returns to its place")
     func listsKeepTheirPlace() throws {
         for name in ["Trackers", "ads"] { _ = try repository.addGroup(name: name, isBlocklist: true) }

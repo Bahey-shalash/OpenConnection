@@ -155,8 +155,12 @@ extension RuleRepository {
     /// one of them, even if a domain above it is blocked now.
     func leftToBlock(_ names: [String]) -> [String] {
         let allowed = Set(allowedSites.map(\.name))
-        return names.filter { allowed.contains($0) || blockedSite(covering: $0) == nil }
+        return names.filter { name in
+            allowed.contains(name) || Self.wwwName(of: Self.ace(name)).map(allowed.contains) == true || blockedSite(covering: name) == nil
+        }
     }
+    /// The site that blocks `host` when nothing is left to do for it.
+    func settledSite(covering host: String) -> String? { leftToBlock([host]).isEmpty ? blockedSite(covering: host) : nil }
     /// `blockSite` for several at once, saved in one go. Returns the sites that were not blocked by it before.
     @discardableResult public func blockSites(_ servers: [String]) throws -> [String] {
         try guardEditing()
@@ -186,7 +190,8 @@ extension RuleRepository {
     /// Sites moved to "Sites You Blocked": what allowed them goes, and they are blocked for every app.
     @discardableResult public func blockInstead(_ names: [String]) throws -> [String] {
         try guardEditing()
-        for site in allowedSites where names.contains(site.name) { try removeAllowedSite(site) }
+        let ended = Set(names + names.compactMap { Self.wwwName(of: Self.ace($0)) })
+        for site in allowedSites where ended.contains(site.name) { try removeAllowedSite(site) }
         return try blockSites(names)
     }
     /// Sites moved to "Allowed Anyway": the lists leave them alone, and one of mine leaves "My Blocklist". A list cannot leave out an
@@ -214,6 +219,12 @@ extension RuleRepository {
             $0.name == name || ($0.includesSubdomains == true && name.hasSuffix("." + $0.name))
         }
     }
+    /// The `www` name that is blocked as `site` wherever it is picked (`SiteEntry.toBlock`). An exception for it has to end with the one for
+    /// `site`, or the very name that was picked would still get through.
+    private static func wwwName(of site: String) -> String? {
+        let name = "www." + site
+        return SiteEntry.toBlock(name) == site ? name : nil
+    }
     private static func ace(_ name: String) -> String { HostnameNormalizer.aceName(name, trailingDot: .stripOne) ?? name }
     private static func isUnder(_ name: String, _ domain: String) -> Bool { name == domain || name.hasSuffix("." + domain) }
     /// Left out in every profile and for good, so the entries of its list under it do nothing.
@@ -233,14 +244,19 @@ extension RuleRepository {
             }
             try dropExceptions(for: e.name, inList: id)
         }
+        if let www = Self.wwwName(of: name) { try dropExceptions(for: www, inList: id) }
     }
     /// `text`, and after it the domains left out of the lists that blocking `sites` closes again as a whole, because an entry of
-    /// "My Blocklist" stays over them. Ask before blocking.
+    /// "My Blocklist" stays over them, and the sites below that go on getting through. Ask before blocking.
     public func saying(_ text: String, blocking sites: [String]) -> String {
         guard let list = ownBlocklist else { return text }
         let entries = rules(inGroup: list.id).filter { $0.enabled != false }.compactMap(\.destination)
-        var ended: Set<String> = []
+        let inForce = (list.exceptions ?? []).filter { !$0.hasExpired(at: now) && $0.holds(inProfile: activeProfileID) }.map(\.name)
+        var (ended, left): (Set<String>, Set<String>) = ([], [])
         for site in sites {
+            let (name, www) = (Self.ace(site), Self.wwwName(of: Self.ace(site)))
+            if let www, inForce.contains(www) { ended.insert(www) }
+            left.formUnion(inForce.filter { $0 != name && $0 != www && Self.isUnder($0, name) })
             for e in exceptions(covering: site, inList: list.id) where e.name != Self.ace(site) && !e.hasExpired(at: now) {
                 let closes = entries.contains { entry in
                     guard let value = entry.value.map(Self.ace) else { return false }
@@ -249,7 +265,12 @@ extension RuleRepository {
                 if closes { ended.insert(e.name) }
             }
         }
-        return ended.isEmpty ? text : text + " " + tr("%@ is no longer allowed.", ended.sorted().joined(separator: ", "))
+        var parts = [text]
+        if !ended.isEmpty { parts.append(tr("%@ is no longer allowed.", ended.sorted().joined(separator: ", "))) }
+        // An exception for a site below the blocked one was made on purpose and stays.
+        left.subtract(ended)
+        if !left.isEmpty { parts.append(tr("Allowed Anyway") + ": " + left.sorted().joined(separator: ", ") + ".") }
+        return parts.joined(separator: " ")
     }
     private func addToMyBlocklist(_ target: Destination) throws -> Rule {
         try guardEditing()

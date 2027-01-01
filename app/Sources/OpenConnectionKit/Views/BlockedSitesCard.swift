@@ -24,7 +24,7 @@ struct BlockedSitesCard: View {
 
     var body: some View {
         let rules = repository.myBlockedRules
-        let problemText = SiteEntry.problem(in: newSite, covering: repository.blockedSite)
+        let problemText = SiteEntry.problem(in: newSite, covering: repository.settledSite)
         return PageCard("Sites You Blocked") {
             field(problemText)
             EmptyRow("Blocks the site and everything under it, for every app. Connections that are already open end too.")
@@ -93,7 +93,7 @@ struct BlockedSitesCard: View {
         .id(row)
     }
     /// The sites named in the field that are not blocked yet: people paste whole web addresses, and several at once.
-    private var toBlock: [String] { SiteEntry.severalToBlock(in: newSite).hosts.filter { repository.blockedSite(covering: $0) == nil } }
+    private var toBlock: [String] { repository.leftToBlock(SiteEntry.severalToBlock(in: newSite).hosts) }
     private func blockTyped() {
         fieldFocused = true
         let (hosts, others) = SiteEntry.severalToBlock(in: newSite)
