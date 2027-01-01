@@ -292,6 +292,16 @@ import Testing
         #expect(model.store.settings.profiles.rememberedNetworks.entries.isEmpty)
     }
 
+    @Test("with rule editing locked, a refused answer does not turn the profile on")
+    func aLockedAnswerChangesNothing() throws {
+        let home = try model.profiles.create(name: "Home")
+        report(snapshot("Library"))
+        model.store.settings.security.allowRuleEditing = false
+        #expect(throws: StoreError.self) { try network.turnOn(profileID: home.id) }
+        #expect(model.store.activeProfileID == nil)
+        #expect(network.question != nil)
+    }
+
     // MARK: the notification
 
     @Test("each switch by the network is said once, by the profile's name or as turned off")

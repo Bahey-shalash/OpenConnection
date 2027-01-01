@@ -50,8 +50,13 @@ import PolicyWire
     /// Turns a profile on, now and at each join.
     public func turnOn(profileID: String) throws {
         guard let network = question, let identity = network.identity else { return }
+        // Linked first: with rule editing locked that is refused, and then the profile must not have been turned on.
+        if remembersAnswer {
+            guard store.settings.security.allowProfileSwitching else { throw ProfileError.switchingNotAllowed }
+            try profiles.addNetwork(identity, to: profileID, confirming: network.context)
+        }
         try profiles.activate(profileID)
-        if remembersAnswer { try profiles.addNetwork(identity, to: profileID, confirming: network.context) } else { decideLater() }
+        if !remembersAnswer { decideLater() }
     }
     /// Turns the active profile off, now and at each join.
     public func turnProfileOff() throws {
