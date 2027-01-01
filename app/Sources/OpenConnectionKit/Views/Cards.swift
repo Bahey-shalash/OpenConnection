@@ -127,6 +127,49 @@ struct AsManyColumns: Layout {
     }
 }
 
+/// Buttons at their full width, the last one at the right edge. What does not fit beside the others goes to the next line, so that no title is
+/// cut. Each button is there once, as its keyboard shortcut must be.
+struct ButtonLines: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = proposal.width ?? sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(sizes.count - 1, 0))
+        let lines = lines(of: sizes, width: width)
+        return CGSize(width: width, height: lines.reduce(0) { $0 + height($1, sizes) } + spacing * CGFloat(max(lines.count - 1, 0)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        var top = bounds.minY
+        for line in lines(of: sizes, width: bounds.width) {
+            var left = bounds.minX
+            for i in line {
+                let width = min(sizes[i].width, bounds.width)
+                let x = i == sizes.count - 1 ? bounds.maxX - width : left
+                subviews[i].place(at: CGPoint(x: x, y: top), proposal: ProposedViewSize(width: width, height: sizes[i].height))
+                left += width + spacing
+            }
+            top += height(line, sizes) + spacing
+        }
+    }
+    private func height(_ line: Range<Int>, _ sizes: [CGSize]) -> CGFloat { line.map { sizes[$0].height }.max() ?? 0 }
+    private func lines(of sizes: [CGSize], width: CGFloat) -> [Range<Int>] {
+        var lines: [Range<Int>] = []
+        var used: CGFloat = 0
+        for (i, size) in sizes.enumerated() {
+            // Widths are sums of fractions: a hair too wide still fits.
+            if let last = lines.last, used + spacing + size.width <= width + 0.5 {
+                lines[lines.count - 1] = last.lowerBound..<i + 1
+                used += spacing + size.width
+            } else {
+                lines.append(i..<i + 1)
+                used = size.width
+            }
+        }
+        return lines
+    }
+}
+
 /// Controls side by side, or one under the other where they are wider than their place. A row that insists on its width pushes the whole
 /// inspector, and the sidebar with it, over the edge of the window.
 struct FittingRow<Content: View>: View {

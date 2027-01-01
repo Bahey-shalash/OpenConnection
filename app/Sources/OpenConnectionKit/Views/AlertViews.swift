@@ -272,8 +272,7 @@ struct AlertCardView: View {
                         }
                         GridRow {
                             Text("Identifier").foregroundStyle(.secondary)
-                            Text(verbatim: subject.stored.identifier ?? "-").named(tr("Before"), for: subject.stored.identifier ?? "-").lineLimit(1)
-                                .truncationMode(.middle)
+                            IdentifierText(subject.stored.identifier ?? "-").named(tr("Before"), for: subject.stored.identifier ?? "-")
                             NowValue(now: subject.current?.identifier, before: subject.stored.identifier)
                         }
                         GridRow {
@@ -294,13 +293,12 @@ struct AlertCardView: View {
             }
             Text("Nothing is allowed until you decide. When the countdown ends, the connection is blocked.").font(.callout)
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 8) {
+            ButtonLines {
                 Button("Cancel") { alerts.dismissCurrent() }.help(Text("Closes the question without an answer. Nothing gets through."))
                     .modifier(EscapeCancels(isOff: noteFieldFocused || alerts.queue.detailsOpen || !alerts.keyboard.answers)).disabled(alerts.busy)
                 Button("Stop Checking…") { confirmDisableIdentity = true }.help(Text("Stop checking this app's signature.")).disabled(alerts.busy)
                 Button("It Is Fine") { resolve(.acceptModification) }.disabled(!change.subjects.allSatisfy(\.acceptable))
                     .help(Text("Remember the signature the app has now.")).keepsKeyboard(whileSending: alerts.busy)
-                Spacer(minLength: 0)
                 Button("Block This App", role: .destructive) { resolve(.denyAnyConnection) }.buttonStyle(.borderedProminent)
                     .tint(Theme.deny)
                     .help(Text("Makes a rule that blocks every connection of this app and comes before all others."))
@@ -337,19 +335,38 @@ private struct EscapeCancels: ViewModifier {
     func body(content: Content) -> some View { content.keyboardShortcut(isOff ? nil : .cancelAction).background(AlertHeldKeyGuard()) }
 }
 
+/// A team or an identifier. A single letter can be all that gives a copy away, so a long one takes more lines before anything of it is left out,
+/// and breaks without a hyphen, which would read as a part of it.
+private struct IdentifierText: View {
+    let text: String
+    init(_ text: String) { self.text = text }
+    var body: some View {
+        Text(verbatim: text.map(String.init).joined(separator: "\u{200B}")).lineLimit(6).truncationMode(.middle).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
 /// What a signature says now. A value that is not the one from before says so in a word, not in its colour alone.
 private struct NowValue: View {
     let now: String?
     let before: String?
     var body: some View {
-        HStack(spacing: 6) {
-            Text(verbatim: now ?? "-").lineLimit(1).truncationMode(.middle)
-            if now != before {
-                Label("changed", systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon).font(.caption.weight(.medium)).fixedSize()
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                Text(verbatim: now ?? "-").lineLimit(1).fixedSize()
+                change
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                IdentifierText(now ?? "-")
+                change
             }
         }
         .foregroundStyle(now == before ? Color.primary : Theme.deny)
         .readsAs(tr("Now") + ", " + (now ?? "-") + (now == before ? "" : ", " + tr("changed")))
+    }
+    @ViewBuilder private var change: some View {
+        if now != before {
+            Label("changed", systemImage: "exclamationmark.triangle.fill").labelStyle(.titleAndIcon).font(.caption.weight(.medium)).fixedSize()
+        }
     }
 }
 
