@@ -72,6 +72,18 @@ import Testing
         #expect(repository.groupName(renamed) == "My trackers" && BuiltInBlocklists.shownDetails(repository.groupMetadata[renamed]) == "Mine.")
     }
 
+    @Test("a list installed by an earlier version shows today's summary", .shippedCatalogue("de"))
+    func listsOfAnEarlierVersionShowTodaysSummary() throws {
+        let apps = try #require(BuiltInBlocklists.catalogue.first { $0.id == "apps" })
+        #expect(!apps.earlierSummaries.isEmpty)
+        for earlier in apps.earlierSummaries {
+            let repository = makeStore().repository
+            let id = try repository.addGroup(name: "Telemetry · " + apps.name, details: earlier, isBlocklist: true).id
+            repository.updateGroupMetadata(id) { $0.builtInID = apps.id }
+            #expect(BuiltInBlocklists.shownDetails(repository.groupMetadata[id]) == tr(apps.summary))
+        }
+    }
+
     @Test("a newer shipped file reaches an installed list and leaves the person's choices as they are")
     func newerShippedFileReachesAnInstalledList() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)

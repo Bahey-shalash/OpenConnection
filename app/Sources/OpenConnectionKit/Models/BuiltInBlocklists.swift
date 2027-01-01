@@ -8,6 +8,8 @@ public struct BuiltInBlocklist: Identifiable, Equatable, Sendable {
     public let name: String
     public let summary: String
     public let onByDefault: Bool
+    /// Summaries an earlier version stored with the list, in the languages it spoke. They give way to the one of today.
+    var earlierSummaries: [String] = []
 }
 
 public enum BuiltInBlocklists {
@@ -20,7 +22,9 @@ public enum BuiltInBlocklists {
         BuiltInBlocklist(id: "microsoft", name: "Microsoft Telemetry", summary: "Office, Teams, Edge and Visual Studio Code telemetry.", onByDefault: true),
         BuiltInBlocklist(id: "google", name: "Google Telemetry", summary: "Google Analytics, Firebase logging and Crashlytics.", onByDefault: true),
         BuiltInBlocklist(id: "adobe", name: "Adobe Telemetry", summary: "Adobe analytics and Creative Cloud usage reporting.", onByDefault: true),
-        BuiltInBlocklist(id: "apps", name: "Other App Telemetry", summary: "Mozilla, Unity and Slack telemetry endpoints.", onByDefault: true),
+        BuiltInBlocklist(
+            id: "apps", name: "Other App Telemetry", summary: "Usage data of Claude, Spotify, Dropbox, Zoom, Firefox, Slack and other apps.", onByDefault: true,
+            earlierSummaries: ["Mozilla, Unity and Slack telemetry endpoints.", "Telemetrie-Endpunkte von Mozilla, Unity und Slack."]),
         BuiltInBlocklist(
             id: "apple", name: "Apple Analytics", summary: "Apple analytics and ad attribution. Switch it off if an Apple feature misses something.",
             onByDefault: true)
@@ -43,7 +47,8 @@ public enum BuiltInBlocklists {
     /// The same for the sentence below the name.
     static func shownDetails(_ meta: GroupMetadata?) -> String {
         guard let meta else { return "" }
-        return item(of: meta).map { $0.summary == meta.details ? tr(meta.details) : meta.details } ?? meta.details
+        guard let list = item(of: meta), list.summary == meta.details || list.earlierSummaries.contains(meta.details) else { return meta.details }
+        return tr(list.summary)
     }
     private static func item(of meta: GroupMetadata) -> BuiltInBlocklist? { meta.builtInID.flatMap { id in catalogue.first { $0.id == id } } }
     /// The names a shipped file blocks.

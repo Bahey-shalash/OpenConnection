@@ -1,5 +1,37 @@
 # Telemetry of other common apps and engines. Default: on.
+# Only addresses that carry usage data. Left out on purpose: ab.chatgpt.com (ChatGPT), which also switches features of the app.
+# Discord reports to its main address, so a list of sites cannot stop that.
 incoming.telemetry.mozilla.org   # Firefox and Thunderbird telemetry
 cdp.cloud.unity3d.com            # Unity analytics
 perf-events.cloud.unity3d.com
 slackb.com                       # Slack client analytics
+metrics.anthropic.com            # Claude usage data
+metrics.cursor.sh                # Cursor editor
+collector.github.com             # GitHub usage data, in browsers and in apps that open GitHub pages
+collector.githubapp.com
+analytics.services.jetbrains.com # JetBrains editors
+analytics.getpostman.com         # Postman
+adeventtracker.spotify.com       # Spotify advertising events and app logs; music comes from other addresses
+adeventtrackermonitoring.spotify.com
+analytics.spotify.com
+diagnostic-reports.spotify.com
+log.spotify.com
+log2.spotify.com
+pixel.spotify.com
+pixel-static.spotify.com
+pixels.spotify.com
+pixel.byspotify.com
+beacon.dropbox.com               # Dropbox usage data; syncing uses other addresses
+telemetry.dropbox.com
+telemetry.v.dropbox.com
+log.getdropbox.com
+f-log.grammarly.io               # Grammarly event logs, one address per product
+f-log-assistant.grammarly.io
+f-log-editor.grammarly.io
+f-log-extension.grammarly.io
+f-log-mac-extension.grammarly.io
+telemetry.canva.com              # Canva
+analytics.pgncs.notion.so        # Notion
+log-gateway.zoom.us              # Zoom client logs; meetings use other addresses
+telemetry.1passwordservices.com  # 1Password
+privatestats.whatsapp.net        # WhatsApp usage statistics

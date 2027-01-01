@@ -3376,6 +3376,17 @@
         }
       }
     },
+    "Usage data of Claude, Spotify, Dropbox, Zoom, Firefox, Slack and other apps.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nutzungsdaten von Claude, Spotify, Dropbox, Zoom, Firefox, Slack und anderen Apps."
+          }
+        }
+      }
+    },
     "Use this to exchange rules, rule groups and profiles with apps that read this format. Restoring asks for an administrator password and saves a copy of what you have first.": {
       "extractionState": "manual",
       "localizations": {
@@ -6820,17 +6831,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nächste Fragen"
-          }
-        }
-      }
-    },
-    "Mozilla, Unity and Slack telemetry endpoints.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Telemetrie-Endpunkte von Mozilla, Unity und Slack."
           }
         }
       }

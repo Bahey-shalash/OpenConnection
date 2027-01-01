@@ -9,7 +9,7 @@ Plain-text domain lists that OpenConnection ships and installs as blocklists eff
 | microsoft.txt | on | Microsoft Office, Teams, Edge and Visual Studio Code telemetry |
 | google.txt | on | Google Analytics, Firebase logging and Crashlytics |
 | adobe.txt | on | Adobe analytics and Creative Cloud usage reporting |
-| apps.txt | on | Telemetry endpoints of other common apps and engines (Mozilla, Unity, Slack) |
+| apps.txt | on | Usage data of other common apps and engines, such as Claude, Cursor, GitHub, Spotify, Dropbox, Zoom, Firefox and Slack |
 | apple.txt | on | Apple analytics and ad attribution. Switch it off if an Apple feature misses something |
 
 Lists are curated by hand from public documentation and well-known blocklists. They aim at telemetry only, not ads or content: blocking them should not break an app. If something does break, switch the list off in that profile or remove the one entry, and please say so in the list's comments.
