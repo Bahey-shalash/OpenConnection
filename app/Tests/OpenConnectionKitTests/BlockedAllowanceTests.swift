@@ -53,6 +53,29 @@ import Testing
         #expect(verdicts.allowance(for: blocked(host: "other.example.net"), listed: false) == nil)
     }
 
+    @Test("a row stops offering \"Allow\", and naming a list, once the site is off the list")
+    func unblockedSiteNeedsNoAllow() throws {
+        store.mode = .silentAllow
+        var c = blocked()
+        c.ruleID = try store.repository.blockSite("tracker.example.net").id
+        #expect(verdicts.standing(of: c) == .blocked(listed: true))
+        try store.repository.delete(ruleIDs: [c.ruleID ?? ""])
+        #expect(verdicts.standing(of: c) == .allowed(nil))
+    }
+
+    @Test("a row allowed for good from the list, or from a rule, says so")
+    func rowAllowedForGoodSaysSo() throws {
+        var listed = blocked()
+        listed.ruleID = try store.repository.blockSite("tracker.example.net").id
+        verdicts.allowBlocked(listed, duration: .permanent)
+        guard case .allowed(let exception?) = verdicts.standing(of: listed) else { return #expect(Bool(false), "the exception is the answer") }
+        #expect(exception.deadline == nil)
+        let own = blocked(host: "api.example.com")
+        verdicts.allowBlocked(own, duration: .permanent)
+        guard case .allowed(let rule?) = verdicts.standing(of: own) else { return #expect(Bool(false), "the rule is the answer") }
+        #expect(rule.deadline == nil)
+    }
+
     @Test("an app blocked for now is known as blocked until the block ends")
     func blockedAppIsKnown() throws {
         verdicts.denyTemporarily(processPath: "/usr/bin/curl")

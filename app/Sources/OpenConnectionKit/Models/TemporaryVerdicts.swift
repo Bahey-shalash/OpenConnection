@@ -38,6 +38,13 @@ public struct Allowance: Equatable, Sendable {
     }
 }
 
+/// What a blocked row offers: the answer given since, nothing to do, or "Allow".
+public enum BlockedStanding: Equatable, Sendable {
+    /// Nil: no rule blocks it any more, and there is nothing to end.
+    case allowed(Allowance?)
+    case blocked(listed: Bool)
+}
+
 /// Timed allow and deny from the Control Center and the Monitor. They are ordinary rules with a five-minute `untilDate`
 /// lifetime and a recognisable origin; "Cancel Timer" deletes the rule. No service call exists for them.
 @MainActor @Observable public final class TemporaryVerdicts {
@@ -62,6 +69,20 @@ public struct Allowance: Equatable, Sendable {
             else { return nil }
             return TemporaryVerdict(id: r.id, action: r.action, title: Self.title(r), deadline: d)
         }.sorted { $0.deadline < $1.deadline }
+    }
+    /// Asked of the rules as they stand, each time the row is shown: the heading of its menu and what the menu does come from the same answer.
+    public func standing(of c: MonitorConnection) -> BlockedStanding {
+        let listed = c.host != nil && store.repository.isOnBlocklist(c)
+        if let allowance = allowance(for: c, listed: listed) { return .allowed(allowance) }
+        return isOpen(c, listed: listed) ? .allowed(nil) : .blocked(listed: listed)
+    }
+    /// Whether an "Allow" would change nothing: everything it is about gets through already.
+    private func isOpen(_ c: MonitorConnection, listed: Bool) -> Bool {
+        // What blocked it may be an entry of a list that is not loaded, which cannot be asked about.
+        if listed, store.repository.link?.holdsPartialBlocklists == true { return false }
+        let request = Self.request(for: c, duration: .permanent)
+        guard let draft = try? draft(request), let ranking = ranking(for: request) else { return false }
+        return ranking.holds(draft, for: request.connections)
     }
     /// The answer given since the connection was blocked, or nil. `listed`: a blocklist stopped it (`RuleRepository.isOnBlocklist`), which
     /// only an exception from the lists undoes. A rule from before the block is no answer to it.

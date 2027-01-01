@@ -226,37 +226,38 @@ struct AllowMenu: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(ChangeHistory.self) private var history
     let connection: MonitorConnection
-    @State private var isListed = false
     /// Clicked here just now: the word turns from "Allow" into what it did.
     @State private var justAllowed = false
     /// Written when the minutes that are left change, and read below, so that they count down and "End" leaves in time.
     @State private var now = Date.distantPast
 
     var body: some View {
-        let allowance = verdicts.allowance(for: connection, listed: isListed)
+        let standing = verdicts.standing(of: connection)
         Group {
-            if let allowance {
-                HStack(spacing: 8) {
-                    AllowedWord(arrives: justAllowed, minutes: allowance.minutesLeft(at: max(now, repository.now)))
-                    Button("End") { end(allowance) }.help("The usual rules apply again").disabled(settingsStore.editingLocked)
-                        .named(tr("End"), for: connection.displayHost)
-                }
-                .transition(.opacity)
-                // Only while something with an end is shown.
-                .task(id: allowance.deadline) {
-                    while let wait = allowance.untilNextMinute(at: repository.now) {
-                        guard (try? await monitor.feed.clock.sleep(for: wait)) != nil else { return }
-                        now = repository.now
-                    }
-                }
-            } else {
-                menu.transition(.opacity)
+            switch standing {
+            case .allowed(let allowance): allowed(allowance).transition(.opacity)
+            case .blocked(let isListed): menu(isListed: isListed).transition(.opacity)
             }
         }
-        .motion(.standard, value: allowance == nil)
-        .task(id: connection.ruleID) { isListed = connection.host != nil && repository.isOnBlocklist(connection) }
+        .motion(.standard, value: standing)
     }
-    private var menu: some View {
+    private func allowed(_ allowance: Allowance?) -> some View {
+        HStack(spacing: 8) {
+            AllowedWord(arrives: justAllowed, minutes: allowance?.minutesLeft(at: max(now, repository.now)))
+            if let allowance {
+                Button("End") { end(allowance) }.help("The usual rules apply again").disabled(settingsStore.editingLocked)
+                    .named(tr("End"), for: connection.displayHost)
+            }
+        }
+        // Only while something with an end is shown.
+        .task(id: allowance?.deadline) {
+            while let wait = allowance?.untilNextMinute(at: repository.now) {
+                guard (try? await monitor.feed.clock.sleep(for: wait)) != nil else { return }
+                now = repository.now
+            }
+        }
+    }
+    private func menu(isListed: Bool) -> some View {
         Menu("Allow") {
             // The lists hold for every app, so an exception from them does too. The menu says so before the click.
             Section(isListed ? tr("For Every App, Because a List Blocks It") : tr("For This App")) {
