@@ -64,6 +64,13 @@ actor FakeBackend: ConfigurationBackend {
     func subscriptions() async throws -> [SubscriptionInfo] { subs }
     private var refusesLists = false
     func setRefusesLists() { refusesLists = true }
+    private var losesListAnswer = false
+    /// The next list is added or removed, and the answer never comes.
+    func loseNextListAnswer() { losesListAnswer = true }
+    private func answerAboutList() throws {
+        defer { losesListAnswer = false }
+        if losesListAnswer { throw AgentClientError.timedOut }
+    }
     func addSubscription(_ d: SubscriptionDescriptor) async throws -> SubscriptionInfo {
         subscriptionCalls.append("add:\(d.url)")
         await onTheWay(.subscribe)
@@ -77,6 +84,7 @@ actor FakeBackend: ConfigurationBackend {
         }
         let info = SubscriptionInfo(descriptor: d, phase: .neverUpdated)
         subs.append(info)
+        try answerAboutList()
         return info
     }
     func removeSubscription(id: String, deleteRules: Bool) async throws -> ConfigurationRevisions {
@@ -87,6 +95,7 @@ actor FakeBackend: ConfigurationBackend {
         }
         subs.removeAll { $0.descriptor.id == id }
         revision += 1
+        try answerAboutList()
         return try await revisions()
     }
     func setSubscriptionActive(id: String, active: Bool) async throws -> SubscriptionInfo {

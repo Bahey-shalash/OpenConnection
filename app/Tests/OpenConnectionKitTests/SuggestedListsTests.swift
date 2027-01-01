@@ -68,6 +68,25 @@ import Testing
         #expect(!store.lastChangeFailed && store.syncMessage == nil)
     }
 
+    @Test("a list that was added or removed counts as that although the service's answer got lost")
+    func anAnswerThatGotLost() async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        await store.attach(backend)
+        store.settings.general.adListWanted = true
+        await backend.loseNextListAnswer()
+        try await store.mirror.addWantedAdList()
+        let added = try #require(store.mirror.status.subscriptions.first)
+        #expect(store.groupName(added.descriptor.groupID) == list.name && store.repository.has(list))
+        #expect(!store.settings.general.adListWanted, "or the next start would add a second one")
+        await backend.loseNextListAnswer()
+        try await store.mirror.removeSubscription(added, deleteRules: true)
+        #expect(store.blocklists.isEmpty && store.mirror.status.subscriptions.isEmpty)
+        let group = try store.repository.addGroup(name: "Next").id
+        await store.flushRemote()
+        #expect(store.repository.groups.map(\.id) == [group] && !store.lastChangeFailed)
+    }
+
     @Test("a wish made again for a list that is here adds no second one")
     func aSecondWishAddsNothing() async throws {
         let store = makeStore()

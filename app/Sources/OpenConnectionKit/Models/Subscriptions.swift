@@ -69,6 +69,15 @@ public enum SubscriptionText {
 extension ConfigurationMirror {
     /// What was changed here a moment ago goes to the service first. A list changes its rules, and an edit made before that would be refused.
     private func sendEdits() async { await flushOperations() }
+    /// The answer to a change of the lists, or what the service says about them afterwards when the answer got lost on its way: `done` finds in it
+    /// that the change was made.
+    private func answer<T>(_ change: () async throws -> T, orFrom backend: any ConfigurationBackend, done: ([SubscriptionInfo]) -> T?) async throws -> T {
+        do { return try await change() } catch {
+            if case AgentClientError.service = error { throw error }
+            guard let lists = try? await backend.subscriptions(), let made = done(lists) else { throw error }
+            return made
+        }
+    }
     /// Subscribes through the service. The group's name and description are app metadata, saved with the settings.
     @discardableResult public func addSubscription(
         url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true
@@ -92,7 +101,9 @@ extension ConfigurationMirror {
         let metadata = GroupMetadata(name: trimmed, kind: .subscribed, subscriptionURL: valid.absoluteString)
         repository.groupMetadata[groupID] = metadata
         do {
-            let info = try await backend.addSubscription(descriptor)
+            let info = try await answer({ try await backend.addSubscription(descriptor) }, orFrom: backend) { lists in
+                lists.first { $0.descriptor.id == descriptor.id }
+            }
             await reloadConfiguration()
             // A reload that was under way when the list was added knew no such group and dropped its name.
             if repository.groups.contains(where: { $0.id == groupID }) { repository.groupMetadata[groupID] = metadata }
@@ -112,9 +123,12 @@ extension ConfigurationMirror {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
         await sendEdits()
-        do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
-            throw StoreError.invalid(errorText(error))
-        }
+        let id = info.descriptor.id
+        do {
+            try await answer({ _ = try await backend.removeSubscription(id: id, deleteRules: deleteRules) }, orFrom: backend) { lists in
+                lists.contains { $0.descriptor.id == id } ? nil : ()
+            }
+        } catch { throw StoreError.invalid(errorText(error)) }
         if !deleteRules {
             repository.updateGroupMetadata(info.descriptor.groupID) {
                 $0.kind = .local
