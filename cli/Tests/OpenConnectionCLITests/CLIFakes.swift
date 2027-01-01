@@ -428,7 +428,8 @@ func makeEnvironment(
         currentUserID: uid, userIDForName: { $0 == "alice" ? 501 : $0 == "bob" ? 502 : nil }, clientOrigin: { origin },
         programIdentity: { path in
             guard path == "/Applications/Example.app" else { throw CLIError.failure("no program at \(path)") }
-            return ProcessIdentity(path: path + "/Contents/MacOS/Example", codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456")
+            return ProcessIdentity(
+                path: path + "/Contents/MacOS/Example", codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456", signatureTrusted: true)
         }, isAppleProgram: { $0.hasPrefix("/System/") },
         readListFile: { name, folder in
             guard let data = files[folder + "/" + name] else { throw CLIError.failure("cannot read \(name)") }

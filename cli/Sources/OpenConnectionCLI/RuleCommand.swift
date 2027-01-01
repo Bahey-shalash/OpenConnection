@@ -48,7 +48,9 @@ enum RuleCommand {
     private static func list(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let snapshot = try await ctx.service().configuration(includeBlocklistRules: false)
         let blocklists = Set((snapshot.configuration.policy.groups ?? []).filter(\.isBlocklist).map(\.id))
-        let rules = snapshot.configuration.policy.rules.filter { !($0.groupID.map(blocklists.contains) ?? false) }
+        let all = snapshot.configuration.policy.rules
+        // The JSON has every rule; the table shows a pair once, as the app does.
+        let rules = all.filter { !($0.groupID.map(blocklists.contains) ?? false) && (args.flag("json") || !all.isSecond($0.id)) }
         if args.flag("json") { return ctx.raw(try Format.json(rules)) }
         if rules.isEmpty { return ctx.out("No rules.") }
         let groups = try await GroupNames.load(from: try ctx.service(), for: snapshot.configuration.policy.groups ?? [])
@@ -119,13 +121,15 @@ enum RuleCommand {
         if let text = args.value("for") {
             rule.lifetime = Lifetime(.untilDate, deadline: ctx.env.now().addingTimeInterval(try Format.parseDuration(text)))
         }
-        rule.process = try args.value("app").map { try pattern(of: ctx.env.programIdentity($0)) }
+        let program = try args.value("app").map(ctx.env.programIdentity)
         let service = try ctx.service()
         rule.userID = args.flag("all-users") ? nil : service.principal.userID
         let revision = try await service.revisions().revision
-        _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(rule)]))
-        ctx.out("Added rule \(rule.id): \(action.rawValue) \(words[1])\(rule.process?.path.map { " for \($0)" } ?? "").")
-        if let note = rule.process?.path.flatMap(insideAnotherApp) { ctx.out(note) }
+        // As the app writes them: a block of a developer's program is two rules, by path and by signature.
+        let rules = program.map { ProgramNames($0).rules(from: rule) } ?? [rule]
+        _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: revision, operations: rules.map { .upsertRule($0) }))
+        ctx.out("Added rule \(rule.id): \(action.rawValue) \(words[1])\(program.map { " for \($0.path)" } ?? "").")
+        if let note = program.flatMap({ insideAnotherApp($0.path) }) { ctx.out(note) }
     }
     /// A rule with a program and no helper does not match the program inside another app, which is whom the filter then sees. Said for what is
     /// not an app itself.
@@ -160,13 +164,6 @@ enum RuleCommand {
         case (false, false): nil
         }
     }
-    /// The program as a rule names it: by path, and by signature where it has one.
-    private static func pattern(of process: ProcessIdentity) -> IdentityPattern {
-        IdentityPattern(
-            path: process.path, codeIdentifier: process.codeIdentifier, teamIdentifier: process.teamIdentifier,
-            requireTrustedSignature: process.teamIdentifier == nil ? nil : true)
-    }
-
     // MARK: removing and switching
 
     private static func change(_ verb: String, _ ids: [String], _ ctx: CommandContext) async throws {
@@ -177,11 +174,14 @@ enum RuleCommand {
         let missing = ids.filter { !known.contains($0) }
         guard missing.isEmpty else { throw CLIError.failure("no rule with ID " + missing.joined(separator: ", ")) }
         var seen = Set<String>()
-        let operations: [ConfigurationOperation] = ids.filter { seen.insert($0).inserted }.map {
+        let asked = ids.filter { seen.insert($0).inserted }
+        // The two rules of a pair are switched and removed together; either ID stands for both.
+        let operations: [ConfigurationOperation] = snapshot.configuration.policy.rules.withPartners(asked).map {
             verb == "remove" ? .deleteRule(id: $0) : .setRuleEnabled(id: $0, enabled: verb == "enable")
         }
+        let count = Set(asked.map { snapshot.configuration.policy.rules.isSecond($0) ? RulePair.first(of: $0) : $0 }).count
         _ = try await service.updateConfiguration(ConfigurationChange(expectedRevision: snapshot.revision, operations: operations))
         let done = verb == "remove" ? "Removed" : verb == "enable" ? "Enabled" : "Disabled"
-        ctx.out("\(done) \(operations.count) \(operations.count == 1 ? "rule" : "rules").")
+        ctx.out("\(done) \(count) \(count == 1 ? "rule" : "rules").")
     }
 }

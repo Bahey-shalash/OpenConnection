@@ -19,11 +19,18 @@ enum ProgramIdentity {
         else { return ProcessIdentity(path: unsigned) }
         let executable = (information[kSecCodeInfoMainExecutable as String] as? URL).map { realFile($0.path) ?? $0.path } ?? unsigned
         guard SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources), nil) == errSecSuccess else {
-            return ProcessIdentity(path: executable)
+            return ProcessIdentity(path: executable, signatureTrusted: false)
         }
         return ProcessIdentity(
             path: executable, codeIdentifier: information[kSecCodeInfoIdentifier as String] as? String,
-            teamIdentifier: information[kSecCodeInfoTeamIdentifier as String] as? String)
+            teamIdentifier: information[kSecCodeInfoTeamIdentifier as String] as? String, signatureTrusted: satisfies(code, "anchor apple generic"))
+    }
+
+    /// Whether the signature holds and meets the requirement.
+    private static func satisfies(_ code: SecStaticCode, _ text: String) -> Bool {
+        var requirement: SecRequirement?
+        guard SecRequirementCreateWithString(text as CFString, SecCSFlags(), &requirement) == errSecSuccess, let requirement else { return false }
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources), requirement) == errSecSuccess
     }
 
     private static func realFile(_ path: String) -> String? {

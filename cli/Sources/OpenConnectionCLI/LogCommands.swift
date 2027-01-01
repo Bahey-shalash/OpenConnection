@@ -3,16 +3,6 @@ import PolicyCore
 import PolicyWire
 
 enum LogCommands {
-    struct Filters {
-        var process: String?, host: String?, outcome: String?, rule: String?
-        init(_ args: ParsedArguments) throws {
-            process = args.value("process")
-            host = args.value("host")
-            rule = args.value("rule")
-            outcome = args.value("outcome")?.lowercased()
-            if let o = outcome, !["allowed", "denied"].contains(o) { throw CLIError.usage("--outcome must be allowed or denied") }
-        }
-    }
     static let filterOptions = [
         OptionSpec(nil, "process", value: "text", help: "Only connections whose process path, or that of the tool it ran, contains the text."),
         OptionSpec(nil, "host", value: "text", help: "Only connections whose host name or address contains the text."),
@@ -61,7 +51,7 @@ enum LogCommands {
             // Oldest first: what starts while the pages are read comes after them.
             var query = TrafficConnectionsQuery(sort: .firstSeenAscending, limit: 500)
             query.seenSince = Int64(since.timeIntervalSince1970)
-            query.ruleID = filters.rule
+            query.ruleID = filters.askedRule
             query.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
             let page = try await pages.next(query, service)
             entries += page.rows.map(entry).filter { matches($0, filters) }
@@ -95,18 +85,6 @@ enum LogCommands {
             return (rows, page.count < query.limit)
         }
     }
-    /// Whether the program's path holds the `--process` text and the host name or the address holds the `--host` text.
-    static func matches(process: String, via: String? = nil, host: String?, address: String?, _ f: Filters) -> Bool {
-        if let p = f.process, ![process, via ?? ""].contains(where: { $0.localizedCaseInsensitiveContains(p) }) { return false }
-        if let h = f.host, !((host ?? "").localizedCaseInsensitiveContains(h) || (address ?? "").localizedCaseInsensitiveContains(h)) { return false }
-        return true
-    }
-    static func matches(_ e: LogEntry, _ f: Filters) -> Bool {
-        if !matches(process: e.process, via: e.via, host: e.reportedHost ?? e.host, address: e.remote, f) { return false }
-        if let o = f.outcome, e.outcome != o { return false }
-        if let r = f.rule, e.rule != r { return false }
-        return true
-    }
     private static func program(_ path: String, via: String?) -> String { path + (via.map { " via \($0)" } ?? "") }
     private static func claim(_ name: String?) -> String { name.map { " (the program says \($0), not confirmed)" } ?? "" }
     static func text(_ e: LogEntry, zone: TimeZone) -> String {
@@ -119,7 +97,7 @@ enum LogCommands {
     }
 
     static func log(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
-        let filters = try Filters(args)
+        var filters = try Filters(args)
         let window = try Format.parseDuration(args.value("last") ?? "10m")
         let stream = args.flag("stream")
         if !stream { try refuse(args, ["interval", "count"], for: "a listing without --stream") }
@@ -127,6 +105,7 @@ enum LogCommands {
         let interval = try number(args.value("interval"), default: 2, name: "--interval")
         let maxPolls = try args.value("count").map { try count($0, "--count") }
         let service = try ctx.service()
+        try await filters.findPartner(service)
         var seen = Set<String>()
         var polls = 0
         // Fixed when the command starts: a cutoff that moved with each poll would skip what lies between two polls further apart than it.
@@ -191,7 +170,7 @@ enum LogCommands {
         _ args: ParsedArguments, filters f: Filters, since: Date?, sort: TrafficConnectionsQuery.Sort, limit: Int, offset: Int
     ) throws -> TrafficConnectionsQuery {
         var q = TrafficConnectionsQuery(sort: sort, limit: limit, offset: offset)
-        q.ruleID = f.rule
+        q.ruleID = f.askedRule
         q.outcome = f.outcome.map(TrafficOutcome.init(rawValue:))
         q.seenSince = since.map { Int64($0.timeIntervalSince1970) }
         q.minTotalBytes = try args.value("min-bytes").map(byteCount)
@@ -206,12 +185,13 @@ enum LogCommands {
         let last = end.map { Int64($0.timeIntervalSince1970) } ?? Int64.max
         var rows: [TrafficConnectionRow] = []
         var pages = Pages()
-        let sifting = filters.process != nil || filters.host != nil
+        let sifting = filters.process != nil || filters.host != nil || filters.partner != nil
         while rows.count < limit {
             let wanted = sifting ? 500 : min(500, limit - rows.count)
             let page = try await pages.next(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: 0), service)
             rows += page.rows.filter {
-                $0.lastSeen <= last && matches(process: $0.process, via: $0.via, host: $0.reportedHost ?? $0.host, address: $0.remoteAddress, filters)
+                $0.lastSeen <= last && filters.wants($0.ruleID)
+                    && matches(process: $0.process, via: $0.via, host: $0.reportedHost ?? $0.host, address: $0.remoteAddress, filters)
             }
             if page.isLast { break }
         }
@@ -232,7 +212,7 @@ enum LogCommands {
     }
 
     static func logTraffic(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
-        let filters = try Filters(args)
+        var filters = try Filters(args)
         let zone = ctx.env.timeZone
         let json = args.flag("json")
         let stream = args.flag("stream")
@@ -245,6 +225,7 @@ enum LogCommands {
             throw CLIError.usage("--geo, --top and --destinations exclude each other")
         }
         let service = try ctx.service()
+        try await filters.findPartner(service)
         if args.flag("destinations") {
             try await destinations(args, ctx, service: service, filters: filters, since: begin, json: json)
             return
