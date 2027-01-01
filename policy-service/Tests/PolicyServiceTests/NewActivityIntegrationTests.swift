@@ -62,6 +62,18 @@ struct NewActivityIntegrationTests {
         #expect(try await hub.newActivity(viewer: rig.user, TrafficNewActivityQuery()).programs.isEmpty, "three days ago is not in the last day")
     }
 
+    @Test("the address that stands for no address is not a new server")
+    func noAddressIsNoServer() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        let hub = try #require(rig.hub)
+        try await rig.admit(UUID(), address: "::")
+        try await rig.admit(UUID(), address: "0.0.0.0")
+        #expect(try await hub.newActivity(viewer: rig.user, TrafficNewActivityQuery()).programs.isEmpty)
+        try await rig.admit(UUID())
+        let found = try await hub.newActivity(viewer: rig.user, TrafficNewActivityQuery())
+        #expect(found.programs.flatMap { $0.newServers.map(\.name) } == ["203.0.113.10"])
+    }
+
     @Test("the host's tick saves a new build a minute after it was seen")
     func theTickSavesANewBuild() async throws {
         let rig = try FeedRig.make(scratch: scratch)

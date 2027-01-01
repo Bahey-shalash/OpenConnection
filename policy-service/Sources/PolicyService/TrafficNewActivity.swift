@@ -40,7 +40,9 @@ extension TrafficStatsHub {
         let scope = UserScope.visible(to: viewer, systemAccounts: systemAccounts, in: history)
         let found = history.newActivity(scope: scope, since: since, program: query.process, suffixes: PublicSuffixList.bundled) { host in
             // A name without a dot and one of multicast DNS belong to the local network.
-            IPAddressSyntax.isValid(host) ? local.isLocalTraffic(host) : !host.contains(".") || host.hasSuffix(".local")
+            // "::" and "0.0.0.0" stand for no address at all, which is no server.
+            if host == "::" || host == "0.0.0.0" { return true }
+            return IPAddressSyntax.isValid(host) ? local.isLocalTraffic(host) : !host.contains(".") || host.hasSuffix(".local")
         }
         var rows = found.programs.map { row($0, updates: updates(of: $0.program, since: since)) }
         rows += updatedOnly(history, scope, query.process, since: since, known: Set(rows.map(\.process)))
