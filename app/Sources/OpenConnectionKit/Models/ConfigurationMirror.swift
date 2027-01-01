@@ -169,7 +169,7 @@ import PolicyWire
         connectionNumber += 1
         guard case .remote(let backend) = state else { return }
         state = .away(backend)
-        settingsSync.cancelScheduled()
+        settingsSync.suspend()
         backend.setChangeHandler(nil)
         status.forgetVerification()
         completeLastEdit(with: repository.notes)
