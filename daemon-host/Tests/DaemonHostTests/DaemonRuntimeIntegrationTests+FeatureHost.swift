@@ -68,14 +68,11 @@ extension DaemonRuntimeIntegrationTests {
         let clock = existing?.clock ?? TestClock()
         let network = existing?.network ?? StubNetwork()
         let source = FakePathSource()
-        let (routers, services) = (FakeRouters(["192.168.1.1": "10:00:00:00:00:01"]), FakeNetworkServices())
+        let (routers, services, logins) = (FakeRouters(["192.168.1.1": "10:00:00:00:00:01"]), FakeNetworkServices(), FakeLoginSessions())
         var environment = HostEnvironment.testing(clock: clock, network: network)
         environment.networkSource = source
         environment.wifiNames = FakeWiFi(names: wifi)
-        environment.routers = routers
-        environment.networkServices = services
-        let logins = FakeLoginSessions()
-        environment.loginSessions = logins
+        (environment.routers, environment.networkServices, environment.loginSessions) = (routers, services, logins)
         (environment.liveness, environment.onHang) = (liveness, onHang)
         environment.generationCounter = counter ?? InMemoryGenerationCounter()
         environment.originClassifier = FixedClientOrigin(.direct)
