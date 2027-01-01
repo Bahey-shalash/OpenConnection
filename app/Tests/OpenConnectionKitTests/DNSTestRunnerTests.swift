@@ -176,3 +176,18 @@ import Testing
         #expect(try entry("serverFailure", "HTTP status 503").details == "HTTP status 503")
     }
 }
+
+/// The card of a DNS server.
+@MainActor struct DNSResolverCardTests {
+    /// The proxy remembers a server's last error for as long as it runs, and the card counts two minutes.
+    @Test("a card shows an error only while one of the lookups it counts failed")
+    func anErrorOfLongAgoIsNotShown() throws {
+        var snapshot = try FakeDNS.snapshot(queries: 10)
+        snapshot.report?.primaryResolverMetrics?.lastError = "resolver unreachable"
+        snapshot.report?.secondaryResolverMetrics?.lastError = "resolver unreachable"
+        let model = DNSDashboardModel()
+        model.apply(snapshot)
+        #expect(model.cards.map(\.failed) == [0, 1])
+        #expect(model.cards.map(\.lastError) == [nil, "The server could not be reached"])
+    }
+}

@@ -436,7 +436,9 @@ extension DNSLogEntry {
                 kind: kind, endpoint: m.serverName ?? m.endpoint, dnsProtocol: m.dnsProtocol?.rawValue, completed: m.completionCount, succeeded: m.successCount,
                 failed: m.failureCount, failovers: m.secondaryUsageCount,
                 averageMilliseconds: m.averageResponseTime.map { $0 * 1000 }, maximumMilliseconds: m.maximumResponseTime.map { $0 * 1000 },
-                running: m.runningCount, aborted: m.abortionCount, lastError: m.lastError.map(DNSLogEntry.words(for:)))
+                running: m.runningCount, aborted: m.abortionCount,
+                // The proxy never forgets its last error, so one of this morning would stand in red beside "100 % succeeded".
+                lastError: m.failureCount > 0 ? m.lastError.map(DNSLogEntry.words(for:)) : nil)
         }
         return [card(.primary, r.primaryResolverMetrics), card(.secondary, r.secondaryResolverMetrics), card(.exception, r.exceptionResolverMetrics)].compactMap
         { $0 }
