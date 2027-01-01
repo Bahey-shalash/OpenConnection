@@ -303,6 +303,7 @@ extension RuleSidebarItem {
         let shown = item.isBlocklist ? SortedEntries().rows(rows, by: blocklistOrder) : rows
         let next = Self.neighbour(of: ids, in: Array(shown.ids))
         if item == .suggestion(.expiredTemporary) {
+            try repository.guardService()
             for id in ids { repository.dismissExpired(id) }
         } else {
             try delete(Array(ids))

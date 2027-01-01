@@ -38,13 +38,19 @@ import PolicyCore
     func approve(_ ids: Set<String>) {
         let new = ids.filter { !repository.metadata(for: $0).approved }
         guard !new.isEmpty else { return }
-        repository.approve(ruleIDs: Array(new))
-        history.say(tr("%lld rules approved", count: new.count))
+        apply {
+            try repository.guardService()
+            repository.approve(ruleIDs: Array(new))
+            history.say(tr("%lld rules approved", count: new.count))
+        }
     }
     func approveAndNext(_ selection: Set<String>, _ list: [RuleRow]) {
-        guard let next = screen.approveAndNext(selection: selection, visible: list) else { return }
-        screen.select(next, in: item)
-        screen.scrollTarget = next.first
+        apply {
+            try repository.guardService()
+            guard let next = screen.approveAndNext(selection: selection, visible: list) else { return }
+            screen.select(next, in: item)
+            screen.scrollTarget = next.first
+        }
     }
     func setEnabled(_ on: Bool, _ ids: Set<String>) {
         // Switched off, a rule leaves the list of active ones.

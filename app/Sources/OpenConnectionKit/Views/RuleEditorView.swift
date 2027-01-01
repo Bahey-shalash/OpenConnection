@@ -314,8 +314,11 @@ struct RuleEditorView: View {
             EditorNotice(
                 symbol: "circle.fill", tint: .blue, title: tr("New"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")
             ) {
-                repository.approve(ruleIDs: [draft.id])
-                history.say(tr("%lld rules approved", count: 1))
+                do {
+                    try repository.guardService()
+                    repository.approve(ruleIDs: [draft.id])
+                    history.say(tr("%lld rules approved", count: 1))
+                } catch { history.say(errorText(error)) }
             }
         }
         if let rule = repository.rule(draft.id), !repository.isActive(rule) {

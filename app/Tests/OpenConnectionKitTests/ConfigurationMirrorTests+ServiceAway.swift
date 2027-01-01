@@ -64,6 +64,35 @@ extension ConfigurationMirrorTests {
         #expect(graph.store.activeProfileID == "travel" && graph.controls.notice == nil)
     }
 
+    @Test("rules approved or dismissed while the service is away are not said to be, because the service does not learn of it")
+    func approvalsWhileTheServiceIsAwayAreRefused() async throws {
+        let backend = FakeBackend(rules: [domainRule(.deny, "remote.example.com", id: "remote")])
+        await backend.setPush(false)
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        await graph.store.attach(backend)
+        graph.store.repository.markUnapprovedWhenSeen("remote")
+        graph.store.repository.expiredTemporary = [domainRule(.allow, "old.example.com", id: "old")]
+        await graph.store.pushSettingsNow()
+        graph.store.mirror.suspendRemote()
+        var problems: [String] = []
+        func actions(_ item: RuleSidebarItem) -> RuleActions {
+            RuleActions(
+                screen: graph.rulesScreen, repository: graph.store.repository, history: graph.history, item: item, report: { problems.append($0) },
+                ask: { _ in }, showScope: { _ in })
+        }
+        actions(.unapproved).approve(["remote"])
+        actions(.suggestion(.expiredTemporary)).dismiss(["old"])
+        #expect(problems == [RuleRepository.serviceAwayMessage, RuleRepository.serviceAwayMessage])
+        #expect(graph.history.said == nil && graph.history.undoName == nil)
+        #expect(graph.rulesScreen.hasUnapproved(["remote"]))
+        #expect(graph.store.repository.expiredTemporary.map(\.id) == ["old"])
+        await graph.store.attach(backend)
+        actions(.unapproved).approve(["remote"])
+        actions(.suggestion(.expiredTemporary)).dismiss(["old"])
+        #expect(!graph.rulesScreen.hasUnapproved(["remote"]))
+        #expect(graph.store.repository.expiredTemporary.isEmpty)
+    }
+
     /// Without a retry (a failed first connection or an explicit disconnect) the store goes back to the local file at once.
     @Test("a lost service without a retry returns to the local configuration")
     func lostServiceWithoutARetryReturnsToTheLocalConfiguration() async throws {
