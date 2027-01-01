@@ -3,6 +3,40 @@ import Charts
 import PolicyWire
 import PolicyCore
 
+/// How old the numbers of the page are, and why no new ones come.
+private struct ReportAge: View {
+    @Environment(DNSDashboardModel.self) private var dns
+    @Environment(Navigator.self) private var navigator
+    let proxyRuns: Bool
+    var body: some View {
+        Text(verbatim: dns.period(proxyRuns: proxyRuns)).font(.title3).foregroundStyle(.secondary)
+        if !proxyRuns {
+            BannerWithLink(text: "The DNS proxy is not running, so nothing new appears here.", button: "Open System…") {
+                navigator.open(.status())
+            }
+        } else if dns.stale {
+            Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.")
+        }
+    }
+}
+
+/// The page before the first lookup.
+private struct NoLookups: View {
+    @Environment(DNSDashboardModel.self) private var dns
+    @Environment(Navigator.self) private var navigator
+    let proxyRuns: Bool
+    var body: some View {
+        ContentUnavailableView {
+            Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
+        } description: {
+            Text(verbatim: dns.snapshot == nil ? dns.status : SettingsText.noLookups(proxyRuns: proxyRuns))
+        } actions: {
+            if !proxyRuns { Button("Open System…") { navigator.open(.status()) } }
+        }
+        .frame(maxWidth: .infinity, minHeight: 240)
+    }
+}
+
 /// What the DNS proxy did in its last two minutes: a few numbers and what it blocked. Everything technical waits under Details.
 struct DNSDashboardView: View {
     @Environment(DNSDashboardModel.self) private var dns
@@ -20,27 +54,11 @@ struct DNSDashboardView: View {
         @Bindable var dns = dns
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if dns.snapshot?.report != nil {
-                    Text(verbatim: dns.period(proxyRuns: proxyRuns)).font(.title3).foregroundStyle(.secondary)
-                    if !proxyRuns {
-                        BannerWithLink(text: "The DNS proxy is not running, so nothing new appears here.", button: "Open System…") {
-                            navigator.open(.status())
-                        }
-                    } else if dns.stale {
-                        Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.")
-                    }
-                }
+                if dns.snapshot?.report != nil { ReportAge(proxyRuns: proxyRuns) }
                 if dns.reading, dns.snapshot == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 240)
                 } else if dns.snapshot?.report == nil {
-                    ContentUnavailableView {
-                        Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
-                    } description: {
-                        Text(verbatim: dns.snapshot == nil ? dns.status : SettingsText.noLookups(proxyRuns: proxyRuns))
-                    } actions: {
-                        if !proxyRuns { Button("Open System…") { navigator.open(.status()) } }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 240)
+                    NoLookups(proxyRuns: proxyRuns)
                 } else {
                     summaryTiles
                     blockedCard
@@ -310,7 +328,7 @@ struct DNSDashboardView: View {
             if c.running > 0 || c.aborted > 0 { ValueLine("Running / aborted", "\(c.running) / \(c.aborted)") }
             if let err = c.lastError {
                 Label {
-                    Text(err).lineLimit(3)
+                    Text(verbatim: err).lineLimit(3)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }.font(.caption).foregroundStyle(Theme.deny)
