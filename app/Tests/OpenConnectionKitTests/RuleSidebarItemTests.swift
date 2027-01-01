@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import Testing
 
 @testable import OpenConnectionKit
@@ -44,6 +45,23 @@ struct RuleSidebarItemTests {
         #expect(RuleSidebarItem.all.countText(1) == tr("1 rule"))
         #expect(RuleSidebarItem.blocklist("x").countText(1) == tr("1 entry"))
         #expect(RuleSidebarItem.blocklist("x").countText(2).hasSuffix(tr("entries")))
+    }
+
+    @Test("the empty list of new rules names the rules that wait there, not every answer")
+    func emptyListOfNewRulesNamesWhatWaits() {
+        let setting = AppSettings().advanced.markNewRulesUnapproved
+        func waits(automatic: Bool) -> Bool {
+            LifetimeOption.alertOptions.contains { lifetime in
+                var choice = AlertChoice()
+                choice.lifetime = lifetime
+                return !AlertRuleBuilder.approval(for: choice, automatic: automatic, markNewRulesUnapproved: setting)
+            }
+        }
+        #expect(!waits(automatic: false), "a rule from the person's own answer is approved")
+        #expect(waits(automatic: true))
+        let hint = RuleSidebarItem.unapproved.emptyHint
+        #expect(!hint.contains("from your answers"))
+        #expect(hint.contains("nobody answered"))
     }
 
     @Test("new rules join the group or profile of the list")

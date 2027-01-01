@@ -1402,6 +1402,17 @@
         }
       }
     },
+    "Rules made because nobody answered a question wait here until you approve them. In Settings under Advanced you can let other new rules wait here too.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Regeln, die entstanden sind, weil niemand eine Frage beantwortet hat, warten hier, bis Sie sie freigeben. In den Einstellungen unter „Erweitert“ können Sie auch andere neue Regeln hier warten lassen."
+          }
+        }
+      }
+    },
     "Rules that belong to other users and do not apply to you: %lld.": {
       "extractionState": "manual",
       "localizations": {
@@ -8962,17 +8973,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Regeln, die eine App nur an ihrem Speicherort erkennen, sodass eine ausgetauschte Kopie nicht auffiele."
-          }
-        }
-      }
-    },
-    "Rules made from your answers wait here until you approve them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Regeln aus Ihren Antworten warten hier, bis Sie sie freigeben."
           }
         }
       }
@@ -26825,6 +26825,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ konnte nicht gesichert werden. %@"
+          }
+        }
+      }
+    },
+    "%@ could not be turned off: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ konnte nicht ausgeschaltet werden: %@"
           }
         }
       }

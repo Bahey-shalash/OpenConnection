@@ -40,7 +40,12 @@ extension RuleSidebarItem {
     }
     public var emptyHint: String {
         switch self {
-        case .unapproved: tr("Rules made from your answers wait here until you approve them.")
+        case .unapproved:
+            tr(
+                """
+                Rules made because nobody answered a question wait here until you approve them. In Settings under Advanced you can let other \
+                new rules wait here too.
+                """)
         case .temporary: tr("Set a time limit in a rule or when you answer a question to make one.")
         case .group, .profile: tr("Add one here, or drag rules onto its name in All Rules.")
         case .blocklist: tr("Import a file with one site per line.")
