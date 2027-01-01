@@ -29,7 +29,10 @@ enum BackupSettings {
     /// The `globalDefaults` of a file as members of a settings object: the app's key becomes `settings`, with what the file may not set
     /// taken from `current`. A file that has `settings` itself was made here and needs no such copy.
     static func members(of defaults: JSONValue, over current: JSONValue) -> JSONValue {
-        guard case .object(var members) = defaults, let carried = members.removeValue(forKey: appKey) else { return defaults }
+        guard case .object(var members) = defaults else { return defaults }
+        // The app's notes on its own lists, for a restore in the app.
+        members["openconnection-lists"] = nil
+        guard let carried = members.removeValue(forKey: appKey) else { return .object(members) }
         guard members["settings"] == nil, case .object = carried else { return .object(members) }
         var settings = carried
         for key in kept { settings.set(key, to: current.lookup("settings." + key)) }

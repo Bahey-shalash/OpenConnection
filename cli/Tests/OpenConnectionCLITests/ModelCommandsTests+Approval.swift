@@ -52,4 +52,14 @@ extension ModelCommandsTests {
         #expect(run.status == 0, "\(run.err)")
         #expect(try approvals(target) == [id: true])
     }
+
+    /// `openconnection-lists` is for a restore in the app. Among the settings it would stay and go into every later backup made here.
+    @Test("the notes of the app on its own lists do not become settings", arguments: [#"{"openconnection-settings":{}}"#, #"{"settings":{}}"#])
+    func theNotesOnShippedListsAreNotSettings(file: String) throws {
+        var defaults = try JSONValue.parse(Data(file.utf8))
+        defaults.set("openconnection-lists", to: .object(["apple": .object(["shippedNames": .array([])])]))
+        let members = BackupSettings.members(of: defaults, over: .object([:]))
+        #expect(members.lookup("openconnection-lists") == nil)
+        #expect(members.lookup("settings") != nil)
+    }
 }
