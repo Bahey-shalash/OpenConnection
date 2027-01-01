@@ -89,7 +89,8 @@ struct SubscriptionCard: View {
                     Text(value: counts.joined(separator: " · "), of: "Parsed")
                 }
             }
-            if info.descriptor.disableNewAllowRules {
+            // A blocklist has no allow rules, although the wish is stored with it.
+            if info.descriptor.kind != .blocklist, info.descriptor.disableNewAllowRules {
                 GridRow {
                     Text("Review").foregroundStyle(.secondary).accessibilityHidden(true)
                     Text("New allow rules arrive disabled.")
