@@ -238,8 +238,6 @@ private struct MonitorRowInspector: View {
 
     var body: some View {
         let facts = MonitorRowFacts(row: row, records: monitor.records(for: row))
-        let records = facts.records
-        let shown = facts.shown
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Button(monitor.geo.hasSelection ? "Show Place" : "Show Summary", action: showSummary).buttonStyle(.link)
@@ -271,26 +269,7 @@ private struct MonitorRowInspector: View {
                 }
                 InspectorSection("Rules", collapsed: $collapsed) { rulesSection(facts) }
                 if let signed = facts.signedPath { InspectorSection("Code Signature", collapsed: $collapsed) { CodeSignatureFacts(path: signed) } }
-                InspectorSection("Connection Details", collapsed: $collapsed) {
-                    Fact("Allowed / blocked", "\(row.allowed) / \(row.denied)")
-                    if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
-                    ForEach(Array(shown)) { r in
-                        VStack(alignment: .leading, spacing: 1) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                                Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
-                                    r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
-                            }.accessibilityElement(children: .combine)
-                            WhyButton(connection: r).buttonStyle(.link).font(.caption)
-                            if r.host == nil, let a = r.assertedHostname {
-                                Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
-                            }
-                        }.padding(.top, Theme.Spacing.pt2)
-                    }
-                    if records.count > shown.count {
-                        Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.quiet)
-                    }
-                }
+                details(facts)
                 InspectorSection("Geographic Information", collapsed: $collapsed) {
                     if facts.places.isEmpty { Text("No location is known for these places.").font(.caption).foregroundStyle(.quiet) }
                     ForEach(facts.places.prefix(MonitorRowFacts.shownPlaces), id: \.name) { place in
@@ -311,6 +290,29 @@ private struct MonitorRowInspector: View {
                 signatures = [:]
                 for path in [facts.processPath, row.via].compactMap({ $0 }) { signatures[path] = await CodeSignatureInfo.load(path: path) }
             }
+    }
+
+    private func details(_ facts: MonitorRowFacts) -> some View {
+        InspectorSection("Connection Details", collapsed: $collapsed) {
+            Fact("Allowed / blocked", "\(row.allowed) / \(row.denied)")
+            if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
+            ForEach(Array(facts.shown)) { r in
+                VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
+                            r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
+                    }.accessibilityElement(children: .combine)
+                    WhyButton(connection: r).buttonStyle(.link).font(.caption)
+                    if r.host == nil, let a = r.assertedHostname {
+                        Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
+                    }
+                }.padding(.top, Theme.Spacing.pt2)
+            }
+            if facts.records.count > facts.shown.count {
+                Text("\(facts.records.count - facts.shown.count) more in the connection log.").font(.caption).foregroundStyle(.quiet)
+            }
+        }
     }
 
     /// The rules that decided these connections and the rules written for this program, each with a verdict dot, then the
