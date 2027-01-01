@@ -41,7 +41,7 @@ struct AlertConnectionDetails: View {
         }
         .padding(Theme.Spacing.pt10).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.cardCorner))
     }
-    /// Who is asking, as LuLu shows it: the helper, the chain of parent processes, the signer, and a VirusTotal lookup.
+    /// Who is asking: the helper, the chain of parent processes, the signer, and a VirusTotal lookup.
     private var origin: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
