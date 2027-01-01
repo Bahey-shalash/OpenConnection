@@ -5,6 +5,7 @@ import PolicyWire
 struct DNSPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(DNSTestRunner.self) private var dnsTest
     @Environment(DNSSettingsFollower.self) private var dnsSettings
     @Environment(RuleRepository.self) private var repository
@@ -19,7 +20,7 @@ struct DNSPane: View {
         let encrypting = dns.isEncrypting(activeProfileID: repository.activeProfileID)
         PaneScaffold(.dns) {
             VStack(alignment: .leading, spacing: 22) {
-                if !activation.state(.dnsProxy).isActive {
+                if !activation.shownState(.dnsProxy, protection: controls.protection).isActive {
                     BannerWithLink(text: "The DNS proxy is not running. What you set here is kept until it runs.", button: "Open System…") {
                         navigator.open(.status())
                     }
@@ -28,7 +29,7 @@ struct DNSPane: View {
                 if let message = mirror.syncMessage { Banner(text: message).spoken(tr(message)) }
                 lookupsSection(encrypting: encrypting)
                 // Without encryption every lookup goes where macOS sends it, so there is nothing to choose.
-                if dns.enabled { encryptionSections(encrypting: encrypting).transition(.card) }
+                if dns.enabled { encryptionSections.transition(.card) }
             }
         }
         .motion(.standard, value: dns.enabled)
@@ -60,11 +61,14 @@ struct DNSPane: View {
         }
     }
     private func showDNSPage(tab: Int) { navigator.open(.dns, narrowing: { [lookups] in lookups.tab = tab }) }
-    @ViewBuilder private func encryptionSections(encrypting: Bool) -> some View {
+    private func status(isBackup: Bool, profile: String? = nil) -> ResolverStatus? {
+        dnsSettings.status(isBackup: isBackup, profile: profile, in: settingsStore.settings.dns, activeProfileID: repository.activeProfileID)
+    }
+    @ViewBuilder private var encryptionSections: some View {
         @Bindable var store = settingsStore
         let dns = store.settings.dns
         CardSection("DNS Server") {
-            ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: dnsSettings.status(isBackup: false, encrypting: encrypting))
+            ResolverEditor(choice: $store.settings.dns.primary, number: 1, status: status(isBackup: false))
         }
         CardSection("Backup DNS Server") {
             Toggle(
@@ -78,7 +82,7 @@ struct DNSPane: View {
                 VStack(alignment: .leading, spacing: 8) {
                     ResolverEditor(
                         choice: Binding(get: { store.settings.dns.secondary ?? DNSResolverChoice() }, set: { store.settings.dns.secondary = $0 }),
-                        number: 2, status: dnsSettings.status(isBackup: true, encrypting: encrypting))
+                        number: 2, status: status(isBackup: true))
                     Note("Used when the first server fails or takes longer than 200 ms.")
                 }
             }
@@ -90,7 +94,7 @@ struct DNSPane: View {
                 Note("While a profile is on, it can turn encryption off or use its own DNS server. Its own exceptions apply as well.")
             }
         }
-        let problems = dns.problems(knownProfileIDs: Set(repository.profiles.map(\.id)))
+        let problems = dns.problems(profileNames: Dictionary(repository.profiles.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first }))
         if !problems.isEmpty {
             CardSection("Needs attention") { ForEach(problems, id: \.self) { Text($0).font(.callout).foregroundStyle(Theme.deny) } }
         }
@@ -172,7 +176,7 @@ struct DNSPane: View {
                 Picker(
                     p.name,
                     selection: Binding(
-                        get: { store.settings.dns.mode(forProfile: p.id) }, set: { store.settings.dns.setMode($0, forProfile: p.id) }
+                        get: { store.settings.dns.mode(forProfile: p.id) }, set: { store.setDNSMode($0, forProfile: p.id) }
                     ).moving(.standard)
                 ) {
                     Text("Same as other profiles").tag(DNSProfileMode.base)
@@ -184,7 +188,8 @@ struct DNSPane: View {
                 ResolverEditor(
                     choice: Binding(
                         get: { store.settings.dns.profileResolvers[p.id]?.primary ?? DNSResolverChoice() },
-                        set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: nil)
+                        set: { store.settings.dns.profileResolvers[p.id]?.primary = $0 }), number: 1, status: status(isBackup: false, profile: p.id),
+                    profile: p.id)
                 Toggle(
                     "Backup server for \(p.name)",
                     isOn: Binding(
@@ -196,7 +201,8 @@ struct DNSPane: View {
                     ResolverEditor(
                         choice: Binding(
                             get: { store.settings.dns.profileResolvers[p.id]?.secondary ?? DNSResolverChoice() },
-                            set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 }), number: 2, status: nil)
+                            set: { store.settings.dns.profileResolvers[p.id]?.secondary = $0 }), number: 2, status: status(isBackup: true, profile: p.id),
+                        profile: p.id)
                 }
             }
         }
@@ -205,9 +211,12 @@ struct DNSPane: View {
 
 /// One resolver: [number] [provider popup] [protocol popup] [status], and the extra fields of a custom resolver below.
 private struct ResolverEditor: View {
+    @Environment(SettingsStore.self) private var settingsStore
     @Binding var choice: DNSResolverChoice
     var number: Int
     var status: ResolverStatus?
+    /// The profile whose own server this is.
+    var profile: String?
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -216,12 +225,9 @@ private struct ResolverEditor: View {
                     selection: Binding(
                         get: { choice.preset ?? "custom" },
                         set: { v in
-                            if v == "custom" {
-                                choice.preset = nil
-                            } else if let p = DNSPresets.all.first(where: { $0.name == v }) {
-                                choice.preset = v
-                                if !p.protocols.contains(choice.dnsProtocol) { choice.dnsProtocol = p.protocols[0] }
-                            }
+                            var next = choice
+                            settingsStore.choose(server: v == "custom" ? nil : v, for: &next, at: "\(profile ?? "")/\(number)")
+                            choice = next
                         }
                     ).moving(.standard)
                 ) {
@@ -245,8 +251,10 @@ private struct ResolverEditor: View {
                     field("IP address to reach it by (optional, for servers given by name)") {
                         TextField("", text: Binding(get: { choice.bootstrapAddress ?? "" }, set: { choice.bootstrapAddress = $0.isEmpty ? nil : $0 }))
                     }
-                    field("Server port") {
-                        TextField("", value: $choice.port, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
+                    if choice.hasPortField {
+                        field("Server port") {
+                            TextField("", value: $choice.typedPort, format: .number.grouping(.never), prompt: Text("Default \(choice.dnsProtocol.defaultPort)"))
+                        }
                     }
                     if choice.dnsProtocol == .https { field("Server URL") { TextField("", text: $choice.url) } }
                     if choice.dnsProtocol.isEncrypted { field("Server SPKI pin (base64 SHA-256, optional)") { TextField("", text: $choice.spkiBase64) } }
@@ -322,7 +330,7 @@ struct DNSExceptionSheet: View {
                     Picker("Counts", selection: $profileID) {
                         Text("In every profile").tag(String?.none)
                         ForEach(repository.shownProfiles, id: \.id) { Text("Only in \($0.name)").tag(String?.some($0.id)) }
-                    }.labelsHidden().fixedSize()
+                    }.fitsItsRow().labelsHidden()
                 }
             }
         } buttons: {

@@ -44,6 +44,19 @@ struct ProgramBuildLogTests {
         #expect(!files.exists(url), "nothing new since")
     }
 
+    @Test("a write that fails is tried again a while later")
+    func aFailedWriteIsTriedAgain() throws {
+        let log = try log()
+        log.note(program: "/a", codeHash: Data([1]), at: 10)
+        files.failNext(.replace, at: url)
+        #expect(throws: (any Error).self) { try log.saveBuildsNoted(upTo: 100) }
+        try log.saveBuildsNoted(upTo: 100)
+        #expect(!files.exists(url), "not at once, or a full disk would be written to without a pause")
+        try log.saveBuildsNoted(upTo: 1_000)
+        #expect(files.exists(url))
+        #expect(log.unsavedSince == nil)
+    }
+
     @Test("the record survives a restart, sealed, and a file that cannot be read starts it anew")
     func theRecordSurvivesARestart() throws {
         let first = try log()

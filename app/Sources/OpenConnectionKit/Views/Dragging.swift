@@ -40,11 +40,11 @@ extension View {
     }
 
     /// A sidebar row that opens while something is held over it that its page can take, so that a drag can go on there. What the row `takes`
-    /// can be dropped on the row itself: only then does it light up. Nothing happens for anything else.
+    /// can be dropped on the row itself: only then does it light up. Nothing happens for anything else. `address` is as in `takes`.
     func opensUnderDrag(
-        for kinds: Set<Carried.Kind>, open: @escaping () -> Void, takes: Set<Carried.Kind> = [], isOff: Bool = false,
+        for kinds: Set<Carried.Kind>, open: @escaping () -> Void, takes: Set<Carried.Kind> = [], isOff: Bool = false, address: AddressDrop? = nil,
         _ take: @escaping ([Carried]) -> Void = { _ in }
-    ) -> some View { modifier(SpringLoaded(kinds: kinds, open: open, takes: isOff ? [] : takes, take: take)) }
+    ) -> some View { modifier(SpringLoaded(kinds: kinds, open: open, takes: isOff ? [] : takes, address: isOff ? nil : address, take: take)) }
 }
 
 /// What a place does with a whole web address, and which ones it wants.
@@ -52,7 +52,19 @@ struct AddressDrop {
     var matches: (URL) -> Bool
     var take: (URL) -> Void
 
+    /// The address of a list, which is offered as a list: the site it comes from would be blocked otherwise.
+    static func list(_ offer: @escaping (_ address: String) -> Void) -> AddressDrop {
+        AddressDrop(matches: ListAddress.isList, take: { offer($0.absoluteString) })
+    }
     @MainActor func wanted(on pasteboard: NSPasteboard) -> URL? { Carried.webAddress(on: pasteboard).flatMap { matches($0) ? $0 : nil } }
+    /// Takes the address that was dropped, when this place wants it whole.
+    @MainActor func took(from pasteboard: NSPasteboard) -> Bool {
+        guard let url = wanted(on: pasteboard) else { return false }
+        take(url)
+        // A question about the address follows, and it would open behind the browser.
+        NSApp.activate()
+        return true
+    }
 }
 
 extension Carried {
@@ -193,13 +205,7 @@ private struct DropPlace: ViewModifier {
         func dropExited(info: DropInfo) { isTargeted = false }
         func performDrop(info: DropInfo) -> Bool {
             isTargeted = false
-            if let address, let url = address.wanted(on: NSPasteboard(name: .drag)) {
-                address.take(url)
-                // A question about the address follows, and it would open behind the browser.
-                NSApp.activate()
-                return true
-            }
-            return info.read(accepting, take)
+            return address?.took(from: NSPasteboard(name: .drag)) == true || info.read(accepting, take)
         }
     }
 }
@@ -211,6 +217,7 @@ private struct SpringLoaded: ViewModifier {
     let kinds: Set<Carried.Kind>
     let open: () -> Void
     let takes: Set<Carried.Kind>
+    let address: AddressDrop?
     let take: ([Carried]) -> Void
     @State private var hover: Hover?
 
@@ -219,7 +226,7 @@ private struct SpringLoaded: ViewModifier {
 
     func body(content: Content) -> some View {
         content.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            .onDrop(of: DropInfo.types, delegate: Delegate(kinds: kinds, takes: takes, hover: $hover, take: take))
+            .onDrop(of: DropInfo.types, delegate: Delegate(kinds: kinds, takes: takes, address: address, hover: $hover, take: take))
             .background {
                 if let hover {
                     RoundedRectangle(cornerRadius: Theme.Radius.pt6).fill(Color.accentColor.opacity(hover == .takes ? 0.25 : 0))
@@ -238,6 +245,7 @@ private struct SpringLoaded: ViewModifier {
     private struct Delegate: DropDelegate {
         let kinds: Set<Carried.Kind>
         let takes: Set<Carried.Kind>
+        let address: AddressDrop?
         @Binding var hover: Hover?
         let take: ([Carried]) -> Void
 
@@ -247,7 +255,7 @@ private struct SpringLoaded: ViewModifier {
         func dropUpdated(info: DropInfo) -> DropProposal? { DropProposal(operation: hover == .takes ? .copy : .cancel) }
         func performDrop(info: DropInfo) -> Bool {
             hover = nil
-            return info.read(takes, take)
+            return address?.took(from: NSPasteboard(name: .drag)) == true || info.read(takes, take)
         }
     }
 }

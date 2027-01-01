@@ -72,6 +72,8 @@ public struct DestinationsScreenState {
     public var sortOrder = [KeyPathComparator(\DestinationRow.lastSeen, order: .reverse)] { didSet { heldOrder = nil } }
     public private(set) var statuses: [String: DestinationStatus] = [:]
     public private(set) var statusesReady = false
+    /// Counts what came and went of the statuses, so that rows made with them can be kept without comparing them.
+    private(set) var statusRevision = 0
     public var error: String?
     /// The rows' order while the person is on the list, so that nothing moves under the pointer.
     public private(set) var heldOrder: [String]?
@@ -88,12 +90,14 @@ public struct DestinationsScreenState {
     public mutating func receive(statuses: [String: DestinationStatus]) {
         self.statuses = statuses
         statusesReady = true
+        statusRevision += 1
     }
     /// Lets go of the statuses. The list says nothing about its places until they are worked out again.
     mutating func forgetStatuses() {
         statuses = [:]
         statusesReady = false
         heldOrder = nil
+        statusRevision += 1
     }
     /// Whether these statuses are other ones than the page shows. The page and all its rows are laid out again with each it receives.
     func isNews(_ new: [String: DestinationStatus]) -> Bool { !statusesReady || new != statuses }
@@ -121,7 +125,8 @@ public struct DestinationsScreenState {
             if let countryFilter, row.record.country != countryFilter { return false }
             if q.isEmpty { return true }
             let r = row.record
-            return ([r.processPath, r.destination, r.country ?? "", r.city ?? "", row.place] + r.addresses).contains { $0.lowercased().contains(q) }
+            let fields = [row.program, r.processPath, r.destination, r.country ?? "", r.city ?? "", row.place]
+            return (fields + r.addresses).contains { $0.lowercased().contains(q) }
         }.sorted(using: sortOrder)
         guard let heldOrder else { return sorted }
         let places = Dictionary(heldOrder.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { a, _ in a })
@@ -154,7 +159,10 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     public let log: DestinationLog
     public var state = DestinationsScreenState()
     public var selection = Set<String>()
+    @ObservationIgnored let kept = KeptDestinations()
     public var showsInspector = false
+    /// Reads a program's signature. Set by tests, which have no programs to read.
+    @ObservationIgnored var readSignature: (String) async -> CodeSignatureInfo? = { await CodeSignatureInfo.load(path: $0) }
     /// "Export History…" was picked in the menu bar. The page takes it once it shows.
     var wantsExport = false
     private let history: ChangeHistory
@@ -178,7 +186,23 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
 
     /// The picked places among the listed ones. What a search or a filter hides is not acted on.
-    public func listedSelection(_ rows: [DestinationRow]) -> [DestinationRecord] { rows.filter { selection.contains($0.id) }.map(\.record) }
+    public func listedSelection(_ rows: [DestinationRow]) -> [DestinationRecord] { Self.picked(selection, of: rows) }
+    /// The places with these keys, in the order of the list.
+    static func picked(_ ids: Set<String>, of rows: [DestinationRow]) -> [DestinationRecord] { rows.filter { ids.contains($0.id) }.map(\.record) }
+
+    // MARK: what the list shows
+
+    /// Every recorded place with its status, and what the page counts and offers from them.
+    var everything: DestinationTotals { kept.everything(of: log, state: state) }
+    /// The rows the list shows now.
+    var shown: [DestinationRow] { kept.shown(of: log, screen: self, now: repository.now) }
+    /// `listedSelection` of the rows shown.
+    var shownSelection: [DestinationRecord] { kept.picked(of: self, among: shown) }
+    /// No window is open: what was worked out goes with the statuses.
+    func rest() {
+        state.forgetStatuses()
+        kept.forget()
+    }
 
     // MARK: while the screen shows
 
@@ -202,15 +226,25 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         let config = repository.configuration
         let profile = repository.activeProfileID
         let names = repository.shownGroupNames
+        let ranges = repository.settings.monitor.additionalLocalRanges
         let now = repository.now
-        return await Task.detached(priority: .utility) {
-            DestinationStatus.evaluate(records, configuration: config, profileID: profile, groupNames: names, at: now)
+        // Most rules that an alert made name a signed app by its signature and not by its path.
+        var subjects: [String: AppSubject] = [:]
+        for path in Set(records.map(\.processPath)) {
+            subjects[path] = AppSubject(path: path, signature: await readSignature(path)).recognised(as: repository.seenPrograms[path])
+        }
+        return await Task.detached(priority: .utility) { [subjects] in
+            DestinationStatus.evaluate(
+                records, configuration: config, profileID: profile, groupNames: names, subjects: subjects, localRanges: ranges, at: now)
         }.value
     }
     /// Delivers the statuses now and about every ten seconds until cancelled, each time with the places that are new since.
     public func keepStatusesFresh(_ deliver: ([String: DestinationStatus]) -> Void) async {
         while !Task.isCancelled {
-            deliver(await evaluateStatuses())
+            let statuses = await evaluateStatuses()
+            // A change of the rules ends this task and starts another, whose answer must not be overwritten.
+            guard !Task.isCancelled else { return }
+            deliver(statuses)
             guard (try? await clock.sleep(for: Self.statusInterval)) != nil else { return }
             await log.refreshNewest()
         }
@@ -249,7 +283,9 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         }
     }
     /// The country menu's choices, by name.
-    public static func countries(in rows: [DestinationRow]) -> [String] { Set(rows.compactMap(\.record.country)).sorted { countryName($0) < countryName($1) } }
+    public static func countries(in rows: [DestinationRow]) -> [String] {
+        Set(rows.compactMap(\.record.country)).sorted { countryName($0).localizedStandardCompare(countryName($1)) == .orderedAscending }
+    }
     /// The inspector's label and value lines for one record.
     public func facts(_ r: DestinationRecord) -> [(String, String)] {
         var f: [(String, String)] = [(tr("App"), r.processPath), (tr("Site"), r.destination)]
@@ -257,8 +293,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
         if !r.ports.isEmpty { f.append((tr("Ports"), r.ports.map(String.init).joined(separator: ", "))) }
         f.append((tr("Location"), Self.place(r)))
         f.append((tr("Connections"), r.connections.formatted() + (r.denied > 0 ? " (" + String(format: tr("%d blocked"), r.denied) + ")" : "")))
-        f.append((tr("Sent"), ByteFormat.file(r.bytesSent)))
-        f.append((tr("Received"), ByteFormat.file(r.bytesReceived)))
+        f.append((tr("Sent"), r.isAmountUnknown ? tr("Not known") : ByteFormat.file(r.bytesSent)))
+        f.append((tr("Received"), r.isAmountUnknown ? tr("Not known") : ByteFormat.file(r.bytesReceived)))
         f.append((tr("First seen"), r.firstSeen.formatted(date: .abbreviated, time: .standard)))
         f.append((tr("Last seen"), r.lastSeen.formatted(date: .abbreviated, time: .standard)))
         f.append((tr("What happened"), Self.verdictText(r.lastOutcome)))
@@ -276,11 +312,18 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     // MARK: actions
 
     /// Makes a change that can be taken back and says what was done, also when everything was that way already.
-    private func run(_ name: String, _ success: String, _ work: () throws -> Void) -> DestinationActionOutcome {
+    private func run(_ name: String, _ success: String, blocking sites: [String] = [], _ work: () throws -> Void) -> DestinationActionOutcome {
         do {
-            try history.perform(name, saying: success) { try work() }
-            if history.said?.text != success { history.say(success) }
-            return .done(success)
+            var said = sites.isEmpty ? success : repository.saying(success, blocking: sites)
+            let blocked = said
+            try history.perform(
+                name,
+                telling: { _ in
+                    if !sites.isEmpty { said = repository.told(blocked, blocked: sites) }
+                    return said
+                }, work)
+            if history.said?.text != said { history.say(said) }
+            return .done(said)
         } catch { return .failed(errorText(error)) }
     }
     public func blockForEveryApp(_ records: [DestinationRecord]) -> DestinationActionOutcome {
@@ -289,7 +332,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             tr("Block for Every App"),
             servers.count == 1
                 ? String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), servers[0])
-                : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), servers.count)
+                : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), servers.count),
+            blocking: servers
         ) {
             for s in servers { try repository.blockSite(s) }
         }

@@ -42,4 +42,14 @@ struct ContentSnifferTests {
         #expect(body.count > 4096)
         #expect(try ContentSniffer.detect(body, contentType: nil) == .addressList)
     }
+
+    @Test("an address list is recognised behind a header of comments longer than the sniffed head")
+    func addressListBehindALongCommentHeader() throws {
+        let header = String(repeating: "# about this list and where it comes from\n", count: 200)
+        let body = header + "1.2.3.4\n10.20.0.0/16\n2001:db8::1\n"
+        #expect(header.utf8.count > 4096)
+        #expect(try detect(body) == .addressList)
+        #expect(try detect(header.replacingOccurrences(of: "\n", with: "\r\n") + "1.2.3.4\r\n") == .addressList)
+        #expect(try detect(header + "ads.example.com\n") == .domainList)
+    }
 }

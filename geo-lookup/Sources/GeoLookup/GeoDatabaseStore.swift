@@ -167,45 +167,104 @@ public final class GeoDatabaseStore: GeoStoring {
         }
     }
 
-    /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). nil when none is usable.
+    /// The database to use: the current file, else the previous one, else the shipped seed (installed on the way). A seed of a later month
+    /// than the file in place (the app was updated) is installed over it. nil when none is usable.
+    /// The install record is left naming that database: the updater goes by its month, and a record left over from a file that is gone
+    /// would keep that month from being fetched again.
     public func openCurrent() -> GeoDatabase? {
         memory.withLock { memory in
-            let recorded = readState(&memory)
-            if let database = open(currentURL, vouchedBy: recorded.installed) { return database }
-            if let database = open(previousURL, vouchedBy: recorded.previous) { return database }
-            return seed.flatMap { installSeed($0, recorded: recorded, &memory) }
+            let installed = openInstalled(&memory)
+            if let seed, installed.map({ isNewer(seed, than: $0) }) ?? true,
+                let database = installSeed(seed, recorded: readState(&memory), &memory)
+            {
+                return database
+            }
+            var state = readState(&memory)
+            if installed == nil, state.installed != nil {
+                state.installed = nil
+                note(state, &memory)
+            }
+            return installed
+        }
+    }
+
+    private func isNewer(_ seed: URL, than database: GeoDatabase) -> Bool {
+        GeoSeedFile.datasetSeconds(seed).map { $0 > Int64(database.datasetDate.timeIntervalSince1970) } ?? false
+    }
+
+    private func openInstalled(_ memory: inout Memory) -> GeoDatabase? {
+        var state = readState(&memory)
+        if let database = open(currentURL, vouchedBy: state.installed) {
+            if state.installed?.fileSHA256 != database.contentSHA256 {
+                state.installed = installRecord(of: database)
+                note(state, &memory)
+            }
+            return database
+        }
+        guard let database = open(previousURL, vouchedBy: state.previous) else { return nil }
+        // The unusable file goes, so that the next install does not keep it as the previous one in place of this one.
+        do {
+            try fileSystem.move(previousURL, to: currentURL)
+            state.previous = nil
+        } catch {
+            log("The previous database could not be made the current one")
+        }
+        state.installed = installRecord(of: database)
+        note(state, &memory)
+        return database
+    }
+
+    private func installRecord(of database: GeoDatabase) -> GeoInstallRecord {
+        GeoInstallRecord(
+            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
+            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
+    }
+
+    /// Writes the state, and keeps it in memory when that fails.
+    private func note(_ state: GeoState, _ memory: inout Memory) {
+        do {
+            try writeState(state, &memory)
+            memory.unsaved = nil
+        } catch {
+            memory.unsaved = state
+            log("The record of the database in use could not be written; it is kept in memory")
         }
     }
 
     /// Copies the shipped database into the directory and opens the copy. The app's owner may be able to write in the app, and the daemon
-    /// runs as root, so the seed is read once without following a link, checked, and those same bytes are written: nothing here copies,
-    /// changes the mode of, or maps a file somebody else can swap.
+    /// runs as root, so the seed is read once without following a link, into a file of the store's own, and it is that file which is checked
+    /// and then installed: nothing here changes the mode of, or maps, a file somebody else can swap. The copy and its hash go piece by piece.
     private func installSeed(_ seed: URL, recorded: GeoState, _ memory: inout Memory) -> GeoDatabase? {
-        let bytes: Data
-        let shipped: GeoDatabase
+        let staged = stagingURL()
+        defer { discard(staged) }
+        let database: GeoDatabase
         do {
-            guard let found = try GeoSeedFile.read(seed) else { return nil }
-            bytes = found
-            shipped = try GeoDatabase(data: bytes)
+            guard try GeoSeedFile.copy(seed, to: staged, using: fileSystem) else { return nil }
+            database = try GeoDatabase(contentsOf: staged)
+            try fileSystem.move(staged, to: currentURL)
+        } catch let error as GeoError {
+            log("The shipped database cannot be used: \(error)")
+            return nil
+        } catch {
+            return seedInMemory(seed)
+        }
+        var state = recorded
+        state.installed = installRecord(of: database)
+        note(state, &memory)
+        return database
+    }
+
+    /// Lookups still work when no copy can be written, from the seed's bytes in memory; the next start tries to write the copy again.
+    private func seedInMemory(_ seed: URL) -> GeoDatabase? {
+        do {
+            guard let bytes = try GeoSeedFile.read(seed) else { return nil }
+            let shipped = try GeoDatabase(data: bytes)
+            log("The shipped database could not be copied and is used from memory")
+            return shipped
         } catch {
             log("The shipped database cannot be used: \(error)")
             return nil
         }
-        let database: GeoDatabase
-        do {
-            try fileSystem.replace(currentURL, with: bytes, mode: 0o600, durable: true)
-            database = try GeoDatabase(contentsOf: currentURL)
-        } catch {
-            // Lookups still work from the bytes in memory; the next start tries to write the copy again.
-            log("The shipped database could not be copied and is used from memory")
-            return shipped
-        }
-        var state = recorded
-        state.installed = GeoInstallRecord(
-            datasetMonth: database.metadata.datasetMonth, sourceURL: database.metadata.sourceURL, sourceSHA256: database.metadata.sourceSHA256,
-            fileSHA256: database.contentSHA256, installedAt: clock.now(), ipv4Ranges: database.ipv4Ranges, ipv6Ranges: database.ipv6Ranges)
-        do { try writeState(state, &memory) } catch { log("The record of the shipped database could not be written") }
-        return database
     }
 
     /// Opens a file in place. The whole-file hash (which streams 50 MB) runs only when the install record does not already vouch for it:

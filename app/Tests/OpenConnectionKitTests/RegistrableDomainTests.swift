@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 import Testing
 import TrafficStats
 @testable import OpenConnectionKit
@@ -26,5 +27,24 @@ struct RegistrableDomainTests {
         let c = MonitorConnection(id: "1", processPath: "/bin/x", host: "news.bbc.co.uk", remoteAddress: "203.0.113.1", firstSeen: Date())
         #expect(c.domain == "bbc.co.uk")
         #expect(MonitorAggregator.rows([c], hierarchy: .domain).first?.title == "bbc.co.uk")
+    }
+}
+
+extension RegistrableDomainTests {
+    @Test("the list is read at the first question, once, whoever asks")
+    func theListIsReadAtTheFirstQuestionOnce() async throws {
+        let bundled = try #require(PublicSuffixList.bundled, "the pinned list loads in tests")
+        let reads = Mutex(0)
+        let list = DeferredSuffixList {
+            reads.withLock { $0 += 1 }
+            return bundled
+        }
+        #expect(reads.withLock { $0 } == 0, "installing it reads nothing")
+        let answers = await withTaskGroup(of: String?.self) { group in
+            for _ in 0..<16 { group.addTask { list.list?.registrableDomain(of: "www.bbc.co.uk") } }
+            return await group.reduce(into: []) { $0.append($1) }
+        }
+        #expect(answers == Array(repeating: "bbc.co.uk", count: 16))
+        #expect(reads.withLock { $0 } == 1)
     }
 }

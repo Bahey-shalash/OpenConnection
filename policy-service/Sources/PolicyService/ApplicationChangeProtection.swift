@@ -21,6 +21,7 @@ struct ApplicationChangeProtection: Sendable {
                 removed = try await guardian.disableCheck(flowID: flowID)
             }
         } catch let error as CodeRequirementStoreError { throw Self.serviceError(error) }
+        await settleOthers(than: flowID)
         guard let assessment = await guardian.assessment(forFlow: flowID) else { throw ServiceError.stalePrompt }
         let evaluation = try await coordinator.resolveIdentityPrompt(
             token: reply.token, principal: principal, administrator: administrator, assessment: assessment)
@@ -39,7 +40,17 @@ struct ApplicationChangeProtection: Sendable {
             as CodeRequirementStoreError
         { throw Self.serviceError(error) }
         Log.notice(.config, "Code requirement removed")
+        await settleOthers()
         return await guardian.store.all()
+    }
+
+    /// A program opens many connections, and each waits with a prompt of its own. What is trusted from now on holds for all of them, or the person
+    /// would be asked again about the change just accepted, and what nobody answers would be refused. One that runs other code goes on waiting.
+    private func settleOthers(than answered: String? = nil) async {
+        for prompt in await coordinator.identityPrompts() where prompt.flow.id != answered {
+            guard let assessment = await guardian.recheck(flowID: prompt.flow.id) else { continue }
+            await coordinator.settleIdentityPrompt(token: prompt.token, assessment: assessment)
+        }
     }
 
     private static func serviceError(_ error: CodeRequirementStoreError) -> ServiceError {

@@ -8,3 +8,4 @@ nexusrules.officeapps.live.com
 dc.services.visualstudio.com # Application Insights (VS Code and many apps)
 dc.applicationinsights.azure.com
 dc.applicationinsights.microsoft.com
+in.applicationinsights.azure.com # regional intake (<region>.in.applicationinsights.azure.com)

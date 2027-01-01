@@ -46,6 +46,29 @@ struct SettingsEnvelope: Codable {
         encoder.outputFormatting = [.sortedKeys]
         return try encoder.encode(self)
     }
+    /// With the notes on as many rules as fit. The service takes no larger object, and the settings must still get there. What still waits for a
+    /// look is noted first, then what changed last: a rule without a note counts as looked at and old.
+    func encoded(within maximum: Int) throws -> Data {
+        // Room stays for what another client writes into the same object, or a setting that grows.
+        let limit = maximum - 16 * 1024
+        var data = try encoded()
+        guard data.count > limit else { return data }
+        let order = rules.sorted { a, b in
+            a.value.approved != b.value.approved ? !a.value.approved : (a.value.modified, a.key) > (b.value.modified, b.key)
+        }
+        var trimmed = self
+        trimmed.rules = [:]
+        let bare = try trimmed.encoded().count
+        var count = order.count
+        while data.count > limit, count > 0 {
+            // The notes are about one size, so this lands under the limit in a step or two.
+            let each = max(1, (data.count - bare) / count)
+            count = max(0, count - (data.count - limit) / each - 1)
+            trimmed.rules = Dictionary(uniqueKeysWithValues: order.prefix(count).map { ($0.key, $0.value) })
+            data = try trimmed.encoded()
+        }
+        return data
+    }
     /// The service has never stored settings (an empty object, or nothing).
     static func isEmpty(_ data: Data) -> Bool { data.isEmpty || data == Data("{}".utf8) }
 }
@@ -77,7 +100,20 @@ extension SettingsEnvelope {
     private(set) var task: Task<Void, Never>?
     /// The service's settings envelope could not be decoded. Local settings are then never pushed over it.
     private(set) var envelopeUnreadable = false
+    /// Goes up with every scheduled or cancelled push, so that an older one knows it was overtaken.
+    private var latest = 0
     private let inFlight = AsyncTurnstile()
+    /// What the last save that failed made the page say. The next save of a change takes it away.
+    private var said: String?
+    /// A setting went back with that failure, so saving the rest later does not make it untrue.
+    private var settingWentBack = false
+    /// A save did not get through. The settings went back, but a name or a note on a new rule is only here now, so it is sent again with the next poll.
+    private var notesWait = false
+    /// A service that cannot save for long is not asked with every poll: the pause doubles, up to ten minutes.
+    private var pause: TimeInterval = 0
+    private var nextTry: TimeInterval = 0
+    /// The push on its way is such a second try, or follows a cleanup of the app's own: nothing the person did, so they hear nothing of it.
+    private var isSecondTry = false
     private weak var mirror: ConfigurationMirror?
     private let repository: RuleRepository
     private let settings: SettingsStore
@@ -91,8 +127,15 @@ extension SettingsEnvelope {
     }
     var pushInFlight: Bool { inFlight.busy }
 
+    /// The connection dropped: a push that was scheduled cannot go out, and what only this app holds goes once the service is back.
+    func suspend() {
+        if task != nil { notesWait = true }
+        cancelScheduled()
+    }
     /// Drops a scheduled push: the connection is gone or going.
     func cancelScheduled() {
+        latest += 1
+        isSecondTry = false
         task?.cancel()
         task = nil
     }
@@ -135,20 +178,32 @@ extension SettingsEnvelope {
     func readIfMoved() async {
         await inFlight.waitForTurn()
         guard task == nil, !pushInFlight, let backend = mirror?.backend, let snap = try? await backend.settingsSnapshot() else { return }
-        // Again after the wait: a setting changed meanwhile is not overwritten, and an answer older than our own save is dropped.
-        guard task == nil, !pushInFlight, snap.revision > knownRevision else { return }
+        // Again after the wait: a setting changed meanwhile is not overwritten, an answer older than our own save is dropped, and one that comes
+        // after the disconnect does not belong on the local file.
+        guard mirror?.isRemote == true, task == nil, !pushInFlight, snap.revision > knownRevision else { return }
         apply(snap)
     }
 
-    func schedule() {
+    /// The service answers again: what a failed save left behind goes now.
+    func sendWaitingNotes() { if notesWait, task == nil, clock.uptime() >= nextTry { schedule(isSecondTry: true) } }
+    /// For notes on a cleanup of the app's own. A change of the person that waits to be saved is still reported.
+    func scheduleQuietly() { schedule(isSecondTry: task == nil || isSecondTry) }
+    func schedule(isSecondTry: Bool = false) {
         guard !envelopeUnreadable else { return }
+        self.isSecondTry = isSecondTry
+        latest += 1
         task?.cancel()
+        let mine = latest
         task = Task { [weak self, clock] in
             try? await clock.sleep(for: 0.4)
             guard !Task.isCancelled else { return }
-            await self?.perform()
-            // A newer `schedule()` cancelled this one and owns `task` now.
-            if !Task.isCancelled { self?.task = nil }
+            // On a task of its own: a newer change cancels this one, and a save that is on its way must still hear the answer. Without the
+            // revision it gets, the next save is refused and the newer change dropped.
+            await Task {
+                await self?.perform()
+                // Cleared before anyone who waited for this save looks. A newer `schedule()` owns `task` by now.
+                if self?.latest == mine { self?.task = nil }
+            }.value
         }
     }
     /// Sends settings and metadata to the service now, replacing any scheduled push. On a revision conflict the service's copy wins.
@@ -156,34 +211,72 @@ extension SettingsEnvelope {
         cancelScheduled()
         await perform()
     }
-    /// The push itself. It must not cancel `task`: the scheduled push runs inside that task, and cancelling it
-    /// made the service call fail with CancellationError ("Settings were not saved").
+    /// The push itself. Nothing cancels it once it has started: the service may have stored what it sent.
     private func perform() async {
-        guard let mirror, let backend = mirror.backend, !envelopeUnreadable else { return }
+        let mine = latest
+        let isSecondTry = isSecondTry
         await inFlight.waitForTurn()
+        // Looked up after the wait: the connection may have gone meanwhile.
+        guard let mirror, mirror.isRemote, let backend = mirror.backend, !envelopeUnreadable else { return }
         inFlight.enter()
         defer { inFlight.leave() }
         do {
-            let data = try envelope().encoded()
+            let data = try envelope().encoded(within: ConfigurationWire.maximumSettingsBytes)
             let revs = try await backend.pushSettings(SettingsChange(expectedRevision: knownRevision, data: data))
+            guard mirror.isRemote else { return }
             knownRevision = revs.settingsRevision
-            mirror.onAnswer(nil)
+            (notesWait, pause, nextTry) = (false, 0, 0)
+            if !isSecondTry || !settingWentBack {
+                if let said, mirror.syncMessage == said { mirror.syncMessage = nil }
+                said = nil
+            }
+            if !isSecondTry { mirror.onAnswer(nil) }
             await mirror.settingsWereWritten(serviceRevision: revs.revision)
         } catch {
+            // Gone back to the local file meanwhile: nothing of the service belongs on it.
+            guard mirror.isRemote else { return }
             if case AgentClientError.service(.revisionConflict(_)) = error {
-                mirror.syncMessage = tr("Settings changed elsewhere; the service's copy was loaded.")
-                if let snap = try? await backend.settingsSnapshot() { apply(snap) }
+                await loadAfterConflict(error, from: backend, change: mine, isSecondTry: isSecondTry)
             } else if error is CancellationError {
                 // Superseded by a newer push; that one reports its own result.
             } else {
-                let problem = tr("Settings were not saved: %@", errorText(error))
-                mirror.syncMessage = problem
-                mirror.onAnswer(problem)
+                // Somebody who may not save settings is not helped by a second try.
+                if case AgentClientError.service(let reason) = error { notesWait = reason == .storageFailure } else { notesWait = true }
+                if isSecondTry {
+                    pause = min(max(pause * 2, 15), 600)
+                    nextTry = clock.uptime() + pause
+                } else {
+                    let problem = tr("Settings were not saved: %@", errorText(error))
+                    say(problem)
+                    mirror.onAnswer(problem)
+                }
                 // The switch goes back: protection must never look off or on when it is not. While the service is away there is nothing to read,
                 // and its settings come back with it.
-                if let snap = try? await backend.settingsSnapshot(), !Task.isCancelled { apply(snap) }
+                // Not over a newer change, which is on its way.
+                if let snap = try? await backend.settingsSnapshot(), mine == latest, mirror.isRemote { putBack(snap) }
             }
         }
+    }
+    /// Somebody else saved settings first: theirs are shown, unless the person has changed something again since.
+    private func loadAfterConflict(_ error: any Error, from backend: any ConfigurationBackend, change mine: Int, isSecondTry: Bool) async {
+        notesWait = true
+        // A newer change is on its way. It meets the same conflict, and that is when the person hears that it went back.
+        let snap = try? await backend.settingsSnapshot()
+        guard mine == latest, mirror?.isRemote == true else { return }
+        if !isSecondTry {
+            say(snap == nil ? tr("Settings were not saved: %@", errorText(error)) : tr("Settings changed elsewhere; the service's copy was loaded."))
+        }
+        if let snap { putBack(snap) }
+    }
+    /// Shows the service's settings again after a save it did not take.
+    private func putBack(_ snap: SettingsSnapshot) {
+        let here = settings.settings
+        apply(snap)
+        if settings.settings != here { settingWentBack = true }
+    }
+    private func say(_ problem: String) {
+        (said, settingWentBack) = (problem, false)
+        mirror?.syncMessage = problem
     }
     private func envelope() -> SettingsEnvelope {
         var compact: [String: SettingsEnvelope.CompactRule] = [:]

@@ -30,7 +30,7 @@ public struct RuleRow: Identifiable, Sendable {
         if rule.userID != nil { facts.append(tr("User") + ": " + owner) }
         if let profileName { facts.append(tr("Profile") + ": " + profileName) }
         if showGroup, let groupName { facts.append(tr("Group") + ": " + groupName) }
-        if let notes = rule.notes, !notes.isEmpty { facts.append(notes) }
+        if let notes = rule.shownNotes, !notes.isEmpty { facts.append(notes) }
         return facts
     }
     /// The server text of a rule ("doubleclick.net"), used by blocklist entries.
@@ -131,7 +131,8 @@ public struct RuleFilter: Equatable, Sendable {
     }
     public var isActive: Bool { !(verdicts.isEmpty && directions.isEmpty && owners.isEmpty && processKinds.isEmpty && servers.isEmpty) }
     public func matches(_ r: Rule, currentUserID: UInt32) -> Bool {
-        if !verdicts.isEmpty && !verdicts.contains(r.action) { return false }
+        // A rule that only notifies, plays a sound or hides from the Map has no verdict.
+        if !verdicts.isEmpty && (r.presentation != nil || !verdicts.contains(r.action)) { return false }
         if !directions.isEmpty, let d = r.direction, !directions.contains(d) { return false }
         if !owners.isEmpty && !owners.contains(RuleOwnerKind.of(r, currentUserID: currentUserID)) { return false }
         if !processKinds.isEmpty { guard let k = RuleProcessKind.of(r), processKinds.contains(k) else { return false } }

@@ -51,6 +51,17 @@ struct OtherCommandsTests {
         #expect(ignored.err.contains("-c is ignored"))
     }
 
+    @Test("a dry run with another revision than the service's fails as the real run would")
+    func aDryRunChecksTheExpectedRevision() async {
+        let s = service()
+        let stale = await invoke(["recrypt-config", "-n", "-p", "k2", "--expect-revision", "3"], service: s)
+        #expect(stale.status == 1)
+        #expect(stale.out.isEmpty && stale.err.contains("revision 7, not 3"), "\(stale.out + stale.err)")
+        let right = await invoke(["recrypt-config", "-n", "-p", "k2", "--expect-revision", "7"], service: s)
+        #expect(right.status == 0 && right.out.contains("Would re-encrypt"), "\(right.err)")
+        #expect(s.calls == [])
+    }
+
     @Test("recrypt refusals and service errors")
     func recryptRefusalsAndServiceErrors() async {
         let s = service()

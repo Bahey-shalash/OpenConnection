@@ -24,7 +24,9 @@ struct ConfigurationServiceTests {
     }
 
     /// A service over fresh stores. `savedSettings` is written to the settings file before the service starts.
-    func fixture(_ configuration: Configuration? = nil, savedSettings: String? = nil, observer: (any DecisionObserver)? = nil) async throws -> Fixture {
+    func fixture(
+        _ configuration: Configuration? = nil, savedSettings: String? = nil, observer: (any DecisionObserver)? = nil, clock: ManualClock? = nil
+    ) async throws -> Fixture {
         let directory = try scratch.privateDirectory()
         let store = EncryptedConfigurationStore(url: directory.appendingPathComponent("configuration.enc"), keys: keys)
         let initial =
@@ -40,8 +42,8 @@ struct ConfigurationServiceTests {
         let stored = try await store.load()
         let loaded = try #require(stored)
         let coordinator = try PolicyCoordinator(
-            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil), clock: ManualClock(now: now),
-            observer: observer, appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
+            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil),
+            clock: clock ?? ManualClock(now: now), observer: observer, appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
         let service = try await ConfigurationService(
             store: store, settingsStore: settings, keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator, stateStore: state)
         return Fixture(service: service, coordinator: coordinator, store: store, settings: settings, directory: directory)
@@ -174,6 +176,17 @@ struct ConfigurationServiceTests {
         #expect(result.revision == 2)
     }
 
+    @Test("a rule switched off and on again is the rule it was")
+    func aRuleSwitchedOffAndOnIsTheRuleItWas() async throws {
+        let rule = Rule(id: "r", action: .deny, destination: Destination(.host, "ads.example.com"))
+        let f = try await fixture(Configuration(policy: Policy(rules: [rule])))
+        for (revision, enabled) in [(1, false), (2, true)] {
+            try await f.service.apply(
+                ConfigurationChange(expectedRevision: UInt64(revision), operations: [.setRuleEnabled(id: "r", enabled: enabled)]), as: administrator())
+        }
+        #expect(await f.service.currentPolicy().rules.map { $0 } == [rule])
+    }
+
     /// Pins invariants.md X20: origin first, then administrator, then the settings revision.
     @Test("settings checks run in order")
     func settingsChecksRunInOrder() async throws {
@@ -267,7 +280,10 @@ struct ConfigurationServiceTests {
             ("delete profile", .deleteProfile(id: "work"), [true, false, false, false]),
             ("mode", .setOperationMode(.silentDeny), [true, false, false, false]),
             ("switch profile", .setActiveProfile("work"), [true, true, true, false]),
-            ("replace", .replaceConfiguration(Configuration(policy: Policy(rules: []))), [true, false, true, false])
+            (
+                "replace", .replaceConfiguration(Configuration(policy: Policy(rules: []), profiles: [Profile(id: "work", name: "Work")])),
+                [true, false, true, false]
+            )
         ]
         return ["admin", "standard", "global", "noSwitching"].enumerated().flatMap { column, setup in
             rows.map { AuthorizationCase(name: $0.0, operation: $0.1, setup: setup, allowed: $0.2[column]) }

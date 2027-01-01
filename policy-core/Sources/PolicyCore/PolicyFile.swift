@@ -91,6 +91,11 @@ extension PolicyFile {
         return Data((JSONValue.object(root).serialized(keyOrder: order) + "\n").utf8)
     }
 
+    /// The name an exception can be for, or nil when `text` is none.
+    static func domain(_ text: String) -> String? {
+        guard let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne), name.contains("."), IPAddress(name) == nil else { return nil }
+        return name
+    }
     /// `^[a-z][a-z0-9_-]{0,47}$`
     static func isID(_ text: String) -> Bool {
         let bytes = Array(text.utf8)
@@ -166,9 +171,7 @@ struct PolicyFileReader {
         let named = references(members["lists"], "\(place).lists", to: lists, what: "list", atLeast: 1)
         let bound = members["profiles"].map { references($0, "\(place).profiles", to: profiles, what: "profile", atLeast: 1) }
         var result = PolicyFile.Exception(id: id ?? "", domain: "", includesSubdomains: false, lists: named, profiles: bound, expiresAt: nil)
-        if case .string(let domain)? = members["domain"], let name = HostnameNormalizer.aceName(domain, trailingDot: .stripOne), name.contains("."),
-            IPAddress(name) == nil
-        {
+        if case .string(let text)? = members["domain"], let name = PolicyFile.domain(text) {
             result.domain = name
         } else {
             problems.append("\(place).domain: a host name with a dot is needed")

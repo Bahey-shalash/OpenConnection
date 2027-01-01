@@ -11,8 +11,11 @@ struct MyLocation: Equatable {
     /// From the time zone, then the region, then the offset from UTC (the middle of that meridian at 40° north).
     static func current(timeZone: TimeZone = .current, region: String? = Locale.current.region?.identifier) -> MyLocation {
         if let hit = zones[timeZone.identifier] { return MyLocation(latitude: hit.0, longitude: hit.1, city: hit.2) }
-        if let region, let hit = regions[region] { return MyLocation(latitude: hit.0, longitude: hit.1, city: hit.2) }
         let hours = Double(timeZone.secondsFromGMT()) / 3600
+        // The region is a choice of language and formats, which people keep abroad: it counts only near the meridian of the time zone.
+        if let region, let hit = regions[region], abs((hit.1 - hours * 15).remainder(dividingBy: 360)) <= 45 {
+            return MyLocation(latitude: hit.0, longitude: hit.1, city: hit.2)
+        }
         return MyLocation(latitude: 40, longitude: max(-180, min(180, hours * 15)), city: "")
     }
 

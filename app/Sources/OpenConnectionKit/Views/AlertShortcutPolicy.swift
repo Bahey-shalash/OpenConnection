@@ -92,7 +92,10 @@ extension AlertShortcut {
     @MainActor func perform(on alerts: AlertCoordinator, hasActiveProfile: Bool, by press: AnswerPress) async {
         switch intent {
         case .answer(let action): await alerts.keyboardConfirm(action, by: press)
-        case .lifetime(let option): alerts.queue.pick(option)
+        case .lifetime(let option):
+            // Only what the menu offers: a question that came too late cannot be answered once.
+            guard let request = alerts.queue.current, alerts.queue.offers(option, for: request) else { return }
+            alerts.queue.pick(option)
         case .toggleProfile: if hasActiveProfile { alerts.queue.choice.onlyInActiveProfile.toggle() }
         }
     }

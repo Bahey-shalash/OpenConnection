@@ -42,6 +42,9 @@ struct DestinationsScreenModelTests {
         ]
         #expect(DestinationsScreenModel.programs(in: rows).map(\.key) == ["/bin/Alpha", "/bin/zed"])
         #expect(DestinationsScreenModel.countries(in: rows) == ["FR"])
+        // Åland belongs to the A, and not behind the Z.
+        let more = rows + [DestinationRow(record: record("d", path: "/bin/zed", country: "AX"), status: nil)]
+        #expect(DestinationsScreenModel.countries(in: more) == ["AX", "FR"])
     }
 
     @Test("the subtitle counts servers and programs and says whether it records")
@@ -54,6 +57,13 @@ struct DestinationsScreenModelTests {
         #expect(screen.subtitle(servers: 2, programs: 2) == String(format: tr("%d sites, %d apps"), 2, 2), "no file name while recording")
         graph.store.settings.monitor.recordHistory = false
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
+    }
+
+    @Test("what the row menu copies stands in the order of the list")
+    func menuKeepsTheOrderOfTheList() {
+        let rows = ["c.example.com", "a.example.com", "b.example.com"].map { DestinationRow(record: record($0), status: nil) }
+        let picked = DestinationsScreenModel.picked([rows[1].id, rows[0].id], of: rows)
+        #expect(DestinationsScreenModel.programAndServerLines(picked) == ["app → c.example.com", "app → a.example.com"])
     }
 
     @Test("only the picked places that are listed are acted on")
@@ -73,6 +83,7 @@ struct DestinationsScreenModelTests {
         r.denied = 2
         r.connections = 5
         r.bytesSent = 0
+        r.bytesReceived = 7
         r.lastOutcome = .denied
         r.lastRuleID = "r"
         let facts = Dictionary(graph.destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
@@ -88,6 +99,20 @@ struct DestinationsScreenModelTests {
         let more = Dictionary(graph.destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
         #expect(more[tr("Ports")] == "443, 80")
         #expect(more[tr("Last rule")] == nil)
+    }
+
+    /// Very short connections often get no amount from macOS, and "0 bytes" claimed that nothing was sent.
+    @Test("an amount that nobody reported is not called 0 bytes", arguments: [(0, 0, 0), (1, 0, 0), (2, 0, 0), (0, 5, 0), (0, 0, 5)])
+    func anUnreportedAmountIsNotZero(denied: Int, sent: UInt64, received: UInt64) {
+        var r = record()
+        (r.connections, r.denied, r.bytesSent, r.bytesReceived) = (2, denied, sent, received)
+        let isUnknown = denied < 2 && sent + received == 0
+        let facts = Dictionary(AppGraph.testing(notifier: RecordingNotifier()).destinationsScreen.facts(r), uniquingKeysWith: { a, _ in a })
+        #expect(facts[tr("Sent")] == (isUnknown ? tr("Not known") : ByteFormat.file(sent)))
+        #expect(facts[tr("Received")] == (isUnknown ? tr("Not known") : ByteFormat.file(received)))
+        var row = MonitorFakes.row()
+        (row.allowed, row.denied, row.sent, row.received) = (2 - denied, denied, sent, received)
+        #expect(row.isAmountUnknown == isUnknown)
     }
 
     @Test("copied lines are distinct servers or program and server pairs")
@@ -186,6 +211,17 @@ struct DestinationsScreenModelTests {
         #expect(pairs == .done(String(format: tr("Blocked %d sites for their apps."), 2)))
     }
 
+    @Test("blocking a site for every app says when a stronger rule still lets one reach it")
+    func blockingForEveryAppSaysWhoStillGetsThrough() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var rule = domainRule(.allow, "mail.example.org", process: "/bin/app")
+        rule.priority = RulePriority.extraHigh
+        try graph.store.repository.add(rule)
+        let problem = tr("Another rule still allows %@.", "mail.example.org")
+        #expect(graph.destinationsScreen.blockForEveryApp([record("mail.example.org")]) == .done(problem))
+        #expect(graph.history.said?.text == problem)
+    }
+
     @Test("allowing names the profile or every profile")
     func allowingNamesTheProfileOrEveryProfile() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
@@ -247,6 +283,25 @@ struct DestinationsScreenModelTests {
         #expect(graph.monitor.search == "a.example.com")
     }
 
+    @Test("a link to a site shows it although the local network was switched off")
+    func aLinkShowsALocalSiteAlthoughTheLocalNetworkWasOff() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.includeLocalNetwork = false
+        graph.destinationsScreen.showConnections(record("192.168.1.5"), toThisSiteOnly: true)
+        #expect(graph.monitor.includeLocalNetwork)
+        #expect(!graph.monitor.narrowedBy.contains(tr("No local network")))
+    }
+
+    @Test("a link shows the local network for the visit and leaves the switch as the person set it")
+    func aLinkLeavesTheLocalNetworkSwitchAlone() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.includeLocalNetwork = false
+        graph.destinationsScreen.showConnections(record("192.168.1.5"), toThisSiteOnly: true)
+        #expect(!graph.monitor.feed.readPreferences().includeLocalNetwork)
+        graph.monitor.search = ""
+        #expect(!graph.monitor.includeLocalNetwork)
+    }
+
     @Test("\"Show in History\" searches for the site and picks its row")
     func showInHistoryPicksTheRow() {
         let graph = AppGraph.testing(notifier: RecordingNotifier())
@@ -288,5 +343,50 @@ extension DestinationsScreenModelTests {
         #expect(screen.state.programFilter == "/opt/tool")
         #expect(screen.state.search.isEmpty && screen.state.statusFilter == .all)
         #expect(screen.selection.isEmpty, "no single site was asked for")
+    }
+
+    /// An answer to an alert names a signed app by its signature and not by its path.
+    @Test("a rule that names an app by its signature shows in the statuses")
+    func ruleThatNamesAnAppBySignatureShowsInTheStatuses() async throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        let pattern = IdentityPattern(codeIdentifier: "com.example.app", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
+        var rule = Rule(id: "r", action: .deny)
+        rule.process = pattern
+        try graph.store.repository.add(rule, approved: true)
+        let screen = graph.destinationsScreen
+        screen.readSignature = { _ in CodeSignatureInfo(identifier: "com.example.app", teamIdentifier: "ABCDE12345") }
+        graph.destinations.show([record()])
+        let statuses = await screen.evaluateStatuses()
+        #expect(statuses[record().key]?.kind == .blocked)
+    }
+
+    /// A click on Block ends the page's task and starts another. Reading a signature is not cut short by that.
+    @Test("statuses worked out with the rules of before do not replace the ones of now")
+    func olderStatusesComeLate() async throws {
+        let graph = AppGraph.testing(clock: ManualClock())
+        let screen = graph.destinationsScreen
+        graph.destinations.show([record()])
+        let reading = Occurrence()
+        var read: CheckedContinuation<Void, Never>?
+        screen.readSignature = { _ in
+            await withCheckedContinuation {
+                read = $0
+                reading.fulfill()
+            }
+            return nil
+        }
+        var shown: [DestinationStatus.Kind?] = []
+        let before = Task { await screen.keepStatusesFresh { shown.append($0.values.first?.kind) } }
+        await reading.wait(timeout: .seconds(60))  // a busy machine can take long to get there
+        screen.readSignature = { _ in nil }
+        try graph.store.repository.blockSite(record().destination)
+        before.cancel()
+        let now = Task { await screen.keepStatusesFresh { shown.append($0.values.first?.kind) } }
+        await until("the new statuses are there") { !shown.isEmpty }
+        read?.resume()
+        await before.value
+        #expect(shown == [.blocked], "the old answer is dropped")
+        now.cancel()
+        await now.value
     }
 }

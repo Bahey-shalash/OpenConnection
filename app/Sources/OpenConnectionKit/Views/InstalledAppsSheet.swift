@@ -2,12 +2,13 @@ import SwiftUI
 import PolicyCore
 import PolicyWire
 
-/// The signed apps in Applications, with the ones that already have an allow rule left out. Signed apps start ticked,
+/// The signed apps in Applications, with the ones a rule already decides about left out. Signed apps start ticked,
 /// unsigned or ad hoc ones unticked; each ticked app gets an allow rule for any server.
 struct InstalledAppsSheet: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(\.dismiss) private var dismiss
     @Environment(ChangeHistory.self) private var history
+    @Environment(SettingsStore.self) private var settings
     struct Candidate: Identifiable {
         let id: String
         let name: String
@@ -31,7 +32,7 @@ struct InstalledAppsSheet: View {
             if loading {
                 ProgressView("Looking at your apps…").frame(maxWidth: .infinity, minHeight: 280)
             } else if apps.isEmpty {
-                Text("Every app in Applications already has an allow rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 280)
+                Text("Every app in Applications already has a rule.").foregroundStyle(.secondary).frame(maxWidth: .infinity, minHeight: 280)
             } else {
                 choices
             }
@@ -73,11 +74,7 @@ struct InstalledAppsSheet: View {
             }
         }
         .accessibilityLabel("Apps").frame(height: 280).focused($focus, equals: .list)
-        .onKeyPress(.space) {
-            guard let i = apps.firstIndex(where: { $0.id == picked }) else { return .ignored }
-            apps[i].chosen.toggle()
-            return .handled
-        }
+        .onKeyPress(.space) { InstalledAppsAllowing.toggle(picked, in: &apps, search: search) ? .handled : .ignored }
         // The row that has the keyboard is not read again when its tick changes.
         .onChange(of: apps.map(\.chosen)) { before, now in
             guard before.count == now.count, let changed = zip(before, now).first(where: { $0 != $1 }) else { return }
@@ -85,24 +82,22 @@ struct InstalledAppsSheet: View {
         }
     }
     private func load() async {
-        let covered = Set(
-            repository.rules.individual.filter { $0.action == .allow && $0.destination == nil && $0.helper == nil && !$0.isWaitingProposal }.compactMap {
-                $0.process?.path
-            }
-        )
         let found = await Task.detached(priority: .userInitiated) { () -> [(String, String, String)] in
             var out: [(String, String, String)] = []
             for dir in ["/Applications", "/Applications/Utilities", NSHomeDirectory() + "/Applications"] {
                 for name in (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? [] where name.hasSuffix(".app") {
                     let url = URL(fileURLWithPath: dir).appendingPathComponent(name)
-                    if let exe = Bundle(url: url)?.executableURL?.path { out.append((url.path, (name as NSString).deletingPathExtension, exe)) }
+                    if let exe = InstalledAppsAllowing.program(ofAppAt: url) { out.append((url.path, (name as NSString).deletingPathExtension, exe)) }
                 }
             }
             return out
         }.value
+        let rules = repository.rules.individual.filter { $0.process != nil }
         var list: [Candidate] = []
-        for (bundle, name, exe) in found where !covered.contains(exe) {
+        for (bundle, name, exe) in found {
             let sig = await CodeSignatureInfo.load(path: exe)
+            let subject = AppSubject(path: exe, signature: sig).recognised(as: repository.seenPrograms[exe])
+            guard !InstalledAppsAllowing.isDecided(subject, by: rules, groups: repository.groups, now: repository.now) else { continue }
             list.append(Candidate(id: bundle, name: name, executable: exe, signature: sig, chosen: InstalledAppsAllowing.startsChosen(sig)))
         }
         apps = list.sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
@@ -112,11 +107,8 @@ struct InstalledAppsSheet: View {
     }
     private func allow() {
         let outcome = InstalledAppsAllowing.run(apps) { chosen in
-            let rules = chosen.map { app -> Rule in
-                var r = Rule(id: UUID().uuidString, action: .allow)
-                r.process = IdentityPattern(path: app.executable, codeIdentifier: app.signature?.identifier, teamIdentifier: app.signature?.teamIdentifier)
-                r.notes = tr("Allowed as an app installed before OpenConnection.")
-                return r
+            let rules = chosen.map {
+                InstalledAppsAllowing.rule(for: $0, seen: repository.seenPrograms[$0.executable], pathOnly: settings.settings.alert.preferPathBasedRules)
             }
             _ = try history.perform(tr("Allow Apps"), saying: tr("%lld apps allowed", count: rules.count)) { try repository.add(rules, approved: true) }
         }
@@ -131,9 +123,35 @@ struct InstalledAppsSheet: View {
 enum InstalledAppsAllowing {
     /// A signed app (by a developer or by Apple itself) starts ticked; an unsigned or ad hoc one does not.
     static func startsChosen(_ signature: CodeSignatureInfo?) -> Bool { signature?.signer != nil || signature?.platformBinary == true }
+    /// Whether a rule in force decides about the app as a whole, by path or by signature, so that an allow rule beside it would be
+    /// a second decision, and beside a block a tie. The filter being off does not undo a decision.
+    static func isDecided(_ subject: AppSubject, by rules: [Rule], groups: [RuleGroup], now: Date) -> Bool {
+        rules.contains { rule in
+            var whole = rule
+            whole.groupID = nil
+            return AppStanding.coversWholeApp(whole) && (rule.userID == nil || rule.userID == getuid()) && subject.isNamed(by: rule.process)
+                && RuleActivity.inactiveReasons(of: rule, groups: groups, filterEnabled: true, activeProfileID: nil, at: now).isEmpty
+        }
+    }
+    /// The app's program by its real file, which is how a running one is reported: Safari in Applications is a link to another place.
+    static func program(ofAppAt url: URL) -> String? { Bundle(url: url)?.executableURL.map { RuleDraft.programPath($0.path) } }
     static func matches(_ app: InstalledAppsSheet.Candidate, _ search: String) -> Bool {
         let q = search.trimmingCharacters(in: .whitespaces)
         return q.isEmpty || app.name.localizedCaseInsensitiveContains(q)
+    }
+    /// Space ticks the picked row, only while the search shows it: a tick nobody sees would be allowed with the rest.
+    static func toggle(_ id: String?, in apps: inout [InstalledAppsSheet.Candidate], search: String) -> Bool {
+        guard let i = apps.firstIndex(where: { $0.id == id }), matches(apps[i], search) else { return false }
+        apps[i].chosen.toggle()
+        return true
+    }
+    /// The rule "Allowed" on the Apps page makes: the app may connect, but nobody may connect to it.
+    static func rule(for app: InstalledAppsSheet.Candidate, seen: SeenProgram? = nil, pathOnly: Bool) -> Rule {
+        var rule = Rule(id: UUID().uuidString, action: .allow)
+        rule.process = AppSubject(path: app.executable, signature: app.signature).recognised(as: seen).pattern(pathOnly: pathOnly)
+        rule.direction = .outgoing
+        rule.notes = tr("Allowed as an app installed before OpenConnection.")
+        return rule
     }
     static func run(
         _ apps: [InstalledAppsSheet.Candidate], add: ([InstalledAppsSheet.Candidate]) throws -> Void

@@ -31,7 +31,9 @@ public enum MonitorAggregator {
                 return false
             }
             if q.isEmpty { return true }
-            return [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""].contains {
+            // The list calls a part of macOS by what it does, so that name is searched as well.
+            let names = [c.processName, c.viaName ?? ""]
+            return (names + [c.processPath, c.via ?? "", c.remoteAddress, c.assertedHostname ?? "", c.host ?? "", c.domain ?? ""]).contains {
                 $0.lowercased().contains(q)
             }
         }
@@ -56,29 +58,36 @@ public enum MonitorAggregator {
             row.activitySent = Array(repeating: 0, count: w.count)
             row.activityReceived = Array(repeating: 0, count: w.count)
         }
-        let from = max(0, c.firstSeen.timeIntervalSince(w.start) / w.step)
-        let to = min(Double(w.count), c.lastSeen.timeIntervalSince(w.start) / w.step)
+        let opened = c.firstSeen.timeIntervalSince(w.start) / w.step
+        let closed = c.lastSeen.timeIntervalSince(w.start) / w.step
+        let from = max(0, opened)
+        let to = min(Double(w.count), closed)
         guard to >= 0, from < Double(w.count) else { return }
         let first = min(w.count - 1, Int(from))
         let last = min(w.count - 1, max(first, Int(to)))
-        let span = max(to - from, 1e-9)
+        // What went before or after the window is not shown in it: each bar takes its part of the whole time the connection was open.
+        let span = closed - opened
         for b in first...last {
-            let share = first == last ? 1 : max(0, min(Double(b + 1), to) - max(Double(b), from)) / span
+            let share = span <= 0 ? 1 : max(0, min(Double(b + 1), to) - max(Double(b), from)) / span
             row.activitySent[b] += UInt64((Double(c.sent) * share).rounded())
             row.activityReceived[b] += UInt64((Double(c.received) * share).rounded())
         }
     }
 
     public static func sorted(_ rows: [MonitorRow], by sort: MonitorSort) -> [MonitorRow] {
+        // Two programs of one name read alike. Their ids settle it, or they would swap places each time one passed the other in traffic.
+        func earlier(_ a: MonitorRow, _ b: MonitorRow) -> Bool { a.title != b.title ? a.title < b.title : a.id < b.id }
         func less(_ a: MonitorRow, _ b: MonitorRow) -> Bool {
             switch sort {
-            case .traffic: return a.total != b.total ? a.total > b.total : a.title < b.title
-            case .name: return a.title.localizedCaseInsensitiveCompare(b.title) == .orderedAscending
+            case .traffic: return a.total != b.total ? a.total > b.total : earlier(a, b)
+            case .name:
+                let names = a.title.localizedCaseInsensitiveCompare(b.title)
+                return names == .orderedSame ? a.id < b.id : names == .orderedAscending
             case .lastActivity:
                 return (a.lastActivity ?? .distantPast) != (b.lastActivity ?? .distantPast)
-                    ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : a.title < b.title
-            case .connections: return a.connections != b.connections ? a.connections > b.connections : a.title < b.title
-            case .denied: return a.denied != b.denied ? a.denied > b.denied : a.title < b.title
+                    ? (a.lastActivity ?? .distantPast) > (b.lastActivity ?? .distantPast) : earlier(a, b)
+            case .connections: return a.connections != b.connections ? a.connections > b.connections : earlier(a, b)
+            case .denied: return a.denied != b.denied ? a.denied > b.denied : earlier(a, b)
             }
         }
         return rows.sorted(by: less).map {
@@ -92,15 +101,21 @@ public enum MonitorAggregator {
         let key: @Sendable (MonitorConnection) -> (title: String, level: MonitorLevel, subtitle: String?)?
         /// Rows of this level mark their subtree with the connection's helper.
         var marksVia = false
+        /// What tells the rows of this level apart. Programs are told apart by their paths: two of one name get two rows, since a rule
+        /// made from a row names one program.
+        var identity: @Sendable (MonitorConnection, _ title: String) -> String = { _, title in title }
     }
-    private static let processLevel = Level { ($0.processName, .process, $0.processPath) }
+    private static let processLevel = Level(key: { ($0.processName, .process, $0.processPath) }, identity: { c, _ in c.processPath })
     /// "VSCodium via ssh", as in the reference.
     /// Subtitle is the app's path (its icon and signature); the helper is in `via`.
     private static let viaLevel = Level(
-        key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true)
+        key: { c in c.viaName.map { (String(format: tr("%@ via %@"), c.processName, $0), .process, c.processPath) } }, marksVia: true,
+        identity: { c, _ in appAndHelper(c) })
     /// The app and its helper as one row, for the domain and host groupings.
     private static let processWithViaLevel = Level(
-        key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true)
+        key: { c in (c.viaName.map { String(format: tr("%@ via %@"), c.processName, $0) } ?? c.processName, .process, c.processPath) }, marksVia: true,
+        identity: { c, _ in appAndHelper(c) })
+    private static func appAndHelper(_ c: MonitorConnection) -> String { c.via.map { c.processPath + "\u{1f}" + $0 } ?? c.processPath }
     private static let domainLevel = Level { c in
         let d = domain(of: c)
         return (d.key, d.level, nil)
@@ -118,9 +133,14 @@ public enum MonitorAggregator {
             return tree(connections, [host, processWithViaLevel], parent: nil, via: nil, window: window)
         }
     }
-    private static func tree(_ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, window: ActivityWindow?)
-        -> [MonitorRow]
-    {
+    private static func reported(by members: [MonitorConnection], for address: String) -> String? {
+        let claims = Set(members.map { $0.remoteAddress == address && ($0.host ?? address) == address ? $0.assertedHostname : nil })
+        return claims.count == 1 ? claims.first ?? nil : nil
+    }
+    private static func tree(
+        _ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, program: String? = nil,
+        server: MonitorRow.Server? = nil, window: ActivityWindow?
+    ) -> [MonitorRow] {
         guard let level = levels.first else { return [] }
         var order: [String] = []
         var groups: [String: (row: MonitorRow, members: [MonitorConnection])] = [:]
@@ -130,11 +150,13 @@ public enum MonitorAggregator {
                 skipped.append(c)
                 continue
             }
-            let local = "\(k.level.rawValue):\(k.title)"
+            let local = "\(k.level.rawValue):\(level.identity(c, k.title))"
             if groups[local] == nil {
                 order.append(local)
                 var row = MonitorRow(id: parent.map { $0 + ">" + local } ?? local, level: k.level, title: k.title, subtitle: k.subtitle)
                 row.via = level.marksVia ? c.via : via
+                if k.level == .process { row.server = server }
+                row.program = k.level == .process ? k.subtitle : program
                 groups[local] = (row, [])
             }
             accumulate(&groups[local]!.row, c, window: window)
@@ -143,11 +165,16 @@ public enum MonitorAggregator {
         var rows = order.map { local -> MonitorRow in
             let group = groups[local]!
             var row = group.row
-            let children = tree(group.members, levels.dropFirst(), parent: row.id, via: row.via, window: window)
+            if row.level != .process { row.reported = reported(by: group.members, for: row.title) }
+            let below = row.level == .process ? server : MonitorRow.Server(level: row.level, title: row.title)
+            let children = tree(
+                group.members, levels.dropFirst(), parent: row.id, via: row.via, program: row.program, server: below, window: window)
             row.children = children.isEmpty || (children.count == 1 && children[0].title == row.title && children[0].children == nil) ? nil : children
             return row
         }
-        if !skipped.isEmpty { rows += tree(skipped, levels.dropFirst(), parent: parent, via: via, window: window) }
+        if !skipped.isEmpty {
+            rows += tree(skipped, levels.dropFirst(), parent: parent, via: via, program: program, server: server, window: window)
+        }
         return rows.sorted { $0.total != $1.total ? $0.total > $1.total : $0.title < $1.title }
     }
 
@@ -191,9 +218,11 @@ public enum MonitorAggregator {
         }
     }
     private static let mostBars = 2_000
+    /// What the chart shows of all time.
+    static let longestSeries: TimeInterval = 3650 * 86_400
     /// Series window for a range: step sized to give about 30 to 170 points, up to all time as the last ten years in 30-day steps (the
     /// service's last tier).
-    public static func seriesQuery(range: MonitorRange, now: Date) -> TrafficSeriesQuery {
+    public static func seriesQuery(range: MonitorRange, now: Date, userScope: MonitorUserScope = .own) -> TrafficSeriesQuery {
         let to = Int64(now.timeIntervalSince1970)
         let (span, step): (Int64, Int64) = {
             switch range {
@@ -203,9 +232,11 @@ public enum MonitorAggregator {
             case .week: (7 * 86_400, 3600)
             case .month: (30 * 86_400, 6 * 3600)
             case .year: (365 * 86_400, 3 * 86_400)
-            case .all: (3650 * 86_400, 30 * 86_400)
+            case .all: (Int64(longestSeries), 30 * 86_400)
             }
         }()
-        return TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
+        var query = TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
+        if userScope == .all { query.includeOtherUsers = true }
+        return query
     }
 }

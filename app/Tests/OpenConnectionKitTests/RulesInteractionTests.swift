@@ -10,22 +10,22 @@ import Testing
 
 /// What the Rules screen remembers, and what it does with a change: half-edited rules, what is selected, drops and undo.
 @MainActor struct RulesInteractionTests {
-    private let clock = ManualClock()
-    private let scratch = ScratchFolder("rules-interaction")
-    private let graph: AppGraph
-    private var screen: RulesScreenModel { graph.rulesScreen }
-    private var repository: RuleRepository { graph.store.repository }
+    let clock = ManualClock()
+    let scratch = ScratchFolder("rules-interaction")
+    let graph: AppGraph
+    var screen: RulesScreenModel { graph.rulesScreen }
+    var repository: RuleRepository { graph.store.repository }
 
     init() throws {
         graph = AppGraph.testing(notifier: RecordingNotifier(), clock: clock)
         for id in ["a", "b", "c"] { try graph.store.repository.add(Self.allow(id), approved: true) }
     }
-    private static func allow(_ id: String) -> Rule {
+    static func allow(_ id: String) -> Rule {
         var r = Rule(id: id, action: .allow, destination: Destination(.domain, id + ".example.com"))
         r.process = IdentityPattern(path: "/bin/" + id)
         return r
     }
-    private func rule(_ id: String) throws -> Rule { try #require(repository.rule(id)) }
+    func rule(_ id: String) throws -> Rule { try #require(repository.rule(id)) }
 
     @Test("a half-edited rule is still there after a look at another one")
     func halfEditedRuleIsStillThere() throws {
@@ -86,6 +86,32 @@ import Testing
         #expect(screen.selection(.all, list: screen.list(.all)) == ["b"])
         screen.search = ""
         #expect(screen.selection(.all, list: screen.list(.all)) == ["a", "b"])
+    }
+
+    @Test("a rule that ran out is not left picked in the list it went from")
+    func aRuleThatRanOutIsNotLeftPicked() throws {
+        var rule = Self.allow("t")
+        rule.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
+        try repository.add(rule, approved: true)
+        let expired = RuleSidebarItem.suggestion(.expiredTemporary)
+        screen.select(["t"], in: .all)
+        clock.advance(by: 61)
+        #expect(try graph.store.removeExpiredRules() == 1)
+        try #require(repository.expiredTemporary.map(\.id) == ["t"])
+        #expect(screen.selection(.all, list: screen.list(.all)) == [], "Delete would do nothing to it here")
+        screen.select(["t"], in: expired)
+        #expect(screen.selection(expired, list: screen.list(expired)) == ["t"])
+    }
+
+    @Test("a rule that is approved already is not said to be approved again")
+    func nothingIsApprovedTwice() {
+        repository.markUnapprovedWhenSeen("a")
+        actions(.unapproved).approve(["a"])
+        #expect(graph.history.said?.text == tr("%lld rules approved", count: 1))
+        graph.history.hush()
+        #expect(!screen.hasUnapproved(["a"]), "the button is off")
+        actions(.unapproved).approve(["a"])
+        #expect(graph.history.said == nil)
     }
 
     @Test("a new rule is selected and scrolled to, and a filter that hides it is cleared")
@@ -161,6 +187,46 @@ import Testing
         #expect(repository.rules.map(\.id) == ["a", "b", "c"])
     }
 
+    @Test("Make Permanent over several expired rules brings them all back")
+    func severalExpiredRulesAreMadePermanent() throws {
+        for id in ["t", "u"] {
+            var temporary = Self.allow(id)
+            temporary.lifetime = Lifetime(.untilDate, deadline: clock.now().addingTimeInterval(60))
+            try repository.add(temporary, approved: true)
+        }
+        clock.advance(by: 120)
+        _ = try repository.removeExpiredRules()
+        actions(.suggestion(.expiredTemporary)).makePermanent(["t", "u"])
+        #expect(repository.expiredTemporary.isEmpty)
+        #expect(repository.rules.count == 5)
+    }
+
+    @Test("after a delete in a sorted list the row below the deleted one is selected")
+    func theNeighbourAfterADeleteIsTheOneShown() throws {
+        try repository.importBlocklist(Data("a.example\nb.example\nc.example\n".utf8), name: "Ads")
+        let item = RuleSidebarItem.blocklist(try #require(repository.blocklists.first?.id))
+        screen.blocklistOrder = BlocklistOrder(column: .site, ascending: false)
+        let id = { (name: String) in try #require(screen.list(item).first { $0.endpoint == name }?.id) }
+        let (b, a) = (try id("b.example"), try id("a.example"))
+        actions(item).delete([b])
+        #expect(screen.selection(item, list: screen.list(item)) == [a])
+    }
+
+    @Test("rules of a number no account here has are taken for the person who imports them, and another account's stay theirs")
+    func importedRulesOfAnUnknownUserApplyToTheImporter() throws {
+        let group = try graph.store.repository.addGroup(name: "From elsewhere").id
+        let me = getuid()
+        for (other, exists, owner) in [(me &+ 1, false, me), (me &+ 2, true, me &+ 2)] {
+            var rule = Rule(id: "u\(other)", action: .deny, destination: Destination(.domain, "u\(other).example.com"))
+            rule.userID = other
+            let forAll = Rule(id: "all\(other)", action: .deny, destination: Destination(.domain, "all\(other).example.com"))
+            let imported = try repository.importRules([rule, forAll], intoGroup: group, strategy: .retainExisting) { _ in exists }
+            #expect(try self.rule(rule.id).userID == owner)
+            #expect(try self.rule(forAll.id).userID == nil, "a rule for everybody stays one")
+            #expect(imported.notes.count == 1, "it is said which")
+        }
+    }
+
     @Test("a dropped app and web address fill in the new rule")
     func droppedAppAndAddressFillTheRule() {
         var draft = RuleDraft(now: clock.now())
@@ -187,6 +253,18 @@ import Testing
         try Data(#"{"mode":"preview"}"#.utf8).write(to: other)
         #expect(RuleFile.rules(at: rules)?.map(\.id) == ["a"])
         #expect(RuleFile.rules(at: other) == nil)
+    }
+
+    @Test("several files dropped on the rules are taken one after the other, and the others are named")
+    func severalFilesAreTakenInTurn() {
+        let files = ["notes.txt", "one.json", "two.JSON"].map { URL(fileURLWithPath: "/oc-test/" + $0) }
+        var drop = RuleFileDrop()
+        drop.add(files)
+        #expect(drop.next() == files[1])
+        #expect(drop.next() == files[2])
+        #expect(drop.next() == nil)
+        #expect(drop.problem()?.contains("notes.txt") == true)
+        #expect(drop.problem() == nil)
     }
 
     @Test("imported rules go into a new group named after the file, and Undo takes both back")
@@ -243,114 +321,5 @@ import Testing
         #expect(repository.mode == .silentAllow)
         graph.history.undo()
         #expect(repository.mode == .interactive)
-    }
-
-    private func actions(_ item: RuleSidebarItem, report: @escaping (String) -> Void = { _ in }) -> RuleActions {
-        RuleActions(
-            screen: screen, repository: repository, history: graph.history, item: item, report: report, ask: { _ in }, showScope: { _ in })
-    }
-
-    @Test("Space on one rule says whether it is on now, and a rule that leaves the list is not told twice")
-    func spaceSaysWhatItDid() throws {
-        try repository.add(Self.allow("d"))
-        var heard: [String] = []
-        graph.history.speak = { heard.append($0) }
-        for _ in 0..<2 { actions(.all).switchOver(["d"], in: screen.list(.all)) }
-        #expect(heard == ["Off", "On"])
-        actions(.active).switchOver(["d"], in: screen.list(.active))
-        #expect(heard.count == 3)
-    }
-
-    @Test("of several selected rules that left the list none stays selected, so none is deleted unseen")
-    func severalRulesThatLeftTheListAreNotSelected() throws {
-        for id in ["d", "e"] { try repository.add(Self.allow(id), approved: false) }
-        screen.select(["d", "e"], in: .unapproved)
-        repository.approve(ruleIDs: ["d", "e"])
-        #expect(screen.selection(.unapproved, list: screen.list(.unapproved)).isEmpty)
-    }
-
-    @Test("the one rule in the editor stays selected when it leaves the list")
-    func theEditedRuleStaysSelected() throws {
-        try repository.add(Self.allow("d"), approved: false)
-        screen.select(["d"], in: .unapproved)
-        repository.approve(ruleIDs: ["d"])
-        #expect(screen.selection(.unapproved, list: screen.list(.unapproved)) == ["d"])
-    }
-
-    @Test("copying without a selection leaves the clipboard alone")
-    func copyingNothingGivesNothing() {
-        let list = screen.list(.all)
-        #expect(screen.copied([], list: list) == nil)
-        #expect(screen.copied(["a"], list: list)?.contains("a.example.com") == true)
-    }
-
-    @Test("an editor that appears after it was asked for still takes the keyboard, once")
-    func theEditorRequestWaitsForTheEditor() {
-        screen.select(["a"], in: .all)
-        screen.openEditor()
-        screen.select(["a"], in: .all)
-        #expect(screen.takeEditorRequest())
-        #expect(!screen.takeEditorRequest())
-        screen.openEditor()
-        screen.select(["b"], in: .all)
-        #expect(!screen.takeEditorRequest(), "another rule was not asked for")
-    }
-
-}
-
-/// The same with whole lists and profiles.
-extension RulesInteractionTests {
-    @Test("sites dropped on a local blocklist join it in one step that can be taken back")
-    func droppedSitesJoinALocalList() throws {
-        let list = try repository.addGroup(name: "Mine", isBlocklist: true)
-        #expect(BlocklistChanges.takesDrops(list.id, repository: repository, mirror: graph.store.mirror))
-        actions(.blocklist(list.id)).addSites([.site("one.example.com"), .site("two.example.com"), .app("/bin/a")], toBlocklist: list.id)
-        #expect(repository.rules(inGroup: list.id).count == 2)
-        #expect(graph.history.said?.offersUndo == true)
-        graph.history.undo()
-        #expect(repository.rules(inGroup: list.id).isEmpty)
-    }
-
-    @Test("text with a site in each line joins a blocklist whole")
-    func droppedLinesJoinALocalList() throws {
-        let list = try repository.addGroup(name: "Mine", isBlocklist: true)
-        actions(.blocklist(list.id)).addSites([try #require(Carried("one.example.com\ntwo.example.com")), .site("three.example.com")], toBlocklist: list.id)
-        #expect(repository.rules(inGroup: list.id).count == 3)
-    }
-
-    @Test("a list that is read from an address takes no drop")
-    func aSubscribedListTakesNoDrop() throws {
-        let list = try repository.addGroup(name: "Online", kind: .subscribed, isBlocklist: true, subscriptionURL: "https://example.org/list.txt")
-        #expect(!BlocklistChanges.takesDrops(list.id, repository: repository, mirror: graph.store.mirror))
-    }
-
-    @Test("removing a list that is loaded only in part, or is very long, is asked about first")
-    func removingWithoutAWayBackIsAskedAbout() {
-        #expect(BlocklistChanges.noWayBack(entries: 0, notLoaded: 40_000) == .partlyLoaded)
-        #expect(BlocklistChanges.noWayBack(entries: ChangeHistory.largest + 1, notLoaded: nil) == .tooLong)
-        #expect(BlocklistChanges.noWayBack(entries: 10, notLoaded: nil) == nil)
-    }
-
-    @Test("removing a list that the service left out is asked about, and offers no way back")
-    func removingAListTheServiceLeftOut() async throws {
-        let backend = FakeBackend(groups: [RuleGroup(id: "ads", isBlocklist: true)])
-        await backend.setRepairs(StorageRepairs(rules: false, settings: false, emptiedLists: [], afterCrashes: true, pausedLists: ["ads"]))
-        await graph.store.attach(backend)
-        #expect(BlocklistChanges.noWayBack("ads", repository: repository, mirror: graph.store.mirror) == .partlyLoaded)
-        try graph.history.perform("Remove List", saying: "Removed") { try repository.deleteGroup("ads", deleteRules: true) }
-        #expect(graph.history.said?.offersUndo == false)
-    }
-
-    @Test("taking back a new profile that was turned on removes it and turns the old one on again")
-    func takingBackANewProfile() throws {
-        let made = try graph.history.perform("New Profile") {
-            let profile = try graph.profiles.create(name: "Road", mode: .interactive)
-            graph.controls.activateProfile(profile.id)
-            return profile
-        }
-        #expect(repository.activeProfileID == made.id)
-        graph.history.undo()
-        #expect(repository.profiles.isEmpty)
-        #expect(repository.activeProfileID == nil)
     }
 }

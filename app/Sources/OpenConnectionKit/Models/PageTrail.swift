@@ -137,7 +137,7 @@ extension PageMemory {
         switch section {
         case .activity:
             map.filter == other.map.filter && map.search == other.map.search && map.onlyPrivateRelay == other.map.onlyPrivateRelay
-                && map.range == other.map.range
+                && map.range == other.map.range && map.includeLocalNetwork == other.map.includeLocalNetwork
         case .apps: apps.search == other.apps.search && apps.filter == other.apps.filter
         case .destinations:
             history.search == other.history.search && history.status == other.history.status && history.program == other.history.program

@@ -23,8 +23,8 @@ public struct ActiveProfileState: Codable, Equatable, Sendable {
     /// False when the last change could not be written to the encrypted state (the profile is still applied; the
     /// service retries at the next change).
     public var persisted: Bool
-    /// True while a choice by hand stands, which goes before the Focus and the network. It ends with the network's next decision or with
-    /// `ActiveProfileChange.release`. nil otherwise and from older services.
+    /// True while a choice by hand stands, which goes before the Focus and the network. It ends when another network decides, when this
+    /// one decides something else, or with `ActiveProfileChange.release`. nil otherwise and from older services.
     public var chosenByHand: Bool?
     public init(profileID: String?, source: ActiveProfileSource, changedAt: Date? = nil, persisted: Bool = true, chosenByHand: Bool? = nil) {
         self.profileID = profileID

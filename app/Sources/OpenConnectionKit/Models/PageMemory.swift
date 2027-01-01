@@ -12,6 +12,8 @@ struct PageMemory: Codable, Equatable, Sendable {
         var camera: MapCameraMemory?
         /// Nil in a note from before the range was in it.
         var range: MonitorRange?
+        /// Nil in a note from before the switch was in it.
+        var includeLocalNetwork: Bool?
     }
     struct Apps: Codable, Equatable, Sendable {
         var search = ""
@@ -64,9 +66,7 @@ extension AppGraph {
         get {
             var memory = PageMemory()
             memory.location = navigator.leftAt
-            memory.map = PageMemory.Map(
-                page: monitor.page, window: monitor.window, filter: monitor.filter, search: monitor.search, onlyPrivateRelay: monitor.onlyPrivateRelay,
-                look: monitor.mapLook, camera: monitor.camera, range: monitor.range)
+            memory.map = mapMemory
             memory.apps = PageMemory.Apps(search: appsScreen.search, filter: appsScreen.filter, sort: appsScreen.sort, selected: appsScreen.selected)
             let list = destinationsScreen.state
             memory.history = PageMemory.History(
@@ -80,10 +80,7 @@ extension AppGraph {
         }
         set {
             navigator.leftAt = newValue.location
-            let map = newValue.map
-            (monitor.page, monitor.window, monitor.filter, monitor.search) = (map.page, map.window, map.filter, map.search)
-            (monitor.onlyPrivateRelay, monitor.mapLook, monitor.camera) = (map.onlyPrivateRelay, map.look, map.camera)
-            if let range = map.range, range != monitor.range { monitor.range = range }
+            mapMemory = newValue.map
             let apps = newValue.apps
             (appsScreen.search, appsScreen.filter, appsScreen.sort, appsScreen.selected) = (apps.search, apps.filter, apps.sort, apps.selected)
             let list = newValue.history
@@ -98,6 +95,27 @@ extension AppGraph {
             let names = newValue.dns
             (dns.tab, dns.showsDetails, dns.filterText, dns.errorsOnly, dns.blockedOnly) =
                 (names.tab, names.showsDetails, names.search, names.errorsOnly, names.blockedOnly)
+        }
+    }
+}
+
+extension AppGraph {
+    /// The Map's part of `pages`.
+    private var mapMemory: PageMemory.Map {
+        get {
+            PageMemory.Map(
+                page: monitor.page, window: monitor.window, filter: monitor.filter, search: monitor.search, onlyPrivateRelay: monitor.onlyPrivateRelay,
+                look: monitor.mapLook, camera: monitor.camera, range: monitor.range, includeLocalNetwork: monitor.includeLocalNetwork)
+        }
+        set {
+            let map = newValue
+            (monitor.page, monitor.window, monitor.filter, monitor.search) = (map.page, map.window, map.filter, map.search)
+            (monitor.onlyPrivateRelay, monitor.mapLook, monitor.camera) = (map.onlyPrivateRelay, map.look, map.camera)
+            if let range = map.range, range != monitor.range { monitor.range = range }
+            // Going back to where a link led shows the local network again, and does not turn the switch on by that.
+            if let local = map.includeLocalNetwork, local != monitor.includeLocalNetwork {
+                if local { monitor.linkShowsLocal = true } else { monitor.includeLocalNetwork = false }
+            }
         }
     }
 }

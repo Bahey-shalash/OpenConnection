@@ -1,4 +1,5 @@
 import PolicyCore
+import PolicyWire
 @testable import OpenConnectionKit
 import Foundation
 import Testing
@@ -82,9 +83,62 @@ struct BlocklistFactsTests {
     func originNamesWhereTheListComesFrom() {
         let builtIn = BuiltInBlocklist(id: "apple", name: "Apple Analytics", summary: "", onByDefault: false)
         #expect(BlocklistFacts.originText(builtIn: builtIn, kind: .builtIn) == "Built-in list · blocklists/apple.txt")
-        #expect(BlocklistFacts.originText(builtIn: nil, kind: .subscribed) == "Online list, updates automatically")
+        #expect(BlocklistFacts.originText(builtIn: nil, kind: .subscribed) == "Online list", "without the service nothing updates it")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .imported) == "Imported list")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .builtIn) == "Built-in list")
         #expect(BlocklistFacts.originText(builtIn: nil, kind: .local) == "Your own list")
+    }
+
+    /// A list set to "Only When I Ask" was said to update automatically.
+    @Test("only a list that is on and has a schedule is said to update by itself")
+    func onlyAScheduledListUpdatesByItself() {
+        func origin(every interval: SubscriptionInterval, active: Bool = true) -> String {
+            let descriptor = SubscriptionDescriptor(
+                id: "s", url: "https://lists.example.org/ads.txt", kind: .blocklist, groupID: "g", updateIntervalSeconds: interval.rawValue, active: active)
+            return BlocklistFacts.originText(builtIn: nil, kind: .subscribed, online: SubscriptionInfo(descriptor: descriptor, phase: .upToDate))
+        }
+        #expect(origin(every: .weekly) == "Online list, updates automatically")
+        #expect(origin(every: .manual) == "Online list")
+        #expect(origin(every: .weekly, active: false) == "Online list")
+    }
+
+    @Test("a list the service updates shows the service's last look and problem, not an old note of the app's")
+    func onlineListShowsWhatTheServiceKnows() {
+        var meta = GroupMetadata(name: "Ads", kind: .subscribed, subscriptionURL: "https://lists.example.org/ads.txt")
+        (meta.lastChecked, meta.lastError) = (t0, "Update failed: no network.")
+        func checked(_ online: SubscriptionInfo?) -> String? {
+            let rows = BlocklistFacts.rows(entries: RuleList([]), meta: meta, builtIn: nil, notLoaded: nil, online: online, metadata: [:])
+            return rows.first { $0.0 == "Checked" }?.1
+        }
+        let list = SubscriptionDescriptor(
+            id: "s", url: "https://lists.example.org/ads.txt", kind: .blocklist, groupID: "g", updateIntervalSeconds: 86_400, disableNewAllowRules: true,
+            active: true)
+        let later = t0.addingTimeInterval(5 * 86_400)
+        let online = SubscriptionInfo(descriptor: list, phase: .neverUpdated, lastSuccess: later, lastAttempt: later)
+        #expect(checked(online) == later.formatted(date: .abbreviated, time: .shortened))
+        #expect(BlocklistFacts.problem(meta: meta, online: online) == nil)
+        #expect(checked(nil) == t0.formatted(date: .abbreviated, time: .shortened), "without the service the app fetches the list and notes it")
+        #expect(BlocklistFacts.problem(meta: meta, online: nil) == "Update failed: no network.")
+    }
+
+    @Test("a list with one entry says so in the singular", .shippedCatalogue("de"))
+    func oneEntryIsSingular() {
+        func text(_ count: Int, enabled: Bool = true) -> String {
+            BlocklistFacts.blockingText(entries: RuleList(entries(count)), enabled: enabled, isPaused: false)
+        }
+        #expect(text(1).hasPrefix("1 Eintrag wird in jedem Profil blockiert"))
+        #expect(text(2).hasPrefix("2 Einträge werden in jedem Profil blockiert"))
+        #expect(text(2, enabled: false) == "Kein Eintrag dieser Liste wird geprüft.")
+    }
+
+    @Test("only entries that are switched on are said to be blocked")
+    func entriesSwitchedOffAreNotSaidToBeBlocked() {
+        func text(_ count: Int, disabled: Set<Int> = [], notLoaded: Int = 0) -> String {
+            BlocklistFacts.blockingText(entries: RuleList(entries(count, disabled: disabled)), notLoaded: notLoaded, enabled: true, isPaused: false)
+        }
+        #expect(text(5).hasPrefix("5 entries are blocked"))
+        #expect(text(5, disabled: [1, 3]).hasPrefix("3 entries are blocked"))
+        #expect(text(5, disabled: [1, 3], notLoaded: 7).hasPrefix("10 entries are blocked"), "the service checks what is not loaded here")
+        #expect(text(2, disabled: [0, 1]) == "No entry of this list is checked.")
     }
 }

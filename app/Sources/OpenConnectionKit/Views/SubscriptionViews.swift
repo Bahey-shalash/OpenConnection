@@ -170,7 +170,7 @@ struct SubscriptionStatusLine: View {
                 if let counts = Optional(SubscriptionText.parseCounts(info)), !counts.isEmpty {
                     Text(counts.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)
                 }
-                if let e = info.lastError { Text("Last update failed: \(e)").font(.caption).foregroundStyle(Theme.deny) }
+                if let e = info.shownError { Text("Last update failed: \(e)").font(.caption).foregroundStyle(Theme.deny) }
             }
         }
     }

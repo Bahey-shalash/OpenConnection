@@ -251,6 +251,10 @@ public struct AlertRequest: Identifiable, Equatable, Sendable {
     public var processName: String { AppName.ofProcess(processPath) }
     public var bestName: String? { verifiedHostnames.first }
     public var displayHost: String { bestName ?? remoteAddress }
+    /// The program, with the one that connects for it when that is another: "Xcode via git".
+    var whoAsks: String { helperPath.map { tr("%@ via %@", processName, AppName.file($0)) } ?? processName }
+    /// Who connects to whom, for a notification: the arrow points at the one that is called.
+    var route: String { whoAsks + (direction == .incoming ? " ← " : " → ") + displayHost }
 
     public init(
         id: UUID = UUID(), flowID: String, processPath: String, processCodeID: String? = nil, processTeam: String? = nil, helperPath: String? = nil,
@@ -502,6 +506,8 @@ public protocol TrafficSource: Sendable {
     func overview() async throws -> TrafficOverview
     func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow]
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint]
+    /// What moved most in a time. Sources without the sums use the default, which refuses.
+    func top(_ query: TrafficTopQuery) async throws -> [TrafficRank]
     func hide(flowIDs: [String]) async throws -> HideResult
     /// Connections and bytes per place. Sources without locations use the default, which refuses.
     func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
@@ -509,9 +515,17 @@ public protocol TrafficSource: Sendable {
     func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow]
     /// What programs did for the first time. Sources without a history use the default, which refuses.
     func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
+    /// How the filter recognised the programs that connected. Sources without a filter use the default, which refuses.
+    func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply
 }
 extension TrafficSource {
+    public func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
+        throw StoreError.invalid(tr("The service does not offer this."))
+    }
     public func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
+        throw StoreError.invalid(tr("The service does not offer this."))
+    }
+    public func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] {
@@ -522,6 +536,7 @@ extension AgentClient: TrafficSource {
     public func overview() async throws -> TrafficOverview { try await trafficOverview() }
     public func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] { try await trafficConnections(query) }
     public func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] { try await trafficSeries(query) }
+    public func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] { try await trafficTop(query) }
     public func hide(flowIDs: [String]) async throws -> HideResult { try await hideConnections(flowIDs: flowIDs) }
     public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await trafficGeoSummary(query) }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] { try await trafficDestinations(query) }

@@ -52,6 +52,9 @@ extension TrafficLocation {
     @ObservationIgnored public private(set) var busy = false
     /// Group keys the user selected on the map or in the list. The connection list shows only these places.
     public private(set) var selection: Set<String> = []
+    /// The place each picked key stands for, noted when it is picked: a filter takes its marker away and `rest` the service's groups, and the
+    /// pick must hold through both.
+    @ObservationIgnored private var pickedPlaces: [String: PlaceKey] = [:]
     /// The map panel is shown.
     public var visible = false
     public var clock: any WallClock
@@ -124,12 +127,14 @@ extension TrafficLocation {
     public var placed: [GeoMarker] { places.placed }
     /// Local network and unknown places: listed beside the map, not drawn.
     public var unplaced: [GeoMarker] { places.unplaced }
+    /// No pin at all. The Local Network has one too, which stands at this Mac or at the edge.
+    var showsNothing: Bool { places.all.isEmpty }
     public var maximumBytes: UInt64 { places.maximumBytes }
     func place(_ id: String) -> GeoMarker? { places.byID[id] }
 
     /// The places the user selected, for filtering connection rows.
     var selectedPlaces: Set<PlaceKey> {
-        selection.isEmpty ? [] : Set(markers.filter { selection.contains($0.id) }.map(\.location.place))
+        Set(selection.compactMap { pickedPlaces[$0] ?? place($0)?.location.place })
     }
     public var hasSelection: Bool { !selection.isEmpty }
     public func toggle(_ id: String, extend: Bool = false) {
@@ -137,6 +142,7 @@ extension TrafficLocation {
             selection.remove(id)
         } else {
             if !extend { selection = [] }
+            pickedPlaces[id] = place(id)?.location.place
             selection.insert(id)
         }
     }
@@ -168,7 +174,8 @@ extension TrafficLocation {
     /// Window in seconds for the monitor's time range. "All time" is the service's longest window, 1,000 years.
     public static func windowSeconds(for range: MonitorRange) -> Int64 { range.seconds.map { Int64($0) } ?? TrafficWindow.maximumSeconds }
 
-    public func refresh(range: MonitorRange, userScope: MonitorUserScope) async {
+    /// `keepsSelection` is for a summary of another range than the Map's: what it lacks is still there for the Map.
+    public func refresh(range: MonitorRange, userScope: MonitorUserScope, keepsSelection: Bool = false) async {
         guard let source, !busy else { return }
         busy = true
         defer { busy = false }
@@ -178,7 +185,7 @@ extension TrafficLocation {
             let result = try await source.geoSummary(query)
             // Only what changed is set. The map polls every few seconds, and setting the same places again made MapKit draw them again.
             if result != summary { summary = result }
-            let kept = selection.filter { key in result.groups.contains { $0.key == key } }
+            let kept = keepsSelection ? selection : selection.filter { key in result.groups.contains { $0.key == key } }
             if kept != selection { selection = kept }
             let text = Self.statusText(result)
             if text != status { status = text }
@@ -187,10 +194,15 @@ extension TrafficLocation {
         }
     }
     static func statusText(_ s: TrafficGeoSummary) -> String {
-        var text = tr("%lld connections", count: s.totalConnections)
-        if !s.databaseAvailable { text += ". " + tr("The service has no location database, so only the local network can be told apart.") }
-        if s.truncated { text += ". " + tr("Only the most recent connections were examined.") }
-        return text
+        let text = tr("%lld connections", count: s.totalConnections)
+        var notes: [String] = []
+        if !s.databaseAvailable { notes.append(tr("The service has no location database, so only the local network can be told apart.")) }
+        if s.truncated { notes.append(tr("Only the most recent connections were examined.")) }
+        // The places come by traffic and up to a limit: the last ones are those where everything was blocked.
+        if s.groups.reduce(0, { $0 + $1.connections }) < s.totalConnections {
+            notes.append(tr("Only the %lld places with the most traffic are shown.", s.groups.count))
+        }
+        return notes.isEmpty ? text : text + ". " + notes.joined(separator: " ")
     }
 }
 

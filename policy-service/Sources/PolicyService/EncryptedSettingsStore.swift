@@ -68,7 +68,8 @@ public actor EncryptedSettingsStore {
     private func envelope(_ url: URL) throws -> Envelope? {
         guard try PrivateFile.exists(url) else { return nil }
         let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
-        guard let length = attributes[.size] as? NSNumber, length.intValue <= maximumBytes + 4096 else { throw ConfigurationStoreError.malformedEnvelope }
+        // The file holds the data as Base64 with escaped slashes, which is up to half as large again.
+        guard let length = attributes[.size] as? NSNumber, length.intValue <= maximumBytes * 2 + 4096 else { throw ConfigurationStoreError.malformedEnvelope }
         return try JSONDecoder().decode(Envelope.self, from: Data(contentsOf: url))
     }
 

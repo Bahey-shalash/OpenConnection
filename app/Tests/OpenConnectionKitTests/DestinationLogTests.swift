@@ -174,6 +174,47 @@ import Testing
         #expect(traffic.destinationRows.count == 1)
     }
 
+    @Test("a read that was under way when the history was erased brings no row back")
+    func aReadUnderWayBringsNothingBackAfterForget() async throws {
+        let traffic = service([row("secret.example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        let (held, open) = AsyncStream.makeStream(of: Void.self)
+        traffic.beforeDestinationsAnswer = { for await _ in held {} }
+        let read = Task { await log.refresh() }
+        await until("the read has its rows") { traffic.destinationQueries.count == 1 }
+        log.forget()
+        open.finish()
+        await read.value
+        #expect(log.records.isEmpty)
+        #expect(log.lastRefreshed == nil, "the next look reads again")
+    }
+
+    @Test("a clock set back does not stop the reads until the old time is reached again")
+    func aClockSetBackDoesNotStopTheReads() async throws {
+        let clock = ManualClock(now: now)
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: clock)
+        log.source = { traffic }
+        await log.refreshIfDue()
+        clock.advance(by: -3600)
+        await log.refreshIfDue()
+        #expect(traffic.destinationQueries.count == 2)
+        clock.advance(by: -3600)
+        await log.refreshNewest()
+        #expect(traffic.destinationQueries.map(\.limit) == [1_000, 1_000, 1_000], "everything again: nobody knows how long it has been")
+    }
+
+    @Test("a clock set back does not stop the Monitor's poll")
+    func aClockSetBackDoesNotStopThePoll() {
+        let clock = ManualClock(now: now)
+        let feed = MonitorFeed(clock: clock)
+        #expect(feed.scheduledRefreshIsDue())
+        clock.advance(by: -3600)
+        #expect(feed.scheduledRefreshIsDue())
+        #expect(!feed.scheduledRefreshIsDue(), "and not again right away")
+    }
+
     @Test("reading and showing write no file: no places file is created by default")
     func readingWritesNoFile() async throws {
         let files = InMemoryFileSystem()
@@ -222,6 +263,15 @@ import Testing
         #expect(text == expected, "\(text)")
     }
 
+    @Test("a line ending of two characters in a file name does not start a new row of the CSV copy")
+    func aLineEndingOfTwoCharactersDoesNotStartANewRow() {
+        #expect(DestinationLog.quote("/tmp/a\r\nb") == "\"/tmp/a\r\nb\"")
+        // A combining mark on a quotation mark or a comma makes another character of it, which still splits the row.
+        #expect(DestinationLog.quote("a,\u{301}b") == "\"a,\u{301}b\"")
+        #expect(DestinationLog.quote("a\"\u{301}b") == "\"a\"\"\u{301}b\"")
+        #expect(DestinationLog.quote("plain name") == "plain name")
+    }
+
     @Test("removing the leftovers removes the CSV and its state file, and nothing else")
     func removingTheLeftoversRemovesOnlyThose() throws {
         let files = InMemoryFileSystem()
@@ -240,5 +290,90 @@ import Testing
         #expect(log.lastError == nil)
         log.removeLeftovers()
         #expect(log.lastError == nil, "a second run finds nothing and is not an error")
+    }
+}
+
+extension DestinationLogTests {
+    @Test("rows let go while a read is under way do not come back with it, and the next to need them reads again")
+    func aReadThatWasOvertakenBringsNothing() async throws {
+        let traffic = service([row("example.com")])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        #expect(log.isOnItsWay, "nothing was read yet")
+        let (held, open) = AsyncStream.makeStream(of: Void.self)
+        traffic.beforeDestinationsAnswer = { for await _ in held {} }
+        let read = Task { await log.refresh() }
+        await until("the read has its rows") { traffic.destinationQueries.count == 1 }
+        log.release()
+        open.finish()
+        await read.value
+        #expect(log.records.isEmpty && log.lastRefreshed == nil && log.isOnItsWay)
+        traffic.beforeDestinationsAnswer = nil
+        await log.load()
+        #expect(log.records.map(\.destination) == ["example.com"] && !log.isOnItsWay)
+        await log.load()
+        #expect(traffic.destinationQueries.count == 2, "what is here is not read again")
+    }
+
+    @Test("a read that failed leaves nothing on its way, so the page says what is wrong")
+    func aFailedReadIsNotOnItsWay() async throws {
+        let traffic = service([])
+        traffic.failure = CocoaError(.fileReadUnknown)
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.load()
+        #expect(!log.isOnItsWay && log.lastError != nil)
+    }
+}
+
+extension DestinationLogTests {
+    @Test("the log knows when the service keeps more places than it reads")
+    func theLogKnowsThatItIsCut() async {
+        let traffic = service((0..<DestinationLog.maximumRecords).map { row("h\($0).example", last: 1_799_000_000 + Int64($0)) })
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        traffic.destinationRows.removeLast()
+        await log.refresh()
+        #expect(!log.isCut && log.records.count == DestinationLog.maximumRecords - 1)
+        traffic.destinationRows += [row("older.example", last: 1), row("oldest.example", last: 0)]
+        await log.refresh()
+        #expect(log.isCut && log.records.count == DestinationLog.maximumRecords)
+        log.release()
+        #expect(!log.isCut)
+    }
+
+    /// An administrator sees what the service accounts did too, and the same tool runs as root and as the person.
+    @Test("a site that one program reached for two accounts is one line with the numbers of both")
+    func aSiteOfTwoAccountsAddsUp() async throws {
+        func mine(last: Int64 = 1_799_999_000, connections: UInt64 = 3) -> TrafficDestinationRow {
+            var row = row("example.com", first: 1_799_996_400, last: last, connections: connections, allowed: connections, bytesIn: 2_000, bytesOut: 100)
+            row.userID = 501
+            return row
+        }
+        var root = row(
+            "example.com", first: 1_799_000_000, last: 1_799_998_000, connections: 5, allowed: 4, denied: 1, bytesIn: 40, bytesOut: 7, address: "203.0.113.10")
+        root.userID = 0
+        let traffic = service([mine(), root, row("other.example", last: 1_799_998_500)])
+        let log = DestinationLog(clock: ManualClock(now: now))
+        log.source = { traffic }
+        await log.refresh()
+        #expect(log.records.map(\.destination) == ["example.com", "other.example"])
+        let both = try #require(log.records.first)
+        #expect(both.connections == 8 && both.denied == 1 && both.bytesReceived == 2_040 && both.bytesSent == 107)
+        #expect(both.firstSeen.timeIntervalSince1970 == 1_799_000_000 && both.lastSeen.timeIntervalSince1970 == 1_799_999_000)
+        #expect(both.lastOutcome == .unknown, "allowed for one, and blocked once for the other")
+        #expect(both.addresses == ["203.0.113.9", "203.0.113.10"])
+        // Reading again brings the same numbers, and a new connection of one account leaves the other's in.
+        await log.refreshNewest()
+        #expect(log.records.first == both)
+        traffic.destinationRows = [mine(last: 1_800_000_000, connections: 4), root]
+        await log.refreshNewest()
+        #expect(log.records.first?.connections == 9 && log.records.first?.bytesReceived == 2_040)
+        root.connections = 6
+        root.allowed = 5
+        root.lastSeen = 1_800_000_005
+        traffic.destinationRows = [root]
+        await log.refreshNewest()
+        #expect(log.records.map(\.connections) == [10, 3])
     }
 }

@@ -84,6 +84,52 @@ import Testing
         #expect(dismissed == (another ? 0 : 1))
     }
 
+    @Test("a badge made while the last answer's line still shows stays in sight when that line goes")
+    func aBadgeMadeDuringTheFarewellStaysInSight() async {
+        let source = Source()
+        source.kind = .connection
+        var inSight: [Bool] = []
+        var opened = 0
+        var over: CheckedContinuation<Void, Never>?
+        let presenter = AlertWindowPresenter(
+            kind: { source.kind }, isMinimized: { source.isMinimized }, isOpen: { false }, farewell: { await withCheckedContinuation { over = $0 } },
+            bringForward: {}, keepInSight: { inSight.append($0) })
+        presenter.attach(open: { _ in opened += 1 }, dismiss: { _ in })
+        source.kind = nil
+        await until("the farewell begins") { over != nil }
+        source.kind = .connection
+        await until("the next question shows") { opened == 2 }
+        source.isMinimized = true
+        await until("the badge is kept in sight") { inSight.count == 2 }
+        over?.resume()
+        await until("the farewell is over") { inSight.count == 3 }
+        #expect(inSight.last == true)
+    }
+
+    @Test("the farewell of an earlier answer does not close the window before the later one's is over")
+    func earlierFarewellLeavesTheLaterOne() async {
+        let source = Source()
+        source.kind = .connection
+        var opened = 0
+        var dismissed = 0
+        var farewells: [CheckedContinuation<Void, Never>] = []
+        let presenter = AlertWindowPresenter(
+            kind: { source.kind }, isOpen: { true }, farewell: { await withCheckedContinuation { farewells.append($0) } }, bringForward: {})
+        presenter.attach(open: { _ in opened += 1 }, dismiss: { _ in dismissed += 1 })
+        source.kind = nil
+        await until("the first farewell begins") { farewells.count == 1 }
+        source.kind = .connection
+        await until("the next question shows") { opened == 2 }
+        source.kind = nil
+        await until("the second farewell begins") { farewells.count == 2 }
+        guard farewells.count == 2 else { return }
+        farewells[0].resume()
+        for _ in 0..<100 where dismissed == 0 { await Task.yield() }
+        #expect(dismissed == 0, "the line about the second answer is still shown")
+        farewells[1].resume()
+        await until("the window closes") { dismissed == 1 }
+    }
+
     /// Two notifications covered the app's name and the address in the first live alert.
     @Test(
         "the window opens clear of the notifications in the top right corner",

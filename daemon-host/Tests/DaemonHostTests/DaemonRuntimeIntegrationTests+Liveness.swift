@@ -46,6 +46,24 @@ extension DaemonRuntimeIntegrationTests {
         try await h.runtime.stop()
     }
 
+    @Test("the host's tick ends the silent connections of a process that is gone")
+    func hostEndsTheSilentConnectionsOfAnEndedProcess() async throws {
+        let live = ScriptedLiveness()
+        let h = try await host(liveness: live)
+        let flow = Flow(
+            id: "silent", process: ProcessIdentity(path: "/usr/bin/curl", instanceID: "proc-1"), userID: geteuid(), direction: .outgoing, transport: .tcp,
+            remoteAddress: "198.51.100.9", remotePort: 443, timestamp: h.clock.now)
+        let decision = ServiceDecision(flowID: "silent", action: .allow, ruleID: nil, reason: "test", hideFromMonitor: false)
+        h.runtime.traffic.decisionMade(DecisionEvent(flow: flow, decision: decision, source: .policy, at: h.clock.now))
+        await h.runtime.settled(on: h.clock)
+        #expect(try await h.runtime.traffic.overview(userID: geteuid()).activeConnections == 1)
+        live.set("proc-1", alive: false)
+        h.clock.advance(ServiceTicker.longestRest * 1.2)
+        await h.runtime.settled(on: h.clock)
+        #expect(try await h.runtime.traffic.overview(userID: geteuid()).activeConnections == 0)
+        try await h.runtime.stop()
+    }
+
     /// `HangWatchTests` has the watch itself. Here: a request of the filter reaches it, and it asks the coordinator. It takes 15 real seconds.
     @Test("a request of the filter with a stuck coordinator ends the host", .timeLimit(.minutes(1)))
     func aStuckCoordinatorIsNoticed() async throws {

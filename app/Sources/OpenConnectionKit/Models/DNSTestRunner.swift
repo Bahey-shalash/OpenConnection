@@ -120,7 +120,7 @@ public struct DNSTestResult: Equatable, Sendable {
             return sentences.joined(separator: " ")
         case .blocked: return tr("One of your rules or lists blocks this name, so no server was asked.")
         case .timeout: return tr("%@ did not answer in time.", server)
-        default: return tr("The lookup through %@ failed. (%@)", server, entry.message ?? entry.outcome.rawValue)
+        default: return tr("The lookup through %@ failed. (%@)", server, entry.details.isEmpty ? entry.outcome.title : entry.details)
         }
     }
 }

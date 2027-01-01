@@ -34,6 +34,8 @@ extension AlertCoordinatorTests {
         var requests: [AlertRequest]
         private(set) var actions: [IdentityChangeAction] = []
         var next: AlertRequest?
+        /// Set to have Deny answer the connection while its rule is not saved.
+        var ruleError: String?
         init(_ r: [AlertRequest]) { requests = r }
         func fetchRequests() async throws -> [AlertRequest] { requests }
         func respond(to request: AlertRequest, action: Action) async throws { requests.removeAll { $0.id == request.id } }
@@ -43,7 +45,8 @@ extension AlertCoordinatorTests {
             if action == .denyAnyConnection {
                 requests.removeAll { $0.id == request.id }
                 return IdentityResolution(
-                    action: action, answered: true, answeredAs: .deny, next: nil, updatedKeys: [], removedKeys: [], ruleID: "deny-1", ruleError: nil)
+                    action: action, answered: true, answeredAs: .deny, next: nil, updatedKeys: [], removedKeys: [],
+                    ruleID: ruleError == nil ? "deny-1" : nil, ruleError: ruleError)
             }
             return IdentityResolution(
                 action: action, answered: false, answeredAs: nil, next: next, updatedKeys: ["k"], removedKeys: [], ruleID: nil, ruleError: nil)
@@ -67,6 +70,26 @@ extension AlertCoordinatorTests {
         #expect(source.actions == [.denyAnyConnection])
         #expect(c.queue.pending.isEmpty)
         #expect(c.status.contains("Every connection of this app is now blocked"))
+    }
+
+    @Test("Block This App whose rule is not saved says so where it stays readable")
+    func denyWhoseRuleIsNotSavedSaysSo() async throws {
+        let req = AlertRequest(
+            flowID: UUID().uuidString, processPath: "/usr/local/bin/tool", processCodeID: "com.example.tool", processTeam: "ZZZZZ99999",
+            remoteAddress: "203.0.113.7", remotePort: 443, identityChange: try change())
+        let source = IdentitySource([req])
+        source.ruleError = "storage-failure"
+        let c = AlertCoordinator()
+        c.context.source = source
+        c.context.authoring = makeStore().repository
+        await c.refresh()
+        await c.resolveIdentity(.denyAnyConnection, by: .person)
+        #expect(c.queue.pending.isEmpty)
+        #expect(!c.status.contains("Every connection of this app is now blocked"), "\(c.status)")
+        #expect(c.status.contains("storage-failure"), "\(c.status)")
+        // The question is gone, so the failure needs a card of its own.
+        #expect(c.queue.currentGeneral?.message.contains("storage-failure") == true)
+        #expect(c.queue.nextKind == .general)
     }
 
     @Test("accepting the modification keeps asking when the policy still asks")

@@ -213,6 +213,28 @@ extension AgentEndpointIntegrationTests {
         await h.shutdown()
     }
 
+    @Test("a blocked lookup is hidden with the connections around it")
+    func aBlockedLookupIsHiddenWithTheConnectionsAroundIt() async throws {
+        let h = try await ServiceHarness.make()
+        defer { Task { await h.shutdown() } }
+        h.hub.decisionMade(decision("3F2504E0-4F89-41D3-9A0C-0305E82C3301", host: "a.example"))
+        for name in ["ads.example", "more-ads.example"] {
+            h.hub.recordBlockedLookup(BlockedLookup(name: name, ruleID: "list-1", processPath: "/usr/bin/curl", userID: me))
+        }
+        await h.hub.drain()
+        let rows = try await h.hub.connections(userID: me, TrafficConnectionsQuery())
+        #expect(rows.count == 3)
+        let agent = h.connectAgent()
+        let one = try #require(rows.first { $0.host == "more-ads.example" }?.connectionID)
+        let hidden = await agentReply(agent) { proxy, reply in proxy.hide(flowID: one) { reply(nil, $0 ? "hidden" : "refused") } }
+        #expect(hidden?.error == "hidden", "the call for one row")
+        let payload = try WireCoding.encoder.encode(HideRequest(flowIDs: rows.map(\.connectionID)))
+        let result = try await h.agentDecode(HideResult.self, agent) { $0.hideConnections(payload: payload, withReply: $1) }
+        #expect(result.hiddenInTraffic == 2)
+        #expect(try await h.hub.connections(userID: me, TrafficConnectionsQuery()).isEmpty)
+        await h.shutdown()
+    }
+
     @Test("both calls answer unavailable without a statistics store")
     func bothCallsAnswerUnavailableWithoutAStatisticsStore() async throws {
         let token = try AuditProcessIdentity.currentProcessAuditToken()

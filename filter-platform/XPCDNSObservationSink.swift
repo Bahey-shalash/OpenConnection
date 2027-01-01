@@ -21,6 +21,8 @@ final class XPCDNSObservationSink: DNSServiceChannel {
         var connection: XPCConnectionReference?
         var readyConnection: ObjectIdentifier?
         var handshaking = false
+        /// Requests that came while the handshake ran. They go out after it.
+        var waiting: [CheckedContinuation<XPCConnectionReference?, Never>] = []
         var backoff = ReconnectBackoff()
         var nextAttempt = -TimeInterval.infinity
         var invalidated = false
@@ -66,11 +68,12 @@ final class XPCDNSObservationSink: DNSServiceChannel {
     }
 
     func invalidate() {
-        let old = state.withLock { state -> XPCConnectionReference? in
+        let (old, waiting) = state.withLock { state -> (XPCConnectionReference?, [CheckedContinuation<XPCConnectionReference?, Never>]) in
             state.invalidated = true
             defer { state.connection = nil }
-            return state.connection
+            return (state.connection, Self.endHandshake(&state))
         }
+        for request in waiting { request.resume(returning: nil) }
         old?.connection.invalidate()
     }
 
@@ -110,8 +113,13 @@ final class XPCDNSObservationSink: DNSServiceChannel {
     /// has answered `ready`: a reply is accepted only from a peer meeting the code requirement, whereas a request may be delivered
     /// before the requirement is enforced (observed with anonymous listeners in the tests). A failed handshake drops the connection.
     func connectionAfterHandshake() async -> XPCConnectionReference? {
-        guard let (connection, needsHandshake) = activeConnection() else { return nil }
-        guard needsHandshake else { return connection }
+        let connection: XPCConnectionReference
+        switch activeConnection() {
+        case .none: return nil
+        case .ready(let ready): return ready
+        case .handshaking: return await connectionOfRunningHandshake()
+        case .new(let created): connection = created
+        }
         let ready = await exchange(connection) { $0.ready(withReply: $1) }
         finishHandshake(connection, succeeded: ready)
         guard ready else {
@@ -119,6 +127,18 @@ final class XPCDNSObservationSink: DNSServiceChannel {
             return nil
         }
         return connection
+    }
+    /// The connection once the handshake another request makes has succeeded, or nil. That one ends within the request timeout.
+    private func connectionOfRunningHandshake() async -> XPCConnectionReference? {
+        await withCheckedContinuation { request in
+            let isOver = state.withLock { state -> Bool in
+                if state.handshaking { state.waiting.append(request) }
+                return !state.handshaking
+            }
+            guard isOver else { return }
+            guard case .ready(let connection) = activeConnection(startsNew: false) else { return request.resume(returning: nil) }
+            request.resume(returning: connection)
+        }
     }
 
     /// A proxy whose error handler drops the connection and then runs `onError`.
@@ -131,35 +151,43 @@ final class XPCDNSObservationSink: DNSServiceChannel {
     }
 
     private func finishHandshake(_ connection: XPCConnectionReference, succeeded: Bool) {
-        state.withLock { state in
-            state.handshaking = false
-            guard succeeded, state.connection?.connection === connection.connection else { return }
-            state.readyConnection = ObjectIdentifier(connection.connection)
-            state.backoff.connected(at: clock.uptime())
+        // A connection that was dropped meanwhile has let its requests go already.
+        let waiting = state.withLock { state -> [CheckedContinuation<XPCConnectionReference?, Never>] in
+            guard state.connection?.connection === connection.connection else { return [] }
+            if succeeded {
+                state.readyConnection = ObjectIdentifier(connection.connection)
+                state.backoff.connected(at: clock.uptime())
+            }
+            return Self.endHandshake(&state)
         }
+        for request in waiting { request.resume(returning: succeeded ? connection : nil) }
+    }
+    /// Returns the requests that waited for it.
+    private static func endHandshake(_ state: inout State) -> [CheckedContinuation<XPCConnectionReference?, Never>] {
+        defer {
+            state.handshaking = false
+            state.waiting = []
+        }
+        return state.waiting
     }
 
-    /// Returns the live connection and whether it still needs its first `ready` round trip. Only one
-    /// handshake runs at a time; requests arriving meanwhile are dropped, not queued.
-    private func activeConnection() -> (XPCConnectionReference, Bool)? {
-        let (connection, created) = state.withLock { state -> (XPCConnectionReference?, XPCConnectionReference?) in
-            guard !state.invalidated else { return (nil, nil) }
+    private enum Link { case none, ready(XPCConnectionReference), handshaking, new(XPCConnectionReference) }
+    /// The live connection, or a new one that needs its first `ready` round trip. Only one handshake runs at a time.
+    /// - Parameter startsNew: false for a request that waited for a handshake already.
+    private func activeConnection(startsNew: Bool = true) -> Link {
+        state.withLock { state in
+            guard !state.invalidated else { return .none }
             if let connection = state.connection {
-                if state.readyConnection == ObjectIdentifier(connection.connection) { return (connection, nil) }
-                guard !state.handshaking else { return (nil, nil) }
-                state.handshaking = true
-                return (connection, connection)
+                return state.readyConnection == ObjectIdentifier(connection.connection) ? .ready(connection) : .handshaking
             }
-            guard clock.uptime() >= state.nextAttempt else { return (nil, nil) }
+            guard startsNew, clock.uptime() >= state.nextAttempt else { return .none }
             let created = XPCConnectionReference(connection: makeConnection())
             state.connection = created
             state.readyConnection = nil
             state.handshaking = true
             created.connection.resume()
-            return (created, created)
+            return .new(created)
         }
-        guard let connection else { return nil }
-        return (connection, created != nil)
     }
     /// A configured, not yet resumed connection to the service. Runs under the state lock.
     private func makeConnection() -> NSXPCConnection {
@@ -176,15 +204,16 @@ final class XPCDNSObservationSink: DNSServiceChannel {
         return created
     }
     private func drop(_ failed: XPCConnectionReference) {
-        state.withLock { state in
-            guard state.connection?.connection === failed.connection else { return }
+        let waiting = state.withLock { state -> [CheckedContinuation<XPCConnectionReference?, Never>] in
+            guard state.connection?.connection === failed.connection else { return [] }
             state.connection = nil
             state.readyConnection = nil
-            state.handshaking = false
             let now = clock.uptime()
             _ = state.backoff.lost(at: now)
             state.nextAttempt = now + min(state.backoff.nextPause(), Self.maximumRetryPause)
+            return Self.endHandshake(&state)
         }
+        for request in waiting { request.resume(returning: nil) }
         failed.connection.invalidate()
     }
 }

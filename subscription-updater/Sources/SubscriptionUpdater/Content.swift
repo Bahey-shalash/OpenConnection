@@ -29,11 +29,27 @@ public enum ContentSniffer {
         // `[Adblock Plus 2.0]` starts like a JSON array, so the header is checked first.
         let isAdblockHeader = lower.hasPrefix("[adblock") || lower.hasPrefix("[ublock")
         if !isAdblockHeader, trimmed.first == "{" || trimmed.first == "[" || declared == "application/json" { return .lsrules }
-        // Look at whole lines only: the last line of a truncated head may be cut in the middle.
-        var sample = BlocklistParser.splitLines(text)
-        if data.count > head.count, sample.count > 1 { sample.removeLast() }
-        if AddressListParser.looksLikeAddressList(sample) { return .addressList }
+        if AddressListParser.looksLikeAddressList(sample(data)) { return .addressList }
         return .domainList
+    }
+
+    private static let sampleLines = 200
+
+    /// The first lines that say something, however far down they are: a list may open with kilobytes of comments, which say nothing
+    /// about its form.
+    private static func sample(_ data: Data) -> [String] {
+        var lines: [String] = []
+        var rest = data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data[...]
+        while lines.count < sampleLines, !rest.isEmpty {
+            let end = rest.firstIndex { $0 == 0x0A || $0 == 0x0D } ?? rest.endIndex
+            let line = String(decoding: rest[rest.startIndex..<end], as: UTF8.self)
+            rest = rest[end...].dropFirst()
+            switch AddressListParser.classify(line) {
+            case .skip, .comment: continue
+            case .entry, .wholeSpace, .invalid: lines.append(line)
+            }
+        }
+        return lines
     }
 }
 

@@ -163,6 +163,14 @@ struct DNSTelemetryHubTests {
         #expect(got[2].latencyMilliseconds == nil)
     }
 
+    @Test("a name full of odd bytes is logged with its domain")
+    func aNameFullOfOddBytesIsLoggedWithItsDomain() async throws {
+        let h = hub()
+        let name = String(repeating: "\\001", count: 63) + ".tracker.example"
+        await h.ingest(mine([record(name)]))
+        #expect(try h.query(DNSLogFilter(), limit: 10, viewer: me, includeOthers: false).entries.map(\.name) == [name])
+    }
+
     @Test("viewers see only their own entries unless allowed to see others")
     func viewersSeeOnlyTheirOwnEntriesUnlessAllowedToSeeOthers() async {
         let h = hub()
@@ -296,6 +304,18 @@ struct DNSTelemetryHubTests {
         #expect(!hub.metricsSnapshot().stale, "30 s is not yet stale")
         clock.advance(1)
         #expect(hub.metricsSnapshot().stale)
+    }
+
+    /// The numbers of a proxy that had stopped counted as live for as long as the clock was behind the last report.
+    @Test("a report from before the clock was set back is old, and a small correction of the clock changes nothing")
+    func aReportFromBeforeTheClockWasSetBackIsOld() async {
+        let (corrected, setBack) = (MutableClock(), MutableClock())
+        for (clock, seconds, isOld) in [(corrected, -5.0, false), (setBack, -3_600, true)] {
+            let hub = DNSTelemetryHub(clock: clock.clock)
+            _ = await hub.ingestMetrics(WireGoldenFixtures.metricsReport)
+            clock.advance(seconds)
+            #expect(hub.metricsSnapshot().stale == isOld, "\(seconds) s")
+        }
     }
 
     @Test("the hub keeps the rule and group only for blocked entries")

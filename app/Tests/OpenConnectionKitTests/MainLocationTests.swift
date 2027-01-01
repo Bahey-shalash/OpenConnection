@@ -88,4 +88,18 @@ struct MainLocationTests {
         #expect(location.section == .rules)
         #expect(location.ruleScope == .denied)
     }
+
+    @Test("a click on the chosen row counts, but not the click that chose it")
+    func clickOnTheChosenRowCounts() {
+        var clicks = SidebarClicks()
+        clicks.chose(.rules, withKeys: false)
+        let itself = clicks.ended(on: .rules, current: .rules)
+        let second = clicks.ended(on: .rules, current: .rules)
+        #expect(!itself && second, "the first click chose it")
+        clicks.chose(.blocklists, withKeys: true)
+        let first = clicks.ended(on: .blocklists, current: .blocklists)
+        let elsewhere = clicks.ended(on: .dns, current: .blocklists)
+        #expect(first, "the arrow keys chose it, so the first click counts")
+        #expect(!elsewhere, "another row is chosen")
+    }
 }

@@ -15,7 +15,7 @@ enum Pane {
     static let column: CGFloat = 720
 }
 
-/// Pane frame: fixed window width, a scrolling centered column, and the "settings editing is off" banner above it.
+/// Pane frame: fixed window width, a height that goes up to the pane's own, a scrolling centered column, and the "settings editing is off" banner above it.
 struct PaneScaffold<Content: View>: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(QuickControls.self) private var controls
@@ -47,8 +47,19 @@ struct PaneScaffold<Content: View>: View {
             // What is changed while the service is away would be overwritten when it returns.
             .alive().disabled(!editable || mirror.serviceAway)
         }
-        .frame(width: Pane.width, height: height)
+        // As high as what it holds: a pane with few settings stood in a window that was half empty.
+        .frame(width: Pane.width).frame(maxHeight: height).fixedSize(horizontal: false, vertical: true)
     }
+}
+
+/// A control outside the settings that changes one of them: it is off whenever the settings are.
+private struct ChangesSettings: ViewModifier {
+    @Environment(SettingsStore.self) private var settingsStore
+    @Environment(ConfigurationMirror.self) private var mirror
+    func body(content: Content) -> some View { content.disabled(!settingsStore.settings.security.allowSettingsEditing || mirror.serviceAway) }
+}
+extension View {
+    func changesSettings() -> some View { modifier(ChangesSettings()) }
 }
 
 /// A banner that names another page or setting, with the button that leads there.
@@ -113,6 +124,17 @@ struct ValueRow<Control: View>: View {
             Text(verbatim: tr(title))
             Spacer(minLength: 8)
             control()
+        }
+    }
+}
+
+extension Picker {
+    /// For a menu of names that a person gave. It is as wide as its longest name, which is shortened where the row has less room: otherwise the row
+    /// grows out of its window.
+    func fitsItsRow() -> some View {
+        ViewThatFits(in: .horizontal) {
+            fixedSize()
+            self
         }
     }
 }

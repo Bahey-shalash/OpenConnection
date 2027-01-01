@@ -15,10 +15,15 @@ extension TrafficStatsHub {
         if builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970)) { onWork() }
     }
     /// Writes new builds that have waited long enough at `now`. The host calls it with its regular tick.
-    public func saveBuilds(at now: Date) { saveBuilds(notedUpTo: Int64((now.timeIntervalSince1970 - Self.buildSaveDelay).rounded(.down))) }
+    public func saveBuilds(at now: Date) {
+        let seconds = now.timeIntervalSince1970
+        // No build waits this long, unless the clock was set back since.
+        if let noted = builds.unsavedSince, Double(noted) > seconds + Self.buildSaveDelay { return saveBuilds(notedUpTo: noted) }
+        saveBuilds(notedUpTo: Int64((seconds - Self.buildSaveDelay).rounded(.down)))
+    }
     /// Writes every new build, for a host that stops.
     public func saveBuilds() { saveBuilds(notedUpTo: .max) }
-    private func saveBuilds(notedUpTo time: Int64) {
+    func saveBuilds(notedUpTo time: Int64) {
         do { try builds.saveBuildsNoted(upTo: time) } catch { Log.error(.statistics, "Program builds could not be saved", detail: "\(error)") }
     }
 
@@ -40,7 +45,9 @@ extension TrafficStatsHub {
         let scope = UserScope.visible(to: viewer, systemAccounts: systemAccounts, in: history)
         let found = history.newActivity(scope: scope, since: since, program: query.process, suffixes: PublicSuffixList.bundled) { host in
             // A name without a dot and one of multicast DNS belong to the local network.
-            IPAddressSyntax.isValid(host) ? local.isLocalTraffic(host) : !host.contains(".") || host.hasSuffix(".local")
+            // "::" and "0.0.0.0" stand for no address at all, which is no server.
+            if host == "::" || host == "0.0.0.0" { return true }
+            return IPAddressSyntax.isValid(host) ? local.isLocalTraffic(host) : !host.contains(".") || host.hasSuffix(".local")
         }
         var rows = found.programs.map { row($0, updates: updates(of: $0.program, since: since)) }
         rows += updatedOnly(history, scope, query.process, since: since, known: Set(rows.map(\.process)))

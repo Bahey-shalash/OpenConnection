@@ -72,7 +72,9 @@ struct RuleMatcher: Sendable {
     /// Lowercase ACE form. A name that cannot be encoded keeps its lowercase text, so it never equals a valid rule value.
     func normalize(_ name: String) -> String { Self.normalize(name, trailingDot: compiled.options.trailingDot) }
     static func normalize(_ name: String, trailingDot: HostnameNormalizer.TrailingDot) -> String {
-        HostnameNormalizer.aceName(name, trailingDot: trailingDot) ?? name.lowercased()
+        if let ace = HostnameNormalizer.aceName(name, trailingDot: trailingDot) { return ace }
+        // A domain rule compares the end of the name, so the root dot has to go here too.
+        return (trailingDot == .stripOne && name.hasSuffix(".") ? String(name.dropLast()) : name).lowercased()
     }
     /// The names to evaluate. A known connect name is the only one; inbound flows get one evaluation
     /// without a name; otherwise every distinct DNS-verified name is evaluated separately, in order.
@@ -95,17 +97,33 @@ struct RuleMatcher: Sendable {
     }
 
     /// The process and helper patterns; an unknown trust state matches. `ignoringTrust` leaves a required trusted signature to the
-    /// caller (the filter does so for allow rules).
+    /// caller (the filter does so for allow rules). A block with a path follows a program that macOS runs from another folder; an
+    /// allow only when the program is known to be the same one, else the person is asked again.
     func identityMatches(_ rule: Rule, _ flow: Flow, ignoringTrust ignoreTrust: Bool) -> Bool {
-        Self.patternMatches(rule.process, flow.process, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
-            && (rule.helper == nil
-                || flow.helper.map { Self.patternMatches(rule.helper, $0, permitUnknownTrust: true, ignoreTrust: ignoreTrust) } == true)
+        func matches(_ pattern: IdentityPattern?, _ actual: ProcessIdentity) -> Bool {
+            if rule.action == .allow, let path = pattern?.path, path != actual.path,
+                !StablePathKey.isSameProgram(path, actual.path) || !Self.isProven(actual, by: pattern)
+            {
+                return false
+            }
+            return Self.patternMatches(pattern, actual, permitUnknownTrust: true, ignoreTrust: ignoreTrust)
+        }
+        return matches(rule.process, flow.process) && (rule.helper == nil || flow.helper.map { matches(rule.helper, $0) } == true)
     }
 
-    /// The process-pattern test.
+    /// Whether something nobody else can copy says that the program is the one the pattern was written for: the requirement stored for it, or the
+    /// developer the pattern names. An identifier alone is no proof, because anyone can sign with it.
+    private static func isProven(_ actual: ProcessIdentity, by pattern: IdentityPattern?) -> Bool {
+        if actual.storedRequirement == .satisfied { return true }
+        guard let pattern, let team = pattern.teamIdentifier, let identifier = pattern.codeIdentifier else { return false }
+        return team == actual.teamIdentifier && identifier == actual.codeIdentifier && actual.signatureTrusted == true
+    }
+
+    /// The process-pattern test. A path that is also the identifying property, as in an imported rule, is compared as that property.
     static func patternMatches(_ pattern: IdentityPattern?, _ actual: ProcessIdentity, permitUnknownTrust: Bool = false, ignoreTrust: Bool = false) -> Bool {
         guard let pattern else { return true }
-        return (pattern.path == nil || pattern.path == actual.path) && (pattern.codeIdentifier == nil || pattern.codeIdentifier == actual.codeIdentifier)
+        return (pattern.path.map { $0 == pattern.identifyingProperty || StablePathKey.isSameProgram($0, actual.path) } ?? true)
+            && (pattern.codeIdentifier == nil || pattern.codeIdentifier == actual.codeIdentifier)
             && (pattern.teamIdentifier == nil || pattern.teamIdentifier == actual.teamIdentifier) && ExecutableIdentifyingProperty.matches(pattern, actual)
             && (ignoreTrust || pattern.requireTrustedSignature != true || actual.signatureTrusted == true
                 || (permitUnknownTrust && actual.signatureTrusted == nil))

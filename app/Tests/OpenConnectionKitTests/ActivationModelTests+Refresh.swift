@@ -1,5 +1,6 @@
 @testable import OpenConnectionKit
 import Foundation
+import PortsTestSupport
 import Testing
 
 /// After a relaunch the activation screen asks the activator what is installed instead of waiting for button presses.
@@ -56,6 +57,28 @@ extension ActivationModelTests {
         #expect(m.state(.dnsProxy) == .awaitingUserApproval)
         m.openApprovalSettings()
         #expect(reader.settingsOpened == 1)
+    }
+
+    /// Seen on a Mac: the person allowed the service in System Settings and stayed there, and the page went on waiting.
+    @Test("an approval is noticed without the app being brought to the front, and only while something waits")
+    func anApprovalIsNoticedByItself() async {
+        let reader = Reader()
+        reader.systemState = [.policyDaemon: .awaitingUserApproval]
+        let m = ActivationModel(activator: reader)
+        let clock = ManualClock()
+        m.clock = clock
+        await m.refreshFromSystem()
+        let watch = Task { await m.noticeApproval() }
+        reader.systemState = [.policyDaemon: .active]
+        for _ in 0..<2 {
+            await clock.waitForSleepers()
+            clock.advance(by: 2)
+        }
+        await clock.waitForSleepers()
+        #expect(m.state(.policyDaemon) == .active)
+        #expect(reader.refreshes == 2)
+        watch.cancel()
+        await watch.value
     }
 
     @Test("a refresh from the system shows the components that are already active")

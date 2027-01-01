@@ -87,6 +87,19 @@ struct CodeSignatureCheckerTests {
         #expect(checker.cacheStatistics.hits == 1, "an entry older than the time to live is recomputed")
     }
 
+    /// The file is the same, but its certificate was withdrawn meanwhile: only a new check notices.
+    @Test("an outcome from before the clock was set back is checked again")
+    func outcomeFromAClockThatWasAheadIsCheckedAgain() {
+        let code = FakeCode.developer(identifier: "org.example.app", team: "ABCDE12345")
+        fake.register(disk: code, atPath: "/Apps/Example.app")
+        let checker = CodeSignatureChecker(inspector: fake, timeToLive: 60, clock: clock)
+        #expect(checker.evaluate(requirement: "anchor apple generic", path: "/Apps/Example.app") == .satisfied)
+        fake.register(disk: code.failing(with: errSecCSReqFailed), atPath: "/Apps/Example.app")
+        #expect(checker.evaluate(requirement: "anchor apple generic", path: "/Apps/Example.app") == .satisfied, "it is still remembered")
+        clock.advance(by: -86_400)
+        #expect(checker.evaluate(requirement: "anchor apple generic", path: "/Apps/Example.app") == .unsatisfied(status: errSecCSReqFailed))
+    }
+
     @Test("an Apple platform binary is Apple's even without the anchor")
     func applePlatformBinaryIsAppleEvenWithoutTheAnchor() {
         var code = FakeCode.apple(identifier: "com.apple.platform")

@@ -5,7 +5,7 @@ import PolicyWire
 
 /// Something that waits for the person, in the order Home lists it. Broken protection is not one of them: it has the top of the page.
 public enum HomeNeed: Identifiable, Equatable, Sendable {
-    case questions(count: Int, app: String, place: String)
+    case questions(count: Int, app: String, place: String, isIncoming: Bool = false)
     case listFailed(name: String, reason: String)
     /// Lists that block nothing, because the service found them damaged or left them out after it had crashed several times.
     case listsOff(count: Int, notice: String)
@@ -33,8 +33,9 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     }
     public var title: String {
         switch self {
-        case .questions(let count, let app, let place):
-            count == 1 ? tr("%@ wants to connect to %@", app, place) : tr("%lld connections are waiting for your answer", count: count)
+        case .questions(1, let app, let place, let isIncoming):
+            isIncoming ? tr("%@ wants to accept an incoming connection from %@", app, place) : tr("%@ wants to connect to %@", app, place)
+        case .questions(let count, _, _, _): tr("%lld connections are waiting for your answer", count: count)
         case .listFailed(let name, _): tr("“%@” could not be updated", name)
         case .listsOff(let count, _): tr("%lld blocklists are off", count: count)
         case .changeMissing: tr("Your last change may be missing")
@@ -128,7 +129,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     // Home asks for each of these several times while it is laid out, and they go through every rule, place or connection.
     @ObservationIgnored private let keptNeeds = Kept<Bool, [HomeNeed]>()
-    @ObservationIgnored private let keptDay = Kept<Bool, (apps: Int, places: Int)>()
+    @ObservationIgnored private let keptDay = Kept<Bool, (apps: [Date], places: [Date])>()
     /// How often each was worked out. For tests.
     var timesWorkedOut: (needs: Int, day: Int) { (keptNeeds.timesWorkedOut, keptDay.timesWorkedOut) }
 
@@ -136,14 +137,17 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
     private func workedOutNeeds() -> [HomeNeed] {
         var needs: [HomeNeed] = []
         if let first = alerts.queue.current {
-            needs.append(.questions(count: alerts.queue.pending.count, app: AppName.of(first.processPath), place: first.displayHost))
+            needs.append(
+                .questions(
+                    count: alerts.queue.pending.count, app: first.whoAsks, place: first.displayHost,
+                    isIncoming: first.direction == .incoming))
         }
         let status = mirror.status
         if status.missesAChange, !status.sawMissingChange { needs.append(.changeMissing) }
         let off = repository.blocklists.filter { $0.enabled && status.listsOff.contains($0.id) }.count
         if off > 0, let notice = status.listNotice(groupName: repository.groupName) { needs.append(.listsOff(count: off, notice: notice)) }
         for g in repository.blocklists where g.enabled {
-            if let problem = mirror.subscription(forGroup: g.id)?.lastError { needs.append(.listFailed(name: repository.groupName(g.id), reason: problem)) }
+            if let problem = mirror.subscription(forGroup: g.id)?.shownError { needs.append(.listFailed(name: repository.groupName(g.id), reason: problem)) }
         }
         if monitor.feed.statisticsProblem != nil {
             needs.append(.historyStopped(olderCopy: mirror.status.trafficStatus?.state == .rollbackDetected))
@@ -158,7 +162,7 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
 
     /// The sentence at the top. It names the one thing in force that matters most.
     public var headline: String {
-        if controls.everythingBlocked || controls.isHeldClosed { return tr("Every new connection is blocked") }
+        if controls.showsBlocked { return tr("Every new connection is blocked") }
         switch controls.protection {
         case .off: return tr("Protection is off")
         case .starting: return tr("Starting up…")
@@ -171,34 +175,58 @@ public enum HomeNeed: Identifiable, Equatable, Sendable {
         if controls.everythingBlocked {
             return tr("Open connections were ended too. Click “Unblock Everything” to let apps connect again.")
         }
+        if controls.isHeldClosed { return controls.protectionDetail }
         if let end = controls.resumesAt { return tr("It turns itself on again at %@.", end.formatted(date: .omitted, time: .shortened)) }
         return controls.protection == .protected ? controls.operationMode.promise : controls.protectionDetail
     }
 
     /// How many apps talked to how many sites since yesterday at this time, from the recorded list.
     public var lastDay: (apps: Int, places: Int) {
-        keptDay.value {
-            let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
-            let recent = log.records.filter { $0.lastSeen >= cutoff }
-            return (Set(recent.map(\.processPath)).count, Set(recent.map { $0.destination.lowercased() }).count)
-        }
+        // The clock moves every few seconds: it only looks up a place in times that are kept until the list changes.
+        let seen = keptDay.value { (Self.latest(log.records, of: \.processPath), Self.latest(log.records) { $0.destination.lowercased() }) }
+        let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)
+        return (Self.count(seen.apps, from: cutoff), Self.count(seen.places, from: cutoff))
     }
-    /// "14 apps, 212 sites, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers.
+    /// When each name was seen last, the earliest first.
+    private static func latest(_ records: [DestinationRecord], of name: (DestinationRecord) -> String) -> [Date] {
+        Dictionary(records.map { (name($0), $0.lastSeen) }, uniquingKeysWith: max).values.sorted()
+    }
+    /// How many of these sorted times are `cutoff` or later.
+    private static func count(_ times: [Date], from cutoff: Date) -> Int {
+        var low = 0
+        var high = times.count
+        while low < high {
+            let middle = (low + high) / 2
+            if times[middle] < cutoff { low = middle + 1 } else { high = middle }
+        }
+        return times.count - low
+    }
+    /// "14 apps, 212 sites, 37 blocked", the caption under the map. What was blocked comes from the service, and is not a number before it answers;
+    /// nor are apps and sites while their list is on its way, or the caption would say for a moment that there were none.
     public var daySummary: String {
-        let day = lastDay
-        var parts = [tr("%lld apps", count: day.apps), tr("%lld sites", count: day.places)]
+        var parts: [String] = []
+        if !log.isOnItsWay {
+            let day = lastDay
+            parts = [tr("%lld apps", count: day.apps), tr("%lld sites", count: day.places)]
+        }
         if monitor.feed.hasData { parts.append(tr("%lld blocked", count: monitor.feed.daily.denied)) }
-        return tr("Last 24 hours: %@", parts.joined(separator: " · "))
+        return parts.isEmpty ? "" : tr("Last 24 hours: %@", parts.joined(separator: " · "))
     }
     /// "Show All" under Blocked Lately: the map's list, with everything blocked in the last day. A link narrows it so.
     public func narrowToBlocked() {
         monitor.filter = .denied
         monitor.range = .day
         monitor.search = ""
+        monitor.linkShowsLocal = true
+        monitor.onlyPrivateRelay = false
+        monitor.geo.clearSelection()
+        monitor.page.list.selection = nil
     }
     /// When something was blocked last that no list stopped. What a list stops was meant to be stopped, and happens all day: a menu bar item
-    /// that shows each would be red for good.
-    func lastUnexpectedDenial(now: Date) -> Date? { monitor.recentlyDenied(now: now).first { !repository.isOnBlocklist($0) }?.lastSeen }
+    /// that shows each would be red for good. Nor one from later than now: the clock was set back, and it would hide every new one until then.
+    func lastUnexpectedDenial(now: Date) -> Date? {
+        monitor.recentlyDenied(now: now).first { $0.lastSeen < now.addingTimeInterval(5) && !repository.isOnBlocklist($0) }?.lastSeen
+    }
     /// Blocked connections of the last day, one per app and place, newest first.
     public func blockedLately(limit: Int) -> [MonitorConnection] {
         let cutoff = monitor.feed.moment.addingTimeInterval(-86_400)

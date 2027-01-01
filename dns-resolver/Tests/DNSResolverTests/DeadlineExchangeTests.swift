@@ -45,6 +45,8 @@ struct DeadlineExchangeTests {
                 let third = exchange.finish(.failure(ResolverError.timeout))
                 finishes.value = [first, second, third]
             }, expire: {}, cancel: {})
+        // The first finish resumes this test while the start closure is still running.
+        queue.sync {}
         let results = finishes.value
         try #require(results.count == 3, "the start closure ran to its end")
         #expect(results[0])

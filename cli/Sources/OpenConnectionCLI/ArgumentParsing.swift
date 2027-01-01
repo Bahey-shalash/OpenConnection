@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 
 /// One option of a command. `value` names the argument in help text; nil means a flag.
 public struct OptionSpec: Sendable {
@@ -97,7 +98,7 @@ public struct ParsedArguments: Equatable, Sendable {
 
 public enum ArgumentParser {
     /// Parses `arguments` (without the command name) against `spec`. Supports `--long value`, `--long=value`,
-    /// `-x value`, `-xVALUE`, clustered flags (`-ab`), and `--` to end options. `-h/--help` stops parsing.
+    /// `-x value`, `-xVALUE`, clustered flags (`-ab`), negative numbers as arguments, and `--` to end options. `-h/--help` stops parsing.
     public static func parse(_ arguments: [String], spec: CommandSpec) throws -> ParsedArguments {
         try parse(arguments, options: spec.options, positionals: spec.positionals)
     }
@@ -118,7 +119,8 @@ public enum ArgumentParser {
         while index < arguments.count {
             let arg = arguments[index]
             index += 1
-            if optionsEnded || arg == "-" || !arg.hasPrefix("-") {
+            // A number below zero is a value: no option is a digit.
+            if optionsEnded || arg == "-" || !arg.hasPrefix("-") || arg.dropFirst().first?.isNumber == true && Double(arg) != nil {
                 result.positionals.append(arg)
                 continue
             }
@@ -189,5 +191,25 @@ public enum ArgumentParser {
         }
         if let extra = remaining.first { throw ParseError.tooManyArguments(extra) }
         return result
+    }
+}
+
+enum HostArgument {
+    /// The name as rules hold it, or nil. No name ends in a number, so `999.1.1.1` or `010.0.0.1` is a mistyped address: taken as a name, a
+    /// rule for it would match nothing.
+    static func name(_ text: String) -> String? {
+        guard let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne), let last = name.split(separator: ".").last else { return nil }
+        let isNumber = last.allSatisfy(\.isNumber) || last.hasPrefix("0x") && last.dropFirst(2).allSatisfy(\.isHexDigit)
+        return isNumber ? nil : name
+    }
+
+    /// Why `text` is no name, with what to write instead for the two things people paste: a web address and `*.example.com`.
+    static func refusal(of text: String, or kinds: String, subdomains: Bool) -> String {
+        let plain = "'\(text)' is not \(kinds)"
+        if text.hasPrefix("*."), let site = name(String(text.dropFirst(2))) {
+            return plain + "; write \(site)" + (subdomains ? " --subdomains for the names below it" : "")
+        }
+        if text.contains("://"), let host = URL(string: text)?.host, let site = name(host) { return plain + "; write the name alone: \(site)" }
+        return plain
     }
 }

@@ -1,4 +1,5 @@
 import AppKit
+import PolicyWire
 import SharedTestSupport
 import SwiftUI
 import Testing
@@ -64,6 +65,16 @@ import Testing
         #expect(SpokenTree.faults(in: DNSLogView().appParts(graph())) == [])
     }
 
+    @Test("the dimmed line of the menu, with the service away, names the way the switch would go")
+    func theDimmedSwitchNamesItsDirection() async {
+        let graph = AppGraph.testing()
+        await graph.store.attach(FakeBackend())
+        graph.store.settings.general.filterEnabled = false
+        graph.store.mirror.suspendRemote()
+        let menu = VStack { ProtectionMenuItems() }.appParts(graph)
+        #expect(SpokenTree.lockedButtons(in: menu).contains(tr("Turn On Protection")))
+    }
+
     @Test("every control of the question window has a name, and the question is there in one sentence")
     func questionControlsHaveNames() {
         let graph = graph()
@@ -92,6 +103,120 @@ import Testing
         #expect(SpokenTree.lockedButtons(in: pane.disabled(true)) == ["Change"])
     }
 
+    @Test("with rule editing off, the Map still leads to the rules of a row")
+    func theMapLeadsToTheRulesWhileEditingIsOff() {
+        let graph = graph()
+        graph.store.settings.security.allowRuleEditing = false
+        let row = MonitorRow(id: "r", level: .domain, title: "example.com")
+        let inspector = MonitorInspector(row: row, collapsed: .constant([]), showSummary: {}, open: { _ in }).appParts(graph)
+        #expect(SpokenTree.names(in: inspector).contains(tr("Show Rules")))
+        #expect(!SpokenTree.lockedButtons(in: inspector).contains(tr("Show Rules")))
+    }
+
+    /// "End" could be pressed there and did nothing but show an error, while the same button on Home was greyed out.
+    @Test("an answer for now cannot be ended from the menu bar panel while rule editing is off")
+    func thePanelRespectsTheLockOfTheRules() {
+        let graph = graph()
+        #expect(graph.verdicts.denyTemporarily(processPath: "/usr/bin/curl"))
+        let end = tr("End") + ", curl"
+        #expect(SpokenTree.names(in: MenuBarContent().appParts(graph)).contains(end))
+        #expect(!SpokenTree.lockedButtons(in: MenuBarContent().appParts(graph)).contains(end))
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(SpokenTree.lockedButtons(in: MenuBarContent().appParts(graph)).contains(end))
+    }
+
+    @Test("a page cannot change a setting while the settings are locked or the service is away", arguments: [true, false])
+    func pagesRespectTheLockOfTheSettings(isLocked: Bool) async {
+        let graph = AppGraph.testing()
+        await graph.store.attach(FakeBackend())
+        graph.store.settings.monitor.recordHistory = false
+        graph.store.settings.profiles.automaticSwitching = false
+        func locked() -> [String] {
+            SpokenTree.lockedButtons(in: DestinationsView().appParts(graph)) + SpokenTree.lockedButtons(in: NewProfileSheet { _ in }.appParts(graph))
+        }
+        #expect(!locked().contains(tr("Turn On Recording")) && !locked().contains(tr("Turn On")))
+        if isLocked { graph.store.settings.security.allowSettingsEditing = false } else { graph.store.mirror.suspendRemote() }
+        #expect(locked().contains(tr("Turn On Recording")) && locked().contains(tr("Turn On")))
+    }
+
+    @Test("neither menu bar nor DNS page switches blocking in DNS while the settings are locked or the service is away", arguments: [true, false])
+    func blockingInDNSRespectsTheLockOfTheSettings(isLocked: Bool) async throws {
+        let graph = AppGraph.testing()
+        await graph.store.attach(FakeBackend())
+        graph.dns.source = try FakeDNS()
+        await graph.dns.refreshMetrics()
+        func locked() -> [String] { SpokenTree.lockedButtons(in: BlockInDNSItem().appParts(graph), roles: ["AXCheckBox"]) }
+        func lockedOnThePage() -> [String] { SpokenTree.lockedButtons(in: DNSDashboardView().appParts(graph), roles: ["AXCheckBox"]) }
+        #expect(locked() == [] && lockedOnThePage() == [])
+        #expect(SpokenTree.names(in: DNSDashboardView().appParts(graph)).contains(tr(SettingsText.blockInDNS)))
+        if isLocked { graph.store.settings.security.allowSettingsEditing = false } else { graph.store.mirror.suspendRemote() }
+        #expect(locked() == [tr(SettingsText.blockInDNS)])
+        #expect(lockedOnThePage().count == 1, "it is the only switch there")
+    }
+
+    /// A Mac on which macOS lists every part as on.
+    private final class AllOn: SystemExtensionActivating {
+        func state(of component: ActivationComponent) -> ActivationState { .active }
+        func activate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func deactivate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
+        func refreshState() async {}
+    }
+    @Test("the welcome says that everything is running only when the parts answer")
+    func theWelcomeLooksWhetherThePartsAnswer() async throws {
+        let graph = AppGraph.testing(activator: AllOn())
+        graph.store.settings.general.welcomeShown = true
+        await graph.activation.refreshFromSystem()
+        try #require(graph.controls.protection == .noService)
+        // Just turned on, and with protection off: no part has answered yet, although none is called silent.
+        graph.controls.beginStart()
+        try #require(graph.controls.protection == .starting)
+        #expect(!SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
+        graph.controls.serviceLeft()
+        graph.controls.filterEnabled = false
+        #expect(!SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
+        graph.controls.filterEnabled = true
+        let silent = SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph))
+        #expect(!silent.contains("Everything is running.") && silent.contains { $0.contains(ActivationState.notAnswering.title) })
+        let backend = FakeBackend()
+        await backend.setVerification(
+            FilterVerificationStatus(enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: true, dnsProxyConnected: true))
+        await graph.store.attach(backend)
+        #expect(SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph)).contains("Everything is running."))
+    }
+
+    /// macOS lists the filter as failed while the service still waits to be allowed.
+    private final class OneFailed: SystemExtensionActivating {
+        func state(of component: ActivationComponent) -> ActivationState {
+            component == .filterExtension ? .failed("not allowed") : .awaitingUserApproval
+        }
+        func activate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func deactivate(_ component: ActivationComponent) async -> ActivationState { .active }
+        func activeProfileDidChange(_ id: String?) {}
+        func uninstallAll(beforeServiceLeaves: (@MainActor () async -> String?)?) async -> String { "" }
+        func refreshState() async {}
+    }
+    @Test("a part that failed can be asked for again in the welcome while another one waits")
+    func theWelcomeAsksAgainForAFailedPart() async {
+        let graph = AppGraph.testing(activator: OneFailed())
+        await graph.activation.refreshFromSystem()
+        let names = SpokenTree.names(in: WelcomeTourView(page: 2).appParts(graph))
+        #expect(names.filter { $0.hasPrefix("Try Again") }.count == 1, "\(names)")
+    }
+
+    @Test("a change of the key or the log that the service refuses is told where it was asked for")
+    func aRefusedChangeOfTheKeyOrTheLogIsTold() async throws {
+        let graph = graph()
+        await graph.store.attach(FakeBackend())
+        func names() -> [String] { SpokenTree.names(in: EncryptionAndLoggingSection().appParts(graph)) }
+        await graph.store.mirror.setLogCategory("no such category", level: .debug)
+        let problem = try #require(graph.store.mirror.syncMessage)
+        #expect(names().contains { $0.contains(problem) }, "\(names())")
+        await graph.store.mirror.setLogCategory("*", level: .debug)
+        #expect(!names().contains { $0.contains(problem) })
+    }
+
     @Test("a control without a name and an element of no kind are found")
     func faultsAreFound() {
         let view = VStack {
@@ -118,7 +243,9 @@ import Testing
     /// What the elements are called, from top to bottom.
     static func names(in view: some View) -> [String] { read(view) { names(of: $0, depth: 0) } }
     /// The buttons that cannot be pressed.
-    static func lockedButtons(in view: some View) -> [String] { read(view) { lockedButtons(of: $0, depth: 0) } }
+    static func lockedButtons(in view: some View, roles: [String] = ["AXButton", "AXLink"]) -> [String] {
+        read(view) { lockedButtons(of: $0, roles, depth: 0) }
+    }
     private static func read(_ view: some View, _ look: (NSWindow) -> [String]) -> [String] {
         // SwiftUI builds the tree only for a reader.
         NSApplication.shared.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
@@ -146,13 +273,13 @@ import Testing
         return [name.isEmpty ? text(element, "accessibilityValue") : name] + children.flatMap { names(of: $0, depth: depth + 1) }
     }
 
-    private static func lockedButtons(of element: NSObject, depth: Int) -> [String] {
+    private static func lockedButtons(of element: NSObject, _ roles: [String], depth: Int) -> [String] {
         guard depth < 60 else { return [] }
         let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
         let isLocked =
-            text(element, "accessibilityRole") == "AXButton" && text(element, "accessibilitySubrole").isEmpty
+            roles.contains(text(element, "accessibilityRole")) && ["", "AXSwitch"].contains(text(element, "accessibilitySubrole"))
             && element.responds(to: NSSelectorFromString("isAccessibilityEnabled")) && element.value(forKey: "accessibilityEnabled") as? Bool == false
-        return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, depth: depth + 1) }
+        return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, roles, depth: depth + 1) }
     }
 
     private static func faults(of element: NSObject, depth: Int) -> [String] {

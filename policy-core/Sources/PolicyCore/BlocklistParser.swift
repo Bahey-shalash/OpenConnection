@@ -45,7 +45,7 @@ public enum BlocklistParser {
         case block([String], important: Bool)
         /// A hosts-file line with names that are none. The others on it count.
         case partly([String])
-        case except(String)
+        case except(String, important: Bool)
     }
 
     /// - Parameter isPublicSuffix: whether sites of different owners are registered directly under a name. The caller has the list of them;
@@ -55,6 +55,7 @@ public enum BlocklistParser {
         var blocked = Set<String>()
         var important = Set<String>()
         var excepted = Set<String>()
+        var importantlyExcepted = Set<String>()
         func refuseSuffix(_ index: Int) {
             result.publicSuffixCount += 1
             result.rejectedLineNumbers.append(index + 1)
@@ -77,12 +78,18 @@ public enum BlocklistParser {
                 if names.count < listed.count { result.publicSuffixCount += 1 }
                 blocked.formUnion(names)
                 result.rejectedLineNumbers.append(index + 1)
-            case .except(let name): if isPublicSuffix(name) { refuseSuffix(index) } else { excepted.insert(name) }
+            case .except(let name, let isImportant):
+                guard !isPublicSuffix(name) else {
+                    refuseSuffix(index)
+                    break
+                }
+                excepted.insert(name)
+                if isImportant { importantlyExcepted.insert(name) }
             }
         }
         // An exception takes out its name and all below it, except an `$important` block: in Adblock lists an ordinary exception does not
-        // override that one.
-        let kept = excepted.isEmpty ? blocked : blocked.filter { important.contains($0) || !covers(excepted, $0) }
+        // override that one, only an `$important` one does.
+        let kept = excepted.isEmpty ? blocked : blocked.filter { !covers(important.contains($0) ? importantlyExcepted : excepted, $0) }
         result.domainsRemovedByExceptions = blocked.count - kept.count
         result.unrepresentableExceptions = excepted.count { !kept.contains($0) && covers(kept, $0) }
         result.domains = kept.sorted()
@@ -108,6 +115,9 @@ public enum BlocklistParser {
             }
         }
     }
+
+    /// Whether `name` alone on a line blocks it.
+    static func reads(_ name: String) -> Bool { domain(name)?.contains(".") == true }
 
     /// Whether `names` holds `name` or a parent of it.
     static func covers(_ names: Set<String>, _ name: String) -> Bool {
@@ -164,7 +174,8 @@ public enum BlocklistParser {
         }
         // `||com^` would block a whole top-level domain.
         guard let name = domain(String(host)), name.contains(".") else { return .invalid }
-        return isException ? .except(name) : .block([name], important: options.contains("important"))
+        let isImportant = options.contains("important")
+        return isException ? .except(name, important: isImportant) : .block([name], important: isImportant)
     }
 
     /// The name as it is matched (lowercase ACE, no trailing dot); nil for anything that is not a name. Underscores are refused in list

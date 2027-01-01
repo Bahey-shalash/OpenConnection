@@ -142,17 +142,20 @@ extension UserTrafficHistory.Conn {
         report?.encode(into: &w)
     }
 
-    /// Reads one row. `key` checks a counter key; `none` is allowed where a row may lack the key.
-    static func decode(from r: inout ByteReader, format: SnapshotFormat, key: (UInt64, Bool) throws -> UInt32) throws -> (String, Self) {
+    /// Reads one row, sharing its texts and facts through `shared`. `key` checks a counter key; `none` is allowed where a row may lack
+    /// the key.
+    static func decode(
+        from r: inout ByteReader, format: SnapshotFormat, shared: inout SharedValues, key: (UInt64, Bool) throws -> UInt32
+    ) throws -> (String, Self) {
         let id = try r.string()
-        let ident = try r.string()
-        let host = try r.optString()
-        let dom = try r.optString()
-        let addr = try r.optString()
+        let ident = shared.string(try r.string())
+        let host = shared.string(try r.optString())
+        let dom = shared.string(try r.optString())
+        let addr = shared.string(try r.optString())
         let port = try r.u16()
-        let rule = try r.optString()
+        let rule = shared.string(try r.optString())
         guard let o = Outcome(rawValue: try r.u8()) else { throw TrafficStatsError.corrupt("outcome") }
-        let via = format.hasVia ? try r.optString() : nil
+        let via = shared.string(format.hasVia ? try r.optString() : nil)
         guard UserTrafficHistory.fits(via) else { throw TrafficStatsError.corrupt("via") }
         let pk = try key(try r.uv(), true)
         let hk = try key(try r.uv(), true)
@@ -164,7 +167,8 @@ extension UserTrafficHistory.Conn {
         let ca = try r.iv()
         let tot = try r.counters()
         let nl = try r.count(minBytes: 6)
-        var ledger: [Int64: Counters] = [:]
+        var ledger = CounterMap<Int64>()
+        ledger.reserveCapacity(nl)
         for _ in 0..<nl {
             let t = try r.iv()
             ledger[t] = try r.counters()
@@ -172,14 +176,18 @@ extension UserTrafficHistory.Conn {
         var conn = Self(
             codeIdentity: ident, host: host, domain: dom, address: addr, port: port, ruleID: rule, outcome: o, processKey: pk, hostKey: hk,
             domainKey: dk, ruleKey: rk, firstSeen: fs, lastSeen: ls, closedAt: ca, totals: tot, ledger: ledger, via: via)
-        guard format.isCurrent else { return (id, conn) }
+        guard format.isCurrent else {
+            conn.facts = shared.row(conn.facts)
+            return (id, conn)
+        }
         let no = try r.count(minBytes: 2)
         for _ in 0..<no {
             let t = try r.iv()
             conn.overflowed[t] = try UserTrafficHistory.decodeTotals(from: &r) { (try? key(UInt64($0), false)) != nil }
         }
-        if try r.flag() { conn.detail = try ConnectionDetail.decode(from: &r) }
+        if try r.flag() { conn.detail = shared.detail(try ConnectionDetail.decode(from: &r)) }
         if try r.flag() { conn.report = try ReportState.decode(from: &r) }
+        conn.facts = shared.row(conn.facts)
         return (id, conn)
     }
 }

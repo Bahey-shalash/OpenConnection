@@ -1,5 +1,5 @@
 {
-  "carriedRuleCount" : 11,
+  "carriedRuleCount" : 12,
   "findings" : [
     {
       "count" : 1,
@@ -19,11 +19,19 @@
     },
     {
       "count" : 1,
-      "key" : "process",
-      "kind" : "omittedRule",
-      "message" : "rule left out: the trusted-signature requirement can only be stated for an allow rule that matches any process",
+      "key" : "hide-from-monitor",
+      "kind" : "note",
+      "message" : "the hide-from-monitor flag was written as a separate rule with the same criteria, as Little Snitch does",
       "path" : "rule r-full",
-      "ruleSkipped" : true
+      "ruleSkipped" : false
+    },
+    {
+      "count" : 1,
+      "key" : "play-sound",
+      "kind" : "note",
+      "message" : "the play-sound flag was written as a separate rule with the same criteria, as Little Snitch does",
+      "path" : "rule r-full",
+      "ruleSkipped" : false
     },
     {
       "count" : 1,
@@ -82,6 +90,6 @@
       "ruleSkipped" : false
     }
   ],
-  "omittedRuleCount" : 4,
+  "omittedRuleCount" : 3,
   "sourceRuleCount" : 15
 }

@@ -14,7 +14,9 @@ struct LSBackupReader {
     }()
 
     private static let topKeys = Set(LSBackupKeys.topLevel).union([LSBackupKeys.cloneTopLevel])
-    private static let ruleKeys = Set(LSBackupKeys.rule).union([LSBackupKeys.cloneRuleID, LSBackupKeys.cloneRuleBaseline])
+    private static let ruleKeys = Set(LSBackupKeys.rule).union([
+        LSBackupKeys.cloneRuleID, LSBackupKeys.cloneRuleBaseline, LSBackupKeys.cloneRuleProcess, LSBackupKeys.cloneRuleHelper
+    ])
     private static let groupKeys: Set<String> = ["userProvidedName", "userProvidedDescription", "factoryName", "factoryDescription", "isActive", "isBlocklist"]
     /// Group keys that carry subscription and bookkeeping state.
     private static let groupStateKeys: Set<String> = [
@@ -85,20 +87,28 @@ struct LSBackupReader {
         }
         return result
     }
+    /// The years 1 to 9999. Any other is written to the disk in a form that cannot be read back, and the whole configuration is lost with it.
+    private static let writtenYears = Date(timeIntervalSince1970: -62_135_596_800)..<Date(timeIntervalSince1970: 253_402_300_800)
+
     /// ISO 8601 text, as Little Snitch writes it. A number is read as seconds since 2001-01-01, which is what an encoder without
     /// the `.iso8601` strategy writes (an assumption, and reported as one).
     private mutating func date(_ o: [String: JSONValue], _ key: String, path: String, scope: String) -> Date? {
         guard let value = o[key] else { return nil }
         switch value {
         case .string(let text):
-            if let parsed = dates.date(from: text) ?? fractionalDates.date(from: text) { return parsed }
+            if let parsed = dates.date(from: text) ?? fractionalDates.date(from: text), Self.writtenYears.contains(parsed) { return parsed }
             findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "\"\(text)\" is not an ISO 8601 date; ignored")
         case .number(let text):
             if let seconds = Double(text) {
+                let date = Date(timeIntervalSinceReferenceDate: seconds)
+                guard Self.writtenYears.contains(date) else {
+                    findings.add(.wrongType, path: path + "." + key, key: key, scope: scope + "." + key, "\(text) is not in the years 1 to 9999; ignored")
+                    return nil
+                }
                 findings.add(
                     .assumption, path: path + "." + key, key: key, scope: scope + "." + key,
                     "a number was read as seconds since 2001-01-01 (dates should be ISO 8601 strings)")
-                return Date(timeIntervalSinceReferenceDate: seconds)
+                return date
             }
         default:
             findings.add(
@@ -212,6 +222,7 @@ struct LSBackupReader {
                 ext.groupsDisabledInProfiles = result.isEmpty ? nil : result
             }
             ext.listExceptions = listExceptions(members["listExceptions"])
+            ext.disabledEntries = disabledEntries(members["disabledEntries"])
             document.cloneExtension = ext
         }
         return document
@@ -245,6 +256,18 @@ struct LSBackupReader {
             }
         }
         return result.isEmpty ? nil : result
+    }
+
+    /// What is switched off in each blocklist. Something that cannot be read switches nothing off: the names are blocked again.
+    private mutating func disabledEntries(_ value: JSONValue?) -> [String: LSBackupDisabledEntries]? {
+        let root = LSBackupKeys.cloneTopLevel + ".disabledEntries"
+        return object(value, path: root, what: "the table").map { table in
+            table.mapValues { value in
+                if let entries = try? JSONDecoder().decode(LSBackupDisabledEntries.self, from: value.jsonData) { return entries }
+                findings.add(.lossy, path: root, key: "disabledEntries", "what is switched off in a blocklist cannot be read, so it is blocked again")
+                return LSBackupDisabledEntries(RuleGroup(id: ""))
+            }
+        }
     }
 
     // MARK: Groups, profiles, triggers, users
@@ -473,7 +496,29 @@ struct LSBackupReader {
         rule.useCount = int(o, "useCount", path: path, scope: scope)
         rule.cloneID = string(o, LSBackupKeys.cloneRuleID, path: path, scope: scope)
         rule.cloneRequiresLocalIdentityBaseline = bool(o, LSBackupKeys.cloneRuleBaseline, path: path, scope: scope)
+        for (key, field) in [(LSBackupKeys.cloneRuleProcess, \LSBackupRule.cloneProcess), (LSBackupKeys.cloneRuleHelper, \.cloneHelper)] {
+            guard let value = o[key] else { continue }
+            rule[keyPath: field] = try? JSONDecoder().decode(IdentityPattern.self, from: value.jsonData)
+            if rule[keyPath: field] == nil { rule.problems.append("unreadable \(key)") }
+        }
+        rule.problems += Self.unreadableLimits(o)
         return rule
+    }
+
+    /// What says for whom, where and whether a rule holds. Ignored like any other value of the wrong type, it would let the rule hold for more
+    /// than was saved.
+    private static func unreadableLimits(_ o: [String: JSONValue]) -> [String] {
+        let words: Set = ["process", "via", "profile", "group", "direction"]
+        let flags: Set = ["disabled", "approved", "requiresTrustedSignatureForAnyProcess", LSBackupKeys.cloneRuleBaseline]
+        let numbers: Set = ["uid", "direction"]
+        return o.keys.sorted().filter { key in
+            guard let value = o[key], words.contains(key) || flags.contains(key) || numbers.contains(key) else { return false }
+            switch value {
+            case .string: return !words.contains(key)
+            case .bool: return !flags.contains(key)
+            default: return !numbers.contains(key) || integer(value) == nil
+            }
+        }.map { "unreadable \($0)" }
     }
 
     /// Case-, hyphen- and underscore-insensitive.

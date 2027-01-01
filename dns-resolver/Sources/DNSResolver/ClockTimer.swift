@@ -23,3 +23,8 @@ final class ClockTimer {
         task.cancel()
     }
 }
+
+extension WallClock {
+    /// Whether more than `limit` seconds of wall time have passed since `start`. After the clock was set back nobody knows, so it counts as passed.
+    func hasPassed(_ limit: TimeInterval, since start: Date) -> Bool { !(0...limit).contains(now().timeIntervalSince(start)) }
+}

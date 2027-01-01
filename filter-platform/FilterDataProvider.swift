@@ -29,9 +29,16 @@ class FilterDataProvider: NEFilterDataProvider {
         let flow: NEFilterSocketFlow
         /// False for a flow that only the fail mode let through.
         var isDecided: Bool
+        /// Its place among the flows let through.
+        let order: UInt64
+        /// macOS reported something about it.
+        var hasReported = false
+        /// The service let go of it before it reported, so none of its bytes are counted yet.
+        var isRetold = false
         /// How often the connected service was asked about it in vain.
         var vainQuestions = 0
     }
+    private var order: UInt64 = 0
     /// The fail mode and its counts. A bridge made by `makeBridge` learns the mode into it and reports the counts from it.
     let failMode: FailModeState
 
@@ -88,6 +95,10 @@ class FilterDataProvider: NEFilterDataProvider {
         candidate.setEndHandler { [weak self] ids in
             guard let self else { return }
             self.state.async { self.end(ids) }
+        }
+        candidate.setForgottenHandler { [weak self] id in
+            guard let self else { return }
+            self.state.async { self.retell(id) }
         }
         candidate.start { [weak self] error in
             guard let self else {
@@ -213,7 +224,11 @@ class FilterDataProvider: NEFilterDataProvider {
     /// Runs on state. Names a new flow. An earlier one with the same identifier is over: its reports could not be told from this one's.
     private func name(_ socket: NEFilterSocketFlow) -> UUID {
         let (name, earlier) = names.add(socket.identifier) { pending.holds($0) || running[$0] != nil }
-        if let earlier, running.removeValue(forKey: earlier) != nil { connection.bridge?.cancel(flowID: earlier) }
+        if let earlier {
+            // Not resumed when it still waits: macOS would take that for the answer to the new one.
+            let waited = pending.close(earlier) != nil
+            if running.removeValue(forKey: earlier) != nil || waited { connection.bridge?.cancel(flowID: earlier) }
+        }
         return name
     }
     /// Runs on state. Holds a new flow for the connected bridge, or for the next one, with its backstop timer, or says why it cannot be held.
@@ -254,8 +269,10 @@ class FilterDataProvider: NEFilterDataProvider {
         let observedAt = clock.now()
         state.async {
             guard self.connection.isRunning else { return }
+            let id = self.names.name(of: identifier)
+            if !closed, disposition == .allow { self.noteReport(of: id, flow) }
             self.connection.bridge?.report(
-                flowID: self.names.name(of: identifier), disposition: disposition, sent: sent, received: received, closed: closed, observedAt: observedAt)
+                flowID: id, disposition: disposition, sent: sent, received: received, closed: closed, observedAt: observedAt)
         }
     }
 
@@ -292,11 +309,16 @@ class FilterDataProvider: NEFilterDataProvider {
     /// Runs on state. Remembers an open flow. One without a decision is asked about at once when a bridge is there, else when one connects;
     /// so a full table or a service that is not up yet lets a flow run only until the service is asked.
     private func letThrough(_ id: UUID, _ flow: NEFilterSocketFlow, isDecided: Bool) {
-        guard running.count < Self.maximumRunning else { return }
-        running[id] = Running(flow: flow, isDecided: isDecided)
+        makeRoom()
+        guard running.count < maximumRunning else { return }
+        order += 1
+        running[id] = Running(flow: flow, isDecided: isDecided, order: order)
         if !isDecided { readmit(id) }
     }
-    private static let maximumRunning = 10_000
+    /// As many as the bridge and the service keep.
+    var maximumRunning = 10_000
+    /// Left free for the flows that wait and the denied ones that are being reported.
+    var spareFlows = 1_000
     private func readmit(_ id: UUID) {
         guard let open = running[id], let bridge = connection.bridge else { return }
         bridge.readmit(CapturedFlow(open.flow, id: id, observedAt: clock.now()), as: open.isDecided ? .allowed : .undecided) {
@@ -312,6 +334,11 @@ class FilterDataProvider: NEFilterDataProvider {
                     bridge?.report(flowID: id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: self.clock.now())
                 } else if answer.isDecided {
                     self.running[id]?.isDecided = true
+                    // The service takes the first report for what was counted before.
+                    if self.running[id]?.isRetold == true {
+                        self.running[id]?.isRetold = false
+                        bridge?.report(flowID: id, disposition: .allow, sent: 0, received: 0, closed: false, observedAt: self.clock.now())
+                    }
                 } else if let bridge {
                     self.readmitLater(id, with: bridge)
                 }
@@ -339,5 +366,33 @@ class FilterDataProvider: NEFilterDataProvider {
         result.shouldReport = true
         result.statisticsReportFrequency = .low
         return result
+    }
+}
+
+/// Flows that never report.
+@available(macOS 15.4, *)
+extension FilterDataProvider {
+    /// Runs on state. macOS never reports the end of a flow that closed while it waited for its verdict. Kept for ever they would fill the
+    /// tables, and then every new flow would get the fail mode's verdict. So the oldest allowed one that never reported makes room.
+    private func makeRoom() {
+        guard running.count >= maximumRunning - spareFlows,
+            let oldest = running.filter({ $0.value.isDecided && !$0.value.hasReported }).min(by: { $0.value.order < $1.value.order })
+        else { return }
+        running[oldest.key] = nil
+        connection.bridge?.cancel(flowID: oldest.key)
+    }
+    /// Runs on state. A flow that made room and is open after all is remembered and judged again.
+    private func noteReport(of id: UUID, _ flow: NEFilterFlow) {
+        if running[id] == nil, !pending.holds(id), let socket = flow as? NEFilterSocketFlow {
+            letThrough(id, socket, isDecided: true)
+            retell(id)
+        }
+        running[id]?.hasReported = true
+    }
+    /// Runs on state. Asks about an allowed flow the service let go of. It goes on running meanwhile.
+    private func retell(_ id: UUID) {
+        guard running[id]?.isRetold == false else { return }
+        running[id]?.isRetold = true
+        readmit(id)
     }
 }

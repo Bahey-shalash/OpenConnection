@@ -30,20 +30,31 @@ public protocol NetworkServiceSource: Sendable {
 /// it is connected, with addresses on a tunnel interface (`State:/Network/Service/<id>/IPv4`), often with the server beside them. A program
 /// that only opens a tunnel interface of its own (`wg-quick`, `openvpn` in a terminal) registers no service and is not seen.
 public final class SystemNetworkServices: NetworkServiceSource {
-    private let watch = Mutex<ServiceWatch?>(nil)
+    private static let selected = [
+        "State:/Network/Service/[^/]+/IPv4", "State:/Network/Service/[^/]+/IPv6", "Setup:/Network/Service/[^/]+"
+    ]
+    private let watch = Mutex<DynamicStoreWatch?>(nil)
     private let queue = DispatchQueue(label: "local.openconnection.network-services")
     public init() {}
     public func start(_ handler: @escaping @Sendable (NetworkServices) -> Void) {
         cancel()
-        watch.withLock { $0 = ServiceWatch(queue: queue) { handler(NetworkServices(store: $0)) } }
+        watch.withLock {
+            $0 = DynamicStoreWatch(patterns: Self.selected, queue: queue, failure: "VPN connections cannot be followed") {
+                handler(NetworkServices(store: Self.values()))
+            }
+        }
         // On the queue of the notifications, so that this first report cannot overtake one of them.
-        queue.sync { handler(NetworkServices(store: ServiceWatch.services())) }
+        queue.sync { handler(NetworkServices(store: Self.values())) }
     }
     public func cancel() { watch.withLock { $0 = nil } }
+    /// Every network service as the store has it now, read in one go.
+    private static func values() -> [String: Any] {
+        SCDynamicStoreCopyMultiple(nil, nil, (selected + ["Setup:/Network/Service/[^/]+/Interface"]) as CFArray) as? [String: Any] ?? [:]
+    }
 }
 
 extension NetworkServices {
-    /// `store` holds the dynamic store's values by their keys, as `ServiceWatch` selects them.
+    /// `store` holds the dynamic store's values by their keys, as `SystemNetworkServices` selects them.
     init(store: [String: Any]) {
         let services = Set(store.keys.compactMap(Self.connectedService)).map { Service($0, in: store) }
         let uplinks = services.compactMap(\.uplink)
@@ -99,44 +110,5 @@ private struct Service {
         guard let interface, !NetworkServices.isTunnel(interface), let router = text(kSCPropNetIPv4Router, in: four) else { return nil }
         let isWiFi = text(kSCPropNetInterfaceHardware, in: hardware) == kSCEntNetAirPort as String
         return ObservedPath(satisfied: true, interfaceName: interface, interfaceKind: isWiFi ? .wifi : .wired, gateway: router)
-    }
-}
-
-/// Calls back when a network service gets or loses addresses or is renamed, until it is released.
-private final class ServiceWatch {
-    private static let addresses = ["State:/Network/Service/[^/]+/IPv4", "State:/Network/Service/[^/]+/IPv6"], names = ["Setup:/Network/Service/[^/]+"]
-    private let store: SCDynamicStore
-
-    /// The closure as an object, which the dynamic store retains for as long as it may call it.
-    private final class Handler {
-        let call: @Sendable ([String: Any]) -> Void
-        init(_ call: @escaping @Sendable ([String: Any]) -> Void) { self.call = call }
-    }
-
-    /// Nil when macOS refuses, which leaves the VPNs as they were at the start.
-    init?(queue: DispatchQueue, onChange: @escaping @Sendable ([String: Any]) -> Void) {
-        let handler = Handler(onChange)
-        var context = SCDynamicStoreContext(
-            version: 0, info: Unmanaged.passUnretained(handler).toOpaque(),
-            retain: { UnsafeRawPointer(Unmanaged<Handler>.fromOpaque($0).retain().toOpaque()) },
-            release: { Unmanaged<Handler>.fromOpaque($0).release() }, copyDescription: nil)
-        let callback: SCDynamicStoreCallBack = { _, _, info in
-            guard let info else { return }
-            Unmanaged<Handler>.fromOpaque(info).takeUnretainedValue().call(ServiceWatch.services())
-        }
-        guard let store = SCDynamicStoreCreate(nil, "OpenConnection network services" as CFString, callback, &context),
-            SCDynamicStoreSetNotificationKeys(store, nil, (Self.addresses + Self.names) as CFArray),
-            SCDynamicStoreSetDispatchQueue(store, queue)
-        else {
-            Log.error(.config, "VPN connections cannot be followed", detail: String(cString: SCErrorString(SCError())))
-            return nil
-        }
-        self.store = store
-    }
-    deinit { SCDynamicStoreSetDispatchQueue(store, nil) }
-
-    /// Every network service as the store has it now, read in one go.
-    static func services() -> [String: Any] {
-        SCDynamicStoreCopyMultiple(nil, nil, (addresses + names + ["Setup:/Network/Service/[^/]+/Interface"]) as CFArray) as? [String: Any] ?? [:]
     }
 }

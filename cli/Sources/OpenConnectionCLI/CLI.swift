@@ -88,13 +88,13 @@ public enum CLI {
             guard status == 0, let failure = env.stdout.failure else { return status }
             throw CLIError.failure("the output is not complete: \(failure)")
         } catch let error as CLIError {
-            env.stderr.write("openconnection: \(error.message)\n")
+            for line in ["openconnection: " + error.message] + error.lines { env.stderr.write(Format.printable(line) + "\n") }
             return error.kind.rawValue
         } catch let error as ParseError {
-            env.stderr.write("openconnection: \(error)\n")
+            env.stderr.write(Format.printable("openconnection: \(error)") + "\n")
             return CLIError.Kind.usage.rawValue
         } catch {
-            env.stderr.write("openconnection: \(Format.describe(error))\n")
+            env.stderr.write(Format.printable("openconnection: \(Format.describe(error))") + "\n")
             return CLIError.Kind.failure.rawValue
         }
     }

@@ -122,6 +122,11 @@ public enum ClockContract {
         await advance(0.05)
         try await waited
         try require(clock.uptime() - uptimeBefore >= 0.05, "sleep(for:) returns only once that much uptime has passed")
+        let elapsedBefore = clock.elapsed()
+        async let measured: Void = clock.sleep(untilElapsed: elapsedBefore + 0.05, tolerance: 0)
+        await advance(0.05)
+        try await measured
+        try require(clock.elapsed() - elapsedBefore >= 0.05, "sleep(untilElapsed:) returns only once elapsed() has reached the deadline")
         let past = clock.now().addingTimeInterval(-10)
         try await clock.sleep(until: past)
 

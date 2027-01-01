@@ -27,9 +27,11 @@ struct FlowReport: Sendable {
 ///   so a decision is counted once in the rule usage.
 /// - A report becomes one journal record: its bytes, its close and its report state. A report with no new bytes keeps a quiet flow's
 ///   row alive with a zero-byte data event, at most once an hour.
+/// - A connection that never reports is closed once its process is gone (`SilentFlows`).
 /// - A blocked lookup is a denied row without an address, so what a list stops before it is a connection is in the history too (`BlockedLookups`).
 /// - While recording is off (history-store-design.md, section 3), the store gets only nameless `all` counts and rule usage, and the
-///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes.
+///   connections go to a memory-only `TrafficHistory` for the live monitor, which is lost at restart and when recording resumes. A row
+///   recorded before that is still closed, or it would show as open for days; its end is when recording stopped.
 /// - "Hide from monitor" rules hide their connections at the next `settle()`. The files follow at most once in `hideWriteInterval` and at a
 ///   stop, because that rewrites the whole snapshot. A crash in between brings back the connections hidden since.
 /// - Jobs are written together: they wait for the host's regular tick (a second), a query, a stop or a full batch, and a batch is one
@@ -40,6 +42,7 @@ actor TrafficRecorder {
         case decision(DecisionEvent)
         case report(FlowReport, at: Int64)
         case close(userID: UInt32, flowIDs: [String], at: Int64)
+        case closeSilent(flowIDs: [String])
         case forgetRules([String])
         case ruleMatch(ruleID: String, userID: UInt32, at: Int64)
         case blockedLookup(BlockedLookup, at: Int64)
@@ -47,7 +50,7 @@ actor TrafficRecorder {
 
         var isAboutConnections: Bool {
             switch self {
-            case .decision, .report, .close, .ruleMatch, .blockedLookup: true
+            case .decision, .report, .close, .closeSilent, .ruleMatch, .blockedLookup: true
             case .forgetRules, .recording: false
             }
         }
@@ -72,14 +75,6 @@ actor TrafficRecorder {
     static let hideWriteInterval: TimeInterval = 60
     /// Flows whose last data time is kept; past it, the entries older than the row retention go.
     static let trackedFlowLimit = 100_000
-    /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
-    /// and rows kept 5 minutes after their last traffic.
-    static var liveConfiguration: HistoryConfiguration {
-        var configuration = HistoryConfiguration()
-        configuration.tiers = Array(HistoryConfiguration.threeDayTiers.prefix(3))
-        configuration.connectionRetentionSeconds = 300
-        return configuration
-    }
 
     private nonisolated let queue = TrafficJobQueue()
     private let clock: any WallClock
@@ -88,12 +83,20 @@ actor TrafficRecorder {
     private(set) var recording = true
     /// The memory-only store of the live monitor while recording is off; nil while it is on.
     private(set) var live: TrafficHistory?
+    /// While recording is off: when that began, and the flows whose rows were open then.
+    private var pausedAt: Int64 = 0
+    private var openWhenPaused: Set<FlowKey> = []
+    /// The connections that run and have no open row, because the filter announced them while recording was off. Their bytes count without a name.
+    private var withoutRow: Set<FlowKey> = []
+    /// The store may still hold open rows of a service that was killed.
+    private var mayHoldLeftovers = true
     private var pendingHides: [UInt32: Set<String>] = [:]
     /// Uptime of the last compaction for hides.
     private var hidesWrittenAt: TimeInterval?
     private var pumping = false
     private var idleWaiters: [CheckedContinuation<Void, Never>] = []
     private var lastData: [FlowKey: Int64] = [:]
+    private var silent = SilentFlows()
     private var lookups = BlockedLookups(run: UUID().uuidString)
     private var failedJobs = 0
     private var batch = Batch()
@@ -108,7 +111,7 @@ actor TrafficRecorder {
     }
 
     /// The store to write from now on: the one opened after an accepted rollback or in place of a damaged one.
-    func attach(_ store: PersistentTrafficHistory?) { self.store = store }
+    func attach(_ store: PersistentTrafficHistory?) { (self.store, mayHoldLeftovers) = (store, true) }
 
     nonisolated func enqueue(_ job: Job) {
         switch queue.push(job) {
@@ -121,6 +124,7 @@ actor TrafficRecorder {
     private func pump() async {
         guard !pumping else { return }
         pumping = true
+        await closeLeftovers()
         while case let jobs = queue.takeAll(), !jobs.isEmpty {
             for job in jobs { await process(job) }
             await writeBatch()
@@ -131,9 +135,24 @@ actor TrafficRecorder {
         for waiter in ready { waiter.resume() }
     }
 
+    /// Closes what an earlier run left open, when it was last heard of: a killed service closes nothing, and its rows would show as open for days.
+    /// Before the first job, because the filter admits again what still runs and that opens the row again. Tried once: later it would close those.
+    private func closeLeftovers() async {
+        guard mayHoldLeftovers, let store else { return }
+        mayHoldLeftovers = false
+        var open = ConnectionFilter()
+        open.activeOnly = true
+        let rows = await store.history.connections(matching: open, limit: .max)
+        for start in stride(from: 0, to: rows.count, by: Self.batchLimit) {
+            let closes = rows[start..<min(start + Self.batchLimit, rows.count)]
+                .map { HistoryOperation.event(.close(at: $0.lastSeen, connectionID: $0.connectionID, userID: $0.userID)) }
+            do { try await store.record(closes) } catch { failedJobs += closes.count }
+        }
+    }
+
     /// Returns when everything queued so far has been written.
     func drain() async {
-        while !queue.isEmpty || pumping {
+        while !queue.isEmpty || pumping || (mayHoldLeftovers && store != nil) {
             if pumping { await withCheckedContinuation { idleWaiters.append($0) } } else { await pump() }
         }
     }
@@ -188,27 +207,36 @@ actor TrafficRecorder {
     func forgetFlows() {
         pendingHides.removeAll()
         lastData.removeAll()
+        silent.removeAll()
         lookups.forget()
+        withoutRow.removeAll()
         if live != nil { live = try? TrafficHistory(configuration: Self.liveConfiguration) }
     }
 
-    /// Hides connections in the live store; the caller hides them in the persistent one. Returns how many it held.
-    func hideLive(_ ids: [String], scope: UserScope) -> Int { live?.hide(connectionIDs: ids, scope: scope) ?? 0 }
+    /// Hides connections in the live store; the caller hides them in the persistent one. Returns the ones it held.
+    func hideLive(_ ids: [String], scope: UserScope) -> [String] {
+        // Read in place: a copy of the store would make hiding in it copy its rows.
+        let held = live?.connectionIDs(among: ids, scope: scope) ?? []
+        live?.hide(connectionIDs: held, scope: scope)
+        return held
+    }
 
     private func process(_ job: Job) async {
         if case .recording(let on) = job {
             // What came before the switch is written as it was recorded.
             await writeBatch()
-            return switchRecording(on)
+            return await switchRecording(on)
         }
         guard let store else {
             failedJobs += 1
             return
         }
+        live?.follow(clock: Int64(clock.now().timeIntervalSince1970))
         switch job {
         case .decision(let event): record(event)
         case .report(let report, let at): record(report, at: at)
         case .close(let userID, let ids, let at): close(ids, userID: userID, at: at)
+        case .closeSilent(let ids): closeSilent(ids)
         case .ruleMatch(let ruleID, let userID, let at): batch.operations.append(.ruleMatch(ruleID: ruleID, at: at, userID: userID))
         case .blockedLookup(let lookup, let at): record(lookup, at: at)
         case .forgetRules(let ids):
@@ -229,13 +257,19 @@ actor TrafficRecorder {
         do {
             let refusals = try await store.record(full.operations)
             let matches = full.ruleMatches.sorted { $0.key < $1.key }.filter { refusals[$0.key] != nil }.map(\.value)
-            if !matches.isEmpty { try await store.record(matches) }
+            let rest = matches + zip(full.operations, refusals).compactMap(Self.nameless)
+            if !rest.isEmpty { try await store.record(rest) }
         } catch { failedJobs += full.jobs }
     }
 
-    private func switchRecording(_ on: Bool) {
+    private func switchRecording(_ on: Bool) async {
         guard on != recording else { return }
         recording = on
+        var open = ConnectionFilter()
+        open.activeOnly = true
+        let rows = on ? [] : await store?.history.connections(matching: open, limit: .max) ?? []
+        openWhenPaused = Set(rows.map { FlowKey(userID: $0.userID, flowID: $0.connectionID) })
+        pausedAt = Int64(clock.now().timeIntervalSince1970)
         // The rows so far are in the other store.
         lookups.forget()
         live = on ? nil : try? TrafficHistory(configuration: Self.liveConfiguration)
@@ -245,18 +279,27 @@ actor TrafficRecorder {
     private func record(_ event: DecisionEvent) {
         // A cancelled prompt belongs to a process that ended before any verdict; it is neither allowed nor denied traffic.
         guard event.source != .cancelled else { return }
-        let open = Self.openEvent(for: event)
+        var open = Self.openEvent(for: event)
         guard open.outcome != .denied || !lookups.isEcho(event.flow, at: open.at) else { return }
         let rule = event.decision.ruleID
-        track(FlowKey(userID: open.userID, flowID: open.connectionID), at: open.at)
+        let key = FlowKey(userID: open.userID, flowID: open.connectionID)
+        track(key, at: open.at)
+        silent.add(event.flow, row: open, at: clock.uptime())
         let match = rule.map { HistoryOperation.ruleMatch(ruleID: $0, at: open.at, userID: open.userID) }
         if recording {
-            batch.ruleMatches[batch.operations.count] = match
+            withoutRow.remove(key)
+            // One that is known was counted before. It opens its row again, or gets one that counts nothing.
+            open.wasCounted = event.isKnown
+            if !event.isKnown { batch.ruleMatches[batch.operations.count] = match }
             batch.operations.append(.event(open))
         } else {
             live?.apply(.event(open))
-            batch.operations.append(.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID)))
-            if let match { batch.operations.append(match) }
+            if open.outcome == .allowed, !openWhenPaused.contains(key) { withoutRow.insert(key) }
+            // Without rows a connection that is known would count anew each time.
+            if !event.isKnown {
+                batch.operations.append(.event(.nameless(.open, at: open.at, outcome: open.outcome, userID: open.userID)))
+                if let match { batch.operations.append(match) }
+            }
         }
         if event.decision.hideFromMonitor { pendingHides[open.userID, default: []].insert(open.connectionID) }
     }
@@ -282,44 +325,6 @@ actor TrafficRecorder {
         if !countsItself { batch.operations.append(match) }
     }
 
-    /// The open event of a decided flow. Timestamps are the service clock at the decision, never a provider claim.
-    static func openEvent(for event: DecisionEvent) -> TrafficEvent {
-        let denied = event.decision.action != .allow
-        return openEvent(
-            flow: event.flow, ruleID: event.decision.ruleID, outcome: denied ? .denied : .allowed, at: event.at,
-            refused: denied ? event.decision.policyEvidence?.deniedHostname : nil)
-    }
-
-    /// The open event of `flow` with the given verdict at `at`. `refused` is the site it was denied for when it carries no name.
-    static func openEvent(flow: Flow, ruleID: String?, outcome: Outcome, at: Date, refused: String? = nil) -> TrafficEvent {
-        // Verified DNS names, or the site a rule refused, so that a program that tries again and again is one blocked site and not a list
-        // of numbers. An unverified assertion never becomes the host. Without a name, the address.
-        let host = flow.verifiedHostnames?.sorted().first ?? refused ?? flow.remoteAddress
-        // The responsible app stays the counter key; the helper that really opened the socket (when different) is metadata for "App via
-        // helper" rows. The UID is the kernel-attested one the flow was admitted with, never a caller claim.
-        let via = flow.helper.map(\.path).flatMap { $0 == flow.process.path ? nil : $0 }
-        // Detail is metadata: a name too long for the store is left out rather than refusing the row.
-        func fits(_ text: String) -> Bool { text.utf8.count <= 4_096 }
-        let detail = ConnectionDetail(
-            processInstanceID: flow.process.instanceID.flatMap { fits($0) ? $0 : nil } ?? "",
-            assertedHostname: flow.assertedHostname.flatMap { fits($0) ? $0 : nil },
-            verifiedHostnames: Array((flow.verifiedHostnames ?? []).filter(fits).prefix(ConnectionDetail.maxVerifiedHostnames)),
-            transport: Self.transport(flow.transport), direction: flow.direction == .incoming ? .incoming : .outgoing,
-            startedAt: Int64(flow.timestamp.timeIntervalSince1970))
-        return .open(
-            at: Int64(at.timeIntervalSince1970), connectionID: flow.id, codeIdentity: flow.process.path, host: host, remoteAddress: flow.remoteAddress,
-            remotePort: flow.servicePort ?? 0, ruleID: ruleID, outcome: outcome, userID: flow.userID, via: via, detail: detail)
-    }
-
-    private static func transport(_ transport: Transport) -> FlowTransport {
-        switch transport {
-        case .tcp: .tcp
-        case .udp: .udp
-        case .icmp: .icmp
-        case .other: .other
-        }
-    }
-
     private func record(_ report: FlowReport, at: Int64) {
         let key = FlowKey(userID: report.userID, flowID: report.flowID)
         var ops: [HistoryOperation] = []
@@ -327,6 +332,7 @@ actor TrafficRecorder {
             ops.append(
                 .event(Self.openEvent(flow: flow, ruleID: nil, outcome: report.disposition ?? .unknown, at: Date(timeIntervalSince1970: TimeInterval(at)))))
         }
+        if let row = silent.reported(report.flowID, at: at) { ops.append(.event(row)) }
         let quietLongEnough = lastData[key].map { at - $0 >= Self.quietDataSeconds } ?? true
         if report.bytesIn > 0 || report.bytesOut > 0 || quietLongEnough {
             ops.append(.event(.data(at: at, connectionID: report.flowID, bytesIn: report.bytesIn, bytesOut: report.bytesOut, userID: report.userID)))
@@ -340,11 +346,13 @@ actor TrafficRecorder {
             let state = ReportState(disposition: disposition, sequence: report.sequence, reportedAt: at)
             ops.append(.report(connectionID: report.flowID, state: state, userID: report.userID))
         }
+        let hasNoRow = report.closed ? withoutRow.remove(key) != nil : withoutRow.contains(key)
         guard !ops.isEmpty else { return }
-        if recording {
+        if recording, !hasNoRow {
             batch.operations += ops
         } else {
             for op in ops { live?.apply(op) }
+            if report.closed { closeRecorded(key) }
             guard report.bytesIn > 0 || report.bytesOut > 0 else { return }
             batch.operations.append(.event(.nameless(.data, at: at, bytesIn: report.bytesIn, bytesOut: report.bytesOut, userID: report.userID)))
         }
@@ -353,13 +361,60 @@ actor TrafficRecorder {
     /// The flows a closed provider connection admitted and the filter never reported closed.
     private func close(_ ids: [String], userID: UInt32, at: Int64) {
         guard !ids.isEmpty else { return }
-        for id in ids { lastData.removeValue(forKey: FlowKey(userID: userID, flowID: id)) }
+        for key in ids.map({ FlowKey(userID: userID, flowID: $0) }) {
+            lastData.removeValue(forKey: key)
+            withoutRow.remove(key)
+            silent.remove(key.flowID)
+        }
         let ops = ids.map { HistoryOperation.event(.close(at: at, connectionID: $0, userID: userID)) }
-        if recording { batch.operations += ops } else { for op in ops { live?.apply(op) } }
+        guard !recording else { return batch.operations += ops }
+        for op in ops { live?.apply(op) }
+        for id in ids { closeRecorded(FlowKey(userID: userID, flowID: id)) }
+    }
+
+    private func closeSilent(_ ids: [String]) {
+        for close in ids.compactMap({ silent.close($0) }) {
+            if recording { batch.operations.append(.event(close)) }
+            // The live store takes nothing older than a day.
+            if live?.apply(.event(close)) == .tooOld {
+                live?.apply(.event(.close(at: Int64(clock.now().timeIntervalSince1970), connectionID: close.connectionID, userID: close.userID)))
+            }
+            closeRecorded(FlowKey(userID: close.userID, flowID: close.connectionID))
+        }
+    }
+
+    /// Closes the row of a flow recorded before recording went off.
+    private func closeRecorded(_ key: FlowKey) {
+        guard openWhenPaused.remove(key) != nil else { return }
+        batch.operations.append(.event(.close(at: pausedAt, connectionID: key.flowID, userID: key.userID)))
     }
 
     private func track(_ key: FlowKey, at: Int64) {
         lastData[key] = at
         if lastData.count > Self.trackedFlowLimit { lastData = lastData.filter { at - $0.value < 259_200 } }
+    }
+}
+
+extension TrafficRecorder {
+    /// Closes the rows of the connections that never reported and whose process is gone, and returns them. Cheap to call on every tick.
+    func closeEnded(isAlive: @Sendable (String) -> Bool?) async -> [String] {
+        await drain()
+        let ended = silent.ended(at: clock.uptime(), isAlive: isAlive)
+        guard !ended.isEmpty else { return [] }
+        // In order with the reports that wait.
+        enqueue(.closeSilent(flowIDs: ended))
+        await drain()
+        return ended.filter(silent.isClosed)
+    }
+
+    /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
+    /// and closed rows kept 5 minutes. A connection that is open and quiet stays, or what it transfers later would show nowhere.
+    static var liveConfiguration: HistoryConfiguration {
+        var configuration = HistoryConfiguration()
+        configuration.tiers = Array(HistoryConfiguration.threeDayTiers.prefix(3))
+        configuration.openRetentionSeconds = configuration.connectionRetentionSeconds
+        configuration.connectionRetentionSeconds = 300
+        configuration.longestSilence = quietDataSeconds
+        return configuration
     }
 }

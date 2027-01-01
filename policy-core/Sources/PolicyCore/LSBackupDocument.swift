@@ -113,6 +113,9 @@ public struct LSBackupRule: Equatable, Sendable {
     public var cloneID: String?
     /// OpenConnection extension: the stricter local identity check, which `.lsbackup` cannot express.
     public var cloneRequiresLocalIdentityBaseline: Bool?
+    /// OpenConnection extension: the program and the helper exactly, where `process` and `via` cannot state them.
+    public var cloneProcess: IdentityPattern?
+    public var cloneHelper: IdentityPattern?
     /// Reasons the reader could not read a field faithfully (never written). The importer leaves such a rule out.
     public var problems: [String] = []
     public init() {}
@@ -185,31 +188,6 @@ public struct LSBackupUser: Equatable, Sendable {
     }
 }
 
-/// The OpenConnection extension object (`x-openconnection`), written only when requested. It carries state `.lsbackup`
-/// has no key for, so a restore into OpenConnection is lossless. Whether Little Snitch ignores unknown keys was not
-/// verified, so the default export leaves it out.
-public struct LSBackupCloneExtension: Equatable, Sendable {
-    public var mode: OperationMode?
-    public var filterEnabled: Bool?
-    public var localNetworkAddresses: [String]?
-    public var broadcastAddresses: [String]?
-    /// Group ID to the profiles in which that group is switched off (`RuleGroup.disabledInProfiles`). nil when no group has any.
-    public var groupsDisabledInProfiles: [String: [String]]?
-    /// Group ID to the names that blocklist leaves out (`RuleGroup.exceptions`). nil when no group has any.
-    public var listExceptions: [String: [ListException]]?
-    public init(
-        mode: OperationMode? = nil, filterEnabled: Bool? = nil, localNetworkAddresses: [String]? = nil, broadcastAddresses: [String]? = nil,
-        groupsDisabledInProfiles: [String: [String]]? = nil, listExceptions: [String: [ListException]]? = nil
-    ) {
-        self.mode = mode
-        self.filterEnabled = filterEnabled
-        self.localNetworkAddresses = localNetworkAddresses
-        self.broadcastAddresses = broadcastAddresses
-        self.groupsDisabledInProfiles = groupsDisabledInProfiles
-        self.listExceptions = listExceptions
-    }
-}
-
 /// The whole document.
 public struct LSBackupDocument: Equatable, Sendable {
     /// Writer's build number. nil when the file has none.
@@ -261,6 +239,11 @@ public enum LSBackupKeys {
     public static let cloneTopLevel = "x-openconnection"
     public static let cloneRuleID = "x-openconnection-id"
     public static let cloneRuleBaseline = "x-openconnection-identity-baseline"
+    public static let cloneRuleProcess = "x-openconnection-process"
+    public static let cloneRuleHelper = "x-openconnection-helper"
+    /// Stands in `process` or `via` for a program only our own keys can state. It fits no program, so for any other reader the rule is as good
+    /// as left out and never applies to more than it should.
+    public static let noProgram = "identifier.-/-"
 }
 
 // MARK: - Writing
@@ -363,6 +346,8 @@ extension LSBackupRule: Encodable {
         try put(useCount, "useCount")
         try put(cloneID, LSBackupKeys.cloneRuleID)
         try put(cloneRequiresLocalIdentityBaseline, LSBackupKeys.cloneRuleBaseline)
+        try put(cloneProcess, LSBackupKeys.cloneRuleProcess)
+        try put(cloneHelper, LSBackupKeys.cloneRuleHelper)
     }
 
     /// Guess for 2 to 4; "high" is the `.lsrules` word.
@@ -429,19 +414,6 @@ extension LSBackupUser: Encodable {
         try c.encode(uid, forKey: BackupKey("uid"))
         try c.encodeIfPresent(name, forKey: BackupKey("name"))
         try c.encodeIfPresent(fullName, forKey: BackupKey("fullName"))
-    }
-}
-
-extension LSBackupCloneExtension: Encodable {
-    public func encode(to encoder: Encoder) throws {
-        var c = encoder.container(keyedBy: BackupKey.self)
-        try c.encode(1, forKey: BackupKey("format"))
-        try c.encodeIfPresent(mode?.rawValue, forKey: BackupKey("mode"))
-        try c.encodeIfPresent(filterEnabled, forKey: BackupKey("filterEnabled"))
-        try c.encodeIfPresent(localNetworkAddresses, forKey: BackupKey("localNetworkAddresses"))
-        try c.encodeIfPresent(broadcastAddresses, forKey: BackupKey("broadcastAddresses"))
-        try c.encodeIfPresent(groupsDisabledInProfiles, forKey: BackupKey("groupsDisabledInProfiles"))
-        try c.encodeIfPresent(listExceptions?.mapValues { $0.map(BackupListException.init) }, forKey: BackupKey("listExceptions"))
     }
 }
 

@@ -26,8 +26,9 @@ struct SystemClockIntegrationTests {
         let clock = SystemClock()
         let wall = Task { try await clock.sleep(until: .distantFuture, tolerance: 60) }
         let uptime = Task { try await clock.sleep(untilUptime: .infinity, tolerance: 60) }
+        let elapsed = Task { try await clock.sleep(untilElapsed: .infinity, tolerance: 60) }
         await Task.yield()
-        for sleeper in [wall, uptime] {
+        for sleeper in [wall, uptime, elapsed] {
             sleeper.cancel()
             await #expect(throws: CancellationError.self) { try await sleeper.value }
         }

@@ -31,9 +31,10 @@ extension RuleRepository {
         let result = try importBlocklist(data, name: name)
         return (result.group.id, result.imported, result.rejectedLines.count)
     }
+    private static var nothingToBlock: StoreError { .invalid(tr("This file has no name to block, so nothing was changed.")) }
     private func entries(in data: Data, for groupID: String) throws -> RuleList {
         let parsed = try BlocklistParser.parse(data, isPublicSuffix: RegistrableDomain.isPublicSuffix)
-        guard !parsed.domains.isEmpty else { throw StoreError.invalid(tr("This file has no name to block, so nothing was changed.")) }
+        guard !parsed.domains.isEmpty else { throw Self.nothingToBlock }
         return BlocklistParser.rules(from: parsed, groupID: groupID)
     }
     func listImportPlan(_ data: Data, into groupID: String) throws -> ListImportPlan {
@@ -42,21 +43,27 @@ extension RuleRepository {
             now: present.count, inFile: incoming.count, new: incoming.ids(missingIn: present).count, missing: present.ids(missingIn: incoming).count)
     }
     /// Adds the file's entries to a list and keeps the ones it has. Returns how many were new.
-    @discardableResult func addEntries(_ data: Data, to groupID: String) throws -> Int {
+    @discardableResult func addEntries(_ data: Data, to groupID: String) throws -> Int { try addEntries(of: [data], to: groupID).new }
+    /// The same for several files, as one change. `rejected` counts their lines that name nothing a list can block.
+    func addEntries(of files: [Data], to groupID: String) throws -> (new: Int, rejected: Int) {
         try guardEditing()
         guard let group = groups.first(where: { $0.id == groupID }) else { throw StoreError.notFound }
         // One entry would take the place of all those the service has left out.
         guard link?.pausedLists.contains(groupID) != true else {
             throw StoreError.invalid(tr("This blocklist is off until you update it or restart the Mac. You can add sites after that."))
         }
-        let incoming = try entries(in: data, for: groupID)
+        let parsed = try files.map { try BlocklistParser.parse($0, isPublicSuffix: RegistrableDomain.isPublicSuffix) }
+        let names = parsed.count == 1 ? parsed[0].domains : Set(parsed.flatMap(\.domains)).sorted()
+        guard !names.isEmpty else { throw Self.nothingToBlock }
+        let rejected = parsed.reduce(0) { $0 + $1.rejectedLineNumbers.count }
+        let incoming = BlocklistParser.rules(for: names, groupID: groupID)
         var entries = rules(inGroup: groupID)
         let new = Set(incoming.ids(missingIn: entries))
-        guard !new.isEmpty else { return 0 }
+        guard !new.isEmpty else { return (0, rejected) }
         entries.append(contentsOf: incoming.filter { new.contains($0.id) })
         try setEntries(entries, of: group)
         persist()
-        return new.count
+        return (new.count, rejected)
     }
 
     /// From this many changed entries on, a list is sent as a whole and not entry by entry.
@@ -86,6 +93,11 @@ extension RuleRepository {
         }
         try commit(candidate)
         emit(operations)
+        // A name that is added again is not one the app's file dropped any more, but the person's.
+        if let dropped = groupMetadata[group.id]?.droppedNames, !dropped.isEmpty, !new.isEmpty {
+            let added = Set(entries.lazy.filter { new.contains($0.id) }.compactMap { $0.destination?.value })
+            groupMetadata[group.id]?.droppedNames = dropped.filter { !added.contains($0) }
+        }
         for id in gone { ruleMetadata.removeValue(forKey: id) }
         let approved = !settings.advanced.markNewBlocklistEntriesUnapproved
         // Nothing is written down about every entry of a long list, only that somebody has to look at it.

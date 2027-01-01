@@ -1,3 +1,4 @@
+import Clocks
 import Foundation
 import Observation
 import PolicyCore
@@ -68,6 +69,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// What happens to a new app from now on. While a profile is on it is the profile's to say, so the choice belongs to the profile.
     func setModeInForce(_ mode: OperationMode) throws {
+        try store.repository.guardService()
         if let active { try setMode(mode, for: active.id) } else { store.mode = mode }
     }
     /// `current` is the network this Mac is in when the person links it from there: an older entry of the profile that may mean it
@@ -75,7 +77,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     public func addNetwork(_ match: NetworkMatch, to id: String, confirming current: NetworkContext? = nil) throws {
         guard var p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
         if let current { p.networks.removeAll { $0.mayMean(current) } }
-        p.networks.append(match)
+        if !p.networks.contains(match) { p.networks.append(match) }
         try store.updateProfile(p)
     }
     public func removeNetwork(at index: Int, from id: String) throws {
@@ -86,6 +88,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     /// nil deactivates. The profile's operation mode takes effect while it is active.
     public func activate(_ id: String?) throws {
         guard store.settings.security.allowProfileSwitching else { throw ProfileError.switchingNotAllowed }
+        // The service switches. While it is away the page would name a profile that is not on.
+        try store.repository.guardService()
         if let id {
             guard let p = store.profiles.first(where: { $0.id == id }) else { throw ProfileError.unknown }
             store.activeProfileID = id
@@ -116,6 +120,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// The background service was just added, or the filter allowed. It takes a moment until they answer.
     @ObservationIgnored var onSetUp: (() -> Void)?
+    /// The graph's clock.
+    @ObservationIgnored var clock: any WallClock = SystemClock()
     /// macOS was asked what is installed. Before that `states` says nothing.
     private var hasLooked = false
     /// The background service is on this Mac, or nobody has looked yet.
@@ -128,6 +134,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
     }
     /// The DNS proxy was turned on, or found to be on. It takes a moment until it runs and says with which settings.
     @ObservationIgnored var onDNSProxyActive: (() -> Void)?
+    /// Hears why a part could not be turned off.
+    @ObservationIgnored var onRefusal: ((String) -> Void)?
     /// Returns once a part that was just turned on or started again answers, or after a while without it.
     @ObservationIgnored var waitForAnswer: ((ActivationComponent) async -> Void)?
     public private(set) var busy: Set<ActivationComponent> = []
@@ -177,6 +185,13 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         readStates()
         hasLooked = true
     }
+    /// macOS tells nothing of what the person allows in System Settings, and they need not come back to this app for it to happen. While a page
+    /// that says so is open, look every few seconds as long as something waits. Ends with the page's task.
+    func noticeApproval() async {
+        while (try? await clock.sleep(for: 2)) != nil {
+            if ActivationComponent.allCases.contains(where: { state($0) == .awaitingUserApproval }) { await refreshFromSystem() }
+        }
+    }
     /// Forwarded only once the real controller exists, so a profile switch never creates it.
     public func activeProfileDidChange(_ id: String?) { if factory == nil { activator.activeProfileDidChange(id) } }
     /// Forwarded like a profile switch: only the real controller knows a proxy to tell. Returns whether one is to run with the settings now.
@@ -199,6 +214,8 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         guard !uninstalling, !busy.contains(c) else { return }
         busy.insert(c)
         defer { busy.remove(c) }
+        // What an uninstall said is over once something is put back.
+        uninstallResult = nil
         log.append(tr("Requested activation of %@", c.title))
         await eraser?.startOver()
         let s = await realActivator().activate(c)
@@ -224,6 +241,7 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         var s = await realActivator().restart(c)
         if s.isActive {
             await waitForAnswer?(c)
+            await lookAgain(c)
             // It can have been turned off in System Settings meanwhile.
             s = activator.state(of: c)
         }
@@ -245,9 +263,26 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         settling.insert(c)
         Task {
             await waitForAnswer(c)
+            await lookAgain(c)
             settling.remove(c)
         }
     }
+    /// macOS runs one DNS proxy at a time: another app's can take the place of one that was just started.
+    private func lookAgain(_ c: ActivationComponent) async {
+        guard c == .dnsProxy, !uninstalling else { return }
+        await activator.refreshState()
+        readStates()
+    }
+    @ObservationIgnored private var heardSilent: ActivationComponent?
+    /// A part that stops or comes back while the app runs: macOS tells nothing of it, so it is asked when the service says so. Every page that
+    /// names the parts then says the same.
+    func hear(silent: ActivationComponent?) {
+        guard silent != heardSilent else { return }
+        heardSilent = silent
+        Task { await refreshFromSystem() }
+    }
+    /// Whether every needed part is on and answers.
+    func allRun(protection: ProtectionState) -> Bool { ActivationComponent.allCases.allSatisfy { shownState($0, protection: protection).isActive } }
     /// The state to show for a part. macOS can list a part as on that is not there, so what the service and the filter say counts more.
     func shownState(_ c: ActivationComponent, protection: ProtectionState) -> ActivationState {
         let own = state(c)
@@ -263,8 +298,14 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         defer { busy.remove(c) }
         log.append(tr("Requested removal of %@", c.title))
         await eraser?.takeBackOrder()
-        let s = await realActivator().deactivate(c)
+        let real = realActivator()
+        let s = await real.deactivate(c)
         states[c] = s
+        if case .failed(let reason) = s {
+            // It did not stop because it could not be turned off.
+            states[c] = real.state(of: c)
+            onRefusal?(tr("%@ could not be turned off: %@", c.title, reason))
+        }
         log.append(tr("%@: %@", c.title, s.title))
     }
     public private(set) var uninstalling = false

@@ -47,7 +47,15 @@ import Observation
         while !Task.isCancelled, !activation.dnsSettingsAreApplied, clock.uptime() < deadline { try? await clock.sleep(for: Self.lookAgain) }
     }
 
-    /// What the page says about a server the settings name.
+    /// What the page says about one of its servers: those for every profile, or the own ones of `profile`. Only one set is in use. The own
+    /// servers of a profile that is off say nothing.
+    func status(isBackup: Bool, profile: String? = nil, in dns: DNSSettings, activeProfileID: String?) -> ResolverStatus? {
+        let inUse = activeProfileID.flatMap { dns.mode(forProfile: $0) == .ownResolver ? $0 : nil }
+        guard inUse == profile else { return profile == nil ? .inactive : nil }
+        return status(isBackup: isBackup, encrypting: dns.isEncrypting(activeProfileID: activeProfileID))
+    }
+
+    /// The same for the servers in use.
     func status(isBackup: Bool, encrypting: Bool) -> ResolverStatus {
         guard encrypting, activation.state(.dnsProxy).isActive else { return .inactive }
         if isApplying && !activation.dnsSettingsAreApplied { return .applying }

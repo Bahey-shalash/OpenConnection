@@ -67,8 +67,10 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
         state.withLock { state in
             state.running = max(0, state.running - 1)
             // A report drops what is out of the window, but nobody may ask for one for a long time.
-            if let oldest = state.records.first, end.timeIntervalSince(oldest.end) > 2 * Self.window {
-                state.records.removeAll { end.timeIntervalSince($0.end) > Self.window }
+            if let oldest = state.records.first, let newest = state.records.last,
+                end.timeIntervalSince(oldest.end) > 2 * Self.window || !Self.isInWindow(newest.end, at: end)
+            {
+                state.records.removeAll { !Self.isInWindow($0.end, at: end) }
             }
             state.records.append(DNSTelemetryRecord(end: end, role: role, event: event))
             if state.records.count > Self.recordLimit { state.records.removeFirst(state.records.count - Self.recordLimit) }
@@ -82,6 +84,8 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
             }
         }
     }
+    /// A query that ended later than now is from before the clock was set back. A second is left for two that end at once.
+    private static func isInWindow(_ end: Date, at now: Date) -> Bool { (-1...window).contains(now.timeIntervalSince(end)) }
     static func isFailure(_ outcome: DNSLogOutcome) -> Bool { outcome == .timeout || outcome == .serverFailure || outcome == .noResolver }
     static func route(_ reason: DNSRouteReason?) -> DNSQueryRoute {
         switch reason {
@@ -118,9 +122,8 @@ final class DNSTelemetryCollector: DNSTelemetryRecording, Sendable {
     /// The dashboard snapshot at `now`. Records older than the window are dropped here; the aggregation runs on a copy.
     func report(now: Date? = nil) -> DNSMetricsReport {
         let now = now ?? clock.now()
-        let start = now.addingTimeInterval(-Self.window)
         let aggregator = state.withLock { state in
-            let inWindow = state.records.filter { $0.end >= start }
+            let inWindow = state.records.filter { Self.isInWindow($0.end, at: now) }
             if inWindow.count < state.records.count { state.records = inWindow }
             return DNSMetricsAggregator(
                 records: inWindow, lifetime: state.lifetime, configured: state.configured, running: state.running, created: created,

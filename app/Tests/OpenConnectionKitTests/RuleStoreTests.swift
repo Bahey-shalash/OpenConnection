@@ -122,6 +122,15 @@ import Testing
         #expect(store.blocklists.count == 1 && store.rules(inGroup: list.group.id).count == 1)
     }
 
+    @Test("a download that arrives after its blocklist was removed does not bring it back")
+    func aLateRefreshOfARemovedListChangesNothing() throws {
+        let store = makeStore()
+        let list = try store.importBlocklist(Data("a.example.com\n".utf8), name: "List")
+        try store.repository.deleteGroup(list.group.id, deleteRules: true)
+        #expect(throws: StoreError.notFound) { try store.importBlocklist(Data("a.example.com\n".utf8), name: "List", into: list.group.id) }
+        #expect(store.blocklists.isEmpty && store.rules.isEmpty)
+    }
+
     @Test("blocklist entries start unapproved when the setting says so")
     func blocklistEntriesStartUnapprovedWhenTheSettingSaysSo() throws {
         let store = makeStore()
@@ -228,5 +237,90 @@ import Testing
         #expect(store.rule("a")?.profileID == nil)
         #expect(store.activeProfileID == nil)
         #expect(store.profiles.isEmpty)
+    }
+
+    @Test("a rule imported for a profile this Mac does not have arrives switched off, and later changes still work")
+    func importOfRuleForUnknownProfile() throws {
+        let store = makeStore()
+        let group = try store.addGroup(name: "Mine")
+        var rule = domainRule(.allow, "example.com", id: "a")
+        rule.profileID = "elsewhere"
+        try store.repository.importRules([rule], intoGroup: group.id, strategy: .retainExisting)
+        #expect(store.rule("a")?.profileID == nil)
+        #expect(store.rule("a")?.enabled == false, "for every profile it would allow more than it was made for")
+        #expect(!store.metadata(for: "a").approved)
+        try store.add(domainRule(.deny, "other.example", id: "b"))
+        #expect(store.rules.map(\.id) == ["a", "b"])
+    }
+
+    @Test("a rule of a missing profile never takes the place of the same rule for every profile")
+    func strayRuleNeverTakesTheWayOfAGlobalOne() throws {
+        var stray = domainRule(.deny, "x.com", id: "stray")
+        stray.profileID = "elsewhere"
+        let same = domainRule(.deny, "x.com", id: "same")
+        for strategy in [RuleImportStrategy.retainExisting, .preferImported, .replaceGroup] {
+            for file in [[stray], [stray, same], [same, stray]] {
+                let store = makeStore()
+                let group = try store.addGroup(name: "Mine")
+                var kept = domainRule(.deny, "x.com", id: "kept")
+                kept.groupID = group.id
+                try store.add(kept)
+                try store.repository.importRules(file, intoGroup: group.id, strategy: strategy)
+                // Replacing with a file that only has the stray rule replaces: its rule cannot hold here.
+                let replacedByTheStray = strategy == .replaceGroup && file.count == 1
+                let holding = store.rules.filter { $0.enabled != false && $0.profileID == nil }
+                #expect(holding.count == (replacedByTheStray ? 0 : 1), "\(strategy) \(file.map(\.id))")
+            }
+        }
+    }
+
+    @Test("deciding about an app or a site leaves the rules that only notify or hide as they are")
+    func rulesThatOnlyPresentSurviveDecisions() throws {
+        let store = makeStore()
+        let path = "/usr/local/bin/tool"
+        var notify = Rule(id: "notify", action: .allow)
+        var hide = Rule(id: "hide", action: .allow, priority: RuleRepository.destinationAllowPriority, destination: Destination(.host, "example.com"))
+        (notify.process, hide.process) = (IdentityPattern(path: path), IdentityPattern(path: path))
+        (notify.presentation, hide.presentation) = (.notify, .hideFromMonitor)
+        try store.add([notify, hide])
+        let record = DestinationsScreenFakes.record("example.com", path: path)
+        var filter = RuleFilter()
+        filter.verdicts = [.allow]
+        #expect(!filter.matches(notify, currentUserID: 501), "it allows nothing")
+        try store.repository.allow(record, inProfile: nil)
+        #expect(store.rules.contains { $0.presentation == nil && $0.action == .allow && $0.destination != nil }, "the site is allowed by a rule")
+        try store.repository.blockForProgram(record)
+        try store.repository.setAccess(.allow, for: AppSubject(path: path), pathOnly: true)
+        try store.repository.setAccess(.block, for: AppSubject(path: path), pathOnly: true)
+        #expect(store.rule("notify") != nil)
+        #expect(store.rule("hide") != nil)
+        #expect(!AppStanding.coversWholeApp(notify))
+    }
+
+    @Test("exported rules can be imported into another group, and the rules they are copies of stay as they are")
+    func exportedRulesGoIntoAnotherGroup() throws {
+        let store = makeStore()
+        let work = try store.addGroup(name: "Work")
+        var rule = domainRule(.deny, "one.example", id: "one")
+        rule.groupID = work.id
+        try store.add(rule)
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let file = try decoder.decode([Rule].self, from: store.repository.exportRules(inGroup: work.id))
+        let copy = try store.addGroup(name: "Copy")
+        for _ in 1...2 { try store.repository.importRules(file, intoGroup: copy.id, strategy: .retainExisting) }
+        #expect(store.rules(inGroup: copy.id).map(\.destination) == [rule.destination], "once, however often the file is read")
+        #expect(store.rules(inGroup: work.id).map(\.id) == ["one"])
+        try store.repository.importRules(file, intoGroup: work.id, strategy: .preferImported)
+        #expect(store.rules(inGroup: work.id).map(\.id) == ["one"], "in its own group a rule keeps its identifier")
+        try store.repository.deleteGroup(work.id, deleteRules: false)
+        let again = try store.addGroup(name: "Work")
+        try store.repository.importRules(file, intoGroup: again.id, strategy: .preferImported)
+        #expect(store.rules(inGroup: again.id).map(\.enabled) == [rule.enabled])
+        #expect(store.rule("one")?.enabled == false, "the rule kept from the deleted group stays off")
+        #expect(throws: (any Error).self, "a file that names one rule twice is still refused") {
+            let twice = domainRule(.deny, "two.example", id: "two")
+            try store.repository.importRules([twice, twice], intoGroup: again.id, strategy: .retainExisting)
+        }
     }
 }

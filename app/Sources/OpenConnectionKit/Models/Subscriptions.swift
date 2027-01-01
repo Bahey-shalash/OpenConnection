@@ -37,7 +37,9 @@ public enum SubscriptionText {
     }
     static func label(_ key: String) -> String {
         let known = [
-            "cosmeticRulesIgnored": "Cosmetic rules ignored", "unsupportedRules": "Unsupported rules", "exceptions": "Exceptions skipped",
+            "cosmeticRulesIgnored": "Cosmetic rules ignored", "unsupportedRules": "Unsupported rules", "exceptions": "Exception lines",
+            "removedByExceptions": "Names left out by exceptions", "unrepresentableExceptions": "Exceptions that could not be applied",
+            "wholeSpaceRefused": "Addresses too wide to block",
             "ipv4": "IPv4 entries", "ipv6": "IPv6 entries", "ipv4Entries": "IPv4 entries", "ipv6Entries": "IPv6 entries",
             "cosmetic": "Cosmetic rules ignored", "unsupported": "Unsupported rules", "publicSuffixes": "Too broad to block"
         ]
@@ -59,18 +61,30 @@ public enum SubscriptionText {
         // A click updates a list also before it is due, so it was switched off or is gone.
         case .skipped:
             return r.info.descriptor.active ? tr("This list was not updated.") : tr("This list is switched off, so it was not updated.")
-        default: return tr("Update failed: %@.", r.detail ?? r.info.lastError ?? tr("unknown reason"))
+        default: return tr("Update failed: %@.", r.detail.map(ListFailureText.shown) ?? r.info.shownError ?? tr("unknown reason"))
         }
     }
 }
 
 extension ConfigurationMirror {
+    /// What was changed here a moment ago goes to the service first. A list changes its rules, and an edit made before that would be refused.
+    private func sendEdits() async { await flushOperations() }
+    /// The answer to a change of the lists, or what the service says about them afterwards when the answer got lost on its way: `done` finds in it
+    /// that the change was made.
+    private func answer<T>(_ change: () async throws -> T, orFrom backend: any ConfigurationBackend, done: ([SubscriptionInfo]) -> T?) async throws -> T {
+        do { return try await change() } catch {
+            if case AgentClientError.service = error { throw error }
+            guard let lists = try? await backend.subscriptions(), let made = done(lists) else { throw error }
+            return made
+        }
+    }
     /// Subscribes through the service. The group's name and description are app metadata, saved with the settings.
     @discardableResult public func addSubscription(
         url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true
     ) async throws -> SubscriptionInfo {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Online lists are managed by the background service. Connect it first.")) }
         try repository.guardEditing()
+        await sendEdits()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the list.")) }
         guard !repository.groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
@@ -87,11 +101,15 @@ extension ConfigurationMirror {
         let metadata = GroupMetadata(name: trimmed, kind: .subscribed, subscriptionURL: valid.absoluteString)
         repository.groupMetadata[groupID] = metadata
         do {
-            let info = try await backend.addSubscription(descriptor)
+            let info = try await answer({ try await backend.addSubscription(descriptor) }, orFrom: backend) { lists in
+                lists.first { $0.descriptor.id == descriptor.id }
+            }
             await reloadConfiguration()
             // A reload that was under way when the list was added knew no such group and dropped its name.
             if repository.groups.contains(where: { $0.id == groupID }) { repository.groupMetadata[groupID] = metadata }
-            status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+            // The new list is known also when this call gets no answer.
+            let others = status.subscriptions.filter { $0.descriptor.id != info.descriptor.id }
+            status.take(subscriptions: (try? await backend.subscriptions()) ?? (status.knowsSubscriptions ? others + [info] : nil))
             repository.persist()
             let known = BuiltInBlocklists.suggestedSubscriptions.first { $0.url == valid.absoluteString }
             if let known, !known.letsThrough.isEmpty { try? await letLinksThrough(known.letsThrough, inList: groupID) }
@@ -106,9 +124,13 @@ extension ConfigurationMirror {
     public func removeSubscription(_ info: SubscriptionInfo, deleteRules: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
-        do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
-            throw StoreError.invalid(errorText(error))
-        }
+        await sendEdits()
+        let id = info.descriptor.id
+        do {
+            try await answer({ _ = try await backend.removeSubscription(id: id, deleteRules: deleteRules) }, orFrom: backend) { lists in
+                lists.contains { $0.descriptor.id == id } ? nil : ()
+            }
+        } catch { throw StoreError.invalid(errorText(error)) }
         if !deleteRules {
             repository.updateGroupMetadata(info.descriptor.groupID) {
                 $0.kind = .local
@@ -116,7 +138,7 @@ extension ConfigurationMirror {
             }
         }
         await reloadConfiguration()
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
         // The name goes last, so that nothing still shown loses it.
         if deleteRules { repository.groupMetadata.removeValue(forKey: info.descriptor.groupID) }
         repository.persist()
@@ -124,9 +146,10 @@ extension ConfigurationMirror {
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
+        await sendEdits()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(errorText(error)) }
         await reloadConfiguration()
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
     }
     /// How often the list is fetched from now on: only when asked, weekly or monthly.
     public func setSubscriptionSchedule(_ info: SubscriptionInfo, _ interval: SubscriptionInterval) async throws {
@@ -135,15 +158,16 @@ extension ConfigurationMirror {
         do { _ = try await backend.setSubscriptionSchedule(id: info.descriptor.id, seconds: interval.rawValue) } catch {
             throw StoreError.invalid(errorText(error))
         }
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
     }
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
+        await sendEdits()
         let result: SubscriptionUpdateResult
         do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(errorText(error)) }
         if result.applied { await reloadConfiguration() }
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
         return result
     }
 }

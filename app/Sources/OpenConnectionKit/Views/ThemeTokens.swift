@@ -57,12 +57,14 @@ extension Theme {
     /// row below it at 12.5.
     enum FontSize {
         static let pt8: CGFloat = 8
+        static let pt9: CGFloat = 9
         static let pt10: CGFloat = 10
         static let pt12_5: CGFloat = 12.5
         static let pt13: CGFloat = 13
         static let pt13_5: CGFloat = 13.5
         static let pt14: CGFloat = 14
         static let pt15: CGFloat = 15
+        static let pt16: CGFloat = 16
         static let pt17: CGFloat = 17
         static let pt20: CGFloat = 20
         static let pt22: CGFloat = 22

@@ -52,6 +52,20 @@ struct DeepLinkTests {
         if case .subscribe = r, !bad.hasSuffix("%23frag") { Issue.record("accepted \(bad)") }
     }
 
+    @Test(
+        "a German reader is told in German why a link is refused", .shippedCatalogue("de"),
+        arguments: [
+            "openconnection://configuration/subscribe-rules?url=http://example.com/list", "openconnection://configuration/show-profile",
+            "openconnection://configuration/show-group"
+        ])
+    func refusalReadsInGerman(link: String) throws {
+        guard case .unsupported(let why) = parse(link) else {
+            Issue.record("\(link) was not refused")
+            return
+        }
+        #expect(!why.contains("needs") && !why.contains("without"), "\(why)")
+    }
+
     @Test("foreign schemes are ignored")
     func foreignSchemesAreIgnored() {
         #expect(parse("x-littlesnitch-monitor:selectAndZoomChart") == nil)

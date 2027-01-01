@@ -119,4 +119,33 @@ import Testing
         let reason = ConnectionReason(reply(ExplainedVerdict(action: .allow, reason: ""), exceptions: [exception]), names: names())
         #expect(reason.details == ["The list “Ads” leaves out ads.example.com because you allowed it."])
     }
+
+    @Test("Why says blocked only of a program that is blocked both ways the filter reports it", arguments: [true, false])
+    @MainActor func blockedBothWays(isBareBlocked: Bool) async throws {
+        let backend = FakeBackend()
+        await backend.setExplain { request in
+            let isBlocked = request.process?.codeIdentifier != nil || isBareBlocked
+            return ExplainReply(
+                revision: 1, activeProfileID: nil, mode: .silentAllow, lookup: nil,
+                connection: ExplainedVerdict(action: isBlocked ? .deny : .allow, reason: ""), connectionOtherwise: nil, matching: [], exceptions: [],
+                addressRulesChecked: true)
+        }
+        let store = makeStore()
+        await store.attach(backend)
+        let path = "/opt/app"
+        let connection = MonitorConnection(id: "c", processPath: path, remoteAddress: "192.0.2.1", firstSeen: .distantPast)
+        let signature = CodeSignatureInfo(identifier: "com.example.app", teamIdentifier: "TEAM123456")
+        store.repository.seenPrograms[path] = .seen(path, as: signature)
+        #expect(try await store.mirror.reason(for: connection).access == .block)
+        store.repository.seenPrograms[path] = .seen(path, as: signature, varies: true)
+        #expect(try await store.mirror.reason(for: connection).access == (isBareBlocked ? .block : .allow))
+    }
+}
+
+extension FakeBackend {
+    fileprivate func setExplain(_ reply: @escaping @Sendable (ExplainRequest) -> ExplainReply) { explained = reply }
+    func explain(_ request: ExplainRequest) async throws -> ExplainReply {
+        guard let explained else { throw StoreError.invalid("not here") }
+        return explained(request)
+    }
 }

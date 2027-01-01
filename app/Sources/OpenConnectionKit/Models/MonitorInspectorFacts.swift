@@ -1,5 +1,6 @@
 import Foundation
 import PolicyCore
+import PolicyWire
 
 /// What the monitor's Summary inspector counts in the connections shown.
 public struct MonitorSummaryFacts {
@@ -17,6 +18,26 @@ public struct MonitorSummaryFacts {
         topDomains = Array(MonitorAggregator.rows(records, hierarchy: .domain).prefix(3))
         unconfirmed = records.filter { $0.outcome == .unknown }.count
         incoming = records.filter { $0.direction == .incoming }.count
+    }
+}
+
+extension [ChartPoint] {
+    /// Whether these bars show traffic from before the time the service keeps single connections for, so that no list of them can be whole.
+    /// A long bar that began before may hold only newer traffic: then the age of the oldest of `connections` tells.
+    func reachesBehindConnections(_ connections: [MonitorConnection], now: Date) -> Bool {
+        let kept = now.addingTimeInterval(-TimeInterval(TrafficWindow.connectionSeconds))
+        let old = indices.prefix { self[$0].date < kept }.filter { self[$0].sent + self[$0].received > 0 || self[$0].denied > 0 }
+        guard let last = old.last else { return false }
+        if old.count > 1 || last + 1 < count && self[last + 1].date <= kept { return true }
+        return connections.contains { $0.firstSeen < kept.addingTimeInterval(86_400) }
+    }
+}
+
+extension Sequence where Element == MonitorConnection {
+    /// Whether some of them were open before `range` began. The chart counts what was sent inside the range, and the inspectors all that these
+    /// connections sent, so the two differ and the inspector has to say why.
+    func beganBefore(_ range: MonitorRange, now: Date) -> Bool {
+        range.seconds.map { seconds in contains { now.timeIntervalSince($0.firstSeen) > seconds } } ?? false
     }
 }
 
@@ -73,26 +94,34 @@ public struct MonitorRowFacts {
     }
 
     public var shown: ArraySlice<MonitorConnection> { records.prefix(Self.shownConnections) }
-    /// The second line of a connection in the Connection Details: protocol, direction, outcome and the time ("TCP · outgoing · allowed · 14:02").
+    /// The second line of a connection in the Connection Details: protocol, direction, outcome and the time ("TCP · outgoing · allowed · 14:02"),
+    /// with the day when that is not today.
     public static func detailLine(_ c: MonitorConnection) -> String {
         let facts = [c.transport?.uppercased(), c.direction.map { tr($0.rawValue) }, tr(c.outcome.rawValue)].compactMap { $0 }.joined(separator: " · ")
-        return facts + " · " + c.lastSeen.formatted(date: .omitted, time: .shortened)
+        let isOfToday = Calendar.current.isDateInToday(c.lastSeen)
+        return facts + " · " + c.lastSeen.formatted(date: isOfToday ? .omitted : .abbreviated, time: .shortened)
     }
     /// The addresses, cut off with "…" when there are many.
     public var addressText: String {
         addresses.prefix(Self.shownAddresses).joined(separator: "\n") + (addresses.count > Self.shownAddresses ? "\n…" : "")
     }
-    public var portText: String { ports.prefix(Self.shownPorts).map(String.init).joined(separator: ", ") }
+    public var portText: String { ports.prefix(Self.shownPorts).map(String.init).joined(separator: ", ") + (ports.count > Self.shownPorts ? " …" : "") }
 
     /// The rules that decided these connections and the rules written for this program, then the deciding rules that no longer exist.
-    public func rules(from all: RuleList) -> (rules: [Rule], missing: [String]) {
+    /// `signatures` and `seen` are by path, for the app and the helper.
+    func rules(from all: RuleList, signatures: [String: CodeSignatureInfo] = [:], seen: [String: SeenProgram] = [:]) -> (rules: [Rule], missing: [String]) {
         let deciding = Set(records.compactMap(\.ruleID))
-        // Only a rule kept whole can name a program.
+        // Only a rule kept whole can name a program, by its path or by the signature of the app at it.
+        let app = processPath.map { AppSubject.of($0, seen: seen[$0]) { signatures[$0] } }
+        let helper = row.via.map { AppSubject.of($0, seen: seen[$0]) { signatures[$0] } }
         let own = all.individual.filter { r in
-            processPath != nil && r.process?.path == processPath && (row.via == nil || r.helper == nil || r.helper?.path == row.via)
+            app?.isNamed(by: r.process) == true
+                && (r.helper == nil || helper.map { $0.isNamed(by: r.helper) } ?? true)
         }
-        let rules = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
-        return (rules, Array(deciding.subtracting(rules.map(\.id))).sorted())
+        let found = all.rules(withIDs: deciding.union(own.map(\.id))).filter { !$0.isWaitingProposal }
+        // Of two that go together the first stands for both.
+        let rules = all.rules(withIDs: Set(found.map { all.isSecond($0.id) ? RulePair.first(of: $0.id) : $0.id }))
+        return (Array(rules), Array(deciding.subtracting(found.map(\.id))).sorted())
     }
 }
 

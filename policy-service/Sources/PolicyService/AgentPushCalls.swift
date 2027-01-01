@@ -7,7 +7,7 @@ import Synchronization
 /// the lock, so concurrent subscribes leave exactly one. Pushes go to the connection's `AgentChangeReceiver`, held weakly so a hub never keeps a
 /// connection alive.
 final class AgentPushSubscriptions: Sendable {
-    private let ids = Mutex<(changes: UUID?, dns: UUID?)>((nil, nil))
+    private let ids = Mutex<(changes: UUID?, dns: UUID?, hasEnded: Bool)>((nil, nil, false))
     private let connection: WeakXPCConnection
     let changes: ServiceChangeHub?
     let dns: DNSTelemetryHub?
@@ -22,6 +22,7 @@ final class AgentPushSubscriptions: Sendable {
     func subscribeToChanges(on hub: ServiceChangeHub, principal: AgentPrincipal) {
         let box = connection
         ids.withLock { ids in
+            guard !ids.hasEnded else { return }
             if let previous = ids.changes { hub.unsubscribe(previous) }
             ids.changes = hub.subscribe(principal: principal) { data in
                 guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver
@@ -34,6 +35,7 @@ final class AgentPushSubscriptions: Sendable {
     func subscribeToDNS(on hub: DNSTelemetryHub, principal: AgentPrincipal, interest: DNSSubscription, othersAllowed: Bool, systemAccounts: Bool) {
         let box = connection
         ids.withLock { ids in
+            guard !ids.hasEnded else { return }
             if let previous = ids.dns { hub.unsubscribe(previous) }
             ids.dns = hub.subscribe(principal: principal, interest: interest, othersAllowed: othersAllowed, systemAccounts: systemAccounts) { data in
                 guard let connection = box.connection, let receiver = connection.remoteObjectProxyWithErrorHandler({ _ in }) as? AgentChangeReceiver
@@ -56,8 +58,9 @@ final class AgentPushSubscriptions: Sendable {
         }
         if let id { dns?.unsubscribe(id) }
     }
-    /// When the connection ends.
+    /// When the connection ends. A subscribe call that is still being answered then subscribes nobody any more.
     func unsubscribeAll() {
+        ids.withLock { $0.hasEnded = true }
         unsubscribeFromChanges()
         unsubscribeFromDNS()
     }

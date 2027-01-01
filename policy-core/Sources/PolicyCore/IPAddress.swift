@@ -12,7 +12,8 @@ struct IPAddress: Equatable {
         var v4 = in_addr()
         if value.withCString({ inet_pton(AF_INET, $0, &v4) }) == 1 { return withUnsafeBytes(of: v4) { Array($0) } }
         var v6 = in6_addr()
-        if value.withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 { return withUnsafeBytes(of: v6) { Array($0) } }
+        // Without the interface of `fe80::1%en0`: macOS would write its number into the address, and connections are compared without one.
+        if value.prefix(while: { $0 != "%" }).withCString({ inet_pton(AF_INET6, $0, &v6) }) == 1 { return withUnsafeBytes(of: v6) { Array($0) } }
         return nil
     }
     private static func isMapped(_ raw: [UInt8]) -> Bool { raw.count == 16 && raw[..<10].allSatisfy { $0 == 0 } && raw[10] == 0xff && raw[11] == 0xff }

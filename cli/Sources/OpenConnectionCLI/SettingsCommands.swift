@@ -31,7 +31,7 @@ enum SettingsCommands {
             return
         }
         if args.flag("json") {
-            ctx.out(String(decoding: value.encoded(pretty: true), as: UTF8.self))
+            ctx.raw(String(decoding: value.encoded(pretty: true), as: UTF8.self))
             return
         }
         for (key, leaf) in value.flattened() { ctx.out("\(key) = \(leaf.compact)") }
@@ -41,7 +41,10 @@ enum SettingsCommands {
         "read-preference", summary: "Read one or more preference values.",
         options: [OptionSpec("j", "json", help: "Print values as JSON (strings quoted).")],
         positionals: [PositionalSpec("preference key", required: true, variadic: true)],
-        notes: ["One key prints just its value; several keys print key = value lines. A missing key is an error (exit 1)."])
+        notes: [
+            "One key prints just its value; several keys print key = value lines. A missing key is an error (exit 1).",
+            "Without --json a tab, a line break or another control character in a value is shown as ?; --json gives the value as it is stored."
+        ])
     static func read(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
         let (value, _) = try await load(ctx)
         var missing: [String] = []
@@ -51,7 +54,8 @@ enum SettingsCommands {
                 continue
             }
             let text = args.flag("json") ? String(decoding: found.encoded(), as: UTF8.self) : found.compact
-            ctx.out(args.positionals.count == 1 ? text : "\(key) = \(text)")
+            let shown = args.positionals.count == 1 ? text : "\(key) = \(text)"
+            args.flag("json") ? ctx.raw(shown) : ctx.out(shown)
         }
         if !missing.isEmpty { throw CLIError.failure("no value for: " + missing.joined(separator: ", ")) }
     }
@@ -66,6 +70,8 @@ enum SettingsCommands {
         notes: [
             "Values that parse as JSON (true, 5, [\"a\"], {\"b\":1}) are stored as such; anything else is a string.",
             "settings.dnsProxy is always stored as text, because its value is a JSON document kept in a string.",
+            "A setting of the app takes only its own kind of value (true or false, a number, text, a date, a list, a group), or null for the default. Any "
+                + "other key that has a value takes only another of the same kind.",
             "The change is checked against the settings revision read just before: if another writer saved in between, nothing changes.",
             "Needs the permission to change settings (see: openconnection restrictions). What programs may do is changed in the app only: here it "
                 + "can be reduced, never widened."
@@ -84,14 +90,23 @@ enum SettingsCommands {
         var (value, revision) = try await load(ctx)
         if args.flag("remove") {
             guard value.lookup(key) != nil else { throw CLIError.failure("no value for \(key)") }
+            try PreferenceKinds.checkRemoval(of: key, in: value)
             // Remove at the exact top-level key if present, else at the dotted path.
             value.set(key, to: nil)
         } else {
             try refuseBelowValue(key, in: value)
             let isText = args.flag("string") || textKeys.contains(key)
-            value.set(key, to: JSONValue.fromCommandLine(args.positionals[1], forceString: isText))
+            let new = JSONValue.fromCommandLine(args.positionals[1], forceString: isText)
+            try PreferenceKinds.check(new, for: key, in: value)
+            value.set(key, to: new)
         }
-        let revisions = try await ctx.service().updateSettings(SettingsChange(expectedRevision: revision, data: value.encoded()))
+        let data = value.encoded()
+        // The client would refuse it as an "invalid request", which says nothing about the size.
+        guard data.count <= ConfigurationWire.maximumSettingsBytes else {
+            throw CLIError.failure(
+                "the settings would be \(data.count) bytes and the service takes \(ConfigurationWire.maximumSettingsBytes) at most; nothing changed")
+        }
+        let revisions = try await ctx.service().updateSettings(SettingsChange(expectedRevision: revision, data: data))
         if args.flag("remove") {
             ctx.out("Removed \(key) (settings revision \(revisions.settingsRevision))")
         } else {
@@ -187,7 +202,7 @@ enum SettingsCommands {
             permissions: ProgramAccess.allCases.filter(permitted.contains).map(\.rawValue),
             permissionsUntil: origin == .direct || permitted.isEmpty ? nil : s.programAccessUntil, notes: notes)
         if args.flag("json") {
-            ctx.out(try Format.json(report))
+            ctx.raw(try Format.json(report))
             return
         }
         let rights =
@@ -198,9 +213,10 @@ enum SettingsCommands {
             }
         let titles = ProgramAccess.allCases.filter(permitted.contains).map(\.title).joined(separator: ", ")
         let until = report.permissionsUntil.map { " (until \(Format.timestamp(unix: $0, zone: ctx.env.timeZone)))" } ?? ""
-        ctx.out(
+        // Laid out here; the two words from the service are cleaned where they are put in.
+        ctx.raw(
             """
-            User:                          \(report.userID) (\(report.session))
+            User:                          \(report.userID) (\(Format.printable(report.session)))
             Client started from:           \(origin == .direct
                 ? "the app" : origin == .terminal ? "the command line" : "a scripting host")
             Permitted to this client:      \(titles.isEmpty ? "nothing" : titles + until)

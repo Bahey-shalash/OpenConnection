@@ -17,4 +17,12 @@ struct CodeSignatureInfoTests {
         signature.signer = certificate
         #expect(signature.signerDescription == maker)
     }
+
+    /// Apple's own certificates are called things like "Software Signing", which says nothing to a person.
+    @Test("a program that Apple signed itself reads as Apple's, whatever its certificate is called")
+    func appleIsTheMakerOfWhatAppleSigned() {
+        let signature = CodeSignatureInfo(signer: "Software Signing", appleSigned: true)
+        #expect(signature.signerDescription == "Apple")
+        #expect(signature.makerSentence == "By Apple")
+    }
 }

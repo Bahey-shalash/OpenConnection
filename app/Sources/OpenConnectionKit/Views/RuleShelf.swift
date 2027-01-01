@@ -10,7 +10,7 @@ struct RuleShelf: View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
                 Text("Drag rules onto").font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-                ForEach(repository.shownRuleGroups, id: \.id) { group in
+                ForEach(repository.groupsTakingRules(), id: \.id) { group in
                     chip(repository.groupName(group.id), kind: tr("Group"), symbol: "folder", tint: Theme.Kind.group.tint, to: .group(group.id)) { ids in
                         actions.move(ids, toGroup: group.id)
                     }

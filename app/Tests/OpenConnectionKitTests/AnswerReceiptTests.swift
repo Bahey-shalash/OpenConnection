@@ -30,7 +30,7 @@ import Testing
         #expect(graph.history.undoName != nil, "Command-Z takes an answer back")
         try receipt.reverse(in: repository, history: graph.history)
         #expect(receipt.action(in: repository) == .deny)
-        #expect(repository.policy.rules.map(\.action) == [.deny])
+        #expect(repository.policy.rules.map(\.action) == [.deny, .deny] && repository.policy.rules.shownCount == 1)
         graph.history.undo()
         #expect(receipt.action(in: repository) == .allow)
         try receipt.forget(in: repository, history: graph.history)
@@ -38,6 +38,50 @@ import Testing
         #expect(receipt.rule(in: repository) == nil)
         graph.history.undo()
         #expect(repository.policy.rules.count == 1)
+    }
+
+    @Test("a forgotten answer is said to come back as a question only where questions are asked", arguments: OperationMode.allCases)
+    func whatFollowsAForgottenAnswer(mode: OperationMode) async throws {
+        // A question about a changed signature comes in every mode.
+        await ask([sampleRequest(), sampleRequest(host: "b.example.org")])
+        alerts.queue.pick(.forever)
+        await alerts.submit(.allow)
+        let receipt = try #require(alerts.receipt)
+        repository.mode = mode
+        try receipt.forget(in: repository, history: graph.history)
+        let said = try #require(graph.history.said?.text)
+        #expect(said.hasPrefix("Answer forgotten."))
+        #expect(said.contains("You are asked again") == (mode == .interactive), "\(said)")
+    }
+
+    @Test(
+        "an answer for any server holds for an app that is set to ask, however its signature names it", arguments: [Action.allow, .deny],
+        [nil, "ABCDE12345"] as [String?])
+    func answerHoldsAgainstTheRuleThatAsks(action: Action, team: String?) async throws {
+        let tool = AppSubject(path: "/opt/tool", codeIdentifier: "tool", teamIdentifier: team)
+        try repository.setAccess(.ask, for: tool, pathOnly: false)
+        let asking = try #require(repository.rules.individual.first)
+        // Since the app was set to ask, new rules know apps by their location only.
+        repository.settings.alert.preferPathBasedRules = team != nil
+        await ask([
+            AlertRequest(
+                flowID: "f", processPath: tool.path, processCodeID: tool.codeIdentifier, processTeam: team, remoteAddress: "203.0.113.7", remotePort: 443,
+                verifiedHostnames: ["a.example.org"], userID: getuid(), askRuleID: asking.id)
+        ])
+        alerts.queue.pick(.forever)
+        alerts.queue.choice.scope = .anyServer
+        await alerts.submit(action)
+        #expect(repository.rule(asking.id) != nil, "the choice for the app stays")
+        func answer(_ process: ProcessIdentity) throws -> Action {
+            var engine = try PolicyEngine(policy: repository.policy)
+            return engine.evaluate(
+                Flow(
+                    id: "next", process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.9", remotePort: 443,
+                    verifiedHostnames: ["b.example.org"], timestamp: repository.now)
+            ).action
+        }
+        #expect(try answer(tool.process) == action)
+        #expect(try answer(ProcessIdentity(path: "/opt/other")) == .ask, "another app still asks")
     }
 
     @Test("an answer that counted once has nothing to change")
@@ -59,6 +103,29 @@ import Testing
         let receipt = try #require(alerts.receipt)
         #expect(receipt.rule(in: repository) != nil)
         #expect(!receipt.canReverse(in: repository))
+    }
+
+    @Test("an app that is blocked in a question stays blocked when it is updated in place", arguments: [true, false])
+    func aBlockedAppStaysBlocked(isWhole: Bool) async throws {
+        repository.mode = .silentAllow
+        let request = sampleRequest()
+        await ask([request])
+        alerts.queue.pick(.forever)
+        if isWhole { await alerts.denyAnyConnection() } else { await alerts.submit(.deny) }
+        func answer(_ process: ProcessIdentity) throws -> Action {
+            var engine = try PolicyEngine(policy: repository.policy)
+            return engine.evaluate(
+                Flow(
+                    id: "next", process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: request.remoteAddress,
+                    remotePort: request.remotePort, verifiedHostnames: request.verifiedHostnames, timestamp: repository.now)
+            ).action
+        }
+        #expect(try answer(ProcessIdentity(path: request.processPath)) == .deny)
+        let signed = ProcessIdentity(
+            path: "/opt/moved/curl", codeIdentifier: request.processCodeID, teamIdentifier: request.processTeam, signatureTrusted: true)
+        #expect(try answer(signed) == .deny)
+        #expect(try answer(ProcessIdentity(path: "/opt/other")) == .allow)
+        #expect(repository.rules.shownCount == 1)
     }
 
     @Test("what was answered is forgotten when questions start again")
@@ -148,5 +215,28 @@ import Testing
         alerts.bringForward(requests[2].id)
         #expect(alerts.queue.pending.map(\.id) == [requests[2].id, requests[0].id, requests[1].id])
         #expect(alerts.isSettling)
+    }
+
+    @Test("a line that a question took away under the pointer does not keep the next one")
+    func aLineTakenAwayDoesNotKeepTheNextOne() async {
+        await ask([sampleRequest()])
+        await alerts.submit(.deny)
+        alerts.holdsParting = true
+        alerts.enqueue(sampleRequest(host: "b.example.org"))
+        await alerts.submit(.deny)
+        let farewell = Task { await alerts.part() }
+        await clock.waitForSleepers()
+        clock.advance(by: AlertCoordinator.partingTime)
+        await farewell.value
+        #expect(alerts.parting == nil)
+    }
+
+    @Test("answers from before the clock was set back do not count as many in a short time")
+    func answersBeforeTheClockWasSetBackDoNotCount() async {
+        await ask((0..<7).map { sampleRequest(host: "\($0).example.org") })
+        for _ in 0..<4 { await alerts.submit(.deny) }
+        clock.setWallClock(to: clock.now().addingTimeInterval(-3_600))
+        await alerts.submit(.deny)
+        #expect(!alerts.isFlooded)
     }
 }

@@ -24,6 +24,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     private(set) var configuration: Configuration
     private var revision: UInt64
     private let repairs: StorageRepairs?
+    private var sessionRules = LoginSessionRules()
     private var keyRotationHandler: (@Sendable (String) async throws -> Void)?
     private var busy = false
     private var waiters: [CheckedContinuation<Void, Never>] = []
@@ -45,10 +46,12 @@ public actor ConfigurationService: ActiveProfileProviding {
         self.changes = changes
         self.filterVerifier = filterVerifier ?? FilterVerifier(changes: changes)
         configuration = loaded.configuration
+        configuration.policy.filterEnabled = nil
         revision = loaded.revision
         let enforced = EnforcedSettingsStore(store: settingsStore)
         let profiles = ActiveProfileTracker(store: stateStore, activeProfileID: activeProfileID)
         try await enforced.load()
+        enforced.measureProgramAccess(byTheApp: true, now: coordinator.currentTime, elapsed: coordinator.currentElapsed)
         self.enforced = enforced
         self.profiles = profiles
         repairs = carefulStart.adding(
@@ -58,6 +61,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         traffic?.setRecording(enforced.settings.recordHistory)
         await coordinator.setControls(TrafficControls(enforced.settings))
         try await profiles.load(knownProfiles: loaded.configuration.profiles)
+        sessionRules = LoginSessionRules(deleted: profiles.state.sessionRules ?? [:])
         // The coordinator was built before this service knew the saved profile, the Focus of the people or the extra ranges.
         if profiles.inputs.assignment != ProfileAssignment(mac: activeProfileID, everyoneElse: activeProfileID)
             || !enforced.settings.additionalLocalRanges.isEmpty
@@ -104,8 +108,8 @@ public actor ConfigurationService: ActiveProfileProviding {
         return configuration.policy.rules
     }
     public func settings() -> SettingsSnapshot { enforced.snapshot }
-    /// The enforced part of the settings, as parsed from the saved object.
-    public func enforcedSettings() -> ServiceSettings { enforced.settings }
+    /// The enforced part of the settings, as parsed from the saved object and with the switches in force.
+    public func enforcedSettings() -> ServiceSettings { enforced.inForce }
     /// What the DNS proxy reads at start and whenever `settingsRevision` or the active profile changed (`ProviderRPC.dnsProxySettings`). The app
     /// writes the profile of that moment into them; the one active now takes its place, because the proxy starts with it and keeps a copy.
     public func dnsProxySettings() -> Data? {
@@ -126,9 +130,11 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// What the filter keeps while the service is away: `closed` for Block Everything or Silent Deny, `ask` for the interactive mode,
     /// `open` for Silent Allow. As for every verdict, Block Everything wins over a protection that is switched off, and that over any mode.
     /// The filter has one answer for the whole Mac, so a person's own Focus does not count here.
-    public func filterProtection() -> FilterProtection {
-        if enforced.settings.blockAllTraffic { return .closed }
-        guard enforced.settings.filterEnabled else { return .open }
+    /// It goes by the switches in force: a pause that ends is over before the settings that say so are saved.
+    public func filterProtection() async -> FilterProtection {
+        let controls = await coordinator.currentControls()
+        if controls.blockAllTraffic { return .closed }
+        guard controls.filterEnabled else { return .open }
         switch effectiveMode(for: nil) {
         case .silentDeny: return .closed
         case .interactive: return .ask
@@ -137,7 +143,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     }
     /// What an explanation names beside the rules: the revision, profile and mode in force, and whether names are blocked at the lookup.
     func explainedState(for userID: UInt32) -> (revision: UInt64, activeProfileID: String?, mode: OperationMode, blocksNames: Bool) {
-        (revision, activeProfileID(for: userID), effectiveMode(for: userID), enforced.settings.blocksNames)
+        (revision, activeProfileID(for: userID), effectiveMode(for: userID), enforced.inForce.blocksNames)
     }
     private func activeProfileID(for userID: UInt32?) -> String? { profiles.inputs.assignment.profile(for: userID) }
     private func effectiveMode(for userID: UInt32?) -> OperationMode {
@@ -147,7 +153,7 @@ public actor ConfigurationService: ActiveProfileProviding {
     // MARK: authorization
 
     /// The authorization table answered against the settings in force now (`RequestAuthorizer`).
-    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.settings, now: coordinator.currentTime) }
+    var authorizer: RequestAuthorizer { RequestAuthorizer(settings: enforced.inForce(at: coordinator.currentElapsed), now: coordinator.currentTime) }
     /// What the endpoint asks before every call, whichever part of the service answers it.
     func authorizeOrigin(of operation: AgentOperation, as actor: ConfigurationActor) throws { try authorizer.authorizeOrigin(of: operation, as: actor) }
     /// For the endpoint's own operations (log levels, other users' rows); the service's methods check their own.
@@ -171,18 +177,14 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         let saved = configuration.policy.rules
         try authorizer.authorize(change.operations, existing: { id in saved.rule(id) }, as: actor)
-        var edit = try ConfigurationEdits.applying(change.operations, to: configuration, active: profiles.activeProfileID)
-        if let paused = openRepairs?.pausedLists {
-            try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: change.operations, in: edit.configuration)
-            edit.configuration.policy.rules.switchOff(await switchedOffIDs(inListsReplacedBy: change.operations))
-        }
+        let edit = try await edited(by: change.operations)
         var inputs = profiles.inputs
         if case .setActiveProfile(let chosen)? = change.operations.last(where: { if case .setActiveProfile = $0 { true } else { false } }) {
             inputs.choose(chosen)
         }
         inputs.keep(only: edit.configuration.profiles)
         let active = inputs.forTheMac.profileID
-        try authorizer.authorizeEffect(from: (configuration, profiles.activeProfileID), to: (edit.configuration, active), as: actor)
+        try authorizer.authorizeEffect(from: (configuration, profiles.inputs), to: (edit.configuration, inputs), as: actor)
         let projected = try project(edit.configuration, active)
         let removed = ConfigurationEdits.removedRuleIDs(from: configuration, to: edit.configuration)
         var newRevision = revision
@@ -193,6 +195,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         configuration = projected.configuration
         revision = newRevision
         if profileChanged { await profiles.record(inputs, source: .manual, at: coordinator.currentTime) }
+        await profiles.record(sessionRules: sessionRules.deleted(from: configuration.policy.rules))
         try await enforce(projected)
         if !removed.isEmpty { traffic?.forgetRules(removed) }
         var kinds = Set<ChangeKind>()
@@ -205,15 +208,29 @@ public actor ConfigurationService: ActiveProfileProviding {
             removedRuleIDs: Array(removed.prefix(ConfigurationChangeResult.maximumRemovedIDs)))
     }
 
+    /// What `operations` make of the configuration, with the paused lists left whole and the login sessions of before a restart left ended.
+    private func edited(by operations: [ConfigurationOperation]) async throws -> (configuration: Configuration, persist: Bool) {
+        var edit = try ConfigurationEdits.applying(operations, to: configuration, active: profiles.activeProfileID)
+        sessionRules.endOthers(in: &edit.configuration.policy.rules, after: operations, on: configuration.policy.rules)
+        if let paused = openRepairs?.pausedLists {
+            try ConfigurationEdits.checkPausedLists(paused, stayWholeAfter: operations, in: edit.configuration)
+            edit.configuration.policy.rules.switchOff(await switchedOffIDs(inListsReplacedBy: operations))
+        }
+        return (edit.configuration, edit.persist)
+    }
+
     /// Replaces the rules of one group, for subscription updates. Unlike `apply` it works on whatever the latest
     /// revision is: the subscription's content is authoritative for its group, and nothing else is touched. An
-    /// existing group keeps its own flags; a missing one is created from `creating`. A rule the user disabled
-    /// stays disabled when the same rule ID comes back.
+    /// existing group keeps its own flags; a missing one is created from `creating`. A rule that is switched off
+    /// stays off when the same rule ID comes back, unless `base`, the group as the new rules were worked out from it,
+    /// shows that its switch has not changed since (see `ConfigurationEdits.replacingGroupRules`).
     @discardableResult
-    public func replaceGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup? = nil) async throws -> UInt64 {
+    public func replaceGroupRules(
+        groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup? = nil, since base: RuleList? = nil
+    ) async throws -> UInt64 {
         await acquire()
         defer { release() }
-        return try await setGroupRules(groupID: groupID, rules: rules, creating: group)
+        return try await setGroupRules(groupID: groupID, rules: rules, creating: group, since: base)
     }
     /// Creates a group that is not there yet, without rules. One that is there keeps its rules and flags.
     public func createGroupIfMissing(_ group: RuleGroup) async throws {
@@ -223,8 +240,10 @@ public actor ConfigurationService: ActiveProfileProviding {
         _ = try await setGroupRules(groupID: group.id, rules: [], creating: group)
     }
     /// The change itself. The caller holds the turn (`acquire`).
-    private func setGroupRules(groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup?) async throws -> UInt64 {
-        var candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, in: configuration)
+    private func setGroupRules(
+        groupID: String, rules: some Sequence<Rule> & Sendable, creating group: RuleGroup?, since base: RuleList? = nil
+    ) async throws -> UInt64 {
+        var candidate = try ConfigurationEdits.replacingGroupRules(of: groupID, with: rules, creating: group, since: base, in: configuration)
         candidate.policy.rules.switchOff(await switchedOffIDs(inPausedList: groupID))
         return try await replaceRules(with: candidate)
     }
@@ -279,6 +298,10 @@ public actor ConfigurationService: ActiveProfileProviding {
         await acquire()
         defer { release() }
         let sameBoot = profiles.hasCleanedUp(in: bootID)
+        if !sameBoot {
+            sessionRules = LoginSessionRules()
+            profiles.forgetSessionRules()
+        }
         let ended = ConfigurationEdits.endedRuleIDs(in: configuration.policy, at: coordinator.currentTime, bootID: bootID, sameBoot: sameBoot) {
             liveness.isAlive(instanceID: $0) == false
         }
@@ -316,14 +339,18 @@ public actor ConfigurationService: ActiveProfileProviding {
         guard enforced.store != nil else { throw ServiceReplyError.unavailable }
         let proposed = ServiceSettings(json: change.data)
         try authorizer.authorizeSettings(proposed, as: actor)
-        let inForce = (configuration, profiles.activeProfileID)
+        let inForce = (configuration, profiles.inputs)
         try authorizer.authorizeEffect(from: inForce, to: inForce, proposed: proposed, as: actor)
         let previous = try await enforced.save(change)
+        enforced.measureProgramAccess(byTheApp: actor.origin == .direct, now: coordinator.currentTime, elapsed: coordinator.currentElapsed)
         let parsed = enforced.settings
         filterVerifier.setEnabled(parsed.filterVerification)
         traffic?.setRecording(parsed.recordHistory)
         // Block-everything and Apple-programs apply to waiting prompts and to every flow admitted from now on, before anything else is announced.
         await coordinator.setControls(TrafficControls(parsed))
+        if parsed.filterFailMode != previous.filterFailMode || parsed.filterDamagedStateDefault != previous.filterDamagedStateDefault {
+            await coordinator.callFilter()
+        }
         changes?.publish(.settings)
         // Enforced settings that change what the engine evaluates or what discovery does take effect now.
         if parsed.additionalLocalRanges != previous.additionalLocalRanges {
@@ -349,7 +376,9 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// Answers a prompt, optionally storing the rule that came with the answer. The user's answer for this flow is
     /// final even when the rule cannot be saved (`ruleError`). An invalid rule rejects the whole reply and the
     /// prompt stays pending, so the person can correct it.
-    public func respond(_ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws -> PromptReplyResult {
+    public func respond(
+        _ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor, closingPlacesOf role: IdentityRole? = nil
+    ) async throws -> PromptReplyResult {
         guard reply.action != .ask else { throw ServiceError.invalidResponse }
         guard let offered = reply.rule else {
             // A bare answer is the prompt owner's (the coordinator checks the owner).
@@ -363,10 +392,14 @@ public actor ConfigurationService: ActiveProfileProviding {
         try authorizer.authorizeReply(rule: offered, as: actor)
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal, administrator: actor.isAdministrator)
         let (rule, storeIt) = try ConfigurationEdits.replyRule(offered, for: prompt, action: reply.action)
-        let candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
+        let rules = ConfigurationEdits.rules(for: rule, answering: prompt.flow)
+        var candidate = try storeIt ? rules.reduce(configuration) { try ConfigurationEdits.adding($1, to: $0) } : configuration
+        let outlived = storeIt ? await outlivedAllows(answered: prompt.flow, with: rules[0], as: actor) : []
+        candidate.policy.rules.removeRules(withIDs: outlived)
+        if storeIt, let role { closePlaces(of: role, in: prompt.flow, as: actor, in: &candidate) }
         let projected = try project(candidate, profiles.activeProfileID)
-        var remembered: [String]?
-        if storeIt, reply.rememberIdentity != false { remembered = await rememberRequirements(of: prompt) }
+        // Taken while the flow's guard state exists: the provider retires it soon after the answer.
+        let requirements = storeIt && reply.rememberIdentity != false ? await requirements(of: prompt.flow, under: candidate) : nil
         let decision = try await coordinator.respond(
             token: reply.token, action: reply.action, principal: principal, administrator: actor.isAdministrator, ruleID: storeIt ? rule.id : nil)
         guard storeIt else { return PromptReplyResult(decision: decision, ruleStored: false, ruleID: nil, revision: nil, ruleError: nil) }
@@ -376,22 +409,14 @@ public actor ConfigurationService: ActiveProfileProviding {
         }
         configuration = projected.configuration
         revision = newRevision
+        let remembered = await remember(requirements)
+        if !outlived.isEmpty { traffic?.forgetRules(outlived.sorted()) }
         // The rule is saved from here on, so the reply says so even when the coordinator cannot apply it.
         var applyError: String?
         do { try await enforce(projected) } catch { applyError = ServiceReplyError.wire(for: error) }
         changes?.publish(.configuration)
         return PromptReplyResult(
             decision: decision, ruleStored: true, ruleID: rule.id, revision: newRevision, ruleError: applyError, codeRequirementsStored: remembered)
-    }
-
-    /// Application change protection: takes the requirement while the flow's guard state exists (the provider retires it soon after
-    /// the answer). nil without a guard; empty when it could not be stored.
-    private func rememberRequirements(of prompt: Prompt) async -> [String]? {
-        guard let guardian = coordinator.identityGuard else { return nil }
-        do { return try await guardian.remember(flowID: prompt.flow.id).map(\.path) } catch {
-            Log.error(.config, "Could not store a code requirement")
-            return []
-        }
     }
 
     // MARK: re-encryption

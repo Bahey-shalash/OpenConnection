@@ -180,6 +180,42 @@ extension PolicyEngineTests {
         input.connectName = "b.example.com."
         #expect(e.evaluate(input).action == .deny)
     }
+    /// Such a label is no host name for the normaliser, but DNS resolves it and programs connect to it.
+    @Test("a dot after a name with an odd label does not step around a rule for its domain")
+    func aDotAfterANameWithAnOddLabelDoesNotStepAroundARule() throws {
+        var e = try makeEngine([Rule(id: "deny", action: .deny, destination: Destination(.domain, "example.com"))], mode: .silentAllow)
+        for name in ["-a.example.com", "-a.example.com.", "A-.Example.com.", "a b.example.com."] {
+            var input = rowFlow(names: [])
+            input.assertedHostname = name
+            #expect(e.evaluate(input).action == .deny, "\(name)")
+            #expect(e.evaluate(rowFlow(names: [name])).action == .deny, "\(name)")
+        }
+    }
+    @Test("an odd name of another domain is not taken for one below the rule's domain, with a dot at the end or without")
+    func anOddNameOfAnotherDomainIsNotTakenForOneBelowTheRulesDomain() throws {
+        var e = try makeEngine([Rule(id: "deny", action: .deny, destination: Destination(.domain, "example.com"))], mode: .silentAllow)
+        for name in ["-a.notexample.com", "-a.example.com.evil.test", "-a.com", "", ".", "..", "..."] {
+            for spelling in [name, name + "."] {
+                var input = rowFlow(names: [])
+                input.assertedHostname = spelling
+                #expect(e.evaluate(input).action == .allow, "reported \(spelling)")
+                #expect(e.evaluate(rowFlow(names: [spelling])).action == .allow, "looked up \(spelling)")
+            }
+        }
+    }
+    @Test("an allow rule treats an odd name with a dot at the end like the one without")
+    func anAllowRuleTreatsAnOddNameWithADotLikeTheOneWithout() throws {
+        var e = try makeEngine([Rule(id: "allow", action: .allow, destination: Destination(.domain, "example.com"))], mode: .silentDeny)
+        for spelling in ["-a.example.com", "-a.example.com."] {
+            #expect(e.evaluate(rowFlow(names: [spelling])).ruleID == "allow", "\(spelling)")
+            var input = rowFlow(names: [])
+            input.assertedHostname = spelling
+            #expect(e.evaluate(input).action == .deny, "a name the program only claims gives no access: \(spelling)")
+        }
+        for spelling in ["-a.notexample.com", "-a.notexample.com.", "-a.example.com.evil.test."] {
+            #expect(e.evaluate(rowFlow(names: [spelling])).action == .deny, "\(spelling)")
+        }
+    }
     @Test("a trailing dot is significant in Little Snitch's way of matching")
     func aTrailingDotIsSignificantInLittleSnitchsWayOfMatching() throws {
         var significant = PolicyEngine.Options()

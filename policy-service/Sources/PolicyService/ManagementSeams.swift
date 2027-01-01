@@ -55,7 +55,8 @@ public final class FilterVerifier: Sendable {
         let hub = state.withLock { state -> ServiceChangeHub? in
             var totals = state.availability ?? FilterAvailabilityTotals(failMode: failMode)
             let changed =
-                state.availability == nil || totals.failMode != failMode || report.withoutDecision > 0 || report.overloaded > 0 || report.denied > 0
+                state.availability == nil || totals.failMode != failMode || totals.savedStatePending != report.savedStatePending
+                || report.withoutDecision > 0 || report.overloaded > 0 || report.denied > 0
             totals.failMode = failMode
             func add(_ total: UInt64, _ more: UInt64) -> UInt64 {
                 let (sum, overflow) = total.addingReportingOverflow(more)

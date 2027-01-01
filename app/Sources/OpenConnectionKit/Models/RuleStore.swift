@@ -64,7 +64,7 @@ import PolicyWire
     public func update(_ rule: Rule) throws { try repository.update(rule) }
     public func delete(ruleIDs: [String]) throws { try repository.delete(ruleIDs: ruleIDs) }
     public func recordUse(ruleID: String, at date: Date? = nil) { repository.recordUse(ruleID: ruleID, at: date) }
-    public func removeExpiredRules() throws -> Int { try repository.removeExpiredRules() }
+    public func removeExpiredRules() throws -> Int { try mirror.cleanUp { try repository.removeExpiredRules() } }
 
     // MARK: groups and lists
     @discardableResult public func addGroup(

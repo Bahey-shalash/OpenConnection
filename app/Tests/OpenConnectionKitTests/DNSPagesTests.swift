@@ -38,6 +38,18 @@ struct DNSPagesTests {
         #expect(scale.upperBound >= (longest ?? 0) * 1.15 && scale.upperBound > 0)
     }
 
+    @Test("a site allowed in one list is not called allowed where another list blocks it, so it can be allowed there too")
+    func aListThatHasNoExceptionStillBlocks() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        try DNSSiteActions.allow(["ads.example.com"], in: repository, history: graph.history)
+        let later = try graph.store.importBlocklist(Data("ads.example.com\n".utf8), name: "Later").group.id
+        let blocking = try #require(repository.rules(inGroup: later).first).id
+        #expect(repository.siteAccess(of: "ads.example.com", blockedBy: blocking) == .open)
+        try DNSSiteActions.allow(["ads.example.com"], in: repository, history: graph.history)
+        #expect(repository.siteAccess(of: "ads.example.com", blockedBy: blocking) == .allowed)
+    }
+
     @Test("blocking a site puts it on My Blocklist and can be undone")
     func blockingASiteCanBeUndone() throws {
         let graph = try graph()
@@ -47,6 +59,60 @@ struct DNSPagesTests {
         #expect(repository.siteAccess(of: "a.tracker.example.org") == .blocked)
         graph.history.undo()
         #expect(repository.siteAccess(of: "tracker.example.org") == .open)
+    }
+
+    @Test("blocking a site in a profile that leaves My Blocklist out does not say that it is blocked", arguments: ["tracker.example.org", "ads.example.com"])
+    func blockingWhileTheProfileLeavesTheListOut(site: String) throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        let list = try repository.myBlocklist().id
+        let travel = try graph.profiles.create(name: "Travel", mode: .silentAllow, networks: [])
+        try repository.setGroup(list, disabled: true, inProfile: travel.id)
+        try DNSSiteActions.block([site], in: repository, history: graph.history)
+        let blocked = try #require(graph.history.said?.text)
+        #expect(blocked.contains(site) && repository.siteAccess(of: site) == .blocked, "the profile is not on")
+        graph.history.undo()
+        repository.activeProfileID = travel.id
+        try DNSSiteActions.block([site], in: repository, history: graph.history)
+        let onAnotherList = site == "ads.example.com"
+        #expect(graph.history.said?.text == (onAnotherList ? blocked : tr("Not blocked while the profile “%@” is on", "Travel")))
+        #expect(repository.siteAccess(of: site) == .open)
+    }
+
+    @Test("another list counts as blocking a site only while it does not leave the site out", arguments: [true, false])
+    func blockingWhileTheOtherListLeavesTheSiteOut(holdsInThisProfile: Bool) throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        let site = "ads.example.com"
+        let list = try repository.myBlocklist().id
+        let travel = try graph.profiles.create(name: "Travel", mode: .silentAllow, networks: [])
+        let home = try graph.profiles.create(name: "Home", mode: .silentAllow, networks: [])
+        try repository.setGroup(list, disabled: true, inProfile: travel.id)
+        try repository.allowSite(site, includesSubdomains: false, profiles: [holdsInThisProfile ? travel.id : home.id])
+        repository.activeProfileID = travel.id
+        try DNSSiteActions.block([site], in: repository, history: graph.history)
+        let blocked = String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), site)
+        #expect(graph.history.said?.text == (holdsInThisProfile ? tr("Not blocked while the profile “%@” is on", "Travel") : blocked))
+    }
+
+    @Test("a site is not said to be blocked for every app while a stronger rule lets one reach it")
+    func blockingSaysWhenAnAppStillGetsThrough() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        var mail = domainRule(.allow, "mail.example.org", process: "/Applications/Mail.app/Contents/MacOS/Mail")
+        mail.priority = RulePriority.extraHigh
+        try repository.add(mail)
+        let problem = tr("Another rule still allows %@.", "mail.example.org")
+        try DNSSiteActions.block(["mail.example.org"], in: repository, history: graph.history)
+        #expect(graph.history.said?.text == problem)
+        #expect(graph.history.said?.offersUndo == true)
+        try DNSSiteActions.block(["mail.example.org"], in: repository, history: graph.history)
+        #expect(graph.history.said?.text == problem, "the same when nothing was left to change")
+        try DNSSiteActions.block(["mail.example.org", "other.example.org"], in: repository, history: graph.history)
+        #expect(graph.history.said?.text.hasSuffix(problem) == true)
+        try DNSSiteActions.block(["other.example.org"], in: repository, history: graph.history)
+        let plain = String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), "other.example.org")
+        #expect(graph.history.said?.text == plain)
     }
 
     @Test("Allow and Block on log entries change only what they would, and nothing while editing is locked")
@@ -73,6 +139,7 @@ struct DNSPagesTests {
         let dns = DNSDashboardModel(clock: ManualClock())
         dns.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(1), try FakeDNS.entry(2)], previous: 0))
         #expect(dns.logRows.map(\.id) == [2, 1], "newest first")
+        #expect(dns.logRows.count == 2 && dns.keptRows.timesWorkedOut == 1, "a redraw sorts nothing")
         dns.hold(true)
         dns.selection = [1]
         dns.handle(try FakeDNS.push(2, entries: [try FakeDNS.entry(3)], previous: 2))
@@ -101,6 +168,17 @@ struct DNSPagesTests {
         dns.selection = [99]
         #expect(!dns.hasListedSelection)
         #expect(dns.shownTopBlocked.count == dns.topBlocked.count)
+    }
+
+    @Test("Command-C leaves the clipboard alone while a filter hides what was picked")
+    func copyingHiddenPicksCopiesNothing() throws {
+        let dns = DNSDashboardModel(clock: ManualClock())
+        dns.handle(try FakeDNS.push(1, entries: [try FakeDNS.entry(1), try FakeDNS.entry(2)], previous: 0))
+        #expect(dns.copied == nil)
+        dns.selection = [1]
+        #expect(dns.copied?.contains("host1.example.com A") == true)
+        dns.filterText = "host2"
+        #expect(dns.copied == nil)
     }
 
     @Test("a backup server comes back as typed after its tick was taken away")
@@ -132,5 +210,48 @@ struct DNSPagesTests {
         #expect(Set(DNSSpeedSeries.allCases.map(\.mark)).count == 2)
         #expect(DNSSpeedSeries.average.opacity > DNSSpeedSeries.slowest.opacity)
         #expect(Set(DNSOutcomeSeries.allCases.map(\.symbol)).count == 2)
+    }
+}
+
+/// The DNS log names the list that blocked a lookup.
+@MainActor struct DNSLogListNameTests {
+    @Test("a lookup blocked by the person's own list names it as every page does")
+    func aBlockByTheOwnListNamesItAsThePagesDo() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        try graph.store.repository.blockSite("ads.example.com")
+        let list = try #require(graph.store.repository.blocklists.first)
+        var entry = try FakeDNS.entry(1, outcome: "blocked")
+        entry.groupID = list.id
+        let text = try #require(DNSLogTable.blockedText(entry, in: graph.store.repository))
+        #expect(text.contains(graph.store.repository.groupName(list.id)))
+        #expect(!text.contains(RuleRepository.myBlocklistName))
+        entry.groupID = "gone"
+        #expect(DNSLogTable.blockedText(entry, in: graph.store.repository)?.contains("gone") == false)
+    }
+}
+
+/// "% succeeded" on a DNS server's card.
+struct DNSSuccessPercentTests {
+    private func card(_ succeeded: Int, of completed: Int) -> DNSResolverCard {
+        DNSResolverCard(
+            kind: .primary, completed: completed, succeeded: succeeded, failed: completed - succeeded, failovers: 0, running: 0, aborted: 0)
+    }
+
+    @Test("a server with a failed lookup does not read 100 %, nor one with an answer 0 %")
+    func theEndsMeanWhatTheySay() {
+        #expect(card(999, of: 1000).successPercent == 99)
+        #expect(card(1, of: 1000).successPercent == 1)
+        #expect(card(1000, of: 1000).successPercent == 100)
+        #expect(card(0, of: 5).successPercent == 0)
+        #expect(card(3, of: 4).successPercent == 75)
+        #expect(card(0, of: 0).successPercent == nil)
+    }
+
+    @Test("a lookup of today is listed with its time, and one of another day names the day")
+    func anOlderLookupNamesItsDay() throws {
+        let now = Date()
+        let days = try (0...2).map { try #require(Calendar.current.date(byAdding: .day, value: -$0, to: now)) }
+        #expect(DNSLogTable.timeText(now) == now.formatted(.dateTime.hour().minute().second()))
+        #expect(Set(days.map { DNSLogTable.timeText($0) }).count == 3, "the same time on three days")
     }
 }

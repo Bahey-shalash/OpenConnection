@@ -128,6 +128,43 @@ struct TrustedFlowResolverTests {
         #expect(later.flow.process.signatureTrusted == nil, "its signature is not known any more")
     }
 
+    /// A program can delete its own file before its first connection and have Apple's curl make it. A rule for curl is no rule for that program.
+    @Test("a tool started by a program nobody can name is not let through by the rule for the tool")
+    func aToolOfAnUnnamedProgramIsNotLetThrough() async throws {
+        let signing = FakeCodeSigning()
+        let curl = AuditTokenFixtures.synthetic(pid: 650)
+        let parent = AuditTokenFixtures.synthetic(pid: 640)
+        var tool = FakeCode.apple(identifier: "com.apple.curl")
+        tool.executablePath = "/usr/bin/curl"
+        signing.register(tool, auditToken: curl)
+        var rule = Rule(id: "curl", action: .allow)
+        rule.process = IdentityPattern(path: "/usr/bin/curl")
+        let coordinator = try PolicyCoordinator(policy: Policy(rules: [rule]))
+        func answer(_ responsible: ResolvedProcessIdentity?) async throws -> (ResolvedFlow, Evaluation) {
+            let resolver = TrustedFlowResolver(
+                identity: ProcessIdentityResolver(inspector: signing, clock: ManualClock()), responsible: ResponsibleAttribution { _ in responsible })
+            let resolved = try resolver.resolve(
+                AuditFlowInput(
+                    id: "of-\(responsible == nil)", sourceAppAuditToken: curl, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
+                    remotePort: 443, timestamp: Date(timeIntervalSince1970: 1_800_000_000)))
+            return (resolved, try await coordinator.evaluate(resolved.flow, principal: resolved.principal))
+        }
+        let unknown = ResolvedProcessIdentity.unidentified(
+            subject: try AuditProcessIdentity.inspectToken(parent), executablePath: nil, status: 100_002, resolvedAt: Date(timeIntervalSince1970: 0))
+        let (flow, evaluation) = try await answer(unknown)
+        #expect(flow.flow.process.path == "/Unknown Program 640-1")
+        #expect(flow.flow.helper?.path == "/usr/bin/curl")
+        guard case .pending = evaluation else {
+            Issue.record("the rule for curl decided about another program")
+            return
+        }
+        guard case .decided(let decision) = try await answer(nil).1 else {
+            Issue.record("curl on its own lost its rule")
+            return
+        }
+        #expect(decision.action == .allow && decision.ruleID == "curl")
+    }
+
     /// A distinct helper token from the kernel is resolved through the same port; a responsible app is promoted only when the injected
     /// lookup offers one.
     @Test("helper and responsible come from the injected ports")

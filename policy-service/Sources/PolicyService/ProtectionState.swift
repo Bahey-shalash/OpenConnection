@@ -105,9 +105,9 @@ struct ProtectionState {
     }
 
     /// It allows, names no program, and names no server by name or address. A range of addresses is no server, and a name anyone can register
-    /// under (`com`, `co.uk`) is none either.
+    /// under (`com`, `co.uk`) is none either. A rule that only presents connections (`Rule.presentation`) allows none.
     private static func isWide(_ rule: Rule) -> Bool {
-        guard rule.action == .allow, rule.process?.path == nil, rule.process?.codeIdentifier == nil else { return false }
+        guard rule.action == .allow, rule.presentation == nil, rule.process?.path == nil, rule.process?.codeIdentifier == nil else { return false }
         guard let destination = rule.destination else { return true }
         switch destination.kind {
         case .host: return false

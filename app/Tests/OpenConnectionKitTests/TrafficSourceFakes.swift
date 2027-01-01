@@ -11,7 +11,11 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
     var hidden: [String] = []
     var failure: (any Error)?
     func overview() async throws -> TrafficOverview {
-        try FakeBackend.decode(["all": totals(rows), "hidden": totals([], conns: 3, bytesIn: 900, bytesOut: 100), "activeConnections": 1, "watermark": 0])
+        var overview: TrafficOverview = try FakeBackend.decode([
+            "all": totals(rows), "hidden": totals([], conns: 3, bytesIn: 900, bytesOut: 100), "activeConnections": 1, "watermark": 0
+        ])
+        overview.seenPrograms = lock.withLock { seen?.revision }
+        return overview
     }
     func totals(_ r: [TrafficConnectionRow], conns: Int? = nil, bytesIn: UInt64? = nil, bytesOut: UInt64? = nil) -> [String: Any] {
         [
@@ -64,18 +68,57 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             return failure
         }
         if let f { throw f }
-        return rows
+        guard narrowsAndCuts else { return rows }
+        let wanted = rows.filter { row in
+            (query.outcome.map { row.outcome == $0 } ?? true) && (query.process.map { row.process == $0 } ?? true)
+                && (query.hostContains.map { row.host?.localizedCaseInsensitiveContains($0) ?? false } ?? true)
+                && (query.direction.map { row.direction == $0 } ?? true)
+                && (query.text.map { text in
+                    [row.process, row.host, row.remoteAddress].contains { $0?.localizedCaseInsensitiveContains(text) ?? false }
+                } ?? true)
+        }
+        return Array(wanted.sorted { $0.lastSeen > $1.lastSeen }.dropFirst(query.offset).prefix(query.limit))
     }
+    /// Answers `connections` as the service does: what the query asks for, newest first, one page.
+    var narrowsAndCuts = false
+    var seriesDenied = 0
     var seriesCalls = 0
+    var seriesQueries: [TrafficSeriesQuery] = []
+    var seriesFailure: (any Error)?
     /// Periods start at multiples of their length, as the service's do, and not at the moment that was asked for.
     var alignsSeries = false
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] {
-        lock.withLock { seriesCalls += 1 }
+        let refused: (any Error)? = lock.withLock {
+            seriesCalls += 1
+            seriesQueries.append(query)
+            return seriesFailure
+        }
+        if let refused { throw refused }
         let start = alignsSeries ? query.from / query.step * query.step : query.from
         return [
-            try FakeBackend.decode(["start": start, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50)]),
+            try FakeBackend.decode(["start": start, "totals": totals([], conns: 1, bytesIn: 500, bytesOut: 50).merging(["denied": seriesDenied]) { $1 }]),
             try FakeBackend.decode(["start": start + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
         ]
+    }
+    /// The answer to `top`, nil for a service that refuses.
+    var ranks: [TrafficRank]?
+    var topQueries: [TrafficTopQuery] = []
+    func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
+        try lock.withLock {
+            topQueries.append(query)
+            guard let ranks else { throw StoreError.invalid("no sums") }
+            return ranks
+        }
+    }
+    /// What `seenPrograms` answers a caller that knows nothing, nil for a service from before that call.
+    var seen: SeenProgramsReply?
+    var seenQueries: [UUID?] = []
+    func seenPrograms(_ query: SeenProgramsQuery) async throws -> SeenProgramsReply {
+        try lock.withLock {
+            seenQueries.append(query.known)
+            guard let seen else { throw StoreError.invalid("no such call") }
+            return query.known == seen.revision ? SeenProgramsReply(revision: seen.revision, programs: nil) : seen
+        }
     }
     func hide(flowIDs: [String]) async throws -> HideResult {
         lock.withLock {

@@ -37,13 +37,31 @@ import Testing
         #expect(one.lastSeen.timeIntervalSince(one.firstSeen) == 890)
     }
 
+    /// The numbers of an app fell behind the service's after the first 20,000 places, and nothing on the page told why.
+    @Test("the page says when it counts only the places seen last")
+    func cutListIsToldOf() async {
+        let graph = graph([])
+        let traffic = FakeTraffic()
+        graph.destinations.source = { traffic }
+        func row(_ n: Int) -> TrafficDestinationRow {
+            TrafficDestinationRow(
+                process: "/bin/one", host: "h\(n).example", firstSeen: 1, lastSeen: 2, connections: 1, allowed: 1, denied: 0, bytesIn: 1, bytesOut: 0)
+        }
+        traffic.destinationRows = [row(0)]
+        await graph.destinations.refresh()
+        #expect(graph.appsScreen.cutNote == nil && graph.appsScreen.entries.count == 1)
+        traffic.destinationRows = (0...DestinationLog.maximumRecords).map(row)
+        await graph.destinations.refresh()
+        #expect(graph.appsScreen.cutNote != nil && graph.appsScreen.entries.first?.places.count == DestinationLog.maximumRecords)
+    }
+
     @Test("a decision about one site can be forgotten, and a wider rule cannot be from there")
     func decisionAboutASiteIsForgotten() async throws {
         let (site, other) = (record("a.example.com", "/bin/one", first: 9, last: 8), record("b.example.com", "/bin/one", first: 9, last: 8))
         let graph = graph([site, other])
         let screen = graph.appsScreen
         screen.block(site)
-        screen.blockForEveryApp(other)
+        screen.blockForEveryApp(other, history: graph.history)
         await screen.evaluate(showing: "/bin/one")
         #expect(screen.placeStatuses[site.key]?.kind == .blocked && screen.placeStatuses[other.key]?.kind == .blocked)
         #expect(screen.decision(on: site) != nil && screen.decision(on: other) == nil)
@@ -89,6 +107,9 @@ import Testing
         let new = record("b.example.com", "/bin/new", first: 3600, last: 60)
         #expect(graph([old, new]).appsScreen.newApps().map(\.name) == ["new"])
         #expect(graph([new]).appsScreen.newApps().isEmpty, "on the first day the word says nothing")
+        let screen = graph([old]).appsScreen
+        #expect(screen.show(app: "/usr/bin/curl") != nil && screen.entries.count == 2)
+        #expect(screen.newApps().isEmpty, "brought by hand, and it never connected")
     }
 
     @Test("what is new since an update shows only for an app whose update was seen")

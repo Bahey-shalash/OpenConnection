@@ -17,11 +17,15 @@ import PolicyWire
     private(set) var state = State.local
     /// Mode in force according to the service (the active profile's mode), nil in local mode.
     private(set) var remoteEffectiveMode: OperationMode?
+    /// The profile that was active when the service named that mode. Another one brings its own, and the rules' revision does not move for it.
+    @ObservationIgnored private var profileOfMode: String?
     public private(set) var pushActive = false
     /// The last batch sent to the service was refused. Cleared by the next accepted batch.
     public internal(set) var lastChangeFailed = false
     /// Latest sync problem or notice from the service. Cleared by the next successful exchange.
     public internal(set) var syncMessage: String?
+    /// What a question without an answer made the page say, and what stood there before.
+    @ObservationIgnored private var lostAnswer: (said: String, before: String?)?
     /// Blocklist group id to the number of entries the service did not send (replies stay below the size limit).
     public internal(set) var partialBlocklists: [String: Int] = [:]
     private(set) var pausedLists: Set<String> = []
@@ -40,12 +44,18 @@ import PolicyWire
     /// The service's rules as last read or changed here. Seen by views whose answer depends on the rules.
     var knownRevision: UInt64 = 0
     /// The edits that wait to be sent, each with its operations. An edit is sent in one piece, so that it happens as a whole or not at all.
-    @ObservationIgnored var pendingOps: [[ConfigurationOperation]] = []
+    @ObservationIgnored var pendingOps: [PendingEdit] = []
+    /// Edits the service did not take. What the app wrote down about them goes back when the service's rules are read again.
+    @ObservationIgnored var refusedEdits: [PendingEdit] = []
+    @ObservationIgnored var isCleaningUp = false
     @ObservationIgnored let flushing = AsyncTurnstile()
-    /// The screen was set to the service's state while newer edits were still queued, so it lacks them until it is read again.
-    @ObservationIgnored private var screenLacksQueuedEdits = false
+    /// The screen lacks something the service has: edits that were still queued when it was set to the service's state, or what the service
+    /// changed in a configuration sent to it. The rules are read again after sending.
+    @ObservationIgnored private var readsAgainAfterSending = false
     @ObservationIgnored private var applyingRemote = false
     @ObservationIgnored private var localBackup: PersistedState?
+    /// Goes up with every attach and every loss of a connection. An attach that was overtaken stops, or it would leave a dead connection in use.
+    @ObservationIgnored private var connectionNumber = 0
     @ObservationIgnored var pollCounter = 0
     @ObservationIgnored private var lastPoll: TimeInterval = 0
     @ObservationIgnored var lastPushSequence: UInt64?
@@ -81,11 +91,13 @@ import PolicyWire
     var holdsPartialBlocklists: Bool { isRemote && !partialBlocklists.isEmpty }
     func isPartial(blocklist groupID: String) -> Bool { partialBlocklists[groupID] != nil }
     func entriesNotLoaded(in groupID: String) -> Int? { partialBlocklists[groupID] }
-    func send(_ operations: [ConfigurationOperation]) {
+    func send(_ operations: [ConfigurationOperation], since before: RuleRepository.Notes?) {
         guard isRemote, !applyingRemote, !operations.isEmpty else { return }
+        completeLastEdit(with: before ?? repository.notes)
         // Too many for one change: the rules as they are now say the same in one operation.
         let fits = operations.count <= ConfigurationWire.maximumOperations || holdsPartialBlocklists
-        pendingOps.append(fits ? operations : [.replaceConfiguration(repository.configuration)])
+        let sent = fits ? operations : [.replaceConfiguration(repository.configuration)]
+        pendingOps.append(PendingEdit(operations: sent, before: before, isCleanup: isCleaningUp))
         Task { await flushOperations() }
     }
     /// A change is on its way to the service, or waits for its turn.
@@ -94,11 +106,12 @@ import PolicyWire
         guard isRemote else { return }
         // While a profile is on, its own mode is in force and not this one.
         if repository.activeProfileID == nil { remoteEffectiveMode = mode }
-        send([.setOperationMode(mode)])
+        send([.setOperationMode(mode)], since: nil)
     }
     func activeProfileModeChanged(to mode: OperationMode) { if isRemote { remoteEffectiveMode = mode } }
     func localStateChanged() {
-        if !applyingRemote { settingsSync.schedule() }
+        guard !applyingRemote else { return }
+        if isCleaningUp { settingsSync.scheduleQuietly() } else { settingsSync.schedule() }
     }
     /// Writes the service's state into the repository: nothing written here is sent back.
     func applying(_ write: () -> Void) {
@@ -114,9 +127,12 @@ import PolicyWire
         guard !isRemote || serviceAway else { return }
         // After a drop the screen holds the service's copy, so the local copy to return to is the one taken at the first attach.
         let backup = serviceAway ? (localBackup ?? repository.snapshot()) : repository.snapshot()
+        connectionNumber += 1
+        let mine = connectionNumber
         do {
             let snap = try await read(backend)
             let settings = try await backend.settingsSnapshot()
+            guard mine == connectionNumber else { return }
             localBackup = backup
             let isReturning = serviceAway
             let wasStrict = !isReturning && repository.preset == .strict
@@ -130,10 +146,14 @@ import PolicyWire
             settingsSync.apply(settings)
             syncMessage = nil
             await refreshStatus()
-            status.repairs = (try? await backend.revisions())?.repairs
+            await readLogCategoriesAgain(from: backend)
+            let repairs = (try? await backend.revisions())?.repairs
+            guard mine == connectionNumber else { return }
+            status.repairs = repairs
             await startPush()
             // A window opened while this was read.
             if showsLists() && !askedForLists { await loadLists() }
+            guard mine == connectionNumber else { return }
             if settingsSync.envelopeUnreadable { syncMessage = ServiceSettingsSync.unreadableMessage }
             // Seed the service only when it holds no settings at all, also none saved since we read them. Settings it holds but this build cannot
             // read stay untouched.
@@ -143,6 +163,7 @@ import PolicyWire
                 if wasStrict, repository.holdsNoRulesYet { onStrictBeforeService() }
             }
         } catch {
+            guard mine == connectionNumber else { return }
             if serviceAway { detach() }
             syncMessage = tr("The rules in the background service could not be read, so you see the copy kept by this app. (%@)", errorText(error))
         }
@@ -150,10 +171,14 @@ import PolicyWire
     /// The service connection dropped and the app is reconnecting. The service's last snapshot stays on screen and edits are
     /// refused (`guardEditing`), so nothing made now is lost to the reconnect. `attach` ends this; `detach` leaves it for local mode.
     public func suspendRemote() {
+        connectionNumber += 1
         guard case .remote(let backend) = state else { return }
         state = .away(backend)
-        settingsSync.cancelScheduled()
+        settingsSync.suspend()
         backend.setChangeHandler(nil)
+        status.forgetVerification()
+        completeLastEdit(with: repository.notes)
+        refusedEdits += pendingOps
         pendingOps = []
         pushActive = false
         lastPushSequence = nil
@@ -164,6 +189,7 @@ import PolicyWire
         }
     }
     public func detach() {
+        connectionNumber += 1
         guard isRemote else { return }
         settingsSync.cancelScheduled()
         settingsSync.forgetUnreadable()
@@ -172,6 +198,9 @@ import PolicyWire
         old?.setChangeHandler(nil)
         state = .local
         pendingOps = []
+        refusedEdits = []
+        // Nothing is waiting for the service's answer any more.
+        lastChangeFailed = false
         remoteEffectiveMode = nil
         partialBlocklists = [:]
         pausedLists = []
@@ -226,25 +255,33 @@ import PolicyWire
             repository.policy = snap.configuration.policy
             repository.profiles = snap.configuration.profiles
             knownRevision = snap.revision
-            remoteEffectiveMode = snap.effectiveMode
+            (remoteEffectiveMode, profileOfMode) = (snap.effectiveMode, snap.activeProfileID)
             repository.activeProfileID = snap.activeProfileID
             partialBlocklists = snap.omittedRuleCounts.filter { $0.value > 0 }
             pausedLists = Set(snap.pausedLists ?? [])
+            takeBackRefusedEdits(revision: snap.revision)
             repository.reconcileMetadata()
         }
     }
     /// `afterRefusal`: the service's state is wanted even though newer edits are queued, because those are sent against it.
     func reloadConfiguration(afterRefusal: Bool = false) async {
         guard let backend else { return }
+        let mine = connectionNumber
         do {
             let snap = try await read(backend)
+            // Disconnected meanwhile: the app's own rules are back, and those of the service do not belong over them.
+            guard mine == connectionNumber else { return }
+            forgetLostAnswer()
             // Two reloads can overlap and their answers change places. The service only counts up, so the older answer is dropped.
             guard snap.revision >= knownRevision else { return }
             // An edit made while we waited is not in this answer, and applying it would take the edit off the screen. Sending the edit
             // settles things: it is refused and everything read again if the service moved, and otherwise there was nothing new here.
             guard afterRefusal || pendingOps.isEmpty && !flushing.busy else { return }
             applyConfiguration(snap)
-        } catch { syncMessage = tr("The rules in the background service could not be read again. (%@)", errorText(error)) }
+        } catch {
+            guard mine == connectionNumber else { return }
+            noteLostAnswer(tr("The rules in the background service could not be read again. (%@)", errorText(error)))
+        }
     }
     /// The service saved our settings and reported its revisions. Settings do not move the rules' revision, so another one means that the rules
     /// were changed elsewhere: read them. Our own change in flight sorts itself out when the service answers it.
@@ -254,6 +291,12 @@ import PolicyWire
 
     // MARK: active profile
 
+    /// The service named its active profile. Reads the mode again when that belongs to another one.
+    func profileWasNamed(_ profile: ActiveProfileState) async {
+        if isRemote, profile.profileID != profileOfMode { await reloadConfiguration() }
+    }
+    /// Nothing chosen until now is sent any more.
+    func withdrawProfileRequest() { profileRequestID += 1 }
     /// Sends the profile choice through `setActiveProfile`. A refusal puts the service's profile back and says why.
     func requestActiveProfile(_ id: String?) {
         profileRequestID += 1
@@ -263,15 +306,15 @@ import PolicyWire
             guard let backend, ticket == profileRequestID else { return }
             do {
                 let state = try await backend.setActiveProfile(id)
-                guard ticket == profileRequestID else { return }
+                guard ticket == profileRequestID, isRemote else { return }
                 status.activeProfileState = state
                 syncMessage = nil
                 await reloadConfiguration()  // the profile's operation mode is part of the effective mode
             } catch {
-                guard ticket == profileRequestID else { return }
+                guard ticket == profileRequestID, isRemote else { return }
                 syncMessage = errorText(error)
                 onAnswer(tr("The change was not saved: %@", errorText(error)))
-                if let state = try? await backend.activeProfile() {
+                if let state = try? await backend.activeProfile(), isRemote {
                     status.activeProfileState = state
                     applying { repository.activeProfileID = state.profileID }
                 }
@@ -288,35 +331,48 @@ import PolicyWire
         await profileTask?.value
     }
     func flushOperations() async {
+        completeLastEdit(with: repository.notes)
         await flushing.waitForTurn()
         guard let backend, !pendingOps.isEmpty else { return }
         flushing.enter()
         defer { flushing.leave() }
         while !pendingOps.isEmpty {
-            var batch = pendingOps.removeFirst()
-            while let next = pendingOps.first, batch.count + next.count <= 5_000 { batch += pendingOps.removeFirst() }
+            var batch = [pendingOps.removeFirst()]
+            var operations = batch[0].operations
+            while let next = pendingOps.first, !next.isCleanup, !batch[0].isCleanup, operations.count + next.operations.count <= 5_000 {
+                operations += next.operations
+                batch.append(pendingOps.removeFirst())
+            }
             do {
-                let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: batch))
+                let result = try await backend.apply(ConfigurationChange(expectedRevision: knownRevision, operations: operations))
+                guard isRemote else { return }
                 knownRevision = result.revision
-                remoteEffectiveMode = result.effectiveMode
+                // The service may save another configuration than the one it was given: it ends rules of an earlier login.
+                if operations.contains(where: { if case .replaceConfiguration = $0 { true } else { false } }) { readsAgainAfterSending = true }
+                (remoteEffectiveMode, profileOfMode) = (result.effectiveMode, result.activeProfileID)
                 applying { repository.activeProfileID = result.activeProfileID }
                 syncMessage = nil
                 lastChangeFailed = false
                 onAnswer(nil)
             } catch {
+                guard isRemote else { return }
                 lastChangeFailed = true
-                pendingOps = []
+                dropEdits(batch, after: error)
+                if batch[0].isCleanup {
+                    readsAgainAfterSending = true
+                    continue
+                }
                 syncMessage = errorText(error)
                 onAnswer(tr("The change was not saved: %@", errorText(error)))
                 await readWhileSending()
                 return
             }
         }
-        if screenLacksQueuedEdits { await readWhileSending() }
+        if readsAgainAfterSending { await readWhileSending() }
     }
     private func readWhileSending() async {
         await reloadConfiguration(afterRefusal: true)
-        screenLacksQueuedEdits = !pendingOps.isEmpty
+        readsAgainAfterSending = !pendingOps.isEmpty
     }
 
     // MARK: push
@@ -327,6 +383,7 @@ import PolicyWire
         backend.setChangeHandler { [weak self] note in Task { @MainActor in await self?.handleChange(note) } }
         do {
             let first = try await backend.subscribeToChanges()
+            guard isRemote else { return }
             lastPushSequence = first.sequence
             pushActive = true
             // Nothing is pushed for a change made after our read and before this subscription; the reply's revision shows it.
@@ -349,16 +406,16 @@ import PolicyWire
         let kinds = gap ? Set(ChangeKind.allCases) : Set(note.kinds)
         if kinds.contains(.configuration) || kinds.contains(.activeProfile), pendingOps.isEmpty, !flushing.busy { await reloadConfiguration() }
         if kinds.contains(.configuration) || kinds.contains(.activeProfile) { scheduleRevisionCheck() }
-        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile() {
+        if kinds.contains(.activeProfile), let s = try? await backend.activeProfile(), isRemote {
             status.activeProfileState = s
             applying { repository.activeProfileID = s.profileID }
         }
         if kinds.contains(.subscriptions) {
-            status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+            status.take(subscriptions: try? await backend.subscriptions())
             status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         }
         if kinds.contains(.network) { status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus }
-        if kinds.contains(.filterVerification) { status.filterVerification = try? await backend.filterVerification() }
+        if kinds.contains(.filterVerification) { status.take(verification: try? await backend.filterVerification()) }
         if kinds.contains(.prompts) { onPromptsChanged?() }
         // Last, because it may wait for a save of ours and the rest, a question above all, must not.
         if kinds.contains(.settings) { await settingsSync.readIfMoved() }
@@ -374,6 +431,7 @@ import PolicyWire
             guard let revs = try? await backend.revisions() else { return }
             self.status.repairs = revs.repairs
             if revs.revision != self.knownRevision { await self.reloadConfiguration() }
+            if let profile = self.status.activeProfileState { await self.profileWasNamed(profile) }
         }
     }
 
@@ -393,13 +451,24 @@ import PolicyWire
         lastPoll = now
         do {
             let revs = try await backend.revisions()
+            guard isRemote else { return }
             status.repairs = revs.repairs
-            if revs.revision != knownRevision { await reloadConfiguration() }
+            if revs.revision != knownRevision || !refusedEdits.isEmpty { await reloadConfiguration() } else { forgetLostAnswer() }
             if revs.settingsRevision != settingsSync.knownRevision { await settingsSync.readIfMoved() }
+            settingsSync.sendWaitingNotes()
             if pollCounter % 3 == 1 || pushActive {
                 if showsUsage() { repository.applyUsage(try await backend.ruleUsage()) }
                 await refreshStatus()
             }
-        } catch { syncMessage = errorText(error) }
+        } catch { if isRemote { noteLostAnswer(errorText(error)) } }
+    }
+    private func noteLostAnswer(_ problem: String) {
+        lostAnswer = (problem, syncMessage == lostAnswer?.said ? lostAnswer?.before : syncMessage)
+        syncMessage = problem
+    }
+    /// The service answers again. What the page said before, such as a change that was refused, still holds.
+    private func forgetLostAnswer() {
+        if let lostAnswer, syncMessage == lostAnswer.said { syncMessage = lostAnswer.before }
+        lostAnswer = nil
     }
 }

@@ -25,6 +25,8 @@ final class FlakyFileSystem: FileSystem, @unchecked Sendable {
     var failMoves: Set<Int>
     /// Runs on the bundle about to be swapped in, after it was admitted: what somebody else could do to it at that moment.
     var beforeSwap: ((URL) throws -> Void)?
+    /// A folder that lies on another volume than everything else, so that nothing can be renamed into it or out of it.
+    var otherVolume: URL?
     private let lock = NSLock()
     private var moves = 0
     private let base = LiveFileSystem()
@@ -56,8 +58,10 @@ final class FlakyFileSystem: FileSystem, @unchecked Sendable {
             return moves
         }
         if failOn.contains(.move) || failMoves.contains(index) { throw injected }
+        if isOnOtherVolume(source) != isOnOtherVolume(destination) { throw .io("Cross-device link", code: EXDEV) }
         try base.move(source, to: destination)
     }
+    private func isOnOtherVolume(_ url: URL) -> Bool { otherVolume.map { url.path.hasPrefix($0.path + "/") } ?? false }
     func swap(_ first: URL, _ second: URL) throws(FileSystemError) {
         if failOn.contains(.swap) { throw injected }
         do { try beforeSwap?(first) } catch { throw .io("\(error)", code: 5) }

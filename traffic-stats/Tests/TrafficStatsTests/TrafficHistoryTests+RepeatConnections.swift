@@ -27,3 +27,24 @@ extension TrafficHistoryTests {
         #expect(Set(rows.map(\.connectionID)).count == 1_000)
     }
 }
+
+extension TrafficHistoryTests {
+    @Test("rows closed in the same second leave a full table in the same order after a restart")
+    func rowsClosedInTheSameSecondLeaveAFullTableInTheSameOrderAfterARestart() throws {
+        var configuration = HistoryConfiguration()
+        configuration.maxConnections = 40
+        var live = try TrafficHistory(configuration: configuration)
+        let at: Int64 = 1_800_000_000
+        for i in 10..<50 {
+            #expect(live.apply(.event(repeatOpen(i, address: "198.51.100.\(i)", at: at))) == nil)
+            #expect(live.apply(.event(.close(at: at + 1, connectionID: "flow-\(i)", userID: 501))) == nil)
+        }
+        var restarted = try TrafficHistory.decodeSnapshot(live.encodeSnapshot(), configuration: configuration)
+        let next = HistoryOperation.event(repeatOpen(50, address: "198.51.100.50", at: at + 2))
+        #expect(live.apply(next) == nil)
+        #expect(restarted.apply(next) == nil)
+        // A tenth of the table makes room, the lowest identifiers first where the times are the same.
+        #expect(Set(live.connections(limit: 100, scope: .user(501)).map(\.connectionID)) == Set((14...50).map { "flow-\($0)" }))
+        #expect(restarted.encodeSnapshot() == live.encodeSnapshot())
+    }
+}

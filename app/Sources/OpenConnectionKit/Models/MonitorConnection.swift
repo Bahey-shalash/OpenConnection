@@ -5,7 +5,15 @@ import PolicyWire
 public enum MonitorFilter: String, CaseIterable, Identifiable, Sendable {
     case all, allowed, denied, incoming, outgoing
     public var id: String { rawValue }
-    var title: String { tr(rawValue.capitalized) }
+    var title: String {
+        switch self {
+        case .all: tr("All")
+        case .allowed: tr("Allowed")
+        case .denied: tr("Blocked")
+        case .incoming: tr("Incoming")
+        case .outgoing: tr("Outgoing")
+        }
+    }
 }
 public enum MonitorLevel: String, Sendable { case process, domain, host, address }
 public enum MonitorOutcome: String, Sendable { case allowed, denied, unknown }
@@ -42,7 +50,8 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
     public var place: String {
         let port = remotePort.map(String.init)
         // A site whose name was refused at the lookup has no port: nothing was connected.
-        guard direction == .incoming else { return port.map { displayHost + ":" + $0 } ?? displayHost }
+        // An IPv6 address has colons of its own, so it goes in brackets before the port.
+        guard direction == .incoming else { return port.map { (displayHost.contains(":") ? "[\(displayHost)]" : displayHost) + ":" + $0 } ?? displayHost }
         return port.map { tr("%@ on port %@", displayHost, $0) } ?? displayHost
     }
     public var viaName: String? { via.map(AppName.ofProcess) }
@@ -87,7 +96,7 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
         sent = row.bytesOut
         received = row.bytesIn
         closed = row.closedAt != nil
-        assertedHostname = nil
+        assertedHostname = row.reportedHost
         userID = row.userID
         location = row.location
         via = row.via.flatMap { $0 == row.process ? nil : $0 }
@@ -153,10 +162,25 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
     public var children: [MonitorRow]?
     /// Set on an "App via helper" row and the rows under it: rules made from them name the helper too.
     public var via: String?
+    /// The path of the program every connection of this row is from: set on an app's row and on the rows under it. A rule made from the row
+    /// takes it from here, since the connections may have left the list while its menu was open.
+    var program: String?
+    /// Set on an app row listed under a server: the row is about that app and that server, and so are rules made from it.
+    var server: Server?
+    struct Server: Equatable, Sendable {
+        var level: MonitorLevel
+        var title: String
+    }
+    /// The name the programs gave for the address this row stands for, when they all gave one and the same. Nothing confirms it.
+    var reported: String?
     /// Bytes sent and received per bucket of the activity window, each connection spread evenly over the time it was open.
     public var activitySent: [UInt64] = []
     public var activityReceived: [UInt64] = []
     public var total: UInt64 { sent + received }
+    /// Something was let through and no byte of it is counted (`DestinationRecord.isAmountUnknown`).
+    var isAmountUnknown: Bool { total == 0 && allowed > 0 }
+    /// What to search the rules for. No rule says "Editor via ssh", which is what such a row is called.
+    var rulesSearch: String { level == .process ? program.map(AppName.ofProcess) ?? title : title }
 }
 
 extension MonitorRow {

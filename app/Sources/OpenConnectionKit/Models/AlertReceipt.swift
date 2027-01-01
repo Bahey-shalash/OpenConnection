@@ -13,6 +13,8 @@ public struct AlertReceipt: Equatable, Sendable {
     let ruleID: String?
     /// False for "Block This App", which is not to be turned into an "allow everything" by one click.
     let reversible: Bool
+    /// Why the answer left no rule although it was to, or nil.
+    var unsaved: String?
 
     /// The saved rule, while it is there.
     @MainActor func rule(in repository: RuleRepository) -> Rule? { ruleID.flatMap(repository.rule) }
@@ -23,12 +25,21 @@ public struct AlertReceipt: Equatable, Sendable {
     @MainActor func reverse(in repository: RuleRepository, history: ChangeHistory) throws {
         guard reversible, var rule = rule(in: repository) else { return }
         rule.action = rule.action == .allow ? .deny : .allow
-        try history.perform(tr("Change Answer")) { try repository.update(rule) }
+        // A block holds by path as well, so that an update in place does not get past it.
+        let helperPath = rule.helper.flatMap(KnownPrograms.shared.path)
+        let rules = RulePair.rules(for: rule, path: processPath, helperPath: helperPath)
+        try history.perform(tr("Change Answer")) {
+            try repository.update(rules[0])
+            try repository.add(Array(rules.dropFirst()), approved: true)
+        }
     }
-    /// Takes the rule away, so that the app asks again the next time.
+    /// Takes the rule away. The next time the app is asked about again, or what was chosen for apps without a rule happens.
     @MainActor func forget(in repository: RuleRepository, history: ChangeHistory) throws {
         guard let rule = rule(in: repository) else { return }
-        try history.perform(tr("Forget Answer"), saying: tr("Answer forgotten. You are asked again next time.")) {
+        let next =
+            repository.mode == .interactive
+            ? tr("Answer forgotten. You are asked again next time.") : tr("Answer forgotten. The choice for apps without a rule applies again.")
+        try history.perform(tr("Forget Answer"), saying: next) {
             try repository.delete(ruleIDs: [rule.id])
         }
     }

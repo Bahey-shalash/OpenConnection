@@ -65,7 +65,7 @@ struct UpdateSections: View {
     private func offered(_ offer: UpdateOffer) -> some View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: tr("Version %@ is ready to install", offer.version)).fontWeight(.medium)
+                Text(verbatim: tr("Version %@ is ready to install", updates.written(offer.version))).fontWeight(.medium)
                 if let url = offer.releaseNotesURL { Link("What Is New", destination: url) }
             }
             Spacer(minLength: 8)

@@ -1,5 +1,6 @@
 import Foundation
 import Darwin
+import Network
 import PolicyCore
 import PolicyWire
 
@@ -388,6 +389,10 @@ public struct AppSettings: Codable, Equatable, Sendable {
             unknownNetworkProfileID = try c.decodeIfPresent(String.self, forKey: .unknownNetworkProfileID)
             rememberedNetworks = (try? c.decode(RememberedNetworks.self, forKey: .rememberedNetworks)) ?? RememberedNetworks()
         }
+        /// The profile that turns on in an unknown network, or nil. One that was deleted turns on nothing, and the choice says "None".
+        func profileForUnknownNetworks(among profiles: [Profile]) -> String? {
+            unknownNetworkProfileID.flatMap { id in profiles.contains { $0.id == id } ? id : nil }
+        }
         enum Keys: String, CodingKey { case automaticSwitching, unknownNetwork, unknownNetworkProfileID, rememberedNetworks }
     }
     public struct Security: Codable, Equatable, Sendable {
@@ -562,6 +567,19 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty { return b }
         return preset.flatMap { n in DNSPresets.all.first { $0.name == n }?.bootstrap }
     }
+    /// The server a custom choice is connected to. DoH goes to the one its URL names and never to the host.
+    var reachedHost: String {
+        let h = host.trimmingCharacters(in: .whitespaces)
+        return dnsProtocol == .https ? URL(string: url.trimmingCharacters(in: .whitespaces))?.host ?? h : h
+    }
+    /// The port as it is typed. A number that is none becomes 0, which `validate` refuses: what was typed before its last digit is a port too,
+    /// and one that nobody meant.
+    var typedPort: Int? {
+        get { port.map(Int.init) }
+        set { port = newValue.map { UInt16(exactly: $0) ?? 0 } }
+    }
+    /// DoH has no port of its own: the URL names it.
+    var hasPortField: Bool { dnsProtocol != .https }
     /// Check against the same constraints the resolver package enforces: valid host, port, HTTPS URL, 32-byte SPKI pin.
     public func validate() -> [String] {
         var out: [String] = []
@@ -572,35 +590,54 @@ public struct DNSResolverChoice: Codable, Equatable, Sendable {
         let h = host.trimmingCharacters(in: .whitespaces)
         if h.isEmpty {
             out.append(tr("Enter the server host."))
-        } else if h.contains("/") || h.contains(" ") {
+        } else if h.contains("/") || h.contains(" ") || (dnsProtocol != .https && !Self.isServerName(h)) {
             out.append(tr("Host must be a name or address only."))
         }
+        let u = url.trimmingCharacters(in: .whitespaces)
+        let reached = reachedHost
         if let b = bootstrapAddress?.trimmingCharacters(in: .whitespaces), !b.isEmpty {
             if !IPAddressSyntax.isValid(b) {
                 out.append(tr("The bootstrap address must be a numeric IP address."))
-            } else if IPAddressSyntax.isValid(h) {
+            } else if IPAddressSyntax.isValid(reached) {
                 out.append(tr("The extra IP address is only for servers given by name."))
             }
         }
-        if let port, port == 0 { out.append(tr("Port must be 1-65535.")) }
-        let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
-        if !pin.isEmpty {
-            if let data = Data(base64Encoded: pin) {
-                if data.count != 32 { out.append(tr("SPKI pin must be a base64 SHA-256 hash (32 bytes).")) }
-            } else {
-                out.append(tr("SPKI pin is not valid base64."))
-            }
-            if !dnsProtocol.isEncrypted { out.append(tr("A pin only applies to encrypted protocols.")) }
-        }
+        if hasPortField, port == 0 { out.append(tr("Port must be 1-65535.")) }
+        out += pinProblems()
         if dnsProtocol == .https {
-            let u = url.trimmingCharacters(in: .whitespaces)
             if u.isEmpty {
                 out.append(tr("Enter the DoH URL."))
-            } else if (try? BlocklistParser.validateSubscriptionURL(u)) == nil {
+            } else if let parsed = try? BlocklistParser.validateSubscriptionURL(u) {
+                if !Self.isServerName(parsed.host ?? "") || !(1...65535).contains(parsed.port ?? 443) {
+                    out.append(tr("The server name or port in the DoH URL is not valid."))
+                }
+            } else {
                 out.append(tr("The DoH URL must use HTTPS and carry no credentials or fragment."))
             }
         }
         return out
+    }
+    private func pinProblems() -> [String] {
+        let pin = spkiBase64.trimmingCharacters(in: .whitespaces)
+        guard !pin.isEmpty else { return [] }
+        var out: [String] = []
+        if let data = Data(base64Encoded: pin) {
+            if data.count != 32 { out.append(tr("SPKI pin must be a base64 SHA-256 hash (32 bytes).")) }
+        } else {
+            out.append(tr("SPKI pin is not valid base64."))
+        }
+        if !dnsProtocol.isEncrypted { out.append(tr("A pin only applies to encrypted protocols.")) }
+        return out
+    }
+    /// A numeric address, or a name of letters, digits and hyphens: what the DNS proxy takes as a server.
+    private static func isServerName(_ host: String) -> Bool {
+        if IPv4Address(host) != nil || IPv6Address(host) != nil { return true }
+        let name = host.hasSuffix(".") ? String(host.dropLast()) : host
+        return host.utf8.count <= 253
+            && name.split(separator: ".", omittingEmptySubsequences: false).allSatisfy { label in
+                (1...63).contains(label.utf8.count) && label.first != "-" && label.last != "-"
+                    && label.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
+            }
     }
     /// What is wrong with it as a server for "Encrypt lookups", first or backup: that it does not encrypt is one more problem there.
     public func encryptionProblems() -> [String] {
@@ -754,9 +791,11 @@ public struct DNSSettings: Codable, Equatable, Sendable {
         case .ownResolver: profileResolvers[id] = DNSProfileResolver(primary: DNSResolverChoice(preset: "Quad9", dnsProtocol: .https))
         }
     }
-    /// Everything the DNS proxy would refuse, in plain words. Empty means the settings convert cleanly.
-    public func problems(knownProfileIDs: Set<String>? = nil) -> [String] {
+    /// Everything the DNS proxy would refuse, in plain words. Empty means the settings convert cleanly. `profileNames` has the name of each
+    /// profile there is, by its identifier.
+    public func problems(profileNames: [String: String]? = nil) -> [String] {
         var out: [String] = []
+        func name(_ id: String) -> String { profileNames?[id] ?? id }
         func check(_ server: DNSResolverChoice) -> [String] { enabled ? server.encryptionProblems() : server.validate() }
         if enabled {
             out += check(primary).map { tr("DNS server: %@", $0) }
@@ -773,19 +812,19 @@ public struct DNSSettings: Codable, Equatable, Sendable {
             if let p = e.profileID {
                 if !Self.validProfileID(p) {
                     out.append(tr("Exception %@: invalid profile.", d))
-                } else if let known = knownProfileIDs, !known.contains(p) {
+                } else if let profileNames, profileNames[p] == nil {
                     out.append(tr("Exception %@: its profile no longer exists.", d))
                 }
             }
             if !seen.insert(d + "|" + (e.profileID ?? "")).inserted { out.append(tr("Exception %@: listed twice for the same scope.", d)) }
         }
         let both = Set(disabledInProfiles).intersection(profileResolvers.keys)
-        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own DNS server.", id)) }
+        for id in both.sorted() { out.append(tr("Profile %@ cannot both turn encryption off and use its own DNS server.", name(id))) }
         if Set(disabledInProfiles).union(profileResolvers.keys).count > Self.maximumProfiles { out.append(tr("At most 256 profiles can change DNS.")) }
         for (id, r) in profileResolvers.sorted(by: { $0.key < $1.key }) {
             if !Self.validProfileID(id) { out.append(tr("A DNS server is set for a profile that does not exist.")) }
-            out += check(r.primary).map { tr("DNS server of profile %@: %@", id, $0) }
-            out += (r.secondary.map(check) ?? []).map { tr("Backup DNS server of profile %@: %@", id, $0) }
+            out += check(r.primary).map { tr("DNS server of profile %@: %@", name(id), $0) }
+            out += (r.secondary.map(check) ?? []).map { tr("Backup DNS server of profile %@: %@", name(id), $0) }
         }
         return out
     }

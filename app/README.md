@@ -36,8 +36,8 @@ Layout:
 
 Protection is in the service and the extension. The app stays for the menu bar item, questions and notifications, and costs what those need (`BackgroundRest`):
 
-- One minute after the last window closed, the pages' rows, charts, icons and views go. What was typed, picked and filtered stays.
-- Five minutes after it, if macOS still charges the app for 40 MB more than a fresh start, a new copy of the app takes its place (`RenewalPolicy`): only when nobody has touched the Mac for 30 seconds and nothing is under way (`AppGraph.hasUnfinishedWork`), once for each closing, and never again when the last change brought less than 20 MB. The new copy (`--take-over-from <process>`) waits until the old one has left before it shows a menu bar item or connects, and has no window. `renewal.json` (mode 0600, beside `configuration.json`) carries the pages' state and what was already notified, and no rules, since any program can write such a file; the new copy deletes it as it reads it. A question that arrives in between waits in the service for its 30 seconds and is fetched by the new copy.
+- Three seconds after the last window closed, the pages' rows, charts, icons and views go. What was typed, picked and filtered stays. The list of places programs reached (History, Apps) goes too: it is read from the service again when a window opens.
+- Six seconds after the closing (30 seconds after a question or another small window closed), if macOS still charges the app for 12 MB more than a fresh start, a new copy of the app takes its place (`RenewalPolicy`): only when nobody has touched the Mac for a second (for a minute after the menu bar panel or a question, whose item the person may be looking at) and nothing is under way (`AppGraph.hasUnfinishedWork`), once for each closing, and never again when the last change brought less than 8 MB. The new copy (`--take-over-from <process>`) waits until the old one has left before it shows a menu bar item or connects, and has no window. `renewal.json` (mode 0600, beside `configuration.json`) carries the pages' state and what was already notified, and no rules, since any program can write such a file; the new copy deletes it as it reads it. A question that arrives in between waits in the service for its 30 seconds and is fetched by the new copy.
 
 ## Service-backed mode
 
@@ -56,6 +56,9 @@ configuration is kept aside and returns unchanged.
   (`processEnded`), and goes through `cancelPrompt`.
 - **Monitor** reads `trafficConnections`, `trafficSeries`, `trafficOverview`, `hideConnections` and `ruleUsage`. Other
   users' connections are shown only to an administrator who has chosen "all users".
+- **Allow and Block** differ in how they name a program (F42). Block names it by path and by its developer's signature, in two rules that lists
+  show as one (`RulePair`). Allow names it by the signature alone, and by path where it has none or the service says that the filter could not
+  check it. The service is asked that (`seenPrograms`) after a full poll of the monitor, when the overview brings a new revision.
 - **Change protection** shows a changed code signature with the service's old and new identity and answers it through
   `resolveIdentityChange`. Remembered signatures can be removed (`removeCodeRequirement`).
 - **Backups** (Settings > Advanced > Backup) export and restore the configuration. A restore asks for administrator

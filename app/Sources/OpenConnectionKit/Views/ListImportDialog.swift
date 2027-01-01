@@ -29,7 +29,10 @@ private struct ListImport: ViewModifier {
                 isPresented: Binding(get: { question != nil }, set: { if !$0 { question = nil } }), titleVisibility: .visible, presenting: question
             ) { q in
                 Button("Add to This List") {
-                    apply(q.id) { tr("%lld sites added.", count: try repository.addEntries(q.data, to: q.id)) }
+                    apply(q.id) {
+                        let (added, rejected) = try repository.addEntries(of: [q.data], to: q.id)
+                        return ImportNotice.added(added, rejected: rejected)
+                    }
                 }
                 Button("Replace the List", role: .destructive) { replace(q.id, q.data) }
                 Button("Cancel", role: .cancel) {}

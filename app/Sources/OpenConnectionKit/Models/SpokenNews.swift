@@ -139,6 +139,10 @@ extension AlertCoordinator {
     }
     /// What the last answer did, given by the person or by the countdown.
     var spokenAnswer: SpokenNews.Item {
-        SpokenNews.Item(key: "\(answersGiven)", text: receipt.map { ($0.answered == .allow ? tr("Allowed") : tr("Blocked")) + " " + $0.app + ", " + $0.place })
+        let text = receipt.map { receipt in
+            let answer = (receipt.answered == .allow ? tr("Allowed") : tr("Blocked")) + " " + receipt.app + ", " + receipt.place
+            return receipt.unsaved.map { answer + ". " + $0 } ?? answer
+        }
+        return SpokenNews.Item(key: "\(answersGiven)", text: text)
     }
 }

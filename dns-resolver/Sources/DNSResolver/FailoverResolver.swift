@@ -1,5 +1,6 @@
 import Clocks
 import Foundation
+import Synchronization
 
 public struct Resolution: Sendable {
     public let response: Data
@@ -7,7 +8,8 @@ public struct Resolution: Sendable {
     public let usedSecondary: Bool
 }
 /// Race primary against a secondary started on failure or after the configured200ms threshold.
-/// First validated response wins; losers are cancelled. Neither this type nor transport edits OS DNS.
+/// First validated response wins; losers are cancelled. A server that could not or would not look the name up has not answered: its response
+/// counts only when no other server has a better one. Neither this type nor transport edits OS DNS.
 public struct FailoverResolver: Sendable {
     let transport: any DNSExchangeTransport
     public let secondaryDelay: TimeInterval
@@ -24,18 +26,22 @@ public struct FailoverResolver: Sendable {
         try DNSValidation.timeout(timeout)
         try Task.checkCancellation()
         let deadline = clock.uptime() + timeout
+        let soFar = Shortfall()
         return try await withThrowingTaskGroup(of: Resolution.self) { group in
-            group.addTask { try await resolveWithinBudget(query, primary: primary, secondary: secondary, timeout: timeout) }
+            group.addTask { try await resolveWithinBudget(query, primary: primary, secondary: secondary, timeout: timeout, soFar: soFar) }
             group.addTask {
                 try await clock.sleep(untilUptime: deadline)
-                throw ResolverError.timeout
+                if let response = soFar.response { return response }
+                throw soFar.error ?? ResolverError.timeout
             }
             guard let result = try await group.next() else { throw ResolverError.allResolversFailed }
             group.cancelAll()
             return result
         }
     }
-    private func resolveWithinBudget(_ query: Data, primary: ResolverEndpoint, secondary: ResolverEndpoint?, timeout: TimeInterval) async throws -> Resolution {
+    private func resolveWithinBudget(
+        _ query: Data, primary: ResolverEndpoint, secondary: ResolverEndpoint?, timeout: TimeInterval, soFar: Shortfall
+    ) async throws -> Resolution {
         let query = Data(query)
         try DNSValidation.query(query)
         try primary.validate()
@@ -67,15 +73,15 @@ public struct FailoverResolver: Sendable {
                 try Task.checkCancellation()
                 switch event {
                 case .primary(let result):
-                    if case .success(let response) = result, (try? DNSValidation.response(response, for: query)) != nil {
+                    if let answer = soFar.answer(in: result, to: query, from: primary, isSecondary: false) {
                         group.cancelAll()
-                        return Resolution(response: response, endpoint: primary, usedSecondary: false)
+                        return answer
                     }
                     primaryFailure = result.failure ?? ResolverError.responseMismatch
                 case .secondary(let result):
-                    if case .success(let response) = result, (try? DNSValidation.response(response, for: query)) != nil {
+                    if let answer = soFar.answer(in: result, to: query, from: secondary, isSecondary: true) {
                         group.cancelAll()
-                        return Resolution(response: response, endpoint: secondary, usedSecondary: true)
+                        return answer
                     }
                     secondaryFailure = result.failure ?? ResolverError.responseMismatch
                 case .startSecondary: break
@@ -91,6 +97,7 @@ public struct FailoverResolver: Sendable {
                 }
                 if let primaryFailure, let secondaryFailure {
                     group.cancelAll()
+                    if let response = soFar.response { return response }
                     throw Self.combinedFailure(primaryFailure, secondaryFailure)
                 }
             }
@@ -100,11 +107,35 @@ public struct FailoverResolver: Sendable {
     /// When every resolver failed: a failed authentication (trust, name or pin) is reported as such, the primary's first, so a
     /// resolver that may be intercepted is not hidden behind "all resolvers failed"; otherwise the combined failure.
     static func combinedFailure(_ primary: Error?, _ secondary: Error?) -> ResolverError {
-        for failure in [primary, secondary] {
-            if let typed = failure as? ResolverError, [.trustFailure, .pinMismatch, .invalidCertificate].contains(typed) { return typed }
-        }
-        return .allResolversFailed
+        authenticationFailure(primary) ?? authenticationFailure(secondary) ?? .allResolversFailed
     }
+    static func authenticationFailure(_ error: Error?) -> ResolverError? {
+        guard let typed = error as? ResolverError, [.trustFailure, .pinMismatch, .invalidCertificate].contains(typed) else { return nil }
+        return typed
+    }
+}
+
+/// What one resolution has to show for itself while no server has answered.
+private final class Shortfall: Sendable {
+    private let state = Mutex<(response: Resolution?, error: ResolverError?)>((nil, nil))
+    /// The first response of a server that did not look the name up.
+    var response: Resolution? { state.withLock { $0.response } }
+    /// The first failed authentication, so that the deadline does not report such a server as merely slow.
+    var error: ResolverError? { state.withLock { $0.error } }
+
+    /// The answer in `result`. nil when there is none; then what the server did instead is kept.
+    func answer(in result: Result<Data, Error>, to query: Data, from endpoint: ResolverEndpoint, isSecondary: Bool) -> Resolution? {
+        guard case .success(let data) = result, let message = try? DNSValidation.response(data, for: query) else {
+            if let error = FailoverResolver.authenticationFailure(result.failure) { state.withLock { $0.error = $0.error ?? error } }
+            return nil
+        }
+        let resolution = Resolution(response: data, endpoint: endpoint, usedSecondary: isSecondary)
+        guard Self.refusals.contains(message.responseCode) else { return resolution }
+        state.withLock { $0.response = $0.response ?? resolution }
+        return nil
+    }
+    /// SERVFAIL, NOTIMP and REFUSED, the codes after which macOS asks its next server too.
+    private static let refusals: Set<UInt16> = [2, 4, 5]
 }
 
 extension Result {

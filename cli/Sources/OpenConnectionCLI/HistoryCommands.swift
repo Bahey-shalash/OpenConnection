@@ -8,7 +8,7 @@ extension LogCommands {
     /// One pair on one line: when it was last seen, program, server, its counters, when it was first seen, its latest rule and address.
     static func line(_ d: TrafficDestinationRow, zone: TimeZone) -> String {
         let counters = "connections=\(d.connections) (\(d.allowed) allowed, \(d.denied) denied)"
-        let bytes = "in=\(Format.bytes(d.bytesIn)) out=\(Format.bytes(d.bytesOut))"
+        let bytes = Format.amounts(in: d.bytesIn, out: d.bytesOut, wasAllowed: d.allowed > 0)
         return "\(Format.timestamp(unix: d.lastSeen, zone: zone))  \(d.process)  -> \(d.host)  \(counters)  \(bytes)  "
             + "first=\(Format.timestamp(unix: d.firstSeen, zone: zone))  rule=\(d.ruleID ?? "-")" + (d.remoteAddress.map { "  [\($0)]" } ?? "")
             + Format.systemAccount(d.userID)
@@ -27,24 +27,28 @@ extension LogCommands {
         }
         let limit = try args.value("limit").map { try count($0, "--limit") } ?? 1000
         var pairs: [TrafficDestinationRow] = []
+        var offset = 0
+        // `--process` and `--host` are applied here, as for connections.
+        let sifting = filters.process != nil || filters.host != nil
         while pairs.count < limit {
-            let wanted = min(500, limit - pairs.count)
-            var query = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: wanted, offset: pairs.count)
+            let wanted = sifting ? 500 : min(500, limit - pairs.count)
+            var query = TrafficDestinationsQuery(sort: .lastSeenDescending, limit: wanted, offset: offset)
             query.windowSeconds = window
-            query.process = filters.process
-            query.hostContains = filters.host
             query.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
             let page = try await service.trafficDestinations(query)
-            pairs += page
+            offset += page.count
+            pairs += page.filter { matches(process: $0.process, host: $0.host, address: $0.remoteAddress, filters) }
             if page.count < wanted { break }
         }
+        pairs = Array(pairs.prefix(limit))
         if json {
-            ctx.out(try Format.json(pairs))
+            ctx.raw(try Format.json(pairs))
         } else if pairs.isEmpty {
             ctx.out("No destinations recorded.")
         } else {
             pairs.forEach { ctx.out(line($0, zone: ctx.env.timeZone)) }
         }
+        noteDefaultLimit(args, ctx, reached: pairs.count >= limit, Format.count(limit, "destination"), missing: "older")
     }
 }
 
@@ -106,12 +110,13 @@ enum HistoryCommands {
         }
         let leftovers = try ctx.env.removeLeftoverDestinations()
         if args.flag("json") {
-            ctx.out(try Format.json(result))
+            ctx.raw(try Format.json(result))
             return
         }
+        let usage = includeRuleUsage ? "rule usage of \(Format.count(result.ruleUsage, "rule")) erased" : "rule usage kept"
         ctx.out(
-            "Erased \(result.connections) connections and \(result.destinations) destinations; "
-                + (includeRuleUsage ? "rule usage of \(result.ruleUsage) rules erased" : "rule usage kept") + "; statistics generation \(result.generation)."
+            "Erased \(Format.count(result.connections, "connection")) and \(Format.count(result.destinations, "destination")); "
+                + "\(usage); statistics generation \(result.generation)."
                 + (leftovers.isEmpty ? "" : " Removed an older destinations file: \(leftovers.joined(separator: ", ")).")
         )
     }

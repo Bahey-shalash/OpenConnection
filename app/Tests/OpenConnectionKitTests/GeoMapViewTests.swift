@@ -99,6 +99,25 @@ import Testing
         }
     }
 
+    @Test("places on both sides of the date line are framed across it")
+    func placesOnBothSidesOfTheDateLineAreFramedAcrossIt() {
+        let (auckland, sanFrancisco) = (CLLocationCoordinate2D(latitude: -36.8, longitude: 174.8), CLLocationCoordinate2D(latitude: 37.8, longitude: -122.4))
+        let world = MKMapRect.world.width
+        let size = CGSize(width: 900, height: 800)
+        for places in [[auckland, sanFrancisco], [sanFrancisco, auckland]] {
+            #expect(GeoMapView.together(places, in: size, trailingInset: 346).count == 2, "they are a sixth of the world apart")
+            let rect = GeoMapView.rect(fitting: places)
+            #expect(rect.width < world / 2, "the short way, over the Pacific")
+            for place in places.map(MKMapPoint.init) {
+                #expect([-world, 0, world].contains { rect.minX < place.x + $0 && place.x + $0 < rect.maxX })
+            }
+        }
+        // The pills hang from a point that the rect may show a world away.
+        let rect = MKMapRect(x: world - 640, y: 0, width: 1_000, height: 600)
+        let near = GeoMapView.withRoom(rect, beside: MKMapPoint(x: 0, y: 300), in: CGSize(width: 1_000, height: 600), trailingInset: 346)
+        #expect(near.width > rect.width, "the point is under the inspector")
+    }
+
     /// The monitor for scrolls of the whole app was put in with the first map and never taken out.
     /// Pins invariants.md U22: Home's pins are laid over the map, so they have to find their places themselves.
     @Test("a place is found on the part of the world the map shows, also past the date line")
@@ -118,17 +137,19 @@ import Testing
     @Test("scrolls are listened to only while a map is on screen")
     func scrollsAreListenedToOnlyWhileAMapIsOnScreen() {
         let zoom = MapScrollZoom()
+        let (page, window) = (LiveCamera(), LiveCamera())
         #expect(zoom.monitor == nil)
-        zoom.start()
-        zoom.start()
-        zoom.stop()
+        zoom.start(page)
+        zoom.start(window)
+        zoom.stop(page)
         #expect(zoom.monitor != nil, "one map is still there")
-        zoom.stop()
+        zoom.stop(page)
+        #expect(zoom.monitor != nil, "one stop too many does not count against another map")
+        zoom.stop(window)
         #expect(zoom.monitor == nil)
-        zoom.stop()
-        zoom.start()
-        #expect(zoom.monitor != nil, "one stop too many does not count against the next map")
-        zoom.stop()
+        zoom.start(page)
+        #expect(zoom.monitor != nil)
+        zoom.stop(page)
     }
 
     @Test("the pills under this Mac stay beside the inspector and the zoom buttons")

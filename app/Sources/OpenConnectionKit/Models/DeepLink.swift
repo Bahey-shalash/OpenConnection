@@ -57,16 +57,16 @@ public enum DeepLink {
                 case "allBlocklists": return .rules(.all, showDisabled: disabled)
                 case "suggestedAlertTimeout": return .rules(.suggestion(.alertTimeout), showDisabled: disabled)
                 case "suggestedExpired": return .rules(.suggestion(.expiredTemporary), showDisabled: disabled)
-                case let other: return .unsupported("filter \(other)")
+                case let other: return .unsupported(tr("filter %@", other))
                 }
-            case "show-profile": return query["name"].map { .profile(name: $0) } ?? .unsupported("show-profile without a name")
-            case "show-group": return query["ruleGroupURLDigest"].map { .group(digest: $0) } ?? .unsupported("show-group without a digest")
+            case "show-profile": return query["name"].map { .profile(name: $0) } ?? .unsupported(tr("%@ without a name", command))
+            case "show-group": return query["ruleGroupURLDigest"].map { .group(digest: $0) } ?? .unsupported(tr("%@ without a digest", command))
             case "open-settings": return .settings(query["id"].flatMap(SettingsPane.fromLink))
             case "show-welcomeScreen": return .welcome
             case "subscribe-rules", "add-rules":
                 guard let text = query["url"], let u = URL(string: text), u.scheme?.lowercased() == "https", u.host?.isEmpty == false, u.user == nil,
                     u.password == nil, u.fragment == nil
-                else { return .unsupported("\(command) needs an https address") }
+                else { return .unsupported(tr("%@ needs an https address", command)) }
                 return command == "subscribe-rules" ? .subscribe(url: u) : .importRules(url: u)
             default: return .unsupported("configuration/\(command)")
             }

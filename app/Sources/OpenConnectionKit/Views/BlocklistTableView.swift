@@ -9,7 +9,7 @@ struct BlocklistTableView<Empty: View>: View {
     @Environment(ConfigurationMirror.self) private var mirror
     let actions: RuleActions
     let groupID: String
-    let list: [RuleRow]
+    let list: RuleRows
     let selection: Set<String>
     @ViewBuilder let empty: Empty
     private var locked: Bool { settingsStore.editingLocked }
@@ -21,22 +21,19 @@ struct BlocklistTableView<Empty: View>: View {
         ScrollViewReader { scroll in
             table.scrollBounceBehavior(.always).accessibilityLabel("Entries")
                 .contextMenu(forSelectionType: String.self) { ids in
-                    if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list) }
+                    if !ids.isEmpty { RuleActionsMenu(actions: actions, ids: ids, list: list.rows(withIDs: ids)) }
                 } primaryAction: { _ in
                     screen.openEditor()
                 }
                 .onKeyPress(.space) {
                     guard !selection.isEmpty, !locked else { return .ignored }
-                    actions.switchOver(selection, in: list)
+                    actions.switchOver(selection, in: list.rows(withIDs: selection))
                     return .handled
                 }
                 .onDeleteCommand { if !locked { actions.delete(selection) } }
                 .onExitCommand { screen.search = "" }
-                .onChange(of: screen.scrollTarget, initial: true) { _, target in
-                    guard let target else { return }
-                    scroll.scrollTo(target)
-                    screen.scrollTarget = nil
-                }
+                .onChange(of: order, initial: true) { screen.blocklistOrder = order }
+                .modifier(RowJump(target: Bindable(screen).scrollTarget, scroll: scroll, clock: repository.clock))
         }
         .alive()
         .replaced(when: list.isEmpty) { empty }
@@ -50,7 +47,7 @@ struct BlocklistTableView<Empty: View>: View {
     private var table: some View {
         let shown = sorted.rows(list, by: order)
         return Table(
-            of: RuleRow.self, selection: screen.selectionBinding(actions.item, list: list),
+            of: RuleRow.self, selection: selected,
             sortOrder: Binding(get: { order.comparators }, set: { order = BlocklistOrder($0) })
         ) {
             TableColumn("") { row in BlocklistEntrySwitch(row: row, locked: locked) { actions.setEnabled($0, [row.id]) } }.width(44)
@@ -58,19 +55,26 @@ struct BlocklistTableView<Empty: View>: View {
                 HStack(spacing: 6) {
                     Image(systemName: row.endpointSymbol).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
                     Text(verbatim: row.endpoint).lineLimit(1).truncationMode(.middle)
-                }.opacity(row.active ? 1 : 0.5)
-            }
+                }.opacity(row.active ? 1 : 0.5).letsRowsBeReused()
+            }.width(min: 160, ideal: 200)
             TableColumn("Last used", value: \.usedAt) { row in
                 Text(value: row.meta.lastUsedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? tr("never"), of: "Last used").font(.callout)
                     .foregroundStyle(.secondary)
-            }.width(min: 100, ideal: 140)
+            }.width(min: 100, ideal: 140, max: 180)
             TableColumn("Use count", value: \.uses) { row in
                 Text(value: row.meta.useCount > 0 ? "\(row.meta.useCount.formatted())×" : tr("never"), of: "Use count").font(.callout.monospacedDigit())
                     .foregroundStyle(.secondary)
-            }.width(min: 60, ideal: 80)
+            }.width(min: 60, ideal: 80, max: 120)
         } rows: {
-            ForEach(shown) { row in TableRow(row).itemProvider { RowMark.entry.provider(.site(row.endpoint)) } }
+            // Over the places, not the rows: a row is made when the table shows it.
+            ForEach(shown.places) { place in
+                TableRow(shown[place.index]).itemProvider { RowMark.entry.provider(.site(shown.endpoint(at: place.index))) }
+            }
         }
+    }
+    private var selected: Binding<Set<String>> {
+        let (screen, item, list) = (screen, actions.item, list)
+        return Binding(get: { screen.selection(item, rows: list) }, set: { screen.select($0, in: item) })
     }
 }
 

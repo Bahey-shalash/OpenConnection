@@ -47,4 +47,13 @@ extension PolicyEngineTests {
     }
 
     // MARK: Presentation rules
+
+    /// macOS writes the number of the interface into the address it reads from such a text, so the rule fitted no connection at all.
+    @Test("a rule for a link-local address written with its interface blocks that address", arguments: ["fe80::1%lo0", "fe80::1%gone9"])
+    func aRuleForALinkLocalAddressWithItsInterfaceBlocksIt(value: String) throws {
+        var engine = try PolicyEngine(policy: Policy(rules: [Rule(id: "deny", action: .deny, destination: Destination(.ip, value))]))
+        #expect(engine.evaluate(flow("fe80::1")).ruleID == "deny")
+        #expect(engine.evaluate(flow("fe80::2")).ruleID == nil)
+        #expect(try IPAddressSet(["fe80::1%lo0-fe80::5%lo0"]).contains("fe80::3"))
+    }
 }

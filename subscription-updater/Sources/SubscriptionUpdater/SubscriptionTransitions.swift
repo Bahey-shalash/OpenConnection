@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 
 // What a download, a 304 and a failure do to a subscription's bookkeeping, and how that bookkeeping reads as a status.
 // All of it is pure: the updater decides nothing about state itself, so each rule can be tested without a fetcher, a store or a clock.
@@ -83,5 +84,55 @@ extension SubscriptionStatus {
         self.init(
             id: config.id, phase: phase, lastSuccess: state.lastSuccess, lastError: state.lastError, lastAttempt: state.lastAttempt,
             ruleCount: state.ruleCount, nextDue: state.nextDue, consecutiveFailures: state.consecutiveFailures)
+    }
+}
+
+extension RuleList {
+    /// The IDs of the rules of this group whose switch is the person's: one noted before, or one that stands otherwise than the publisher
+    /// shipped it. Without a note, as saved before there was one, nobody knows who switched a rule off, so each of those counts.
+    func switchedByUser(noted: [String]?, shippedOff: Set<String>) -> Set<String> {
+        let off = switchedOffIDs
+        var ids = Set(noted ?? Array(off))
+        ids.formUnion(off.subtracting(shippedOff))
+        let on = shippedOff.subtracting(off)
+        if !on.isEmpty { ids.formUnion(on.intersection(map(\.id))) }
+        return ids
+    }
+
+    /// Those of `switched` that comparing this group with `shipped`, kept as the last good version, will not show next time: the note to save.
+    func unseen(of switched: Set<String>, against shipped: RuleList) -> [String] {
+        guard !switched.isEmpty else { return [] }
+        let off = switchedOffIDs
+        let shippedOff = shipped.switchedOffIDs
+        var ids = switched.subtracting(off.subtracting(shippedOff))
+        let on = shippedOff.subtracting(off)
+        if !on.isEmpty { ids.subtract(on.intersection(map(\.id))) }
+        // Only what the list still has: every entry of a long list makes a rule here, so it is asked for when something is left.
+        return ids.isEmpty ? [] : ids.intersection(shipped.map(\.id)).sorted()
+    }
+
+    /// These rules under the IDs of `existing` where only the note tells two apart: a publisher who words a rule anew has not made another
+    /// one, and what the user switched goes by the ID.
+    func keepingIDs(of existing: RuleList) throws -> RuleList {
+        let old = existing.individual
+        let new = individual
+        guard !old.isEmpty, !new.isEmpty else { return self }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        func content(_ rule: Rule) throws -> Data {
+            var rule = rule
+            (rule.id, rule.notes, rule.enabled, rule.groupID) = ("", nil, nil, nil)
+            return try encoder.encode(rule)
+        }
+        let taken = Set(new.map(\.id))
+        var free: [Data: [String]] = [:]
+        for rule in old where !taken.contains(rule.id) { free[try content(rule), default: []].append(rule.id) }
+        guard !free.isEmpty else { return self }
+        let known = Set(old.map(\.id))
+        return try mapIndividual { rule in
+            var rule = rule
+            if !known.contains(rule.id), let id = free[try content(rule)]?.popLast() { rule.id = id }
+            return rule
+        }
     }
 }

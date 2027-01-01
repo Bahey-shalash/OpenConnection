@@ -5,6 +5,7 @@ import PolicyCore
 struct BlockingView: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ConfigurationMirror.self) private var mirror
@@ -20,7 +21,7 @@ struct BlockingView: View {
                 .alive()
                 .takes(
                     "Add as a List", accepting: [], isOff: settingsStore.editingLocked,
-                    address: AddressDrop(matches: ListAddress.isList, take: { addList("", $0.absoluteString) }), { _ in }
+                    address: .list { addList("", $0) }, { _ in }
                 )
                 .task(id: page.lit) {
                     guard let first = page.lit.sorted().first else { return }
@@ -57,8 +58,10 @@ struct BlockingView: View {
     /// What stands on the page. A row that comes or goes is seen moving; the figures in the rows are not part of it.
     private var arrangement: [String] {
         repository.blocklists.map(\.id) + repository.myBlockedRules.map(\.id) + repository.allowedSites.map { "allowed:" + $0.name }
-            + [String(activation.state(.dnsProxy).isActive)] + mirror.status.listsOff
+            + [String(proxyRuns)] + mirror.status.listsOff
     }
+
+    private var proxyRuns: Bool { activation.shownState(.dnsProxy, protection: controls.protection).isActive }
 
     // MARK: the day in one line
 
@@ -67,11 +70,15 @@ struct BlockingView: View {
         return VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(verbatim: headline).font(.title2.weight(.bold)).accessibilityAddTraits(.isHeader)
-                Text("Ads, trackers and sites on these lists are blocked for every app on this Mac.").foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(
+                    verbatim: controls.listsApply
+                        ? tr("Ads, trackers and sites on these lists are blocked for every app on this Mac.")
+                        : tr("These lists block nothing now, because connections are not checked.")
+                )
+                .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if on, !activation.state(.dnsProxy).isActive {
+            if on, !proxyRuns {
                 HStack(spacing: 8) {
                     Label("Some sites can still get through, because one part of OpenConnection is not running.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.ask)

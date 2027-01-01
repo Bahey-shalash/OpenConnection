@@ -4,6 +4,7 @@ import PolicyCore
 import PolicyWire
 import SharedTestSupport
 import Testing
+import TrafficStats
 
 @testable import PolicyService
 
@@ -79,6 +80,7 @@ extension TrafficStatsHubTests {
     @Test("the window of a top list is nil or up to a thousand years")
     func theWindowOfATopListIsNilOrUpToAThousandYears() async throws {
         let r = try await rig()
+        #expect(TrafficWindow.connectionSeconds == HistoryConfiguration.allTime.connectionRetentionSeconds, "what the app tells of the list")
         let ok: [Int64?] = [nil, 1, 2_592_000, 2_592_001, TrafficWindow.maximumSeconds]
         for window in ok { _ = try await r.hub.top(userID: 501, TrafficTopQuery(dimension: .process, windowSeconds: window)) }
         let bad: [Int64] = [0, -1, TrafficWindow.maximumSeconds + 1, .max]
@@ -87,6 +89,21 @@ extension TrafficStatsHubTests {
                 _ = try await r.hub.top(userID: 501, TrafficTopQuery(dimension: .process, windowSeconds: window))
             }
         }
+    }
+
+    @Test("a long map of one outcome counts only the connections that had it")
+    func aLongMapOfOneOutcomeCountsOnlyItsConnections() async throws {
+        let r = try await rig()
+        r.hub.decisionMade(decision("f", process: curl, host: "a.example", address: "198.51.100.2", action: .deny, at: now0))
+        await r.hub.drain()
+        let window = TrafficWindow.maximumSeconds
+        let denied = try await summary(r, window: window) { $0.outcome = .denied }
+        #expect(denied.groups.reduce(0) { $0 + $1.allowed } == 0)
+        #expect(denied.groups.reduce(0) { $0 + $1.connections } == 2 && denied.totalConnections == 2)
+        #expect(denied.groups.reduce(0) { $0 + $1.bytesIn } == 0, "a refused connection moved nothing")
+        let allowed = try await summary(r, window: window) { $0.outcome = .allowed }
+        #expect(allowed.groups.reduce(0) { $0 + $1.denied } == 0)
+        #expect(allowed.totalConnections == 4)
     }
 
     @Test("the window of a map is up to a thousand years")

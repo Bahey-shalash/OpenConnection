@@ -154,4 +154,20 @@ import Testing
         #expect(verdicts.active.count == 1, "only the prefixed, dated rule is a timer")
         #expect(try #require(store.rules.first).id.hasPrefix("controlcenter:"))
     }
+
+    /// An imported rule that only posts a notification carries "allow" and lets nothing through.
+    @Test("a rule that only presents is no allowance")
+    func aRuleThatOnlyPresentsIsNoAllowance() throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        let v = TemporaryVerdicts(store: store)
+        var notify = domainRule(.allow, "example.org", id: "notify-1")
+        notify.process = IdentityPattern(path: "/usr/bin/curl")
+        notify.destination = Destination(.host, "tracker.example.net")
+        notify.presentation = .notify
+        try store.add(notify)
+        var blocked = connection()
+        blocked.lastSeen = .distantPast
+        #expect(v.allowance(for: blocked, listed: false) == nil)
+    }
 }

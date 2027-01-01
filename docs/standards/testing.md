@@ -76,6 +76,10 @@ Which app suites are integration (rule 7):
 admin authoriser without calling them, reads only the environment it is given, and installs the bundled public suffix list only when the process carries
 that resource, which a test runner does not.
 
+**Not all at once.** `check.py` sets `SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=12`. Without it the app's tests all start
+together and take turns on one main thread, so on a busy Mac some wait out their time limits and the run can hang. Set it for a
+full `swift test` of the app package too.
+
 ## Integration tests
 
 An *integration* suite needs the real machine (rule 7). It carries the one shared tag and a name that ends in

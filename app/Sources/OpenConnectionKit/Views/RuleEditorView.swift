@@ -118,7 +118,8 @@ struct RuleEditorView: View {
                     )
                     .takes("Use This App", accepting: [.app], isOff: locked, take)
                     problems("App")
-                    IdentityEditor(label: "Through a helper", draft: form.via, options: [.any, .path, .codeID, .teamAndCodeID], focus: $focus)
+                    IdentityEditor(
+                        label: "Through a helper", draft: form.via, options: [.any, .path, .codeID, .teamAndCodeID], title: \.helperTitle, focus: $focus)
                     Text("A helper is a program the app connects through, such as the shell inside Terminal.").font(.callout).foregroundStyle(.secondary)
                     problems("Via")
                     Toggle("Only for one user", isOn: form.restrictToUser.moving(.standard))
@@ -126,9 +127,10 @@ struct RuleEditorView: View {
                     problems("User")
                 }
                 Section("Connection") {
-                    Picker("Decision", selection: form.action) {
-                        ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                    Picker("Decision", selection: form.decision) {
+                        ForEach(Action.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag(Action?.some($0)) }
                     }.pickerStyle(.segmented)
+                    if let kind = draft.presentation { Text(verbatim: kind.explanation).font(.callout).foregroundStyle(.secondary) }
                     Picker("Direction", selection: form.direction) {
                         Text("Any").tag(Direction?.none)
                         Text("Outgoing").tag(Direction?.some(.outgoing))
@@ -206,7 +208,7 @@ struct RuleEditorView: View {
     /// Brings back what was typed and not made. A sheet opened by a drop shows what was dropped instead.
     private func resume() {
         guard !prefilled, let kept = screen.newRuleDraft.kept else { return }
-        let back = kept.resumed(in: blank, groups: Set(repository.ruleGroups.map(\.id)), profiles: Set(repository.profiles.map(\.id)))
+        let back = kept.resumed(in: blank, groups: Set(repository.groupsTakingRules().map(\.id)), profiles: Set(repository.profiles.map(\.id)))
         var empty = RuleDraft(id: back.id, now: repository.now)
         empty.groupID = blank.groupID
         empty.profileID = blank.profileID
@@ -265,7 +267,7 @@ struct RuleEditorView: View {
         }
         Picker("Group", selection: form.groupID) {
             Text("No group").tag(String?.none)
-            ForEach(repository.shownRuleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+            ForEach(repository.groupsTakingRules(besides: rule?.groupID), id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
         }
         Picker("Priority", selection: Binding(get: { draft.priorityLevel }, set: { form.wrappedValue.priorityLevel = $0 })) {
             ForEach(PriorityLevel.allCases) { Text($0.title).tag($0) }
@@ -298,8 +300,9 @@ struct RuleEditorView: View {
                 Spacer(minLength: 0)
             }
             Text(verbatim: sentence).frame(maxWidth: .infinity, alignment: .leading).fixedSize(horizontal: false, vertical: true)
-                .padding(Theme.Spacing.pt10).background(draft.action.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8)).textSelection(
-                    .enabled)
+                .padding(Theme.Spacing.pt10)
+                .background((draft.decision?.tint ?? .secondary).opacity(0.14), in: RoundedRectangle(cornerRadius: Theme.Radius.pt8))
+                .textSelection(.enabled)
             if !isNew {
                 stateNotices
                 RuleFactsGrid(facts: Self.facts(of: repository.metadata(for: draft.id)))
@@ -312,8 +315,11 @@ struct RuleEditorView: View {
             EditorNotice(
                 symbol: "circle.fill", tint: .blue, title: tr("New"), text: tr("This rule is waiting for your review."), buttonTitle: tr("Approve")
             ) {
-                repository.approve(ruleIDs: [draft.id])
-                history.say(tr("%lld rules approved", count: 1))
+                do {
+                    try repository.guardService()
+                    repository.approve(ruleIDs: [draft.id])
+                    history.say(tr("%lld rules approved", count: 1))
+                } catch { history.say(errorText(error)) }
             }
         }
         if let rule = repository.rule(draft.id), !repository.isActive(rule) {
@@ -380,9 +386,10 @@ private struct IdentityEditor: View {
     let label: String
     @Binding var draft: RuleDraft.IdentityDraft
     let options: [IdentificationMode]
+    var title: KeyPath<IdentificationMode, String> = \.title
     var focus: FocusState<EditorField?>.Binding
     var body: some View {
-        Picker(LocalizedStringKey(label), selection: $draft.mode.moving(.standard)) { ForEach(options) { Text($0.title).tag($0) } }
+        Picker(LocalizedStringKey(label), selection: $draft.mode.moving(.standard)) { ForEach(options) { Text($0[keyPath: title]).tag($0) } }
         switch draft.mode {
         case .path:
             // A path is longer than the column is wide. In one line its end was cut off, and that is the part that names the program.

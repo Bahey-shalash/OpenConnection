@@ -67,6 +67,27 @@ extension MonitorScreenModelTests {
         #expect(m.logEntries(limit: 1).map(\.id) == ["2"])
     }
 
+    @Test("a log that does not show every connection says that these are the newest", .publicSuffixList, .shippedCatalogue())
+    func aCutLogSaysSo() async {
+        let m = await model((0..<4).map { conn("\($0)", $0 == 0 ? "/bin/b" : "/bin/a", host: "a.example.com", age: Double($0)) })
+        // The chart of a longer range would hold traffic that no connection is kept of.
+        m.range = .day
+        await m.refresh()
+        #expect(m.logSubtitle(of: m.logEntries()) == "4 connections to 1 site")
+        #expect(m.logSubtitle(of: m.logEntries(limit: 3)) == "The newest 3 connections, to 1 site")
+        #expect(m.logSubtitle(of: m.logEntries(limitTo: ["0"], limit: 3), limitTo: ["0"]) == "1 connection to 1 site")
+    }
+
+    @Test("the menu bar panel knows an app's connections whatever the Map is narrowed to", .publicSuffixList)
+    func thePanelDoesNotFollowTheMapsFilter() async throws {
+        let m = await model([conn("1", "/bin/a", host: "a.example.com", age: 30), conn("2", "/bin/b", host: "b.example.com", age: 60)])
+        m.filter = .denied
+        m.search = "nothing like this"
+        let row = try #require(m.topApps(now: now).first { $0.title == "a" })
+        #expect(m.records(for: row).isEmpty)
+        #expect(row.program == "/bin/a" && m.recentConnections(of: row).map(\.id) == ["1"])
+    }
+
     @Test("the top programs, the recent chart and the time range menu", .publicSuffixList)
     func topProgramsTheRecentChartAndTheTimeRangeMenu() async {
         let m = await model([

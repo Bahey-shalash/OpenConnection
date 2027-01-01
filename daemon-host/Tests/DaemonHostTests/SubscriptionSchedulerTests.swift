@@ -143,6 +143,167 @@ struct SubscriptionSchedulerTests {
         #expect(await policy(h).rules.count == 1)
     }
 
+    // MARK: who switched a rule
+
+    private static let teamList = SubscriptionDescriptor(
+        id: "team", url: "https://lists.example.com/team.lsrules", kind: .ruleGroup, groupID: "team-group")
+
+    /// A rule group naming `hosts`, those in `off` switched off; `ok.example` is allowed and every other one denied.
+    private func serveTeam(_ h: SubscriptionHost, _ hosts: [String], off: Set<String>) {
+        let rules = hosts.map { host in
+            let action = host == "ok.example" ? "allow" : "deny"
+            let disabled = off.contains(host) ? #","disabled":true"# : ""
+            return #"{"action":"\#(action)","process":"any","remote-domains":"\#(host)"\#(disabled)}"#
+        }
+        let body = #"{"name":"Team","rules":[\#(rules.joined(separator: ","))]}"#
+        h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "application/json"], body: Data(body.utf8)) }
+    }
+
+    /// What the person does with a rule's switch.
+    private func setSwitch(_ h: SubscriptionHost, _ host: String, to enabled: Bool) async throws {
+        let configuration = h.runtime.configuration
+        let current = await configuration.currentConfiguration()
+        let rule = try #require(current.configuration.policy.rules.first { $0.destination?.value == host })
+        try await configuration.apply(
+            ConfigurationChange(expectedRevision: current.revision, operations: [.setRuleEnabled(id: rule.id, enabled: enabled)]), as: .internal)
+    }
+
+    private func switchedOn(_ h: SubscriptionHost) async -> Set<String> {
+        Set(await policy(h).rules.filter { $0.enabled != false }.compactMap(\.destination?.value))
+    }
+
+    /// The service used to keep every switched-off rule off, which undid what the updater had switched on again.
+    @Test("a publisher can switch a rule on again, but not an allow rule, and what the person switched stays as they left it")
+    func updateKeepsThePersonsSwitchesAndFollowsThePublishers() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(Self.teamList)
+        let hosts = ["pub.example", "mine.example", "during.example", "ok.example"]
+
+        serveTeam(h, hosts, off: ["pub.example", "ok.example"])
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        #expect(await switchedOn(h) == ["mine.example", "during.example"])
+        try await setSwitch(h, "mine.example", to: false)
+
+        serveTeam(h, hosts, off: ["mine.example"])
+        h.transport.meanwhile.value = { try await setSwitch(h, "during.example", to: false) }
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        h.transport.meanwhile.value = nil
+        #expect(await switchedOn(h) == ["pub.example"])
+
+        serveTeam(h, hosts, off: [])
+        await scheduler.updateNow(id: "team", force: false)
+        #expect(await switchedOn(h) == ["pub.example"], "the person's two stay off, and an allow rule waits for the person")
+
+        // Switched on by the person while the download is under way, it stays on, and afterwards too.
+        serveTeam(h, hosts, off: ["ok.example"])
+        h.transport.meanwhile.value = { try await setSwitch(h, "ok.example", to: true) }
+        await scheduler.updateNow(id: "team", force: false)
+        h.transport.meanwhile.value = nil
+        #expect(await switchedOn(h) == ["pub.example", "ok.example"])
+        serveTeam(h, hosts, off: [])
+        await scheduler.updateNow(id: "team", force: false)
+        #expect(await switchedOn(h) == ["pub.example", "ok.example"])
+    }
+
+    @Test("a switch made while downloaded rules are held back is kept when they are written")
+    func switchMadeWhileRulesAreHeldBackIsKept() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        _ = try await manager.add(Self.teamList)
+        serveTeam(h, ["mine.example"], off: [])
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        func lock(_ on: Bool) throws {
+            try FileManager.default.setAttributes([.posixPermissions: on ? 0o500 : 0o700], ofItemAtPath: h.folder.path)
+        }
+        defer { try? lock(false) }
+        try lock(true)
+        serveTeam(h, ["mine.example", "new.example"], off: [])
+        #expect(await scheduler.updateNow(id: "team", force: false).applyError != nil)
+        try lock(false)
+        try await setSwitch(h, "mine.example", to: false)
+        #expect(await scheduler.updateNow(id: "team", force: false).applied)
+        #expect(h.network.requestCount == 1, "the held rules were written, not downloaded again")
+        #expect(await switchedOn(h) == ["new.example"])
+    }
+
+    @Test("rules held back are not written once a newer version of the list is on its way")
+    func heldRulesDoNotReplaceANewerVersion() async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        for id in ["first", "second"] {
+            _ = try await manager.add(
+                SubscriptionDescriptor(id: id, url: "https://lists.example.com/\(id).txt", kind: .blocklist, groupID: id, updateIntervalSeconds: 3600))
+        }
+        func serve(_ host: String) {
+            h.network.reset { _ in .init(status: 200, headers: ["Content-Type": "text/plain"], body: Data("\(host)\n".utf8)) }
+        }
+        @Sendable func hosts(_ group: String) async -> [String] {
+            await h.runtime.configuration.currentPolicy().rules.rules(inGroup: group).compactMap(\.destination?.value)
+        }
+        serve("old.example.com")
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: h.folder.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.folder.path) }
+        for id in ["first", "second"] { #expect(await scheduler.updateNow(id: id).applyError != nil) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: h.folder.path)
+
+        // The person asks for the second list anew, and the retry of both comes during that download.
+        serve("new.example.com")
+        let retry = LockedBox<Task<[SubscriptionScheduler.Run], Never>?>(nil)
+        h.transport.meanwhile.value = {
+            retry.value = Task { await scheduler.runDue() }
+            while await hosts("first").isEmpty { try await Task.sleep(for: .milliseconds(1)) }
+        }
+        #expect(await scheduler.updateNow(id: "second").applied)
+        let runs = try #require(await retry.value?.value)
+        #expect(runs.map(\.subscriptionID) == ["first"], "the second one belongs to the update that was under way")
+        #expect(await hosts("first") == ["old.example.com"])
+        #expect(await hosts("second") == ["new.example.com"])
+    }
+
+    // MARK: the service stops
+
+    /// The history is written after the schedulers stopped, and macOS waits for a service a minute only.
+    @Test("a service that stops does not wait for a list that is still being downloaded", arguments: [false, true])
+    func stopEndsADownload(askedFor: Bool) async throws {
+        let h = try await SubscriptionHost.make(in: scratch)
+        let manager = try #require(h.runtime.subscriptionManager)
+        let scheduler = try #require(h.runtime.subscriptions)
+        served(h)
+        for id in ["ads", "more"] {
+            _ = try await manager.add(
+                SubscriptionDescriptor(id: id, url: "https://lists.example.com/\(id).txt", kind: .blocklist, groupID: id, updateIntervalSeconds: 3600))
+        }
+        let (downloading, stopped) = (Occurrence(), Occurrence())
+        let clock = h.clock.manual
+        h.transport.meanwhile.value = {
+            downloading.fulfill()
+            try await clock.sleep(for: 120)
+        }
+        let asked = askedFor ? Task { _ = await scheduler.updateNow(id: "ads") } : nil
+        if !askedFor { await scheduler.start() }
+        await downloading.wait()
+        let stop = Task {
+            await scheduler.stop()
+            await asked?.value
+            stopped.fulfill()
+        }
+        await stopped.wait()
+        h.transport.meanwhile.value = nil
+        h.clock.advance(120)
+        await stop.value
+
+        #expect(await scheduler.updateNow(id: "more").outcome == .failed("The service is stopping"))
+        #expect(h.network.requestCount == 0, "no other list was begun")
+        for list in try await manager.list() {
+            #expect(list.lastError == nil, "a cancelled download is no failure of its list")
+            #expect(list.consecutiveFailures == 0)
+        }
+    }
+
     // MARK: a clock that was ahead
 
     @Test("a pass made while the clock was ahead does not hold the next one back")

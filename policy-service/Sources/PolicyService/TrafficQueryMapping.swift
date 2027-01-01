@@ -44,6 +44,8 @@ enum TrafficQueryMapping {
         filter.seenSince = query.seenSince
         filter.seenUntil = query.seenUntil
         filter.minTotalBytes = query.minTotalBytes
+        filter.text = query.text
+        filter.direction = query.direction.map { $0 == .incoming ? .incoming : .outgoing }
         switch query.outcome {
         case nil: break
         case .allowed: filter.outcome = .allowed
@@ -109,13 +111,32 @@ enum TrafficQueryMapping {
             location: location)
     }
 
+    /// A pair matches an outcome when one of its connections had it. Only that many of them belong to a count of that outcome, and a
+    /// refused connection moved no bytes.
+    static func share(of pair: TrafficDestinationRow, with outcome: TrafficOutcome?) -> TrafficDestinationRow {
+        var share = pair
+        if outcome == .allowed {
+            (share.connections, share.denied) = (pair.allowed, 0)
+        } else if outcome == .denied {
+            (share.connections, share.allowed, share.bytesIn, share.bytesOut) = (pair.denied, 0, 0, 0)
+        }
+        return share
+    }
+
     static func row(_ row: ConnectionSummary, location: TrafficLocation?) -> TrafficConnectionRow {
-        TrafficConnectionRow(
+        var mapped = TrafficConnectionRow(
             connectionID: row.connectionID, process: row.codeIdentity, host: row.host, domain: row.domain, remoteAddress: row.remoteAddress,
             remotePort: row.remotePort, ruleID: row.ruleID, outcome: row.outcome == .allowed ? .allowed : row.outcome == .denied ? .denied : .unrecorded,
             firstSeen: row.firstSeen, lastSeen: row.lastSeen, closedAt: row.closedAt, bytesIn: row.bytesIn, bytesOut: row.bytesOut, userID: row.userID,
             location: location, via: row.via, direction: row.detail.map { HistoryDirection($0.direction) },
             transport: row.detail.map { HistoryTransport($0.transport) })
+        // Without a name of its own a connection's host is its address.
+        if row.host == nil || row.host == row.remoteAddress, row.detail?.verifiedHostnames.isEmpty == true,
+            row.detail?.assertedHostname != row.remoteAddress
+        {
+            mapped.reportedHost = row.detail?.assertedHostname
+        }
+        return mapped
     }
 
     // MARK: the persistent store with the live one
@@ -126,11 +147,11 @@ enum TrafficQueryMapping {
         guard let live else { return store.top(kind, windowSeconds: windowSeconds, metric: metric, limit: limit, now: now, scope: scope) }
         var merged: [String: Counters] = [:]
         for history in [store, live] {
-            for entry in history.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: now, scope: scope) {
+            for entry in history.top(kind, windowSeconds: windowSeconds, metric: metric, limit: Int.max, now: now, scope: scope, keepingUnscored: true) {
                 merged[entry.name, default: Counters()].add(entry.counters)
             }
         }
-        let ranked = merged.map { RankedEntry(name: $0.key, counters: $0.value) }.sorted {
+        let ranked = merged.map { RankedEntry(name: $0.key, counters: $0.value) }.filter { score($0.counters, metric) > 0 }.sorted {
             let (a, b) = (score($0.counters, metric), score($1.counters, metric))
             return a != b ? a > b : $0.name < $1.name
         }
@@ -161,10 +182,17 @@ enum TrafficQueryMapping {
     ) -> [ConnectionSummary] {
         guard let live else { return store.connections(matching: filter, sort: sort, limit: limit, offset: offset, scope: scope) }
         let want = offset > Int.max - limit ? Int.max : offset + limit
-        var rows = store.connections(matching: filter, sort: sort, limit: want, scope: scope)
-        rows += live.connections(matching: filter, sort: sort, limit: want, scope: scope)
-        rows.sort { ordered($0, $1, by: sort) }
-        return Array(rows.dropFirst(offset).prefix(limit))
+        let current = live.connections(matching: filter, sort: sort, limit: want, scope: scope)
+        // A connection from before the switch that a restarted service was told of again is in both stores. As many more are read as may fall together.
+        let more = want > Int.max - current.count ? Int.max : want + current.count
+        let earlier = store.connections(matching: filter, sort: sort, limit: more, scope: scope)
+        var rows = Dictionary(earlier.map { (ConnectionKey(userID: $0.userID, id: $0.connectionID), $0) }, uniquingKeysWith: { first, _ in first })
+        for row in current { rows[ConnectionKey(userID: row.userID, id: row.connectionID), default: row].goOn(with: row) }
+        return Array(rows.values.sorted { ordered($0, $1, by: sort) }.dropFirst(offset).prefix(limit))
+    }
+    private struct ConnectionKey: Hashable {
+        let userID: UInt32
+        let id: String
     }
 
     /// The store's own order of connection rows (`TrafficHistory.connections`).
@@ -194,5 +222,19 @@ extension Counters {
         var sum = self
         sum.add(other)
         return sum
+    }
+}
+
+extension ConnectionSummary {
+    /// Takes in what a later row of the same connection says; the row itself changes nothing.
+    fileprivate mutating func goOn(with later: ConnectionSummary) {
+        guard later != self else { return }
+        var row = later
+        row.firstSeen = min(firstSeen, later.firstSeen)
+        row.lastSeen = max(lastSeen, later.lastSeen)
+        let traffic = Counters(bytesIn: bytesIn, bytesOut: bytesOut).adding(Counters(bytesIn: later.bytesIn, bytesOut: later.bytesOut))
+        (row.bytesIn, row.bytesOut) = (traffic.bytesIn, traffic.bytesOut)
+        row.report = later.report ?? report
+        self = row
     }
 }

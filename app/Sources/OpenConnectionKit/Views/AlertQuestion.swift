@@ -87,7 +87,7 @@ struct AlertQuestion: View {
             }
             if let helper = request.helperPath {
                 // The one that really connects counts as much for the answer as the app it belongs to.
-                Text("via \((helper as NSString).lastPathComponent)").font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
+                Text("via \(AppName.file(helper))").font(.title2.weight(.semibold)).lineLimit(1).truncationMode(.middle)
                     .textSelection(.enabled).help(Text(verbatim: helper))
             }
         }

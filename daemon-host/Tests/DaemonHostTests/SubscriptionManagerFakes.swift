@@ -15,7 +15,9 @@ final class InterruptedTransport: HTTPTransport {
     init(_ base: any HTTPTransport) { self.base = base }
 
     func get(_ request: HTTPRequest, limits: TransportLimits) async throws(HTTPTransportError) -> HTTPResponse {
-        do { try await meanwhile.value?() } catch { throw .transport("the change during the download failed: \(error)") }
+        do { try await meanwhile.value?() } catch is CancellationError {
+            throw .cancelled
+        } catch { throw .transport("the change during the download failed: \(error)") }
         return try await base.get(request, limits: limits)
     }
 

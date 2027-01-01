@@ -224,6 +224,14 @@ extension LSRulesImporterTests {
         #expect(!LSRulesFixture.issues(LSRulesFixture.file(rule: #""process": "\#(bad)", "remote": "any""#)).isEmpty)
     }
 
+    @Test("a rule that is listed switched off and switched on is on", arguments: [[true, false], [false, true]])
+    func aRuleListedOffAndOnIsOn(disabled: [Bool]) throws {
+        let rules = disabled.map { #"{"process": "any", "remote-domains": "a.example", "action": "deny", "disabled": \#($0)}"# }
+        let result = try LSRulesFixture.importText(#"{"rules": [\#(rules.joined(separator: ","))]}"#, LSRulesFixture.options("g1"))
+        #expect(result.rules.map { $0.enabled ?? true } == [true])
+        #expect(result.report.skippedRuleCount == 1)
+    }
+
     @Test("rule IDs are derived from content and duplicates are dropped")
     func ruleIDsAreDerivedFromContentAndDuplicatesAreDropped() throws {
         let one = #"{"process": "any", "remote-domains": "a.example", "action": "deny"}"#

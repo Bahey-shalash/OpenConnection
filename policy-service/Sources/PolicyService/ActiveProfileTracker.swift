@@ -78,6 +78,14 @@ final class ActiveProfileTracker {
         state.bootID = bootID
         _ = await persist()
     }
+    /// For the next save: the login sessions of the last boot are over.
+    func forgetSessionRules() { state.sessionRules = nil }
+    /// Writes down the rules `LoginSessionRules` has to know after a restart of the service.
+    nonisolated(nonsending) func record(sessionRules rules: [String: String]) async {
+        guard rules != state.sessionRules ?? [:] else { return }
+        state.sessionRules = rules.isEmpty ? nil : rules
+        _ = await persist()
+    }
     func setNetwork(_ status: NetworkStatus) { state.network = status }
     /// Writes the state. A failure is remembered (`dirty`) and reported as not persisted; it is not an error of the change.
     @discardableResult

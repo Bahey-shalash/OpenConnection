@@ -39,4 +39,19 @@ struct CodeSignatureInfoIntegrationTests {
         #expect(!signature.platformBinary && !signature.appleSigned && signature.signer == nil && signature.adHoc)
         #expect(!InstalledAppsAllowing.startsChosen(signature))
     }
+
+    @MainActor
+    @Test("a program that was replaced shows its new signature, and one that came late shows its own")
+    func aReplacedProgramIsReadAgain() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("oc-signature-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tool = folder.appendingPathComponent("tool")
+        #expect(await CodeSignatureInfo.load(path: tool.path) == nil)
+        for (program, identifier) in [("/bin/echo", "com.apple.echo"), ("/bin/ls", "com.apple.ls")] {
+            try? FileManager.default.removeItem(at: tool)
+            try FileManager.default.copyItem(atPath: program, toPath: tool.path)
+            #expect(await CodeSignatureInfo.load(path: tool.path)?.identifier == identifier)
+        }
+    }
 }

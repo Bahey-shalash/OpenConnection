@@ -61,14 +61,14 @@ struct AuditProcessIdentityIntegrationTests {
     func kernelPathFallbackNamesExactlyThisProcess() throws {
         // Used when Security cannot read the executable (root daemon, privacy-protected folder).
         let token = try AuditProcessIdentity.currentProcessAuditToken()
-        let path = try #require(AuditProcessIdentity.kernelExecutablePath(token))
+        let path = try #require(SecurityCodeSigning.shared.kernelExecutablePath(auditToken: token))
         #expect(
             URL(fileURLWithPath: path).resolvingSymlinksInPath().path
                 == URL(fileURLWithPath: CommandLine.arguments[0]).resolvingSymlinksInPath().path)
-        #expect(AuditProcessIdentity.kernelExecutablePath(Data([1, 2, 3])) == nil, "a malformed token gives no path")
+        #expect(SecurityCodeSigning.shared.kernelExecutablePath(auditToken: Data([1, 2, 3])) == nil, "a malformed token gives no path")
         var stale = token
         stale.withUnsafeMutableBytes { raw in raw.storeBytes(of: UInt32.max, toByteOffset: 28, as: UInt32.self) }  // pid version
-        #expect(AuditProcessIdentity.kernelExecutablePath(stale) == nil, "a token for an older process with the same PID gives no path")
+        #expect(SecurityCodeSigning.shared.kernelExecutablePath(auditToken: stale) == nil, "a token for an older process with the same PID gives no path")
     }
 
     @Test("the static entry points forward to the live default")

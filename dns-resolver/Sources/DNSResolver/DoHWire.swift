@@ -6,6 +6,16 @@ import Foundation
 // through Network.framework while the TLS handshake and the HTTP authority use the URL's host name, which URLSession cannot do.
 //
 
+extension URL {
+    /// Without the `{?dns}` or `{&dns}` of an RFC 8484 URI template, which resolvers are published with and a POST expands to nothing.
+    var withoutDNSTemplate: URL {
+        let variable = "(\\{|%7B)(\\?|&)dns(\\}|%7D)"
+        let text = absoluteString.replacingOccurrences(
+            of: variable, with: "", options: [.regularExpression, .caseInsensitive])
+        return text == absoluteString ? self : URL(string: text) ?? self
+    }
+}
+
 struct DoHRequestTarget: Equatable, Sendable {
     /// Host name as written in the URL, plus `:port` when it is not 443. Used for `:authority` and `Host`.
     let authority: String
@@ -13,11 +23,11 @@ struct DoHRequestTarget: Equatable, Sendable {
     let pathAndQuery: String
 
     init(url: URL) throws {
-        guard let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https", let host = parts.host, !host.isEmpty else {
-            throw ResolverError.invalidEndpoint
-        }
+        guard let parts = URLComponents(url: url.withoutDNSTemplate, resolvingAgainstBaseURL: false), url.scheme?.lowercased() == "https",
+            let host = url.host, !host.isEmpty
+        else { throw ResolverError.invalidEndpoint }
         let port = parts.port.map { $0 == 443 ? "" : ":\($0)" } ?? ""
-        authority = host.lowercased() + port
+        authority = (host.contains(":") ? "[\(host.lowercased())]" : host.lowercased()) + port
         var path = parts.percentEncodedPath.isEmpty ? "/" : parts.percentEncodedPath
         if let query = parts.percentEncodedQuery { path += "?" + query }
         guard path.utf8.allSatisfy({ $0 > 32 && $0 < 127 }) else { throw ResolverError.invalidEndpoint }

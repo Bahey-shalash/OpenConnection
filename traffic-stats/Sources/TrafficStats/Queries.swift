@@ -18,6 +18,11 @@ extension UserTrafficHistory {
         if let s = f.seenSince, c.lastSeen < s { return false }
         if let u = f.seenUntil, c.firstSeen > u { return false }
         if let m = f.minTotalBytes, c.totals.totalBytes < m { return false }
+        if let d = f.direction, c.facts.detail?.direction != d { return false }
+        if let t = f.text {
+            let names = [c.codeIdentity, c.host, c.address, c.domain, c.via, c.facts.detail?.assertedHostname]
+            return names.contains { $0?.localizedCaseInsensitiveContains(t) ?? false }
+        }
         return true
     }
 
@@ -78,7 +83,7 @@ extension UserTrafficHistory {
     /// tier's bucket size at the old edge.
     public func top(
         _ kind: CounterKind, windowSeconds: Int64?, metric: RankMetric = .totalBytes, limit: Int = 10,
-        now: Int64? = nil
+        now: Int64? = nil, keepingUnscored: Bool = false
     ) -> [RankedEntry] {
         let source: [UInt32: Counters]
         if let w = windowSeconds {
@@ -88,7 +93,7 @@ extension UserTrafficHistory {
             source = totals
         }
         var rows = source.compactMap { k, c -> RankedEntry? in
-            guard Self.kindOf(k) == kind, Self.score(c, metric) > 0 else { return nil }
+            guard Self.kindOf(k) == kind, keepingUnscored || Self.score(c, metric) > 0 else { return nil }
             return RankedEntry(name: name(of: k), counters: c)
         }
         rows.sort {

@@ -52,11 +52,13 @@ enum PolicyFileCommand {
     private static func read(_ path: String, _ ctx: CommandContext) throws -> Folder {
         let directory = (path as NSString).deletingLastPathComponent
         do {
-            let isPublicSuffix = ctx.env.publicSuffixTest() ?? { _ in false }
-            let contents = try PolicyFolder(try ctx.env.readFile(path), isPublicSuffix: isPublicSuffix) { try ctx.env.readListFile($0, directory) }
+            let contents = try PolicyFolder(try ctx.env.readFile(path), isPublicSuffix: isPublicSuffix(ctx)) { try ctx.env.readListFile($0, directory) }
             return Folder(path: path, contents: contents)
-        } catch let error as PolicyFileError { throw CLIError.failure("\(path) cannot be used:\n\(error)") }
+        } catch let error as PolicyFileError { throw CLIError.failure("\(path) cannot be used:", lines: error.problems) }
     }
+
+    /// Whether a name is one that stands for every site under it, as far as this copy of the tool can tell.
+    private static func isPublicSuffix(_ ctx: CommandContext) -> @Sendable (String) -> Bool { ctx.env.publicSuffixTest() ?? { _ in false } }
 
     /// The lines of a list that were not used, with the reason where one is known.
     static func rejected(_ list: PolicyFileList) -> [String] {
@@ -70,11 +72,11 @@ enum PolicyFileCommand {
 
     private static func check(_ folder: Folder, _ args: ParsedArguments, _ ctx: CommandContext) {
         for list in folder.lists {
-            var parts = ["\(list.names.count) names"]
-            if !list.repeatedLines.isEmpty { parts.append("\(list.repeatedLines.count) repeated lines") }
-            if list.removedByList > 0 { parts.append("\(list.removedByList) names taken out by its own @@ lines") }
+            var parts = [Format.count(list.names.count, "name")]
+            if !list.repeatedLines.isEmpty { parts.append(Format.count(list.repeatedLines.count, "repeated line")) }
+            if list.removedByList > 0 { parts.append("\(Format.count(list.removedByList, "name")) taken out by its own @@ lines") }
             ctx.out("\(list.source.id) (\(list.source.path)): " + parts.joined(separator: ", "))
-            show(rejected(list), as: "rejected", args, ctx)
+            show(rejected(list), as: ("rejected", "rejected"), args, ctx)
         }
         noteMissingSuffixes(ctx)
         ctx.out("Exceptions: \(folder.file.exceptions.count). Profiles: \(folder.file.profiles.keys.sorted().joined(separator: ", ")).")
@@ -85,7 +87,7 @@ enum PolicyFileCommand {
 
     /// What each list does with a name, decided by the matcher the DNS proxy uses, on the folder's own lists and profiles only.
     private static func look(up text: String, in folder: Folder, _ args: ParsedArguments, _ ctx: CommandContext) throws {
-        guard let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne) else { throw CLIError.usage("'\(text)' is not a host name") }
+        guard let name = HostArgument.name(text) else { throw CLIError.usage("'\(text)' is not a host name") }
         let profile = args.value("profile")
         if let profile, folder.file.profiles[profile] == nil { throw CLIError.failure("the policy file has no profile '\(profile)'") }
         let empty = Configuration(policy: Policy(rules: []))
@@ -132,14 +134,15 @@ enum PolicyFileCommand {
                 partlyUnblocked: plan.partlyUnblocked,
                 alsoAllowedByRules: try plan.allowedNames(in: snapshot.configuration, now: ctx.env.now()),
                 rejectedLines: Dictionary(uniqueKeysWithValues: plan.lists.map { ($0.list.source.id, $0.list.rejectedLines) }))
-            return ctx.out(try Format.json(report))
+            return ctx.raw(try Format.json(report))
         }
         let titles = try await GroupNames.load(from: service, for: snapshot.configuration.policy.groups ?? [])
         try PolicyFileReport(args: args, ctx: ctx, titles: titles).print(plan, snapshot)
         if plan.isEmpty { return }
         try await showRecentEffect(plan, snapshot, service, args, ctx)
         if folder.file.mode == .preview { return ctx.out("The mode is preview, so it cannot be applied.") }
-        ctx.out("Nothing was changed. To apply exactly this:\n  " + (try command(folder.path, plan)))
+        ctx.out("Nothing was changed. To apply exactly this:")
+        ctx.out("  " + (try command(folder.path, plan)))
     }
 
     /// Hosts that programs reached in the last week and that the lists would block from now on.
@@ -149,24 +152,30 @@ enum PolicyFileCommand {
         guard !plan.newlyBlocked.isEmpty else { return }
         var rows: [TrafficDestinationRow] = []
         let page = 1000
-        for offset in 0..<5 {
-            var query = TrafficDestinationsQuery(limit: page, offset: offset * page)
+        var readWhole = false
+        // One page more than is looked at tells whether anything is left.
+        for offset in 0...5 where !readWhole {
+            var query = TrafficDestinationsQuery(limit: offset < 5 ? page : 1, offset: offset * page)
             query.windowSeconds = 7 * 86_400
             query.outcome = .allowed
             guard let found = try? await service.trafficDestinations(query) else {
                 ctx.out("Effect on recent connections: the history cannot be read.")
                 return
             }
-            rows += found
-            if found.count < page { break }
+            if offset < 5 { rows += found }
+            readWhole = found.count < query.limit
         }
         let hosts = Set(try plan.newlyBlocked(among: rows.map(\.host), in: snapshot.configuration, profile: snapshot.activeProfileID, now: ctx.env.now()))
         // Two users can have reached the same host with one program.
         var listed = Set<String>()
         let affected = rows.filter { hosts.contains($0.host) }.map { "\($0.host) (\(($0.process as NSString).lastPathComponent))" }
             .filter { listed.insert($0).inserted }
-        show(affected, as: "reached in the last 7 days and blocked from now on", args, ctx)
-        if affected.isEmpty { ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.") }
+        show(affected, as: ("reached in the last 7 days and blocked from now on", "reached in the last 7 days and blocked from now on"), args, ctx)
+        if !readWhole {
+            ctx.out("The history of the last 7 days is too long to read whole: only the latest \(rows.count) entries were looked at.")
+        } else if affected.isEmpty {
+            ctx.out("Nothing in the last 7 days of history would have been blocked by the new names.")
+        }
     }
 
     private static func apply(_ folder: Folder, _ code: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -185,18 +194,21 @@ enum PolicyFileCommand {
             throw CLIError.failure("the changed lists are too long to send in one change (8 MiB)")
         }
         let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
-        let previous = try PolicyFile.exporting(managed, of: snapshot.configuration)
+        let previous = try PolicyFile.exporting(managed, of: snapshot.configuration, isPublicSuffix: isPublicSuffix(ctx))
         let previousPath = (folder.directory as NSString).appendingPathComponent(PolicyFolder.previousPath)
         try write(previous, to: PolicyFolder.previousPath, in: folder.directory, replacing: true, ctx)
         let result = try await service.updateConfiguration(change)
         ctx.out("Applied (revision \(result.revision)).")
         let back = try PolicyFolder(previous).plan(for: plan.applied(to: snapshot.configuration))
-        if !back.isEmpty { ctx.out("To go back:\n  " + (try command(previousPath, back))) }
+        if !back.isEmpty {
+            ctx.out("To go back:")
+            ctx.out("  " + (try command(previousPath, back)))
+        }
     }
 
     private static func plan(_ folder: Folder, _ snapshot: ConfigurationSnapshot) throws -> PolicyFilePlan {
         do { return try folder.contents.plan(for: snapshot.configuration) } catch let error as PolicyFileError {
-            throw CLIError.failure("\(folder.path) cannot be used:\n\(error)")
+            throw CLIError.failure("\(folder.path) cannot be used:", lines: error.problems)
         }
     }
     private static func command(_ path: String, _ plan: PolicyFilePlan) throws -> String {
@@ -216,15 +228,17 @@ enum PolicyFileCommand {
         guard !chosen.isEmpty else { throw CLIError.failure("no list came from a policy file; name blocklists with --list") }
         let export: PolicyFile.Export
         let titles = Dictionary(chosen.map { ($0, names.title($0)) }, uniquingKeysWith: { first, _ in first })
-        do { export = try PolicyFile.exporting(chosen, of: snapshot.configuration, titles: titles) } catch let error as PolicyFileError {
-            throw CLIError.failure("\(error)")
+        do {
+            export = try PolicyFile.exporting(chosen, of: snapshot.configuration, titles: titles, isPublicSuffix: isPublicSuffix(ctx))
+        } catch let error as PolicyFileError {
+            throw CLIError.failure(error.problems.first ?? "", lines: Array(error.problems.dropFirst()))
         }
         let folder = (path as NSString).deletingLastPathComponent
         for name in [(path as NSString).lastPathComponent] + export.file.lists.map(\.path) where try ctx.env.listFileExists(name, folder) {
             throw CLIError.failure("there is a file \(name) already; choose another folder")
         }
         try write(export, to: (path as NSString).lastPathComponent, in: folder, replacing: false, ctx)
-        ctx.out("Wrote \(path) and \(export.file.lists.count) lists beside it.")
+        ctx.out("Wrote \(path) and \(Format.count(export.file.lists.count, "list")) beside it.")
         for loss in export.losses { ctx.err("Not in the file: \(loss)") }
     }
     /// Writes the policy file as `path` below `folder` and its lists beside it.
@@ -233,9 +247,9 @@ enum PolicyFileCommand {
     }
 
     /// `items` below their count: the first ten, or all of them with `--verbose`.
-    static func show(_ items: [String], as title: String, _ args: ParsedArguments, _ ctx: CommandContext) {
+    static func show(_ items: [String], as title: (one: String, many: String), _ args: ParsedArguments, _ ctx: CommandContext) {
         guard !items.isEmpty else { return }
-        ctx.out("  \(items.count) \(title):")
+        ctx.out("  \(Format.count(items.count, title.one, title.many)):")
         let shown = args.flag("verbose") ? items : Array(items.prefix(10))
         for item in shown { ctx.out("    \(item)") }
         if shown.count < items.count { ctx.out("    and \(items.count - shown.count) more (--verbose shows all)") }

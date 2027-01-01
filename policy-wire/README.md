@@ -8,7 +8,7 @@ depends on this package; the clients depend on this package only, so none of the
 
 | Product | What it holds | Who imports it |
 |---|---|---|
-| `PolicyWire` | Every message type (`AgentWire`, `ConfigurationWire`, `ManagementWire`, `ProviderWire`, `LifecycleWire`, `DNSTelemetryWire`, `TrafficGeoWire`, `IdentityChangeWire`, `ProfileState`, `ChangeNotifications`), the RPC protocols, `ServiceReplyError` and the typed `ServiceFailure`, the parsed `ServiceSettings`, `ServiceLog`, `ServiceNames` and the authorization table (`ServiceAuthorization`: who may call each RPC of the three roles) | `PolicyService`, the app, the CLI, the filter and Endpoint Security extensions, the daemon |
+| `PolicyWire` | Every message type (`AgentWire`, `ConfigurationWire`, `ManagementWire`, `ProviderWire`, `LifecycleWire`, `DNSTelemetryWire`, `TrafficGeoWire`, `SeenPrograms`, `IdentityChangeWire`, `ProfileState`, `ChangeNotifications`), the RPC protocols, `ServiceReplyError` and the typed `ServiceFailure`, the parsed `ServiceSettings`, `ServiceLog`, `ServiceNames` and the authorization table (`ServiceAuthorization`: who may call each RPC of the three roles) | `PolicyService`, the app, the CLI, the filter and Endpoint Security extensions, the daemon |
 | `AgentClient` | The agent-role client the app and the CLI use to reach the daemon | the app, the CLI |
 | `PolicyWireTestSupport` | Fixed values for the golden files, shared with the `PolicyService` tests | tests only; never linked into a shipped target |
 

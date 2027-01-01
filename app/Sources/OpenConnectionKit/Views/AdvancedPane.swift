@@ -26,7 +26,7 @@ struct AdvancedPane: View {
                 CardSection("Rules") {
                     CheckBlock(
                         "Let me look over new rules",
-                        detail: "Rules you make from the Map, and answers that last forever, wait under New, with a blue dot.",
+                        detail: "Rules you write or import yourself, and answers that last forever, wait under New, with a blue dot.",
                         isOn: $store.settings.advanced.markNewRulesUnapproved)
                     CheckBlock(
                         "Let me look over new blocklist entries",
@@ -73,7 +73,11 @@ struct AdvancedPane: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay.")
+            Text(
+                """
+                Every choice in Settings goes back to how it was at the start. This cannot be undone. Your rules and profiles stay, and so does the \
+                answer for apps you have not decided about.
+                """)
         }
     }
     /// The two ways to keep and bring back everything, each with when to use it. Lists as text files are for experts, further down.
@@ -97,7 +101,7 @@ struct AdvancedPane: View {
                         + "password and saves a copy of what you have first.")
                 HStack {
                     BackupExportMenu() { exported = $0 }
-                    Button("Restore Backup…") { restoring = true }
+                    Button("Restore Backup…") { restoring = true }.disabled(settingsStore.editingLocked)
                 }
                 if let exported { Note(exported).spoken(exported) }
             }
@@ -132,7 +136,13 @@ struct AdvancedPane: View {
         (loadProblem, saved) = (nil, nil)
         do {
             try backup.loadRules(Data(contentsOf: url), name: url.lastPathComponent)
-        } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
+        } catch {
+            loadProblem = tr("Import failed: %@", errorText(error))
+            return
+        }
+        Task {
+            do { try await backup.confirmLoaded() } catch { loadProblem = tr("Import failed: %@", errorText(error)) }
+        }
     }
     /// A file from the Finder goes where its kind belongs.
     private func take(_ files: [URL]) {
@@ -209,6 +219,8 @@ struct EncryptionAndLoggingSection: View {
     @State private var busy = false
     var body: some View {
         VStack(alignment: .leading, spacing: 22) {
+            // Only an administrator may change what is here. Without this a refused change just jumped back.
+            if let problem = mirror.syncMessage { Banner(text: problem).spoken(tr(problem)) }
             CardSection("Encryption") {
                 DisclosureGroup("Change the Encryption Key", isExpanded: settingsStore.fold("key").moving(.standard)) { keyChange }
             }
@@ -258,7 +270,8 @@ struct EncryptionAndLoggingSection: View {
                 Button("Use New Key…") { confirming = true }.disabled(busy || key.isEmpty)
             }
             if let r = mirror.status.lastRecrypt {
-                Note(tr("Rewritten under “%@”: %@. Revision %lld.", r.keyIdentifier, r.rewritten.joined(separator: ", "), Int(r.revision)))
+                let names = r.rewritten.map(SettingsText.storeName).joined(separator: ", ")
+                Note(tr("Rewritten under “%@”: %@. Revision %lld.", r.keyIdentifier, names, Int(r.revision)))
             }
             Note("Only an administrator can do this.")
         }
@@ -287,6 +300,7 @@ private struct LoadResult: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Loaded \(loaded.fileName). Rules before: \(loaded.rulesBefore), now: \(loaded.rulesAfter).")
                 if loaded.changedProtection { Text("It also changed protection settings.").foregroundStyle(Theme.ask) }
+                ForEach(loaded.ownerNotes, id: \.self) { Text(verbatim: $0).foregroundStyle(Theme.ask) }
                 if settingsStore.editingLocked {
                     Text("Rule editing is off now. To go back, turn it on in Security.").foregroundStyle(Theme.ask)
                     Button("Open Security") { navigator.showSettings(.security) }.buttonStyle(.link)
@@ -310,8 +324,14 @@ private struct LoadResult: View {
         do {
             if confirmed { try backup.confirmGoBack() } else { try backup.goBack() }
             problem = nil
-            // The line with the button goes away with it.
-            if backup.loaded == nil { history.say(tr("Everything is as it was before the file was loaded.")) }
-        } catch { problem = errorText(error) }
+        } catch { return problem = errorText(error) }
+        // The line with the button went away, unless it asks first. It comes back when the service refuses.
+        guard backup.loaded == nil else { return }
+        Task {
+            do {
+                try await backup.confirmWentBack()
+                history.say(tr("Everything is as it was before the file was loaded."))
+            } catch { problem = errorText(error) }
+        }
     }
 }

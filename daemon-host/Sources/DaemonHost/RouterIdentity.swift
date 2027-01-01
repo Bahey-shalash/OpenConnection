@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import PolicyCore
 import SystemConfiguration
 
 /// Which device a network's router is. Homes and cafés share a handful of router addresses, and the hardware address tells them apart.
@@ -81,21 +82,10 @@ struct HardwareAddress: Hashable {
     /// Nil for bytes that are no such address, or that many routers share: then they would make two networks look like one, which is
     /// the very mistake the address is read for.
     init?(_ bytes: [UInt8]) {
-        guard bytes.count == 6, bytes[0] & 1 == 0, !Self.shared.contains(where: { bytes.starts(with: $0) }) else { return nil }
+        guard bytes.count == 6, bytes[0] & 1 == 0, !RouterHardwareAddress.isShared(bytes) else { return nil }
         text = bytes.map { String(format: "%02x", $0) }.joined(separator: ":")
     }
-    init?(text: String) {
-        let parts = text.split(separator: ":", omittingEmptySubsequences: false).map { $0.count <= 2 ? UInt8($0, radix: 16) : nil }
-        self.init(parts.compactMap { $0 })
-    }
-
-    private static let shared: [[UInt8]] = [
-        [0, 0, 0, 0, 0, 0],
-        // What the kernel shows instead of the real one to a program that may not see it.
-        [0x02, 0, 0, 0, 0, 0],
-        // Virtual routers (VRRP for IPv4 and IPv6, HSRP): the last byte is a group number, so unrelated companies have the same address.
-        [0, 0, 0x5e, 0, 0x01], [0, 0, 0x5e, 0, 0x02], [0, 0, 0x0c, 0x07, 0xac]
-    ]
+    init?(text: String) { self.init(RouterHardwareAddress.bytes(text)) }
 }
 
 /// The kernel's neighbour table (ARP for IPv4, NDP for IPv6) as `sysctl` returns it: one `rt_msghdr` after another, each followed by the socket

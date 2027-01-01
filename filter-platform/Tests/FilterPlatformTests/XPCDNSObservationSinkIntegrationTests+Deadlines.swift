@@ -31,7 +31,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     @Test("an observation over the cap is dropped without a call")
     func anObservationOverTheCapIsDroppedWithoutACall() async throws {
         let service = ScriptedProviderService()
-        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: ManualClock())
         defer { sink.invalidate() }
         let small = await sink.record(try observation(responseBytes: 100))
         #expect(small)
@@ -42,12 +42,50 @@ extension XPCDNSObservationSinkIntegrationTests {
         #expect(try #require(service.observations.first).count <= 262_144)
     }
 
+    /// A program asks for the IPv4 and the IPv6 address of a name at once. While the first of them made the connection to a service that had just
+    /// started, the others were dropped, and the connection to their address came without a name.
+    @Test("requests that come while the connection is made go out after it")
+    func requestsThatComeWhileTheConnectionIsMadeGoOutAfterIt() async throws {
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: ManualClock())
+        defer { sink.invalidate() }
+        let lookup = try observation(responseBytes: 100)
+        let accepted = await withTaskGroup(of: Bool.self) { group in
+            for _ in 0..<8 { group.addTask { await sink.record(lookup) } }
+            return await group.reduce(into: 0) { $0 += $1 ? 1 : 0 }
+        }
+        #expect(accepted == 8)
+        #expect(service.observations.count == 8)
+    }
+    @Test("requests that wait for a connection end with it", arguments: [true, false])
+    func requestsThatWaitForAConnectionEndWithIt(isInvalidated: Bool) async throws {
+        let service = ScriptedProviderService(ready: nil)
+        defer { service.invalidate() }
+        let clock = ManualClock()
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: clock)
+        defer { sink.invalidate() }
+        let lookup = try observation(responseBytes: 100)
+        let requests = (0..<4).map { _ in Task { await sink.record(lookup) } }
+        await clock.waitForSleepers(1)
+        if isInvalidated { sink.invalidate() }
+        let time = Task {
+            while !Task.isCancelled {
+                clock.advance(by: 0.2)
+                await Task.yield()
+            }
+        }
+        for request in requests { #expect(await request.value == false) }
+        time.cancel()
+        #expect(service.observations.isEmpty)
+    }
+
     /// Pins invariants.md X40: the stored settings may be as large as the service lets the whole settings object be, 262,144 bytes. A smaller
     /// limit here would let the service keep settings the proxy then never gets.
     @Test("stored settings are accepted up to the size the service stores and refused above")
     func storedSettingsAreCappedAtTheSizeTheServiceStores() async throws {
         let service = ScriptedProviderService()
-        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: ManualClock())
         defer { sink.invalidate() }
         service.settings = .reply(settingsJSON(totalBytes: 262_144), nil)
         let accepted = try await sink.storedProxySettings()

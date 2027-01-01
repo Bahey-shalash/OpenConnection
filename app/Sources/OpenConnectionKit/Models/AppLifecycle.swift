@@ -105,15 +105,25 @@ import PolicyCore
 
     /// Installs the shipped telemetry blocklists the first time (into the service's configuration when connected). Skipped
     /// when this build has no list files, and never repeated, so a list the person deleted stays deleted. Skipped too while that could not be
-    /// remembered, or every start would add the lists again.
+    /// remembered, or every start would add the lists again. Later starts bring the installed ones up to what a newer app ships.
     public func installBuiltInBlocklistsOnce(from directory: URL? = BuiltInBlocklists.bundledDirectory) {
-        guard !store.settings.general.builtInBlocklistsInstalled, store.mirror.savesSettings, !store.editingLocked, let directory,
+        guard store.mirror.savesSettings, !store.editingLocked, let directory,
             FileManager.default.fileExists(atPath: directory.appendingPathComponent(BuiltInBlocklists.catalogue[0].id + ".txt").path)
         else { return }
+        let installed = store.settings.general.builtInBlocklistsInstalled
         do {
-            try store.installMissingBuiltInBlocklists(from: directory)
-            store.settings.general.builtInBlocklistsInstalled = true
-        } catch { controls.notice = tr("The built-in telemetry blocklists could not be added: %@", errorText(error)) }
+            if installed {
+                try store.repository.refreshBuiltInBlocklists(from: directory)
+            } else {
+                try store.installMissingBuiltInBlocklists(from: directory)
+                store.settings.general.builtInBlocklistsInstalled = true
+            }
+        } catch {
+            controls.notice =
+                installed
+                ? tr("The built-in telemetry blocklists could not be updated: %@", errorText(error))
+                : tr("The built-in telemetry blocklists could not be added: %@", errorText(error))
+        }
     }
 
     /// Adds the ad list the welcome promised. It says when that fails, and the next start tries again.

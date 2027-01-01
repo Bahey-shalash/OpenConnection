@@ -16,6 +16,8 @@ enum WindowFitting {
         if let area { origin.y = min(max(origin.y, area.minY), max(area.maxY - size.height, area.minY)) }
         return CGRect(origin: origin, size: size)
     }
+    /// Whether something of the new content would be cut off as long as the window has its old size.
+    static func needsRoom(_ frame: CGRect, for target: CGRect) -> Bool { target.width > frame.width || target.height > frame.height }
 }
 
 private struct WindowFit: ViewModifier {

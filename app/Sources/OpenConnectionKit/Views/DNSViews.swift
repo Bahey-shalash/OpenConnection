@@ -3,6 +3,40 @@ import Charts
 import PolicyWire
 import PolicyCore
 
+/// How old the numbers of the page are, and why no new ones come.
+private struct ReportAge: View {
+    @Environment(DNSDashboardModel.self) private var dns
+    @Environment(Navigator.self) private var navigator
+    let proxyRuns: Bool
+    var body: some View {
+        Text(verbatim: dns.period(proxyRuns: proxyRuns)).font(.title3).foregroundStyle(.secondary)
+        if !proxyRuns {
+            BannerWithLink(text: "The DNS proxy is not running, so nothing new appears here.", button: "Open System…") {
+                navigator.open(.status())
+            }
+        } else if dns.stale {
+            Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.")
+        }
+    }
+}
+
+/// The page before the first lookup.
+private struct NoLookups: View {
+    @Environment(DNSDashboardModel.self) private var dns
+    @Environment(Navigator.self) private var navigator
+    let proxyRuns: Bool
+    var body: some View {
+        ContentUnavailableView {
+            Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
+        } description: {
+            Text(verbatim: dns.snapshot == nil ? dns.status : SettingsText.noLookups(proxyRuns: proxyRuns))
+        } actions: {
+            if !proxyRuns { Button("Open System…") { navigator.open(.status()) } }
+        }
+        .frame(maxWidth: .infinity, minHeight: 240)
+    }
+}
+
 /// What the DNS proxy did in its last two minutes: a few numbers and what it blocked. Everything technical waits under Details.
 struct DNSDashboardView: View {
     @Environment(DNSDashboardModel.self) private var dns
@@ -11,28 +45,20 @@ struct DNSDashboardView: View {
     @Environment(ChangeHistory.self) private var history
     @Environment(Navigator.self) private var navigator
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @State private var problem: String?
 
-    private var proxyRuns: Bool { activation.state(.dnsProxy).isActive }
+    /// macOS can list the proxy as on while the service has lost it.
+    private var proxyRuns: Bool { activation.shownState(.dnsProxy, protection: controls.protection).isActive }
     var body: some View {
         @Bindable var dns = dns
         ScrollView {
             VStack(alignment: .leading, spacing: 22) {
-                if dns.snapshot?.report != nil {
-                    Text("What your apps looked up in the last 2 minutes.").font(.title3).foregroundStyle(.secondary)
-                }
-                if dns.stale { Banner(text: "The DNS proxy has not reported for a while. These numbers may be old.") }
+                if dns.snapshot?.report != nil { ReportAge(proxyRuns: proxyRuns) }
                 if dns.reading, dns.snapshot == nil {
                     ProgressView().controlSize(.small).frame(maxWidth: .infinity, minHeight: 240)
                 } else if dns.snapshot?.report == nil {
-                    ContentUnavailableView {
-                        Label("No DNS activity", systemImage: "network.badge.shield.half.filled")
-                    } description: {
-                        Text(verbatim: dns.snapshot == nil ? dns.status : SettingsText.noLookups(proxyRuns: proxyRuns))
-                    } actions: {
-                        if !proxyRuns { Button("Open System…") { navigator.open(.status()) } }
-                    }
-                    .frame(maxWidth: .infinity, minHeight: 240)
+                    NoLookups(proxyRuns: proxyRuns)
                 } else {
                     summaryTiles
                     blockedCard
@@ -44,9 +70,11 @@ struct DNSDashboardView: View {
                     Button("DNS Settings…") { navigator.showSettings(.dns) }
                 }
                 // The empty page says it already.
-                if dns.snapshot != nil { Text(verbatim: dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled) }
+                if dns.snapshot != nil, proxyRuns || dns.status != DNSDashboardModel.live {
+                    Text(verbatim: dns.status).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
+                }
             }
-            .motion(.standard, value: dns.stale).motion(.quick, value: dns.summary?.queryCount)
+            .motion(.standard, value: dns.stale).motion(.standard, value: proxyRuns).motion(.quick, value: dns.summary?.queryCount)
             .padding(Theme.Spacing.pt24).frame(maxWidth: Theme.Width.column).frame(maxWidth: .infinity)
         }
         .alive()
@@ -85,7 +113,7 @@ struct DNSDashboardView: View {
         )
         .accessibilityElement(children: .combine)
     }
-    private static func ms(_ v: Double?) -> String { v.map { $0 < 10 ? String(format: "%.1f ms", $0) : String(format: "%.0f ms", $0) } ?? "–" }
+    private static func ms(_ v: Double?) -> String { v.map { SettingsText.milliseconds($0) } ?? "–" }
 
     @ViewBuilder private var summaryTiles: some View {
         if let s = dns.summary {
@@ -140,7 +168,8 @@ struct DNSDashboardView: View {
             }
             .onHover { dns.holdTop($0) }
             .onDisappear { dns.holdTop(false) }
-            RowSwitch(SettingsText.blockInDNS, isOn: Bindable(settingsStore).settings.dns.dnsBlocking).padding(.top, Theme.Spacing.pt4)
+            RowSwitch(SettingsText.blockInDNS, isOn: Bindable(settingsStore).settings.dns.dnsBlocking).changesSettings()
+                .padding(.top, Theme.Spacing.pt4)
         }
     }
     private func blockedRow(_ name: String, count: Int, ruleID: String?) -> some View {
@@ -280,7 +309,7 @@ struct DNSDashboardView: View {
                         ? "Steps in when the first server fails or takes longer than 200 ms."
                         : "Answers your exceptions and the names of a VPN or company network, without encryption."
             ).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            if let rate = c.successRate {
+            if let rate = c.successRate, let percent = c.successPercent {
                 VStack(alignment: .leading, spacing: 3) {
                     GeometryReader { box in
                         ZStack(alignment: .leading) {
@@ -288,19 +317,19 @@ struct DNSDashboardView: View {
                             Capsule().fill(Theme.allow).frame(width: box.size.width * rate)
                         }
                     }.frame(height: 6)
-                    Text("\(Int((rate * 100).rounded())) % succeeded").font(.caption2).foregroundStyle(.secondary)
+                    Text("\(percent) % succeeded").font(.caption2).foregroundStyle(.secondary)
                 }.accessibilityElement(children: .combine)
             }
             if let e = c.endpoint { ValueLine("Server", e).help(Text(verbatim: e)) }
             ValueLine("Completed", "\(c.completed)")
-            ValueLine("Succeeded", c.successRate.map { "\(c.succeeded) (\(Int(($0 * 100).rounded())) %)" } ?? "\(c.succeeded)")
+            ValueLine("Succeeded", c.successPercent.map { "\(c.succeeded) (\($0) %)" } ?? "\(c.succeeded)")
             ValueLine("Failed", "\(c.failed)")
             ValueLine("Average / slowest", "\(Self.ms(c.averageMilliseconds)) / \(Self.ms(c.maximumMilliseconds))")
             if c.kind == .secondary { ValueLine("Used as failover", "\(c.failovers)") }
             if c.running > 0 || c.aborted > 0 { ValueLine("Running / aborted", "\(c.running) / \(c.aborted)") }
             if let err = c.lastError {
                 Label {
-                    Text(err).lineLimit(3)
+                    Text(verbatim: err).lineLimit(3)
                 } icon: {
                     Image(systemName: "exclamationmark.triangle.fill")
                 }.font(.caption).foregroundStyle(Theme.deny)

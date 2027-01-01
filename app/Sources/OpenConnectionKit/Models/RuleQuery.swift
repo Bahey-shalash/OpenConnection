@@ -151,7 +151,8 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         in store: RuleRepository, item: RuleSidebarItem, search: String = "", changeKind: RecentChangeKind = .all, unusedPeriod: UnusedPeriod = .week,
         fileExists: (String) -> Bool = { FileManager.default.fileExists(atPath: $0) }
     ) -> [Rule] {
-        let ordinary: [Rule] = store.ordinaryRules.filter { !$0.isWaitingProposal }
+        let seconds = store.rules.secondIDs
+        let ordinary: [Rule] = store.ordinaryRules.filter { !$0.isWaitingProposal && !seconds.contains($0.id) }
         let now = store.now
         var result: [Rule]
         switch item {
@@ -175,28 +176,57 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         case .temporary: result = ordinary.filter { $0.lifetime?.isTemporary == true }
         case .denied: result = ordinary.filter { $0.action == .deny }
         case .proposed: result = store.proposals
-        case .group(let id), .blocklist(let id): result = Array(store.rules(inGroup: id))
+        case .group(let id): result = store.rules(inGroup: id).filter { !seconds.contains($0.id) }
+        case .blocklist(let id): result = Array(store.rules(inGroup: id))
         case .profile(let id): result = ordinary.filter { $0.profileID == id }
         case .maintenance(let kind): result = maintenance(kind, ordinary: ordinary, store: store, unusedPeriod: unusedPeriod, fileExists: fileExists)
         case .suggestion(let kind):
-            result = kind == .alertTimeout ? ordinary.filter { $0.notes?.contains(RuleRepository.alertTimeoutMarker) == true } : store.expiredTemporary
+            result =
+                kind == .alertTimeout
+                ? ordinary.filter { $0.notes?.contains(RuleRepository.alertTimeoutMarker) == true } : RuleList(store.expiredTemporary).firsts
         }
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !query.isEmpty {
-            result = result.filter { rule in
-                [
-                    RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "",
-                    rule.destination?.value ?? "", store.groupName(rule.groupID ?? "")
-                ]
-                .contains { $0.lowercased().contains(query) }
-            }
-        }
+        let query = needle(search)
+        if !query.isEmpty { result = result.filter { matches($0, query, groupName: store.groupName) } }
         switch item {
         case .recentlyUsed, .recentChanges: return result
         default:
+            // Without a program every rule has the same name, as the entries of a blocklist do, and there is nothing to sort.
+            guard result.contains(where: { $0.process != nil }) else { return result }
             return result.sorted {
                 RuleSummary.processName($0.process).localizedCaseInsensitiveCompare(RuleSummary.processName($1.process)) == .orderedAscending
             }
+        }
+    }
+
+    private static func needle(_ search: String) -> String { search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+    private static func matches(_ rule: Rule, _ query: String, groupName: (String) -> String) -> Bool {
+        // The sentence names only the first few of several sites.
+        let sites = rule.destination.map { $0.values ?? [$0.value ?? ""] } ?? []
+        return
+            ([RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.shownNotes ?? "", rule.process?.path ?? "", groupName(rule.groupID ?? "")]
+            + sites)
+            .contains { $0.lowercased().contains(query) }
+    }
+
+    /// Where in one group's rules the search finds something. A packed entry is read as it stands: its rule is not made, and its sentence is
+    /// put together from one made once for its kind.
+    static func places(in rules: RuleList, search: String, groupName: (String) -> String) -> [Int] {
+        let query = needle(search)
+        guard !query.isEmpty else { return Array(rules.indices) }
+        var sentences: [DestinationKind: [String]] = [:]
+        var names: [String: Bool] = [:]
+        let anyProgram = RuleSummary.processName(nil).lowercased().contains(query)
+        return rules.indices.filter { place in
+            guard let entry = rules.packedEntry(at: place) else { return matches(rules[place], query, groupName: groupName) }
+            let inName = names[entry.groupID] ?? groupName(entry.groupID).lowercased().contains(query)
+            names[entry.groupID] = inName
+            if anyProgram || inName || entry.value.lowercased().contains(query) { return true }
+            // A sign no rule holds stands where the value goes.
+            let parts =
+                sentences[entry.kind]
+                ?? RuleSummary.describe(Rule(id: "", action: .deny, destination: Destination(entry.kind, "\u{1}"))).components(separatedBy: "\u{1}")
+            sentences[entry.kind] = parts
+            return parts.joined(separator: entry.value).lowercased().contains(query)
         }
     }
 
@@ -207,8 +237,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         switch kind {
         case .invalid:
             return ordinary.filter { r in
-                guard let path = r.process?.path ?? r.helper?.path, path.hasPrefix("/") else { return false }
-                return !fileExists(path)
+                [r.process?.path, r.helper?.path].compactMap { $0 }.contains { $0.hasPrefix("/") && !fileExists($0) }
             }
         case .noIdentityCheck:
             return ordinary.filter { r in
@@ -216,14 +245,17 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
                 return p.codeIdentifier == nil && p.teamIdentifier == nil && p.requireTrustedSignature != true
             }
         case .redundant:
-            // Of identical rules, keep the oldest enabled copy (the one in force), or the oldest copy when none is enabled.
-            // Every other copy is listed: removing it changes no enforcement.
+            // Of identical rules, keep the oldest of those in force in the most places. Every other copy is listed when removing it changes
+            // no enforcement: one that holds in a profile where no kept copy does stays.
             let sorted = ordinary.sorted(by: { store.metadata(for: $0.id).createdAt < store.metadata(for: $1.id).createdAt })
             let keys = sorted.map(equivalenceKey)
-            var kept: [String: Int] = [:]
-            for (i, r) in sorted.enumerated() where r.enabled != false && kept[keys[i]] == nil { kept[keys[i]] = i }
-            for i in sorted.indices where kept[keys[i]] == nil { kept[keys[i]] = i }
-            return sorted.indices.filter { kept[keys[$0]] != $0 }.map { sorted[$0] }
+            let reaches = places(where: sorted, in: store)
+            var kept: [String: Set<String?>] = [:]
+            var listed: Set<Int> = []
+            for i in sorted.indices.sorted(by: { (reaches[$0].count, $1) > (reaches[$1].count, $0) }) {
+                if let held = kept[keys[i]], reaches[i].isSubset(of: held) { listed.insert(i) } else { kept[keys[i], default: []].formUnion(reaches[i]) }
+            }
+            return sorted.indices.filter(listed.contains).map { sorted[$0] }
         case .unused:
             let cutoff = store.now.addingTimeInterval(-unusedPeriod.rawValue)
             return ordinary.filter { r in
@@ -231,6 +263,17 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
                 if let used = m.lastUsedAt { return used < cutoff }
                 return m.createdAt < cutoff
             }
+        }
+    }
+    /// The profiles each rule holds in, nil standing for none: what its switch, its profile and its group leave of them.
+    @MainActor private static func places(where rules: [Rule], in store: RuleRepository) -> [Set<String?>] {
+        let all: [String?] = [nil] + store.profiles.map(\.id)
+        let groups = Dictionary((store.policy.groups ?? []).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return rules.map { rule in
+            let group = rule.groupID.flatMap { groups[$0] }
+            guard rule.enabled != false, group?.enabled != false else { return [] }
+            let off = Set(group?.disabledInProfiles ?? [])
+            return Set(all.filter { (rule.profileID == nil || rule.profileID == $0) && !($0.map(off.contains) ?? false) })
         }
     }
     /// Canonical form of a rule without its identity, enabled state and group, for finding duplicates.

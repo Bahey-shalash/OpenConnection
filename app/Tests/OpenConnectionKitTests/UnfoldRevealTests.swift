@@ -63,4 +63,24 @@ import Testing
         }
         #expect(scroll.documentVisibleRect.minY >= 190)
     }
+
+    @Test("a page that the keyboard scrolled up while a fold opens stays there")
+    func pageScrolledByKeyboardStays() async throws {
+        final class Page: NSView { override var isFlipped: Bool { true } }
+        let scroll = NSScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 300))
+        let page = Page(frame: CGRect(x: 0, y: 0, width: 300, height: 1000))
+        scroll.documentView = page
+        let fold = UnfoldReveal.Follower(frame: CGRect(x: 0, y: 280, width: 300, height: 20))
+        page.addSubview(fold)
+        fold.follow(1)
+        fold.setFrameSize(CGSize(width: 300, height: 200))
+        for _ in 0..<2_000 where scroll.documentVisibleRect.minY < 190 { await Task.yield() }
+        try #require(scroll.documentVisibleRect.minY >= 190)
+        // Page Up says nothing before it scrolls.
+        scroll.contentView.scroll(to: .zero)
+        scroll.reflectScrolledClipView(scroll.contentView)
+        page.setFrameSize(CGSize(width: 300, height: 1001))
+        for _ in 0..<2_000 { await Task.yield() }
+        #expect(scroll.documentVisibleRect.minY == 0)
+    }
 }

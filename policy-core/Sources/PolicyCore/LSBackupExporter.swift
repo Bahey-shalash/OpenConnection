@@ -47,7 +47,7 @@ struct LSBackupExporter {
         document.disabledDomainsInLists = domains.sorted()
         document.disabledHostNamesInLists = hosts.sorted()
         document.disabledIPAddressRangesInLists = ranges.sorted()
-        if differing {
+        if differing, !ext {
             findings.add(
                 .lossy, path: "groups", key: "disabledDomainsInLists",
                 "the backup keeps one disabled-entry list for all blocklists, but these blocklists disable different entries; the union was "
@@ -103,7 +103,8 @@ struct LSBackupExporter {
             document.cloneExtension = LSBackupCloneExtension(
                 mode: policy.mode ?? .interactive, filterEnabled: policy.filterEnabled, localNetworkAddresses: policy.localNetworkAddresses,
                 broadcastAddresses: policy.broadcastAddresses, groupsDisabledInProfiles: groupsDisabledInProfiles.isEmpty ? nil : groupsDisabledInProfiles,
-                listExceptions: listExceptions.isEmpty ? nil : listExceptions)
+                listExceptions: listExceptions.isEmpty ? nil : listExceptions,
+                disabledEntries: differing ? Dictionary(uniqueKeysWithValues: groups.filter(\.isBlocklist).map { ($0.id, .init($0)) }) : nil)
         } else {
             for id in groupsDisabledInProfiles.keys.sorted() {
                 findings.add(
@@ -243,24 +244,20 @@ struct LSBackupExporter {
         out.action = action
 
         // Processes
-        let trustedOnly =
-            rule.process.map {
-                $0.requireTrustedSignature == true && $0.path == nil && $0.codeIdentifier == nil && $0.teamIdentifier == nil && $0.identifyingProperty == nil
-            } ?? false
-        if trustedOnly {
-            if action == .allow {
-                out.requiresTrustedSignatureForAnyProcess = true
-            } else {
-                blockers.append(("process", "the trusted-signature requirement can only be stated for an allow rule"))
-            }
+        let trustedOnly = rule.process?.isAnyTrustedProgram == true
+        if trustedOnly, action == .allow {
+            out.requiresTrustedSignatureForAnyProcess = true
         } else {
             switch Self.processString(rule.process) {
             case .success(let value): out.process = value
-            case .failure(let problem): blockers.append(("process", problem.reason))
+            case .failure where options.includeCloneExtensions: (out.process, out.cloneProcess) = (LSBackupKeys.noProgram, rule.process)
+            case .failure(let problem):
+                blockers.append(("process", trustedOnly ? "the trusted-signature requirement can only be stated for an allow rule" : problem.reason))
             }
         }
         switch Self.processString(rule.helper) {
         case .success(let value): out.via = value
+        case .failure where options.includeCloneExtensions: (out.via, out.cloneHelper) = (LSBackupKeys.noProgram, rule.helper)
         case .failure(let problem): blockers.append(("helper", problem.reason))
         }
         if rule.requiresLocalIdentityBaseline == true {
@@ -285,8 +282,9 @@ struct LSBackupExporter {
             if values.isEmpty || names.count != values.count { blockers.append(("destination", "hostname is not representable")) }
             out.remote = rule.destination?.kind == .domain ? .domains(names) : .hosts(names)
         case .ip, .cidr:
-            if let set = try? IPAddressSet(rule.destination?.allValues ?? []) {
-                out.remote = .addresses(set.intervals.map(LSRulesSyntax.intervalString))
+            let specs = rule.destination?.allValues ?? []
+            if let set = try? IPAddressSet(specs), let ranges = LSRulesSyntax.intervalStrings(set) ?? (options.includeCloneExtensions ? specs : nil) {
+                out.remote = .addresses(ranges)
                 if rule.destination?.kind == .cidr {
                     findings.add(.normalized, path: path, key: "destination", scope: "cidr", "a CIDR block was written as an inclusive address range")
                 }
@@ -362,11 +360,21 @@ struct LSBackupExporter {
         if rule.presentation == nil {
             for (flag, extra) in [(rule.hideFromMonitor, LSBackupAction.hideFromMonitor), (rule.notify, .notify), (rule.playSound, .playSound)]
             where flag == true {
+                // Without the signature the entry would hide or announce the connections of every program.
+                guard !trustedOnly || options.includeCloneExtensions else {
+                    findings.add(
+                        .lossy, path: path, key: extra.word, scope: "trusted.\(extra.word)",
+                        "the \(extra.word) flag was dropped: such an entry cannot say that it is only for programs with a trusted signature")
+                    continue
+                }
                 var entry = out
                 entry.action = extra
                 entry.notificationActionCondition = nil
                 entry.cloneID = nil
-                entry.requiresTrustedSignatureForAnyProcess = nil
+                if trustedOnly {
+                    entry.requiresTrustedSignatureForAnyProcess = nil
+                    (entry.process, entry.cloneProcess) = (LSBackupKeys.noProgram, rule.process)
+                }
                 result.append(entry)
                 findings.add(
                     .note, path: path, key: extra.word, scope: "legacy.\(extra.word)",

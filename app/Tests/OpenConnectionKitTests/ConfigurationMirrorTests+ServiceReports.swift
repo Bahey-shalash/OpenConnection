@@ -63,4 +63,25 @@ extension ConfigurationMirrorTests {
         await store.mirror.setLogCategory("*", level: .off)
         #expect(store.mirror.status.logCategories.map(\.level) == [.off, .off])
     }
+
+    @Test("a service that started again shows the log levels it has now, and until then the card keeps what it read")
+    func logLevelsAreThoseOfTheServiceThatRuns() async throws {
+        func service(xpc level: String) async throws -> FakeBackend {
+            let backend = FakeBackend()
+            await backend.setLogs(try [FakeBackend.decode(["name": "xpc", "level": level, "subsystem": "org.example"])])
+            return backend
+        }
+        let store = makeStore()
+        await store.attach(try await service(xpc: "debug"))
+        await store.mirror.refreshLogCategories()
+        await store.mirror.refreshStatus()
+        #expect(store.mirror.status.logCategories.map(\.level) == [.debug])
+        store.mirror.suspendRemote()
+        #expect(store.mirror.status.logCategories.map(\.level) == [.debug])
+        await store.attach(try await service(xpc: "notice"))
+        #expect(store.mirror.status.logCategories.map(\.level) == [.notice])
+        let other = makeStore()
+        await other.attach(try await service(xpc: "debug"))
+        #expect(other.mirror.status.logCategories.isEmpty, "nobody has asked for them")
+    }
 }

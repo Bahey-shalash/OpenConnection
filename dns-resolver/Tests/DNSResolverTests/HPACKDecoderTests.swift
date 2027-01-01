@@ -99,3 +99,18 @@ struct HPACKDecoderTests {
         #expect(throws: HPACKError.headerListTooLarge) { try decoder.decode(block) }
     }
 }
+
+extension HPACKDecoderTests {
+    /// The server counts the bytes it sent. A byte that is not UTF-8 takes three as text, and a table counted by the text drops entries early.
+    @Test("the table is counted in the bytes sent, whatever they decode to")
+    func tableCountsTheBytesSent() throws {
+        func entry(_ value: [UInt8]) -> [UInt8] { [0x40, 1, UInt8(ascii: "x"), UInt8(value.count)] + value }
+        var decoder = HPACKDecoder()
+        let latin = [UInt8](repeating: UInt8(ascii: "a"), count: 16) + [0xe9]
+        // A table of 100 bytes holds exactly these two entries of 1 + 17 + 32.
+        _ = try decoder.decode([0x3f, 0x45] + entry(latin) + entry([UInt8](repeating: UInt8(ascii: "b"), count: 17)))
+        #expect(decoder.dynamicEntryCount == 2)
+        #expect(decoder.dynamicTableSize == 100)
+        #expect(try decoder.decode([0x80 | 63]).first?.value.hasPrefix("aaaa") == true)
+    }
+}

@@ -166,7 +166,7 @@ public final class AgentClient: @unchecked Sendable {
         return snapshot
     }
     public func hideHistory(flowID: String) async throws {
-        guard let id = UUID(uuidString: flowID), id.uuidString == flowID else { throw AgentClientError.invalidConfiguration }
+        guard HideRequest.isRowID(flowID) else { throw AgentClientError.invalidConfiguration }
         let data = try await request { proxy, reply in
             proxy.hide(flowID: flowID) { success in reply(Data([success ? 1 : 0]), nil) }
         }
@@ -225,7 +225,7 @@ public final class AgentClient: @unchecked Sendable {
         try await call { proxy, reply in proxy.ruleUsage(withReply: reply) }
     }
     public func hideConnections(flowIDs: [String]) async throws -> HideResult {
-        guard !flowIDs.isEmpty, flowIDs.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }) else { throw AgentClientError.invalidConfiguration }
+        guard !flowIDs.isEmpty, flowIDs.allSatisfy(HideRequest.isRowID) else { throw AgentClientError.invalidConfiguration }
         let payload = try WireCoding.encoder.encode(HideRequest(flowIDs: flowIDs))
         return try await call { proxy, reply in proxy.hideConnections(payload: payload, withReply: reply) }
     }

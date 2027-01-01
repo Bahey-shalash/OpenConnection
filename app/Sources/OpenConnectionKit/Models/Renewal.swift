@@ -37,11 +37,17 @@ struct RenewalNote: Codable, Equatable, Sendable {
     var footprint: UInt64
     /// Connections up to here had their notification or sound.
     var connectionsSeenUntil: Date?
+    /// Blocked connections up to here had their moment in the menu bar.
+    var blockedShownUpTo: Date?
     /// Blocklists whose failing updates were reported.
     var reportedLists: Set<String> = []
     /// The network this Mac is in, when the person put off the question about it.
     var networkDecidedLater: NetworkMatch?
     var pages = PageMemory()
+    /// What was typed for something new and not made yet. A form only shows it; nothing of it holds until the person saves.
+    var newRule: RuleDraft?
+    var newProfile: NewProfileForm?
+    var newGroup: NewGroupForm?
 }
 
 /// The note's file, next to the app's other files and as private. It exists only for the moment of the change.

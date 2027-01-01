@@ -183,6 +183,11 @@ extension EnvironmentValues {
 }
 
 extension View {
+    /// For one cell in every row of a `Table` that can get long. A row of exactly the standard height (24 pt, one line of text) is never given back
+    /// once it was on screen (macOS 27.3): scrolling a blocklist kept every row passed, hundreds of megabytes, and leaving the page then took seconds.
+    /// This makes the row 26 pt, as the app icon does in History.
+    func letsRowsBeReused() -> some View { frame(minHeight: 18) }
+
     /// A floating panel over the map: Liquid Glass on macOS 26, a translucent material before. The content brings the window's colour as its own
     /// ground: on clear glass the map's land and sea shone through small gray text (contrast 2.8 in the dark look, where 4.5 is needed). A tint of
     /// the glass is not enough, macOS drops it while the window is inactive. Small text on the panel uses `.quiet`.

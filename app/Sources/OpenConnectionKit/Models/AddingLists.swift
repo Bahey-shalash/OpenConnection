@@ -65,16 +65,7 @@ enum ListOffers {
     let history: ChangeHistory
     let lists: ListDownloader
 
-    /// A name that no group has yet: `wanted`, or `wanted` with a number.
-    func freeName(_ wanted: String) -> String {
-        var name = wanted
-        var number = 2
-        while repository.groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(name) == .orderedSame }) {
-            name = "\(wanted) \(number)"
-            number += 1
-        }
-        return name
-    }
+    func freeName(_ wanted: String) -> String { repository.freeName(wanted) }
 
     /// Returns the group of the new list.
     @discardableResult func add(

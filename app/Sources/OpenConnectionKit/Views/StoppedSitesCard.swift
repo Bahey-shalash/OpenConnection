@@ -19,7 +19,7 @@ struct StoppedSitesCard: View {
                     AllowMenu(connection: c)
                 }
                 .contentShape(Rectangle()).carries(.site(c.displayHost))
-                .contextMenu { SiteMenu(host: c.displayHost, app: c.processPath, ruleID: c.ruleID) }
+                .contextMenu { SiteMenu(SiteTarget.sites(of: [c])) }
             }
         }
         .motion(.standard, value: blocked.map(\.id)).holds($held, as: fresh)

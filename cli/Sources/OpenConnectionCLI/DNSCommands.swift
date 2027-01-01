@@ -44,10 +44,10 @@ enum DNSCommands {
         if args.flag("metrics") {
             let snapshot = try await service.dnsMetrics()
             if json {
-                ctx.out(try Format.json(snapshot))
+                ctx.raw(try Format.json(snapshot))
                 return
             }
-            ctx.out(metricsText(snapshot, zone: ctx.env.timeZone))
+            ctx.raw(metricsText(snapshot, zone: ctx.env.timeZone))
             return
         }
         var filter = DNSLogFilter()
@@ -77,13 +77,16 @@ enum DNSCommands {
         repeat {
             let result = try await service.dnsLog(filter, limit: limit)
             if json && !stream {
-                ctx.out(try Format.json(result.entries))
+                ctx.raw(try Format.json(result.entries))
             } else {
-                for entry in result.entries { ctx.out(json ? try Format.json(entry, pretty: false) : text(entry, zone: ctx.env.timeZone)) }
+                for entry in result.entries {
+                    if json { ctx.raw(try Format.json(entry, pretty: false)) } else { ctx.out(text(entry, zone: ctx.env.timeZone)) }
+                }
             }
             printed += result.entries.count
             if result.missed > 0, !warnedGap {
-                ctx.err("note: \(result.missed) entries were dropped from the service's buffer before they could be read")
+                let lost = Format.count(result.missed, "entry", "entries")
+                ctx.err("note: \(lost) dropped from the service's buffer before anyone read \(result.missed == 1 ? "it" : "them")")
                 warnedGap = true
             }
             // Follow from here on. A full page after a cursor is the oldest part of what is new, so the next one starts at its end;
@@ -93,16 +96,19 @@ enum DNSCommands {
             filter.since = nil
             if more { continue }
             polls += 1
-            if !stream {
-                if printed == 0 {
+            if printed == 0, polls == 1 {
+                // Without the proxy nothing is recorded, however often one asks or however long one follows.
+                if try await service.filterVerification().dnsProxyConnected == false {
+                    ctx.err("No entries. The DNS proxy is not connected, so no DNS queries are recorded.")
+                } else if !stream {
                     ctx.err(
                         "No entries. The service records DNS queries only while somebody watches; this request switched recording on for about two "
                             + "minutes. Run it again, or use --stream."
                     )
                 }
-                break
             }
-            if maxPolls.map({ polls >= $0 }) ?? false { break }
+            if !stream { break }
+            if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
     }
@@ -123,6 +129,12 @@ enum DNSCommands {
         return line + Format.systemAccount(e.userID)
     }
 
+    /// Whole percent. 100% and 0% mean all and none, as on the app's DNS page: rounding must not say either of a server that is close to it.
+    static func successRate(_ succeeded: Int, of completed: Int) -> String {
+        guard completed > 0 else { return "-" }
+        let percent = Int((100 * Double(succeeded) / Double(completed)).rounded())
+        return "\(succeeded == completed || succeeded == 0 ? percent : min(max(percent, 1), 99))%"
+    }
     static func metricsText(_ snapshot: DNSMetricsSnapshot, zone: TimeZone) -> String {
         guard let report = snapshot.report else { return "No metrics yet: the DNS proxy has not reported to the service." }
         var lines: [String] = []
@@ -134,6 +146,7 @@ enum DNSCommands {
                 + "\(s.formatErrorCount), not implemented \(s.notImplementedCount), dropped \(s.droppedCount), truncated \(s.truncatedCount), aborted "
                 + "\(s.abortionCount), running \(s.runningCount)"
         )
+        if let blocked = s.blockedCount { lines.append("  blocked by rules \(blocked)") }
         lines.append("  routes: base \(s.baseRouteCount), profile \(s.profileRouteCount), exception \(s.exceptionRouteCount)")
         if !s.queriesByProtocol.isEmpty {
             lines.append("  by protocol: " + s.queriesByProtocol.sorted { $0.key < $1.key }.map { "\($0.key) \($0.value)" }.joined(separator: ", "))
@@ -146,7 +159,7 @@ enum DNSCommands {
             guard let m = card else { continue }
             lines.append("")
             lines.append("\(title): \(m.endpoint ?? "unknown")\(m.dnsProtocol.map { " (\($0.rawValue))" } ?? "")")
-            let rate = m.completionCount > 0 ? String(format: "%.0f%%", 100 * Double(m.successCount) / Double(m.completionCount)) : "-"
+            let rate = successRate(m.successCount, of: m.completionCount)
             lines.append(
                 "  completed \(m.completionCount), succeeded \(m.successCount) (\(rate)), failed \(m.failureCount), aborted \(m.abortionCount)"
                     + (m.secondaryUsageCount > 0 ? ", secondary used \(m.secondaryUsageCount)" : ""))
@@ -158,10 +171,10 @@ enum DNSCommands {
             if let last = m.lastCompletionDate { lines.append("  last lookup \(Format.timestamp(last, zone: zone))") }
             if let error = m.lastError { lines.append("  last failure: \(error)" + (m.lastErrorDate.map { " at \(Format.timestamp($0, zone: zone))" } ?? "")) }
             if m.consecutiveOutcomeCount > 0, let ok = m.lastOutcomeSucceeded {
-                lines.append("  \(m.consecutiveOutcomeCount) \(ok ? "successes" : "failures") in a row")
+                lines.append("  \(Format.count(m.consecutiveOutcomeCount, ok ? "success" : "failure", ok ? "successes" : "failures")) in a row")
             }
             if let http = m.transportMetrics?.httpVersion { lines.append("  HTTP version \(http)") }
         }
-        return lines.joined(separator: "\n")
+        return lines.map(Format.printable).joined(separator: "\n")
     }
 }

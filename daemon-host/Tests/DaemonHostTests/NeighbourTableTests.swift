@@ -71,10 +71,14 @@ struct NeighbourTableTests {
     @Test("an address many routers share is none")
     func sharedAddressesAreNone() {
         for bytes: [UInt8] in [
-            [0, 0, 0, 0, 0, 0], [0xff, 0xff, 0xff, 0xff, 0xff, 0xff], [2, 0, 0, 0, 0, 0], [0, 0, 0x5e, 0, 1, 7], [0, 0, 0x5e, 0, 2, 7], [0, 0, 0x0c, 7, 0xac, 1]
+            [0, 0, 0, 0, 0, 0], [0xff, 0xff, 0xff, 0xff, 0xff, 0xff], [2, 0, 0, 0, 0, 0],
+            [0, 0, 0x5e, 0, 1, 7], [0, 0, 0x5e, 0, 2, 7], [0, 0, 0x0c, 7, 0xac, 1],
+            // The newer HSRP (IPv4 and IPv6) and GLBP, which number their routers the same way everywhere.
+            [0, 0, 0x0c, 0x9f, 0xf0, 1], [0, 0, 0x0c, 0x9f, 0xff, 0xff], [0, 5, 0x73, 0xa0, 0, 1], [0, 7, 0xb4, 0, 1, 1]
         ] {
             #expect(read(entry(mac: bytes)) == nil, "\(bytes)")
         }
+        #expect(HardwareAddress(text: "00:00:0c:9f:00:01") != nil, "outside the range HSRP uses")
         #expect(HardwareAddress(text: "0:1c:42:a:b:c")?.text == "00:1c:42:0a:0b:0c")
         for text in ["", "0:1c:42:a:b", "0:1c:42:a:b:c:d", "0:1c:42:a:b:xyz", "0:1c:42:a::c"] { #expect(HardwareAddress(text: text) == nil, "\(text)") }
     }

@@ -139,6 +139,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
     func trafficNewActivity(payload: Data, withReply reply: @escaping Reply) {
         run(.trafficNewActivity, reply, payload: payload) { [trafficCalls] in try await trafficCalls.newActivity(payload) }
     }
+    func seenPrograms(payload: Data, withReply reply: @escaping Reply) {
+        run(.seenPrograms, reply, payload: payload) { [trafficCalls] in try await trafficCalls.seenPrograms(payload) }
+    }
     func eraseHistory(payload: Data, withReply reply: @escaping Reply) {
         run(.eraseHistory, reply, payload: payload) { [trafficCalls] in try await trafficCalls.eraseHistory(payload) }
     }
@@ -226,8 +229,9 @@ final class AgentEndpoint: NSObject, AgentRPC, Sendable {
         }
     }
     func hide(flowID: String, withReply reply: @escaping @Sendable (Bool) -> Void) {
-        guard binding.holdsForCurrentMessage(), trafficCalls.traffic != nil, let id = UUID(uuidString: flowID), id.uuidString == flowID, operations.begin()
-        else { return reply(false) }
+        guard binding.holdsForCurrentMessage(), trafficCalls.traffic != nil, HideRequest.isRowID(flowID), operations.begin() else {
+            return reply(false)
+        }
         Task { [trafficCalls, authority] in
             defer { operations.end() }
             let hidden = try? await authority.admitted(.hide) { Data([await trafficCalls.hide(flowID: flowID) ? 1 : 0]) }

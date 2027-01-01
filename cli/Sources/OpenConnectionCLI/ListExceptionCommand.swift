@@ -46,7 +46,7 @@ enum ListExceptionCommand {
 
     private static func add(_ text: String, _ args: ParsedArguments, _ ctx: CommandContext) async throws {
         guard !args.all("list").isEmpty else { throw CLIError.usage("--add needs --list: an exception is made for chosen blocklists") }
-        guard let name = HostnameNormalizer.aceName(text, trailingDot: .stripOne), name.contains("."), !PolicyValidator.isValid(Destination(.ip, name)) else {
+        guard let name = HostArgument.name(text), name.contains("."), !PolicyValidator.isValid(Destination(.ip, name)) else {
             throw CLIError.usage("'\(text)' is not a host name")
         }
         let expiry = try args.value("until").map { try Format.parseDate($0, zone: ctx.env.timeZone) }
@@ -116,11 +116,11 @@ enum ListExceptionCommand {
             }
         }
         if args.flag("json") {
-            ctx.out(try Format.json(rows))
+            ctx.raw(try Format.json(rows))
         } else if rows.isEmpty {
             ctx.out("No list exceptions.")
         } else {
-            ctx.out(
+            ctx.raw(
                 Format.table(
                     ["ID", "NAME", "LIST", "PROFILES", "UNTIL"],
                     rows.map { row in

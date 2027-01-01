@@ -6,7 +6,7 @@ import Testing
 
 /// The lookups kept for a service that starts anew: how many, in which order, and how old they say they are.
 struct RecentAnswersTests {
-    private let start = Date(timeIntervalSince1970: 1_800_000_000)
+    private let start: TimeInterval = 5_000
     private func answer(_ host: String, id: UInt8 = 1, by program: UInt8 = 7, address: UInt8 = 9, padding: Int = 0) -> DNSObservationEnvelope {
         var query = DNS.query(host)
         query[query.startIndex + 1] = id
@@ -20,9 +20,9 @@ struct RecentAnswersTests {
     func ages() {
         let answers = RecentAnswers()
         answers.keep(answer("a.example"), at: start)
-        answers.keep(answer("b.example"), at: start.addingTimeInterval(40))
-        #expect(answers.all(at: start.addingTimeInterval(60)).map(\.secondsAgo) == [60, 20])
-        #expect(answers.all(at: start).map(\.secondsAgo) == [0, 0], "the clock was set back")
+        answers.keep(answer("b.example"), at: start + 40)
+        #expect(answers.all(at: start + 60).map(\.secondsAgo) == [60, 20])
+        #expect(answers.all(at: start).map(\.secondsAgo) == [0, 0])
     }
 
     @Test("a repeated lookup takes the place of the one before, and another program's does not")

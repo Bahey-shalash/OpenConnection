@@ -11,17 +11,21 @@ struct AppsView: View {
     @Binding var selection: String?
     var open: (MainDestination) -> Void
     @State private var addingApp = false
+    @State private var pointerOnList = false
     @FocusState private var searching: Bool
     @FocusState private var listFocused: Bool
 
     var body: some View {
         let all = apps.entries
-        let shown = apps.rows(of: all)
+        let shown = apps.listed
         HSplitView {
             list(all: all, shown: shown).frame(minWidth: 270, idealWidth: 320, maxWidth: 420, maxHeight: .infinity).focusSection()
             Group {
                 if let path = selection, let entry = all.first(where: { $0.path == path }) {
                     AppDetailView(entry: entry, open: open)
+                } else if apps.isAwaitingPlaces {
+                    // The chosen app may be among those that are read again after the page was away.
+                    Color.clear
                 } else {
                     ContentUnavailableView(
                         "Choose an App", systemImage: "square.grid.2x2", description: Text("See where it connects, and decide what it may do."))
@@ -44,7 +48,7 @@ struct AppsView: View {
         .onAppear {
             if selection == nil { selection = apps.selected }
         }
-        .onDisappear { apps.hold(false) }
+        .modifier(StillWhileAimedAt(holding: pointerOnList || selection != nil, rows: shown.map(\.id), left: { pointerOnList = false }))
         .onChange(of: selection, initial: true) { _, new in if let new { apps.selected = new } }
         // The strip's words change with every undo, so the standings are read again at once.
         .task(id: apps.token + (selection ?? "") + String(history.said?.id ?? 0)) {
@@ -54,7 +58,10 @@ struct AppsView: View {
     }
 
     private func add(_ app: String) {
-        if let path = apps.show(app: app) { Motion.run(.lively) { selection = path } }
+        guard let path = apps.show(app: app) else { return }
+        // The app that was just brought in takes its place in the order, not the end of the held one.
+        apps.hold(false)
+        Motion.run(.lively) { selection = path }
     }
 
     private func list(all: [AppEntry], shown: [AppEntry]) -> some View {
@@ -64,18 +71,29 @@ struct AppsView: View {
             ScrollViewReader { scroll in
                 List(shown, selection: $selection) { e in row(e).tag(e.path) }
                     .listStyle(.inset).accessibilityLabel("Apps").focused($listFocused).alive()
-                    .onHover { apps.hold($0) }
+                    .onHover { pointerOnList = $0 }
                     .onAppear { if let selection { scroll.scrollTo(selection) } }
                     .onChange(of: selection) { _, new in if let new { scroll.scrollTo(new) } }
+                    .onChange(of: apps.isAwaitingPlaces) { _, waits in
+                        // A turn later the list has its rows.
+                        if !waits, let selection { Task { scroll.scrollTo(selection) } }
+                    }
                     .replaced(when: shown.isEmpty) {
                         if all.isEmpty {
-                            ContentUnavailableView(
-                                "No Apps Yet", systemImage: "square.grid.2x2",
-                                description: Text("Every app that connects shows up here, with the sites it talks to."))
+                            if !apps.isAwaitingPlaces {
+                                ContentUnavailableView(
+                                    "No Apps Yet", systemImage: "square.grid.2x2",
+                                    description: Text("Every app that connects shows up here, with the sites it talks to."))
+                            }
                         } else {
                             ContentUnavailableView("No Matching Apps", systemImage: "magnifyingglass")
                         }
                     }
+            }
+            if let note = apps.cutNote {
+                Divider()
+                Text(verbatim: note).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(Theme.Spacing.pt10)
             }
         }
         // Its own rows are in it already: taking one back would only clear the search and the filter.
@@ -144,6 +162,25 @@ struct AppsView: View {
     }
 }
 
+/// Nothing moves while the pointer is on the list or an app is picked. Leaving the page lets the order follow again.
+private struct StillWhileAimedAt: ViewModifier {
+    @Environment(AppsScreenModel.self) private var apps
+    let holding: Bool
+    let rows: [String]
+    let left: () -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .onDisappear {
+                left()
+                apps.hold(false)
+            }
+            .onChange(of: holding, initial: true) { _, holds in apps.hold(holds) }
+            // Held again after the search, the filter or the order was changed, and once the list has its rows.
+            .onChange(of: rows) { if holding { apps.hold(true) } }
+    }
+}
+
 /// Text put where Command-V finds it.
 enum Pasteboard {
     @MainActor static func copy(_ text: String) {
@@ -174,7 +211,7 @@ struct AppDetailView: View {
                     header
                     access
                     changes
-                    PageCard("Sites") {
+                    PageCard("Sites", lazy: true) {
                         Text(verbatim: tr("%@ in total", ByteFormat.file(entry.bytes))).font(.callout).foregroundStyle(.secondary)
                     } content: {
                         if entry.places.isEmpty { EmptyRow("It has not connected anywhere yet. What you choose above holds when it does.") }
@@ -256,21 +293,17 @@ struct AppDetailView: View {
 
     private var access: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text("When this app connects").font(.headline).accessibilityAddTraits(.isHeader)
-                if let access = standing?.access {
-                    HStack(spacing: 4) {
-                        Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
-                        MorphingText(access.title)
-                    }
-                    .font(.callout.weight(.medium)).foregroundStyle(access.action.tint).motion(.word, value: access.title)
+            // In the smallest window both do not fit beside each other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    accessTitle
+                    Spacer(minLength: 8)
+                    accessChoice
                 }
-                Spacer(minLength: 8)
-                SegmentedChoice(
-                    "When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } }),
-                    options: [(.ask, tr("Ask")), (.allow, tr("Allow")), (.block, tr("Block"))]
-                )
-                .fixedSize().disabled(settingsStore.editingLocked || standing == nil)
+                VStack(alignment: .leading, spacing: 10) {
+                    accessTitle
+                    accessChoice
+                }
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -283,6 +316,25 @@ struct AppDetailView: View {
             }
         }
         .padding(Theme.Spacing.pt16).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
+    }
+    private var accessTitle: some View {
+        HStack(spacing: 12) {
+            Text("When this app connects").font(.headline).accessibilityAddTraits(.isHeader)
+            if let access = standing?.access {
+                HStack(spacing: 4) {
+                    Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
+                    MorphingText(access.title)
+                }
+                .font(.callout.weight(.medium)).foregroundStyle(access.action.tint).motion(.word, value: access.title)
+            }
+        }
+    }
+    private var accessChoice: some View {
+        SegmentedChoice(
+            "When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } }),
+            options: [(.ask, tr("Ask")), (.allow, tr("Allow")), (.block, tr("Block"))]
+        )
+        .fixedSize().disabled(settingsStore.editingLocked || standing == nil)
     }
     /// Nobody decided about it, and it is allowed because Apple made it, which is a setting.
     private var allowedAsApple: Bool {
@@ -308,13 +360,15 @@ struct AppDetailView: View {
     private func place(_ r: DestinationRecord) -> some View {
         let status = apps.placeStatuses[r.key]
         let withApp = standing?.stopsWholeApp(status?.kind) == true
-        let facts = [DestinationsScreenModel.place(r), r.lastSeen.formatted(.relative(presentation: .named))]
+        let origin = r.country?.isEmpty == false ? [DestinationsScreenModel.place(r)] : []
+        let facts = origin + [r.lastSeen.formatted(.relative(presentation: .named))]
         return HStack(spacing: 10) {
             Text(verbatim: r.country.map(DestinationsScreenModel.flag) ?? "").frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: r.destination).lineLimit(1).truncationMode(.middle).help(r.destination)
+                // Never cut: the last words say why the site is stopped.
                 Text(verbatim: (facts + (withApp ? [tr("stopped with the whole app")] : [])).joined(separator: " · ")).font(.callout)
-                    .foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
@@ -357,8 +411,6 @@ struct AppDetailView: View {
             }
         }
         Divider()
-        Button("Block for Every App") {
-            history.perform(tr("Block for Every App"), saying: tr("%@ is blocked for every app", r.destination)) { apps.blockForEveryApp(r) }
-        }
+        Button("Block for Every App") { apps.blockForEveryApp(r, history: history) }
     }
 }

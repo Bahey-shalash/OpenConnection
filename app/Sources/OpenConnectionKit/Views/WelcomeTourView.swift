@@ -27,6 +27,8 @@ struct TourPresetChoice: Equatable {
     private(set) var isMade = false
     /// "Block ads too". Nil until the page came up, or when the list is there already and the page does not ask.
     var blocksAds: Bool?
+    /// The welcome asked for the list at some point, so unticking it again has to take it away.
+    private var askedForAds = false
     mutating func pick(_ preset: FirewallPreset) { picked = preset }
     /// The first time, the calm choice and the ad list are ticked. They count only when the person goes on and has them before their eyes.
     @MainActor mutating func begin(in repository: RuleRepository) {
@@ -40,10 +42,23 @@ struct TourPresetChoice: Equatable {
     /// The background service may have answered while the page was open, and hold rules. Then nothing is changed.
     @MainActor mutating func make(in repository: RuleRepository, history: ChangeHistory) {
         guard isOffered(by: repository) else { return }
-        if let blocksAds, (try? repository.guardEditing()) != nil { repository.settings.general.adListWanted = blocksAds }
+        if let blocksAds, (try? repository.guardEditing()) != nil {
+            repository.settings.general.adListWanted = blocksAds
+            if blocksAds { askedForAds = true }
+        }
         guard let picked else { return }
         isMade = true
         history.use(picked, in: repository)
+    }
+    /// Brings the lists in line with the box. A list that could not be added is still wished for, and comes the next time the service connects.
+    /// Says why one that was to go is still there.
+    @MainActor func settleAdList(in mirror: ConfigurationMirror) async -> String? {
+        guard askedForAds, blocksAds == false else {
+            try? await mirror.addWantedAdList()
+            return nil
+        }
+        do { try await mirror.removeAdList() } catch { return tr("The list that blocks ads could not be removed: %@", errorText(error)) }
+        return nil
     }
 }
 
@@ -63,16 +78,23 @@ struct WelcomeTourView: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(\.dismiss) private var dismiss
     @State private var page: Int
     @State private var choice = TourPresetChoice()
     @State private var reviewingApps = false
+    /// The ad list being added or removed. The next change waits for it, so that a quick Back and Continue ends as the box says.
+    @State private var adList: Task<Void, Never>?
+    /// Why the ad list is still there although its box was unticked.
+    @State private var adListProblem: String?
     /// Which way the steps move: forward from the right, back from the left.
     @State private var forward = true
     /// `page` is the step to begin with.
     init(page: Int = 0) { _page = State(initialValue: page) }
     private var pages: [Page] { choice.isOffered(by: repository) ? [.welcome, .preset, .turnOn] : [.welcome, .turnOn] }
-    private var shown: Page { pages[min(page, pages.count - 1)] }
+    /// The middle step goes away when the service turns out to have rules, also while a later one shows.
+    private var current: Int { TourPage.turned(page, by: 0, count: pages.count) }
+    private var shown: Page { pages[current] }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -92,12 +114,12 @@ struct WelcomeTourView: View {
             HStack(spacing: 10) {
                 steps
                 Spacer()
-                if page > 0 { Button("Back") { go(page - 1) } } else { Button("Skip", action: leave) }
+                if current > 0 { Button("Back") { go(current - 1) } } else { Button("Skip", action: leave) }
                 forwardButton
             }
             .controlSize(.large).padding(Theme.Spacing.pt14)
         }
-        .frame(width: 620, height: 560)
+        .frame(width: 620, height: 590)
         .sheet(isPresented: $reviewingApps) { InstalledAppsSheet() }
     }
     /// One button for the way on, whose word changes with the step.
@@ -107,7 +129,7 @@ struct WelcomeTourView: View {
         let skips = isLast && !activation.canRunFilter
         let word = skips ? tr("Set Up Later") : isLast ? tr("Done") : tr("Continue")
         return Button {
-            if isLast { leave() } else { go(page + 1) }
+            if isLast { leave() } else { go(current + 1) }
         } label: {
             MorphingText(word)
         }
@@ -121,12 +143,12 @@ struct WelcomeTourView: View {
     private var steps: some View {
         HStack(spacing: 6) {
             ForEach(pages.indices, id: \.self) { i in
-                Capsule().fill(i == page ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == page ? 20 : 8, height: 8)
+                Capsule().fill(i == current ? Color.accentColor : Color.secondary.opacity(0.3)).frame(width: i == current ? 20 : 8, height: 8)
                     // A dot is small, so the click counts around it too.
-                    .padding(.vertical, Theme.Spacing.pt8).contentShape(Rectangle()).onTapGesture { turn(i - page) }
+                    .padding(.vertical, Theme.Spacing.pt8).contentShape(Rectangle()).onTapGesture { turn(i - current) }
             }
         }
-        .readsAs(tr("Step %lld of %lld", page + 1, pages.count))
+        .readsAs(tr("Step %lld of %lld", current + 1, pages.count))
     }
     private var arrowKeys: some View {
         HStack(spacing: 0) {
@@ -140,16 +162,21 @@ struct WelcomeTourView: View {
         }.frame(width: 0, height: 0).opacity(0).accessibilityHidden(true)
     }
     private func turn(_ step: Int) {
-        let next = TourPage.turned(page, by: step, count: pages.count)
-        if next != page { go(next) }
+        let next = TourPage.turned(current, by: step, count: pages.count)
+        if next != current { go(next) }
     }
     private func go(_ next: Int) {
-        forward = next > page
+        forward = next > current
         // Going on is the person's word for what is ticked.
         if shown == .preset, forward {
             choice.make(in: repository, history: history)
             // With the service here already. Otherwise, and after a failure, it is added when the service comes.
-            Task { try? await mirror.addWantedAdList() }
+            adList = Task { [choice, adList] in
+                await adList?.value
+                adListProblem = await choice.settleAdList(in: mirror)
+                // The box says what is so, and unticking it again tries again.
+                if adListProblem != nil { self.choice.blocksAds = true }
+            }
         }
         Motion.run(.standard) { page = next }
         // The cursor stays on the button that turned the page.
@@ -207,35 +234,41 @@ struct WelcomeTourView: View {
             }
             .padding(.horizontal, Theme.Spacing.pt14).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
             if activation.canRunFilter {
-                Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
-                    .spoken(tr("Everything is running."))
+                if allAnswer {
+                    Label("Everything is running.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow).transition(.card)
+                        .spoken(tr("Everything is running."))
+                }
                 // Rules made before the service is there would not reach it.
                 if repository.preset == .strict, mirror.isRemote { strictOffer.transition(.card) }
             } else {
-                // One button: once macOS waits for the person's word, it turns into the way there.
-                HStack(spacing: 12) {
-                    Button {
-                        if waits { activation.openApprovalSettings() } else { Task { await activation.activateRequired() } }
-                    } label: {
-                        MorphingText(waits ? tr("Open System Settings") : tr("Turn On"))
-                    }
-                    .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(!waits && !activation.busy.isEmpty)
-                    .motion(.word, value: waits)
-                    Text(
-                        verbatim: waits
-                            ? tr("Turn OpenConnection on there, then come back. This page notices by itself.")
-                            : tr("macOS asks for your permission in System Settings. Come back here afterwards.")
-                    )
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
-                }
-                .transition(.card)
+                turnOnButton.transition(.card)
             }
+            if let adListProblem { ProblemText(adListProblem).transition(.card) }
         }
-        .motion(.standard, value: activation.states)
+        .motion(.standard, value: activation.states).motion(.standard, value: adListProblem)
         .task { await activation.refreshFromSystem() }
+        .task { await activation.noticeApproval() }
         // The permission is given in System Settings, so look again when the person comes back.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { await activation.refreshFromSystem() }
+        }
+    }
+    /// One button: once macOS waits for the person's word, it turns into the way there.
+    private var turnOnButton: some View {
+        HStack(spacing: 12) {
+            Button {
+                if waits { activation.openApprovalSettings() } else { Task { await activation.activateRequired() } }
+            } label: {
+                MorphingText(waits ? tr("Open System Settings") : tr("Turn On"))
+            }
+            .buttonStyle(.borderedProminent).controlSize(.large).keyboardShortcut(.defaultAction).disabled(!waits && !activation.busy.isEmpty)
+            .motion(.word, value: waits)
+            Text(
+                verbatim: waits
+                    ? tr("Turn OpenConnection on there, then come back. This page notices by itself.")
+                    : tr("macOS asks for your permission in System Settings. Come back here afterwards.")
+            )
+            .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).contentTransition(.opacity)
         }
     }
     /// With Strict the apps that are here already are cut off, unless they are allowed now.
@@ -246,6 +279,11 @@ struct WelcomeTourView: View {
         }
     }
 
+    /// macOS can list a part as on that does not answer. Its line says so then.
+    private var allAnswer: Bool {
+        // While it starts and with protection off nothing is called silent, and nothing has answered either.
+        controls.protection == .protected && ActivationComponent.allCases.allSatisfy { activation.state($0).isActive }
+    }
     /// macOS waits for the person's word in System Settings.
     private var waits: Bool { ActivationComponent.allCases.contains { activation.state($0) == .awaitingUserApproval } }
 
@@ -321,9 +359,21 @@ private struct ExampleMinute: View {
 /// One part of OpenConnection, what it is for, and whether it runs.
 private struct ComponentLine: View {
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     let component: ActivationComponent
     var body: some View {
-        let state = activation.state(component)
+        let state = activation.shownState(component, protection: controls.protection)
+        HStack(spacing: 12) {
+            line(state)
+            // The page's button leads to System Settings while anything waits, so a part that failed is asked for again here.
+            // It stands beside the line, which is read as one element and would swallow it.
+            if case .failed = state, !activation.busy.contains(component) {
+                Button("Try Again") { Task { await activation.activate(component) } }.controlSize(.small).named(tr("Try Again"), for: component.title)
+            }
+        }
+        .padding(.vertical, Theme.Spacing.pt10)
+    }
+    private func line(_ state: ActivationState) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: component.title).fontWeight(.medium)
@@ -342,7 +392,7 @@ private struct ComponentLine: View {
                     .contentTransition(.symbolEffect(.replace)).accessibilityLabel(Text(verbatim: state.title))
             }
         }
-        .padding(.vertical, Theme.Spacing.pt10).accessibilityElement(children: .combine)
+        .accessibilityElement(children: .combine)
     }
 }
 

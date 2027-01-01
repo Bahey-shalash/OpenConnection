@@ -15,12 +15,13 @@ struct MonitorLogPane: View {
     @State private var narrow = false
 
     var body: some View {
-        let entries = monitor.logEntries(limitTo: row.map { Set($0.flowIDs) })
+        let ids = row.map { Set($0.flowIDs) }
+        let entries = monitor.logEntries(limitTo: ids)
         VStack(spacing: 0) {
             HStack(spacing: 0) {
                 PaneHeader(
                     symbol: "list.bullet.rectangle", title: row.map { String(format: tr("Connections of %@"), $0.title) } ?? tr("All Connections"),
-                    subtitle: tr("%lld connections to %@", count: entries.count, tr("%lld sites", count: MonitorLog.domainCount(entries))))
+                    subtitle: monitor.logSubtitle(of: entries, limitTo: ids))
                 if row != nil { Button("All Connections", action: showAll).buttonStyle(.link).fixedSize().padding(.trailing, Theme.Spacing.pt14) }
             }
             Divider()
@@ -43,7 +44,7 @@ struct MonitorLogPane: View {
                     if !chosen.isEmpty { menu(chosen) }
                 }
                 .onExitCommand { if picked.isEmpty { goUp() } else { picked = [] } }
-                .onCopyCommand { picked.isEmpty ? [] : [NSItemProvider(object: Self.places(entries.filter { picked.contains($0.id) }) as NSString)] }
+                .onCopyCommand { Self.copied(picked, of: entries).map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
                 .replaced(when: entries.isEmpty) { Text("No connections to show.").font(.callout).foregroundStyle(.secondary) }
                 .overlay(alignment: .bottomTrailing) {
                     if let first = entries.first {
@@ -66,15 +67,14 @@ struct MonitorLogPane: View {
         }
     }
     private func menu(_ chosen: [MonitorConnection]) -> some View {
-        var seen = Set<String>()
-        let targets = chosen.filter { seen.insert($0.processPath + "\u{1f}" + $0.displayHost).inserted }
-            .map { SiteTarget(host: $0.displayHost, app: $0.processPath, ruleID: $0.ruleID) }
-        return SiteMenu(targets, why: chosen.count == 1 ? { why = chosen[0] } : nil)
+        SiteMenu(SiteTarget.sites(of: chosen), why: chosen.count == 1 ? { why = chosen[0] } : nil)
     }
-    /// Each once, in the order of the list.
-    private static func places(_ chosen: [MonitorConnection]) -> String {
+    /// What Command-C copies: each place once, in the order of the list. Nil when a search hides every picked row or they left the log, so that
+    /// the clipboard keeps what it has.
+    static func copied(_ picked: Set<MonitorConnection.ID>, of entries: [MonitorConnection]) -> String? {
         var seen = Set<String>()
-        return chosen.map(\.place).filter { seen.insert($0).inserted }.joined(separator: "\n")
+        let places = entries.filter { picked.contains($0.id) }.map(\.place).filter { seen.insert($0).inserted }
+        return places.isEmpty ? nil : places.joined(separator: "\n")
     }
 }
 

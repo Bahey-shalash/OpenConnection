@@ -11,6 +11,8 @@ protocol FlowAdmission: Sendable {
     var currentTime: Date { get }
     /// Application change protection, nil when it is off.
     var identityGuard: ApplicationIdentityGuard? { get }
+    /// The switches in force, which can differ from the saved ones when a pause ended that could not be saved.
+    func currentControls() async -> TrafficControls
     func evaluateProvider(
         _ flow: Flow, principal: AgentPrincipal, owner: UUID, identityChange: IdentityChange?, running: RunningFlow?
     ) async throws -> Evaluation

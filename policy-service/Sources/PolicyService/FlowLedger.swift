@@ -7,9 +7,9 @@ import PolicyWire
 /// flow. A value the actor owns, so every change is one step of the actor; it decides nothing and announces nothing.
 struct FlowLedger {
     struct Record {
-        /// The flow as admitted, with the names it had then: a later policy judges the running connection by them.
+        /// The flow as admitted, with the names it had then: a later policy judges the running connection by them, and a repeated
+        /// admission must present it again (`isSameAdmission`).
         var flow: Flow
-        var fingerprint: Data
         var evaluation: Evaluation
         /// The filter was told to end this connection.
         var isEnding = false
@@ -18,13 +18,13 @@ struct FlowLedger {
     /// name are told apart by the name, so the addresses of one server make one prompt. A browser tries one site over TCP and over QUIC
     /// (both port 443) at the same time, which is one question as well.
     struct Question: Hashable {
-        private let attempt: Data
+        private let attempt: Flow
         private let ruleID: String?
         private let hideFromMonitor: Bool
 
         /// - Parameter anyRun: also the same for the program started another time. For questions nobody waits for: their answer cannot be about
         ///   one run of the program.
-        init(flow: Flow, evidence: Decision, anyRun: Bool = false) throws {
+        init(flow: Flow, evidence: Decision, anyRun: Bool = false) {
             var flow = flow
             if anyRun {
                 flow.process.instanceID = nil
@@ -44,15 +44,33 @@ struct FlowLedger {
             }
             // Guesses that change with every lookup. What they decide is in the evidence.
             flow.suspectedHostnames = nil
-            attempt = try FlowLedger.fingerprint(of: flow)
+            attempt = flow
             ruleID = evidence.ruleID
             hideFromMonitor = evidence.hideFromMonitor
+        }
+
+        static func == (first: Question, second: Question) -> Bool {
+            first.ruleID == second.ruleID && first.hideFromMonitor == second.hideFromMonitor && FlowLedger.isSameAdmission(first.attempt, second.attempt)
+        }
+        /// The facts that most often tell two questions apart. Equal questions agree on each of them.
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(attempt.process.path)
+            hasher.combine(attempt.process.instanceID)
+            hasher.combine(attempt.helper?.path)
+            hasher.combine(attempt.userID)
+            hasher.combine(attempt.direction)
+            hasher.combine(attempt.transport)
+            hasher.combine(attempt.remoteAddress)
+            hasher.combine(attempt.servicePort)
+            hasher.combine(attempt.connectName)
+            hasher.combine(attempt.verifiedHostnames)
+            hasher.combine(ruleID)
         }
     }
     /// A prompt and the flows that wait for its answer, the one it shows first. Never empty.
     private struct Waiting {
         var flows: [String]
-        let question: Question?
+        var question: Question?
         let deadline: Date
     }
     private(set) var records: [String: Record] = [:]
@@ -64,40 +82,55 @@ struct FlowLedger {
     /// Provider leases: flow ID to the connection generation that admitted it.
     private var owners: [String: UUID] = [:]
 
-    /// What identifies a flow: its encoding with sorted keys. A repeated admission must present the same bytes. The name on a connection to
-    /// a DNS server is left out, because the coordinator removes it from macOS's own lookups (`withoutQueriedName`).
-    static func fingerprint(of admitted: Flow) throws -> Data {
-        var flow = admitted
-        if flow.remotePort == 53 { flow.assertedHostname = nil }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys]
-        encoder.dateEncodingStrategy = .millisecondsSince1970
-        return try encoder.encode(flow)
+    /// Whether two admissions present the same flow, so the second may have the first one's answer. Every fact counts, text byte for byte
+    /// (`==` alone takes two spellings of an accented path for one) and the time as milliseconds since 1970. The name on a connection to a
+    /// DNS server is left out, because the coordinator removes it from macOS's own lookups (`withoutQueriedName`). Compared as values:
+    /// this runs for every connection.
+    static func isSameAdmission(_ first: Flow, _ second: Flow) -> Bool {
+        var first = first
+        var second = second
+        if first.remotePort == 53 { first.assertedHostname = nil }
+        if second.remotePort == 53 { second.assertedHostname = nil }
+        guard (first.timestamp.timeIntervalSince1970 * 1_000).bitPattern == (second.timestamp.timeIntervalSince1970 * 1_000).bitPattern else { return false }
+        first.timestamp = second.timestamp
+        // `==` covers every field; what it lets pass among equals is only how text is spelled.
+        return first == second && isSameText(first, second)
+    }
+    /// For flows that are `==`: whether each string has the same bytes too. A new text field belongs here.
+    private static func isSameText(_ first: Flow, _ second: Flow) -> Bool {
+        func same(_ first: String?, _ second: String?) -> Bool { (first ?? "").utf8.elementsEqual((second ?? "").utf8) }
+        func same(_ first: [String]?, _ second: [String]?) -> Bool { (first ?? []).elementsEqual(second ?? [], by: { same($0, $1) }) }
+        func same(_ first: ProcessIdentity?, _ second: ProcessIdentity?) -> Bool {
+            same(first?.path, second?.path) && same(first?.codeIdentifier, second?.codeIdentifier) && same(first?.teamIdentifier, second?.teamIdentifier)
+                && same(first?.instanceID, second?.instanceID) && same(first?.combinedIdentifier, second?.combinedIdentifier)
+        }
+        return same(first.id, second.id) && same(first.process, second.process) && same(first.helper, second.helper)
+            && same(first.remoteAddress, second.remoteAddress) && same(first.verifiedHostnames, second.verifiedHostnames)
+            && same(first.assertedHostname, second.assertedHostname) && same(first.suspectedHostnames, second.suspectedHostnames)
+            && same(first.profileID, second.profileID) && same(first.loginSessionID, second.loginSessionID) && same(first.bootID, second.bootID)
+            && same(first.connectName, second.connectName)
     }
 
     // MARK: flows
 
     /// Records a newly admitted flow that needs no answer.
-    mutating func admit(_ flow: Flow, fingerprint: Data, decision: ServiceDecision) {
-        records[flow.id] = Record(flow: flow, fingerprint: fingerprint, evaluation: .decided(decision))
+    mutating func admit(_ flow: Flow, decision: ServiceDecision) {
+        records[flow.id] = Record(flow: flow, evaluation: .decided(decision))
     }
     /// Records a newly admitted flow that waits for `prompt`: behind the flows already waiting for that prompt, or as the first until
     /// `deadline`. Without a `question` no later flow joins it.
-    mutating func admit(_ flow: Flow, fingerprint: Data, asking prompt: Prompt, question: Question?, deadline: Date) {
+    mutating func admit(_ flow: Flow, asking prompt: Prompt, question: Question?, deadline: Date) {
         if waiting[prompt.token] != nil {
             waiting[prompt.token]?.flows.append(flow.id)
         } else {
             waiting[prompt.token] = Waiting(flows: [flow.id], question: question, deadline: deadline)
             if let question { questions[question] = prompt.token }
         }
-        records[flow.id] = Record(flow: flow, fingerprint: fingerprint, evaluation: .pending(prompt))
+        records[flow.id] = Record(flow: flow, evaluation: .pending(prompt))
     }
     mutating func replace(_ flowID: String, with record: Record) { records[flowID] = record }
     /// Replaces the facts of an admitted flow; its evaluation stays.
-    mutating func setFlow(_ flow: Flow, fingerprint: Data) {
-        records[flow.id]?.flow = flow
-        records[flow.id]?.fingerprint = fingerprint
-    }
+    mutating func setFlow(_ flow: Flow) { records[flow.id]?.flow = flow }
     func decision(for flowID: String) -> ServiceDecision? {
         guard case .decided(let result) = records[flowID]?.evaluation else { return nil }
         return result
@@ -115,7 +148,27 @@ struct FlowLedger {
         guard let left = waiting[token], left.flows.isEmpty else { return }
         waiting.removeValue(forKey: token)
         ended.remove(token)
-        if let question = left.question { questions.removeValue(forKey: question) }
+        forget(left.question, of: token)
+    }
+    /// Two prompts may come to ask the same question; a later flow joins only one of them.
+    private mutating func forget(_ question: Question?, of token: UUID) {
+        if let question, questions[question] == token { questions.removeValue(forKey: question) }
+    }
+    /// Takes in what a new policy says about a flow that keeps waiting: the switches judge the flow by it, and the next attempt joins it.
+    /// Returns whether the prompt says something else now.
+    mutating func reconsider(_ flowID: String, evidence: Decision) -> Bool {
+        guard let old = self.prompt(ofFlow: flowID) else { return false }
+        let prompt = Prompt(
+            token: old.token, flow: old.flow, principal: old.principal, ruleID: evidence.ruleID, hideFromMonitor: evidence.hideFromMonitor,
+            policyEvidence: evidence, processEnded: old.processEnded, identityChange: old.identityChange, ancestry: old.ancestry)
+        records[flowID]?.evaluation = .pending(prompt)
+        let isNew = old.ruleID != prompt.ruleID || old.hideFromMonitor != prompt.hideFromMonitor
+        guard let item = waiting[old.token], item.question != nil, item.flows.first == flowID else { return isNew }
+        let question = Question(flow: old.flow, evidence: evidence)
+        forget(item.question, of: old.token)
+        waiting[old.token]?.question = question
+        if questions[question] == nil { questions[question] = old.token }
+        return isNew
     }
 
     // MARK: waiting prompts

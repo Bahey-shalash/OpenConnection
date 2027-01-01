@@ -28,6 +28,8 @@ public enum ConfigurationProjection {
     ) throws -> ProjectedConfiguration {
         let saved = try configuration.validated()
         var policy = try saved.configuration.policy(forProfile: activeProfileID).scoped(toProfile: activeProfileID)
+        // The filter is switched off in the settings alone, where the app shows it. An older backup could bring a second switch with the rules.
+        policy.filterEnabled = nil
         if !additionalLocalNetworkAddresses.isEmpty { policy.localNetworkAddresses = (policy.localNetworkAddresses ?? []) + additionalLocalNetworkAddresses }
         let effective = try PolicyValidator.validate(policy, options: options)
         // Here and not at the next connection, which would wait for it.

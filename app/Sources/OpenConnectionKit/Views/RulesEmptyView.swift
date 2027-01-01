@@ -11,6 +11,7 @@ struct RulesEmptyView: View {
     let importing: () -> Void
     private var item: RuleSidebarItem { actions.item }
     private var locked: Bool { settingsStore.editingLocked }
+    private var takesFiles: Bool { if case .blocklist(let id) = item { BlocklistChanges.takesFiles(id, mirror: mirror) } else { true } }
 
     var body: some View {
         if repository.rules.isEmpty && !item.isBlocklist {
@@ -92,10 +93,10 @@ struct RulesEmptyView: View {
                 Image(systemName: item.symbol)
             }
         } description: {
-            Text(verbatim: item.explanation + " " + item.emptyHint)
+            Text(verbatim: takesFiles ? item.explanation + " " + item.emptyHint : item.explanation)
         } actions: {
             switch item {
-            case .blocklist: Button("Import List File…", action: importing).disabled(locked)
+            case .blocklist: if takesFiles { Button("Import List File…", action: importing).disabled(locked) }
             case .maintenance, .suggestion, .recentChanges, .recentlyUsed: EmptyView()
             default: Button("New Rule", action: newRule).disabled(locked)
             }

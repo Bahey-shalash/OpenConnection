@@ -21,12 +21,14 @@ struct RuleActionsMenu: View {
             if screen.hasUnapproved(ids) { Button("Approve") { actions.approve(ids) } }
             Button("Enable") { actions.setEnabled(true, ids) }.disabled(locked)
             Button("Disable") { actions.setEnabled(false, ids) }.disabled(locked)
-            Button("Make Permanent") { actions.makePermanent(Array(ids)) }.disabled(locked)
+            if screen.hasTemporary(ids) { Button("Make Permanent") { actions.makePermanent(Array(ids)) }.disabled(locked) }
             if !actions.item.isBlocklist { places }
         }
         Button("Copy") { copy() }
-        Divider()
-        Button("Delete", role: .destructive) { actions.delete(ids) }.disabled(locked || expired)
+        if !expired {
+            Divider()
+            Button("Delete", role: .destructive) { actions.delete(ids) }.disabled(locked)
+        }
     }
     /// What only makes sense for one rule.
     @ViewBuilder private var editing: some View {
@@ -45,7 +47,9 @@ struct RuleActionsMenu: View {
     @ViewBuilder private var places: some View {
         Menu("Move to Group") {
             Button("No group") { actions.move(ids, toGroup: nil) }
-            ForEach(repository.shownRuleGroups, id: \.id) { group in Button(repository.groupName(group.id)) { actions.move(ids, toGroup: group.id) } }
+            ForEach(repository.groupsTakingRules(), id: \.id) { group in
+                Button(repository.groupName(group.id)) { actions.move(ids, toGroup: group.id) }
+            }
         }.disabled(locked)
         Menu("Add to Profile") {
             Button("Every profile") { actions.add(ids, toProfile: nil) }

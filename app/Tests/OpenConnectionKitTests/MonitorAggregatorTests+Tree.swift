@@ -55,6 +55,16 @@ extension MonitorAggregatorTests {
         #expect(sent.reduce(0, +) == rows[0].sent)
     }
 
+    @Test("a connection that was open before the window puts only its share of the data into it", .publicSuffixList)
+    func dataFromBeforeTheWindowStaysOutOfIt() {
+        let window = ActivityWindow(start: treeStart, end: treeStart.addingTimeInterval(120), count: 12)
+        let rows = MonitorAggregator.rows(
+            [c("1", host: "a.example", sent: 1800, from: -120, to: 60), c("2", host: "a.example", sent: 100, from: -95, to: 5)], hierarchy: .process,
+            window: window)
+        #expect(rows[0].activitySent == [105, 100, 100, 100, 100, 100, 0, 0, 0, 0, 0, 0])
+        #expect(rows[0].sent == 1900, "the row itself still says what the connections sent in all")
+    }
+
     @Test("a traffic row carries the helper except when it is the app")
     func trafficRowsCarryTheHelperExceptWhenItIsTheApp() throws {
         func row(via: String) throws -> TrafficConnectionRow {
@@ -67,5 +77,21 @@ extension MonitorAggregatorTests {
         }
         #expect(MonitorConnection(traffic: try row(via: ssh)).via == ssh)
         #expect(MonitorConnection(traffic: try row(via: codium)).via == nil)
+    }
+
+    @Test("two programs or helpers with one name keep their own rows, so a row's rule names what the row shows", .publicSuffixList)
+    func programsWithOneNameKeepTheirOwnRows() {
+        let paths = ["/usr/bin/python3", "/opt/homebrew/bin/python3"]
+        let two = paths.enumerated().map { i, path in
+            MonitorConnection(id: "\(i)", processPath: path, host: "a.example.com", remoteAddress: "192.0.2.1", firstSeen: treeStart)
+        }
+        let rows = MonitorAggregator.rows(two, hierarchy: .process)
+        #expect(Set(rows.compactMap(\.subtitle)) == Set(paths))
+        #expect(rows.map(\.connections) == [1, 1])
+        #expect(Set(rows.map(\.id)).count == 2)
+        #expect(MonitorAggregator.rows(two, hierarchy: .domain).first?.children?.count == 2)
+        let helpers = [c("1", host: "a.example.com", via: ssh), c("2", host: "a.example.com", via: "/opt/homebrew/bin/ssh")]
+        let under = MonitorAggregator.rows(helpers, hierarchy: .process).first?.children ?? []
+        #expect(Set(under.compactMap(\.via)) == [ssh, "/opt/homebrew/bin/ssh"])
     }
 }

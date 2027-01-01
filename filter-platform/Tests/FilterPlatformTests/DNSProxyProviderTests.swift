@@ -1,7 +1,10 @@
 import DNSResolver
 import Foundation
 import NetworkExtension
+import PolicyWire
 import PortsTestSupport
+import SharedTestSupport
+import Synchronization
 import Testing
 
 @testable import DNSProxyCore
@@ -111,6 +114,90 @@ struct DNSProxyProviderTests {
         #expect(watch == nil)
     }
 
+    @Test("a burst of flows reads the system resolvers once, and every flow does when macOS tells of no changes", arguments: [true, false])
+    func flowsShareOneReadingOfTheResolvers(isWatching: Bool) async throws {
+        final class Watch {}
+        let changed = Mutex<(@Sendable (Bool) -> Void)?>(nil)
+        let known = Mutex<ResolverEndpoint?>(try ResolverEndpoint(kind: .udp, host: "192.0.2.1"))
+        let clock = ManualClock()
+        let reads = Mutex(0)
+        let provider = provider()
+        provider.clock = clock
+        provider.watchNetwork = { change in
+            changed.withLock { $0 = change }
+            return isWatching ? Watch() : nil
+        }
+        provider.systemResolvers = {
+            reads.withLock { $0 += 1 }
+            return (known.withLock { $0 }.map { ($0, nil) }, scoped: [])
+        }
+        var settings = DNSProxySettings(source: .system)
+        settings.recordAttribution = false
+        #expect(await start(provider, settings.dictionary()) == nil)
+        func readings(ofFlows count: Int) -> Int {
+            reads.withLock { $0 = 0 }
+            for _ in 0..<count { provider.followSystemResolversForNewFlow() }
+            return reads.withLock { $0 }
+        }
+        #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "the first flow of a new proxy reads them")
+        #expect(readings(ofFlows: 20) == (isWatching ? 0 : 20))
+        clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
+        #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "they are read again after a while")
+        // macOS may still name the servers of the network before.
+        changed.withLock { $0 }?(true)
+        #expect(readings(ofFlows: 20) == 20, "every flow reads them right after a change")
+        clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
+        #expect(readings(ofFlows: 20) == (isWatching ? 1 : 20), "the change has settled")
+        known.withLock { $0 = nil }
+        clock.advance(by: XPCDNSProxyProvider.resolversStayFresh)
+        #expect(readings(ofFlows: 20) == 20, "none known yet")
+        await stop(provider)
+    }
+
+    @Test("a reading that the proxy before began does not keep a new proxy from reading the system resolvers")
+    func aReadingOfTheProxyBeforeDoesNotCount() async throws {
+        final class Watch {}
+        let resolver = try ResolverEndpoint(kind: .udp, host: "192.0.2.1")
+        let reads = Mutex(0)
+        let holds = Mutex(false)
+        let isHeld = Mutex(false)
+        let release = DispatchSemaphore(value: 0)
+        let provider = provider()
+        provider.clock = ManualClock()
+        provider.savedSettings = InMemorySavedSettings()
+        provider.watchNetwork = { _ in Watch() }
+        provider.systemResolvers = {
+            let isFirst = holds.withLock { hold in
+                defer { hold = false }
+                return hold
+            }
+            if isFirst {
+                isHeld.withLock { $0 = true }
+                release.wait()
+            }
+            reads.withLock { $0 += 1 }
+            return ((resolver, nil), scoped: [])
+        }
+        var settings = DNSProxySettings(source: .system)
+        settings.recordAttribution = false
+        #expect(await start(provider, settings.dictionary()) == nil)
+
+        holds.withLock { $0 = true }
+        nonisolated(unsafe) let old = provider
+        let flow = Task.detached { old.followSystemResolversForNewFlow() }
+        await until("macOS is asked for a flow of the first proxy") { isHeld.withLock { $0 } }
+        settings.maximumUDPPayload = 1400
+        provider.makeSettingsSource = { [settings] in FixedSettingsSource(settings.dictionary()) }
+        #expect(await provider.adoptStoredSettings())
+        release.signal()
+        await flow.value
+
+        reads.withLock { $0 = 0 }
+        provider.followSystemResolversForNewFlow()
+        #expect(reads.withLock { $0 } == 1, "the first flow of the new proxy reads them")
+        await stop(provider)
+    }
+
     @Test("only a new network, not a new resolver, makes open connections suspect")
     func whatCountsAsANetworkChange() {
         #expect(NetworkChangeWatch.isNetworkChange(["State:/Network/Global/DNS", "State:/Network/Global/IPv4"]))
@@ -137,4 +224,36 @@ struct DNSProxyProviderTests {
         #expect(error as? DNSProxySettingsError == .invalid("unsupported schema"))
         #expect(engine(provider) == nil)
     }
+
+    /// The text of a log message is public, its detail is not. The name of an exception can be one from inside a company network.
+    @Test("a refused exception does not show its domain in the public log, neither at the start nor while the proxy runs")
+    func aRefusedExceptionKeepsItsDomainOutOfThePublicLog() async throws {
+        let lines = Mutex<[(message: String, detail: String?)]>([])
+        let provider = provider()
+        provider.log = ServiceLog(subsystem: "local.openconnection.test")
+        provider.log.setSink { _, level, message, detail in
+            if level == .error { lines.withLock { $0.append((message, detail)) } }
+        }
+        let good = try settings(recordAttribution: false).dictionary()
+        var refused = good
+        refused["exceptions"] = [["domain": "secret site.example"]]
+
+        #expect(await start(provider, refused) != nil)
+        #expect(await start(provider, good) == nil)
+        provider.makeSettingsSource = { FixedSettingsSource(refused) }
+        #expect(await provider.adoptStoredSettings())
+        await stop(provider)
+
+        let logged = lines.withLock { $0 }
+        #expect(logged.count == 2)
+        #expect(!logged.contains { $0.message.contains("secret") })
+        #expect(logged.allSatisfy { $0.detail?.contains("secret site.example") == true }, "the reason is there for who may read it")
+    }
+}
+
+private final class FixedSettingsSource: DNSStoredSettingsSource, @unchecked Sendable {
+    private let settings: [String: Any]
+    init(_ settings: [String: Any]) { self.settings = settings }
+    func storedProxySettings() async throws -> [String: Any] { settings }
+    func invalidate() {}
 }

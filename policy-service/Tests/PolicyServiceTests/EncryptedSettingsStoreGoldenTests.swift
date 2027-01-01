@@ -28,7 +28,14 @@ struct EncryptedSettingsStoreGoldenTests {
         return try Data(contentsOf: url)
     }
 
-    /// Records the envelope when asked to, then checks its unencrypted fields. Returns where it lives.
+    /// A copy of a committed envelope to open: a store that starts writes its own second copy beside the file it reads.
+    private func copy(of committed: Data) throws -> URL {
+        let url = try scratch.privateDirectory().appendingPathComponent("committed.enc")
+        try PrivateFile.write(committed, to: url)
+        return url
+    }
+
+    /// Records the envelope when asked to, then checks its unencrypted fields. Returns a copy to open.
     private func envelope(_ name: String, plaintext: Data, format: String, maximumBytes: Int = ConfigurationWire.maximumSettingsBytes) async throws -> URL {
         var sealed = Data()
         if GoldenFile.isRecording { sealed = try await seal(plaintext, format: format, maximumBytes: maximumBytes) }
@@ -39,7 +46,7 @@ struct EncryptedSettingsStoreGoldenTests {
         #expect((fields["version"] as? Int) == 1)
         #expect((fields["keyIdentifier"] as? String) == keyID)
         #expect((fields["revision"] as? Int) == 1)
-        return GoldenFile.url(topic, name)
+        return try copy(of: committed)
     }
 
     private func open(_ url: URL, format: String, maximumBytes: Int = ConfigurationWire.maximumSettingsBytes) async throws -> (data: Data, revision: UInt64)? {
@@ -98,7 +105,7 @@ struct EncryptedSettingsStoreGoldenTests {
     /// Pins invariants.md D06: authenticated data includes the format name, so an envelope never opens as another store.
     @Test("stores are not interchangeable")
     func storesAreNotInterchangeable() async throws {
-        let url = GoldenFile.url(topic, "settings.enc")
+        let url = try copy(of: Data(contentsOf: GoldenFile.url(topic, "settings.enc")))
         for other in [EncryptedSettingsStore.stateFormat, CodeRequirementStore.format, "OpenConnection.Configuration"] {
             await #expect(throws: ConfigurationStoreError.malformedEnvelope, "opened as \(other)") {
                 _ = try await open(url, format: other)

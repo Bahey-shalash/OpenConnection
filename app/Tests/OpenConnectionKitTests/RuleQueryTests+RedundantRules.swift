@@ -44,4 +44,33 @@ extension RuleQueryTests {
         try store.add(second)
         #expect(redundantIDs(store) == ["second"], "one switched-off copy is kept, as before")
     }
+
+    @Test("a copy in a group that is off is listed, never the newer copy that is in force")
+    func aCopyInASwitchedOffGroupIsNotKept() throws {
+        let clock = ManualClock()
+        let store = makeStore(clock)
+        let group = try store.addGroup(name: "Later")
+        var held = domainRule(.deny, "group.example.com", id: "old-in-off-group")
+        held.groupID = group.id
+        try store.add(held)
+        try store.repository.setGroupEnabled(false, groupID: group.id)
+        clock.advance(by: 10)
+        try store.add(domainRule(.deny, "group.example.com", id: "new-in-force"))
+        #expect(redundantIDs(store) == ["old-in-off-group"])
+    }
+
+    @Test("copies that hold in different profiles only are both kept")
+    func copiesThatHoldInDifferentProfilesAreNotRedundant() throws {
+        let store = makeStore()
+        for id in ["at-work", "at-home"] {
+            var rule = domainRule(.deny, "profile.example.com", id: id)
+            rule.groupID = try store.addGroup(name: id).id
+            try store.add(rule)
+        }
+        var candidate = store.repository.policy
+        candidate.groups?[0].disabledInProfiles = ["home"]
+        candidate.groups?[1].disabledInProfiles = ["work"]
+        try store.repository.commit(candidate, profiles: [Profile(id: "home", name: "Home"), Profile(id: "work", name: "Work")])
+        #expect(redundantIDs(store).isEmpty)
+    }
 }

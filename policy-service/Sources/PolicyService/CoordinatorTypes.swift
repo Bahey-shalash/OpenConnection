@@ -41,11 +41,14 @@ public struct DecisionEvent: Sendable {
     public let decision: ServiceDecision
     public let source: DecisionSource
     public let at: Date
-    public init(flow: Flow, decision: ServiceDecision, source: DecisionSource, at: Date) {
+    /// The connection was allowed and counted before, on an earlier connection of the filter.
+    let isKnown: Bool
+    public init(flow: Flow, decision: ServiceDecision, source: DecisionSource, at: Date, isKnown: Bool = false) {
         self.flow = flow
         self.decision = decision
         self.source = source
         self.at = at
+        self.isKnown = isKnown
     }
 }
 /// Receives final decisions synchronously from inside the coordinator actor. Implementations must not block

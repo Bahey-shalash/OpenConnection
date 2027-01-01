@@ -28,13 +28,18 @@ struct DaemonSettingsLastGoodTests {
 
     @Test(
         "a file that cannot be read or says what is not allowed gives way to the last good one, and is kept",
-        arguments: ["", "{", #"{"providerTeam":"A1B2C3D4E5"}"#, "expiry"])
+        arguments: ["", "{", #"{"providerTeam":"A1B2C3D4E5"}"#, "expiry", "team", "key name"])
     func aBadFileGivesWay(damage: String) throws {
         let url = try fileWithACopy()
+        let text = try String(decoding: contents(), as: UTF8.self)
         let bad =
-            try damage == "expiry"
-            ? Data(String(decoding: contents(), as: UTF8.self).replacingOccurrences(of: "{\n", with: "{\n\"expiryIntervalSeconds\": 900,\n").utf8)
-            : Data(damage.utf8)
+            switch damage {
+            case "expiry": Data(text.replacingOccurrences(of: "{\n", with: "{\n\"expiryIntervalSeconds\": 900,\n").utf8)
+            // Refused by the peer pins and by the key provider, which have errors of their own.
+            case "team": Data(text.replacingOccurrences(of: "A1B2C3D4E5", with: "A1B2C3D4E").utf8)
+            case "key name": try contents(account: "master v1")
+            default: Data(damage.utf8)
+            }
         try files.replace(url, with: bad, mode: 0o600, durable: false)
         #expect(throws: (any Error).self) { _ = try DaemonSettings.load(from: url, fileSystem: files) }
         let loaded = try DaemonSettings.loadOrRestore(from: url, fileSystem: files)

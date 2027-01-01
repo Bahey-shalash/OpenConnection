@@ -11,9 +11,27 @@ import PolicyWire
     public internal(set) var focus: FocusStatus?
     /// Hears each report about the network, also one that says what the last one said.
     @ObservationIgnored var onNetworkStatus: ((NetworkStatus) -> Void)?
-    public internal(set) var filterVerification: FilterVerificationStatus?
+    public private(set) var filterVerification: FilterVerificationStatus?
+    /// The last question about it got no answer. One lost call says nothing about the filter, a second one in a row does.
+    @ObservationIgnored private var lostVerification = false
+    func take(verification: FilterVerificationStatus?) {
+        if verification != nil || lostVerification { filterVerification = verification }
+        lostVerification = verification == nil
+        onVerification?()
+    }
+    /// Hears of each report about the parts.
+    @ObservationIgnored var onVerification: (() -> Void)?
+    /// The service is gone, and what it said about the filter says nothing about the one that comes back.
+    func forgetVerification() { (filterVerification, lostVerification) = (nil, false) }
     public internal(set) var trafficStatus: TrafficStoreStatus?
-    public internal(set) var subscriptions: [SubscriptionInfo] = []
+    public private(set) var subscriptions: [SubscriptionInfo] = []
+    /// The service has said which lists it fetches. Before that, an empty `subscriptions` says nothing.
+    private(set) var knowsSubscriptions = false
+    /// A call that got no answer leaves what is known.
+    func take(subscriptions read: [SubscriptionInfo]?) {
+        guard let read else { return }
+        (subscriptions, knowsSubscriptions) = (read, true)
+    }
     /// The file the online list store was set aside under because it could not be read, until a list is added again.
     public internal(set) var unreadableSubscriptionStore: String?
     /// Signature requirements the service remembers for programs (Settings > Security).
@@ -70,9 +88,9 @@ import PolicyWire
         activeProfileState = nil
         networkStatus = nil
         focus = nil
-        filterVerification = nil
+        forgetVerification()
         trafficStatus = nil
-        subscriptions = []
+        (subscriptions, knowsSubscriptions) = ([], false)
         unreadableSubscriptionStore = nil
         repairs = nil
     }
@@ -83,9 +101,10 @@ import PolicyWire
 extension ConfigurationMirror {
     /// Reads which profile is active for this person, and how it became so.
     private func readActiveProfile() async {
-        guard let backend, let s = try? await backend.activeProfile() else { return }
+        guard let backend, let s = try? await backend.activeProfile(), isRemote else { return }
         status.activeProfileState = s
         applying { repository.activeProfileID = s.profileID }
+        await profileWasNamed(s)
     }
     /// Takes the person's choice of a profile back, so that the Focus and the network decide again.
     func releaseProfileChoice() async {
@@ -116,15 +135,17 @@ extension ConfigurationMirror {
         guard let backend else { return }
         await readActiveProfile()
         status.networkStatus = (try? await backend.networkStatus()) ?? status.networkStatus
-        status.filterVerification = try? await backend.filterVerification()
+        status.take(verification: try? await backend.filterVerification())
         status.trafficStatus = try? await backend.trafficStatus()
-        status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
+        status.take(subscriptions: try? await backend.subscriptions())
         status.unreadableSubscriptionStore = (try? await backend.subscriptionStoreStatus())?.unreadableCopy
         status.codeRequirements = (try? await backend.codeRequirements()) ?? status.codeRequirements
+        // Disconnected meanwhile.
+        if !isRemote { status.clearLive() }
     }
     public func refreshSubscriptions() async {
         guard let backend else { return }
-        do { status.subscriptions = try await backend.subscriptions() } catch { syncMessage = errorText(error) }
+        do { status.take(subscriptions: try await backend.subscriptions()) } catch { syncMessage = errorText(error) }
     }
     public func refreshCodeRequirements() async {
         guard let backend else { return }
@@ -143,6 +164,11 @@ extension ConfigurationMirror {
             status.logCategories = try await backend.logCategories()
             syncMessage = nil
         } catch { syncMessage = errorText(error) }
+    }
+    /// The service keeps the levels only while it runs, so the ones read before it started again say nothing any more.
+    func readLogCategoriesAgain(from backend: any ConfigurationBackend) async {
+        guard !status.logCategories.isEmpty else { return }
+        status.logCategories = (try? await backend.logCategories()) ?? []
     }
     public func setLogCategory(_ name: String, level: LogLevel) async {
         guard let backend else { return }

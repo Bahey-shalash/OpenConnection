@@ -25,6 +25,33 @@ import Testing
         #expect(graph.home.headline == "Your Mac is not protected", "nothing is blocked either when nothing filters")
     }
 
+    @Test("Show All under Blocked Lately lets go of what else narrows the Map, or blocked connections are missing there")
+    func showAllBlockedLetsGoOfOtherNarrowing() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.onlyPrivateRelay = true
+        graph.monitor.geo.toggle("DE||Berlin")
+        graph.monitor.page.list.selection = "process:/usr/bin/curl"
+        graph.monitor.search = "example"
+        graph.home.narrowToBlocked()
+        #expect(graph.monitor.filter == .denied && graph.monitor.range == .day && graph.monitor.search.isEmpty)
+        #expect(!graph.monitor.onlyPrivateRelay)
+        #expect(!graph.monitor.geo.hasSelection)
+        #expect(graph.monitor.page.list.selection == nil)
+    }
+
+    @Test("Show All shows blocked local connections too, and the Local Network switch is put back afterwards")
+    func showAllBlockedShowsLocalOnesForTheVisit() {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.monitor.includeLocalNetwork = false
+        var location = MainLocation()
+        graph.navigator.open(.activity, narrowing: graph.home.narrowToBlocked)
+        graph.navigator.deliverPending(to: &location)
+        #expect(graph.monitor.includeLocalNetwork)
+        graph.navigator.open(.page(.home))
+        graph.navigator.deliverPending(to: &location)
+        #expect(!graph.monitor.includeLocalNetwork)
+    }
+
     @Test("nothing is listed when nothing waits")
     func nothingIsListedWhenNothingWaits() {
         #expect(AppGraph.testing(notifier: RecordingNotifier()).home.needs.isEmpty)
@@ -122,6 +149,16 @@ import Testing
     func oneQuestionNamesTheAppAndThePlace() {
         #expect(HomeNeed.questions(count: 1, app: "Mail", place: "imap.example.com").title == "Mail wants to connect to imap.example.com")
         #expect(HomeNeed.questions(count: 3, app: "Mail", place: "imap.example.com").title == "3 connections are waiting for your answer")
+    }
+
+    @Test("the question on Home names the helper that connects for the app", .shippedCatalogue())
+    func theQuestionOnHomeNamesTheHelper() {
+        let graph = AppGraph.testing()
+        graph.alerts.enqueue(
+            AlertRequest(
+                flowID: "f", processPath: "/Applications/Xcode.app/Contents/MacOS/Xcode", helperPath: "/usr/bin/git", remoteAddress: "203.0.113.7",
+                remotePort: 443, verifiedHostnames: ["git.example.com"]))
+        #expect(graph.home.needs.map(\.title) == ["Xcode via git wants to connect to git.example.com"])
     }
 
     @Test("only programs that seldom talk to new places count as unusual")

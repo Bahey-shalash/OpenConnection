@@ -28,6 +28,13 @@ import Testing
         #expect(RuleQuery.count(in: store.repository, item: .all) == 2)
         #expect(RuleQuery.count(in: store.repository, item: .all, search: "two") == 1)
         #expect(RuleQuery.count(in: store.repository, item: .denied, search: "one") == 0)
+        var several = Rule(id: "c", action: .deny, destination: Destination(.domain))
+        several.destination?.values = ["first.example", "second.example", "third.example", "fourth.example"]
+        try store.add(several)
+        for site in ["first", "second", "third", "Fourth"] {
+            #expect(RuleQuery.rules(in: store.repository, item: .all, search: site).map(\.id) == ["c"], "each site of a rule is found")
+        }
+        #expect(RuleQuery.count(in: store.repository, item: .all, search: "fifth") == 0)
     }
 
     @Test("each sidebar view lists the rules it names")

@@ -105,4 +105,50 @@ import Testing
         #expect(made.destination?.kind == .host)
         #expect(made.destination?.value == "ads.example.com")
     }
+
+    @Test(
+        "a site under Sites You Blocked says so when it gets through all the same",
+        arguments: [("ads.example.com", false, true), ("example.com", true, true), ("example.com", false, false), ("other.example", true, false)])
+    func aBlockedSiteSaysThatItGetsThrough(allowed: String, subdomains: Bool, getsThrough: Bool) throws {
+        let repository = try repository(lists: 0)
+        repository.mode = .silentAllow
+        try repository.commit(repository.policy, profiles: [Profile(id: "home", name: "Home", mode: .silentAllow)])
+        let entry = try repository.blockSite("ads.example.com")
+        func reason() -> String? { SiteRows.whyNotBlocked(entry, in: repository) }
+        #expect(reason() == nil)
+        try repository.allowSite(allowed, includesSubdomains: subdomains, profiles: ["home"])
+        #expect(try reason() == nil && action("ads.example.com", repository) == .deny, "that profile is not on")
+        repository.activeProfileID = "home"
+        #expect(reason() == (getsThrough ? tr("Gets through, because “%@” is under Allowed Anyway", allowed) : nil))
+        #expect(try action("ads.example.com", repository) == (getsThrough ? .allow : .deny))
+        repository.activeProfileID = nil
+        try repository.allowSite(allowed, includesSubdomains: subdomains, until: clock.now().addingTimeInterval(60))
+        #expect((reason() != nil) == getsThrough)
+        clock.advance(by: 61)
+        #expect(try reason() == nil && action("ads.example.com", repository) == .deny, "the time is over")
+    }
+
+    @Test("deleting a profile ends what was allowed in it alone, and keeps the rest of an exception")
+    func deletingAProfileEndsItsAllowedSites() throws {
+        let repository = try repository(lists: 1)
+        try repository.commit(repository.policy, profiles: [Profile(id: "home", name: "Home"), Profile(id: "work", name: "Work")])
+        try repository.allowSite("one.ads.example.com", profiles: ["home"])
+        try repository.allowSite("both.ads.example.com", profiles: ["home", "work"])
+        try repository.deleteProfile("home", deleteRules: false)
+        #expect(repository.allowedSites.map(\.name) == ["both.ads.example.com"])
+        #expect(repository.allowedSites.first?.profiles == ["work"])
+    }
+
+    @Test("deleting a profile drops its unfinished DNS server, which would stop every later DNS change, and keeps a finished one")
+    func deletingAProfileDropsItsUnfinishedDNSServer() throws {
+        let repository = try repository(lists: 1)
+        try repository.commit(repository.policy, profiles: [Profile(id: "home", name: "Home"), Profile(id: "work", name: "Work")])
+        repository.settings.dns.setMode(.ownResolver, forProfile: "home")
+        repository.settings.dns.setMode(.ownResolver, forProfile: "work")
+        repository.settings.dns.profileResolvers["home"]?.primary = DNSResolverChoice(dnsProtocol: .https)
+        try repository.deleteProfile("home", deleteRules: false)
+        try repository.deleteProfile("work", deleteRules: false)
+        #expect(repository.settings.dns.profileResolvers["home"] == nil)
+        #expect(repository.settings.dns.profileResolvers["work"] != nil)
+    }
 }

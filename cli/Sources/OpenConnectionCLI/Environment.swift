@@ -12,7 +12,6 @@ public protocol ServiceAPI: Sendable {
     func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult
     func settings() async throws -> SettingsSnapshot
     func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions
-    func history() async throws -> UserHistorySnapshot
     func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow]
     func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank]
     func trafficOverview() async throws -> TrafficOverview
@@ -193,11 +192,17 @@ public struct CLIError: Error, Equatable, CustomStringConvertible {
     public enum Kind: Int32, Sendable { case failure = 1, usage = 2, unsupported = 3 }
     public let kind: Kind
     public let message: String
+    /// Further lines below the message. Each is printed as a line of its own; a line break inside one of them or the message is not.
+    public var lines: [String] = []
     public init(_ kind: Kind, _ message: String) {
         self.kind = kind
         self.message = message
     }
-    public static func failure(_ m: String) -> CLIError { .init(.failure, m) }
+    public static func failure(_ m: String, lines: [String] = []) -> CLIError {
+        var error = CLIError(.failure, m)
+        error.lines = lines
+        return error
+    }
     public static func usage(_ m: String) -> CLIError { .init(.usage, m) }
     public static func unsupported(_ m: String) -> CLIError { .init(.unsupported, "not supported: " + m) }
     public var description: String { message }
@@ -222,6 +227,10 @@ public final class CommandContext: @unchecked Sendable {
         cached = made
         return made
     }
-    public func out(_ text: String) { env.stdout.write(text.hasSuffix("\n") ? text : text + "\n") }
-    public func err(_ text: String) { env.stderr.write(text.hasSuffix("\n") ? text : text + "\n") }
+    /// One line of text output. It is cleaned on the way out, because almost any line can quote a name, a path or something a file said.
+    public func out(_ line: String) { raw(Format.printable(line)) }
+    /// Output that is laid out already and goes out as it is: JSON, a table (its cells are cleaned), lines that were cleaned one by one.
+    public func raw(_ text: String) { env.stdout.write(text.hasSuffix("\n") ? text : text + "\n") }
+    /// One line for standard error, cleaned as `out` is.
+    public func err(_ line: String) { env.stderr.write(Format.printable(line) + "\n") }
 }

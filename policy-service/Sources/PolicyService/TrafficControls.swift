@@ -63,11 +63,11 @@ public final class AuditTokenAppleVerifier: ApplePlatformVerifying, Sendable {
     public func isAppleProgram(instanceID: String) -> Bool {
         guard let token = InstanceToken.data(instanceID) else { return false }
         let now = clock.now()
-        if let hit = answers.withLock({ $0[instanceID] }), now.timeIntervalSince(hit.at) < timeToLive { return hit.value }
+        if let hit = answers.withLock({ $0[instanceID] }), (0..<timeToLive).contains(now.timeIntervalSince(hit.at)) { return hit.value }
         let value = checker.isAppleProgram(auditToken: token)
         answers.withLock { answers in
             if answers.count >= capacity {
-                answers = answers.filter { now.timeIntervalSince($0.value.at) < timeToLive }
+                answers = answers.filter { (0..<timeToLive).contains(now.timeIntervalSince($0.value.at)) }
                 if answers.count >= capacity { answers.removeAll() }
             }
             answers[instanceID] = (value, now)

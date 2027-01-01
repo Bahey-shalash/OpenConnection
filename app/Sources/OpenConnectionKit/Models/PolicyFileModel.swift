@@ -15,6 +15,8 @@ public struct PolicyFileReview: Sendable {
     let alsoAllowed: [String]
     /// Sites that programs reached in the last week and that the change blocks; nil when there is no history to look at.
     let recentlyUsed: [String]?
+    /// Whether the history of that week was read to its end.
+    let readWholeHistory: Bool
 
     var canApprove: Bool { folder.file.mode == .enforce && !plan.isEmpty }
     /// The lines of the lists that were not used.
@@ -35,9 +37,13 @@ public struct PolicyFileReview: Sendable {
     var agreesToUnblock = false
     /// The file that goes back to the lists before the last approval.
     private(set) var previous: URL?
+    /// What the lists before the last approval were called. A policy file cannot say it, so going back takes it from here.
+    private var previousNotes: [String: GroupMetadata] = [:]
 
     private let mirror: ConfigurationMirror
     private let feed: MonitorFeed
+    /// Counts the resets, so that what was under way before one says nothing after it.
+    private var generation = 0
 
     init(mirror: ConfigurationMirror, feed: MonitorFeed) {
         self.mirror = mirror
@@ -47,10 +53,12 @@ public struct PolicyFileReview: Sendable {
     var mayApprove: Bool { review.map { $0.canApprove && (!$0.plan.weakens || agreesToUnblock) } == true && !busy }
 
     func reset() {
+        // A change that is being made cannot be called off, so it keeps the model until it is done.
+        if !approving { (generation, busy) = (generation + 1, false) }
         page = .chooseFile
         review = nil
         problem = nil
-        previous = nil
+        (previous, previousNotes) = (nil, [:])
         agreesToUnblock = false
     }
 
@@ -79,12 +87,16 @@ public struct PolicyFileReview: Sendable {
                 throw StoreError.invalid(tr("The lists are too long to change in one step. Split them into several files."))
             }
             let managed = (snapshot.configuration.policy.groups ?? []).filter(PolicyFilePlan.isManaged).map(\.id)
-            try await Self.write(
-                PolicyFile.exporting(managed, of: snapshot.configuration), as: PolicyFolder.previousPath, in: approved.url.deletingLastPathComponent(),
-                replacing: true)
+            let replaced = try PolicyFile.exporting(managed, of: snapshot.configuration, isPublicSuffix: RegistrableDomain.isPublicSuffix)
+            try await Self.write(replaced, as: PolicyFolder.previousPath, in: approved.url.deletingLastPathComponent(), replacing: true)
+            let (repository, back) = (self.mirror.repository, approved.url == self.previous ? self.previousNotes : [:])
+            self.previousNotes = repository.groupMetadata.filter { managed.contains($0.key) }
             _ = try await backend.apply(change)
             await self.mirror.reloadConfiguration()
-            self.mirror.repository.onReplaced()
+            for (id, note) in back where !managed.contains(id) { repository.updateGroupMetadata(id) { $0 = note } }
+            // Saved also without that, or a later list would be called like the one that had its place.
+            repository.persist()
+            repository.onReplaced()
             self.previous = approved.url.deletingLastPathComponent().appendingPathComponent(PolicyFolder.previousPath)
             self.page = .finished
         }
@@ -105,7 +117,8 @@ public struct PolicyFileReview: Sendable {
             let export = try PolicyFile.exporting(
                 Array(lists), of: snapshot.configuration,
                 titles: Dictionary(
-                    uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupMetadata[$0]?.name ?? self.mirror.repository.groupName($0)) }))
+                    uniqueKeysWithValues: lists.map { ($0, self.mirror.repository.groupMetadata[$0]?.name ?? self.mirror.repository.groupName($0)) }),
+                isPublicSuffix: RegistrableDomain.isPublicSuffix)
             try await Self.write(export, as: "policy.json", in: folder, replacing: false)
             losses = export.losses
         }
@@ -120,16 +133,22 @@ public struct PolicyFileReview: Sendable {
         }
         busy = true
         problem = nil
-        defer { busy = false }
-        do { try await body(backend) } catch let error as FolderFileError { problem = error.description } catch let error as PolicyFileError {
-            problem = tr("The policy file cannot be used:") + "\n" + error.description
-        } catch { problem = errorText(error) }
+        let started = generation
+        var failure: String?
+        do { try await body(backend) } catch let error as FolderFileError { failure = error.description } catch let error as PolicyFileError {
+            failure = tr("The policy file cannot be used:") + "\n" + error.description
+        } catch { failure = errorText(error) }
+        guard started == generation else { return }
+        (problem, busy) = (failure, false)
     }
 
     private func look(at url: URL, _ backend: any ConfigurationBackend) async throws {
+        let started = generation
         let snapshot = try await Self.wholeSnapshot(backend)
-        let hosts = await recentHosts()
-        review = try await Self.compare(url, with: snapshot, hosts: hosts, now: mirror.clock.now())
+        let history = await recentHosts()
+        let compared = try await Self.compare(url, with: snapshot, history: history, now: mirror.clock.now())
+        guard started == generation else { return }
+        review = compared
         agreesToUnblock = false
         page = .review
     }
@@ -141,20 +160,22 @@ public struct PolicyFileReview: Sendable {
         return snapshot
     }
 
-    /// The sites reached in the last week, nil without a history.
-    private func recentHosts() async -> [String]? {
+    /// The sites reached in the last week, as far as they are looked at, and whether that is all of them. Nil without a history.
+    private func recentHosts() async -> (hosts: [String], whole: Bool)? {
         guard let source = feed.trafficSource else { return nil }
         var hosts: [String] = []
         let page = 1000
-        for offset in 0..<5 {
-            var query = TrafficDestinationsQuery(limit: page, offset: offset * page)
+        var whole = false
+        // One row beyond what is looked at tells whether anything is left.
+        for offset in 0...5 where !whole {
+            var query = TrafficDestinationsQuery(limit: offset < 5 ? page : 1, offset: offset * page)
             query.windowSeconds = 7 * 86_400
             query.outcome = .allowed
             guard let rows = try? await source.destinations(query) else { return nil }
-            hosts += rows.map(\.host)
-            if rows.count < page { break }
+            if offset < 5 { hosts += rows.map(\.host) }
+            whole = rows.count < query.limit
         }
-        return Array(Set(hosts)).sorted()
+        return (Array(Set(hosts)).sorted(), whole)
     }
 
     // MARK: away from the main thread, because a list can hold hundreds of thousands of names
@@ -165,13 +186,17 @@ public struct PolicyFileReview: Sendable {
             try FolderFiles.read($0, below: folder)
         }
     }
-    private nonisolated static func compare(_ url: URL, with snapshot: ConfigurationSnapshot, hosts: [String]?, now: Date) async throws -> PolicyFileReview {
+    private nonisolated static func compare(
+        _ url: URL, with snapshot: ConfigurationSnapshot, history: (hosts: [String], whole: Bool)?, now: Date
+    ) async throws -> PolicyFileReview {
         let folder = try await read(url)
         let plan = try folder.plan(for: snapshot.configuration)
         return PolicyFileReview(
             url: url, folder: folder, plan: plan, code: try plan.approvalCode(),
             alsoAllowed: Array(Set(try plan.allowedNames(in: snapshot.configuration, now: now).map(\.name))).sorted(),
-            recentlyUsed: try hosts.map { try plan.newlyBlocked(among: $0, in: snapshot.configuration, profile: snapshot.activeProfileID, now: now) })
+            recentlyUsed: try history.map {
+                try plan.newlyBlocked(among: $0.hosts, in: snapshot.configuration, profile: snapshot.activeProfileID, now: now)
+            }, readWholeHistory: history?.whole ?? false)
     }
     private nonisolated static func write(_ export: PolicyFile.Export, as path: String, in folder: URL, replacing: Bool) async throws {
         let files = export.files(as: path)
@@ -181,6 +206,22 @@ public struct PolicyFileReview: Sendable {
             }
         }
         for file in files { try FolderFiles.write(file.data, as: file.path, in: folder.path, replacing: replacing) }
+    }
+}
+
+/// Files dropped on the rules. They are looked at one after the other, and the ones that cannot hold rules are named once that is done.
+struct RuleFileDrop: Equatable {
+    private var waiting: [URL] = []
+    private var others: [URL] = []
+    mutating func add(_ files: [URL]) {
+        for url in files { url.pathExtension.lowercased() == "json" ? waiting.append(url) : others.append(url) }
+    }
+    mutating func next() -> URL? { waiting.isEmpty ? nil : waiting.removeFirst() }
+    /// What there is to say about the other files. Said once.
+    @MainActor mutating func problem() -> String? {
+        defer { others = [] }
+        let why = tr("This file holds no rules.")
+        return others.isEmpty ? nil : others.map { tr("Could not import %@: %@", $0.lastPathComponent, why) }.joined(separator: "\n")
     }
 }
 

@@ -85,24 +85,20 @@ struct BackupWizardView: View {
     private var review: some View {
         VStack(alignment: .leading, spacing: 10) {
             if let preview = controller.preview {
-                let r = preview.report
                 ToolCard {
                     Label {
                         Text(verbatim: controller.fileName ?? "").font(.headline).lineLimit(1).truncationMode(.middle)
                     } icon: {
                         Image(systemName: "doc.text")
                     }
-                    Text(
-                        """
-                        \(r.carriedRuleCount) of \(r.sourceRuleCount) rules, \(preview.configuration.profiles.count) profiles and \
-                        \((preview.configuration.policy.groups ?? []).count) rule groups can be restored.
-                        """
-                    ).fixedSize(horizontal: false, vertical: true)
-                    if let m = r.versionMismatch {
-                        ToolNote(
-                            m.found.map { "The file comes from another version than OpenConnection knows (\($0) instead of \(m.expected)). It is still read." }
-                                ?? "The file does not say which version it comes from. It is still read.")
+                    Text(verbatim: preview.contents).fixedSize(horizontal: false, vertical: true)
+                    if controller.newRules > 0 { ToolNote(tr("Rules you have not approved yet, which stay new: %lld.", controller.newRules)) }
+                    ForEach(controller.ownerNotes, id: \.self) { ToolNote($0, tint: Theme.ask) }
+                    if controller.mayTakeOver {
+                        @Bindable var choice = backup
+                        Toggle("Make that account's rules mine instead", isOn: $choice.takesOver).toggleStyle(.checkbox)
                     }
+                    if let note = controller.versionNote { ToolNote(note) }
                 }
                 if controller.loss.isEmpty {
                     Label("Nothing is lost.", systemImage: "checkmark.circle.fill").foregroundStyle(Theme.allow)
@@ -143,7 +139,7 @@ struct BackupWizardView: View {
                     Image(systemName: "arrow.right").font(.caption).foregroundStyle(.secondary)
                     Text(verbatim: tr(change.backup)).fontWeight(.semibold)
                 }
-                .readsAs([tr(change.title), tr("Before"), tr(change.current), tr("Now"), tr(change.backup)].joined(separator: ", "))
+                .readsAs(change.spoken)
             }
             Toggle("Apply these settings from the file", isOn: $controller.applyProtectedSettings)
             ToolNote("Without this they stay as they are now. The rules and the other settings are restored either way.")

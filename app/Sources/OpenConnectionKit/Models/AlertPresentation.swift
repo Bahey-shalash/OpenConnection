@@ -8,9 +8,16 @@ public enum AlertPresentation {
     static let tokenLimit = 5, revealedTokenLimit = 8
 
     /// The scope rows to show: with `revealed` also the port and protocol variants of the domain and subnet rows, up to the revealed limit.
-    static func tokens(for request: AlertRequest, revealed: Bool) -> [AlertToken] {
-        let all = AlertRuleBuilder.tokens(for: request)
-        return Array(all.filter { revealed || !$0.advanced }.prefix(revealed ? revealedTokenLimit : tokenLimit))
+    /// The one the answer counts for (`chosen`) and "Any connection" are always there.
+    static func tokens(for request: AlertRequest, revealed: Bool, chosen: String) -> [AlertToken] {
+        func stays(_ token: AlertToken) -> Bool { token.id == chosen || token.scope == .anyServer }
+        let all = AlertRuleBuilder.tokens(for: request).filter { revealed || !$0.advanced || stays($0) }
+        var room = (revealed ? revealedTokenLimit : tokenLimit) - all.filter(stays).count
+        return all.filter { token in
+            guard !stays(token) else { return true }
+            room -= 1
+            return room >= 0
+        }
     }
 
     /// How an alert that waits for no answer is settled by itself: a program that failed its identity check is always denied, others

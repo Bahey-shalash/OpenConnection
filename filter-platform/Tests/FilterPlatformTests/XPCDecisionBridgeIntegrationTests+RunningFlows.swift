@@ -66,6 +66,51 @@ extension XPCDecisionBridgeIntegrationTests {
         await until("the flow is retired") { service.retired.contains(running.id.uuidString) }
     }
 
+    /// The service let go of it, because its process was gone and it had never reported.
+    @Test("a flow whose first report is refused is handed back, and counts on when it is told again")
+    func aForgottenFlowIsHandedBack() async throws {
+        let history = try statistics()
+        let f = try fixture(policy: Policy(rules: [Rule(id: "allow", action: .allow)]), traffic: history)
+        defer {
+            f.bridge.stop()
+            f.listener.invalidate()
+        }
+        let forgotten = LockedBox<[UUID]>([])
+        f.bridge.setForgottenHandler { id in forgotten.value += [id] }
+        try await start(f.bridge)
+        let flow = claimedFlow(f.token)
+        #expect(await decide(f.bridge, flow) == .allow)
+        await f.coordinator.forgetEnded([flow.id.uuidString])
+        f.bridge.report(flowID: flow.id, disposition: .allow, sent: 1, received: 1, closed: false, observedAt: testObservedAt)
+        await until("the flow is handed back") { forgotten.value == [flow.id] }
+        let again = LockedBox<FlowAnswer?>(nil)
+        f.bridge.readmit(flow, as: .allowed) { again.value = $0 }
+        await until("the service knows it again") { again.value == .allow }
+        f.bridge.report(flowID: flow.id, disposition: .allow, sent: 0, received: 0, closed: false, observedAt: testObservedAt)
+        f.bridge.report(flowID: flow.id, disposition: .allow, sent: 30, received: 40, closed: true, observedAt: testObservedAt)
+        let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)
+        #expect(entry.latest?.cumulative == TrafficCounter(sent: 30, received: 40))
+        #expect(forgotten.value.count == 1)
+    }
+
+    /// A rule that ends nothing was followed by five seconds in which Block Everything did not reach the running flows.
+    @Test("a change that ends no flow does not hold up the next one")
+    func aChangeThatEndsNoFlowDoesNotHoldUpTheNextOne() async throws {
+        let service = ScriptedProviderService()
+        defer { service.invalidate() }
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: ManualClock())
+        defer { bridge.stop() }
+        let ended = LockedBox<[UUID]>([])
+        bridge.setEndHandler { ids in ended.value += ids }
+        try await start(bridge)
+        let running = claimedFlow(token)
+        service.evaluate = .reply(try ScriptedProviderService.evaluation(state: "decided", flowID: running.id, action: "allow"), nil)
+        #expect(await decide(bridge, running) == .allow)
+        try await service.end([])
+        try await service.end([running.id])
+        await until("the running flow is handed over") { ended.value == [running.id] }
+    }
+
     private func readmit(_ bridge: XPCDecisionBridge, _ flow: CapturedFlow, as state: RunningFlow) async -> FlowAnswer {
         await withCheckedContinuation { continuation in bridge.readmit(flow, as: state) { continuation.resume(returning: $0) } }
     }
@@ -119,7 +164,7 @@ extension XPCDecisionBridgeIntegrationTests {
     func flowsThatRunAlreadyAreAskedAboutOneByOne() async throws {
         let service = ScriptedProviderService()
         defer { service.invalidate() }
-        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin)
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: ManualClock())
         defer { bridge.stop() }
         try await start(bridge)
         let answers = LockedBox<[FlowAnswer]>([])

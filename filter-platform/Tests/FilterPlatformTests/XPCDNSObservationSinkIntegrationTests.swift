@@ -16,8 +16,10 @@ import Testing
 /// process's own audit token and code signature, and the service's real attribution cache and hubs behind the listener. The tests of
 /// the sink's envelope and defaults, which need no service, are in `XPCDNSObservationSinkTests`.
 ///
-/// Time limits that remain real time, because the sink's connection to a service that is gone ends on its own: the "fails fast" tests.
-@Suite(.tags(.integration))
+/// A sink whose service answers runs on a `ManualClock`: on a busy Mac a round trip may take longer than any deadline, and a test would then see
+/// the deadline instead of the answer. An answer that got lost is a wait without end, which the time limit reports. Real time remains where
+/// the service is gone or the wrong one, because the connection to it ends on its own: the "fails fast" and "wrong pin" tests.
+@Suite(.tags(.integration), .timeLimit(.minutes(1)))
 struct XPCDNSObservationSinkIntegrationTests {
     struct SinkRig {
         let token: Data
@@ -45,7 +47,7 @@ struct XPCDNSObservationSinkIntegrationTests {
     func exchangeCrossesTheCodePinnedXPCBoundaryIntoTheServiceCache() async throws {
         let rig = try rig()
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { sink.invalidate() }
         let accepted = await sink.record(observation(rig))
         #expect(accepted)
@@ -110,7 +112,7 @@ struct XPCDNSObservationSinkIntegrationTests {
     func serviceRejectsForgedResponsesSoSinkReportsFailure() async throws {
         let rig = try rig()
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { sink.invalidate() }
         var forged = observation(rig)
         var response = forged.response

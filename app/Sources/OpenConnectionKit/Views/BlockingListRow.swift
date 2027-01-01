@@ -42,7 +42,7 @@ struct BlockingListRow: View {
                 Spacer(minLength: 8)
                 controls
             }
-            if let outcome = commands.results[key], !outcome.repeats(sub?.lastError) { OutcomeLine(outcome: outcome) }
+            if let outcome = commands.results[key], !outcome.repeats(sub?.shownError) { OutcomeLine(outcome: outcome) }
             if let imported, imported.list == g.id { OutcomeLine(outcome: imported.outcome) }
         }
         .contentShape(Rectangle())
@@ -61,7 +61,7 @@ struct BlockingListRow: View {
             } else {
                 Text(verbatim: shortName).fontWeight(.medium).foregroundStyle(g.enabled ? .primary : .secondary).lineLimit(1).help(shortName)
             }
-            if let problem = sub?.lastError {
+            if let problem = sub?.shownError {
                 Text(verbatim: tr("Could not update: %@", problem)).font(.callout).foregroundStyle(Theme.deny).lineLimit(2)
             } else {
                 Text(verbatim: detail).font(.callout).foregroundStyle(.secondary).lineLimit(2)
@@ -76,7 +76,7 @@ struct BlockingListRow: View {
         if commands.isBusy(key) {
             ProgressView().controlSize(.small)
         } else if let sub, sub.lastError != nil {
-            Button("Try Again") { update(sub) }.controlSize(.small).disabled(locked).named(tr("Try Again"), for: shortName)
+            Button("Try Again") { update(sub) }.controlSize(.small).named(tr("Try Again"), for: shortName)
         }
         Menu {
             actions
@@ -95,7 +95,7 @@ struct BlockingListRow: View {
     @ViewBuilder private var actions: some View {
         Button("Show Entries") { open(.rules(.blocklist(g.id))) }
         if let sub {
-            Button(sub.lastError == nil ? tr("Update Now") : tr("Try Again")) { update(sub) }.disabled(locked || commands.isBusy(sub.descriptor.id))
+            Button(sub.lastError == nil ? tr("Update Now") : tr("Try Again")) { update(sub) }.disabled(commands.isBusy(sub.descriptor.id))
         } else if repository.groupMetadata[g.id]?.builtInID == nil {
             Button("Import List File…") { importingInto = g.id }.disabled(locked)
         }
@@ -113,7 +113,8 @@ struct BlockingListRow: View {
                         p.name,
                         isOn: Binding(
                             get: { repository.group(g.id, appliesIn: p.id) },
-                            set: { on in changes.act(tr("Change List")) { try repository.setGroup(g.id, disabled: !on, inProfile: p.id) } }))
+                            set: { on in changes.act(tr("Change List")) { try repository.setGroup(g.id, disabled: !on, inProfile: p.id) } })
+                    ).disabled(locked)
                 }
             }
         }
@@ -159,7 +160,7 @@ struct BlockingListRow: View {
     }
     private var isThere: Bool { repository.groups.contains { $0.id == g.id } }
     private var shortName: String { memory.text("name", isThere: isThere) { repository.shortName(ofBlocklist: g.id) } }
-    private var about: String { memory.text("about", isThere: isThere) { repository.groupMetadata[g.id]?.details ?? "" } }
+    private var about: String { memory.text("about", isThere: isThere) { BuiltInBlocklists.shownDetails(repository.groupMetadata[g.id]) } }
     private var detail: String { memory.text("detail", isThere: isThere) { facts } }
     private var facts: String {
         let sites = repository.rules(inGroup: g.id).count + (mirror.partialBlocklists[g.id] ?? 0)

@@ -25,9 +25,11 @@ extension XPCDNSObservationSink {
     /// `ProviderRPC.observeDNS`: one completed exchange, at most 262,144 bytes, within the request timeout.
     func record(_ observation: DNSExchangeObservation) async -> Bool {
         guard let envelope = Self.envelope(observation), let payload = try? WireCoding.encoder.encode(envelope), payload.count <= 262_144 else { return false }
-        answers.keep(envelope, at: clock.now())
-        guard let connection = await connectionAfterHandshake()
-        else { return false }
+        answers.keep(envelope, at: clock.elapsed())
+        guard let connection = await connectionAfterHandshake() else {
+            answers.passOn(payload)
+            return false
+        }
         return await exchange(connection) { $0.observeDNS(payload: payload, withReply: $1) }
     }
 }
@@ -76,8 +78,14 @@ extension XPCDNSObservationSink {
         return await telemetryCall { proxy, reply in proxy.sendDNSMetrics(payload: payload, withReply: reply) }
     }
     func sendLogEntries(_ batch: DNSLogBatch) async -> DNSTelemetryAck? {
-        guard let payload = try? WireCoding.encoder.encode(batch), payload.count <= 524_288 else { return nil }
-        return await telemetryCall { proxy, reply in proxy.sendDNSLogEntries(payload: payload, withReply: reply) }
+        guard let payload = try? WireCoding.encoder.encode(batch) else { return nil }
+        guard payload.count > 524_288 else { return await telemetryCall { proxy, reply in proxy.sendDNSLogEntries(payload: payload, withReply: reply) } }
+        // Long names with odd bytes take a lot of room. They must not keep the other lookups out of the log.
+        let half = batch.entries.count / 2
+        guard half > 0, let first = await sendLogEntries(DNSLogBatch(entries: Array(batch.entries[..<half]))) else { return nil }
+        guard var ack = await sendLogEntries(DNSLogBatch(entries: Array(batch.entries[half...]))) else { return first }
+        ack.accepted += first.accepted
+        return ack
     }
 
     /// Any failure answers nil and the data is dropped, never queued.

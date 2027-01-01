@@ -95,7 +95,8 @@ import Observation
     /// Opens Rules with the sheet for a new one.
     func makeRule() {
         wantsNewRule = true
-        open(.page(.rules))
+        // The page of the suggested rules has no such sheet, which would then come up later, on the next list.
+        open(leftAt?.ruleScope == .proposed ? .rules(.all) : .page(.rules))
     }
 
     /// The person wants to answer: the question comes to the front out of its badge, and takes their keys.
@@ -131,6 +132,8 @@ import Observation
         case .groupNamed(let name):
             if let group = repository.groups.first(where: { [repository.groupName($0.id), repository.groupMetadata[$0.id]?.name, $0.id].contains(name) }) {
                 trail.go(.rules(group.isBlocklist ? .blocklist(group.id) : .group(group.id)), in: &location)
+            } else {
+                linkMessage = tr("No rule group named “%@”.", name)
             }
         case .subscriptions(let offering):
             if let offering { pendingSubscriptionURL = offering }
@@ -145,6 +148,8 @@ import Observation
         linkMessage = nil
         switch action {
         case .monitor(let focus):
+            // The link names what it shows. An old search would hide some of it, or all.
+            if focus != .stalled { monitor.reset() }
             switch focus {
             case .chart:
                 monitor.range = .fiveMinutes
@@ -155,7 +160,11 @@ import Observation
             case .denied24h:
                 monitor.range = .day
                 monitor.filter = .denied
-            case .stalled: linkMessage = tr("OpenConnection cannot list connections that are stuck. Here is the Map instead.")
+            case .stalled:
+                // In the main window, which has the Map too: the one of the Map shows no message.
+                linkMessage = tr("OpenConnection cannot list connections that are stuck. Here is the Map instead.")
+                open(.activity)
+                return action
             }
             open(.monitor)
         case .rules(let item, _): open(.rules(item))

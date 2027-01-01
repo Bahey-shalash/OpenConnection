@@ -25,9 +25,9 @@ enum GeoMapFakes {
         ]
     }
 
-    static func summary(_ groups: [[String: Any]], database: Bool = true, truncated: Bool = false) throws -> TrafficGeoSummary {
+    static func summary(_ groups: [[String: Any]], database: Bool = true, truncated: Bool = false, connections: Int? = nil) throws -> TrafficGeoSummary {
         try FakeBackend.decode([
-            "windowSeconds": 3600, "groupBy": "location", "groups": groups, "totalConnections": groups.count, "truncated": truncated,
+            "windowSeconds": 3600, "groupBy": "location", "groups": groups, "totalConnections": connections ?? groups.count, "truncated": truncated,
             "databaseAvailable": database, "attribution": "IP Geolocation by DB-IP", "attributionURL": "https://db-ip.com"
         ])
     }

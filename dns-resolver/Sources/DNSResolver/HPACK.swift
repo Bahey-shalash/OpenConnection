@@ -163,7 +163,15 @@ struct HPACKDecoder {
     let maximumHeaderListSize: Int
     private var tableLimit: Int
     private var tableSize = 0
-    private var dynamic: [(name: String, value: String)] = []
+    private var dynamic: [Field] = []
+
+    /// A header as text, with the number of bytes it was sent as. Tables and list limits count those (RFC 7541 section 4.1), and a byte
+    /// that is not UTF-8 takes three once it is text.
+    private struct Field {
+        var name: (text: String, size: Int)
+        var value: (text: String, size: Int)
+        var size: Int { name.size + value.size + 32 }
+    }
 
     init(maximumTableSize: Int = 4096, maximumHeaderListSize: Int = 16_384) {
         self.maximumTableSize = maximumTableSize
@@ -193,7 +201,7 @@ struct HPACKDecoder {
         }
     }
 
-    private func string(_ bytes: [UInt8], _ index: inout Int) throws -> String {
+    private func string(_ bytes: [UInt8], _ index: inout Int) throws -> (text: String, size: Int) {
         guard index < bytes.count else { throw HPACKError.truncated }
         let huffman = bytes[index] & 0x80 != 0
         let length = try Self.integer(bytes, &index, prefix: 7)
@@ -202,31 +210,30 @@ struct HPACKDecoder {
         let slice = bytes[index..<(index + length)]
         index += length
         let raw = huffman ? try HPACKHuffman.decode(slice, maximumLength: maximumHeaderListSize) : Array(slice)
-        return String(decoding: raw, as: UTF8.self)
+        return (String(decoding: raw, as: UTF8.self), raw.count)
     }
 
-    private func entry(at index: Int) throws -> (name: String, value: String) {
+    private func entry(at index: Int) throws -> Field {
         guard index >= 1 else { throw HPACKError.invalidIndex }
         if index <= Self.staticTable.count {
             let pair = Self.staticTable[index - 1]
-            return (pair.0, pair.1)
+            return Field(name: (pair.0, pair.0.utf8.count), value: (pair.1, pair.1.utf8.count))
         }
         let position = index - Self.staticTable.count - 1
         guard position < dynamic.count else { throw HPACKError.invalidIndex }
         return dynamic[position]
     }
 
-    private mutating func insert(_ name: String, _ value: String) {
-        let size = name.utf8.count + value.utf8.count + 32
-        while tableSize + size > tableLimit, let last = dynamic.popLast() { tableSize -= last.name.utf8.count + last.value.utf8.count + 32 }
+    private mutating func insert(_ field: Field) {
+        while tableSize + field.size > tableLimit, let last = dynamic.popLast() { tableSize -= last.size }
         // An entry larger than the whole table empties the table and is not added (RFC 7541 section 4.4).
-        guard size <= tableLimit else { return }
-        dynamic.insert((name, value), at: 0)
-        tableSize += size
+        guard field.size <= tableLimit else { return }
+        dynamic.insert(field, at: 0)
+        tableSize += field.size
     }
     private mutating func shrink(to limit: Int) {
         tableLimit = limit
-        while tableSize > tableLimit, let last = dynamic.popLast() { tableSize -= last.name.utf8.count + last.value.utf8.count + 32 }
+        while tableSize > tableLimit, let last = dynamic.popLast() { tableSize -= last.size }
     }
 
     mutating func decode(_ block: [UInt8]) throws -> [HPACKHeader] {
@@ -236,10 +243,9 @@ struct HPACKDecoder {
         var sawField = false
         while index < block.count {
             let first = block[index]
-            var header: HPACKHeader?
+            var field: Field?
             if first & 0x80 != 0 {
-                let pair = try entry(at: try Self.integer(block, &index, prefix: 7))
-                header = HPACKHeader(name: pair.name, value: pair.value)
+                field = try entry(at: try Self.integer(block, &index, prefix: 7))
             } else if first & 0xe0 == 0x20 {
                 // Dynamic table size update: only permitted before the first field of a block.
                 guard !sawField else { throw HPACKError.invalidTableSizeUpdate }
@@ -251,14 +257,15 @@ struct HPACKDecoder {
                 let prefix = indexing ? 6 : 4
                 let nameIndex = try Self.integer(block, &index, prefix: prefix)
                 let name = nameIndex == 0 ? try string(block, &index) : try entry(at: nameIndex).name
-                let value = try string(block, &index)
-                if indexing { insert(name, value) }
-                header = HPACKHeader(name: name, value: value)
+                let literal = Field(name: name, value: try string(block, &index))
+                if indexing { insert(literal) }
+                field = literal
             }
-            if let header {
+            if let field {
+                let header = HPACKHeader(name: field.name.text, value: field.value.text)
                 sawField = true
                 guard !header.name.isEmpty, !header.name.utf8.contains(where: { (65...90).contains($0) }) else { throw HPACKError.invalidHeaderName }
-                listSize += header.name.utf8.count + header.value.utf8.count + 32
+                listSize += field.size
                 guard listSize <= maximumHeaderListSize else { throw HPACKError.headerListTooLarge }
                 headers.append(header)
             }

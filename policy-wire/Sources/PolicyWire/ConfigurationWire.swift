@@ -270,6 +270,8 @@ public struct TrafficTopQuery: Codable, Sendable {
     public var windowSeconds: Int64?
     public var metric: TrafficMetric
     public var limit: Int
+    /// The same view as `TrafficConnectionsQuery.includeOtherUsers`, under the same conditions. Default false.
+    public var includeOtherUsers: Bool? = nil
     public init(dimension: TrafficDimension, windowSeconds: Int64? = 3600, metric: TrafficMetric = .totalBytes, limit: Int = 10) {
         self.dimension = dimension
         self.windowSeconds = windowSeconds
@@ -286,6 +288,8 @@ public struct TrafficSeriesQuery: Codable, Sendable {
     public var from: Int64
     public var to: Int64
     public var step: Int64
+    /// The same view as `TrafficConnectionsQuery.includeOtherUsers`, under the same conditions. Default false.
+    public var includeOtherUsers: Bool? = nil
     public init(dimension: TrafficDimension = .all, name: String = "", from: Int64, to: Int64, step: Int64) {
         self.dimension = dimension
         self.name = name
@@ -321,6 +325,10 @@ public struct TrafficConnectionsQuery: Codable, Sendable {
     /// "Show connections of other users". Honoured only for an administrator, and only while the setting "Hide my
     /// connections from other users" is off; otherwise the answer holds the caller's own connections. Default false.
     public var includeOtherUsers: Bool? = nil
+    /// Part of the program, the helper, the site or the address, in upper or lower case. What a person types into a search.
+    public var text: String? = nil
+    /// Only connections that came in, or only those that went out.
+    public var direction: HistoryDirection? = nil
     public init(sort: Sort = .lastSeenDescending, limit: Int = 200, offset: Int = 0) {
         self.sort = sort
         self.limit = limit
@@ -369,6 +377,9 @@ public struct TrafficConnectionRow: Codable, Equatable, Sendable {
     /// port of this Mac. Absent when the store does not know, and from older services.
     public var direction: HistoryDirection? = nil
     public var transport: HistoryTransport? = nil
+    /// The name the program gave for a connection that has none of its own (added 1 January 2027). No lookup confirms it and a program can
+    /// claim any name: it is shown as its claim, and nothing decides or counts by it.
+    public var reportedHost: String? = nil
     public init(
         connectionID: String, process: String, host: String? = nil, domain: String? = nil, remoteAddress: String? = nil, remotePort: UInt16,
         ruleID: String? = nil, outcome: TrafficOutcome, firstSeen: Int64, lastSeen: Int64, closedAt: Int64? = nil, bytesIn: UInt64, bytesOut: UInt64,
@@ -399,11 +410,14 @@ public struct TrafficOverview: Codable, Equatable, Sendable {
     public var hidden: TrafficTotals
     public var activeConnections: Int
     public var watermark: Int64
-    public init(all: TrafficTotals, hidden: TrafficTotals, activeConnections: Int, watermark: Int64) {
+    /// The revision of `SeenProgramsReply`, so that it is asked for only when it changed. nil from a service that has no such call.
+    public var seenPrograms: UUID?
+    public init(all: TrafficTotals, hidden: TrafficTotals, activeConnections: Int, watermark: Int64, seenPrograms: UUID? = nil) {
         self.all = all
         self.hidden = hidden
         self.activeConnections = activeConnections
         self.watermark = watermark
+        self.seenPrograms = seenPrograms
     }
 }
 public struct RuleUsageEntry: Codable, Equatable, Sendable {
@@ -420,6 +434,15 @@ public struct HideRequest: Codable, Sendable {
     @RequestVersion public var version = WireVersion.agent
     public var flowIDs: [String]
     public init(flowIDs: [String]) { self.flowIDs = flowIDs }
+    /// Whether `id` can name a row of the connection list: a flow's canonical UUID, or `lookup-<UUID>-<number>`, a blocked lookup.
+    public static func isRowID(_ id: String) -> Bool {
+        let prefix = "lookup-"
+        guard id.hasPrefix(prefix) else { return UUID(uuidString: id)?.uuidString == id }
+        let rest = id.dropFirst(prefix.count)
+        let run = String(rest.prefix(36))
+        guard UUID(uuidString: run)?.uuidString == run, let number = UInt64(rest.dropFirst(37)) else { return false }
+        return id == "lookup-\(run)-\(number)"
+    }
 }
 public struct HideResult: Codable, Equatable, Sendable {
     public var hiddenInTraffic: Int

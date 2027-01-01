@@ -49,6 +49,23 @@ extension TrafficStatsHubTests {
         #expect(all.first { $0.connectionID == "viaHelper" }?.via == ssh)
     }
 
+    @Test("a query finds connections by a part of the helper and by their direction")
+    func aQueryFindsTheHelperAndTheDirection() async throws {
+        let clock = MutableClock()
+        let hub = try viaHub(clock, directory: try scratch.privateDirectory())
+        hub.decisionMade(viaEvent(clock, id: "viaHelper", helper: ssh))
+        hub.decisionMade(viaEvent(clock, id: "direct", helper: nil))
+        await hub.drain()
+        var query = TrafficConnectionsQuery()
+        query.text = (ssh as NSString).lastPathComponent.uppercased()
+        #expect(try await hub.connections(userID: 501, query).map(\.connectionID) == ["viaHelper"])
+        query.text = nil
+        query.direction = .outgoing
+        #expect(try await hub.connections(userID: 501, query).count == 2)
+        query.direction = .incoming
+        #expect(try await hub.connections(userID: 501, query).isEmpty)
+    }
+
     @Test("via survives restart")
     func viaSurvivesRestart() async throws {
         let clock = MutableClock()

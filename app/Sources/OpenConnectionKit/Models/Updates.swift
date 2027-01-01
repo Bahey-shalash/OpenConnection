@@ -187,6 +187,19 @@ public final class PackageUpdater: SoftwareUpdating {
     private let store: RuleStore
     private var running = false
 
+    /// The feed's numbers come without their trailing zeros, so release 2.0 arrives as "2". For text only: the updater knows it by what arrived.
+    static func written(_ version: String, like current: String?) -> String {
+        let parts = version.split(separator: "-", maxSplits: 1)
+        guard let numbers = parts.first else { return version }
+        let count = numbers.split(separator: ".").count
+        let wanted = max(2, current?.split(separator: "-").first?.split(separator: ".").count ?? 0)
+        let full = numbers + String(repeating: ".0", count: max(0, wanted - count))
+        return parts.count > 1 ? "\(full)-\(parts[1])" : String(full)
+    }
+    func written(_ version: String) -> String {
+        Self.written(version, like: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String)
+    }
+
     public init(store: RuleStore, updater: any SoftwareUpdating) {
         self.store = store
         self.updater = updater
@@ -204,7 +217,8 @@ public final class PackageUpdater: SoftwareUpdating {
         case .checking: tr("Checking for updates…")
         case .upToDate: tr("OpenConnection is up to date.")
         case .notDue: tr("No check was due.")
-        case .available(let o): o.channel == "beta" ? tr("Version %@ is available (beta).", o.version) : tr("Version %@ is available.", o.version)
+        case .available(let o):
+            o.channel == "beta" ? tr("Version %@ is available (beta).", written(o.version)) : tr("Version %@ is available.", written(o.version))
         case .installing(let m): m
         case .installed(let m): m
         case .failed(let m): m
@@ -227,14 +241,18 @@ public final class PackageUpdater: SoftwareUpdating {
             if force { record(problem) }
             return
         }
+        // A scheduled look has nothing to add to a version that only waits for the restart.
+        if !force, case .installed = state { return }
         guard !running else { return }
         running = true
         defer { running = false }
+        let before = state
         state = .checking
         do {
             try push()
             switch try await updater.check(force: force) {
-            case .notDue: state = .notDue
+            // Nobody asked, so there is nothing to say: what the pane shows stays.
+            case .notDue: state = force ? .notDue : before
             case .upToDate:
                 state = .upToDate
                 record(statusText)
@@ -245,6 +263,8 @@ public final class PackageUpdater: SoftwareUpdating {
         } catch {
             state = .failed(Self.describe(error))
             record(statusText)
+            // An offer from an earlier look still stands: installing checks it again.
+            if !force, case .available = before { state = before }
         }
         skipped = updater.skippedVersions()
     }
@@ -256,7 +276,7 @@ public final class PackageUpdater: SoftwareUpdating {
         do {
             try updater.skip(version: o.version)
             state = .idle
-            store.settings.update.lastResult = tr("Version %@ will be skipped.", o.version)
+            store.settings.update.lastResult = tr("Version %@ will be skipped.", written(o.version))
         } catch { state = .failed(Self.describe(error)) }
         skipped = updater.skippedVersions()
     }
@@ -268,7 +288,7 @@ public final class PackageUpdater: SoftwareUpdating {
         guard let o = offer, !running else { return }
         running = true
         defer { running = false }
-        state = .installing(tr("Downloading and checking version %@…", o.version))
+        state = .installing(tr("Downloading and checking version %@…", written(o.version)))
         do {
             state = .installed(try await updater.install(o))
             lookForPrevious()

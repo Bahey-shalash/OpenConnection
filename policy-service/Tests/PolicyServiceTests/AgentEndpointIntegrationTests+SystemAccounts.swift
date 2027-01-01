@@ -41,9 +41,9 @@ extension AgentEndpointIntegrationTests {
         pairsQuery.includeOtherUsers = others
         let rows = try await read([TrafficConnectionRow].self, connectionsQuery, h, agent) { $0.trafficConnections(payload: $1, withReply: $2) }
         let pairs = try await read([TrafficDestinationRow].self, pairsQuery, h, agent) { $0.trafficDestinations?(payload: $1, withReply: $2) }
-        let top = try await read([TrafficRank].self, TrafficTopQuery(dimension: .process, windowSeconds: nil), h, agent) {
-            $0.trafficTop(payload: $1, withReply: $2)
-        }
+        var topQuery = TrafficTopQuery(dimension: .process, windowSeconds: nil)
+        topQuery.includeOtherUsers = others
+        let top = try await read([TrafficRank].self, topQuery, h, agent) { $0.trafficTop(payload: $1, withReply: $2) }
         // The map reads the rows for a short window and the pairs for a long one.
         var maps: [TrafficGeoSummary] = []
         for days in [1, 60] as [Int64] {
@@ -54,15 +54,17 @@ extension AgentEndpointIntegrationTests {
         }
         #expect(maps.map(\.totalConnections) == [rows.count, rows.count])
         let now = Int64(Date().timeIntervalSince1970)
-        let series = try await read([TrafficSeriesPoint].self, TrafficSeriesQuery(dimension: .all, from: now - 300, to: now + 60, step: 10), h, agent) {
-            $0.trafficSeries(payload: $1, withReply: $2)
-        }
+        var seriesQuery = TrafficSeriesQuery(dimension: .all, from: now - 300, to: now + 60, step: 10)
+        seriesQuery.includeOtherUsers = others
+        let series = try await read([TrafficSeriesPoint].self, seriesQuery, h, agent) { $0.trafficSeries(payload: $1, withReply: $2) }
         let overview = try await h.agentDecode(TrafficOverview.self, agent) { $0.trafficOverview(withReply: $1) }
         let news = try await read(TrafficNewActivity.self, TrafficNewActivityQuery(), h, agent) { $0.trafficNewActivity?(payload: $1, withReply: $2) }
         let history = try await h.agentDecode(UserHistorySnapshot.self, agent) { $0.history(withReply: $1) }
         let usage = try await h.agentDecode([RuleUsageEntry].self, agent) { $0.ruleUsage(withReply: $1) }
         #expect(news.programs.first?.newServers.map(\.hosts) == [1], "one server, however many accounts reached it")
         #expect(overview.activeConnections == history.connections.count)
+        let seen = try await read(SeenProgramsReply.self, SeenProgramsQuery(), h, agent) { $0.seenPrograms?(payload: $1, withReply: $2) }
+        #expect(overview.seenPrograms == seen.revision, "an app knows by it that it can ask, and whether there is anything new")
         return (
             [
                 "top": top.reduce(0) { $0 + $1.totals.bytesIn }, "series": series.reduce(0) { $0 + $1.totals.bytesIn }, "overview": overview.all.bytesIn,
@@ -119,6 +121,8 @@ extension AgentEndpointIntegrationTests {
         let seen = try await seen(h, others: true)
         #expect(seen.bytes["rows"] == 1_111)
         #expect(seen.bytes["pairs"] == 1_111)
+        #expect(seen.bytes["top"] == 1_111)
+        #expect(seen.bytes["series"] == 1_111, "the chart is of the same users as the list above it")
         #expect(seen.owners["rows"] == [0, 65, me, person])
         #expect(seen.bytes["overview"] == 111, "the totals stay the caller's")
         #expect(seen.rules == ["r-me", "r-person", "r-root", "r-service"])

@@ -1,11 +1,34 @@
 import PolicyCore
 import Foundation
+import SharedTestSupport
 import Testing
 @testable import OpenConnectionKit
 
 /// The rule editor's draft: how it round-trips a rule, parses ports and validates input, and what lifetimes it offers.
 struct RuleDraftTests {
     private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    @Test("a typed link or app is written as the file the program runs from")
+    func typedPathNamesTheRunningProgram() throws {
+        let scratch = ScratchFolder("draft-path")
+        let folder = try scratch.directory()
+        let program = folder.appendingPathComponent("Tool.app/Contents/MacOS/Tool")
+        try FileManager.default.createDirectory(at: program.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: program)
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "Tool"], format: .xml, options: 0)
+        try info.write(to: folder.appendingPathComponent("Tool.app/Contents/Info.plist"))
+        let link = folder.appendingPathComponent("tool")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: program)
+        let running = try #require(program.withUnsafeFileSystemRepresentation { realpath($0!, nil) })
+        defer { free(running) }
+        for typed in [link.path, folder.appendingPathComponent("Tool.app").path, "/nowhere/tool"] {
+            var draft = RuleDraft(now: now)
+            draft.action = .deny
+            draft.process.mode = .path
+            draft.process.path = typed
+            #expect(try draft.makeRule().process?.path == (typed.hasPrefix("/nowhere") ? typed : String(cString: running)), "\(typed)")
+        }
+    }
 
     @Test(
         "everything dropped on the place is in the field, once each",
@@ -123,9 +146,10 @@ struct RuleDraftTests {
     func listOfPortsParsesAndAnEmptyOneIsEmpty() throws {
         #expect(try RuleDraft.parsePorts("80, 443 8000-8100").count == 3)
         #expect(try RuleDraft.parsePorts("").isEmpty)
+        #expect(try RuleDraft.parsePorts("80 8000 - 8100, 90 -91") == [PortRange(80), PortRange(8000, 8100), PortRange(90, 91)])
     }
 
-    @Test("a port out of range, a backwards range or a word is refused", arguments: ["70000", "90-80", "http"])
+    @Test("a port out of range, a backwards range or a word is refused", arguments: ["70000", "90-80", "http", "80 -", "- 80", "80 - 81 - 82"])
     func badPortsAreRefused(text: String) {
         #expect(throws: (any Error).self) { try RuleDraft.parsePorts(text) }
     }
@@ -263,5 +287,40 @@ struct RuleDraftTests {
         start.groupID = "here"
         #expect(kept.resumed(in: start, groups: ["gone", "here"], profiles: []).groupID == "here")
         #expect(kept.resumed(in: start, groups: [], profiles: []).profileID == nil)
+    }
+
+    @Test("an edit keeps what the editor does not show, so a rule that only notifies never starts to decide")
+    func editKeepsWhatTheEditorDoesNotShow() throws {
+        var rule = Rule(id: "r", action: .allow)
+        rule.presentation = .notify
+        rule.notificationCondition = .deniedOnly
+        rule.bpfTarget = true
+        rule.isApproved = false
+        var draft = RuleDraft(rule: rule, now: now)
+        draft.notes = "for the log"
+        let saved = try draft.makeRule()
+        #expect(saved.presentation == .notify)
+        #expect(saved.notificationCondition == .deniedOnly)
+        #expect(saved.bpfTarget == true)
+        #expect(saved.isApproved == false)
+        // Typed before the rule changed under the editor: what the editor does not show follows the rule as it is now.
+        var changed = rule
+        changed.notificationCondition = .allowedOnly
+        let rebased = draft.rebased(from: RuleDraft(rule: rule, now: now), onto: RuleDraft(rule: changed, now: now))
+        #expect(try rebased.makeRule().notificationCondition == .allowedOnly)
+    }
+
+    @Test("choosing a decision for a rule that only notifies makes it a rule that decides, and still notifies")
+    func choosingADecisionMakesANotifyRuleDecide() throws {
+        var rule = Rule(id: "r", action: .allow)
+        rule.presentation = .notify
+        var draft = RuleDraft(rule: rule, now: now)
+        #expect(draft.decision == nil, "none is shown, so that choosing any is a change")
+        #expect(RuleSummary.describe(rule) != RuleSummary.describe(Rule(id: "r", action: .allow)))
+        draft.decision = .deny
+        let saved = try draft.makeRule()
+        #expect(saved.presentation == nil, "a rule that only notifies blocks nothing")
+        #expect(saved.action == .deny)
+        #expect(saved.notify == true)
     }
 }

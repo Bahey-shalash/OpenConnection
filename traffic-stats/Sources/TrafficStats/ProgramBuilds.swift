@@ -24,12 +24,14 @@ public final class ProgramBuildLog: Sendable {
     private struct State {
         var programs: [String: [ProgramBuild]] = [:]
         var recording = true
-        /// When the first build that is not on disk yet was noted.
+        /// When the first build that is not on disk yet was noted, or the first one the file still has was forgotten.
         var unsavedSince: Int64?
     }
     static let maximumPrograms = 2_000
     /// Builds kept of one program, the latest ones. A program under development gets a new one with every compile.
     static let maximumBuilds = 8
+    /// How long a write that failed waits for the next try, in seconds.
+    static let retryDelay: Int64 = 60
     private static let authenticated = Data("OpenConnection.ProgramBuilds\u{0}1".utf8)
 
     private let state: Mutex<State>
@@ -88,10 +90,17 @@ public final class ProgramBuildLog: Sendable {
 
     public func setRecording(_ on: Bool) { state.withLock { $0.recording = on } }
 
-    /// Writes the log when a build noted at `time` or before is not on disk yet.
+    /// Writes the log when a build noted at `time` or before is not on disk yet. After a write that failed the builds still wait, for a later
+    /// `time`: an unchanged program notes nothing again, so this is the only thing that brings them to disk.
     public func saveBuildsNoted(upTo time: Int64) throws {
         guard state.withLock({ $0.unsavedSince.map { $0 <= time } ?? false }) else { return }
-        try save()
+        do {
+            try save()
+        } catch {
+            let (retry, overflow) = time.addingReportingOverflow(Self.retryDelay)
+            state.withLock { $0.unsavedSince = $0.unsavedSince ?? (overflow ? time : retry) }
+            throw error
+        }
     }
     public func save() throws {
         let programs = state.withLock { state in
@@ -107,6 +116,14 @@ public final class ProgramBuildLog: Sendable {
         try fileSystem.replace(url, with: sealed, mode: 0o600, durable: false)
     }
 
+    /// Forgets all programs but `kept` in memory; the file follows like a build noted at `time`.
+    public func forget(allBut kept: Set<String>, at time: Int64) {
+        state.withLock { state in
+            let count = state.programs.count
+            state.programs = state.programs.filter { kept.contains($0.key) }
+            if state.programs.count < count { state.unsavedSince = min(state.unsavedSince ?? time, time) }
+        }
+    }
     /// Forgets every program, in memory and on disk.
     public func erase() throws {
         state.withLock {

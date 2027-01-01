@@ -51,6 +51,6 @@ struct SuggestedListsCard: View {
         }
     }
     private func add(_ item: SuggestedSubscription) {
-        Task { await commands.run(item.url) { _ = try await mirror.addSubscription(url: item.url, name: item.name, kind: .blocklist, interval: .weekly) } }
+        Task { await commands.run(item.url) { try await mirror.add(item) } }
     }
 }

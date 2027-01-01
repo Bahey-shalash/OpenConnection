@@ -88,10 +88,15 @@ struct ResponsibleAttributionIntegrationTests {
         #expect(plain.helperEvidence == nil)
         let samePath = try identity(token(pid: 9), plain.flow.process.path)
         #expect(try resolve(input, lookup: { _ in samePath }).flow.helper == nil)
-        let noPath = try identity(token(pid: 9), nil)
-        let result = try resolve(input, lookup: { _ in noPath })
+        let launchd = try identity(token(pid: 1), nil)
+        let result = try resolve(input, lookup: { _ in launchd })
         #expect(result.flow.helper == nil)
         #expect(result.flow.process.path == plain.flow.process.path)
+        // Dropped before, so the tool a nameless program started was judged alone.
+        let unnamed = try identity(token(pid: 9), nil)
+        let unknown = try resolve(input, lookup: { _ in unnamed })
+        #expect(unknown.flow.process.path == "/Unknown Program 9-1")
+        #expect(unknown.flow.helper?.path == plain.flow.process.path)
     }
 
     @Test("kernel supplied distinct helper token is not touched and skips lookup")

@@ -24,13 +24,13 @@ public struct ResponsibleAttribution: Sendable {
     func responsible(forAuditToken token: Data) -> ResolvedProcessIdentity? { lookup(token) }
 
     /// The responsible identity worth promoting, or nil. Rejects the socket owner itself (pid or instance) and any process
-    /// running the same executable; both would only relabel a flow as "X via X". A responsible without a usable absolute
-    /// path is dropped rather than failing the flow.
+    /// running the same executable; both would only relabel a flow as "X via X". A responsible without a usable absolute path is
+    /// promoted too, as an unknown program (`TrustedFlowResolver`): without it, a program that deleted its own file could have
+    /// Apple's curl speak for it, and only the rules for curl would be asked.
     static func promoted(socketOwner: ResolvedProcessIdentity, responsible: ResolvedProcessIdentity?) -> ResolvedProcessIdentity? {
-        guard let responsible, let path = responsible.executablePath, path.hasPrefix("/"),
-            responsible.subject.pid > 1, responsible.subject.pid != socketOwner.subject.pid,
+        guard let responsible, responsible.subject.pid > 1, responsible.subject.pid != socketOwner.subject.pid,
             responsible.subject.instanceID != socketOwner.subject.instanceID,
-            let ownerPath = socketOwner.executablePath, path != ownerPath
+            let ownerPath = socketOwner.executablePath, responsible.executablePath != ownerPath
         else { return nil }
         return responsible
     }

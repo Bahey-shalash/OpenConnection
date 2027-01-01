@@ -7,8 +7,9 @@ extension AppGraph {
         store.mirror.showsUsage = { [rest] in rest.hasWindow }
         store.mirror.showsLists = { [rest] in rest.hasWindow }
         rest.onRest = { [weak self] in self?.letGoOfPages() }
-        rest.onWindow = { [store, service] in
+        rest.onWindow = { [store, service, destinations] in
             service.pollSoon()
+            Task { await destinations.load() }
             Task {
                 await store.mirror.loadLists()
                 await store.mirror.readUsage()
@@ -18,14 +19,18 @@ extension AppGraph {
         rest.handOver = { [weak self] note in await self?.prepareHandOver(&note) }
     }
 
+    /// The list of places is read and kept for the app's windows. It is long (26 MB with 20,000 rows), and the menu bar panel shows none of it.
+    var needsDestinations: Bool { rest.hasWindow }
+
     /// Everything fetched or worked out for a page goes. What the person typed and picked stays.
     private func letGoOfPages() {
+        destinations.release()
         store.mirror.letGoOfLists()
         monitor.feed.rest()
         monitor.geo.rest()
         dns.rest()
         appsScreen.rest()
-        destinationsScreen.state.forgetStatuses()
+        destinationsScreen.rest()
         IconCache.empty()
         CodeSignatureInfo.forgetAll()
         KnownPrograms.shared.forgetAll()
@@ -43,7 +48,7 @@ extension AppGraph {
         let restores = backup.busy || backup.page != .chooseFile || backup.loaded != nil || policyFile.busy || policyFile.page != .chooseFile
         // A new copy would start writing files again.
         let erased = activation.eraser?.hasErased == true
-        // Made-up connections, and rules that are half typed, are nowhere else.
+        // Made-up connections and half-edited rules are nowhere else.
         let unsaved = rulesScreen.hasDrafts || !simulation.flows.isEmpty || monitor.feed.source != nil
         return asks || watched || sends || installs || restores || erased || unsaved || dnsTest.isRunning
     }
@@ -51,9 +56,13 @@ extension AppGraph {
     private func prepareHandOver(_ note: inout RenewalNote) async {
         await store.flushRemote()
         note.connectionsSeenUntil = monitor.feed.connectionsReadAt
+        note.blockedShownUpTo = menuBar.shownUpTo
         note.reportedLists = listFailures.reported
         note.networkDecidedLater = network.decidedLater
         note.pages = pages
+        note.newRule = rulesScreen.newRuleDraft.kept
+        note.newProfile = rulesScreen.newProfileDraft.kept
+        note.newGroup = rulesScreen.newGroupDraft.kept
     }
 
     /// Takes the place of the copy of the app that started this one: waits until it has left, puts the pages back and starts the work,
@@ -65,9 +74,14 @@ extension AppGraph {
             connectionsSeenUntil = note.connectionsSeenUntil.map {
                 Date(timeIntervalSince1970: min($0, clock.now()).timeIntervalSince1970.rounded(.down))
             }
+            // As above: a later time would keep the next blocks out of the menu bar.
+            if let shown = note.blockedShownUpTo { menuBar.alreadyShown(upTo: min(shown, clock.now())) }
             listFailures.reported = note.reportedLists
             network.decidedLater = note.networkDecidedLater
             pages = note.pages
+            if let draft = note.newRule { rulesScreen.newRuleDraft.keep(draft, isBlank: false) }
+            if let form = note.newProfile { rulesScreen.newProfileDraft.keep(form, isBlank: false) }
+            if let form = note.newGroup { rulesScreen.newGroupDraft.keep(form, isBlank: false) }
         }
         launch(switches: switches, atLogin: true)
     }

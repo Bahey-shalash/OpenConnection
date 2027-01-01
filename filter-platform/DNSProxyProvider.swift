@@ -25,6 +25,13 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     private var transport: NetworkDNSTransport?
     /// Runs from the first start to the stop.
     private var networkWatch: AnyObject?
+    /// When the running proxy was last given the system resolvers; nil when it has yet to get them all.
+    private var resolversReadAt: TimeInterval?
+    /// Until when a reading may still give the resolvers of the network before.
+    private var resolversSettleAt: TimeInterval = 0
+    /// macOS says when they change (`networkWatch`), and new flows share a reading for this long: a page opens dozens of flows at once, and each
+    /// reading asks macOS twice. The NetworkExtension view may follow a change a little later, so for as long after one every flow reads them.
+    static let resolversStayFresh: TimeInterval = 5
     private var watcher: DNSActiveProfileWatcher?
     private var reporter: DNSTelemetryReporter?
     /// The settings fetch of a start without options or after a change, and its channel; a stop cancels both. One runs at a time.
@@ -42,6 +49,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     var makeServiceChannel: (() throws -> XPCDNSObservationSink)?
     var savedSettings: any DNSSavedSettingsStore = EncryptedDNSSavedSettings.live
     var settingsRetryInterval: TimeInterval = 1
+    var log = ServiceLog.shared
     var watchNetwork: (@escaping @Sendable (Bool) -> Void) -> AnyObject? = { NetworkChangeWatch(onChange: $0) }
     lazy var systemResolvers: () -> (DNSRoutedUpstream.SystemResolvers?, scoped: [DNSScopedResolvers]) = { [unowned self] in
         (DNSProxySystemResolvers.current(systemDNSSettings), DNSProxySystemResolvers.scoped(systemDNSSettings))
@@ -60,7 +68,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
                 start(options: options, completionHandler: completionHandler)
                 return
             }
-            Log.error(.dns, "DNS proxy could not start: \(error)")
+            log.error(.dns, "DNS proxy could not start", detail: "\(error)")
             completionHandler(error)
             return
         }
@@ -100,7 +108,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         // carry on where there are any. On the first start ever, or with nothing stored yet, run the system-resolver mode, which sends every
         // query where it would go without the proxy, so names are still attributed. Either way it lasts only until the service answers.
         let problem = stored == nil ? "cannot get its settings from the service" : "cannot use the settings the service has"
-        Log.error(.dns, "DNS proxy \(problem); using \(saved == nil ? "the system resolvers" : "its saved settings") for now")
+        log.error(.dns, "DNS proxy \(problem); using \(saved == nil ? "the system resolvers" : "its saved settings") for now")
         start(
             options: [DNSProxySettings.optionsKey: saved?.dictionary() ?? DNSProxySettings(source: .system).dictionary()],
             completionHandler: completion.handler)
@@ -158,7 +166,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             lock.unlock()
             completionHandler(nil)
         } catch {
-            Log.error(.dns, "DNS proxy could not start: \(error)")
+            log.error(.dns, "DNS proxy could not start", detail: "\(error)")
             completionHandler(error)
         }
     }
@@ -199,15 +207,15 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
             oldReporter?.stop()
             await oldEngine?.stop()
             oldChannel?.invalidate()
-            Log.notice(.dns, "DNS proxy now uses its stored settings")
+            log.notice(.dns, "DNS proxy now uses its stored settings")
         } catch {
-            Log.error(.dns, "DNS proxy keeps the settings it has: the stored ones cannot be used: \(error)")
+            log.error(.dns, "DNS proxy keeps the settings it has: the stored ones cannot be used", detail: "\(error)")
         }
     }
 
     private func build(_ settings: DNSProxySettings) throws -> (DNSProxyGraph, XPCDNSObservationSink?) {
         let system = systemResolvers().0
-        Log.notice(
+        log.notice(
             .dns,
             "DNS proxy set up: \(systemDNSSettings?.count ?? 0) NetworkExtension DNS setting(s), system resolver "
                 + "\(system == nil ? "not known yet" : "found")"
@@ -227,6 +235,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
         engine = graph.engine
         sink = channel
         router = graph.router
+        resolversReadAt = nil
         transport = graph.transport
         watcher = graph.watcher
         reporter = graph.reporter
@@ -269,7 +278,7 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
 
     override func handleNewFlow(_ flow: NEAppProxyFlow) -> Bool {
         guard let engine = lock.withLock({ engine }) else { return false }
-        followSystemResolvers()
+        followSystemResolversForNewFlow()
         let token = flow.metaData.sourceAppAuditToken
         let login = WiFiLogin.isLoginWindow(flow.metaData.sourceAppSigningIdentifier)
         if let tcp = flow as? NEAppProxyTCPFlow { return engine.acceptStreamFlow(NETCPFlowIO(tcp), appAuditToken: token, forLoginWindow: login) }
@@ -280,10 +289,24 @@ final class XPCDNSProxyProvider: NEDNSProxyProvider {
     /// The OS can change the system resolvers with the network; the system route and the exceptions to it follow, for flows already open too.
     private func followSystemResolvers() {
         guard let router = lock.withLock({ router }) else { return }
+        let now = clock.uptime()
         let (resolvers, scoped) = systemResolvers()
-        router.setSystemResolvers(resolvers, scoped: scoped)
+        router.setSystemResolvers(resolvers, scoped: scoped, network: DNSProxySystemResolvers.ofNetwork(besides: resolvers))
+        lock.withLock {
+            // The proxy may have been replaced meanwhile, and the new one has not got them.
+            guard self.router === router else { return }
+            resolversReadAt = resolvers != nil && now >= resolversSettleAt ? now : nil
+        }
+    }
+    /// For a new flow: only when they were not read just now. Without a watch every flow reads them.
+    func followSystemResolversForNewFlow() {
+        let now = clock.uptime()
+        let areFresh = lock.withLock { networkWatch != nil && resolversReadAt.map { now - $0 < Self.resolversStayFresh } == true }
+        if !areFresh { followSystemResolvers() }
     }
     private func networkChanged(_ network: Bool) {
+        let settled = clock.uptime() + Self.resolversStayFresh
+        lock.withLock { resolversSettleAt = settled }
         followSystemResolvers()
         if network { lock.withLock { transport }?.networkChanged() }
     }

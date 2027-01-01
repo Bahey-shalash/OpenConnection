@@ -14,19 +14,25 @@ struct AgentTrafficCalls: Sendable {
     private var system: Bool { authority.seesSystemAccounts }
 
     func top(_ payload: Data) async throws -> Data {
-        let hub = try available(traffic)
-        return try AgentPayload.encode(try await hub.top(userID: viewer, systemAccounts: system, try AgentPayload.decode(TrafficTopQuery.self, payload)))
+        let query = try AgentPayload.decode(TrafficTopQuery.self, payload)
+        let others = await authority.mayShowOthers(query.includeOtherUsers)
+        return try AgentPayload.encode(try await available(traffic).top(userID: viewer, includeOtherUsers: others, systemAccounts: system, query))
     }
     func series(_ payload: Data) async throws -> Data {
-        let hub = try available(traffic)
-        return try AgentPayload.encode(try await hub.series(userID: viewer, systemAccounts: system, try AgentPayload.decode(TrafficSeriesQuery.self, payload)))
+        let query = try AgentPayload.decode(TrafficSeriesQuery.self, payload)
+        let others = await authority.mayShowOthers(query.includeOtherUsers)
+        return try AgentPayload.encode(try await available(traffic).series(userID: viewer, includeOtherUsers: others, systemAccounts: system, query))
     }
     func connections(_ payload: Data) async throws -> Data {
         let query = try AgentPayload.decode(TrafficConnectionsQuery.self, payload)
         let others = await authority.mayShowOthers(query.includeOtherUsers)
         return try AgentPayload.encode(try await available(traffic).connections(viewer: viewer, includeOtherUsers: others, systemAccounts: system, query))
     }
-    func overview() async throws -> Data { try AgentPayload.encode(try await available(traffic).overview(userID: viewer, systemAccounts: system)) }
+    func overview() async throws -> Data {
+        var overview = try await available(traffic).overview(userID: viewer, systemAccounts: system)
+        overview.seenPrograms = await coordinator.seenRevision
+        return try AgentPayload.encode(overview)
+    }
     func ruleUsage() async throws -> Data {
         let hub = try available(traffic)
         // Every user's counts under the same rule as other users' connections.
@@ -48,15 +54,19 @@ struct AgentTrafficCalls: Sendable {
         return try AgentPayload.encode(
             try await hub.newActivity(viewer: viewer, systemAccounts: system, try AgentPayload.decode(TrafficNewActivityQuery.self, payload)))
     }
+    func seenPrograms(_ payload: Data) async throws -> Data {
+        let query = try AgentPayload.decode(SeenProgramsQuery.self, payload)
+        return try AgentPayload.encode(await coordinator.seenPrograms(query, for: viewer, systemAccounts: system))
+    }
     /// Erases the recorded history of every user: a writer's call, checked here because the hub knows nothing of callers. The names looked up
-    /// go too, the DNS log and the aliases kept for `explain`. `NameConfirmations` stays: macOS answers from its own cache for up to a day, so
-    /// without it the rules for a site would miss its connections until the next lookup.
+    /// go too, the DNS log and the aliases kept for `explain`, and so does the list of programs seen. `NameConfirmations` stays: macOS
+    /// answers from its own cache for up to a day, so without it the rules for a site would miss its connections until the next lookup.
     func eraseHistory(_ payload: Data) async throws -> Data {
         let hub = try available(traffic)
         try await authority.authorize(.eraseHistory)
         let result = try await hub.eraseHistory(try AgentPayload.decode(EraseHistoryRequest.self, payload))
         dns?.clear()
-        await coordinator.forgetObservedAliases()
+        await coordinator.forgetWhatWasSeen()
         return try AgentPayload.encode(result)
     }
     /// Keeps the restored statistics: a writer's call, checked here because the hub knows nothing of callers.
@@ -69,7 +79,7 @@ struct AgentTrafficCalls: Sendable {
     /// Hides connections the caller sees as its own (another person's never). One store keeps them, so both counts of the reply are its count.
     func hideConnections(_ payload: Data) async throws -> Data {
         let request = try AgentPayload.decode(HideRequest.self, payload)
-        guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy({ UUID(uuidString: $0)?.uuidString == $0 }) else {
+        guard request.flowIDs.count <= 10_000, request.flowIDs.allSatisfy(HideRequest.isRowID) else {
             throw ServiceReplyError.invalid("Flow IDs must be canonical UUIDs")
         }
         let hidden = try await available(traffic).hide(userID: viewer, systemAccounts: system, flowIDs: request.flowIDs)

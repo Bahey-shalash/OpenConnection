@@ -411,6 +411,8 @@ public actor PersistentTrafficHistory {
         let ops = operations.filter(\.isReadable)
         guard !ops.isEmpty else { return }
         guard !journalFailed else { throw TrafficStatsError.io("journal unusable until the store is reopened") }
+        // Written at once: a journal is replayed without a clock.
+        if history.follow(clock: clock()) { try compact() }
         if snapshotMayHoldNextNumber {
             try writeRecord([])
             snapshotMayHoldNextNumber = false

@@ -38,26 +38,54 @@ public struct Allowance: Equatable, Sendable {
     }
 }
 
+/// What a blocked row offers: the answer given since, nothing to do, or "Allow".
+public enum BlockedStanding: Equatable, Sendable {
+    /// Nil: no rule blocks it any more, and there is nothing to end.
+    case allowed(Allowance?)
+    case blocked(listed: Bool)
+}
+
 /// Timed allow and deny from the Control Center and the Monitor. They are ordinary rules with a five-minute `untilDate`
 /// lifetime and a recognisable origin; "Cancel Timer" deletes the rule. No service call exists for them.
 @MainActor @Observable public final class TemporaryVerdicts {
-    public static let originPrefix = "controlcenter:"
-    public static let duration: TimeInterval = 300
+    nonisolated public static let originPrefix = "controlcenter:"
+    nonisolated public static let duration: TimeInterval = 300
     private let store: RuleStore
     /// Login-session identifier for "Until Logout" (the authenticated session when connected, a synthetic one in simulation).
     public var loginSessionID: () -> String? = { nil }
     public var lastError: String?
+    /// The rule of the last choice that holds as it was said, for the row it was made on. Nil when it does not.
+    private(set) var made: String?
+    /// Reads the signature of a program that has not connected since the service started, by which some rules name it.
+    var readSignature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) }
+    /// Whether a program's file is what its developer signed.
+    var isIntact: (String) -> Bool = CodeSignatureInfo.isIntact
 
     public init(store: RuleStore) { self.store = store }
 
+    /// The answers that hold now and end by themselves. One that was switched off does nothing.
     public var active: [TemporaryVerdict] {
         let now = store.now
         return store.rules.individual.compactMap { r in
-            guard r.id.hasPrefix(Self.originPrefix), let lifetime = r.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now),
-                let d = lifetime.deadline, r.action != .ask
+            guard r.id.hasPrefix(Self.originPrefix), r.enabled != false, let lifetime = r.lifetime, lifetime.kind == .untilDate, !lifetime.hasExpired(at: now),
+                let d = lifetime.deadline, r.action != .ask, !store.rules.isSecond(r.id)
             else { return nil }
             return TemporaryVerdict(id: r.id, action: r.action, title: Self.title(r), deadline: d)
         }.sorted { $0.deadline < $1.deadline }
+    }
+    /// Asked of the rules as they stand, each time the row is shown: the heading of its menu and what the menu does come from the same answer.
+    public func standing(of c: MonitorConnection) -> BlockedStanding {
+        let listed = c.host != nil && store.repository.isOnBlocklist(c)
+        if let allowance = allowance(for: c, listed: listed) { return .allowed(allowance) }
+        return isOpen(c, listed: listed) ? .allowed(nil) : .blocked(listed: listed)
+    }
+    /// Whether an "Allow" would change nothing: everything it is about gets through already.
+    private func isOpen(_ c: MonitorConnection, listed: Bool) -> Bool {
+        // What blocked it may be an entry of a list that is not loaded, which cannot be asked about.
+        if listed, store.repository.link?.holdsPartialBlocklists == true { return false }
+        let request = Self.request(for: c, duration: .permanent)
+        guard let draft = try? draft(request), let ranking = ranking(for: request, isMade: false) else { return false }
+        return ranking.holds(draft, for: request.connections)
     }
     /// The answer given since the connection was blocked, or nil. `listed`: a blocklist stopped it (`RuleRepository.isOnBlocklist`), which
     /// only an exception from the lists undoes. A rule from before the block is no answer to it.
@@ -65,8 +93,11 @@ public struct Allowance: Equatable, Sendable {
         let repository = store.repository
         if listed {
             guard let host = c.host?.lowercased() else { return nil }
+            // Another list may leave the site out while the one that stopped it does not.
+            let list = c.ruleID.flatMap { repository.rule($0)?.groupID }
             let sites = repository.allowedSites.filter { site in
                 site.profiles == nil && (site.name == host || site.includesSubdomains && host.hasSuffix("." + site.name))
+                    && (list.map(site.lists.contains) ?? true)
             }
             guard !sites.isEmpty else { return nil }
             return Allowance(ruleIDs: [], sites: sites, deadline: sites.contains { $0.expiresAt == nil } ? nil : sites.compactMap(\.expiresAt).max())
@@ -74,8 +105,10 @@ public struct Allowance: Equatable, Sendable {
         let place = c.host.map { Destination(.host, $0) } ?? Destination(.ip, c.remoteAddress)
         let now = store.now
         let rules = store.rules.individual.filter { r in
-            r.action == .allow && r.destination == place && r.process?.path == c.processPath && r.enabled != false && r.ports == nil
-                && r.lifetime?.hasExpired(at: now) != true && repository.metadata(for: r.id).createdAt >= c.lastSeen
+            r.action == .allow && r.presentation == nil && r.destination == place && r.enabled != false
+                && r.ports == nil && r.lifetime?.hasExpired(at: now) != true
+                && repository.metadata(for: r.id).createdAt >= c.lastSeen
+                && isNamed(c.processPath, by: r.process) && (r.helper == nil || c.via.map { isNamed($0, by: r.helper) } ?? false)
         }
         guard !rules.isEmpty else { return nil }
         let forGood = rules.contains { $0.lifetime?.deadline == nil }
@@ -91,90 +124,162 @@ public struct Allowance: Equatable, Sendable {
     }
     /// The rule that blocks the whole app for now, if one does.
     public func block(of processPath: String) -> TemporaryVerdict? {
-        let ids = Set(store.rules.individual.filter { $0.action == .deny && $0.destination == nil && $0.process?.path == processPath }.map(\.id))
-        return active.first { ids.contains($0.id) }
+        // Only the rules a click made for a while are looked at: this is asked for every row, and reading a signature takes the main thread.
+        let timed = active.filter { $0.action == .deny }
+        let ids = Set(timed.map(\.id))
+        let whole = Set(
+            store.rules.individual.filter {
+                ids.contains($0.id) && $0.destination == nil && $0.helper == nil && isNamed(processPath, by: $0.process)
+            }.map(\.id))
+        return timed.first { whole.contains($0.id) }
+    }
+    /// The signature is read only for a rule that does not name a path.
+    private func isNamed(_ path: String, by pattern: IdentityPattern?) -> Bool {
+        if let named = pattern?.path, !AppSubject.isSame(named, path) { return false }
+        if pattern?.path != nil, pattern?.codeIdentifier == nil { return true }
+        return store.repository.subject(of: path, signature: readSignature).isNamed(by: pattern)
     }
     static func title(_ r: Rule) -> String {
-        let who = r.process.map { RuleSummary.processName($0) }
+        var who = r.process.map { RuleSummary.processName($0) }
+        if let app = who, let helper = r.helper { who = tr("%@ via %@", app, RuleSummary.processName(helper)) }
         let dest = r.destination.map { RuleSummary.destinationText($0) }
         switch (who, dest) {
         case let (w?, d?): return "\(w) → \(d)"
         case let (w?, nil): return w
         case let (nil, d?): return d
-        default: return "Any connection"
+        default: return tr("Any connection")
         }
     }
 
-    /// Builds the rule for a monitor row or a Control Center entry. `connections` are the connections the row stands for.
-    /// `via` names the helper of an "App via helper" row (and the rows under it): the rule then covers only that helper.
-    public func rule(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration) throws
-        -> Rule
-    {
-        var rule = Rule(id: Self.originPrefix + UUID().uuidString, action: action, priority: duration == .permanent ? RulePriority.regular : RulePriority.high)
-        let paths = Set(connections.map(\.processPath))
-        if level == .process {
-            rule.process = IdentityPattern(path: connections.first?.processPath ?? "")
-        } else if paths.count == 1, let p = paths.first {
-            rule.process = IdentityPattern(path: p)
-        }
-        if let via, rule.process != nil { rule.helper = IdentityPattern(path: via) }
-        switch level {
-        case .process: break
-        case .domain: rule.destination = Destination(.domain, title)
-        case .host: rule.destination = Destination(.host, title)
-        case .address: rule.destination = Destination(.ip, title)
-        }
-        if level == .process, rule.process?.path?.isEmpty != false { throw StoreError.invalid(tr("The application's path is unknown.")) }
-        rule.notes = tr("Set in the menu bar or on the Map.")
-        switch duration {
-        case .fiveMinutes: rule.lifetime = Lifetime(.untilDate, deadline: store.now.addingTimeInterval(Self.duration))
-        case .untilLogout:
-            guard let session = loginSessionID() else { throw StoreError.invalid(tr("The login session is not known, so Until Logout is not available.")) }
-            rule.lifetime = Lifetime(.untilLogout, token: session)
-        case .permanent: rule.id = UUID().uuidString  // permanent verdicts are ordinary rules, not timers
-        }
-        return rule
+    /// Ranks against the rules as they stand now.
+    var ranking: TemporaryVerdictRanking? { store.repository.ranking(inProfile: store.activeProfileID, readSignature: readSignature) }
+    /// The same, knowing what is asked about. `isMade`: the choice is made and not only thought of, so files are read for it.
+    private func ranking(for request: VerdictRequest, isMade: Bool = true) -> TemporaryVerdictRanking? {
+        var ranking = store.repository.ranking(inProfile: store.activeProfileID, readSignature: readSignature, isIntact: isMade ? isIntact : nil)
+        ranking?.programs = [request.program, request.via].compactMap { $0 } + request.connections.flatMap { [$0.processPath, $0.via].compactMap { $0 } }
+        return ranking
     }
-
+    func draft(_ request: VerdictRequest) throws -> Rule {
+        try request.draft(at: store.now, session: loginSessionID, naming: { store.repository.pattern(for: $0, signature: readSignature) })
+    }
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         let connections = monitor.records(for: row)
-        return apply(action: action, connections: connections, level: row.level, title: row.title, via: row.via, duration: duration)
+        // What the row stood for may have left the list while its menu was open. A row of one program still names it; for a server's own row
+        // nobody can tell any more whether it was one program or many, and a rule without a program would hold for every one.
+        guard !connections.isEmpty || row.program != nil, row.program != "" else {
+            made = nil
+            lastError = row.program == "" ? tr("The application's path is unknown.") : errorText(StoreError.notFound)
+            return false
+        }
+        return apply(
+            VerdictRequest(
+                action: action, duration: duration, level: row.level, title: row.title,
+                program: connections.isEmpty ? row.program : VerdictRequest.program(of: connections, level: row.level), via: row.via, connections: connections))
     }
     /// "Allow for 5 Minutes" on a denied connection: the denied host (else address) for the same process.
     @discardableResult public func allowTemporarily(connection c: MonitorConnection, duration: VerdictDuration = .fiveMinutes) -> Bool {
-        let hostLevel: MonitorLevel = c.host != nil ? .host : .address
-        return apply(action: .allow, connections: [c], level: hostLevel, title: c.host ?? c.remoteAddress, duration: duration)
+        apply(Self.request(for: c, duration: duration))
     }
     /// "Allow" on a connection that was blocked. What a blocklist stopped gets an exception from the lists: the lists hold for every app, and
-    /// a rule for one app could not undo a name lookup they refuse. Anything else gets a rule for this app and place.
+    /// a rule for one app could not undo a name lookup they refuse. The app's own rules are looked at in the same step.
     @discardableResult public func allowBlocked(_ c: MonitorConnection, duration: VerdictDuration) -> Bool {
-        guard let host = c.host, store.repository.isOnBlocklist(c) else { return allowTemporarily(connection: c, duration: duration) }
+        guard c.host != nil, store.repository.isOnBlocklist(c) else { return allowTemporarily(connection: c, duration: duration) }
+        return allowListed(Self.request(for: c, duration: duration))
+    }
+    private static func request(for c: MonitorConnection, duration: VerdictDuration) -> VerdictRequest {
+        VerdictRequest(
+            action: .allow, duration: duration, level: c.host != nil ? .host : .address, title: c.host ?? c.remoteAddress, program: c.processPath, via: c.via,
+            connections: [c])
+    }
+    /// "Deny for 5 Minutes" on an application: all of its connections, those of them at hand.
+    @discardableResult public func denyTemporarily(
+        processPath: String, connections: [MonitorConnection] = [], duration: VerdictDuration = .fiveMinutes
+    ) -> Bool {
+        apply(
+            VerdictRequest(
+                action: .deny, duration: duration, level: .process, title: AppName.ofProcess(processPath), program: processPath, connections: connections))
+    }
+    /// The one way a choice becomes a rule: ranked against what decides now, added in the place of what said otherwise, and looked at again.
+    /// Says whether what the person is told holds; what does not is in `lastError`.
+    @discardableResult func apply(_ request: VerdictRequest) -> Bool {
+        made = nil
         do {
-            try store.repository.allowSite(host, until: duration == .permanent ? nil : store.now.addingTimeInterval(Self.duration))
-            lastError = nil
+            var verdict = try draft(request)
+            // Only a rank above the regular one passes a list, and a long list of addresses may not be here to be asked.
+            let isListed = request.isListed || request.connections.contains { store.repository.isOnBlocklist($0) }
+            if isListed, verdict.action == .allow, verdict.destination?.kind == .ip {
+                verdict.priority = max(verdict.priority ?? RulePriority.regular, RulePriority.overridesBlocklist)
+            }
+            let change = ranking(for: request)?.change(for: verdict, over: request.connections) ?? TemporaryVerdictRanking.Change(add: verdict)
+            // The new rule first: if it cannot be saved, the old decision still stands.
+            _ = try store.add([change.add, change.second].compactMap { $0 }, approved: true)
+            if !change.remove.isEmpty { try store.delete(ruleIDs: change.remove) }
+            if let subject = change.closes { try store.repository.closePlaces(of: subject, comingInToo: true) }
+            // Asked about what was clicked: the rule that was added may have had to be narrower than that.
+            if !change.isProven, let shortfall = ranking(for: request)?.shortfall(of: verdict, for: request.connections) {
+                lastError = Self.problem(shortfall, verdict, program: request.program)
+                return false
+            }
+            (lastError, made) = (nil, change.add.id)
             return true
         } catch {
             lastError = errorText(error)
             return false
         }
     }
-    /// "Deny for 5 Minutes" on an application: all of its connections.
-    @discardableResult public func denyTemporarily(processPath: String, duration: VerdictDuration = .fiveMinutes) -> Bool {
-        let c = MonitorConnection(id: "process", processPath: processPath, remoteAddress: "", firstSeen: store.now)
-        return apply(action: .deny, connections: [c], level: .process, title: AppName.ofProcess(processPath), duration: duration)
+    /// Whether an entry of a list names what is asked about, left out by an exception or not.
+    func isNamedByList(_ request: VerdictRequest) -> Bool {
+        guard let ranking = ranking(for: request), let draft = try? draft(request) else { return false }
+        return ranking.isNamedByList(draft)
     }
-    private func apply(action: Action, connections: [MonitorConnection], level: MonitorLevel, title: String, via: String? = nil, duration: VerdictDuration)
-        -> Bool
-    {
+    /// Whether no app still reaches a site that went on the person's own list, past it. `entry` is that list's.
+    func isBlockedForEveryApp(_ entry: Rule) -> Bool {
+        var asked = entry
+        asked.groupID = nil
+        guard ranking?.isUnopposed(asked, for: []) != false else {
+            lastError = Self.problem(.rule, asked, program: nil)
+            return false
+        }
+        (lastError, made) = (nil, entry.id)
+        return true
+    }
+    /// A choice of several parts holds only as a whole.
+    func forgetChoice() { made = nil }
+    private static func problem(_ shortfall: TemporaryVerdictRanking.Shortfall, _ rule: Rule, program: String?) -> String {
+        let who = program.map { AppName.ofProcess($0) } ?? rule.destination?.value ?? ""
+        if shortfall == .lists { return tr("Sites on a blocklist stay blocked for %@.", who) }
+        return rule.action == .allow ? tr("Another rule still blocks %@.", who) : tr("Another rule still allows %@.", who)
+    }
+    /// "Allow" on a site that a list stops. The lists leave it out, which holds for every app, and where one app was clicked, its own rules are
+    /// ranked over in the same step. An exception that is there for good stays one.
+    @discardableResult func allowListed(_ request: VerdictRequest) -> Bool {
+        made = nil
         do {
-            let r = try rule(action: action, connections: connections, level: level, title: title, via: via, duration: duration)
-            _ = try store.add(r, approved: true)
-            lastError = nil
-            return true
+            try leaveOut(request)
+            guard let draft = try? draft(request), let ranking = ranking(for: request) else { return false }
+            // The exception grants nothing, so what would be asked about is as it should be: only what still says no is left to answer.
+            if ranking.isUnopposed(draft, for: request.connections) {
+                lastError = nil
+                return true
+            }
+            if request.program != nil { return apply(request) }
+            lastError = Self.problem(.rule, draft, program: request.program)
+            return false
         } catch {
             lastError = errorText(error)
             return false
         }
+    }
+    private func leaveOut(_ request: VerdictRequest) throws {
+        let repository = store.repository
+        let end = request.duration == .permanent ? nil : store.now.addingTimeInterval(Self.duration)
+        let name = TemporaryVerdictRanking.normalized(request.title)
+        let forGood = repository.allowedSites.filter { site in
+            site.name == name && site.expiresAt == nil && site.profiles == nil && (site.includesSubdomains || request.level != .domain)
+        }
+        let rest = Set(repository.blocklists.map(\.id)).subtracting(forGood.flatMap(\.lists))
+        if !forGood.isEmpty, rest.isEmpty { return }
+        try repository.allowSite(request.title, includesSubdomains: request.level == .domain, lists: end == nil || forGood.isEmpty ? nil : rest, until: end)
     }
     public func cancel(_ id: String) {
         do {

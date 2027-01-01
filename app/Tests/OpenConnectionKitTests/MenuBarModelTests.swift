@@ -72,6 +72,20 @@ import Testing
         #expect(!graph.menuBar.look.tip.contains("Click to"))
     }
 
+    /// The command line tool can leave the switch off while everything is blocked, and the filter goes on blocking when the service leaves.
+    @Test("a filter that holds everything blocked without the service is not shown as protection that is off")
+    func aMacThatIsHeldClosedIsNotShownAsOff() async throws {
+        let graph = try await protected()
+        graph.controls.filterRuns = { true }
+        graph.controls.blockAllTraffic = true
+        graph.store.settings.general.filterEnabled = false
+        graph.store.mirror.suspendRemote()
+        #expect(graph.controls.isHeldClosed && graph.controls.showsBlocked, "the marks of the panel and the window go by this")
+        #expect(graph.home.explanation == graph.controls.protectionDetail)
+        #expect(graph.menuBar.look.status.face == Octopus.Pose(eyes: .flat))
+        #expect(graph.menuBar.look.name.contains(tr("Everything Blocked")))
+    }
+
     @Test("two fingers, the keyboard and a screen reader open the panel")
     func theOtherWaysOpenThePanel() async throws {
         let graph = try await protected()
@@ -98,22 +112,68 @@ import Testing
         #expect(graph.menuBar.look.tip == graph.home.headline)
     }
 
-    @Test("the look after a denial ends by itself on a quiet Mac")
-    func theLookAfterADenialEnds() async throws {
+    private func denial(_ id: String, at date: Date) throws -> TrafficConnectionRow {
+        try FakeTraffic.row(
+            id, process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: Int64(date.timeIntervalSince1970))
+    }
+
+    /// With no window open the connections are read every half minute, so most denials are older than the look lasts when the app hears of them.
+    @Test("a denial shows for ten seconds from when the app hears of it, and only once", arguments: [0, 12, 29])
+    func aDenialShowsForTenSeconds(age: Int) async throws {
         let clock = ManualClock()
         let graph = try await protected(clock: clock)
+        // The settings are saved a moment after they came. Only the look is to be timed below.
+        await clock.waitForSleepers()
+        clock.advance(by: 1)
         let traffic = FakeTraffic()
-        traffic.rows = [
-            try FakeTraffic.row(
-                "1", process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: Int64(clock.now().timeIntervalSince1970))
-        ]
+        traffic.rows = [try denial("1", at: clock.now().addingTimeInterval(-TimeInterval(age)))]
         graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        graph.menuBar.followDenials()
+        await clock.waitForNextWake(in: MenuBarStatus.flashSeconds)
+        clock.advance(by: MenuBarStatus.flashSeconds - 0.1)
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        clock.advance(by: 0.1)
+        await until("the face is calm") { graph.menuBar.look.status.face.eyes == .awake }
+        await graph.monitor.refresh()
+        #expect(graph.menuBar.look.status.face.eyes == .awake, "read again it is no news")
+        traffic.rows.insert(try denial("2", at: clock.now()), at: 0)
         await graph.monitor.refresh()
         #expect(graph.menuBar.look.status.face.eyes == .squinting)
         graph.menuBar.followDenials()
-        await clock.waitForSleepers()
+        await clock.waitForNextWake(in: MenuBarStatus.flashSeconds)
         clock.advance(by: MenuBarStatus.flashSeconds)
         await until("the face is calm") { graph.menuBar.look.status.face.eyes == .awake }
+        traffic.rows.removeFirst()
+        await graph.monitor.refresh()
+        #expect(graph.menuBar.look.status.face.eyes == .awake, "the one before is no news again when the last one was hidden")
+    }
+
+    /// The poll that reads the connections can come much later than half a minute after the one before it.
+    @Test("a denial since the last reading is news however long ago that reading was")
+    func aDenialSinceTheLastReadingIsNews() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh(background: true)
+        clock.advance(by: 60)
+        traffic.rows = [try denial("1", at: clock.now().addingTimeInterval(-55))]
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+    }
+
+    @Test("a denial from before the app ran is no news")
+    func anOldDenialIsNoNews() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        traffic.rows = [try denial("1", at: clock.now().addingTimeInterval(-60))]
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh()
+        #expect(graph.monitor.recentlyDenied(now: clock.now()).count == 1)
+        #expect(graph.menuBar.look.status.face.eyes == .awake)
     }
 
     @Test("the speed stands beside the octopus only when wanted, and is part of its name")
@@ -126,6 +186,32 @@ import Testing
             #expect(graph.menuBar.look.figures.count == count)
             #expect(graph.menuBar.look.name.contains("/s") == (count > 0))
         }
+    }
+
+    @Test("the speed stands there only while it is measured")
+    func aSpeedNobodyMeasuresIsNotShown() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        graph.store.settings.controlCenter.contents = .total
+        #expect(graph.menuBar.look.figures == ["–/s"], "nothing was read yet")
+        let traffic = FakeTraffic()
+        graph.monitor.feed.trafficSource = traffic
+        await graph.monitor.refresh(background: true)
+        let measured = graph.menuBar.look.figures
+        #expect(measured != ["–/s"])
+        traffic.seriesFailure = StoreError.invalid("damaged")
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.figures == ["–/s"], "the last speed is not the one of now")
+        traffic.seriesFailure = nil
+        await graph.monitor.refresh(background: true)
+        #expect(graph.menuBar.look.figures == measured)
+        graph.controls.serviceLeft()
+        graph.store.mirror.suspendRemote()
+        #expect(graph.menuBar.look.figures == measured, "a restart of the service takes a second")
+        await clock.waitForSleepers()
+        clock.advance(by: QuickControls.returnTime)
+        await until("the loss is said") { graph.controls.protection == .noService }
+        #expect(graph.menuBar.look.figures == ["–/s"])
     }
 
     @Test("dragging the octopus out of the menu bar is the same as the setting")
@@ -173,5 +259,62 @@ import Testing
         isThere = false
         navigator.open(.controlCenter)
         #expect(windows == ["controlcenter"] && toggled == 1)
+    }
+
+    @Test("a new denial shows although the clock was set back after the one before")
+    func aNewDenialShowsAfterTheClockWasSetBack() async throws {
+        let clock = ManualClock()
+        let graph = try await protected(clock: clock)
+        let traffic = FakeTraffic()
+        func deny(_ id: String) async throws {
+            let time = Int64(clock.now().timeIntervalSince1970)
+            traffic.rows.append(try FakeTraffic.row(id, process: "/usr/bin/curl", host: "b.example", domain: "b.example", outcome: .denied, lastSeen: time))
+            await graph.monitor.refresh()
+        }
+        graph.monitor.feed.trafficSource = traffic
+        try await deny("1")
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+        clock.setWallClock(to: clock.now().addingTimeInterval(-3_600))
+        #expect(graph.menuBar.look.status.face.eyes == .awake, "one from later than now is no news")
+        try await deny("2")
+        #expect(graph.menuBar.look.status.face.eyes == .squinting)
+    }
+
+    @Test("a click that ends Block Everything with the switch off says that protection is off")
+    func aClickThatEndsTheBlockWithTheSwitchOff() async throws {
+        let graph = try await protected()
+        graph.store.settings.general.blockAllTraffic = true
+        graph.store.settings.general.filterEnabled = false
+        #expect(click(graph) == .turnOff)
+        #expect(!graph.controls.blockAllTraffic && graph.menuBar.stillHolds(.turnOff), "so its callout with Turn On stays")
+    }
+
+    @Test("one question about the filter without an answer is no alarm, two are")
+    func oneLostAnswerIsNoAlarm() async throws {
+        let graph = try await protected()
+        graph.store.mirror.status.take(verification: nil)
+        #expect(graph.controls.protection == .protected && !graph.menuBar.look.status.isWarning)
+        graph.controls.serviceLeft()
+        #expect(graph.controls.isReturning, "the call was lost because the service restarts, which has its moment")
+        let other = try await protected()
+        for _ in 0..<2 { other.store.mirror.status.take(verification: nil) }
+        #expect(other.controls.protection != .protected && other.menuBar.look.status.isWarning)
+    }
+
+    @Test("figures that change during a blink are there when it is over")
+    func figuresThatChangeDuringABlinkStay() async {
+        var drawn: [[String]] = []
+        let face = MenuBarFace { _, look in drawn.append(look.figures) }
+        func look(_ protection: ProtectionState, _ figures: String) -> MenuBarModel.Look {
+            let status = MenuBarStatus(
+                protection: protection, inactivityWarning: true, hasPendingAlert: false, operationMode: .interactive, silentModeSymbol: true,
+                flashOnBlocked: true, justBlocked: false, everythingBlocked: false)
+            return MenuBarModel.Look(status: status, figures: [figures])
+        }
+        face.show(look(.protected, "1 KB/s"))
+        face.show(look(.off, "1 KB/s"))
+        face.show(look(.off, "–/s"))
+        await face.blinking?.value
+        #expect(drawn.last == ["–/s"])
     }
 }

@@ -68,7 +68,8 @@ struct DamagedPayloadsIntegrationTests {
             Call("subscribeToDNS", { _ in DNSSubscription() }) { $0.subscribeToDNS?(payload: $1, withReply: $2) },
             Call("blocklistEntries", { BlocklistEntriesRequest(groupID: "names", revision: $0.revisions.revision, start: 0) }) {
                 $0.blocklistEntries?(payload: $1, withReply: $2)
-            }
+            },
+            Call("seenPrograms", { _ in SeenProgramsQuery(known: UUID()) }) { $0.seenPrograms?(payload: $1, withReply: $2) }
         ]
     }
     private static var policyWrites: [Call] {

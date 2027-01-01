@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import PortsTestSupport
 import Testing
 
 @testable import PolicyService
@@ -92,6 +93,96 @@ extension ConfigurationServiceTests {
             url: fixture.directory.appendingPathComponent("state.enc"), keys: keys, keyIdentifier: "k1", format: EncryptedSettingsStore.stateFormat)
         let saved = try #require(try await state.load())
         #expect(try WireCoding.decoder.decode(ServiceState.self, from: saved.data).bootID == "boot:B")
+    }
+
+    private func replace(with configuration: Configuration, in fixture: Fixture) async throws {
+        let revision = await fixture.service.revisions().revision
+        _ = try await fixture.service.apply(ConfigurationChange(expectedRevision: revision, operations: [.replaceConfiguration(configuration)]), as: .internal)
+    }
+    /// Whether a connection of the login session that is on now is let through without a question.
+    private func passes(_ id: String, _ fixture: Fixture) async throws -> Bool {
+        guard case .decided(let decision) = try await fixture.coordinator.evaluate(flow(id), principal: principal) else { return false }
+        return decision.action == .allow
+    }
+
+    @Test("a file from before a restart does not bring an ended logout rule back for the new login with the same number")
+    func aFileDoesNotBringALogoutRuleBack() async throws {
+        let old = Configuration(policy: Policy(rules: [rule("logout", Lifetime(.untilLogout, token: principal.sessionID))]))
+        let fixture = try await fixture(old)
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == ["logout"])
+        try await replace(with: old, in: fixture)
+        #expect(try await !passes("after", fixture))
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == ["logout"], "it is over")
+    }
+
+    @Test("a logout rule of this login goes on when everything is replaced and when a copy of today is restored")
+    func aLogoutRuleOfThisLoginGoesOn() async throws {
+        let fixture = try await fixture(Configuration(policy: Policy(rules: [])))
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        let made = rule("made", Lifetime(.untilLogout, token: principal.sessionID))
+        let revision = await fixture.service.revisions().revision
+        _ = try await fixture.service.apply(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(made)]), as: administrator())
+        let copy = await fixture.service.currentConfiguration().configuration
+        try await replace(with: copy, in: fixture)
+        #expect(try await passes("replaced", fixture))
+        try await replace(with: Configuration(policy: Policy(rules: [])), in: fixture)
+        #expect(try await !passes("gone", fixture))
+        try await replace(with: copy, in: fixture)
+        #expect(try await passes("restored", fixture))
+        var more = made
+        more.id = "more"
+        var all = copy
+        all.policy.rules = RuleList([more])
+        let last = await fixture.service.revisions().revision
+        let together = ConfigurationChange(expectedRevision: last, operations: [.upsertRule(more), .replaceConfiguration(all)])
+        _ = try await fixture.service.apply(together, as: administrator())
+        #expect(try await passes("together", fixture), "made and replaced in one change")
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+    }
+
+    /// The service of `fixture` started again on its files, as after an update, in a Mac that kept running.
+    private func restarted(_ fixture: Fixture) async throws -> Fixture {
+        func file(_ name: String, _ format: String = EncryptedSettingsStore.settingsFormat) -> EncryptedSettingsStore {
+            EncryptedSettingsStore(url: fixture.directory.appendingPathComponent(name), keys: keys, keyIdentifier: "k1", format: format)
+        }
+        let store = EncryptedConfigurationStore(url: fixture.directory.appendingPathComponent("configuration.enc"), keys: keys)
+        let loaded = try #require(try await store.load())
+        let coordinator = try PolicyCoordinator(
+            policy: try ConfigurationProjection.effectivePolicy(configuration: loaded.configuration, activeProfileID: nil),
+            clock: ManualClock(now: now), appleVerifier: ScriptedApple(), ancestry: ScriptedAncestry(chains: [:]))
+        let service = try await ConfigurationService(
+            store: store, settingsStore: file("settings.enc"), keyIdentifier: "k1", loaded: loaded, activeProfileID: nil, coordinator: coordinator,
+            stateStore: file("state.enc", EncryptedSettingsStore.stateFormat))
+        return Fixture(service: service, coordinator: coordinator, store: store, settings: fixture.settings, directory: fixture.directory)
+    }
+
+    @Test("a deleted logout rule of this login comes back with a copy after the service restarted, not after the Mac did", arguments: [Action.allow, .deny])
+    func aDeletedLogoutRuleOutlivesTheService(action: Action) async throws {
+        var fixture = try await fixture(Configuration(policy: Policy(rules: [])))
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        var made = rule("made", Lifetime(.untilLogout, token: principal.sessionID))
+        made.action = action
+        let revision = await fixture.service.revisions().revision
+        _ = try await fixture.service.apply(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(made)]), as: administrator())
+        let copy = await fixture.service.currentConfiguration().configuration
+        try await replace(with: Configuration(policy: Policy(rules: [])), in: fixture)
+        func answer(_ id: String) async throws -> Action? {
+            guard case .decided(let decision) = try await fixture.coordinator.evaluate(flow(id), principal: principal) else { return nil }
+            return decision.action
+        }
+
+        fixture = try await restarted(fixture)
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:B", liveness: liveness) == [])
+        try await replace(with: copy, in: fixture)
+        #expect(try await answer("same boot") == action)
+
+        try await replace(with: Configuration(policy: Policy(rules: [])), in: fixture)
+        fixture = try await restarted(fixture)
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:C", liveness: liveness) == [])
+        try await replace(with: copy, in: fixture)
+        #expect(try await answer("next boot") == nil, "its login is over, whatever number the new one has")
+        fixture = try await restarted(fixture)
+        #expect(await fixture.service.removeEndedRules(bootID: "boot:C", liveness: liveness) == ["made"])
     }
 
     @Test("the boot token names this boot and stays the same")

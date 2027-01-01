@@ -40,15 +40,21 @@ struct ProviderDNSHandler: Sendable {
         }
     }
     private func answer(_ query: DNSBlockQuery) async -> DNSBlockAnswer {
-        guard !query.name.isEmpty, query.name.utf8.count <= 253 else { return .allowed }
+        guard !query.name.isEmpty, Self.fitsDNS(query.name) else { return .allowed }
         let identity = services.queryIdentity.identity(forAuditToken: query.appAuditToken)
         guard
             let hit = await services.policy.dnsBlockDecision(
-                name: query.name, aliases: query.aliases.map { $0.prefix(DNSBlockQuery.maximumAliases).filter { $0.utf8.count <= 253 } },
+                name: query.name, aliases: query.aliases.map { $0.prefix(DNSBlockQuery.maximumAliases).filter(Self.fitsDNS) },
                 process: identity?.process, userID: identity?.userID, loginSessionID: identity?.loginSessionID, bootID: services.bootID)
         else { return .allowed }
         await record(hit, name: query.name, for: identity)
         return DNSBlockAnswer(blocked: true, ruleID: hit.ruleID, groupID: hit.groupID, alias: hit.alias)
+    }
+    /// Whether DNS allows a name this long. The proxy writes a byte that is no letter or digit as `\DDD`, which is one byte of the name.
+    private static func fitsDNS(_ name: String) -> Bool {
+        let maximum = HostnameNormalizer.maximumNameBytes
+        let written = name.utf8.count
+        return written <= 4 * maximum && written - 3 * name.utf8.count { $0 == UInt8(ascii: "\\") } <= maximum
     }
     private func record(_ hit: DNSBlockDecision, name: String, for identity: DNSQueryIdentity?) async {
         guard let traffic = services.traffic else { return }

@@ -44,4 +44,38 @@ extension DNSHostnameCacheTests {
         #expect(try await names(owner).isEmpty)
         #expect(try await names(other) == ["a.example"])
     }
+
+    /// The answers kept from before a restart of the service are told again while new ones come in.
+    @Test("an answer that is told again replaces an older one but not a newer one, whatever the two say", arguments: Kind.allCases, Kind.allCases)
+    func anAnswerToldAgainReplacesOnlyAnOlderOne(first: Kind, second: Kind) async throws {
+        let owner = try scope()
+        for isNewer in [true, false] {
+            let cache = try DNSHostnameCache()
+            _ = try await observe(cache, response: first.answer(1), scope: owner, at: now)
+            _ = try await observe(cache, response: second.answer(2), scope: owner, at: now.addingTimeInterval(isNewer ? 5 : -5), isRetold: true)
+            let later = now.addingTimeInterval(6)
+            #expect(try await cache.names(for: "203.0.113.1", scope: owner, at: later).count == (isNewer || first != .address ? 0 : 1))
+            #expect(try await cache.names(for: "203.0.113.2", scope: owner, at: later).count == (isNewer && second == .address ? 1 : 0))
+        }
+    }
+    @Test("a new answer counts after the clock was set back")
+    func aNewAnswerCountsAfterTheClockWasSetBack() async throws {
+        let cache = try DNSHostnameCache()
+        let owner = try scope()
+        let earlier = now.addingTimeInterval(-50)
+        _ = try await observe(cache, response: Kind.address.answer(1), scope: owner, at: now)
+        _ = try await observe(cache, response: Kind.address.answer(2), scope: owner, at: earlier)
+        #expect(try await cache.names(for: "203.0.113.2", scope: owner, at: earlier).count == 1)
+    }
+    enum Kind: CaseIterable {
+        case address, noAddress, noName
+        func answer(_ last: UInt8) -> Data {
+            let soa = DNSFixture.Record(owner: "example", ttl: 100, value: .soa(zone: "example", minimum: 100))
+            return switch self {
+            case .address: DNSFixture.response(answers: [.init(owner: "app.example", ttl: 100, value: .a([203, 0, 113, last]))])
+            case .noAddress: DNSFixture.response(authorities: [soa])
+            case .noName: DNSFixture.response(code: 3, authorities: [soa])
+            }
+        }
+    }
 }

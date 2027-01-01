@@ -11,7 +11,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
 @MainActor @Observable public final class MonitorScreenModel {
     public let feed: MonitorFeed
     public var writePreferences: (AppSettings.Monitor) -> Void = { _ in }
-    public var filter: MonitorFilter = .all
+    public var filter: MonitorFilter = .all { didSet { if filter != oldValue { narrowingChanged() } } }
     /// Only connections through iCloud Private Relay (the map's Private Relay pill).
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
@@ -24,9 +24,10 @@ public enum MonitorCentre: Sendable { case map, log, none }
     @ObservationIgnored public var camera: MapCameraMemory?
     /// Home shows its small map, which needs the places also while the Map page shows no map.
     public var mapOnHome = false
+    let recentApps = RecentApps()
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
-    public var search = ""
+    public var search = "" { didSet { if search != oldValue { narrowingChanged() } } }
     public var pendingHide: MonitorRow?
     #if OPENCONNECTION_DEVELOPMENT
         /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
@@ -42,7 +43,13 @@ public enum MonitorCentre: Sendable { case map, log, none }
         geo = GeoMapModel(clock: clock)
         here.manual = { [unowned self] in self.myLocation }
         geo.narrowed = { [unowned self] in self.isNarrowed && !self.mapOnHome ? self.beforePlaces : nil }
-        geo.isCut = { [feed] in feed.isCut }
+        geo.isCut = { [unowned self] in self.listIsCut }
+        feed.readNarrowing = { [unowned self] in (self.filter, self.search) }
+    }
+    /// A list that was cut does not hold everything it may now be narrowed to.
+    private func narrowingChanged() {
+        linkShowsLocal = false
+        if feed.isCut { Task { await refresh() } }
     }
 
     // MARK: preferences
@@ -72,9 +79,15 @@ public enum MonitorCentre: Sendable { case map, log, none }
         set { edit { $0.showLog = newValue } }
     }
     public var includeLocalNetwork: Bool {
-        get { feed.readPreferences().includeLocalNetwork }
-        set { edit { $0.includeLocalNetwork = newValue } }
+        get { linkShowsLocal || feed.readPreferences().includeLocalNetwork }
+        set {
+            linkShowsLocal = false
+            edit { $0.includeLocalNetwork = newValue }
+        }
     }
+    /// What a link asks for may be on the local network. It shows for as long as the filter and the search stay as the link set them, and the
+    /// switch is left as the person set it.
+    var linkShowsLocal = false
     public var myLocation: AppSettings.ManualLocation? {
         get { feed.readPreferences().myLocation }
         set { edit { $0.myLocation = newValue } }
@@ -125,10 +138,10 @@ public enum MonitorCentre: Sendable { case map, log, none }
         return MonitorFilter.allCases.filter { hasDirection || $0 == filter || ($0 != .incoming && $0 != .outgoing) }
     }
     /// What the lists depend on besides the feed: every filter and preference.
-    private struct Asked: Equatable {
+    struct Asked: Equatable {
         let preferences: AppSettings.Monitor, filter: MonitorFilter, search: String, onlyPrivateRelay: Bool
     }
-    private var asked: Asked { Asked(preferences: feed.readPreferences(), filter: filter, search: search, onlyPrivateRelay: onlyPrivateRelay) }
+    var asked: Asked { Asked(preferences: feed.readPreferences(), filter: filter, search: search, onlyPrivateRelay: onlyPrivateRelay) }
     // Several views and the map ask for the same lists while one page is laid out. Each is made once per change.
     @ObservationIgnored private let keptInRange = Kept<Asked, [MonitorConnection]>()
     @ObservationIgnored private let keptRelay = Kept<Asked, [MonitorConnection]>()
@@ -163,7 +176,17 @@ public enum MonitorCentre: Sendable { case map, log, none }
         filter != .all || onlyPrivateRelay || !includeLocalNetwork || !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     /// Places are picked, and the list holds only the newest of their connections while the map counts all of them.
-    var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && feed.isCut }
+    var placeListIsCut: Bool { geo.hasSelection && !isNarrowed && listIsCut }
+    /// What stands above such a list.
+    var placeListNote: String? {
+        guard placeListIsCut else { return nil }
+        // The service reads only so many connections for the map.
+        return geo.summary?.truncated == true
+            ? tr("Only the newest connections are listed here. The map counts more of them, but not all.")
+            : tr("Only the newest connections are listed here. The map counts all of them.")
+    }
+    /// The list holds only the newest connections of what is asked for. What is counted in it is then not all there is.
+    var listIsCut: Bool { (isNarrowed ? feed.isNarrowedCut : feed.isCut) || feed.chart.reachesBehindConnections(feed.connections, now: feed.moment) }
     /// The bars under the list.
     public var chart: [ChartPoint] {
         guard isNarrowed || geo.hasSelection else { return feed.chart }
@@ -186,13 +209,29 @@ public enum MonitorCentre: Sendable { case map, log, none }
         let all = records.sorted { $0.lastSeen > $1.lastSeen }
         return Array((ids.map { ids in all.filter { ids.contains($0.id) } } ?? all).prefix(limit))
     }
+    /// What the title of the log counts: the entries it shows, which are the newest when there are more.
+    func logSubtitle(of entries: [MonitorConnection], limitTo ids: Set<String>? = nil) -> String {
+        let sites = tr("%lld sites", count: MonitorLog.domainCount(entries))
+        let isCut = listIsCut || (ids.map { ids in records.count { ids.contains($0.id) } } ?? records.count) > entries.count
+        return isCut ? tr("The newest %lld connections, to %@", count: entries.count, sites) : tr("%lld connections to %@", count: entries.count, sites)
+    }
     /// The five most active applications in the last five minutes by traffic.
     public func topApps(now: Date, limit: Int = 5) -> [MonitorRow] {
-        let recentConnections = feed.connections.filter { now.timeIntervalSince($0.lastSeen) <= 300 }
-        return Array(MonitorAggregator.sorted(MonitorAggregator.rows(recentConnections, hierarchy: .process), by: .traffic).prefix(limit))
+        let recentConnections = feed.connections.filter { now.timeIntervalSince($0.lastSeen) <= TimeInterval(RecentApps.seconds) }
+        let apps = MonitorAggregator.rows(recentConnections, hierarchy: .process).map(recentApps.withItsTraffic)
+        return Array(MonitorAggregator.sorted(apps, by: .traffic).prefix(limit))
     }
+    /// The connections behind a row of `topApps`. What the Map is narrowed to has no say in the menu bar panel.
+    func recentConnections(of row: MonitorRow) -> [MonitorConnection] {
+        let ids = Set(row.flowIDs)
+        return feed.connections.filter { ids.contains($0.id) }
+    }
+    /// What the Summary inspector adds up. Of a whole range that is cut the service's sums say more than the list.
     public var totals: (sent: UInt64, received: UInt64, connections: Int, denied: Int) {
         let rs = records
+        if listIsCut, !isNarrowed, !geo.hasSelection {
+            return (chart.reduce(0) { $0 + $1.sent }, chart.reduce(0) { $0 + $1.received }, rs.count, chart.reduce(0) { $0 + $1.denied })
+        }
         return (rs.reduce(0) { $0 + $1.sent }, rs.reduce(0) { $0 + $1.received }, rs.count, rs.filter { $0.outcome == .denied }.count)
     }
     public func records(for row: MonitorRow) -> [MonitorConnection] {
@@ -205,16 +244,41 @@ public enum MonitorCentre: Sendable { case map, log, none }
     }
 
     // MARK: actions
+    @ObservationIgnored private var loading: Task<Void, Never>?
+    /// The one refresh that waits for `loading`. Whoever asks meanwhile shares it.
+    @ObservationIgnored private var waiting: Task<Void, Never>?
     /// `background` is the regular poll: it runs light while no view watches, and then leaves the map alone. Explicit refreshes are full.
     /// It runs to its end although the page that asked for it was left: the next page shows the same connections, and a load that was broken off
     /// left it empty until the next poll, with "This was cancelled." below the map.
-    public func refresh(background: Bool = false) async { await Task { await load(background: background) }.value }
+    public func refresh(background: Bool = false) async {
+        guard loading != nil else { return await start(background: background) }
+        // The poll leaves it to the one under way. Anyone else may want what that one is not reading: another range, other users, the map.
+        if background { return }
+        let next =
+            waiting
+            ?? Task {
+                while let running = loading { await running.value }
+                waiting = nil
+                await start(background: false)
+            }
+        waiting = next
+        await next.value
+    }
+    private func start(background: Bool) async {
+        let task = Task {
+            await load(background: background)
+            loading = nil
+        }
+        loading = task
+        await task.value
+    }
     private func load(background: Bool) async {
         guard !feed.refreshing else { return }
+        await recentApps.refresh(from: feed.trafficSource, userScope: userScope)
         await feed.refresh(background: background)
         if geo.visible || mapOnHome, !feed.isLight(background: background) {
             // Home speaks of the last day, whatever range the Map page is set to.
-            await geo.refresh(range: mapOnHome ? .day : range, userScope: userScope)
+            await geo.refresh(range: mapOnHome ? .day : range, userScope: userScope, keepsSelection: mapOnHome)
         }
     }
     /// Hide is destructive in current history. The caller confirms first via `pendingHide`.

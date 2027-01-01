@@ -4,6 +4,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PortsTestSupport
 import ProcessIdentityBoundary
 import Synchronization
 import Testing
@@ -44,7 +45,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func collectorReporterAndSinkFeedTheServiceHub() async throws {
         let rig = try await hubRig()
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { sink.invalidate() }
         let collector = DNSTelemetryCollector()
         collector.setConfigured(primary: dot, secondary: dot2)
@@ -85,15 +86,36 @@ extension XPCDNSObservationSinkIntegrationTests {
         #expect(entry.answerSummary == "A 192.0.2.5")
     }
 
+    /// A program can ask for long names of odd bytes on purpose. The whole batch was dropped, with the lookups of other programs in it.
+    @Test("long names do not keep other lookups out of the log")
+    func longNamesDoNotKeepOtherLookupsOutOfTheLog() async throws {
+        let rig = try await hubRig()
+        defer { rig.listener.invalidate() }
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
+        defer { sink.invalidate() }
+        _ = try rig.hub.query(DNSLogFilter(), limit: 1, viewer: geteuid(), includeOthers: false)
+        let odd = String(repeating: "\\001", count: 250)
+        func record(_ name: String, _ answer: String? = nil) -> DNSLogRecord {
+            DNSLogRecord(time: Date(), appAuditToken: rig.token, name: name, queryType: "A", outcome: .answered, answerSummary: answer)
+        }
+        let batch = DNSLogBatch(entries: [record("hidden.example")] + (1..<DNSLogBatch.maximumEntries).map { _ in record(odd, "CNAME " + odd) })
+        #expect(try WireCoding.encoder.encode(batch).count > 524_288, "the batch is larger than one call takes")
+        #expect(await sink.sendLogEntries(batch)?.accepted == DNSLogBatch.maximumEntries)
+        let kept = try rig.hub.query(DNSLogFilter(), limit: 500, viewer: geteuid(), includeOthers: false)
+        #expect(kept.entries.contains { $0.name == "hidden.example" })
+    }
+
     /// The whole way with nobody looking: one report, then silence until somebody asks, and that report comes at once.
     @Test("a question for the statistics calls the running proxy for a report", .timeLimit(.minutes(1)))
     func aQuestionCallsTheRunningProxy() async throws {
         let rig = try await hubRig(following: ServiceChangeHub())
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        // Nothing here moves the clock, so the report was called for and did not come by itself.
+        let clock = ManualClock()
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: clock)
         defer { sink.invalidate() }
         let settings = DNSProxySettings(source: .system)
-        let graph = DNSProxyComposition.make(settings: settings, channel: sink, systemResolvers: nil, clock: SystemClock())
+        let graph = DNSProxyComposition.make(settings: settings, channel: sink, systemResolvers: nil, clock: clock)
         graph.watcher?.start()
         graph.reporter?.start()
         defer {
@@ -112,7 +134,7 @@ extension XPCDNSObservationSinkIntegrationTests {
             let push = try? WireCoding.decoder.decode(DNSPush.self, from: data)
             received.withLock { $0 = max($0, push?.metrics?.report?.summaryMetrics.queryCount ?? 0) }
         }
-        await until("the report arrives", limit: 1.5) { received.withLock { $0 } == 1 }
+        await until("the report arrives") { received.withLock { $0 } == 1 }
     }
 
     @Test("a wrong pin or a dead service returns nil without hanging the proxy")

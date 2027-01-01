@@ -21,6 +21,28 @@ import Testing
         #expect(model.updates.previousVersion == "2.0", "after going back, the kept copy is the one left behind")
     }
 
+    /// The feed's versions lose their trailing zeros on the way here: release 2.0 arrives as "2".
+    @Test(
+        "a version is written at least as fully as the running one",
+        arguments: [
+            ("2", "1.4", "2.0"), ("0.2", "0.1.0", "0.2.0"), ("2", nil, "2.0"), ("1.4-beta.2", "1.3.1", "1.4.0-beta.2"), ("1.2.3.1", "1.0", "1.2.3.1")
+        ] as [(String, String?, String)])
+    func versionIsWrittenAsFullyAsTheRunningOne(arrived: String, running: String?, shown: String) {
+        #expect(UpdateModel.written(arrived, like: running) == shown)
+    }
+
+    @Test("an offered release is named with its zero")
+    func offeredReleaseIsNamedWithItsZero() async {
+        let fake = FakeUpdater()
+        fake.outcomes = [.success(.available(UpdateOffer(version: "2", build: 30)))]
+        let model = AppGraph.testing(updater: fake)
+        await model.updates.check(force: true)
+        #expect(model.updates.statusText == "Version 2.0 is available.")
+        model.updates.skipOffered()
+        #expect(model.store.settings.update.lastResult == "Version 2.0 will be skipped.")
+        #expect(model.updates.skipped == ["2"], "what is skipped is what the feed calls it")
+    }
+
     @Test("an unconfigured check says so and never calls the updater")
     func unconfiguredCheckSaysSoAndNeverCallsTheUpdater() async {
         let model = AppGraph.testing()
@@ -59,6 +81,23 @@ import Testing
         model.store.settings.update.automaticChecks = true
         await model.updates.checkIfDue()
         #expect(fake.checks == [false])
+    }
+
+    /// The offer, or the word that a restart is due, left the page as soon as the app looked by itself again.
+    @Test("an automatic check that has nothing new leaves what the page shows")
+    func automaticCheckWithNothingNewLeavesWhatThePageShows() async {
+        let fake = FakeUpdater()
+        fake.outcomes = [.success(.available(offer)), .success(.notDue), .failure(UpdateModelTestError.network)]
+        let model = AppGraph.testing(updater: fake)
+        await model.updates.check(force: true)
+        await model.updates.checkIfDue()
+        #expect(model.updates.offer == offer, "the check was not due")
+        await model.updates.checkIfDue()
+        #expect(model.updates.offer == offer, "the server could not be reached this time")
+        await model.updates.installOffered()
+        fake.outcomes = [.success(.available(offer))]
+        await model.updates.checkIfDue()
+        #expect(model.updates.state == .installed("installed"), "it still waits for the restart")
     }
 
     @Test("a choice that could not be saved is reported and not claimed")

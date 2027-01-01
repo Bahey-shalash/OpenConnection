@@ -32,4 +32,23 @@ struct AuditDNSProcessResolverTests {
         #expect(log.resolve(Data([1, 2, 3])) == nil, "a malformed token is no process")
         #expect(log.resolve(AuditTokenFixtures.synthetic(pid: 0)) == nil, "nor is one without a process")
     }
+
+    /// Three answers about a program are kept for up to a minute each.
+    @Test("who a program is gets looked up again when the clock was set back, not when it has caught up")
+    func aClockSetBack() {
+        let token = AuditTokenFixtures.synthetic(pid: 642, userID: 501)
+        let identity = ProcessIdentityResolver(inspector: signing, clock: clock)
+        let log = AuditDNSProcessResolver(identity: identity, clock: clock)
+        let blocking = TrustedDNSQueryIdentityResolver(resolver: TrustedFlowResolver(identity: identity, responsible: .disabled), clock: clock)
+        let apple = AuditTokenAppleVerifier(checker: CodeSignatureChecker(inspector: signing, clock: clock), clock: clock)
+        #expect(log.resolve(token)?.path == nil)
+        #expect(blocking.identity(forAuditToken: token)?.process.signatureTrusted != true)
+        #expect(!apple.isAppleProgram(instanceID: InstanceToken.instanceID(token)))
+
+        signing.register(.apple(identifier: "com.apple.curl"), auditToken: token)
+        clock.setWallClock(to: clock.now().addingTimeInterval(-86_400))
+        #expect(log.resolve(token)?.path == "/fake/com.apple.curl")
+        #expect(blocking.identity(forAuditToken: token)?.process.path == "/fake/com.apple.curl")
+        #expect(apple.isAppleProgram(instanceID: InstanceToken.instanceID(token)))
+    }
 }

@@ -24,6 +24,10 @@ import SwiftUI
     @ObservationIgnored var onHotKeysChange: (() -> Void)?
     /// What was typed for a backup DNS server whose tick was taken away, by profile ID ("" for all profiles). Ticking again brings it back.
     @ObservationIgnored private var removedBackupServers: [String: DNSResolverChoice] = [:]
+    /// The server of its own a profile had before it was set to something else, by profile ID.
+    @ObservationIgnored private var removedProfileServers: [String: DNSProfileResolver] = [:]
+    /// The extra address, port and pin of a server of one's own while a public one is chosen, by the place of its editor.
+    @ObservationIgnored private var ownServerFields: [String: DNSResolverChoice] = [:]
     /// Folds of the settings and System pages that are open, so they stay so while another page shows.
     public var openFolds: Set<String> = []
     /// macOS was told not to show this app's notifications, so the ones ticked in Settings do not arrive.
@@ -52,7 +56,32 @@ import SwiftUI
         var fresh = AppSettings()
         fresh.general.welcomeShown = settings.general.welcomeShown
         fresh.general.builtInBlocklistsInstalled = settings.general.builtInBlocklistsInstalled
+        // Set up by the app for the DNS proxy, and no choice of the person: without it the proxy would have no settings until the next start.
+        fresh.dnsProxy = settings.dnsProxy
         settings = fresh
+    }
+
+    /// Picks a public server from the list, or one's own with nil. A public one must not take along what was typed for one's own: nothing
+    /// shows it there, and the pin or address of another server would stop every lookup.
+    func choose(server name: String?, for choice: inout DNSResolverChoice, at place: String) {
+        guard let name else {
+            if choice.preset != nil, let own = ownServerFields[place] {
+                (choice.port, choice.spkiBase64, choice.bootstrapAddress) = (own.port, own.spkiBase64, own.bootstrapAddress)
+            }
+            choice.preset = nil
+            return
+        }
+        guard let preset = DNSPresets.all.first(where: { $0.name == name }) else { return }
+        if choice.preset == nil { ownServerFields[place] = choice }
+        (choice.preset, choice.port, choice.spkiBase64, choice.bootstrapAddress) = (name, nil, "", nil)
+        if !preset.protocols.contains(choice.dnsProtocol) { choice.dnsProtocol = preset.protocols[0] }
+    }
+
+    /// Sets what a profile does to DNS. A server of its own that was typed comes back when the profile is set to use one again.
+    func setDNSMode(_ mode: DNSProfileMode, forProfile id: String) {
+        if let own = settings.dns.profileResolvers[id] { removedProfileServers[id] = own }
+        settings.dns.setMode(mode, forProfile: id)
+        if mode == .ownResolver, let own = removedProfileServers[id] { settings.dns.profileResolvers[id] = own }
     }
 
     /// Ticks or unticks the backup DNS server, of one profile when `profile` names it, without losing what was typed.
@@ -122,7 +151,7 @@ extension AppSettings {
         }
         return try JSONDecoder().decode(AppSettings.self, from: JSONSerialization.data(withJSONObject: result))
     }
-    private func savedSections() throws -> [String: Any] {
+    func savedSections() throws -> [String: Any] {
         try JSONSerialization.jsonObject(with: JSONEncoder().encode(self)) as? [String: Any] ?? [:]
     }
 }

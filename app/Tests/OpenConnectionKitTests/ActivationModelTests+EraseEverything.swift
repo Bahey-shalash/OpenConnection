@@ -119,6 +119,15 @@ extension ActivationModelTests {
         #expect(app.uninstaller.requests == ["activate"], "afterwards everything can be installed again")
     }
 
+    @Test("the report of an uninstall goes once a part is turned on again")
+    func theReportGoesWithANewInstallation() async throws {
+        let app = try await Fixture()
+        await app.model.uninstallAll()
+        #expect(app.model.uninstallResult == "Removed.")
+        await app.model.activate(.policyDaemon)
+        #expect(app.model.uninstallResult == nil)
+    }
+
     @Test("nothing is removed when the service cannot erase its data")
     func nothingIsRemovedWhenTheServiceCannotErase() async throws {
         let app = try await Fixture()

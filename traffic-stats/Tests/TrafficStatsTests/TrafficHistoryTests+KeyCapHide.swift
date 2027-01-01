@@ -44,3 +44,20 @@ extension TrafficHistoryTests {
         #expect(history.counters(.hidden, windowSeconds: 60).bytesIn == 1000 + 1 + 2 + 3)
     }
 }
+
+extension TrafficHistoryTests {
+    @Test("a share that was rolled into other is taken from there although the key came back later")
+    func aShareRolledIntoOtherIsTakenFromThereAlthoughTheKeyCameBackLater() {
+        let (first, second) = (UserTrafficHistory.key(.domain, 1), UserTrafficHistory.key(.domain, 2))
+        let other = UserTrafficHistory.otherKey(of: second)
+        var tier = TierBuckets()
+        tier.add(Counters(bytesIn: 1), to: first, at: 0, cap: .perKind(1))
+        tier.rollIn(CounterMap(second, Counters(bytesIn: 44, connections: 1)), at: 0, cap: .perKind(1))
+        // The first key goes, and the second is named after all.
+        tier.subtract(Counters(bytesIn: 1), from: first, at: 0)
+        tier.rollIn(CounterMap(second, Counters(connections: 1)), at: 0, cap: .perKind(1))
+        tier.subtract(Counters(bytesIn: 44, connections: 1), from: second, at: 0)
+        let left = [tier.buckets[0]?[second], tier.buckets[0]?[other]].compactMap { $0 }.reduce(into: Counters()) { $0.add($1) }
+        #expect(left == Counters(connections: 1))
+    }
+}

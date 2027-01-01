@@ -1,3 +1,4 @@
+import AgentClient
 import PortsTestSupport
 import PolicyCore
 @testable import OpenConnectionKit
@@ -55,6 +56,25 @@ extension AlertCoordinatorTests {
         for _ in 0..<20 { await r.alerts.tick() }
         let answers = await r.source.answers.map(\.1)
         #expect(answers == [.deny], "the setting says allow, the identity problem says deny")
+    }
+
+    @Test("switched off while it counts, the countdown ends and the question stays, but not for a failed identity check", arguments: [true, false])
+    func countdownEndsWithTheSetting(hasIssue: Bool) async {
+        let request = AlertRequest(
+            flowID: "f", processPath: "/tmp/p", remoteAddress: "203.0.113.9", remotePort: 443, processInstanceID: "i",
+            signatureIssue: hasIssue ? SignatureIssue(kind: .modified, detail: "changed") : nil)
+        let r = await rig([request]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 5
+            $0.settings.alert.timeoutAction = .allow
+        }
+        await r.alerts.tick()
+        #expect(r.alerts.countdown.remainingSeconds == 4)
+        r.store.settings.alert.timeoutEnabled = false
+        for _ in 0..<5 { await r.alerts.tick() }
+        #expect(!r.alerts.countdown.isCounting)
+        #expect(await r.source.answers.map(\.1) == (hasIssue ? [.deny] : []))
+        #expect(r.alerts.queue.pending.count == (hasIssue ? 0 : 1))
     }
 
     /// Pins invariants.md F33: at zero the default answer is sent with an Until Quit rule marked with the timeout text, stored unapproved,
@@ -180,5 +200,141 @@ extension AlertCoordinatorTests {
         #expect(answers == [.deny])
         #expect(r.store.rules.isEmpty, "after failed attempts the verdict is sent without a rule")
         #expect(r.alerts.countdown.remainingSeconds == nil)
+    }
+
+    /// The Mac slept, or the service gave the connection up first: nothing was allowed, so nothing may say so.
+    @Test("an automatic answer that came too late reports no decision")
+    func anAutomaticAnswerThatCameTooLateReportsNoDecision() async {
+        let store = makeStore()
+        store.settings.alert.timeoutEnabled = true
+        store.settings.alert.timeoutAction = .allow
+        let source = RuleStoringSource([sampleRequest()])
+        await source.setFailure(AgentClientError.service(.stalePrompt))
+        let alerts = AlertCoordinator()
+        let notifier = RecordingNotifier()
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.notifier = notifier
+        await alerts.refresh()
+        for _ in 0..<20 { await alerts.tick() }
+        #expect(alerts.queue.pending.isEmpty)
+        #expect(alerts.autoDecisions.isEmpty)
+        #expect(!notifier.posted.contains { $0.kind == .alertTimeout })
+    }
+
+    /// A correction after a wake, or by hand: the time a question has stood is not read off the wall clock.
+    @Test("a question stays answerable when the clock is set back")
+    func aQuestionStaysAnswerableWhenTheClockIsSetBack() async throws {
+        let r = await rig([sampleRequest()])
+        let request = try #require(r.alerts.queue.current)
+        r.clock.setWallClock(to: r.clock.now().addingTimeInterval(-3600))
+        await r.alerts.click(.allow, on: request, by: .person)
+        #expect(r.alerts.queue.pending.count == 1, "it has not stood long enough yet")
+        r.clock.advance(by: 1)
+        await r.alerts.settle()
+        #expect(!r.alerts.isSettling)
+        await r.alerts.click(.allow, on: request, by: .person)
+        #expect(r.alerts.queue.pending.isEmpty)
+    }
+
+    @Test("the line about an answer stays its whole time, also when the answer before was given a moment ago")
+    func theLineAboutAnAnswerStaysItsWholeTime() async {
+        let r = await rig([sampleRequest()])
+        await r.alerts.submit(.deny)
+        let first = Task { await r.alerts.part() }
+        await r.clock.waitForSleepers()
+        r.clock.advance(by: AlertCoordinator.partingTime - 1)
+        r.alerts.context.source = FakeSource([sampleRequest(host: "b.example.org")])
+        await r.alerts.refresh()
+        await r.alerts.submit(.allow)
+        let second = Task { await r.alerts.part() }
+        await r.clock.waitForSleepers(2)
+        r.clock.advance(by: 1)
+        await first.value
+        #expect(r.alerts.parting?.place == "b.example.org", "it has shown for one second")
+        r.clock.advance(by: AlertCoordinator.partingTime)
+        await second.value
+        #expect(r.alerts.parting == nil)
+    }
+
+    /// Holds the answer until the test lets it go, and can then fail it.
+    private actor HeldSource: PromptSource {
+        let requests: [AlertRequest]
+        private var held: CheckedContinuation<Void, any Error>?
+        private var arrived: CheckedContinuation<Void, Never>?
+        init(_ requests: [AlertRequest]) { self.requests = requests }
+        func fetchRequests() async throws -> [AlertRequest] { requests }
+        func respond(to request: AlertRequest, action: Action) async throws {
+            try await withCheckedThrowingContinuation {
+                held = $0
+                arrived?.resume()
+                arrived = nil
+            }
+        }
+        func waitForAnswer() async { if held == nil { await withCheckedContinuation { arrived = $0 } } }
+        func finish(_ result: Result<Void, any Error>) {
+            held?.resume(with: result)
+            held = nil
+        }
+    }
+
+    @Test("the timer that runs out while a person's answer is on its way leaves that answer alone", arguments: [true, false])
+    func theTimerLeavesAnAnswerOnItsWayAlone(_ succeeds: Bool) async throws {
+        let store = makeStore()
+        store.settings.alert.timeoutEnabled = true
+        store.settings.alert.timeoutSeconds = 5
+        let source = HeldSource([sampleRequest()])
+        let alerts = AlertCoordinator()
+        alerts.context.source = source
+        alerts.context.authoring = store.repository
+        alerts.context.settings = { store.settings.alert }
+        alerts.context.markNewRulesUnapproved = { true }
+        await alerts.refresh()
+        alerts.queue.choice.lifetime = .forever
+        let answer = Task { await alerts.submit(.allow) }
+        await source.waitForAnswer()
+        for _ in 0..<6 { await alerts.tick() }
+        // A key pressed while the answer is under way must not change what was sent.
+        #expect(alerts.queue.choice.lifetime == .forever)
+        alerts.queue.pick(.untilQuit)
+        await source.finish(succeeds ? .success(()) : .failure(StoreError.invalid("unreachable")))
+        await answer.value
+        if succeeds {
+            let rule = try #require(store.rules.first)
+            #expect(rule.lifetime == nil)
+            #expect(!store.metadata(for: rule.id).approved, "a new Forever rule is marked as new")
+        } else {
+            #expect(alerts.countdown.failures == 0, "the timer has not tried yet")
+            #expect(alerts.countdown.remainingSeconds != nil, "and it still counts")
+        }
+    }
+
+    @Test("a failed automatic answer leaves what the person chose")
+    func aFailedAutomaticAnswerLeavesWhatThePersonChose() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 2
+        }
+        await r.source.setFail(true)
+        await r.alerts.tick()
+        r.alerts.queue.pick(.forever)
+        r.alerts.queue.choice.notes = "for the backup"
+        for _ in 0..<3 { await r.alerts.tick() }
+        #expect(r.alerts.queue.choice.lifetime == .forever && r.alerts.queue.choice.notes == "for the backup")
+    }
+
+    @Test("a note typed while the automatic answer is on its way does not leave the automatic choice behind")
+    func typingWhileAnAutomaticAnswerIsOnItsWay() async {
+        let r = await rig([sampleRequest()]) {
+            $0.settings.alert.timeoutEnabled = true
+            $0.settings.alert.timeoutSeconds = 2
+        }
+        r.alerts.queue.pick(.forever)
+        await r.source.setFail(true)
+        await r.source.doWhileAnswering { r.alerts.queue.choice.notes = "for the backup" }
+        for _ in 0..<3 { await r.alerts.tick() }
+        #expect(r.alerts.problem != nil, "the automatic answer was tried and failed")
+        #expect(r.alerts.queue.choice.lifetime == .forever && r.alerts.queue.choice.notes == "for the backup")
     }
 }

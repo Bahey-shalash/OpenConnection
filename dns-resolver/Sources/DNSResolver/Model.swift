@@ -27,8 +27,9 @@ public struct ResolverEndpoint: Codable, Equatable, Sendable {
         guard selectedPort > 0 else { throw ResolverError.invalidEndpoint }
         if kind == .https {
             guard serverName == nil || serverName?.lowercased() == host.lowercased() else { throw ResolverError.invalidEndpoint }
-            guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), parts.scheme == "https",
-                parts.host?.lowercased() == host.lowercased(), parts.user == nil, parts.password == nil, parts.fragment == nil,
+            // The host is compared as `URL` gives it: an IPv6 address without brackets, an international name in its ASCII form.
+            guard let url, let parts = URLComponents(url: url, resolvingAgainstBaseURL: false), url.scheme?.lowercased() == "https",
+                url.host?.lowercased() == host.lowercased(), parts.user == nil, parts.password == nil, parts.fragment == nil,
                 (parts.port ?? 443) == Int(selectedPort)
             else { throw ResolverError.invalidEndpoint }
         } else if url != nil {
@@ -93,6 +94,18 @@ public enum DNSValidation {
         else { throw ResolverError.responseMismatch }
         if response.isTruncated && !permitTruncated { throw ResolverError.truncatedResponse }
         return response
+    }
+    /// Whether `data` is the answer to this query, marked as cut short. Its header and question say so; what follows is not read, because a
+    /// server may cut inside a record.
+    static func isTruncatedAnswer(_ data: Data, for queryData: Data) -> Bool {
+        let query = Data(queryData)
+        var end = 12
+        while end < query.count, query[end] != 0 { end += Int(query[end]) + 1 }
+        end += 5  // the root label, the type and the class
+        guard end <= query.count, data.count >= end else { return false }
+        var head = Data(data.prefix(end))
+        head.replaceSubrange(6..<12, with: Data(count: 6))
+        return (try? response(head, for: query, permitTruncated: true))?.isTruncated == true
     }
     static func timeout(_ value: TimeInterval) throws { guard value.isFinite, value > 0, value <= 60 else { throw ResolverError.timeout } }
 }

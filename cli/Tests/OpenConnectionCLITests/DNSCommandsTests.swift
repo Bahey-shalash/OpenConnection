@@ -108,6 +108,12 @@ struct DNSCommandsTests {
         for line in lines { #expect(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] != nil) }
     }
 
+    @Test("a server with a failed lookup does not read 100%, nor one with an answer 0%")
+    func theEndsOfTheSuccessRateMeanWhatTheySay() {
+        let rates = [(999, 1000), (1, 1000), (1000, 1000), (0, 5), (3, 4), (0, 0)].map { DNSCommands.successRate($0.0, of: $0.1) }
+        #expect(rates == ["99%", "1%", "100%", "0%", "75%", "-"])
+    }
+
     @Test("metrics view shows cards and staleness")
     func metricsViewShowsCardsAndStaleness() async {
         let s = service()
@@ -125,7 +131,7 @@ struct DNSCommandsTests {
             "creationDate": "2027-01-15T07:00:00Z", "windowSeconds": 120, "queryCount": 12, "answeredCount": 10, "failureCount": 1, "formatErrorCount": 0,
             "refusedCount": 0, "notImplementedCount": 0,
             "droppedCount": 0, "truncatedCount": 1, "abortionCount": 1, "runningCount": 0, "exceptionRouteCount": 2, "profileRouteCount": 0,
-            "baseRouteCount": 10, "queriesByProtocol": ["tls": 8, "udp": 2], "averageResponseTime": 0.04
+            "baseRouteCount": 10, "queriesByProtocol": ["tls": 8, "udp": 2], "averageResponseTime": 0.04, "blockedCount": 1
         ]
         s.dnsSnapshot = Wire.make(
             [
@@ -139,6 +145,8 @@ struct DNSCommandsTests {
         #expect(run.status == 0, "\(run.err)")
         for text in [
             "System summary (last 2 minutes)", "queries 12, answered 10, failed 1", "routes: base 10, profile 0, exception 2", "by protocol: tls 8, udp 2",
+            "blocked by rules 1",
+
             "average response time 40 ms",
             "Primary resolver: 9.9.9.9:853 (tls)", "completed 10, succeeded 9 (90%), failed 1, aborted 1, secondary used 2", "average 31 ms, maximum 200 ms",
             "last failure: resolver timed out",
@@ -169,7 +177,6 @@ struct DNSCommandsTests {
             func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { throw CLIError.failure("x") }
             func settings() async throws -> SettingsSnapshot { throw CLIError.failure("x") }
             func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { throw CLIError.failure("x") }
-            func history() async throws -> UserHistorySnapshot { throw CLIError.failure("x") }
             func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] { [] }
             func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] { [] }
             func trafficOverview() async throws -> TrafficOverview { throw CLIError.failure("x") }
@@ -186,5 +193,23 @@ struct DNSCommandsTests {
         #expect(run.err.contains("not supported"))
         let metrics = await invoke(["dns-log", "-m"], service: Minimal())
         #expect(metrics.status == 3)
+    }
+
+    @Test("a name, an answer or a program's path cannot drive the terminal from the query log")
+    func theQueryLogPrintsNoControlCharacters() async {
+        let s = service()
+        s.dnsEntries = [Wire.dnsEntry(1, "a\u{202E}b.example", process: "/tmp/x\u{85}y", answers: "A 1\u{9B}31m")]
+        let out = await invoke(["dns-log"], service: s).out
+        #expect(out.contains("a?b.example") && out.contains("[x?y]") && out.contains("A 1?31m"), "\(out.debugDescription)")
+    }
+
+    @Test("without a connected DNS proxy the empty log does not ask to try again")
+    func anEmptyLogSaysThatTheProxyIsNotConnected() async {
+        let s = FakeService(configuration: sampleConfiguration())
+        s.verification.dnsProxyConnected = false
+        for command in [["dns-log"], ["dns-log", "--stream", "--count", "2"]] {
+            let run = await invoke(command, service: s)
+            #expect(run.err.contains("The DNS proxy is not connected") && !run.err.contains("Run it again"), "\(command): \(run.err)")
+        }
     }
 }

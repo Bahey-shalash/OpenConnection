@@ -2,6 +2,7 @@ import Foundation
 import Security
 import CryptoKit
 import AppKit
+import os
 
 /// Who signed a program, read from its signature on disk for the monitor's inspector. The contents are not validated (that
 /// hashes every file of a large app); the filter checks signatures itself when it decides. Who signed it is checked: a file can claim any
@@ -20,6 +21,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
 
     public var signerDescription: String {
         if platformBinary { return tr("Apple (part of macOS)") }
+        if appleSigned { return tr("Apple") }
         if let signer { return Self.maker(signer) }
         return adHoc ? tr("No known maker") : tr("Not signed")
     }
@@ -27,6 +29,7 @@ public struct CodeSignatureInfo: Equatable, Sendable {
     /// The same as a line under the name of an app that asks to connect.
     var makerSentence: String {
         if platformBinary { return tr("By Apple, part of macOS") }
+        if appleSigned { return tr("By %@", "Apple") }
         guard let signer else { return tr("Nobody vouches for this app: it is not signed by a known maker") }
         let maker = Self.maker(signer)
         return signer.contains(": ") ? tr("By %@", maker) : maker
@@ -73,14 +76,45 @@ public struct CodeSignatureInfo: Equatable, Sendable {
         return SecStaticCodeCheckValidity(code, flags, requirement) == errSecSuccess
     }
 
-    @MainActor private static var cache: [String: CodeSignatureInfo?] = [:]
-    @MainActor static func forgetAll() { cache = [:] }
-    /// `read` off the main thread, remembered until the app rests without a window.
+    /// Whether the program file is what its developer signed, with a certificate from Apple. Reads the file, but not the rest of its app.
+    public static func isIntact(path: String) -> Bool {
+        var code: SecStaticCode?
+        var requirement: SecRequirement?
+        guard SecStaticCodeCreateWithPath(URL(fileURLWithPath: path) as CFURL, [], &code) == errSecSuccess, let code,
+            SecRequirementCreateWithString("anchor apple generic" as CFString, [], &requirement) == errSecSuccess
+        else { return false }
+        return SecStaticCodeCheckValidity(code, SecCSFlags(rawValue: kSecCSDoNotValidateResources | kSecCSCheckAllArchitectures), requirement) == errSecSuccess
+    }
+
+    /// Which file stood at the path, without reading it. An update puts another one there, or changes this one.
+    private struct FileState: Equatable {
+        let volume: dev_t, file: ino_t, size: off_t, changed: Int, nanoseconds: Int
+        init?(path: String) {
+            var found = stat()
+            guard stat(path, &found) == 0 else { return nil }
+            (volume, file, size) = (found.st_dev, found.st_ino, found.st_size)
+            (changed, nanoseconds) = (found.st_ctimespec.tv_sec, found.st_ctimespec.tv_nsec)
+        }
+    }
+    private struct Kept {
+        let file: FileState?, info: CodeSignatureInfo?
+    }
+    private static let cache = OSAllocatedUnfairLock(initialState: [String: Kept]())
+    static func forgetAll() { cache.withLock { $0 = [:] } }
+    private static func kept(_ path: String, _ file: FileState?) -> Kept? { cache.withLock { $0[path] }.flatMap { $0.file == file ? $0 : nil } }
+    /// `read`, remembered until the app rests without a window or another program stands there. For what has to answer at once.
+    public static func known(path: String) -> CodeSignatureInfo? {
+        let file = FileState(path: path)
+        if let hit = kept(path, file) { return hit.info }
+        let value = read(path: path)
+        cache.withLock { $0[path] = Kept(file: file, info: value) }
+        return value
+    }
+    /// The same with the reading off the main thread.
     @MainActor public static func load(path: String) async -> CodeSignatureInfo? {
-        if let hit = cache[path] { return hit }
-        let value = await Task.detached(priority: .utility) { read(path: path) }.value
-        cache[path] = .some(value)
-        KnownPrograms.shared.learn(identifier: value?.identifier, team: value?.teamIdentifier, path: path)
+        if let hit = kept(path, FileState(path: path)) { return hit.info }
+        let value = await Task.detached(priority: .utility) { known(path: path) }.value
+        if value?.adHoc != true { KnownPrograms.shared.learn(identifier: value?.identifier, team: value?.teamIdentifier, path: path) }
         return value
     }
 

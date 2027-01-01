@@ -65,20 +65,30 @@ struct SavedFailMode: Sendable {
         return FilterDamagedDefault(rawValue: word)
     }
 
-    func saveDamagedDefault(_ value: FilterDamagedDefault) {
+    /// Whether it is on disk now.
+    @discardableResult func saveDamagedDefault(_ value: FilterDamagedDefault) -> Bool {
         do {
             try fileSystem.createDirectory(url.deletingLastPathComponent(), mode: 0o700)
             try fileSystem.replace(damagedDefaultURL, with: Data(value.rawValue.utf8), mode: 0o600, durable: true)
-        } catch { Log.error(.filter, "the damaged-state default could not be saved", detail: "\(error)") }
+            return true
+        } catch {
+            Log.error(.filter, "the damaged-state default could not be saved", detail: "\(error)")
+            return false
+        }
     }
 
-    func save(_ record: Record) {
+    /// Whether it is on disk now.
+    @discardableResult func save(_ record: Record) -> Bool {
         do {
             try fileSystem.createDirectory(url.deletingLastPathComponent(), mode: 0o700)
             let wire = Wire(protection: record.protection.rawValue, failMode: record.setting.rawValue)
             let data = try JSONEncoder().encode(wire)
             try fileSystem.replace(url, with: data, mode: 0o600, durable: true)
-        } catch { Log.error(.filter, "the filter state could not be saved for the next start", detail: "\(error)") }
+            return true
+        } catch {
+            Log.error(.filter, "the filter state could not be saved for the next start", detail: "\(error)")
+            return false
+        }
     }
 
     private func damaged(_ reason: String) -> Loaded {

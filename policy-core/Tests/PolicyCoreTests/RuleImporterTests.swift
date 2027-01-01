@@ -22,6 +22,22 @@ struct RuleImporterTests {
         #expect(replaced.rules.map(\.id) == ["other"])
     }
 
+    /// The IDs of an imported file are made from its content, so a second import brings the ID of the rule that was edited meanwhile.
+    @Test("importing a file again after one of its rules was edited keeps the edit, or takes the file's rule when that is preferred")
+    func importingAFileAgainAfterAnEditWorks() throws {
+        let file = [
+            Rule(id: "a", action: .deny, destination: Destination(.domain, "a.example")),
+            Rule(id: "b", action: .deny, destination: Destination(.domain, "b.example"))
+        ]
+        let empty = Policy(rules: [Rule(id: "mine", action: .ask)], groups: [RuleGroup(id: "list")])
+        var policy = try RuleImporter.merge(file, into: empty, groupID: "list", strategy: .retainExisting)
+        policy.rules[1].action = .allow
+        #expect(try RuleImporter.merge(file, into: policy, groupID: "list", strategy: .retainExisting).rules.map(\.action) == [.ask, .allow, .deny])
+        let preferred = try RuleImporter.merge(file, into: policy, groupID: "list", strategy: .preferImported).rules
+        #expect(preferred.map(\.id) == ["mine", "a", "b"])
+        #expect(preferred.map(\.action) == [.ask, .deny, .deny])
+    }
+
     @Test("a merge into a missing group or onto an ID of another group is refused")
     func mergeIntoAMissingGroupOrOntoAnIDOfAnotherGroupIsRefused() {
         var existing = Rule(id: "old", action: .deny, destination: Destination(.domain, "example.com"))

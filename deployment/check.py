@@ -2,7 +2,7 @@
 # File: check.py
 # --------------
 # Layer: Tests
-# Description: The one review gate every change must pass (TST-ARCH-03) and the review checklist of the rule register: line length,
+# Description: The one review gate every change must pass and the review checklist of the rule register: line length,
 #              formatter, identities, Xcode project, size report, dead code, XCTest ban, integration tags, wall clock, layering, string catalogue,
 #              glossary, the checklist itself and the tests of every Swift package.
 #
@@ -10,7 +10,7 @@
 # Version: 0.3
 # Date: 02/11/2026
 
-"""The one review gate every change must pass (TST-ARCH-03).
+"""The one review gate every change must pass.
 
 Checks, run in this order (standard library only):
 
@@ -404,6 +404,9 @@ def check_tests(selected, scratch, mode="all"):
     total = xctest_total = testing_total = 0
     extra = {"unit": ["--skip", INTEGRATION_SUFFIX], "integration": ["--filter", INTEGRATION_SUFFIX]}.get(mode, [])
     os.makedirs(scratch, exist_ok=True)
+    # Without a limit the app's 1,500 tests all start at once and take turns on one main thread: on a busy Mac the last ones wait out
+    # their time limits, and a test that goes on after that can wait for ever.
+    os.environ.setdefault("SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH", "12")
     for name in selected:
         say(f"    {name}: swift test ...")
         started = time.time()

@@ -83,8 +83,10 @@ private struct UndecidedSection: View {
                     }.labelsHidden().fixedSize()
                 }
                 Text(
-                    "OpenConnection remembers between restarts whether everything was blocked. If that note is damaged, this applies for the "
-                        + "moment until protection runs."
+                    """
+                    OpenConnection remembers between restarts whether everything was blocked. If that note is damaged, this applies for the \
+                    moment until protection runs.
+                    """
                 ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -130,27 +132,35 @@ struct CodeRequirementsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !mirror.isRemote {
-                Note("The background service remembers the signature of each app it has seen. Connect it to see the list.")
+                Note(
+                    """
+                    The background service remembers the signature of an app when you answer a question about it, unless the answer \
+                    counts only once. Connect it to see the list.
+                    """)
             } else {
                 if mirror.status.codeRequirements.isEmpty { Note("No app has been remembered yet.") }
                 ForEach(mirror.status.codeRequirements, id: \.key) { r in
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 2) {
-                            Text((r.path as NSString).lastPathComponent).font(.body.bold())
+                            Text(AppName.file(r.path)).font(.body.bold())
                             Text(r.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             Text(verbatim: SettingsText.signatureLine(r)).font(.caption)
                             Text(verbatim: tr("Remembered %@", r.updatedAt.formatted(date: .abbreviated, time: .shortened))).font(.caption2).foregroundStyle(
                                 .secondary)
                         }.accessibilityElement(children: .combine)
                         Spacer()
-                        Button("Remove…", role: .destructive) { removing = r }.named(tr("Remove"), for: (r.path as NSString).lastPathComponent)
+                        Button("Remove…", role: .destructive) { removing = r }.named(tr("Remove"), for: AppName.file(r.path))
                     }
                 }
                 HStack {
                     Button("Refresh") { Task { await mirror.refreshCodeRequirements() } }
                     Spacer()
                 }
-                Note("Removing one stops the check for that app until you make another rule for it.")
+                Note(
+                    """
+                    Removing one stops the check for that app until you next answer a question about it. A rule you make \
+                    yourself does not bring it back.
+                    """)
             }
         }
         .confirmationDialog(
@@ -162,7 +172,7 @@ struct CodeRequirementsSection: View {
             }
             Button("Cancel", role: .cancel) { removing = nil }
         } message: {
-            Text(removing.map { ($0.path as NSString).lastPathComponent } ?? "")
+            Text(removing.map { AppName.file($0.path) } ?? "")
         }
     }
 }

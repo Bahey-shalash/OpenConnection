@@ -29,6 +29,7 @@ final class XPCDecisionBridge: DecisionBridge {
     /// A failure of the started bridge that came before its handler was set; the handler gets it once set.
     private var unreportedFailure: Set<UUID>?
     private var endHandler: (@Sendable ([UUID]) -> Void)?
+    private var forgottenHandler: (@Sendable (UUID) -> Void)?
     private struct Active {
         let verdict: BridgeVerdict
         var sequence: UInt64 = 0
@@ -37,6 +38,8 @@ final class XPCDecisionBridge: DecisionBridge {
         var inFlight = false
         var queued: ProviderReport?
         var closing = false
+        /// The service took a report of it.
+        var isAcknowledged = false
         /// The policy forbids it now and the adapter dropped it, so its last OS report may name either verdict.
         var isEnding = false
         var retirement: ClockTimer?
@@ -165,12 +168,13 @@ final class XPCDecisionBridge: DecisionBridge {
             fail(XPCBridgeError.handshakeRejected)
             return
         }
+        answers.setTeller { [weak self] payload in self?.queue.async { [weak self] in self?.tell(payload) } }
         tellAnswers()
     }
     /// The service may just have started: it learns the names of the last lookups before it is asked about a connection. Those that take longer
     /// than `tellingDuration` arrive while connections are asked about already.
     private func tellAnswers() {
-        let payloads = answers.all(at: clock.now()).compactMap { try? WireCoding.encoder.encode($0) }
+        let payloads = answers.all(at: clock.elapsed()).compactMap { try? WireCoding.encoder.encode($0) }
         guard !payloads.isEmpty else { return run() }
         untold = payloads.count
         handshakeTimer?.cancel()
@@ -184,6 +188,10 @@ final class XPCDecisionBridge: DecisionBridge {
                 }
             }
         }
+    }
+    private func tell(_ payload: Data) {
+        guard phase != .stopped else { return }
+        proxy()?.observeDNS(payload: payload) { _ in }
     }
     private func run() {
         guard phase == .starting else { return }
@@ -217,7 +225,10 @@ final class XPCDecisionBridge: DecisionBridge {
                 return
             }
             let duration = flow.transport == .tcp ? self.tcpDuration : self.udpDuration
-            let timeout = ClockTimer(after: max(0, duration - wait.duration), clock: self.clock, queue: self.queue) { [weak self] in self?.timedOut(flow.id) }
+            // Hardly late: the provider's backstop comes one second later, and it lets through what is not decided by then.
+            let timeout = ClockTimer(after: max(0, duration - wait.duration), tolerance: 0.1, clock: self.clock, queue: self.queue) { [weak self] in
+                self?.timedOut(flow.id)
+            }
             self.pending[flow.id] = Pending(completion: completion, timeout: timeout, questionWasOpen: wait.questionWasOpen)
             self.proxy()?.evaluate(payload: payload) { [weak self] data, error in
                 self?.queue.async { [weak self] in self?.receive(data, error: error, id: flow.id) }
@@ -327,6 +338,7 @@ final class XPCDecisionBridge: DecisionBridge {
         failMode.learn(reply.failMode, protection: reply.protection, damagedDefault: reply.damagedStateDefault)
     }
     func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void) { queue.async { self.endHandler = handler } }
+    func setForgottenHandler(_ handler: @escaping @Sendable (UUID) -> Void) { queue.async { self.forgottenHandler = handler } }
     /// `ProviderRPC.flowsToEnd`: leaves one call open with the service, which answers it when running flows must end. Runs on the bridge queue.
     private func askForFlowsToEnd() {
         guard phase == .running else { return }
@@ -338,8 +350,8 @@ final class XPCDecisionBridge: DecisionBridge {
         guard phase == .running else { return }
         // An answer means that the rules or switches changed, and with them maybe what holds while the service is away.
         askForAvailabilitySoon()
-        guard let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FlowsToEndReply.self, from: data), !reply.flowIDs.isEmpty else {
-            // The switches changed and no connection has to end, or the call failed: ask again later rather than in a loop.
+        guard let data, data.count <= 65_536, let reply = try? WireCoding.decoder.decode(FlowsToEndReply.self, from: data) else {
+            // The call failed: ask again later rather than in a loop.
             _ = ClockTimer(after: availabilityInterval, clock: clock, queue: queue) { [weak self] in self?.askForFlowsToEnd() }
             return
         }
@@ -501,13 +513,17 @@ final class XPCDecisionBridge: DecisionBridge {
             retire(report.flowID)
             return
         }
-        proxy()?.report(payload: data) { [weak self] _ in
+        proxy()?.report(payload: data) { [weak self] accepted in
             self?.queue.async { [self] in
                 guard let self, var record = self.active[report.flowID] else { return }
+                if accepted { record.isAcknowledged = true }
                 if report.observation.closed {
                     record.retirement?.cancel()
                     self.active.removeValue(forKey: report.flowID)
                     self.retire(report.flowID)
+                } else if !accepted, !record.isAcknowledged, !record.closing, !record.isEnding, record.verdict == .allow {
+                    self.active.removeValue(forKey: report.flowID)
+                    self.forgottenHandler?(report.flowID)
                 } else if let queued = record.queued {
                     record.queued = nil
                     self.active[report.flowID] = record
@@ -551,6 +567,7 @@ final class XPCDecisionBridge: DecisionBridge {
             failMode.restore(lost.report)
         }
         endHandler = nil
+        forgottenHandler = nil
         initial?(error)
         // A running bridge that loses its service tells the provider, which drops it and reconnects later.
         // One that fails before the provider set its handler reports when the handler is set, or it is never reconnected.
@@ -585,8 +602,7 @@ final class XPCDecisionBridge: DecisionBridge {
     static func envelope(_ flow: CapturedFlow, running: RunningFlow? = nil) -> ProviderFlowEnvelope? {
         guard let app = flow.sourceAppAuditToken, let process = flow.sourceProcessAuditToken,
             app.count == AuditProcessIdentity.auditTokenByteCount, process.count == AuditProcessIdentity.auditTokenByteCount,
-            let remote = flow.remote, let address = canonicalAddress(remote.host), address.family == flow.socketFamily,
-            flow.assertedHostname.map({ $0.utf8.count <= 253 }) ?? true
+            let remote = flow.remote, let address = canonicalAddress(remote.host), address.family == flow.socketFamily
         else { return nil }
         let direction: PolicyCore.Direction
         switch flow.direction {
@@ -618,7 +634,11 @@ final class XPCDecisionBridge: DecisionBridge {
             protocolNumber: hasPorts || flow.socketProtocol == 0 ? nil : UInt8(exactly: flow.socketProtocol), remoteAddress: address.text,
             remotePort: hasPorts ? remote.port : nil,
             localPort: hasPorts && direction == .incoming ? flow.local?.port : nil,
-            assertedHostname: flow.assertedHostname, observedAt: flow.observedAt, running: running)
+            assertedHostname: hostname(flow.assertedHostname), observedAt: flow.observedAt, running: running)
+    }
+    /// The program chooses this name. One that no host can have says nothing, and must not keep the flow from being judged.
+    private static func hostname(_ name: String?) -> String? {
+        name.flatMap { !$0.isEmpty && $0.utf8.count <= HostnameNormalizer.maximumNameBytes + ($0.hasSuffix(".") ? 1 : 0) ? $0 : nil }
     }
     /// The family of a numeric remote host and the text the policy matches. A link-local scope (`fe80::1%en0`) is
     /// dropped; an IPv4-mapped address (`::ffff:a.b.c.d`, an IPv4 peer of a dual-stack socket) keeps the IPv6 family of its socket

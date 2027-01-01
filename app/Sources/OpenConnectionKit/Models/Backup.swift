@@ -20,89 +20,6 @@ public enum BackupError: Error, Equatable, CustomStringConvertible, Sendable {
     }
 }
 
-/// A protected setting whose value in the file differs from the one in force. A file never changes these unless the user agrees.
-public struct BackupSettingChange: Identifiable, Equatable, Sendable {
-    public let id: String
-    /// The settings label (a catalog key).
-    public let title: String
-    /// The value in force and the file's value, as catalog keys ("On", "Off", or the name of a choice).
-    public let current: String
-    public let backup: String
-}
-
-extension AppSettings {
-    /// The switches that weaken or turn off a protection: the filter, the kill switch, Apple programs, the `security` switches and the
-    /// recording of the connection history, which decides what about you is written to disk. What programs may do
-    /// is not among them: no file changes that (`keepingProgramAccess`).
-    static var protectedSwitches: [(id: String, title: String, path: WritableKeyPath<AppSettings, Bool>)] {
-        [
-            ("general.filterEnabled", "Network filter", \.general.filterEnabled),
-            ("general.blockAllTraffic", "Block All Traffic", \.general.blockAllTraffic),
-            ("general.allowApplePrograms", "Allow Apple apps automatically", \.general.allowApplePrograms),
-            ("security.allowRuleEditing", "Allow rule editing", \.security.allowRuleEditing),
-            ("security.allowProfileSwitching", "Allow profile switching", \.security.allowProfileSwitching),
-            ("security.allowSettingsEditing", "Allow settings editing", \.security.allowSettingsEditing),
-            ("security.allowGlobalRuleEditing", "Allow global rule editing", \.security.allowGlobalRuleEditing),
-            ("security.hideConnectionsFromOtherUsers", "Hide my connections from other users", \.security.hideConnectionsFromOtherUsers),
-            ("security.filterVerification", "Verify the filter against the service's decisions", \.security.filterVerification),
-            ("monitor.recordHistory", "Record connection history", \.monitor.recordHistory)
-        ]
-    }
-    /// These settings with the protected switches, and the choice of what the filter does without a decision, taken from `current`.
-    func keepingProtectedSwitches(of current: AppSettings) -> AppSettings {
-        var result = self
-        for item in Self.protectedSwitches { result[keyPath: item.path] = current[keyPath: item.path] }
-        result.general.filterFailMode = current.general.filterFailMode
-        result.general.filterDamagedStateDefault = current.general.filterDamagedStateDefault
-        return result
-    }
-
-    /// Every protected setting whose value differs between these settings (in force) and `other` (a file's).
-    func protectedChanges(to other: AppSettings) -> [BackupSettingChange] {
-        let onOff = { (value: Bool) in value ? "On" : "Off" }
-        var changes = Self.protectedSwitches.compactMap { item -> BackupSettingChange? in
-            let now = self[keyPath: item.path]
-            let theirs = other[keyPath: item.path]
-            return now == theirs ? nil : BackupSettingChange(id: item.id, title: item.title, current: onOff(now), backup: onOff(theirs))
-        }
-        // Not a switch, but a file can weaken it just the same: back from blocking to allowing without a decision.
-        let now = general.filterFailMode
-        let theirs = other.general.filterFailMode
-        if now != theirs {
-            changes.append(
-                BackupSettingChange(
-                    id: "general.filterFailMode", title: "Without a decision", current: Self.failModeLabel(now), backup: Self.failModeLabel(theirs)))
-        }
-        let damagedNow = general.filterDamagedStateDefault
-        let damagedTheirs = other.general.filterDamagedStateDefault
-        if damagedNow != damagedTheirs {
-            changes.append(
-                BackupSettingChange(
-                    id: "general.filterDamagedStateDefault", title: "If the saved state is damaged", current: Self.damagedDefaultLabel(damagedNow),
-                    backup: Self.damagedDefaultLabel(damagedTheirs)))
-        }
-        return changes
-    }
-
-    /// The name of the damaged-state default as the Security settings show it.
-    static func damagedDefaultLabel(_ value: FilterDamagedDefault?) -> String {
-        switch value {
-        case nil, .allow?, .unknown?: "Let connections pass"
-        case .block?: "Block until protection runs"
-        }
-    }
-
-    /// The name of a fail mode as the General settings show it (a catalog key).
-    static func failModeLabel(_ mode: FilterFailMode) -> String {
-        switch mode {
-        case .allow: "Allow the connection"
-        case .denyOnOverload: "Block only when overloaded"
-        case .denyAll: "Block the connection"
-        case .unknown(let text): text
-        }
-    }
-}
-
 /// What the finished wizard page shows.
 public struct BackupOutcome: Equatable, Sendable {
     public var success: Bool
@@ -139,6 +56,8 @@ public struct LoadedRules: Equatable, Sendable {
     public let rulesAfter: Int
     /// The file also turned a protection on or off.
     public let changedProtection: Bool
+    /// Whose rules the file held, when some are not of the person's own user number.
+    public var ownerNotes: [String] = []
 }
 
 /// The restore and export flow. The restore wizard offers no options: no password, no user mapping, no extra switches.
@@ -165,8 +84,10 @@ public struct LoadedRules: Equatable, Sendable {
     public var mayGoBack: Bool { beforeRestore != nil }
     /// The restore that was made has been taken back.
     public private(set) var wentBack = false
-    private var afterLoad: Contents?
-    private var copied: Contents?
+    private var afterLoad: BackupContents?
+    private var copied: BackupContents?
+    /// The load that "Go Back" took back, until the service has answered.
+    private var takenBack: (loaded: LoadedRules?, beforeLoad: Data, afterLoad: BackupContents?)?
     /// Set when "Go Back" would lose changes made since the load: where the copy of them is. Cleared by the answer.
     public private(set) var goBackCopyPath: String?
     private let store: RuleStore
@@ -175,9 +96,18 @@ public struct LoadedRules: Equatable, Sendable {
     private var reviewedRevision: UInt64 = 0
     private let clock: any WallClock
 
+    /// What the review page says about rules of other user numbers.
+    public private(set) var ownerNotes: [String] = []
+    /// A file of another account of this Mac: its rules become the person's only when they say so on the review page.
+    public var mayTakeOver: Bool { offeredOwner != nil }
+    public var takesOver = false
+    private var offeredOwner: UInt32?
+    private let hasAccount: (UInt32) -> Bool
     public init(
-        store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: any WallClock = SystemClock()
+        store: RuleStore, authorizer: any AdminAuthorizing = SystemAdminAuthorizer(), vault: any BackupVaulting, clock: any WallClock = SystemClock(),
+        hasAccount: @escaping (UInt32) -> Bool = { getpwuid($0) != nil }
     ) {
+        self.hasAccount = hasAccount
         self.store = store
         self.authorizer = authorizer
         self.vault = vault
@@ -187,16 +117,28 @@ public struct LoadedRules: Equatable, Sendable {
     // MARK: export
 
     func globalDefaults() -> [String: JSONValue] {
-        // `globalDefaults` in Little Snitch's backup format is a settings object. Ours is carried under one key, which our own import reads back.
-        guard let data = try? JSONEncoder().encode(store.settings), let value = try? JSONValue(parsing: data) else { return [:] }
-        return ["openconnection-settings": value]
+        // `globalDefaults` in Little Snitch's backup format is a settings object. Ours is carried under keys of its own, which our own import reads back.
+        func value(_ object: some Encodable) -> JSONValue? { (try? JSONEncoder().encode(object)).flatMap { try? JSONValue(parsing: $0) } }
+        var defaults: [String: JSONValue] = [:]
+        defaults["openconnection-settings"] = value(store.settings)
+        let lists = store.repository.shippedListsToCarry
+        if !lists.isEmpty { defaults[RuleRepository.shippedListsKey] = value(lists) }
+        return defaults
     }
     /// `lossless` adds the `x-openconnection*` keys so a restore into OpenConnection loses nothing.
     public func exportBackup(lossless: Bool) throws -> LSBackupExportResult {
         try store.repository.requireCompleteForBackup()
         let options = LSBackupExportOptions(
             exportDate: clock.now(), includeCloneExtensions: lossless, additionalUserIDs: [getuid()], globalDefaults: globalDefaults())
-        let result = try LSBackup.export(store.configuration, options: options)
+        var configuration = store.configuration
+        configuration.policy.groups = configuration.policy.groups?.map(store.repository.named)
+        // What was approved is noted beside the rules, and the file has a place for it in each rule.
+        configuration.policy.rules = configuration.policy.rules.mapIndividual { rule in
+            var rule = rule
+            rule.isApproved = store.repository.metadata(for: rule.id).approved ? nil : false
+            return rule
+        }
+        let result = try LSBackup.export(configuration, options: options)
         lastExportMessage =
             tr("%lld / %lld rules are in the file.", result.report.carriedRuleCount, result.report.sourceRuleCount)
             + (result.report.hasLoss ? " " + tr("Some information cannot be stored in this format.") : "")
@@ -205,45 +147,7 @@ public struct LoadedRules: Equatable, Sendable {
 
     // MARK: rules and settings
 
-    /// What the person would lose by going back. How often a rule was used, or a list looked for news, is not theirs.
-    private struct Contents: Equatable {
-        let rules: RuleList
-        let groups: [RuleGroup]
-        /// The rest of the policy (the mode, the filter switch, the local network), written out: `Policy` cannot be compared.
-        let choices: Data?
-        let profiles: [Profile]
-        let ruleMetadata: [String: RuleMetadata]
-        let groupMetadata: [String: GroupMetadata]
-        let activeProfileID: String?
-        let settings: AppSettings
-
-        init(_ state: PersistedState) {
-            var rest = state.configuration.policy
-            rules = rest.rules
-            groups = rest.groups ?? []
-            rest.rules = []
-            rest.groups = nil
-            let encoder = JSONEncoder()
-            encoder.outputFormatting = .sortedKeys
-            choices = try? encoder.encode(rest)
-            profiles = state.configuration.profiles
-            ruleMetadata = state.ruleMetadata.mapValues {
-                var metadata = $0
-                metadata.useCount = 0
-                metadata.lastUsedAt = nil
-                return metadata
-            }
-            groupMetadata = state.groupMetadata.mapValues {
-                var metadata = $0
-                metadata.lastChecked = nil
-                metadata.lastError = nil
-                return metadata
-            }
-            activeProfileID = state.activeProfileID
-            settings = state.settings
-        }
-    }
-    private var contents: Contents { Contents(store.repository.snapshot()) }
+    private var contents: BackupContents { BackupContents(store.repository.snapshot()) }
 
     /// Keeps a copy of rules and settings as they are now.
     private func keepCopy() throws -> URL {
@@ -256,13 +160,35 @@ public struct LoadedRules: Equatable, Sendable {
         let state = try store.repository.compactBackup()
         _ = try keepCopy()
         let before = store.settings
-        let count = store.rules.count
-        try store.repository.importBackup(data)
+        let count = store.rules.shownCount
+        let notes = try store.repository.importBackup(data, chosenFile: true, hasAccount: hasAccount)
         beforeLoad = state
         afterLoad = contents
         goBackCopyPath = nil
         loaded = LoadedRules(
-            fileName: name, rulesBefore: count, rulesAfter: store.rules.count, changedProtection: !before.protectedChanges(to: store.settings).isEmpty)
+            fileName: name, rulesBefore: count, rulesAfter: store.rules.shownCount, changedProtection: !before.protectedChanges(to: store.settings).isEmpty,
+            ownerNotes: notes)
+    }
+    /// The service can still refuse what was loaded. It then shows what it holds again, and the page must not say that the file is in.
+    public func confirmLoaded() async throws {
+        guard let refusal = await refusal() else { return }
+        (loaded, beforeLoad, afterLoad) = (nil, nil, nil)
+        throw refusal
+    }
+    /// The service can refuse the way back as well. What was loaded is then still in force, and "Go Back" is there for another try.
+    public func confirmWentBack() async throws {
+        let refusal = await refusal()
+        defer { takenBack = nil }
+        guard let refusal else { return }
+        if loaded == nil, let takenBack { (loaded, beforeLoad, afterLoad) = takenBack }
+        throw refusal
+    }
+    /// Why the service did not take the last change, or nil.
+    private func refusal() async -> BackupError? {
+        await store.flushRemote()
+        // Edits still waiting to be taken back were refused, whatever a later change was answered.
+        guard store.lastChangeFailed || !store.mirror.refusedEdits.isEmpty else { return nil }
+        return .refused(store.syncMessage ?? tr("The service did not accept the configuration."))
     }
     /// Takes the last load back, after keeping a copy of what is there. When rules or settings changed since the load, nothing is
     /// replaced yet: `goBackCopyPath` asks, and `confirmGoBack` or `keepChanges` answers.
@@ -282,6 +208,7 @@ public struct LoadedRules: Equatable, Sendable {
     private func restore() throws {
         guard let beforeLoad else { return }
         try store.repository.importBackup(beforeLoad)
+        takenBack = (loaded, beforeLoad, afterLoad)
         self.beforeLoad = nil
         afterLoad = nil
         copied = nil
@@ -306,6 +233,8 @@ public struct LoadedRules: Equatable, Sendable {
         settingChanges = []
         otherSettingsChange = false
         applyProtectedSettings = false
+        ownerNotes = []
+        (offeredOwner, takesOver) = (nil, false)
     }
     /// Compares the file's settings with the current ones, so the review page can show what a restore would change.
     private func compareSettings(of result: LSBackupImportResult) {
@@ -313,7 +242,7 @@ public struct LoadedRules: Equatable, Sendable {
         guard let carried = store.carriedSettings(in: result) else { return }
         let current = store.settings
         settingChanges = current.protectedChanges(to: carried)
-        otherSettingsChange = carried.keepingProtectedSwitches(of: current).keepingProgramAccess(of: current) != current
+        otherSettingsChange = current.taking(carried, protectedToo: false) != current
     }
 
     /// Reads and checks the file. Nothing changes until the user confirms on the review page.
@@ -336,9 +265,17 @@ public struct LoadedRules: Equatable, Sendable {
             return
         }
         do {
-            let imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock.now()))
+            var imported = try LSBackup.import(data, options: LSBackupImportOptions(now: clock.now()))
+            let me = getuid()
+            // The file lists the user it was made by. When this person is not among its users, it comes from another account.
+            let users = imported.users.compactMap { user in UInt32(exactly: user.uid).map { ($0, user.ruleCount) } }
+            let counts = Dictionary(users, uniquingKeysWith: +)
+            let owners = FileOwners(ruleCounts: counts, me: me) { [hasAccount] in counts[me] == nil && !hasAccount($0) }
+            owners.adopt(&imported.configuration.policy.rules, as: me)
             preview = imported
             compareSettings(of: imported)
+            ownerNotes = owners.notes
+            offeredOwner = counts[me] == nil ? owners.candidate : nil
             fileName = name
             reviewedRevision = store.knownRevision
             page = .review
@@ -363,12 +300,26 @@ public struct LoadedRules: Equatable, Sendable {
     }
 
     public var loss: [LSBackupFinding] { preview?.report.lossFindings ?? [] }
+    /// Rules of the file that nobody has approved yet. They stay new. Entries of a blocklist do not: what is known about each is not saved.
+    public var newRules: Int {
+        guard let policy = preview?.configuration.policy else { return 0 }
+        let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
+        return policy.rules.individual.count { $0.isApproved == false && $0.groupID.map(lists.contains) != true && !policy.rules.isSecond($0.id) }
+    }
+    /// What the review page says about a file of another version of the format.
+    var versionNote: String? {
+        guard let mismatch = preview?.report.versionMismatch else { return nil }
+        guard let found = mismatch.found else { return tr("The file does not say which version it comes from. It is still read.") }
+        return tr(
+            "The file comes from another version than OpenConnection knows (%@ instead of %@). It is still read.", String(found), String(mismatch.expected))
+    }
     public var notes: [LSBackupFinding] { (preview?.report.findings ?? []).filter { !$0.isLoss } }
 
     /// Authorizes, keeps a copy of what is there, then replaces the configuration through the same revision-checked path an
     /// edit takes. The copy comes first, so a failed restore leaves a way back.
     public func performImport() async {
-        guard let preview, !busy else { return }
+        guard var preview, !busy else { return }
+        if takesOver, let offeredOwner { FileOwners.move(&preview.configuration.policy.rules, from: offeredOwner, to: getuid()) }
         busy = true
         error = nil
         defer { busy = false }
@@ -377,6 +328,8 @@ public struct LoadedRules: Equatable, Sendable {
             page = .chooseFile
             return
         }
+        // Refused before the system asks for the password, not after.
+        guard !store.editingLocked else { return error = errorText(StoreError.locked) }
         guard await authorizer.authorize(reason: tr("OpenConnection wants to replace the rules, profiles and settings of every user of this Mac."))
         else {
             error = BackupError.notAuthorized.description
@@ -424,34 +377,52 @@ public struct LoadedRules: Equatable, Sendable {
     }
 }
 
-extension RuleRepository {
-    /// The settings object a backup carries, nil when it has none or it does not decode.
-    func carriedSettings(in result: LSBackupImportResult) -> AppSettings? {
-        guard let object = result.globalDefaults["openconnection-settings"] else { return nil }
-        return try? JSONDecoder().decode(AppSettings.self, from: object.jsonData)
+/// What the person would lose by going back. How often a rule was used, or a list looked for news, is not theirs.
+private struct BackupContents: Equatable {
+    let rules: RuleList
+    let groups: [RuleGroup]
+    /// The rest of the policy (the mode, the filter switch, the local network), written out: `Policy` cannot be compared.
+    let choices: Data?
+    let profiles: [Profile]
+    let ruleMetadata: [String: RuleMetadata]
+    let groupMetadata: [String: GroupMetadata]
+    let activeProfileID: String?
+    let settings: AppSettings
+
+    init(_ state: PersistedState) {
+        var rest = state.configuration.policy
+        rules = rest.rules
+        groups = rest.groups ?? []
+        rest.rules = []
+        rest.groups = nil
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = .sortedKeys
+        choices = try? encoder.encode(rest)
+        profiles = state.configuration.profiles
+        ruleMetadata = state.ruleMetadata.mapValues {
+            var metadata = $0
+            metadata.useCount = 0
+            metadata.lastUsedAt = nil
+            return metadata
+        }
+        groupMetadata = state.groupMetadata.mapValues {
+            var metadata = $0
+            metadata.lastChecked = nil
+            metadata.lastError = nil
+            return metadata
+        }
+        activeProfileID = state.activeProfileID
+        settings = state.settings
     }
-    /// Replaces rules, groups and profiles with a backup's. Our own settings object travels in `globalDefaults`; Little Snitch's keys are not read.
-    /// The file's settings are taken except the protected switches (the filter, the kill switch, Apple programs, `security`), which
-    /// stay as they are unless `applyProtectedSettings` says the user agreed on the review page.
-    public func restoreBackup(_ result: LSBackupImportResult, applyProtectedSettings: Bool = false) throws {
-        try guardEditing()
-        try requireCompleteForReplacement()
-        let before = settings
-        try commit(result.configuration.policy, profiles: result.configuration.profiles)
-        let now = self.now
-        ruleMetadata = Dictionary(uniqueKeysWithValues: ordinaryRules.map { ($0.id, RuleMetadata(createdAt: now)) })
-        var names: [String: GroupMetadata] = [:]
-        for g in policy.groups ?? [] {
-            names[g.id] = GroupMetadata(name: g.name ?? g.id, details: g.descriptionText ?? "", kind: g.isBlocklist ? .imported : .local)
-        }
-        groupMetadata = names
-        if let carried = carriedSettings(in: result) {
-            settings = (applyProtectedSettings ? carried : carried.keepingProtectedSwitches(of: before)).keepingProgramAccess(of: before)
-        } else {
-            settings = before
-        }
-        if let active = activeProfileID, !profiles.contains(where: { $0.id == active }) { activeProfileID = nil }
-        emit([.replaceConfiguration(configuration)])
-        persist()
+}
+
+extension LSBackupImportResult {
+    /// What the file brings, counted. In the file a blocklist is a group too, for a person it is none.
+    var contents: String {
+        let groups = configuration.policy.groups ?? []
+        let lists = groups.count(where: \.isBlocklist)
+        return tr(
+            "%lld of %lld rules can be restored. Profiles: %lld. Rule groups: %lld. Blocklists: %lld.", report.carriedRuleCount, report.sourceRuleCount,
+            configuration.profiles.count, groups.count - lists, lists)
     }
 }

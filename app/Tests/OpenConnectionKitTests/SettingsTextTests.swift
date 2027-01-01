@@ -96,6 +96,8 @@ struct SettingsTextTests {
         #expect(SettingsText.networkMatchLine(router) == "Router 10.211.55.1")
         #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1", wifiSSID: "Home")) == "Wi-Fi Home, Router 10.211.55.1")
         #expect(SettingsText.networkMatchLine(NetworkMatch(networkFingerprint: "gw:10.211.55.1")) == "Router 10.211.55.1, to be confirmed")
+        let shared = NetworkMatch(networkFingerprint: "gw:10.211.55.1", routerHardwareAddress: "00:00:0c:9f:f0:01")
+        #expect(SettingsText.networkMatchLine(shared) == "Router 10.211.55.1, to be confirmed", "many routers have that hardware address")
         #expect(SettingsText.networkMatchLine(NetworkMatch()) == "")
         #expect(SettingsText.networkMatchLine(NetworkMatch(vpnRemoteHostname: NetworkMatch.anyVPN)) == "Any VPN")
     }
@@ -152,6 +154,24 @@ struct SettingsTextTests {
         #expect(!DNSResolverChoice(preset: "Quad9", dnsProtocol: .https).isFoundByName)
     }
 
+    @Test("a DNS over HTTPS server is the one its address names, whatever stands as host")
+    func httpsServerIsTheOneInItsURL() {
+        let byNumber = DNSResolverChoice(dnsProtocol: .https, host: "192.0.2.1", url: "https://dns.example.org/dns-query")
+        #expect(byNumber.isFoundByName, "dns.example.org is looked up first")
+        #expect(byNumber.name == "dns.example.org")
+        let byName = DNSResolverChoice(dnsProtocol: .https, host: "dns.example.org", url: "https://192.0.2.7/dns-query")
+        #expect(!byName.isFoundByName)
+        #expect(byName.name == "192.0.2.7")
+        #expect(DNSResolverChoice(dnsProtocol: .tls, host: "dot.example.org", url: "https://other.example/dns-query").name == "dot.example.org")
+    }
+
+    @Test("the files written under a new key are named in words")
+    func rekeyedStoresAreNamedInWords() {
+        let named = ["configuration", "settings", "state", "codeRequirements"].map(SettingsText.storeName)
+        #expect(named == ["Rules", "Settings", "Saved state", "App signatures"])
+        #expect(SettingsText.storeName("later") == "later", "a store this app does not know")
+    }
+
     @Test("an exception names its profile, all profiles or a profile that is gone")
     func exceptionNamesItsProfileAllProfilesOrAProfileThatIsGone() {
         #expect(SettingsText.exceptionScope(profileID: "p", profileName: "Work") == "Work")
@@ -165,5 +185,18 @@ struct SettingsTextTests {
             key: "k", path: "/bin/x", requirement: "anchor apple", identifier: "com.x", teamIdentifier: "ABCDE12345", signatureKind: .developer,
             createdAt: t0, updatedAt: t0, acceptedModifications: 2)
         #expect(SettingsText.signatureLine(record) == "Developer · Team ABCDE12345 · com.x · accepted changes 2")
+    }
+
+    @Test("the time of a lookup is written the way the language writes numbers")
+    func theTimeOfALookupIsWrittenTheWayTheLanguageDoes() {
+        #expect(SettingsText.milliseconds(9.5, locale: Locale(identifier: "de_DE")) == "9,5 ms")
+        #expect(SettingsText.milliseconds(9.5, locale: Locale(identifier: "en_US")) == "9.5 ms")
+        #expect(SettingsText.milliseconds(120.4, locale: Locale(identifier: "de_DE")) == "120 ms")
+    }
+
+    @Test("a choice by hand is said to end with a network only while networks choose", .shippedCatalogue("de"))
+    func aChoiceByHandEndsWithANetworkOnlyWhileNetworksChoose() {
+        #expect(SettingsText.choiceByHand(networksChoose: true).contains("Netzwerk"))
+        #expect(SettingsText.choiceByHand(networksChoose: false) == "Ihre Wahl geht vor, bis Sie wieder Ihren Fokus wählen lassen.")
     }
 }

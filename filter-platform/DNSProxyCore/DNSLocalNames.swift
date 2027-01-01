@@ -21,15 +21,19 @@ enum DNSLocalNames {
     /// The names under which the routers of FRITZ! and Deutsche Telekom answer at home. `fritz.box` also exists on the internet, but what is
     /// meant by it is the router: the maker prints the name on the device and hands it out to every device at home.
     private static let routers = ["fritz.box", "speedport.ip"].map { DNSDomain($0)! }
-    private static let all = zones + customary + routers
+    /// Bonjour's names, which macOS looks for on the network without DNS. It asks a DNS server only where a company uses the ending for itself, as
+    /// many Active Directories do, and finds that out by asking for the SOA record of `local`. RFC 6762 section 22.1 keeps them off the internet.
+    private static let bonjour = DNSDomain("local")!
+    private static let all = zones + customary + routers + [bonjour]
 
     /// The zone `name` belongs to and the servers of the network that may be asked, or nil when it is an ordinary name.
     static func route(
-        _ name: DNSDomain, system: DNSRoutedUpstream.SystemResolvers?
+        _ name: DNSDomain, type: UInt16, system: DNSRoutedUpstream.SystemResolvers?
     ) -> (zone: DNSDomain, resolvers: DNSRoutedUpstream.SystemResolvers)? {
         guard let system else { return nil }
         if name == translation { return (name, system) }
-        guard name.labels.count > 1, let zone = all.first(where: { $0.covers(name) }) else { return nil }
+        let isBonjourCheck = name == bonjour && type == 6
+        guard name.labels.count > 1 || isBonjourCheck, let zone = all.first(where: { $0.covers(name) }) else { return nil }
         // When the Mac was given a public server, these names would reach it readable. They are better off encrypted then.
         let local = [system.primary, system.secondary].compactMap { $0 }.filter(isOnLocalNetwork)
         guard let first = local.first else { return nil }

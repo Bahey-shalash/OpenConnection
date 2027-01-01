@@ -41,3 +41,26 @@ struct ResolverEndpointTests {
         #expect(decoded.bootstrapAddress == "192.0.2.7")
     }
 }
+
+extension ResolverEndpointTests {
+    @Test("a DoH server given by an IPv6 address is accepted and addressed with brackets")
+    func ipv6DoHServer() throws {
+        let url = try #require(URL(string: "https://[2001:db8::1]:8443/dns-query"))
+        let endpoint = try ResolverEndpoint(kind: .https, host: try #require(url.host), port: 8443, url: url)
+        #expect(endpoint.host == "2001:db8::1")
+        #expect(try DoHRequestTarget(url: url).authority == "[2001:db8::1]:8443")
+        let plain = try #require(URL(string: "https://[2001:db8::1]/dns-query"))
+        #expect(try DoHRequestTarget(url: plain).authority == "[2001:db8::1]")
+    }
+}
+
+extension ResolverEndpointTests {
+    @Test(
+        "a DoH URL is accepted however its scheme and name are written",
+        arguments: [("HTTPS://resolver.test/dns-query", "resolver.test"), ("https://bücher.example/dns-query", "xn--bcher-kva.example")])
+    func writtenForms(text: String, ascii: String) throws {
+        let url = try #require(URL(string: text))
+        #expect(throws: Never.self) { try ResolverEndpoint(kind: .https, host: try #require(url.host), url: url) }
+        #expect(try DoHRequestTarget(url: url).authority == ascii)
+    }
+}

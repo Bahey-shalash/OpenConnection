@@ -15,8 +15,8 @@ public final class DataRemovalOrder: Sendable {
 
     public init(clock: any WallClock) { self.clock = clock }
 
-    public func give() { until.withLock { $0 = clock.uptime() + Self.lasts } }
+    public func give() { until.withLock { $0 = clock.elapsed() + Self.lasts } }
     public func takeBack() { until.withLock { $0 = nil } }
     /// Whether the order was given and still holds.
-    public var stands: Bool { until.withLock { $0.map { clock.uptime() < $0 } ?? false } }
+    public var stands: Bool { until.withLock { $0.map { clock.elapsed() < $0 } ?? false } }
 }

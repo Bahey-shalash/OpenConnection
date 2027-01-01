@@ -17,7 +17,7 @@ import Foundation
         var saidAt: TimeInterval
         /// Seen since, and not said yet.
         var waiting = 0
-        var lastHost = ""
+        var last = (host: "", isIncoming: false)
     }
     private var notices: [Subject: Notice] = [:]
     private let clock: any WallClock
@@ -34,17 +34,18 @@ import Foundation
         self.post = post
     }
 
-    func connectionSeen(ruleID: String, process: String, host: String, outcome: String) {
+    func connectionSeen(ruleID: String, process: String, host: String, outcome: String, isIncoming: Bool = false) {
         let subject = Subject(ruleID: ruleID, process: process)
         if let last = notices[subject], clock.uptime() - last.saidAt < Self.interval || last.waiting > 0 {
             notices[subject]?.waiting += 1
-            notices[subject]?.lastHost = host
+            notices[subject]?.last = (host, isIncoming)
             if last.waiting == 0 { sayLater(subject, at: last.saidAt + Self.interval) }
             return
         }
         // What was said a minute ago or longer has nothing to keep back any more.
         notices = notices.filter { $0.value.waiting > 0 || clock.uptime() - $0.value.saidAt < Self.interval }
-        say(tr("%@ → %@ was %@.", process, host, outcome), about: subject)
+        let said = isIncoming ? tr("%@ ← %@ was %@.", process, host, tr(outcome)) : tr("%@ → %@ was %@.", process, host, tr(outcome))
+        say(said, about: subject)
     }
 
     private func say(_ body: String, about subject: Subject) {
@@ -65,6 +66,11 @@ import Foundation
             notices[subject] = nil
             return
         }
-        say(tr("%lld more connections by %@, the last one to %@.", count: notice.waiting, subject.process, notice.lastHost), about: subject)
+        let (count, app, host) = (notice.waiting, subject.process, notice.last.host)
+        let said =
+            notice.last.isIncoming
+            ? tr("%lld more connections by %@, the last one from %@.", count: count, app, host)
+            : tr("%lld more connections by %@, the last one to %@.", count: count, app, host)
+        say(said, about: subject)
     }
 }

@@ -8,7 +8,9 @@ struct AlertReceiptLine: View {
     @Environment(ChangeHistory.self) private var history
     @Environment(SettingsStore.self) private var settingsStore
     let receipt: AlertReceipt
-    @State private var problem: String?
+    /// Why the last change of an answer failed. The line stays when the next answer takes this one's place, and the reason must not.
+    @State private var failed: (receipt: AlertReceipt, reason: String)?
+    private var problem: String? { failed?.receipt == receipt ? failed?.reason : nil }
 
     var body: some View {
         let action = receipt.action(in: repository)
@@ -31,16 +33,16 @@ struct AlertReceiptLine: View {
                     .menuStyle(.button).controlSize(.small).fixedSize().disabled(settingsStore.editingLocked)
                 }
             }
-            if let problem { ProblemText(problem) }
+            if let problem = problem ?? receipt.unsaved { ProblemText(problem) }
         }
         .font(.callout).motion(.word, value: action).accessibilityElement(children: .contain)
     }
     private func change(letsThrough: Bool = false, _ make: () throws -> Void) {
-        problem = letsThrough ? alerts.refusal(of: .current()) : nil
-        guard problem == nil else { return }
+        failed = letsThrough ? alerts.refusal(of: .current()).map { (receipt, $0) } : nil
+        guard failed == nil else { return }
         do {
             try make()
-        } catch { problem = errorText(error) }
+        } catch { failed = (receipt, errorText(error)) }
     }
 }
 
@@ -50,7 +52,7 @@ struct StopAsking: View {
     @Environment(QuickControls.self) private var controls
     @State private var problem: String?
     var body: some View {
-        if alerts.offersToStopAsking, controls.operationMode == .interactive, controls.canSwitch {
+        if alerts.offersToStopAsking, controls.operationMode == .interactive, controls.canSwitch, controls.canChooseMode {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     Text("Too many questions?").foregroundStyle(.secondary)
@@ -67,7 +69,6 @@ struct StopAsking: View {
     private func stop(_ mode: OperationMode) {
         problem = mode == .silentAllow ? alerts.refusal(of: .current()) : nil
         guard problem == nil else { return }
-        controls.operationMode = mode
-        alerts.stopAsking()
+        problem = controls.stopAsking(mode, closing: alerts)
     }
 }

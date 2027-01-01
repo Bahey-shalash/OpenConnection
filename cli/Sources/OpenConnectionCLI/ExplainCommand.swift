@@ -7,7 +7,10 @@ enum ExplainCommand {
     static let spec = CommandSpec(
         "explain", summary: "Tell why a connection to a server is allowed, blocked or asked about.",
         options: [
-            OptionSpec("a", "app", value: "path", help: "The program that connects: an app or an executable. Without it no rule about a program counts."),
+            OptionSpec(
+                "a", "app", value: "path",
+                help: "The program that connects: an app or an executable. Without it no rule about a program counts. The answer is "
+                    + "for the program started on its own, not inside another app such as a terminal."),
             OptionSpec("i", "address", value: "IP address", help: "The address the name has. Without it rules about addresses are left out."),
             OptionSpec("p", "port", value: "port", help: "The port (default 443)."), OptionSpec("u", "udp", help: "UDP instead of TCP."),
             OptionSpec("j", "json", help: "Print the answer as JSON.")
@@ -25,7 +28,7 @@ enum ExplainCommand {
             guard args.value("address") == nil else { throw CLIError.usage("--address goes with a host name") }
             request.address = target
         } else {
-            guard let name = HostnameNormalizer.aceName(target, trailingDot: .stripOne) else { throw CLIError.usage("'\(target)' is not a host name") }
+            guard let name = HostArgument.name(target) else { throw CLIError.usage(HostArgument.refusal(of: target, or: "a host name", subdomains: false)) }
             request.host = name
         }
         if let address = args.value("address") {
@@ -40,10 +43,13 @@ enum ExplainCommand {
         request.isAppleProgram = args.value("app").map(ctx.env.isAppleProgram)
         let service = try ctx.service()
         let reply = try named(try await service.explain(request), settings: try await service.settings().data)
-        if args.flag("json") { return ctx.out(try Format.json(reply)) }
+        if args.flag("json") { return ctx.raw(try Format.json(reply)) }
         // What the reply leaves to the reader's own names; an answer without them is still an answer.
         let snapshot = try? await service.configuration(includeBlocklistRules: false)
-        report(reply, request, profiles: snapshot?.configuration.profiles ?? [], ctx)
+        report(reply, request, configuration: snapshot?.configuration, ctx)
+        if await needsProxy(reply, request, snapshot?.configuration, service) {
+            ctx.out("The DNS proxy is not connected, so the name is not recognised and a rule that allows it by name does not apply now.")
+        }
         if let host = request.host { await suggestException(host, reply, snapshot, service, ctx) }
     }
 
@@ -75,21 +81,24 @@ enum ExplainCommand {
 
     private static func isAddress(_ text: String) -> Bool { PolicyValidator.isValid(Destination(.ip, text)) }
 
-    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, profiles: [Profile], _ ctx: CommandContext) {
-        func title(_ profile: String) -> String { profiles.first { $0.id == profile }?.name ?? profile }
+    private static func report(_ reply: ExplainReply, _ request: ExplainRequest, configuration: Configuration?, _ ctx: CommandContext) {
+        func title(_ profile: String) -> String { configuration?.profiles.first { $0.id == profile }?.name ?? profile }
+        // The reply has only the action, which says nothing about a rule that only presents connections.
+        func effect(_ rule: ExplainedRule) -> String { configuration?.policy.rules.rule(rule.ruleID).map(RuleCommand.effect) ?? rule.action.rawValue }
         if let active = reply.activeProfileID { ctx.out("Profile in force: \(title(active)).") }
         let target = request.host ?? request.address ?? ""
         if let lookup = reply.lookup { report(lookup, target, ctx) }
         ctx.out("Connection: \(verb(reply.connection.action)) by \(source(reply.connection)).")
         if let other = reply.connectionOtherwise { ctx.out("  Without that: \(verb(other.action)) by \(source(other)).") }
         let decider = reply.connection.rule?.ruleID
-        for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(rule.action.rawValue)).") }
+        for rule in reply.matching where rule.ruleID != decider { ctx.out("  Also matches: \(describe(rule)) (\(effect(rule))).") }
         for item in reply.exceptions {
             let end = item.exception.expiresAt.map { " until \(Format.timestamp($0, zone: ctx.env.timeZone))" } ?? ""
             let limit = item.exception.profiles.map { ", only in \($0.map(title).joined(separator: ", "))" } ?? ""
             ctx.out("Exception in effect: \(item.groupName ?? item.groupID) leaves out \(item.exception.name)\(end)\(limit) (ID \(item.exception.id)).")
         }
         if request.process == nil { ctx.out("Rules about a program were not considered; name one with --app.") }
+        if let note = request.process.flatMap({ RuleCommand.insideAnotherApp($0.path) }) { ctx.out(note) }
         if !reply.addressRulesChecked { ctx.out("Rules about IP addresses were not considered; give one with --address.") }
     }
 
@@ -107,6 +116,16 @@ enum ExplainCommand {
         } else {
             ctx.out("Name lookup: \(target) itself is not blocked. If it points to a name that is, the lookup is blocked; no such name was seen yet.")
         }
+    }
+
+    /// A name allows a connection only when the DNS proxy saw it looked up: the program's own word for it does not.
+    private static func needsProxy(
+        _ reply: ExplainReply, _ request: ExplainRequest, _ configuration: Configuration?, _ service: any ServiceAPI
+    ) async -> Bool {
+        guard request.host != nil, reply.connection.action == .allow, let id = reply.connection.rule?.ruleID,
+            let kind = configuration?.policy.rules.rule(id)?.destination?.kind, kind == .host || kind == .domain
+        else { return false }
+        return (try? await service.filterVerification())?.dnsProxyConnected == false
     }
 
     /// The command that leaves the name out of the lists that block it. A rule of the user's that blocks it too is named above.

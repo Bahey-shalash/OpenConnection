@@ -52,6 +52,18 @@ import Testing
         #expect(repository.preset == .strict)
     }
 
+    @Test("a preset is not said to be on while the active profile decides about new apps otherwise")
+    func presetWaitsForTheProfile() async throws {
+        let backend = FakeBackend(profiles: [Profile(id: "cafe", name: "Café", mode: .silentAllow, priority: 0, networks: [])])
+        await backend.chooseProfileBeforeSubscription("cafe")
+        await graph.store.attach(backend)
+        history.use(.strict, in: repository)
+        #expect(repository.mode == .silentAllow, "the profile's own choice stays in force")
+        #expect(history.said?.text == tr("%@ holds once the profile “%@” is off", FirewallPreset.strict.title, "Café"))
+        history.use(.balanced, in: repository)
+        #expect(history.said?.text == FirewallPreset.balanced.news, "here the profile says the same")
+    }
+
     @Test("Undo leaves a mode that was chosen since")
     func undoLeavesAModeChosenSince() {
         history.use(.strict, in: repository)
@@ -78,6 +90,17 @@ import Testing
         history.use(.strict, in: repository)
         #expect(repository.mode == .interactive)
         #expect(history.said?.text == errorText(StoreError.locked))
+    }
+
+    @Test("with settings locked, Strict does not switch a locked setting, and Balanced, which touches none, is chosen")
+    func lockedSettingsRefuseStrict() {
+        graph.store.settings.general.allowApplePrograms = false
+        graph.store.settings.security.allowSettingsEditing = false
+        graph.history.use(.strict, in: graph.store.repository)
+        #expect(!graph.store.settings.general.allowApplePrograms)
+        #expect(graph.store.mode != FirewallPreset.strict.mode)
+        graph.history.use(.balanced, in: graph.store.repository)
+        #expect(graph.store.mode == FirewallPreset.balanced.mode)
     }
 
     @Test("the lists that come with the app leave a Mac unused; a rule, a profile, a mode or a setting does not")

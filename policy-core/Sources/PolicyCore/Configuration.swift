@@ -58,6 +58,9 @@ public struct NetworkContext: Codable, Sendable {
 /// open its profile here. `mayMean` finds them, so the app asks once and completes the entry with the router the person confirmed. An old entry
 /// with a Wi-Fi name matches as before, because the name tells the network from others. An older version reads new entries too: it ignores
 /// the hardware address and compares the rest.
+///
+/// An entry can also hold a hardware address that many routers share (`RouterHardwareAddress`), from a version that did not know it for one.
+/// The adapter reports such a router without one, so the entry is kept as it is and read as one by the router's address.
 public struct NetworkMatch: Codable, Equatable, Sendable {
     public var interfaceName: String?
     public var networkFingerprint: String?
@@ -84,19 +87,24 @@ public struct NetworkMatch: Codable, Equatable, Sendable {
     /// Whether it says something, and nothing empty. A router's hardware address goes with its address only: an older version, which does not
     /// know the hardware address, would find an entry without any condition and refuse the whole configuration.
     var isWellFormed: Bool { !conditions.isEmpty && !conditions.contains("") && (routerHardwareAddress == nil || networkFingerprint != nil) }
-    private var knowsOnlyTheRoutersAddress: Bool { networkFingerprint != nil && routerHardwareAddress == nil && wifiSSID == nil }
+    /// The hardware address, when it tells the router from others.
+    private var router: String? { routerHardwareAddress.flatMap { RouterHardwareAddress.isShared(RouterHardwareAddress.bytes($0)) ? nil : $0 } }
+    /// Whether it says too little to match by itself, so that a person has to confirm the network.
+    public var knowsOnlyTheRoutersAddress: Bool { networkFingerprint != nil && router == nil && wifiSSID == nil }
 
     /// A router the adapter does not know the hardware address of yet is not the one an entry names.
     func matches(_ context: NetworkContext) -> Bool { !knowsOnlyTheRoutersAddress && fits(context) }
     /// Whether this is an entry by the router's address alone that fits the network, so that only a person can say whether it means it. False
-    /// while the router's hardware address is unknown, because the answer could not be told from the next such network either.
+    /// while the router's hardware address is unknown, because the answer could not be told from the next such network either. For an entry with
+    /// a shared hardware address it is the other way round: its router is one the adapter knows no hardware address of, and asking at each join
+    /// is all that is left of the person's choice.
     public func mayMean(_ context: NetworkContext) -> Bool {
-        knowsOnlyTheRoutersAddress && context.routerHardwareAddress != nil && fits(context)
+        knowsOnlyTheRoutersAddress && (context.routerHardwareAddress == nil) == (routerHardwareAddress != nil) && fits(context)
     }
     private func fits(_ context: NetworkContext) -> Bool {
         specificity > 0 && (interfaceName == nil || interfaceName == context.interfaceName)
             && (networkFingerprint == nil || networkFingerprint == context.networkFingerprint)
-            && (routerHardwareAddress == nil || routerHardwareAddress == context.routerHardwareAddress)
+            && (router == nil || router == context.routerHardwareAddress)
             && (wifiSSID == nil || wifiSSID == context.wifiSSID)
             && (vpnRemoteHostname.map { Self.isConnected($0, in: context) } ?? true)
     }

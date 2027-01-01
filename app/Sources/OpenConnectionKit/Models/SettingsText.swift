@@ -29,6 +29,17 @@ enum SettingsText {
         }
     }
 
+    /// A file of the service that was written again under a new key, in words.
+    static func storeName(_ store: String) -> String {
+        switch store {
+        case "configuration": tr("Rules")
+        case "settings": tr("Settings")
+        case "state": tr("Saved state")
+        case "codeRequirements": tr("App signatures")
+        default: store
+        }
+    }
+
     /// The one name of the switch that stops listed sites from being looked up, in Settings, on the DNS page and in the menus.
     static var blockInDNS: String { "Block Listed Sites in DNS" }
 
@@ -64,6 +75,12 @@ enum SettingsText {
         case .automatic: tr("switched automatically")
         case .focus: tr("by your Focus")
         }
+    }
+    /// How long a profile chosen by hand goes before the others. Without `networksChoose` no network ends the choice.
+    static func choiceByHand(networksChoose: Bool) -> String {
+        networksChoose
+            ? tr("Your choice goes first, until you join another network you have decided on.")
+            : tr("Your choice goes first, until you let your Focus choose again.")
     }
     /// What the Focus asks for: "Profile “Work” · Questions wait". nil when it asks for nothing.
     static func focusLine(_ choice: FocusChoice, profileName: (String) -> String?) -> String? {
@@ -173,6 +190,11 @@ enum SettingsText {
         }
     }
 
+    /// How long a lookup took: "9.5 ms", and "120 ms" from ten on.
+    static func milliseconds(_ value: Double, locale: Locale = .current) -> String {
+        String(format: value < 10 ? "%.1f ms" : "%.0f ms", locale: locale, value)
+    }
+
     /// Why the DNS page shows no lookup.
     static func noLookups(proxyRuns: Bool) -> String {
         proxyRuns ? tr("An app's next lookup appears here.") : tr("Turn on the DNS proxy on the System page. Lookups then appear here.")
@@ -188,7 +210,7 @@ enum SettingsText {
         [
             match.wifiSSID.map { tr("Wi-Fi %@", $0) }, match.vpnRemoteHostname.map(vpnEntry),
             match.interfaceName.map { tr("Interface %@", $0) },
-            match.networkFingerprint.map { networkMark($0, isEnough: match.routerHardwareAddress != nil || match.wifiSSID != nil) }
+            match.networkFingerprint.map { networkMark($0, isEnough: !match.knowsOnlyTheRoutersAddress) }
         ].compactMap { $0 }.joined(separator: ", ")
     }
     private static func vpnEntry(_ vpn: String) -> String { vpn == NetworkMatch.anyVPN ? tr("Any VPN") : tr("VPN %@", vpn) }
@@ -230,10 +252,10 @@ enum LocalRangeEntry {
 /// The status dot beside a DNS resolver: whether lookups really use it now.
 extension DNSResolverChoice {
     /// What the page calls the server: "Quad9", or the name or address that was typed.
-    var name: String { preset ?? host.trimmingCharacters(in: .whitespaces) }
+    var name: String { preset ?? reachedHost }
     /// The server is given by a name, with no address to reach it by: that name has to be looked up first, and nothing encrypts that yet.
     var isFoundByName: Bool {
-        let name = host.trimmingCharacters(in: .whitespaces)
+        let name = reachedHost
         return preset == nil && !name.isEmpty && effectiveBootstrap == nil && !IPAddressSyntax.isValid(name)
     }
 }

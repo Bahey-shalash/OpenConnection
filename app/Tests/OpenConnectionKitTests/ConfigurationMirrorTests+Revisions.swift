@@ -70,11 +70,29 @@ extension ConfigurationMirrorTests {
         #expect(await backend.revision == store.knownRevision)
     }
 
-    private func untilHeld(_ reply: FakeBackend.HeldReply, by backend: FakeBackend) async throws {
+    @Test("what the service changes in a restored configuration appears")
+    func whatTheServiceChangesInARestoredConfigurationAppears() async throws {
+        let backend = FakeBackend()
+        let store = await settled(backend, ManualClock())
+        var live = domainRule(.allow, "a.example.com", id: "a")
+        live.lifetime = Lifetime(.untilLogout, token: "audit-session:100001")
+        await backend.holdNext(.apply)
+        try store.replace(with: Policy(rules: [live]))
+        try await untilHeld(.apply, by: backend)
+        // The service ended the rule before it saved it, and the answer carries the revision of that.
+        live.lifetime?.token = "ended"
+        await backend.goBack(to: await backend.revision, rules: [live])
+        await backend.deliver(.apply)
+        await store.flushRemote()
+        #expect(store.rule("a")?.lifetime?.token == "ended")
+        #expect(await backend.revision == store.knownRevision)
+    }
+
+    func untilHeld(_ reply: FakeBackend.HeldReply, by backend: FakeBackend) async throws {
         while await !backend.isHolding(reply) { try await Task.sleep(for: .milliseconds(1)) }
     }
     /// A store on a backend that pushes nothing by itself, with the first save of settings behind it.
-    private func settled(_ backend: FakeBackend, _ clock: ManualClock) async -> RuleStore {
+    func settled(_ backend: FakeBackend, _ clock: ManualClock) async -> RuleStore {
         await backend.setPush(false)
         let store = makeStore(clock)
         await store.attach(backend)
@@ -83,7 +101,7 @@ extension ConfigurationMirrorTests {
         await until("the first settings are saved") { !store.mirror.isSending }
         return store
     }
-    private func settings(timeout: Int) throws -> Data {
+    func settings(timeout: Int) throws -> Data {
         var settings = AppSettings()
         settings.alert.timeoutSeconds = timeout
         return try SettingsEnvelope(settings: settings, groups: [:], rules: [:]).encoded()
@@ -106,6 +124,52 @@ extension ConfigurationMirrorTests {
         await backend.deliver(.settingsSave)
         await hint.value
         #expect(store.settings.alert.timeoutSeconds == 22)
+    }
+
+    @Test("a setting changed while another one is being saved is saved too")
+    func aSettingChangedWhileAnotherIsBeingSavedIsSavedToo() async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        await backend.holdNext(.settingsSave)
+        store.settings.alert.timeoutSeconds = 45
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        try await untilHeld(.settingsSave, by: backend)
+        store.settings.general.blockAllTraffic = true
+        await backend.deliver(.settingsSave)
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("both changes are saved") { !store.mirror.isSending }
+        let saved = try await SettingsEnvelope.decode(backend.settingsData).settings
+        #expect(saved.general.blockAllTraffic && saved.alert.timeoutSeconds == 45)
+        #expect(store.settings.general.blockAllTraffic)
+        #expect(store.syncMessage == nil)
+    }
+
+    @Test("settings are still saved with more rules than the service's settings object can note one by one")
+    func settingsAreSavedWithThousandsOfRules() async throws {
+        let backend = FakeBackend()
+        let clock = ManualClock()
+        let store = await settled(backend, clock)
+        let rules = (0..<3_000).map { Rule(id: UUID().uuidString, action: .deny, destination: Destination(.host, "\($0).example")) }
+        for (place, rule) in rules.enumerated() {
+            store.repository.ruleMetadata[rule.id] = RuleMetadata(createdAt: Date(timeIntervalSince1970: 1_800_000_000 + Double(place)), approved: place > 0)
+        }
+        store.repository.policy.rules.append(contentsOf: rules)
+        store.settings.general.blockAllTraffic = true
+        await clock.waitForSleepers()
+        clock.advance(by: 0.4)
+        await until("the change is sent") { !store.mirror.isSending }
+        let saved = try await SettingsEnvelope.decode(backend.settingsData)
+        #expect(saved.settings.general.blockAllTraffic)
+        #expect(store.syncMessage == nil)
+        #expect(store.settings.general.blockAllTraffic)
+        #expect(saved.rules[rules[0].id]?.approved == false, "what still waits for a look is noted first")
+        #expect(saved.rules[rules[2_999].id] != nil, "then the latest")
+        #expect(saved.rules[rules[1].id] == nil)
+        let room = await ConfigurationWire.maximumSettingsBytes - backend.settingsData.count
+        #expect(room >= 16 * 1024, "a longer setting written by another client still fits")
     }
 
     @Test("settings saved before the subscription stands appear without a poll and are not seeded over", arguments: [false, true])

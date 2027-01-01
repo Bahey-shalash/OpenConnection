@@ -66,7 +66,8 @@ import SwiftUI
             Motion.fadeIn(panel)
         }
     }
-    func close() {
+    /// `atOnce` when what it says is changing with the same click: it would be read as it goes.
+    func close(atOnce: Bool = false) {
         guard let shown else { return }
         self.shown = nil
         if shown.kind == .panel { closedAt = SystemClock().uptime() }
@@ -74,7 +75,12 @@ import SwiftUI
         watchers = []
         NotificationCenter.default.removeObserver(self)
         // Its views, and what they follow, go now and not with the next panel.
-        Motion.fadeOut(shown.panel) { shown.panel.contentView = nil }
+        if atOnce {
+            shown.panel.orderOut(nil)
+            shown.panel.contentView = nil
+        } else {
+            Motion.fadeOut(shown.panel) { shown.panel.contentView = nil }
+        }
         onClose()
     }
 
@@ -117,7 +123,15 @@ import SwiftUI
             let glass = NSGlassEffectView()
             glass.cornerRadius = corner
             glass.contentView = content
-            return glass
+            // The glass throws a faint shadow into the square corners of the window, and in the dark macOS drew its outline around that.
+            let round = NSView()
+            round.wantsLayer = true
+            round.layer?.cornerRadius = corner
+            round.layer?.masksToBounds = true
+            glass.frame = round.bounds
+            glass.autoresizingMask = [.width, .height]
+            round.addSubview(glass)
+            return round
         }
         let ground = NSVisualEffectView()
         ground.material = .popover

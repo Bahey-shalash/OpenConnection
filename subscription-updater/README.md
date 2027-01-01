@@ -15,7 +15,7 @@ SwiftPM library (depends on `../policy-core`, product `PolicyCore`) that fetches
 - Bad answers (nobody may be watching): the last good version stays for a web page, an empty or unparsable body, a body shorter than its announced length, a redirect off HTTPS, and a version with fewer than half the entries of a last good one of 100 or more (`SubscriptionState.isMuchSmaller`); `force` accepts the smaller one. A download cut off without an announced length cannot be told from a complete one.
 - Public suffixes: a name such as `co.uk` is skipped in lists of names and `.lsrules` blocklists, counted in `parseCounts["publicSuffixes"]`, with up to five names in `publicSuffixExamples`. A `.lsrules` blocklist's "outgoing" mark is dropped, because a blocklist group refuses it.
 - A version the caller could not store is recorded with `recordUnstored` (error and retry time; validators and counts unchanged).
-- Persistence: `SubscriptionStore` writes `subscriptions.json` and `last-good/<sha256(id)>.json` atomically in the caller's directory (0600/0700), versioned envelope.
+- Persistence: `SubscriptionStore` writes `subscriptions.json` and `last-good/<sha256(id)>.json` atomically in the caller's directory (0600/0700), versioned envelope. The last-good rules are in `RuleList`'s compact form; a copy written before as an array of rules is still read and is written in the compact form at the next commit, a 304 included.
 
 ## Choices
 

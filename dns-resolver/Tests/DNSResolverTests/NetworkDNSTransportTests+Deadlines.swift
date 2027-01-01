@@ -1,6 +1,7 @@
 import Clocks
 import Foundation
 import PortsTestSupport
+import Synchronization
 import Testing
 
 @testable import DNSResolver
@@ -35,5 +36,23 @@ extension NetworkDNSTransportTests {
         query.cancel()
         await #expect(throws: CancellationError.self, "a cancelled query answered") { try await query.value }
         await until("the exchange to drop its timers") { clock.sleeperCount == 0 }
+    }
+}
+
+extension NetworkDNSTransportTests {
+    @Test("a server that refuses the connection is given up at once, not at the deadline", arguments: [ResolverProtocol.tcp, .tls])
+    func aRefusedConnectionEndsTheQueryAtOnce(kind: ResolverProtocol) async throws {
+        let port = try refusingTCPPort()
+        let clock = ManualClock()
+        let transport = NetworkDNSTransport(clock: clock)
+        let endpoint = try ResolverEndpoint(kind: kind, host: "127.0.0.1", port: port)
+        let outcome = Mutex<ResolverError?>(nil)
+        let query = Task {
+            do { _ = try await transport.exchange(queryPacket(), endpoint: endpoint, timeout: 3) } catch { outcome.withLock { $0 = error as? ResolverError } }
+        }
+        await until("the refused query to end", limit: 5) { outcome.withLock { $0 } != nil }
+        clock.advance(by: 3)  // ends a query that is still waiting
+        await query.value
+        #expect(outcome.withLock { $0 } != .timeout)
     }
 }

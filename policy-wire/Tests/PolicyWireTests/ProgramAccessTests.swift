@@ -22,6 +22,26 @@ struct ProgramAccessTests {
         #expect(settings.programAccess(of: .terminal, at: now.addingTimeInterval(1)).isEmpty, "at its end")
     }
 
+    @Test("a pause that a person set may end earlier, and lasting longer reduces protection")
+    func theEndOfAPause() {
+        func paused(until end: Date?) -> ServiceSettings {
+            var settings = ServiceSettings()
+            (settings.filterEnabled, settings.filterResumesAt) = (false, end)
+            return settings
+        }
+        let current = paused(until: now)
+        #expect(paused(until: nil).reducesProtection(of: current), "it would never end")
+        #expect(paused(until: now.addingTimeInterval(1)).reducesProtection(of: current))
+        #expect(!paused(until: now).reducesProtection(of: current))
+        #expect(!paused(until: now.addingTimeInterval(-1)).reducesProtection(of: current))
+        #expect(!ServiceSettings().reducesProtection(of: current), "on again")
+        #expect(!paused(until: now).reducesProtection(of: paused(until: nil)), "off for good gets an end")
+        // An end left from before says nothing while the filter is on.
+        var on = ServiceSettings()
+        on.filterResumesAt = now
+        #expect(!ServiceSettings().reducesProtection(of: on))
+    }
+
     @Test("a change names the kinds of its operations once each")
     func theNamesOfAChange() {
         let rule = Rule(id: "r", action: .deny)

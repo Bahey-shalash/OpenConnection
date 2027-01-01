@@ -28,37 +28,64 @@ import PolicyCore
         return given.action
     }
 
-    /// The row was allowed or blocked from a menu: the rule made last is its verdict.
+    /// The row was allowed or blocked from a menu: what was made is its verdict, if it holds.
     public func remember(_ action: Action, for row: MonitorRow) {
-        if let rule = repository.rules.last, rule.action == action { given[row.id] = (rule.id, action) }
+        if let id = verdicts.made, repository.rule(id)?.action == action { given[row.id] = (id, action) }
     }
 
     public func apply(_ action: Action, to row: MonitorRow, for duration: VerdictDuration) {
-        let made = history.perform(Self.name(action), saying: Self.said(action, row.title, duration)) {
-            verdicts.apply(action: action, row: row, in: monitor, duration: duration)
+        var target = row
+        var what = row.title
+        if let server = row.server {
+            target = MonitorRow(id: row.id, level: server.level, title: server.title)
+            target.flowIDs = row.flowIDs
+            target.via = row.via
+            target.program = row.program
+            what += " → " + server.title
         }
-        if made, let rule = repository.rules.last { given[row.id] = (rule.id, action) }
+        let said = Self.said(action, what, duration)
+        let made = history.perform(Self.name(action), saying: said) {
+            verdicts.apply(action: action, row: target, in: monitor, duration: duration)
+        }
+        // A rule that another one overrules is saved all the same. The strip must not say the opposite of the warning.
+        if !made, history.said?.text == said { history.hush() }
+        if made { remember(action, for: row) }
     }
     /// Blocks what was dropped on Blocking: sites for every app, and apps altogether.
     public func block(_ items: [Carried]) {
         blockForEveryApp(items.flatMap(\.sites))
         let dropped = items.compactMap(\.app)
         let programs = dropped.compactMap(AppsScreenModel.program)
+        // One that cannot be blocked is named, also beside others that are.
+        let refused = dropped.filter { AppsScreenModel.program(of: $0) == nil }.map(AppsScreenModel.notAnApp).joined(separator: " ")
         guard let first = programs.first else {
-            if let app = dropped.first { history.say(AppsScreenModel.notAnApp(app)) }
+            if !refused.isEmpty { history.say(refused) }
             return
         }
         do {
             let text = programs.count == 1 ? Self.said(.deny, AppName.of(first), .permanent) : tr("%lld apps are blocked from now on", count: programs.count)
-            try history.perform(Self.name(.deny), saying: text) { try apps.block(programs) }
+            try history.perform(Self.name(.deny), saying: refused.isEmpty ? text : text + ". " + refused) { try apps.block(programs) }
         } catch { history.say(errorText(error)) }
     }
     /// Puts sites on the person's own list, which holds for every app.
-    public func blockForEveryApp(_ sites: [String]) {
+    public func blockForEveryApp(_ dropped: [String]) {
+        let sites = Set(dropped.map { SiteEntry.toBlock($0.lowercased()) }).sorted()
         guard let first = sites.first else { return }
         do {
             let text = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
-            try history.perform(Self.name(.deny), saying: text) { for site in sites { try repository.blockSite(site) } }
+            let said = repository.saying(text, blocking: sites)
+            var problem: String?
+            try history.perform(Self.name(.deny), saying: said) {
+                for site in sites where !verdicts.isBlockedForEveryApp(try repository.blockSite(site)) { problem = verdicts.lastError }
+            }
+            // An app that a rule still lets through is named; the strip must not say the opposite.
+            if let problem {
+                verdicts.lastError = problem
+                if history.said?.text == said { history.hush() }
+            } else if history.said?.text != said {
+                // Answered also when everything was that way already.
+                history.say(said)
+            }
         } catch { verdicts.lastError = errorText(error) }
     }
     private static func name(_ action: Action) -> String { action == .allow ? tr("Allow") : tr("Block") }

@@ -58,7 +58,11 @@ actor FakeSource: PromptSource {
     init(_ requests: [AlertRequest] = []) { self.requests = requests }
     func setFail(_ v: Bool) { failResponses = v }
     func fetchRequests() async throws -> [AlertRequest] { requests }
+    /// What the person does while an answer is on its way.
+    private var whileAnswering: (@MainActor @Sendable () -> Void)?
+    func doWhileAnswering(_ act: @escaping @MainActor @Sendable () -> Void) { whileAnswering = act }
     func respond(to request: AlertRequest, action: Action) async throws {
+        await whileAnswering?()
         if failResponses { throw StoreError.invalid("unreachable") }
         answers.append((request.id, action))
         requests.removeAll { $0.id == request.id }

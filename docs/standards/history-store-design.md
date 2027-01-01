@@ -44,7 +44,9 @@ and totals, only the pairing is lost. This is the record a blocklist can be buil
 
 While it is off, nothing that says which program talked to which server is written to disk. Still recorded: nameless totals (bytes and allowed and denied
 counts over time) and each rule's last use and count. The live monitor works from memory (the fine tiers and 5 minutes of rows) and is lost at restart.
-What was recorded before is kept and stays readable until it is erased. The filter's verification of reports and the hide rules are not affected.
+What was recorded before is kept and stays readable until it is erased. A row recorded before is
+closed when its connection ends, with the time recording stopped, or it would show as open for days.
+The filter's verification of reports and the hide rules are not affected.
 
 ## 4. Upgrading
 

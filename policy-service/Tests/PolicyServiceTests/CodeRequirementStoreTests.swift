@@ -56,6 +56,33 @@ struct CodeRequirementStoreTests {
         }
     }
 
+    @Test("requirements stored at the same time are all kept")
+    func requirementsStoredAtTheSameTimeAreAllKept() async throws {
+        let url = try scratch.privateDirectory().appendingPathComponent("codereq.enc")
+        func open() async throws -> CodeRequirementStore {
+            try await CodeRequirementStore(
+                file: EncryptedSettingsStore(
+                    url: url, keys: StaticKeys(), keyIdentifier: "k1", format: CodeRequirementStore.format,
+                    maximumBytes: CodeRequirementStore.maximumFileBytes))
+        }
+        let store = try await open()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let keys = (0..<8).map { "/usr/local/bin/tool\($0)" }
+        try await withThrowingTaskGroup(of: Bool.self) { group in
+            // Each twice: only one of the two may count as stored.
+            for key in keys + keys {
+                let record = CodeRequirementRecord(
+                    key: key, path: key, requirement: "anchor apple", signatureKind: .apple, createdAt: now, updatedAt: now, acceptedModifications: 0)
+                group.addTask { try await store.insertIfAbsent(record) }
+            }
+            var stored = 0
+            for try await isNew in group where isNew { stored += 1 }
+            #expect(stored == keys.count)
+        }
+        #expect(await store.all().map(\.key) == keys)
+        #expect(try await open().all().map(\.key) == keys, "after a restart")
+    }
+
     @Test("translocated paths share one key")
     func translocatedPathsShareOneKey() {
         let a = "/private/var/folders/ab/cdef/T/AppTranslocation/11111111-2222-3333-4444-555555555555/d/Foo.app/Contents/MacOS/Foo"

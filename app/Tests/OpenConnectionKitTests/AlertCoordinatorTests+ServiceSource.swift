@@ -95,4 +95,39 @@ extension AlertCoordinatorTests {
         #expect(c.queue.pending.isEmpty)
         #expect(c.status.contains("did not store the rule: storage-failure"))
     }
+
+    /// The status is only on screen when nothing else is, so the answer's receipt carries the failure.
+    @Test("the receipt of an answer says when its rule was not saved, and VoiceOver hears it")
+    func theReceiptSaysWhenTheRuleWasNotSaved() async throws {
+        let (c, source, _) = await serviceCoordinator(serviceRequest())
+        await source.setOutcome(PromptOutcome(ruleStored: false, ruleError: "storage-failure"))
+        c.queue.choice.lifetime = .forever
+        await c.submit(.deny)
+        let receipt = try #require(c.receipt)
+        #expect(receipt.unsaved?.contains("storage-failure") == true)
+        #expect(c.spokenAnswer.text?.contains("storage-failure") == true)
+    }
+
+    @Test("the receipt of a saved answer reports no failure")
+    func theReceiptOfASavedAnswerReportsNoFailure() async throws {
+        let (c, source, _) = await serviceCoordinator(serviceRequest())
+        await source.setOutcome(PromptOutcome(ruleStored: true, ruleID: "prompt-1"))
+        c.queue.choice.lifetime = .forever
+        await c.submit(.deny)
+        let receipt = try #require(c.receipt)
+        #expect(receipt.unsaved == nil)
+    }
+
+    @Test("the reason an answer failed leaves with its question")
+    func theReasonAnAnswerFailedLeavesWithItsQuestion() async {
+        let (c, source, _) = await serviceCoordinator(serviceRequest())
+        await source.setFailure(AgentClientError.service(.unauthorized))
+        await c.submit(.allow)
+        #expect(c.problem != nil)
+        let next = serviceRequest()
+        await source.setRequests([next])
+        await c.refresh()
+        #expect(c.queue.current?.id == next.id)
+        #expect(c.problem == nil)
+    }
 }

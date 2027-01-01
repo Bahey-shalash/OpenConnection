@@ -18,6 +18,17 @@ struct DataRemovalOrderTests {
         #expect(order.stands, "a second uninstall can give it again")
     }
 
+    @Test("the order does not wait for a Mac that sleeps")
+    func theOrderEndsDuringSleep() {
+        let clock = ManualClock()
+        let order = DataRemovalOrder(clock: clock)
+        order.give()
+        clock.sleepMac(for: DataRemovalOrder.lasts - 1)
+        #expect(order.stands)
+        clock.sleepMac(for: 3_600)
+        #expect(!order.stands)
+    }
+
     @Test("an order that was taken back deletes nothing")
     func anOrderThatWasTakenBackDeletesNothing() {
         let order = DataRemovalOrder(clock: ManualClock())

@@ -67,17 +67,14 @@ enum Wire {
         ]
         return try! dec.decode(ConnectionRecord.self, from: JSONSerialization.data(withJSONObject: obj))
     }
-    static func history(_ records: [ConnectionRecord]) -> UserHistorySnapshot {
-        let enc = JSONEncoder()
-        let recs = records.map { try! JSONSerialization.jsonObject(with: enc.encode($0)) }
-        let zero: [String: Any] = ["sent": 0, "received": 0]
-        return try! JSONDecoder().decode(
-            UserHistorySnapshot.self,
-            from: JSONSerialization.data(
-                withJSONObject: [
-                    "userID": 501, "totalTraffic": zero, "hiddenTraffic": zero, "connectionsOpened": records.count, "hiddenConnections": 0,
-                    "connections": recs, "timeline": [], "hiddenTimeline": []
-                ] as [String: Any]))
+    /// A record as the connection list of the statistics has it.
+    static func row(of record: ConnectionRecord) -> TrafficConnectionRow {
+        let d = record.descriptor
+        let time = Int64(d.startedAt.timeIntervalSince1970)
+        return TrafficConnectionRow(
+            connectionID: d.flowID, process: d.executablePath, host: d.verifiedHostnames.first ?? d.assertedHostname, remoteAddress: d.remoteAddress,
+            remotePort: d.remotePort ?? 0, ruleID: d.historicalRuleID, outcome: d.historicalVerdict == .allowed ? .allowed : .denied, firstSeen: time,
+            lastSeen: time, bytesIn: record.latest?.cumulative.received ?? 0, bytesOut: record.latest?.cumulative.sent ?? 0, userID: d.userID)
     }
 }
 
@@ -95,6 +92,8 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     var activeProfileID: String?
     var records: [ConnectionRecord] = []
     var rows: [TrafficConnectionRow] = []
+    /// Runs after each connection query with their number so far, as a store changes between two pages.
+    var afterQuery: ((Int) -> Void)?
     var ranks: [TrafficRank] = []
     var subs: [SubscriptionInfo] = []
     var updateOutcomes: [String: SubscriptionUpdateOutcome] = [:]
@@ -197,26 +196,13 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             return Wire.revisions(revision, settingsRevision)
         }
     }
-    func history() async throws -> UserHistorySnapshot { lock.withLock { Wire.history(records) } }
     func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
-        lock.withLock {
+        let (page, number) = lock.withLock {
             queries.append(query)
-            let page = rows.filter { r in
-                (query.seenSince.map { r.lastSeen >= $0 } ?? true) && (query.seenUntil.map { r.firstSeen <= $0 } ?? true)
-                    && (query.outcome.map { r.outcome == $0 } ?? true) && (query.ruleID.map { r.ruleID == $0 } ?? true)
-                    && (query.process.map { r.process.contains($0) } ?? true) && (query.hostContains.map { (r.host ?? "").contains($0) } ?? true)
-                    && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
-            }
-            // Sorted as the service sorts, so a page holds the rows the query asks for.
-            let sorted: [TrafficConnectionRow]
-            switch query.sort {
-            case .firstSeenAscending: sorted = page.sorted { ($0.firstSeen, $0.connectionID) < ($1.firstSeen, $1.connectionID) }
-            case .lastSeenDescending: sorted = page.sorted { ($0.lastSeen, $0.connectionID) > ($1.lastSeen, $1.connectionID) }
-            case .totalBytesDescending:
-                sorted = page.sorted { ($0.bytesIn + $0.bytesOut, $0.connectionID) > ($1.bytesIn + $1.bytesOut, $1.connectionID) }
-            }
-            return Array(sorted.dropFirst(query.offset).prefix(query.limit))
+            return (answer(rows + records.map(Wire.row(of:)), to: query), queries.count)
         }
+        afterQuery?(number)
+        return page
     }
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
         try lock.withLock {
@@ -228,7 +214,8 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
     func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
         lock.withLock {
             topQueries.append(query)
-            return ranks
+            // As the service ranks: an entry with nothing in the measure asked for is not listed.
+            return ranks.filter { query.metric == .connections ? $0.totals.connections > 0 : $0.totals.bytesIn + $0.totals.bytesOut > 0 }
         }
     }
     func trafficOverview() async throws -> TrafficOverview {
@@ -404,6 +391,27 @@ struct Run {
     var err: String
 }
 
+/// The rows of a connection query, filtered, sorted and paged as the service does it.
+private func answer(_ rows: [TrafficConnectionRow], to query: TrafficConnectionsQuery) -> [TrafficConnectionRow] {
+    let page = rows.filter { r in
+        (query.seenSince.map { r.lastSeen >= $0 } ?? true) && (query.seenUntil.map { r.firstSeen <= $0 } ?? true)
+            && (query.outcome.map { r.outcome == $0 } ?? true) && (query.ruleID.map { r.ruleID == $0 } ?? true)
+            // As the service matches: the program's whole path, and a part of the recorded name (the address for a nameless one).
+            && (query.process.map { r.process == $0 } ?? true)
+            && (query.hostContains.map { (r.host ?? r.remoteAddress ?? "").localizedCaseInsensitiveContains($0) } ?? true)
+            && (query.minTotalBytes.map { r.bytesIn + r.bytesOut >= $0 } ?? true)
+    }
+    // Sorted as the service sorts, so a page holds the rows the query asks for.
+    let sorted: [TrafficConnectionRow]
+    switch query.sort {
+    case .firstSeenAscending: sorted = page.sorted { ($0.firstSeen, $0.connectionID) < ($1.firstSeen, $1.connectionID) }
+    case .lastSeenDescending: sorted = page.sorted { ($0.lastSeen, $0.connectionID) > ($1.lastSeen, $1.connectionID) }
+    case .totalBytesDescending:
+        sorted = page.sorted { ($0.bytesIn + $0.bytesOut, $0.connectionID) > ($1.bytesIn + $1.bytesOut, $1.connectionID) }
+    }
+    return Array(sorted.dropFirst(query.offset).prefix(query.limit))
+}
+
 func makeEnvironment(
     _ service: any ServiceAPI, files: MemoryFiles = MemoryFiles(), now: Date = Date(timeIntervalSince1970: 1_800_000_000), origin: ClientOrigin = .direct,
     out: BufferSink = BufferSink(), err: BufferSink = BufferSink(), sleeps: SleepLog = SleepLog(), uid: UInt32 = 501,
@@ -420,7 +428,8 @@ func makeEnvironment(
         currentUserID: uid, userIDForName: { $0 == "alice" ? 501 : $0 == "bob" ? 502 : nil }, clientOrigin: { origin },
         programIdentity: { path in
             guard path == "/Applications/Example.app" else { throw CLIError.failure("no program at \(path)") }
-            return ProcessIdentity(path: path + "/Contents/MacOS/Example", codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456")
+            return ProcessIdentity(
+                path: path + "/Contents/MacOS/Example", codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456", signatureTrusted: true)
         }, isAppleProgram: { $0.hasPrefix("/System/") },
         readListFile: { name, folder in
             guard let data = files[folder + "/" + name] else { throw CLIError.failure("cannot read \(name)") }

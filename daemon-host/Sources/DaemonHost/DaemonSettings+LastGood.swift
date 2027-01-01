@@ -1,6 +1,7 @@
 import FileSystemPort
 import Foundation
 import PolicyCore
+import PolicyWire
 
 /// The settings file of the service when it is damaged. Nobody writes it but the setup, a new key and an administrator's editor, so there is no
 /// "version before the last change" by itself: the service keeps a copy of the file it has run well with (`<file>.previous`).
@@ -27,6 +28,8 @@ extension DaemonSettings {
 
     private static func isDamage(_ error: any Error) -> Bool {
         if case .invalidSettings? = error as? DaemonHostError { return true }
+        // A peer pin or a key name that is not allowed.
+        if error is PeerPinError || error as? KeyProviderError == .invalidIdentifier { return true }
         return PreviousVersion.isDamage(error)
     }
 

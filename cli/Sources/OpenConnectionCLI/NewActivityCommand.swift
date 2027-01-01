@@ -29,7 +29,7 @@ enum NewActivityCommand {
         if let text = args.value("last") { query.windowSeconds = try seconds(text) }
         query.process = try args.value("app").map { try ctx.env.programIdentity($0).path }
         let reply = try await ctx.service().trafficNewActivity(query)
-        if args.flag("json") { ctx.out(try Format.json(reply)) } else { report(reply, args, ctx) }
+        if args.flag("json") { ctx.raw(try Format.json(reply)) } else { report(reply, args, ctx) }
     }
 
     private static func seconds(_ text: String) throws -> Int64 {
@@ -54,7 +54,10 @@ enum NewActivityCommand {
         section(.learning, "Known for less than three days", reply, servers: everything, ctx)
         section(.routine, "New servers are usual for them", reply, servers: everything, ctx)
         if reply.programs.isEmpty { ctx.out("Nothing new.") }
-        if reply.programCount > reply.programs.count { ctx.out("\(reply.programCount - reply.programs.count) more programs are not listed.") }
+        if reply.programCount > reply.programs.count {
+            let more = reply.programCount - reply.programs.count
+            ctx.out("\(Format.count(more, "more program is", "more programs are")) not listed.")
+        }
     }
 
     private static func section(

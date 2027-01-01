@@ -14,6 +14,20 @@ import Testing
         try GeoMapFakes.summary(groups, database: database, truncated: truncated)
     }
 
+    /// The notice covered the map, with the pin of the Local Network and its connections on it.
+    @Test("a map with only the Local Network shows something", arguments: [true, false])
+    func localNetworkIsSomethingToShow(database: Bool) async throws {
+        let source = FakeTraffic()
+        let geo = GeoMapModel()
+        geo.source = source
+        source.geo = try summary([], database: database)
+        await geo.refresh(range: .hour, userScope: .own)
+        #expect(geo.showsNothing)
+        source.geo = try summary([GeoMapFakes.group("local", kind: "localNetwork", connections: 5)], database: database)
+        await geo.refresh(range: .hour, userScope: .own)
+        #expect(geo.placed.isEmpty && !geo.showsNothing)
+    }
+
     @Test("markers are ordered by bytes and split into placed and unplaced")
     func markersAreOrderedByBytesAndSplitIntoPlacedAndUnplaced() async throws {
         let source = FakeTraffic()
@@ -130,6 +144,25 @@ import Testing
         source.geo = try summary([GeoMapFakes.group("DE||Berlin", country: "DE", city: "Berlin", lat: 52.5, lon: 13.4)])
         await geo.refresh(range: .hour, userScope: .own)
         #expect(!geo.hasSelection)
+    }
+
+    /// The line counted every connection, and the places beside it added up to fewer: those where all was blocked were left out first.
+    @Test("the line under the map says when it does not show every place")
+    func leftOutPlacesAreToldOf() async throws {
+        let source = FakeTraffic()
+        let groups = [GeoMapFakes.group("a", country: "DE", connections: 5, bytesIn: 9), GeoMapFakes.group("b", country: "FR", connections: 2)]
+        source.geo = try GeoMapFakes.summary(groups, connections: 300)
+        let geo = GeoMapModel()
+        geo.source = source
+        await geo.refresh(range: .day, userScope: .own)
+        #expect(geo.caption == "300 connections. Only the 2 places with the most traffic are shown.")
+        source.geo = try GeoMapFakes.summary(groups, truncated: true, connections: 300)
+        await geo.refresh(range: .day, userScope: .own)
+        #expect(
+            geo.caption == "300 connections. Only the most recent connections were examined. Only the 2 places with the most traffic are shown.")
+        source.geo = try GeoMapFakes.summary(groups, connections: 7)
+        await geo.refresh(range: .day, userScope: .own)
+        #expect(geo.caption == "7 connections", "every place is on the map")
     }
 
     @Test("a missing database and a failure are explained, and the attribution is always available")

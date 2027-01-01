@@ -16,42 +16,44 @@ struct DestinationsView: View {
 
     private var log: DestinationLog { screen.log }
     private var state: DestinationsScreenState { screen.state }
-    private var listedRows: [DestinationRow] { state.visible(state.rows(of: log.records), now: repository.now) }
-    private var selectedRecords: [DestinationRecord] { screen.listedSelection(listedRows) }
 
     // MARK: body
 
     var body: some View {
         @Bindable var screen = screen
-        let all = state.rows(of: log.records)
-        let rows = state.visible(all, now: repository.now)
-        // Nothing moves while the pointer is on the list or a listed row is picked. Asked of the rows at hand: making them again means going
-        // through every recorded place.
-        let holding = pointerOnList || !screen.listedSelection(rows).isEmpty
+        let all = screen.everything
+        let rows = screen.shown
+        // Nothing moves while the pointer is on the list or a listed row is picked.
+        let holding = pointerOnList || !screen.shownSelection.isEmpty
         VStack(spacing: 8) {
             controlBar(all: all, shown: rows.count)
             if let problem = log.lastError { Banner(text: problem).transition(.strip) }
-            if all.isEmpty { emptyState.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
+            if log.isCut {
+                Text(verbatim: tr("Only the %lld entries seen last are listed here, and only those are exported.", DestinationLog.maximumRecords))
+                    .font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if all.rows.isEmpty { nothingRecorded.frame(maxWidth: .infinity, maxHeight: .infinity) } else { table(rows) }
         }
         .motion(.standard, value: log.lastError)
         .padding([.horizontal, .top], Theme.Spacing.pt12)
         .frame(maxHeight: .infinity, alignment: .top)
         .navigationTitle(tr("History"))
         // The count line once, in the title bar, instead of a second title card under it.
-        .navigationSubtitle(screen.subtitle(servers: all.count, programs: Set(all.map(\.record.processPath)).count))
+        .navigationSubtitle(screen.subtitle(servers: all.siteCount, programs: all.programCount))
         .whileSeen({ screen.screenAppeared() }, stop: { screen.screenDisappeared() })
         .onDisappear {
             pointerOnList = false
             screen.state.hold(nil)
         }
         .onChange(of: holding, initial: true) { _, holds in screen.state.hold(holds ? rows : nil) }
-        .onChange(of: state.arrangement) { if holding { screen.state.hold(state.visible(all, now: repository.now)) } }
+        .onChange(of: state.arrangement) { if holding { screen.state.hold(screen.shown) } }
         .searchable(text: $screen.state.search, placement: .toolbar, prompt: Text("Search apps, sites and countries"))
         .searchFocused($searching).findShortcut($searching)
         .toolbar { toolbar }
         .inspector(isPresented: $screen.showsInspector) { inspector.inspectorColumnWidth(min: 260, ideal: 300, max: 460) }
         .errorAlert($screen.state.error)
-        .onChange(of: screen.wantsExport, initial: true) { _, wanted in
+        // Not before the rows are here, or the copy would be empty.
+        .onChange(of: screen.wantsExport && !log.isOnItsWay, initial: true) { _, wanted in
             guard wanted else { return }
             screen.wantsExport = false
             exportCopy()
@@ -62,7 +64,7 @@ struct DestinationsView: View {
     // MARK: filters
 
     /// On two lines beside the inspector in a small window.
-    private func controlBar(all: [DestinationRow], shown: Int) -> some View {
+    private func controlBar(all: DestinationTotals, shown: Int) -> some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) {
                 outcomeFilter
@@ -78,13 +80,11 @@ struct DestinationsView: View {
         SegmentedChoice("Show", selection: Bindable(screen).state.statusFilter, options: DestinationStatusFilter.allCases.map { ($0, $0.title) })
             .fixedSize()
     }
-    @ViewBuilder private func menus(all: [DestinationRow], shown: Int) -> some View {
-        let programs = DestinationsScreenModel.programs(in: all)
-        let countries = DestinationsScreenModel.countries(in: all)
+    @ViewBuilder private func menus(all: DestinationTotals, shown: Int) -> some View {
         Menu {
             Button("All Apps") { screen.state.programFilter = nil }
             Divider()
-            ForEach(programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
+            ForEach(all.programs, id: \.key) { path, name in Button(name) { screen.state.programFilter = path } }
         } label: {
             Label(state.programFilter.map(AppName.of) ?? tr("All Apps"), systemImage: "app")
         }
@@ -92,7 +92,7 @@ struct DestinationsView: View {
         Menu {
             Button("All Countries") { screen.state.countryFilter = nil }
             Divider()
-            ForEach(countries, id: \.self) { code in
+            ForEach(all.countries, id: \.self) { code in
                 Button(DestinationsScreenModel.flag(code) + DestinationsScreenModel.countryName(code)) { screen.state.countryFilter = code }
             }
         } label: {
@@ -113,64 +113,90 @@ struct DestinationsView: View {
     // MARK: table
 
     private func table(_ rows: [DestinationRow]) -> some View {
-        columnsAndRows(rows).accessibilityLabel("Sites")
+        GeometryReader { box in columnsAndRows(rows, room: box.size.width) }.accessibilityLabel("Sites")
             .contextMenu(forSelectionType: String.self) { ids in
-                actionMenu(records: records(for: ids))
+                actionMenu(records: DestinationsScreenModel.picked(ids, of: screen.shown))
             } primaryAction: { _ in
                 Motion.run(.standard) { screen.showsInspector = true }
             }
             .onCopyCommand {
-                let lines = DestinationsScreenModel.serverLines(selectedRecords)
+                let lines = DestinationsScreenModel.serverLines(screen.shownSelection)
                 return lines.isEmpty ? [] : [NSItemProvider(object: lines.joined(separator: "\n") as NSString)]
             }
             .onHover { pointerOnList = $0 }
             .replaced(when: rows.isEmpty) { nothingFound }
     }
-    private func columnsAndRows(_ rows: [DestinationRow]) -> some View {
+    /// The columns the person has chosen: the usual ones, and the two that start hidden.
+    private var chosenColumns: Set<String> {
+        let hidden: Set = ["blocked", "firstSeen"]
+        return Set(HistoryColumns.opening.keys.filter { columns[visibility: $0] == .visible || columns[visibility: $0] != .hidden && !hidden.contains($0) })
+    }
+    private func columnsAndRows(_ rows: [DestinationRow], room: Double) -> some View {
         @Bindable var screen = screen
-        return Table(
-            of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: $columns
-        ) {
+        let chosen = chosenColumns
+        let leftOut = HistoryColumns.leftOut(of: chosen, room: room)
+        let place = HistoryColumns.place(shown: chosen.subtracting(leftOut), room: room)
+        let fitting = Binding(
+            get: { HistoryColumns.fitting(columns, shown: chosen.subtracting(leftOut), room: room) }, set: { columns = $0 })
+        return Table(of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: fitting) {
+            // The columns whose text has a known length take what it needs and no more, so that the rest goes to the names. Each `ideal`
+            // is in `HistoryColumns` too: a table does not make its columns narrower than that when it opens.
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18).customizationID("verdict")
-            TableColumn("App", value: \.program) { row in
-                HStack(spacing: 6) {
-                    AppIcon(path: row.record.processPath, size: 18)
-                    Text(verbatim: row.program).lineLimit(1)
-                }.help(row.record.processPath)
-            }.width(min: 80, ideal: 110).customizationID("app")
+            TableColumn("App", value: \.program) { row in app(row) }.width(min: 80, ideal: 86).customizationID("app")
             TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
-                min: 110, ideal: 160
+                min: 100, ideal: 108
             ).customizationID("site")
-            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 80, ideal: 110).customizationID("location")
-            TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
-                min: 96, ideal: 96
-            ).customizationID("connections")
+            TableColumn("Location", value: \.place) { row in location(row) }.width(min: place, ideal: place, max: HistoryColumns.widestPlace)
+                .customizationID("location")
+            if !leftOut.contains("connections") {
+                TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
+                    min: 96, ideal: 96, max: 100
+                ).customizationID("connections")
+            }
             TableColumn("Blocked", value: \.denied) { row in
                 Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
-            }.width(min: 44, ideal: 56).customizationID("blocked").defaultVisibility(.hidden)
-            TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 104, ideal: 120).customizationID("data")
-            TableColumn("First seen", value: \.firstSeen) { row in
-                Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 84, ideal: 96).customizationID("firstSeen").defaultVisibility(.hidden)
-            TableColumn("Last seen", value: \.lastSeen) { row in
-                Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 80, ideal: 92).customizationID("lastSeen")
-            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 72, ideal: 80)
+            }.width(min: 44, ideal: 56, max: 80).customizationID("blocked").defaultVisibility(.hidden)
+            if !leftOut.contains("data") {
+                TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 148, ideal: 148, max: 152).customizationID("data")
+            }
+            if !leftOut.contains("firstSeen") {
+                TableColumn("First seen", value: \.firstSeen) { row in moment(row.firstSeen) }.width(min: 114, ideal: 114, max: 118)
+                    .customizationID("firstSeen").defaultVisibility(.hidden)
+            }
+            if !leftOut.contains("lastSeen") {
+                TableColumn("Last seen", value: \.lastSeen) { row in moment(row.lastSeen) }.width(min: 114, ideal: 114, max: 118).customizationID("lastSeen")
+            }
+            TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 78, ideal: 78, max: 82)
                 .customizationID("rules")
         } rows: {
             draggable(rows)
         }
     }
+    private func app(_ row: DestinationRow) -> some View {
+        HStack(spacing: 6) {
+            AppIcon(path: row.record.processPath, size: 18)
+            Text(verbatim: row.program).lineLimit(1)
+        }.help(row.record.processPath)
+    }
+    private func moment(_ date: Date) -> some View {
+        Text(verbatim: Self.short(date)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+    }
     private func location(_ row: DestinationRow) -> some View {
-        Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1)
-            .foregroundStyle(.secondary)
-            // Without the flag, which would be read as another name of the country.
-            .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
+        Text(verbatim: row.record.country.map { DestinationsScreenModel.flag($0) }.map { $0 + row.place } ?? row.place).lineLimit(1).help(
+            Text(verbatim: row.place)
+        )
+        .foregroundStyle(.secondary)
+        // Without the flag, which would be read as another name of the country.
+        .accessibilityLabel(Text(verbatim: row.record.country?.isEmpty == false ? row.place : tr("Unknown Location")))
     }
     private func traffic(_ row: DestinationRow) -> some View {
-        Text(verbatim: "↑ " + bytes(row.record.bytesSent) + "  ↓ " + bytes(row.record.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
+        let (r, isUnknown) = (row.record, row.record.isAmountUnknown)
+        return Text(verbatim: isUnknown ? "–" : "↑ " + bytes(r.bytesSent) + "  ↓ " + bytes(r.bytesReceived)).font(.callout.monospacedDigit()).lineLimit(1)
             .foregroundStyle(.secondary)
-            .accessibilityLabel(Text(verbatim: tr("Sent %@, received %@", bytes(row.record.bytesSent), bytes(row.record.bytesReceived))))
+            .accessibilityLabel(
+                Text(verbatim: isUnknown ? tr("Amount not known") : tr("Sent %@, received %@", bytes(r.bytesSent), bytes(r.bytesReceived)))
+            )
+            .help(Text(verbatim: isUnknown ? tr("macOS did not say how much this was. It often leaves that out for very short connections.") : ""))
     }
     /// A site can be dragged onto a page that blocks or allows sites.
     private func draggable(_ rows: [DestinationRow]) -> some TableRowContent<DestinationRow> {
@@ -194,7 +220,6 @@ struct DestinationsView: View {
             ContentUnavailableView.search(text: state.search)
         }
     }
-    private func records(for ids: Set<String>) -> [DestinationRecord] { log.records.filter { ids.contains($0.key) } }
     private func bytes(_ n: UInt64) -> String { Theme.bytes(n) }
     private static func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).hour().minute()) }
 
@@ -243,10 +268,13 @@ struct DestinationsView: View {
                     + (recording ? "" : "\n\n" + tr("Recording is off right now.")))
         } actions: {
             if !settingsStore.settings.monitor.recordHistory {
-                Button("Turn On Recording") { settingsStore.settings.monitor.recordHistory = true }
+                Button("Turn On Recording") { settingsStore.settings.monitor.recordHistory = true }.changesSettings()
             }
         }
     }
+
+    /// Nothing while the list is on its way: the words would be wrong, and gone a moment later.
+    @ViewBuilder private var nothingRecorded: some View { if log.isOnItsWay { Color.clear } else { emptyState } }
 
     // MARK: toolbar
 
@@ -261,7 +289,7 @@ struct DestinationsView: View {
         }
     }
     private func exportCopy() {
-        let rows = listedRows.map(\.record)
+        let rows = screen.shown.map(\.record)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [.commaSeparatedText]
         panel.nameFieldStringValue = "OpenConnection " + tr("History") + ".csv"
@@ -292,7 +320,9 @@ struct DestinationsView: View {
     @ViewBuilder private func actionMenu(records: [DestinationRecord]) -> some View {
         if !records.isEmpty {
             let targets = records.map {
-                SiteTarget(host: $0.destination, app: $0.processPath, ruleID: state.statuses[$0.key]?.ruleID ?? $0.lastRuleID)
+                SiteTarget(
+                    host: $0.destination, app: $0.processPath, ruleID: state.statuses[$0.key]?.ruleID ?? $0.lastRuleID,
+                    connections: RuleRepository.connections(of: $0, at: repository.now))
             }
             SiteMenu(targets, on: .destinations) {
                 Divider()
@@ -311,7 +341,7 @@ struct DestinationsView: View {
     // MARK: inspector
 
     @ViewBuilder private var inspector: some View {
-        let chosen = selectedRecords
+        let chosen = screen.shownSelection
         if chosen.isEmpty {
             InfoPanel(
                 title: "History", symbol: "list.bullet.rectangle",

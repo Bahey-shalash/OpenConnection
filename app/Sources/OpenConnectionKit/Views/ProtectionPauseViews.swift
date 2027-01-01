@@ -51,7 +51,7 @@ struct ProtectionMenuItems: View {
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
-        if controls.protection.isBroken {
+        if controls.protection.needsRepair {
             Button(controls.protection.repairTitle) {
                 navigator.activator()
                 navigator.open(.status())
@@ -64,7 +64,7 @@ struct ProtectionMenuItems: View {
             Divider()
             choices
         } else if !controls.protection.isBroken {
-            Button("Turn Off Protection") {}.disabled(true)
+            Button(controls.filterEnabled ? "Turn Off Protection" : "Turn On Protection") {}.disabled(true)
         }
     }
     /// Far from Command-F, which finds: beside it, a slip turned protection off.
@@ -88,7 +88,7 @@ struct ProtectionMenuItems: View {
         @Bindable var controls = controls
         Picker("Apps You Have Not Decided About", selection: $controls.operationMode) {
             ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
-        }.pickerStyle(.inline)
+        }.pickerStyle(.inline).disabled(!controls.canChooseMode)
         if !repository.profiles.isEmpty {
             Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
                 Text("No Profile").tag(String?.none)

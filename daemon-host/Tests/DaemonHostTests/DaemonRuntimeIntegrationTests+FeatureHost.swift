@@ -21,6 +21,7 @@ struct FeatureHost {
     var source: FakePathSource
     var routers: FakeRouters
     var services: FakeNetworkServices
+    var logins: FakeLoginSessions
     var keys: KeychainKeyProvider
     var listeners: ListenerOverride?
 }
@@ -67,19 +68,18 @@ extension DaemonRuntimeIntegrationTests {
         let clock = existing?.clock ?? TestClock()
         let network = existing?.network ?? StubNetwork()
         let source = FakePathSource()
-        let (routers, services) = (FakeRouters(["192.168.1.1": "10:00:00:00:00:01"]), FakeNetworkServices())
+        let (routers, services, logins) = (FakeRouters(["192.168.1.1": "10:00:00:00:00:01"]), FakeNetworkServices(), FakeLoginSessions())
         var environment = HostEnvironment.testing(clock: clock, network: network)
         environment.networkSource = source
         environment.wifiNames = FakeWiFi(names: wifi)
-        environment.routers = routers
-        environment.networkServices = services
+        (environment.routers, environment.networkServices, environment.loginSessions) = (routers, services, logins)
         (environment.liveness, environment.onHang) = (liveness, onHang)
         environment.generationCounter = counter ?? InMemoryGenerationCounter()
         environment.originClassifier = FixedClientOrigin(.direct)
         let runtime = try await DaemonRuntime.prepare(settings: opts, keys: keys, environment: environment)
         var result = FeatureHost(
             folder: folder, settings: opts, runtime: runtime, clock: clock, network: network, source: source, routers: routers,
-            services: services, keys: keys, listeners: nil)
+            services: services, logins: logins, keys: keys, listeners: nil)
         if start {
             let listeners = try overrideListeners()
             try await runtime.start(listeners: listeners)

@@ -109,7 +109,18 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
             return seen + pinned.filter { !known.contains($0) }.map { AppEntry(path: $0, places: [], firstSeen: now, lastSeen: now, bytes: 0) }
         }
     }
+    /// Said under the list when the service holds more places than were read: apps, sites and data are counted in those that were.
+    var cutNote: String? {
+        log.isCut ? tr("Apps, sites and data are counted from the %lld places seen last.", DestinationLog.maximumRecords) : nil
+    }
+    @ObservationIgnored private let keptList = Kept<Bool, [AppEntry]>()
+    /// How often the list was filtered and sorted. For tests.
+    var timesListed: Int { keptList.timesWorkedOut }
+    /// `rows` of `entries`, kept until the apps, the search, the filter, the order or a standing it asks about changes.
+    var listed: [AppEntry] { keptList.value { rows(of: entries) } }
     public func entry(_ path: String) -> AppEntry? { entries.first { $0.path == path } }
+    /// The places are being read again: an empty list says nothing yet.
+    var isAwaitingPlaces: Bool { log.isOnItsWay }
 
     /// The rows of the list: filtered, searched and in the chosen order, or in the order held under the pointer.
     public func rows(of entries: [AppEntry]) -> [AppEntry] {
@@ -142,17 +153,18 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         return path
     }
     /// The program inside an app from the Finder, or the program itself. nil for an app without one.
+    /// By its real file, which is how a running one is reported: Safari in Applications is a link to another place.
     static func program(of app: String) -> String? {
-        app.hasSuffix(".app") ? Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path : app
+        (app.hasSuffix(".app") ? Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path : app).map(RuleDraft.programPath)
     }
-    static func notAnApp(_ app: String) -> String { tr("%@ is not an app that can be run.", (app as NSString).lastPathComponent) }
+    static func notAnApp(_ app: String) -> String { tr("%@ is not an app that can be run.", AppName.file(app)) }
     /// Blocks programs, whatever was allowed for single places of theirs.
     func block(_ programs: [String]) throws {
         let pathOnly = settings.settings.alert.preferPathBasedRules
         for path in programs { try repository.setAccess(.block, for: subject(of: path), pathOnly: pathOnly) }
         changes += 1
     }
-    public func subject(of path: String) -> AppSubject { subjects[path] ?? AppSubject(path: path) }
+    public func subject(of path: String) -> AppSubject { (subjects[path] ?? AppSubject(path: path)).recognised(as: repository.seenPrograms[path]) }
 
     /// The apps the list shows. Before the first evaluation an app has no standing, and then only "All" shows it.
     public func visible(_ entries: [AppEntry], filter: AppsFilter, search: String) -> [AppEntry] {
@@ -163,7 +175,8 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     }
     /// Apps first seen in the last day, newest first. Empty while everything is new, because then the word says nothing.
     public func newApps(within seconds: TimeInterval = 86_400) -> [AppEntry] {
-        let all = entries
+        // An app that was only added to the list by hand never connected.
+        let all = entries.filter { !$0.places.isEmpty }
         let cutoff = repository.now.addingTimeInterval(-seconds)
         guard all.contains(where: { $0.firstSeen < cutoff }) else { return [] }
         return all.filter { $0.firstSeen >= cutoff }.sorted { $0.firstSeen > $1.firstSeen }
@@ -201,7 +214,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
     /// What the standings follow from, without the times and amounts that change with every connection.
     private struct Question: Equatable {
         struct Place: Equatable { let key: String, address: String?, port: UInt16? }
-        let apps: Set<String>, places: [Place], rules: Int, profile: String?, allowsApple: Bool
+        let apps: Set<String>, places: [Place], rules: Int, profile: String?, allowsApple: Bool, seen: [String: SeenProgram]
     }
     /// Counts how often the rules were written: comparing them would take as long as asking them.
     @ObservationIgnored private let keptRules = Kept<Bool, Void>()
@@ -213,7 +226,7 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         }
         return Question(
             apps: Set(entries.map(\.path)), places: places.sorted { $0.key < $1.key }, rules: keptRules.timesWorkedOut, profile: repository.activeProfileID,
-            allowsApple: settings.settings.general.allowApplePrograms)
+            allowsApple: settings.settings.general.allowApplePrograms, seen: repository.seenPrograms)
     }
     /// How often the rules were asked. For tests.
     @ObservationIgnored private(set) var timesEvaluated = 0
@@ -226,14 +239,16 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         let profile = repository.activeProfileID
         let apple = settings.settings.general.allowApplePrograms
         let now = repository.now
-        let known = subjects
+        let known = Dictionary(entries.map { ($0.path, subject(of: $0.path)) }, uniquingKeysWith: { a, _ in a })
         let names = repository.shownGroupNames
+        let ranges = repository.settings.monitor.additionalLocalRanges
         let list = entries.map { known[$0.path] ?? AppSubject(path: $0.path) }
         let places = entries.first { $0.path == path }?.places ?? []
         let result = await Task.detached(priority: .userInitiated) {
             (
                 AppStanding.evaluate(list, configuration: configuration, profileID: profile, allowApplePrograms: apple, at: now),
-                DestinationStatus.evaluate(places, configuration: configuration, profileID: profile, groupNames: names, subjects: known, at: now)
+                DestinationStatus.evaluate(
+                    places, configuration: configuration, profileID: profile, groupNames: names, subjects: known, localRanges: ranges, at: now)
             )
         }.value
         guard !Task.isCancelled else { return }
@@ -274,7 +289,10 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         guard let rule = decision(on: place) else { return }
         act { try repository.delete(ruleIDs: [rule.id]) }
     }
-    public func blockForEveryApp(_ place: DestinationRecord) { act { try repository.blockSite(place.destination) } }
+    /// What was done is said by the strip, also when a rule still lets an app reach the site.
+    public func blockForEveryApp(_ place: DestinationRecord, history: ChangeHistory) {
+        act { try DNSSiteActions.block([place.destination], in: repository, history: history) }
+    }
     private func act(_ change: () throws -> Void) {
         do {
             try change()

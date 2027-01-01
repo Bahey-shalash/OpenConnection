@@ -17,11 +17,13 @@ public enum AppName {
     /// "Safari" for `/Applications/Safari.app/Contents/MacOS/Safari`, "Maps and Places" for a part of macOS that people know by what it
     /// does, and the file's own name for any other program outside an app.
     public static func of(_ path: String) -> String {
+        // Some of them are apps to the file system, and had their file's name beside the plain one the other lists used.
+        if let plain = plainName(path) { return plain }
         guard let end = path.range(of: ".app/") else {
             let name = ofProcess(path)
             return name.hasSuffix(".app") ? String(name.dropLast(4)) : name
         }
-        return (String(path[..<end.lowerBound]) as NSString).lastPathComponent
+        return file(String(path[..<end.lowerBound]))
     }
     /// The name of the one program at `path`, even if it lies inside an app: a plain name for a part of macOS that has one, else its file.
     public static func ofProcess(_ path: String) -> String { plainName(path) ?? file(path) }
@@ -38,8 +40,17 @@ public enum AppName {
 
     // MARK: parts of macOS
 
-    private static func file(_ path: String) -> String {
-        guard path.hasPrefix(ProcessIdentity.unknownProgramPrefix) else { return (path as NSString).lastPathComponent }
+    /// The file's name as it may be shown inside a sentence. Line breaks and characters that reverse the reading order, which a file name
+    /// may hold, would change how the server behind the name reads.
+    static func file(_ path: String) -> String {
+        guard path.hasPrefix(ProcessIdentity.unknownProgramPrefix) else {
+            var shown = String.UnicodeScalarView()
+            for scalar in (path as NSString).lastPathComponent.unicodeScalars {
+                let reorders = (0x2028...0x202E).contains(scalar.value) || (0x2066...0x2069).contains(scalar.value)
+                shown.append(reorders || scalar.properties.generalCategory == .control ? "?" : scalar)
+            }
+            return String(shown)
+        }
         return tr("Unknown program (%@)", String(path.dropFirst(ProcessIdentity.unknownProgramPrefix.count)))
     }
     /// Only for a program in a folder that macOS itself protects. A program elsewhere may call itself anything, so it keeps its file name.

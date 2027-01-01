@@ -27,6 +27,7 @@ import Testing
         #expect(state(reported(filter: true, proxy: false)) == .namesUnchecked)
         #expect(state(reported(filter: true, proxy: false), needsDNSProxy: false) == .protected)
         #expect(ProtectionState.allCases.filter(\.isBroken) == [.notSetUp, .noService, .filterMissing])
+        #expect(ProtectionState.allCases.filter(\.needsRepair) == [.notSetUp, .noService, .filterMissing, .namesUnchecked], "no fault without a way out")
         #expect(ProtectionState.allCases.filter(\.isAlarm) == [.noService, .filterMissing], "a Mac that was never set up has no fault")
         #expect(ProtectionState.allCases.filter(\.isFiltering) == [.namesUnchecked, .protected], "off and broken let everything through")
     }
@@ -116,6 +117,25 @@ import Testing
         controls.serviceLeft()
         #expect(controls.protection == .noService, "another try that fails is no new loss")
         await until("the message") { graph.store.syncMessage == RuleRepository.serviceAwayMessage }
+    }
+
+    @Test("what the service before said about the filter does not stand in for the one that is back and does not answer")
+    func anOldReportIsNoProofForTheServiceThatIsBack() async throws {
+        let clock = ManualClock()
+        let backend = FakeBackend()
+        await backend.setVerification(reported(filter: true, proxy: true))
+        let graph = AppGraph.testing(clock: clock)
+        let controls = graph.controls
+        await graph.store.attach(backend)
+        controls.serviceLeft()
+        graph.store.suspendRemote()
+        await clock.waitForSleepers(2)
+        clock.advance(by: QuickControls.returnTime)
+        await until("the alarm") { controls.protection == .noService }
+        await backend.setVerification(reported(filter: false, proxy: false))
+        await backend.loseVerificationCalls(1)
+        await graph.store.attach(backend)
+        #expect(controls.protection == .filterMissing, "nobody has said that the filter is connected to this service")
     }
 
     /// A Mac on which macOS lists these parts as installed.

@@ -47,6 +47,82 @@ import Testing
         #expect(store.repository.shortName(ofBlocklist: mine.id) == "Ads · Home")
     }
 
+    @Test("a list the app brought speaks the app's language, and one of the person keeps its words", .shippedCatalogue("de"))
+    func shippedListsSpeakTheAppsLanguage() throws {
+        let repository = makeStore().repository
+        func list(_ name: String, _ details: String, builtIn: String? = nil) throws -> String {
+            let id = try repository.addGroup(name: name, details: details, isBlocklist: true).id
+            repository.updateGroupMetadata(id) { $0.builtInID = builtIn }
+            return id
+        }
+        for item in BuiltInBlocklists.catalogue {
+            // As an installation in English left it.
+            let id = try list("Telemetry · " + item.name, item.summary, builtIn: item.id)
+            #expect(repository.groupName(id) == tr("Telemetry") + " · " + tr(item.name))
+            #expect(repository.shownGroupNames[id] == repository.groupName(id))
+            #expect(repository.shortName(ofBlocklist: id) == tr(item.name))
+            #expect(tr(item.summary) != item.summary)
+            #expect(BuiltInBlocklists.shownDetails(repository.groupMetadata[id]) == tr(item.summary))
+            #expect(repository.groupMetadata[id]?.name == "Telemetry · " + item.name, "what is stored stays as it is, for backups")
+        }
+        let mine = try list("Crash Reporting", "Google Analytics, Firebase logging and Crashlytics.")
+        #expect(repository.groupName(mine) == "Crash Reporting")
+        #expect(BuiltInBlocklists.shownDetails(repository.groupMetadata[mine]) == "Google Analytics, Firebase logging and Crashlytics.")
+        let renamed = try list("My trackers", "Mine.", builtIn: "google")
+        #expect(repository.groupName(renamed) == "My trackers" && BuiltInBlocklists.shownDetails(repository.groupMetadata[renamed]) == "Mine.")
+    }
+
+    @Test("a newer shipped file reaches an installed list and leaves the person's choices as they are")
+    func newerShippedFileReachesAnInstalledList() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let item = BuiltInBlocklists.catalogue[0]
+        func ship(_ names: String) throws { try Data(names.utf8).write(to: folder.appendingPathComponent(item.id + ".txt")) }
+        let store = makeStore()
+        try ship("a.example\nb.example\nc.example\n")
+        let group = try store.repository.installBuiltIn(item, from: folder)
+        func entry(_ name: String) -> Rule? { store.rules(inGroup: group.id).first { $0.destination?.value == name } }
+        try store.repository.setEnabled(false, ruleIDs: [try #require(entry("b.example")).id])
+        try store.delete(ruleIDs: [try #require(entry("c.example")).id])
+        try store.repository.setGroupEnabled(false, groupID: group.id)
+        try ship("b.example\nc.example\nd.example\n")
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        #expect(store.rules(inGroup: group.id).compactMap { $0.destination?.value }.sorted() == ["b.example", "d.example"])
+        #expect(entry("b.example")?.enabled == false)
+        #expect(store.repository.builtInGroup(item.id)?.enabled == false)
+        // A list installed before the app noted what its file held: what is missing is added, nothing goes.
+        store.repository.updateGroupMetadata(group.id) { $0.shippedNames = nil }
+        try ship("d.example\ne.example\n")
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        #expect(store.rules(inGroup: group.id).compactMap { $0.destination?.value }.sorted() == ["b.example", "d.example", "e.example"])
+        // An older copy of the app leaves what a newer one brought.
+        try ship("b.example\n")
+        try store.repository.refreshBuiltInBlocklists(from: folder, build: BuiltInBlocklists.bundledBuild - 1)
+        #expect(store.rules(inGroup: group.id).count == 3)
+        // Nothing is written while the files say what they said, and the lock holds a change back.
+        try ship("d.example\ne.example\n")
+        store.editingLocked = true
+        try store.repository.refreshBuiltInBlocklists(from: folder)
+        try ship("f.example\n")
+        #expect(throws: StoreError.locked) { try store.repository.refreshBuiltInBlocklists(from: folder) }
+    }
+
+    @Test("a later start brings the installed lists up to the files of the app")
+    func aLaterStartBringsTheInstalledListsUpToTheFiles() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.copyItem(at: listsFolder, to: folder)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        graph.lifecycle.installBuiltInBlocklistsOnce(from: folder)
+        let id = try #require(graph.store.repository.builtInGroup("google")).id
+        let file = folder.appendingPathComponent("google.txt")
+        try Data((try String(contentsOf: file, encoding: .utf8) + "\nnew-collector.example\n").utf8).write(to: file)
+        graph.lifecycle.installBuiltInBlocklistsOnce(from: folder)
+        #expect(graph.store.rules(inGroup: id).contains { $0.destination?.value == "new-collector.example" })
+        #expect(graph.controls.notice == nil)
+    }
+
     @Test("a profile can let a blocklist through")
     func profileCanLetABlocklistThrough() throws {
         let store = makeStore()

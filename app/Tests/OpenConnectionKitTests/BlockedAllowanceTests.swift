@@ -53,6 +53,48 @@ import Testing
         #expect(verdicts.allowance(for: blocked(host: "other.example.net"), listed: false) == nil)
     }
 
+    @Test("a row stops offering \"Allow\", and naming a list, once the site is off the list")
+    func unblockedSiteNeedsNoAllow() throws {
+        store.mode = .silentAllow
+        var c = blocked()
+        c.ruleID = try store.repository.blockSite("tracker.example.net").id
+        #expect(verdicts.standing(of: c) == .blocked(listed: true))
+        try store.repository.delete(ruleIDs: [c.ruleID ?? ""])
+        #expect(verdicts.standing(of: c) == .allowed(nil))
+    }
+
+    @Test("a row allowed for good from the list, or from a rule, says so")
+    func rowAllowedForGoodSaysSo() throws {
+        var listed = blocked()
+        listed.ruleID = try store.repository.blockSite("tracker.example.net").id
+        verdicts.allowBlocked(listed, duration: .permanent)
+        guard case .allowed(let exception?) = verdicts.standing(of: listed) else { return #expect(Bool(false), "the exception is the answer") }
+        #expect(exception.deadline == nil)
+        let own = blocked(host: "api.example.com")
+        verdicts.allowBlocked(own, duration: .permanent)
+        guard case .allowed(let rule?) = verdicts.standing(of: own) else { return #expect(Bool(false), "the rule is the answer") }
+        #expect(rule.deadline == nil)
+    }
+
+    @Test("an exception of another list does not make a row say that it is allowed")
+    func exceptionOfAnotherListIsNoAnswer() throws {
+        let repository = store.repository
+        var c = blocked()
+        c.ruleID = try repository.blockSite("tracker.example.net").id
+        try repository.importBlocklist(Data("tracker.example.net\n".utf8), name: "Another")
+        let other = try #require(repository.blocklists.first { $0.id != repository.ownBlocklist?.id }?.id)
+        try repository.allowSite("tracker.example.net", lists: [other])
+        #expect(verdicts.standing(of: c) == .blocked(listed: true))
+        try repository.allowSite("tracker.example.net")
+        guard case .allowed(.some) = verdicts.standing(of: c) else { return #expect(Bool(false), "every list leaves it out") }
+    }
+
+    @Test("a rule made from a blocked row does not say it was made in the menu bar or on the map")
+    func noteClaimsNoPlace() {
+        verdicts.allowBlocked(blocked(), duration: .permanent)
+        #expect(store.rules.individual.map(\.notes) == [tr("Set with “Allow” or “Block”.")])
+    }
+
     @Test("an app blocked for now is known as blocked until the block ends")
     func blockedAppIsKnown() throws {
         verdicts.denyTemporarily(processPath: "/usr/bin/curl")
@@ -60,6 +102,17 @@ import Testing
         #expect(verdicts.block(of: "/usr/bin/ssh") == nil)
         verdicts.cancel(block.id)
         #expect(verdicts.block(of: "/usr/bin/curl") == nil)
+    }
+
+    @Test("a rule for now that was switched off does nothing, so it is not among what holds for now")
+    func switchedOffRuleIsNotActive() throws {
+        verdicts.denyTemporarily(processPath: "/usr/bin/curl")
+        let id = try #require(verdicts.active.first?.id)
+        try store.repository.setEnabled(false, ruleIDs: [id])
+        #expect(verdicts.active.isEmpty)
+        #expect(verdicts.block(of: "/usr/bin/curl") == nil)
+        try store.repository.setEnabled(true, ruleIDs: [id])
+        #expect(verdicts.active.map(\.id) == [id])
     }
 
     @Test("Show All under Blocked Lately opens the map's list with everything blocked in the last day")

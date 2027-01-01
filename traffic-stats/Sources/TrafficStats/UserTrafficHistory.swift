@@ -23,23 +23,17 @@ struct UserTrafficHistory: Sendable {
     static let sweepInterval: Int64 = 600
 
     struct Conn: Sendable {
-        var codeIdentity: String
-        var host: String?, domain: String?, address: String?
-        var port: UInt16
-        var ruleID: String?
-        var outcome: Outcome
-        var processKey: UInt32, hostKey: UInt32, domainKey: UInt32, ruleKey: UInt32
+        /// Who connected where. Shared with every row that agrees on it (`SharedValues`); the accessors are beside `RowFacts`.
+        var facts: RowFacts
         var firstSeen: Int64, lastSeen: Int64, closedAt: Int64
         var totals: Counters
         /// Contribution per time slot, kept so `hide` can subtract exactly what this connection added.
-        var ledger: [Int64: Counters]
+        var ledger: CounterMap<Int64>
         /// Per ledger slot and key, the part of the contribution that went to the kind's "(other)" key because the bucket was full.
         /// Persisted from snapshot version 4 on, so a `hide` after a restart subtracts it from the right key.
         var overflowed: [Int64: [UInt32: Counters]] = [:]
-        /// Helper that opened the socket for `codeIdentity`; metadata only, not a counter key.
-        var via: String? = nil
-        /// The detail fields of the `history` reply; metadata only.
-        var detail: ConnectionDetail? = nil
+        /// When the flow of `detail` started; 0 for a row without one.
+        var startedAt: Int64 = 0
         /// The filter's latest accepted report.
         var report: ReportState? = nil
     }
@@ -57,6 +51,8 @@ struct UserTrafficHistory: Sendable {
     var hiddenDigests: [Data: Int64] = [:]
     var ruleStats: [String: RuleUsage] = [:]
     var destinations = DestinationTable()
+    /// Keeps equal texts and row facts in memory once. No part of the history itself: the snapshot holds none of it.
+    var shared = SharedValues()
     /// Names the name sweep folded into "(other)" since the store began.
     var foldedNames: UInt64 = 0
     /// Until when a kind's name sweep is not tried again, because the last one could free nothing.
@@ -115,6 +111,9 @@ struct UserTrafficHistory: Sendable {
 
     // MARK: Tier placement and roll-up
 
+    /// The latest bucket of a tier that has aged out of it at `now`.
+    func agedIndex(of spec: TierSpec, at now: Int64) -> Int64 { floorDiv(now - spec.retentionSeconds, spec.bucketSeconds) - 1 }
+
     /// Which tier and bucket index hold time `t` given the current watermark; nil when older than all retention.
     func place(_ t: Int64) -> (tier: Int, index: Int64)? {
         for (i, spec) in configuration.tiers.enumerated() {
@@ -138,31 +137,41 @@ struct UserTrafficHistory: Sendable {
     /// Moves the clock forward, rolling aged buckets into coarser tiers and evicting what left the last tier.
     mutating func advance(to now: Int64) {
         guard now > watermark else { return }
+        let slept = watermark > 0 && now - watermark > configuration.longestSilence
         watermark = now
         for i in tiers.indices where !configuration.tiers[i].keepsForever {
             let spec = configuration.tiers[i]
-            let threshold = floorDiv(now - spec.retentionSeconds, spec.bucketSeconds) - 1
-            for (b, entries) in tiers[i].takeAged(through: threshold) where i + 1 < tiers.count {
+            for (b, entries) in tiers[i].takeAged(through: agedIndex(of: spec, at: now)) where i + 1 < tiers.count {
                 tiers[i + 1].rollIn(entries, at: b * spec.bucketSeconds / configuration.tiers[i + 1].bucketSeconds, cap: keyCaps[i + 1])
             }
         }
-        if now >= nextSweep { sweep() }
+        if slept {
+            sweep(closedOnly: true)
+            nextSweep = now + configuration.longestSilence
+        } else if now >= nextSweep {
+            sweep()
+        }
     }
 
-    mutating func sweep() {
+    /// `closedOnly` is for the moment after a sleep: the connections that go on, the hidden ones too, had no chance to report yet.
+    private mutating func sweep(closedOnly: Bool = false) {
         nextSweep = watermark + Self.sweepInterval
         let cutoff = watermark - configuration.connectionRetentionSeconds
+        let openCutoff = watermark - (configuration.openRetentionSeconds ?? configuration.connectionRetentionSeconds)
         var expired: [String] = []
         var fat: [String] = []
-        for (id, c) in connections {
-            if (c.closedAt >= 0 ? c.closedAt : c.lastSeen) < cutoff {
-                expired.append(id)
-            } else if c.ledger.count > Self.ledgerCompactionThreshold {
-                fat.append(id)
+        // Each field is read in place: a copy of every row, made only to look at it, is most of the time of a sweep.
+        for index in connections.indices {
+            let closedAt = connections.values[index].closedAt
+            if closedAt >= 0 ? closedAt < cutoff : !closedOnly && connections.values[index].lastSeen < openCutoff {
+                expired.append(connections.keys[index])
+            } else if connections.values[index].ledger.count > Self.ledgerCompactionThreshold {
+                fat.append(connections.keys[index])
             }
         }
         for id in expired { connections.removeValue(forKey: id) }
-        if !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < cutoff { hiddenDigests.removeValue(forKey: d) } }
+        noteRowsGone(expired.count)
+        if !closedOnly, !hiddenDigests.isEmpty { for (d, t) in hiddenDigests where t < openCutoff { hiddenDigests.removeValue(forKey: d) } }
         for id in fat { compactLedger(id) }
     }
 
@@ -176,7 +185,7 @@ struct UserTrafficHistory: Sendable {
             out[slot, default: Counters()].add(v)
             for (k, part) in c.overflowed[t] ?? [:] { overflowed[slot, default: [:]][k, default: Counters()].add(part) }
         }
-        connections[id]!.ledger = out
+        connections[id]!.ledger = CounterMap(out)
         connections[id]!.overflowed = overflowed
     }
 
@@ -223,7 +232,7 @@ struct UserTrafficHistory: Sendable {
     /// Whether the decoder reads every text and the detail of `e` back.
     static func fits(_ e: TrafficEvent) -> Bool {
         fits(e.connectionID) && fits(e.codeIdentity) && fits(e.host) && fits(e.domain) && fits(e.remoteAddress) && fits(e.ruleID) && fits(e.via)
-            && (e.detail?.isValid ?? true)
+            && (e.detail?.isValid ?? !e.wasCounted)
     }
 
     static func isValid(_ e: TrafficEvent) -> Bool { e.at >= 0 && e.at <= maxTime && !e.connectionID.isEmpty && fits(e) }
@@ -255,7 +264,7 @@ struct UserTrafficHistory: Sendable {
                 return .duplicateOpen
             }
             connections.values[ix].closedAt = -1
-            connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, e.at)
+            noteSeen(ix, at: e.at)
             return nil
         }
         if connections.count >= configuration.maxConnections {
@@ -263,30 +272,36 @@ struct UserTrafficHistory: Sendable {
             if connections.count >= configuration.maxConnections { return .capacity }
         }
         if let r = e.ruleID, !r.isEmpty, ruleStats[r] == nil, ruleStats.count >= configuration.maxRules { return .capacity }
-        let host = e.host.flatMap { $0.isEmpty ? nil : $0 }
+        // Shared before the key tables take them, so a name is the same text there and in every row.
+        let host = shared.string(e.host.flatMap { $0.isEmpty ? nil : $0 })
         // Some letters take more bytes in lower case, so a name that just fits can give a domain the snapshot could not be read with.
         let domain = (e.domain.flatMap { $0.isEmpty ? nil : $0.lowercased() } ?? host.map { configuration.domainGrouping.domain(of: $0) })
             .flatMap { Self.fits($0) ? $0 : nil }
-        let ruleID = e.ruleID.flatMap { $0.isEmpty ? nil : $0 }
-        let ident = e.codeIdentity.isEmpty ? "(unknown)" : e.codeIdentity
+        let sharedDomain = shared.string(domain)
+        let ruleID = shared.string(e.ruleID.flatMap { $0.isEmpty ? nil : $0 })
+        let ident = shared.string(e.codeIdentity.isEmpty ? "(unknown)" : e.codeIdentity)
+        let address = shared.string(e.remoteAddress)
         let pk = intern(.process, ident)
         let hk = host.map { intern(.host, $0) } ?? Self.none
-        let dk = domain.map { intern(.domain, $0) } ?? Self.none
+        let dk = sharedDomain.map { intern(.domain, $0) } ?? Self.none
         let rk = ruleID.map { intern(.rule, $0) } ?? Self.none
-        var c = Counters(connections: 1)
-        if e.outcome == .allowed { c.allowed = 1 } else if e.outcome == .denied { c.denied = 1 }
-        connections[e.connectionID] = Conn(
-            codeIdentity: ident, host: host, domain: domain, address: e.remoteAddress, port: e.remotePort,
+        var c = Counters(connections: e.wasCounted ? 0 : 1)
+        if e.outcome == .allowed { c.allowed = c.connections } else if e.outcome == .denied { c.denied = c.connections }
+        var row = Conn(
+            codeIdentity: ident, host: host, domain: sharedDomain, address: address, port: e.remotePort,
             ruleID: ruleID, outcome: e.outcome, processKey: pk, hostKey: hk, domainKey: dk, ruleKey: rk,
-            firstSeen: e.at, lastSeen: e.at, closedAt: -1, totals: c, ledger: [e.at: c], via: e.via.flatMap { $0.isEmpty ? nil : $0 }, detail: e.detail)
+            firstSeen: e.at, lastSeen: e.at, closedAt: -1, totals: c, ledger: CounterMap(e.at, c),
+            via: shared.string(e.via.flatMap { $0.isEmpty ? nil : $0 }), detail: e.detail.map { shared.detail($0) })
+        row.facts = shared.row(row.facts)
+        connections[e.connectionID] = row
         let spilled = credit(c, pk, hk, dk, rk, p)
         for k in spilled { connections[e.connectionID]!.overflowed[e.at, default: [:]][k, default: Counters()].add(c) }
         if configuration.maxDestinations > 0, hk != Self.none {
             destinations.recordOpen(
-                DestinationTable.Key(process: pk, host: hk), at: e.at, counters: c, ruleKey: rk, address: e.remoteAddress,
+                DestinationTable.Key(process: pk, host: hk), at: e.at, counters: c, ruleKey: rk, address: address,
                 limit: configuration.maxDestinations)
         }
-        if let r = ruleID { _ = touchRule(r, at: e.at) }
+        if let r = ruleID, !e.wasCounted { _ = touchRule(r, at: e.at) }
         return nil
     }
 
@@ -306,7 +321,7 @@ struct UserTrafficHistory: Sendable {
     private mutating func recordData(_ e: TrafficEvent, at p: (tier: Int, index: Int64)) -> RejectReason? {
         guard let ix = connections.index(forKey: e.connectionID) else { return .unknownConnection }
         guard connections.values[ix].closedAt < 0 else { return .closedConnection }
-        connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, e.at)
+        noteSeen(ix, at: e.at)
         let c = Counters(bytesIn: e.bytesIn, bytesOut: e.bytesOut)
         guard !c.isZero else { return nil }
         connections.values[ix].totals.add(c)
@@ -315,9 +330,17 @@ struct UserTrafficHistory: Sendable {
         let spilled = credit(c, v.processKey, v.hostKey, v.domainKey, v.ruleKey, p)
         for k in spilled { connections.values[ix].overflowed[e.at, default: [:]][k, default: Counters()].add(c) }
         if configuration.maxDestinations > 0, v.hostKey != Self.none {
-            destinations.recordData(DestinationTable.Key(process: v.processKey, host: v.hostKey), at: e.at, counters: c)
+            destinations.recordData(DestinationTable.Key(process: v.processKey, host: v.hostKey), counters: c)
         }
         return nil
+    }
+
+    /// A row and its destination were seen last at the same moment, also when the connection opens again, stays quiet or ends.
+    private mutating func noteSeen(_ ix: [String: Conn].Index, at: Int64) {
+        connections.values[ix].lastSeen = max(connections.values[ix].lastSeen, at)
+        let row = connections.values[ix].facts
+        guard configuration.maxDestinations > 0, row.hostKey != Self.none else { return }
+        destinations.noteSeen(DestinationTable.Key(process: row.processKey, host: row.hostKey), at: at)
     }
 
     private mutating func closeConnection(_ e: TrafficEvent) -> RejectReason? {
@@ -325,7 +348,7 @@ struct UserTrafficHistory: Sendable {
         if connections.values[ix].closedAt < 0 {
             let t = max(e.at, connections.values[ix].lastSeen)
             connections.values[ix].closedAt = t
-            connections.values[ix].lastSeen = t
+            noteSeen(ix, at: t)
         }
         return nil
     }
@@ -358,9 +381,12 @@ struct UserTrafficHistory: Sendable {
         return spilled
     }
 
+    /// The rows closed longest ago go, then the lowest identifier, so a journal replay drops the same rows.
     mutating func evictClosedConnections() {
-        let closed = connections.filter { $0.value.closedAt >= 0 }.sorted { $0.value.closedAt < $1.value.closedAt }
-        for (id, _) in closed.prefix(max(1, configuration.maxConnections / 10)) { connections.removeValue(forKey: id) }
+        let closed = connections.filter { $0.value.closedAt >= 0 }.sorted { ($0.value.closedAt, $0.key) < ($1.value.closedAt, $1.key) }
+        let gone = closed.prefix(max(1, configuration.maxConnections / 10))
+        for (id, _) in gone { connections.removeValue(forKey: id) }
+        noteRowsGone(gone.count)
     }
 
     /// Records a rule match that has no traffic event (for example a rule evaluated but the connection never opened).

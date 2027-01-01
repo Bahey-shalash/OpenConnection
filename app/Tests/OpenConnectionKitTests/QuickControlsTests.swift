@@ -19,6 +19,36 @@ import Testing
         #expect(!model.controls.blockAllTraffic, "the setting and the switch are one state")
     }
 
+    /// Below the strip "your rules are not applied" the Blocking page said that every site on the lists is blocked.
+    @Test("the lists are said to block only while something blocks")
+    func listsApplyOnlyWhileSomethingBlocks() async {
+        let graph = AppGraph.testing()
+        let controls = graph.controls
+        controls.filterRuns = { true }
+        #expect(controls.protection == .noService && !controls.listsApply)
+        controls.operationMode = .silentDeny
+        #expect(controls.isHeldClosed && controls.listsApply, "the filter keeps everything blocked by itself")
+        controls.operationMode = .interactive
+
+        let backend = FakeBackend()
+        func say(filter: Bool, proxy: Bool) async {
+            await backend.setVerification(
+                FilterVerificationStatus(
+                    enabled: false, reportsChecked: 0, mismatchCount: 0, recent: [], filterConnected: filter, dnsProxyConnected: proxy))
+            await graph.store.mirror.refreshStatus()
+        }
+        await graph.store.attach(backend)
+        await say(filter: true, proxy: true)
+        #expect(controls.listsApply)
+        await say(filter: true, proxy: false)
+        #expect(controls.listsApply, "the filter still checks; the page says that some sites get through")
+        await say(filter: false, proxy: true)
+        #expect(!controls.listsApply)
+        await say(filter: true, proxy: true)
+        controls.filterEnabled = false
+        #expect(!controls.listsApply)
+    }
+
     @Test("a filter that keeps blocking without its service says so and can be switched off")
     func aFilterThatKeepsBlockingCanBeSwitchedOff() async {
         let model = AppGraph.testing()
@@ -38,6 +68,101 @@ import Testing
         await model.controls.letEverythingThrough()
         #expect(!model.controls.isHeldClosed)
         #expect(model.home.headline == "Your Mac is not protected")
+    }
+
+    /// The filter goes by "Block the connection" while protection is on, and lets everything through without the service otherwise.
+    @Test(
+        "without the service everything is blocked only when that was chosen for connections nobody can decide",
+        arguments: [
+            (FilterFailMode.denyAll, true, true), (.denyAll, false, false), (.denyOnOverload, true, false), (.allow, true, false)
+        ])
+    func blockingWithoutADecisionIsSaid(mode: FilterFailMode, isOn: Bool, isBlocked: Bool) async {
+        let graph = AppGraph.testing()
+        var runs = true
+        graph.controls.filterRuns = { runs }
+        graph.controls.switchFilterOff = { runs = false }
+        graph.store.settings.general.filterFailMode = mode
+        graph.controls.filterEnabled = isOn
+        #expect(graph.controls.isHeldClosed == isBlocked)
+        #expect((graph.home.headline == "Every new connection is blocked") == isBlocked)
+        await graph.controls.letEverythingThrough()
+        #expect(!graph.controls.isHeldClosed, "with the filter off nothing blocks")
+    }
+
+    @Test("the questions are closed only when apps really stop asking")
+    func questionsStayWhenAppsGoOnAsking() throws {
+        let graph = AppGraph.testing()
+        graph.controls.activateProfile(try graph.profiles.create(name: "Work").id)
+        graph.alerts.enqueue(sampleRequest())
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) != nil, "the mode of a profile is locked with the rules")
+        #expect(graph.controls.operationMode == .interactive && graph.alerts.queue.pending.count == 1)
+        graph.store.settings.security.allowRuleEditing = true
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
+        #expect(graph.controls.operationMode == .silentDeny && graph.alerts.queue.pending.isEmpty)
+    }
+
+    @Test("the questions come back when the service refuses to stop asking")
+    func questionsComeBackWhenStoppingIsRefused() async {
+        let backend = FakeBackend()
+        let graph = AppGraph.testing()
+        await graph.store.attach(backend)
+        graph.alerts.context.source = FakeSource([sampleRequest()])
+        await graph.alerts.refresh()
+        // Another program changed something meanwhile, so the service takes no change made on the older state.
+        await backend.goBack(to: 7, rules: [])
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
+        #expect(graph.alerts.queue.pending.isEmpty)
+        await graph.store.mirror.flushRemote()
+        #expect(graph.controls.operationMode == .interactive, "apps go on asking")
+        await until("the question is back") { graph.alerts.queue.pending.count == 1 }
+    }
+
+    @Test("a question that came in late comes back too, and only when stopping was refused", arguments: [true, false])
+    func aLateQuestionComesBackOnlyWhenStoppingIsRefused(isRefused: Bool) async {
+        let backend = FakeBackend()
+        let graph = AppGraph.testing()
+        await graph.store.attach(backend)
+        // The service hands a question it held back over once: no later read lists it.
+        graph.alerts.context.source = FakeSource([])
+        graph.alerts.enqueue(sampleRequest().turnedLate())
+        if isRefused { await backend.goBack(to: 7, rules: []) }
+        // After a refusal the rules are read again, and the questions are looked at before that answer is here.
+        if isRefused { await backend.holdNext(.snapshot) }
+        #expect(graph.controls.stopAsking(.silentDeny, closing: graph.alerts) == nil)
+        let sending = Task { await graph.store.mirror.flushRemote() }
+        if isRefused {
+            while await !backend.isHolding(.snapshot) { try? await Task.sleep(for: .milliseconds(1)) }
+            await graph.alerts.refresh()
+            await backend.deliver(.snapshot)
+        }
+        await sending.value
+        // Taken or not: a change refused afterwards has nothing to do with the asking.
+        if !isRefused {
+            await backend.goBack(to: 7, rules: [])
+            graph.controls.operationMode = .silentAllow
+            await graph.store.mirror.flushRemote()
+            #expect(graph.controls.notice != nil)
+        }
+        if isRefused { await until("the late question is back") { graph.alerts.queue.pending.count == 1 } }
+        #expect(graph.alerts.queue.pending.count == (isRefused ? 1 : 0))
+    }
+
+    @Test("what happens to new apps is locked with the rules while a profile is on, and a refusal goes with the next choice that counts")
+    func theModeOfAProfileIsLockedWithTheRules() throws {
+        let graph = AppGraph.testing()
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(graph.controls.canChooseMode, "no profile is on")
+        graph.store.settings.security.allowRuleEditing = true
+        graph.controls.activateProfile(try graph.profiles.create(name: "Work").id)
+        #expect(graph.controls.canChooseMode)
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(!graph.controls.canChooseMode)
+        graph.controls.operationMode = .silentAllow
+        #expect(graph.controls.operationMode == .interactive && graph.controls.notice != nil)
+        graph.store.settings.security.allowRuleEditing = true
+        graph.controls.operationMode = .silentAllow
+        #expect(graph.controls.operationMode == .silentAllow && graph.controls.notice == nil)
     }
 
     @Test("protection that is switched off for a while says when it is on again")

@@ -1,3 +1,4 @@
+import Foundation
 import PolicyCore
 import PolicyWire
 import Testing
@@ -40,11 +41,25 @@ import Testing
         #expect(MonitorRowFacts(row: row(), records: [c("1")]).addressText == "192.0.2.1")
         let manyPorts = (1...14).map { c("\($0)", port: UInt16($0)) }
         #expect(MonitorRowFacts(row: row(), records: manyPorts).portText.split(separator: ",").count == 12)
+        #expect(MonitorRowFacts(row: row(), records: manyPorts).portText.hasSuffix("12 …"), "the mark for the two left out")
+        #expect(MonitorRowFacts(row: row(), records: Array(manyPorts.prefix(12))).portText.hasSuffix(", 12"))
     }
 
     @Test("only the first connections are listed and the rest point at the log")
     func onlyTheFirstConnectionsAreListedAndTheRestPointAtTheLog() {
         #expect(MonitorRowFacts(row: row(), records: (0..<60).map { c("\($0)") }).shown.count == 50)
+    }
+
+    @Test("a connection of today is listed with its time, and an older one with its day too")
+    func anOlderConnectionNamesItsDay() {
+        let now = Date()
+        func line(daysAgo: Int) -> String {
+            var connection = c("1")
+            connection.lastSeen = Calendar.current.date(byAdding: .day, value: -daysAgo, to: now)!
+            return MonitorRowFacts.detailLine(connection)
+        }
+        #expect(line(daysAgo: 0).hasSuffix(" · " + now.formatted(date: .omitted, time: .shortened)))
+        #expect(Set((0...2).map(line(daysAgo:))).count == 3, "the same time on three days")
     }
 
     @Test("places are busiest first, then by name")
@@ -76,5 +91,38 @@ import Testing
         #expect(plain.missing == ["gone"])
         let via = MonitorRowFacts(row: row(via: "/usr/bin/ssh"), records: records).rules(from: [byPath, withHelper, deciding])
         #expect(via.rules.map(\.id) == ["path", "decider"], "a helper rule for another helper is not this row's")
+    }
+
+    @Test("a rule that names the app by its signature is one of the app's rules")
+    func aRuleThatNamesTheAppByItsSignatureIsListed() {
+        let signature = CodeSignatureInfo(identifier: "com.example.app", teamIdentifier: "TEAM123456")
+        var mine = Rule(id: "mine", action: .deny, destination: Destination(.host, "example.org"))
+        mine.process = IdentityPattern(codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
+        var another = mine
+        another.id = "another"
+        another.process = IdentityPattern(codeIdentifier: "com.example.other", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
+        let facts = MonitorRowFacts(row: row(), records: [c("1")])
+        #expect(facts.rules(from: [mine, another], signatures: ["/usr/bin/curl": signature]).rules.map(\.id) == ["mine"])
+        #expect(facts.rules(from: [mine, another]).rules.isEmpty, "an app whose signature is not read is not named by one")
+        let unchecked = ["/usr/bin/curl": SeenProgram.seen("/usr/bin/curl", as: nil)]
+        #expect(facts.rules(from: [mine], signatures: ["/usr/bin/curl": signature], seen: unchecked).rules.isEmpty, "the filter matches it by none")
+    }
+
+    @Test("a rule for the row's helper is listed, by path or by signature, and one for another helper is not")
+    func aRuleThatNamesTheHelperByItsSignatureIsListed() {
+        let ssh = CodeSignatureInfo(identifier: "com.example.ssh", teamIdentifier: "TEAM123456")
+        func rule(_ id: String, _ helper: IdentityPattern) -> Rule {
+            var rule = Rule(id: id, action: .deny)
+            (rule.process, rule.helper) = (IdentityPattern(path: "/usr/bin/curl"), helper)
+            return rule
+        }
+        let rules: RuleList = [
+            rule("path", IdentityPattern(path: "/opt/ssh")),
+            rule("signed", IdentityPattern(codeIdentifier: "com.example.ssh", teamIdentifier: "TEAM123456", requireTrustedSignature: true)),
+            rule("other", IdentityPattern(codeIdentifier: "com.example.scp", teamIdentifier: "TEAM123456", requireTrustedSignature: true))
+        ]
+        let facts = MonitorRowFacts(row: row(via: "/opt/ssh"), records: [c("1")])
+        #expect(facts.rules(from: rules, signatures: ["/opt/ssh": ssh]).rules.map(\.id) == ["path", "signed"])
+        #expect(facts.rules(from: rules, seen: ["/opt/ssh": .seen("/opt/ssh", as: ssh)]).rules.map(\.id) == ["path", "signed"])
     }
 }

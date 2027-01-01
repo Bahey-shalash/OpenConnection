@@ -63,4 +63,21 @@ extension DNSRoutedUpstreamTests {
         _ = await ask(second, "nas.home.arpa")
         #expect(secondLog.entries.map(\.primary) == [own])
     }
+
+    /// Companies with an Active Directory named `.local`: macOS asks for the SOA of `local`, and only when the network has one does it ask a
+    /// DNS server for such names at all. A public server has none, so nothing of the company was found.
+    @Test("the check for a network that serves .local, and its names, go to the network")
+    func dotLocalNamesOfACompanyGoToTheNetwork() async throws {
+        let (upstream, handler, log) = make(DNSRoutingTable(base: base), system: (router, nil))
+        _ = await handler.handle(DNS.query("local", type: 6), channel: .stream, appAuditToken: nil)
+        for name in ["dc1.Company.local", "company.local"] { _ = await ask(handler, name) }
+        #expect(log.entries.map(\.primary) == [router, router, router])
+        // Typed in an address bar it is a word like any other, and `local` elsewhere in a name says nothing.
+        for name in ["local", "local.example", "notlocal"] { _ = await ask(handler, name) }
+        _ = await handler.handle(DNS.query("home", type: 6), channel: .stream, appAuditToken: nil)
+        #expect(log.entries.dropFirst(3).map(\.primary) == Array(repeating: encryptedPrimary, count: 4))
+        upstream.setSystemResolvers((systemA, nil))
+        _ = await handler.handle(DNS.query("local", type: 6), channel: .stream, appAuditToken: nil)
+        #expect(log.entries.last?.primary == encryptedPrimary, "a public server does not get it readable")
+    }
 }

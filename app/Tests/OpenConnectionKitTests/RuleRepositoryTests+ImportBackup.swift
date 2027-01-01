@@ -43,4 +43,23 @@ extension RuleRepositoryTests {
         #expect(target.repository.rules(inGroup: list).count == 6_000)
         #expect(target.repository.groupName(list) == "Long")
     }
+
+    /// The app's switch for the filter is a setting. A policy with a switch of its own that is off would let everything through unseen.
+    @Test("a file cannot turn the filter off through the policy")
+    func fileCannotTurnTheFilterOffThroughThePolicy() throws {
+        var off = Policy(rules: [domainRule(.deny, "example.com", id: "deny")])
+        off.filterEnabled = false
+        let replaced = makeStore()
+        try replaced.replace(with: off)
+        #expect(replaced.configuration.policy.filterEnabled != false)
+
+        var state = replaced.repository.snapshot()
+        state.configuration.policy.filterEnabled = false
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        let loaded = makeStore()
+        try loaded.repository.importBackup(try encoder.encode(state))
+        #expect(loaded.configuration.policy.filterEnabled != false)
+        #expect(loaded.rules.map(\.id) == ["deny"])
+    }
 }

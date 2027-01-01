@@ -22,17 +22,37 @@ struct UndoCommands: Commands {
 }
 
 /// Whether a text is being changed, so that the menu offers Undo for it. Every text field, search field and editor says when the first letter
-/// changes and when it is left.
+/// changes and when it is left. One left behind in a window that lost the keys, or was closed, does not say so, and must not hold on to Undo.
 @MainActor @Observable final class TypingWatch: NSObject {
     private(set) var isTyping = false
+    /// The texts that were changed and not left yet. Each window has its own, and returning to one does not say again that it is being changed.
+    @ObservationIgnored private let edited = NSHashTable<NSText>.weakObjects()
+    @ObservationIgnored private weak var front: NSWindow?
     override init() {
         super.init()
         let center = NotificationCenter.default
         center.addObserver(self, selector: #selector(began), name: NSText.didBeginEditingNotification, object: nil)
         center.addObserver(self, selector: #selector(ended), name: NSText.didEndEditingNotification, object: nil)
+        center.addObserver(self, selector: #selector(cameToFront), name: NSWindow.didBecomeKeyNotification, object: nil)
+        center.addObserver(self, selector: #selector(closing), name: NSWindow.willCloseNotification, object: nil)
     }
     /// What the menu says: `plain` while it acts on the text, the change of the rules by its name otherwise.
     func title(_ plain: String, _ change: String?) -> String { isTyping ? plain : change ?? plain }
-    @objc private func began() { isTyping = true }
-    @objc private func ended() { isTyping = false }
+    private func holdsText(_ window: Any?) -> Bool { edited.allObjects.contains { $0.window === window as? NSWindow } }
+    @objc private func began(_ note: Notification) {
+        if let text = note.object as? NSText { edited.add(text) }
+        // A window behind can start and leave a text on its own. Menu commands go to the one in front.
+        isTyping = front.map(holdsText) ?? true
+    }
+    @objc private func ended(_ note: Notification) {
+        if let text = note.object as? NSText { edited.remove(text) }
+        isTyping = front.map(holdsText) ?? false
+    }
+    @objc private func cameToFront(_ note: Notification) {
+        front = note.object as? NSWindow
+        isTyping = holdsText(front)
+    }
+    @objc private func closing(_ note: Notification) {
+        if front == nil || front === note.object as? NSWindow, holdsText(note.object) { isTyping = false }
+    }
 }

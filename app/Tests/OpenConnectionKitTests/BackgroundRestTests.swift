@@ -251,6 +251,30 @@ import Testing
         #expect(process.starts.count == 1)
     }
 
+    @Test("after the panel the menu bar item goes only when nobody has touched the Mac for a minute")
+    func afterThePanelNobodyIsThere() async {
+        let rest = makeRest()
+        rest.startedWithoutWindow()
+        await pass(BackgroundRest.settled)
+        await until("it was measured") { rest.policy.fresh != nil }
+        process.footprint = 60 << 20
+        process.secondsSinceInput = 20
+        rest.smallWindowClosed()
+        await pass(BackgroundRest.release)
+        await pass(BackgroundRest.renewalAfterPanel - BackgroundRest.release)
+        await expectNothingStarted("the person is at the Mac")
+        let letGo = process.letGo
+        rest.smallWindowClosed()
+        await clock.waitForNextWake(in: BackgroundRest.release)
+        await pass(BackgroundRest.release)
+        await until("a panel used meanwhile was tidied up after as well") { process.letGo > letGo }
+        await pass(BackgroundRest.renewalAfterPanel - BackgroundRest.release)
+        await clock.waitForNextWake(in: BackgroundRest.quietAfterPanel - 20)
+        process.secondsSinceInput = BackgroundRest.quietAfterPanel
+        clock.advance(by: BackgroundRest.quietAfterPanel - 20)
+        await until("the new copy took over") { process.hasQuit }
+    }
+
     @Test("a small window that closes beside an open one changes nothing, nor does one that closes with the last")
     func aSmallWindowBesideAnOpenOneChangesNothing() async {
         process.footprint = 115 << 20

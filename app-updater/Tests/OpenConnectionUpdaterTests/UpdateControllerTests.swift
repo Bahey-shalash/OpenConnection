@@ -181,6 +181,17 @@ struct UpdateControllerTests {
         #expect(r2 == .available(item))
     }
 
+    /// Installing looks the offer up again without the skipped list, so an older release offered here could never be installed.
+    @Test("skipping the newest release does not offer an older one in its place")
+    func skippingTheNewestReleaseOffersNoOlderOne() async throws {
+        let older = Fixture.item(version: "1.5", build: 15)
+        serveFeed([older, Fixture.item()])
+        let c = try controller()
+        try c.skip(Version("2.0")!)
+        #expect(try await c.checkForUpdate() == .upToDate)
+        #expect(try await c.checkForUpdate(force: true) == .available(Fixture.item()))
+    }
+
     @Test("an item needing a newer macOS is filtered out")
     func minimumOSFiltered() async throws {
         serveFeed([Fixture.item(minOS: "16.0")])

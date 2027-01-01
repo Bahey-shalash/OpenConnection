@@ -54,6 +54,24 @@ struct PartlyUnblockedTests {
         #expect(!coverage[0].loses("x.example", in: coverage[1], profiles: ["home"]))
     }
 
+    /// A restored backup has such entries.
+    @Test("every name of an entry with several names counts", arguments: [DestinationKind.domain, .host])
+    func everyNameOfAnEntryWithSeveralNamesCounts(kind: DestinationKind) throws {
+        var destination = Destination(kind)
+        destination.values = ["x.example", "y.example"]
+        var entry = Rule(id: "several", action: .deny, destination: destination)
+        entry.groupID = "b"
+        var current = configuration([(Self.list("policy-file:ads"), ["x.example", "z.example", "keep.example"]), (Self.list("b"), [])])
+        current.policy.rules.append(entry)
+        #expect(try plan(["keep.example"], current).newlyUnblocked == ["z.example"])
+        entry.id = "own"
+        entry.groupID = "policy-file:ads"
+        entry.destination = Destination(.domain)
+        entry.destination?.values = ["v.example", "w.example"]
+        current.policy.rules.append(entry)
+        #expect(try plan(["keep.example"], current).newlyUnblocked == ["v.example", "w.example", "z.example"])
+    }
+
     @Test("a host entry that is switched off in its list holds nothing")
     func aSwitchedOffHostEntryHoldsNothing() throws {
         var host = Rule(id: "h", action: .deny, destination: Destination(.host, "x.example"))

@@ -16,29 +16,38 @@ import PolicyCore
     let page: BlockingPageState
 
     @discardableResult func act(_ name: String, saying text: String? = nil, _ change: () throws -> Void) -> Bool {
+        act(name, telling: { text }, change)
+    }
+    private func act(_ name: String, telling text: () -> String?, _ change: () throws -> Void) -> Bool {
         do {
-            try history.perform(name, saying: text, change)
+            try history.perform(name, telling: { _ in text() }, change)
             return true
         } catch {
             page.problem = errorText(error)
             return false
         }
     }
-    /// Blocks for every app the sites that are not blocked yet.
+    /// Blocks for every app the sites that are not blocked yet, and shows where the sites are.
     @discardableResult func block(_ names: [String]) -> Bool {
-        let new = names.filter { repository.blockedSite(covering: $0) == nil }
-        guard !new.isEmpty else { return false }
+        let new = repository.leftToBlock(names)
+        guard !new.isEmpty else {
+            showBlocked(names)
+            return false
+        }
         var added: [String] = []
-        let saying = new.count == 1 ? tr("%@ is blocked for every app", new[0]) : tr("%lld sites blocked", count: new.count)
-        let done = act(tr("Block Site"), saying: saying) { added = try repository.blockInstead(new) }
-        if done { page.show(added.map { "blocked:" + $0 }) }
+        let blocked = new.count == 1 ? tr("%@ is blocked for every app", new[0]) : tr("%lld sites blocked", count: new.count)
+        let saying = repository.saying(blocked, blocking: new)
+        let done = act(tr("Block Site"), telling: { repository.told(saying, blocked: new) }) { added = try repository.blockInstead(new) }
+        if done { showBlocked(added.isEmpty ? new : added) }
         return done
     }
+    func showBlocked(_ names: [String]) { page.show(names.compactMap(repository.blockedSite).map { "blocked:" + $0 }) }
     /// Sites moved to "Allowed Anyway".
     func allowInstead(_ names: [String]) {
         var result: (allowed: [String], addresses: [String]) = ([], [])
-        let saying = names.count == 1 ? tr("%@ allowed", names[0]) : tr("%lld sites allowed", count: names.count)
-        guard act(tr("Allow Site"), saying: saying, { result = try repository.allowInstead(names) }) else { return }
+        // Addresses, and sites that are allowed already, stay as they are.
+        func saying() -> String { result.allowed.count == 1 ? tr("%@ allowed", result.allowed[0]) : tr("%lld sites allowed", count: result.allowed.count) }
+        guard act(tr("Allow Site"), telling: saying, { result = try repository.allowInstead(names) }) else { return }
         showAllowed(names)
         if !result.addresses.isEmpty { page.problem = tr("A list cannot leave out an address: %@", result.addresses.joined(separator: ", ")) }
     }
@@ -49,6 +58,18 @@ import PolicyCore
 @MainActor enum SiteRows {
     static func keys(_ repository: RuleRepository) -> [String] {
         repository.myBlockedRules.map { "blocked:" + ($0.destination?.value ?? "") } + repository.allowedSites.map { "allowed:" + $0.id }
+    }
+    /// Why an entry of "Sites You Blocked" does not block now: on the Rules page it can be switched off, alone or with its list, and its site can be
+    /// allowed anyway. nil while it blocks.
+    static func whyNotBlocked(_ entry: Rule, in repository: RuleRepository) -> String? {
+        guard let list = repository.ownBlocklist else { return nil }
+        if entry.enabled == false || !list.enabled { return tr("Switched off, so it is not blocked") }
+        guard !repository.group(list.id, appliesIn: repository.activeProfileID) else {
+            let allowed = entry.destination?.value.flatMap { repository.allowance(of: $0, in: list) }
+            return allowed.map { tr("Gets through, because “%@” is under Allowed Anyway", $0) }
+        }
+        let profile = repository.profiles.first { $0.id == repository.activeProfileID }
+        return tr("Not blocked while the profile “%@” is on", profile?.name ?? "")
     }
     static func step(from row: String?, down: Bool, in repository: RuleRepository) -> String? {
         let all = keys(repository)

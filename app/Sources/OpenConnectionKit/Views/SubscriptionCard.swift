@@ -6,6 +6,7 @@ import PolicyWire
 struct SubscriptionCard: View {
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(RuleRepository.self) private var repository
+    @Environment(SettingsStore.self) private var settingsStore
     let info: SubscriptionInfo
     let commands: SubscriptionCommands
     /// Asks whether to remove it.
@@ -21,7 +22,7 @@ struct SubscriptionCard: View {
         ToolCard {
             title
             facts
-            if let e = info.lastError { Banner(text: tr("Last update failed: %@", e)) }
+            if let e = info.shownError { Banner(text: tr("Last update failed: %@", e)) }
             actions
         }
         .contextMenu {
@@ -30,7 +31,7 @@ struct SubscriptionCard: View {
                 NSPasteboard.general.setString(info.descriptor.url, forType: .string)
             }
             Button(updateWord) { update(force: false) }.disabled(commands.isBusy(info.descriptor.id))
-            Button("Remove…", role: .destructive) { remove() }
+            Button("Remove…", role: .destructive) { remove() }.disabled(settingsStore.editingLocked)
         }
     }
 
@@ -61,6 +62,7 @@ struct SubscriptionCard: View {
                     get: { info.descriptor.active },
                     set: { on in run { try await mirror.setSubscriptionActive(info, active: on) } })
             )
+            .disabled(settingsStore.editingLocked)
         }
     }
     private var facts: some View {
@@ -87,7 +89,8 @@ struct SubscriptionCard: View {
                     Text(value: counts.joined(separator: " · "), of: "Parsed")
                 }
             }
-            if info.descriptor.disableNewAllowRules {
+            // A blocklist has no allow rules, although the wish is stored with it.
+            if info.descriptor.kind != .blocklist, info.descriptor.disableNewAllowRules {
                 GridRow {
                     Text("Review").foregroundStyle(.secondary).accessibilityHidden(true)
                     Text("New allow rules arrive disabled.")
@@ -101,7 +104,7 @@ struct SubscriptionCard: View {
             Button("Update Without Cache") { update(force: true) }.named(tr("Update Without Cache"), for: name)
             if commands.isBusy(info.descriptor.id) {
                 ProgressView().controlSize(.small)
-            } else if let outcome = commands.results[info.descriptor.id], !outcome.repeats(info.lastError) {
+            } else if let outcome = commands.results[info.descriptor.id], !outcome.repeats(info.shownError) {
                 Label {
                     Text(verbatim: outcome.text).fixedSize(horizontal: false, vertical: true)
                 } icon: {
@@ -110,7 +113,7 @@ struct SubscriptionCard: View {
                 .font(.callout).foregroundStyle(outcome.failed ? Theme.deny : Theme.allow).transition(.card).spoken(outcome.text)
             }
             Spacer()
-            Button("Remove…", role: .destructive) { remove() }.named(tr("Remove"), for: name)
+            Button("Remove…", role: .destructive) { remove() }.named(tr("Remove"), for: name).disabled(settingsStore.editingLocked)
         }.disabled(commands.isBusy(info.descriptor.id))
     }
 
@@ -136,7 +139,7 @@ struct SubscriptionCard: View {
         ) {
             ForEach(SubscriptionInterval.allCases) { Text($0.title).tag($0.rawValue) }
             if SubscriptionInterval(rawValue: seconds) == nil { Text(verbatim: SubscriptionPresentation.customIntervalText(seconds: seconds)).tag(seconds) }
-        }.labelsHidden().fixedSize().named(tr("Schedule"), for: name)
+        }.labelsHidden().fixedSize().named(tr("Schedule"), for: name).disabled(settingsStore.editingLocked)
     }
 
     private func run(_ work: @escaping () async throws -> Void) {

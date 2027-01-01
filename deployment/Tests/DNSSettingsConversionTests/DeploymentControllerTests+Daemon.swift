@@ -167,6 +167,27 @@ extension DeploymentControllerTests {
         #expect(!log.contains("daemon.unregister") && !log.contains("daemon.register"))
     }
 
+    /// Seen on a Mac: macOS refuses the first register() until the person allows the service, and 16 s after they did the app took it out again.
+    @Test("a job registered by this app while the approval was pending is not registered again")
+    func aJobRegisteredWhileWaitingIsNotRenewed() async throws {
+        daemon.isOutdated = true  // Nothing is remembered yet.
+        daemon.registering = .awaitingApproval
+        daemon.registerFailure = FakeFailure(message: "Operation not permitted")
+        try controller.registerPolicyDaemon()
+        daemon.reportedStep = .completed
+        await controller.refreshInstalledState()
+        await controller.renewOutdatedDaemon()
+        #expect(!log.contains("daemon.unregister"))
+    }
+
+    @Test("registering a job that macOS already lists does not count as bringing it up to date")
+    func aListedJobStaysOutdated() throws {
+        daemon.reportedStep = .completed
+        daemon.isOutdated = true
+        try controller.registerPolicyDaemon()
+        #expect(daemon.isOutdated)
+    }
+
     /// Without this the Mac would stay without the service: nothing else puts in a job that macOS does not list.
     @Test("an app that ended while it renewed the job puts it in again at its next start")
     func anInterruptedRenewalIsFinished() async throws {

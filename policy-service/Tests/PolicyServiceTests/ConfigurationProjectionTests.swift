@@ -33,3 +33,22 @@ struct ConfigurationProjectionTests {
         #expect(try verdict("work") == .allow, "the work profile lets it through")
     }
 }
+
+extension ConfigurationServiceTests {
+    /// The filter is switched off in the settings, where the app shows it. An old backup could leave a second switch in the rules.
+    @Test("rules that say the filter is off do not switch it off, neither saved ones nor a replacement")
+    func theRulesDoNotSwitchTheFilterOff() async throws {
+        func action(_ id: String, _ coordinator: PolicyCoordinator) async throws -> Action? {
+            guard case .decided(let decision) = try await coordinator.evaluate(flow(id), principal: principal) else { return nil }
+            return decision.action
+        }
+        var off = Configuration(policy: Policy(rules: [Rule(id: "block", action: .deny)], mode: .silentAllow, filterEnabled: false))
+        let f = try await fixture(off)
+        #expect(try await action("saved", f.coordinator) == .deny)
+        #expect(await f.service.currentPolicy().filterEnabled == nil)
+        off.policy.rules.append(Rule(id: "second", action: .deny))
+        _ = try await f.service.apply(ConfigurationChange(expectedRevision: 1, operations: [.replaceConfiguration(off)]), as: administrator())
+        #expect(try await action("replaced", f.coordinator) == .deny)
+        #expect(try await f.store.load()?.configuration.policy.filterEnabled == nil)
+    }
+}

@@ -71,19 +71,24 @@ import PolicyCore
 
     var look: Look {
         let choices = settings.settings.controlCenter
-        let denial = home.lastUnexpectedDenial(now: repository.now)
         let status = MenuBarStatus(
             protection: controls.protection, inactivityWarning: choices.inactivityWarning, hasPendingAlert: !alerts.queue.pending.isEmpty,
             operationMode: controls.operationMode, silentModeSymbol: choices.silentModeSymbol, flashOnBlocked: choices.flashOnBlocked,
-            lastDeniedAt: denial == seen ? nil : denial, now: repository.now, everythingBlocked: controls.everythingBlocked)
+            justBlocked: newDenial != nil, everythingBlocked: controls.showsBlocked)
         return Look(status: status, figures: figures(choices), tip: tip)
     }
     private func figures(_ choices: AppSettings.ControlCenter) -> [String] {
         guard choices.showsRate else { return [] }
-        let rate = MenuBarRates.current(monitor.feed.recent, now: repository.now)
+        let rate = rate
         let bits = choices.rateUnit == .bits
-        func perSecond(_ bytes: UInt64) -> String { ByteFormat.string(bytes, bits: bits) + "/s" }
-        return choices.menuBarStyle == .rates ? ["↑ " + perSecond(rate.sent), "↓ " + perSecond(rate.received)] : [perSecond(rate.sent + rate.received)]
+        func perSecond(_ bytes: UInt64?) -> String { (bytes.map { ByteFormat.string($0, bits: bits) } ?? "–") + "/s" }
+        return choices.menuBarStyle == .rates
+            ? ["↑ " + perSecond(rate?.sent), "↓ " + perSecond(rate?.received)] : [perSecond(rate.map { $0.sent + $0.received })]
+    }
+    /// The bytes per second of now, or nil while nobody measures them: only the service does.
+    var rate: (sent: UInt64, received: UInt64)? {
+        guard controls.protection != .noService, !monitor.feed.recent.isEmpty else { return nil }
+        return MenuBarRates.current(monitor.feed.recent, now: repository.now)
     }
     private var tip: String {
         let click =
@@ -102,7 +107,8 @@ import PolicyCore
     func answer(to click: Click) -> Answer {
         guard clickSwitches else { return click == .secondary ? .openMenu : .openPanel }
         guard click == .primary, controls.canSwitch, !controls.protection.isBroken, controls.protection != .starting else { return .openPanel }
-        if controls.blockAllTraffic { return .unblock }
+        // With the switch off nothing is checked once the block has ended, and that is what has to be said.
+        if controls.blockAllTraffic { return controls.filterEnabled ? .unblock : .turnOff }
         if !controls.filterEnabled { return .turnOn }
         return alerts.queue.pending.isEmpty ? .turnOff : .answerQuestion
     }
@@ -116,9 +122,24 @@ import PolicyCore
         }
     }
 
+    /// The last denial while it is news, which counts from when the app hears of it: with no window open that is one reading of the connections
+    /// later, and the poll can put that off well past `idleFullRefresh`. One from before the reading before, or from before the app started, is
+    /// no news.
+    private var newDenial: Date? {
+        let now = repository.now
+        guard let denial = home.lastUnexpectedDenial(now: now) else { return nil }
+        let sinceLastReading = monitor.feed.connectionsReadBefore.map { denial > $0.addingTimeInterval(-MenuBarStatus.flashSeconds) } ?? false
+        guard sinceLastReading || now.timeIntervalSince(denial) < monitor.feed.idleFullRefresh + MenuBarStatus.flashSeconds else { return nil }
+        // An older one can be the last again, when the one after it was hidden. After the clock was set back `seen` says nothing.
+        if let seen, denial == seen || denial < seen && seen <= now { return nil }
+        return denial
+    }
+    /// Up to when the denials have had their moment here, for the copy of the app that replaces this one.
+    var shownUpTo: Date? { [seen, flash?.denial].compactMap(\.self).max() }
+    func alreadyShown(upTo time: Date) { seen = time }
     /// Ends the look of a new denial when its moment is over.
     func followDenials() {
-        guard let denial = home.lastUnexpectedDenial(now: repository.now), denial != seen, denial != flash?.denial else { return }
+        guard let denial = newDenial, denial != flash?.denial else { return }
         flash?.end.cancel()
         flash = (
             denial,

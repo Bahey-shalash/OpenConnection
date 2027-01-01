@@ -13,7 +13,7 @@ private let foreign = "com.example.other"
 /// `DeploymentController` (Sources/DeploymentController.swift) on in-memory ports: the activation and uninstall path of the firewall, the order
 /// of its calls, the replacement guard and what each failure reports. A step that waits on the system is driven by the fake
 /// service's answers and by `ManualClock`. Topics sit in extensions: activation here, `+Configuration` (the filter and DNS proxy
-/// configurations and DNS proxy updates), `+Daemon` (registration and the installed state) and `+Uninstall`.
+/// configurations and DNS proxy updates), `+Daemon` (registration and the installed state), `+Uninstall` and `+UninstallProblems`.
 @MainActor
 struct DeploymentControllerTests {
     let log = DeploymentCallLog()

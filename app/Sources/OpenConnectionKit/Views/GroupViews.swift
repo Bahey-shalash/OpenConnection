@@ -1,6 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import PolicyCore
+import PolicyWire
 
 // MARK: inspectors shown while no rule is selected in a group, blocklist or profile
 
@@ -24,6 +25,7 @@ struct GroupInspector: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RulesScreenModel.self) private var screen
     @Environment(ChangeHistory.self) private var history
+    @Environment(ConfigurationMirror.self) private var mirror
     let groupID: String
     @Binding var error: String?
     @State private var name = ""
@@ -32,6 +34,7 @@ struct GroupInspector: View {
     @FocusState private var typing: Bool
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var nameProblem: String? { screen.groupNameProblem(name, of: groupID) }
+    private var online: SubscriptionInfo? { mirror.subscription(forGroup: groupID) }
 
     var body: some View {
         Form {
@@ -58,17 +61,19 @@ struct GroupInspector: View {
             }.disabled(settingsStore.editingLocked)
             ProfileApplicability(groupID: groupID, error: $error)
             Section("Rules") {
-                LabeledContent("Import rules") {
-                    Menu("Choose File…") {
-                        Button("Merge, Prefer Existing") { importFile(.retainExisting) }
-                        Button("Merge, Prefer Imported") { importFile(.preferImported) }
-                        Button("Replace Existing Rules") { importFile(.replaceGroup) }
-                    }.fixedSize().disabled(settingsStore.editingLocked)
+                if repository.takesRules(groupID) {
+                    LabeledContent("Import rules") {
+                        Menu("Choose File…") {
+                            Button("Merge, Prefer Existing") { importFile(.retainExisting) }
+                            Button("Merge, Prefer Imported") { importFile(.preferImported) }
+                            Button("Replace Existing Rules") { importFile(.replaceGroup) }
+                        }.fixedSize().disabled(settingsStore.editingLocked)
+                    }
                 }
                 Button("Export Rules…") { export() }
                 Button("Delete Group", role: .destructive) {
-                    // Only a group with rules leaves something to choose.
-                    if repository.rules(inGroup: groupID).isEmpty { remove(deleteRules: true) } else { confirmDelete = true }
+                    // Only a group with rules leaves something to choose, and one from the web stops updating.
+                    if online == nil, repository.rules(inGroup: groupID).isEmpty { remove(deleteRules: true) } else { confirmDelete = true }
                 }.disabled(settingsStore.editingLocked)
             }
         }
@@ -79,11 +84,15 @@ struct GroupInspector: View {
         .onDisappear(perform: commit)
         .onChange(of: repository.groupMetadata[groupID]) { load() }
         .confirmationDialog("Delete \(repository.groupName(groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
-            Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
-            Button("Cancel", role: .cancel) {}
+            if let online {
+                ListRemovalChoices(info: online, remove: remove)
+            } else {
+                Button("Delete Group and Its Rules", role: .destructive) { remove(deleteRules: true) }
+                Button("Delete Group, Keep Rules Disabled") { remove(deleteRules: false) }
+                Button("Cancel", role: .cancel) {}
+            }
         } message: {
-            Text("Kept rules leave the group, are turned off and wait under New.")
+            Text(verbatim: online.map(ListRemovalChoices.message) ?? tr("Kept rules leave the group, are turned off and wait under New."))
         }
     }
     private func load() {
@@ -98,7 +107,12 @@ struct GroupInspector: View {
         run(tr("Rename Group")) { try repository.renameGroup(groupID, name: name, details: details) }
     }
     private func remove(deleteRules: Bool) {
-        run(tr("Delete Group"), saying: tr("Group deleted")) { try repository.deleteGroup(groupID, deleteRules: deleteRules) }
+        Task {
+            do {
+                try await BlocklistChanges.remove(
+                    groupID, withRules: deleteRules, as: tr("Delete Group"), saying: tr("Group deleted"), from: mirror, history: history)
+            } catch { self.error = errorText(error) }
+        }
     }
     private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
@@ -115,8 +129,8 @@ struct GroupInspector: View {
                 error = tr("This file holds no rules.")
                 return
             }
-            try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
-                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy)
+            try history.performImport { told in
+                _ = try screen.importRules(rules, into: groupID, named: "", strategy: strategy, told: told)
             }
         } catch { self.error = tr("Import failed: %@", errorText(error)) }
     }
@@ -202,11 +216,12 @@ struct BlocklistInspector: View {
     private var meta: GroupMetadata? { repository.groupMetadata[groupID] }
     private var enabled: Bool { repository.groups.first { $0.id == groupID }?.enabled ?? false }
     private var builtIn: BuiltInBlocklist? { meta?.builtInID.flatMap { id in BuiltInBlocklists.catalogue.first { $0.id == id } } }
-    private var kindText: String { BlocklistFacts.originText(builtIn: builtIn, kind: meta?.kind ?? .local) }
+    private var online: SubscriptionInfo? { mirror.subscription(forGroup: groupID) }
+    private var kindText: String { BlocklistFacts.originText(builtIn: builtIn, kind: meta?.kind ?? .local, online: online) }
 
     var body: some View {
         let entries = repository.rules(inGroup: groupID)
-        let count = entries.count + (mirror.partialBlocklists[groupID] ?? 0)
+        let notLoaded = mirror.partialBlocklists[groupID] ?? 0
         let isPaused = mirror.pausedLists.contains(groupID)
         Form {
             Section {
@@ -218,7 +233,7 @@ struct BlocklistInspector: View {
                 } icon: {
                     Image(systemName: builtIn != nil ? "shippingbox" : meta?.subscriptionURL != nil ? "arrow.down.circle" : "doc.text")
                 }.font(.callout).foregroundStyle(.secondary)
-                if let d = meta?.details, !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary) }
+                if let d = meta.map(BuiltInBlocklists.shownDetails), !d.isEmpty { Text(verbatim: d).foregroundStyle(.secondary) }
                 Text("Blocklist entries only block. Override one with a higher-priority allow rule.").font(.callout).foregroundStyle(.secondary)
             }
             Section("Blocking") {
@@ -231,13 +246,8 @@ struct BlocklistInspector: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(enabled && !isPaused ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
-                        Text(
-                            isPaused
-                                ? "The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list."
-                                : enabled
-                                    ? "\(count.formatted()) entries are blocked in every profile, except those below that switch it off."
-                                    : "No entry of this list is checked."
-                        ).font(.caption).foregroundStyle(.secondary)
+                        Text(verbatim: BlocklistFacts.blockingText(entries: entries, notLoaded: notLoaded, enabled: enabled, isPaused: isPaused))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).disabled(settingsStore.editingLocked)
             }
@@ -245,7 +255,7 @@ struct BlocklistInspector: View {
             Section("Details") {
                 RuleFactsGrid(facts: facts(entries))
                 SubscriptionStatusLine(groupID: groupID)
-                if let e = meta?.lastError { Banner(text: e) }
+                if let e = BlocklistFacts.problem(meta: meta, online: mirror.subscription(forGroup: groupID)) { Banner(text: e) }
             }
             Section("Actions") {
                 if let item = builtIn {
@@ -259,19 +269,27 @@ struct BlocklistInspector: View {
                 if (meta?.subscriptionURL != nil && (mirror.isRemote || lists.canDownloadLocally)) || mirror.subscription(forGroup: groupID) != nil {
                     Button(updating ? "Updating…" : "Update Now") { Task { await update() } }.disabled(updating)
                 }
-                Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
+                if BlocklistChanges.takesFiles(groupID, mirror: mirror) {
+                    Button("Import List File…", action: importing).disabled(settingsStore.editingLocked)
+                }
                 Button("Remove Blocklist", role: .destructive) {
-                    // A list that Undo cannot bring back whole is asked about first.
-                    if noWayBack == nil { remove() } else { confirmDelete = true }
+                    // A list from the web may leave its entries behind, and one that Undo cannot bring back whole goes only after a question.
+                    if online == nil, noWayBack == nil { remove(withEntries: true) } else { confirmDelete = true }
                 }.disabled(settingsStore.editingLocked)
             }
         }
         .formStyle(.grouped)
         .confirmationDialog("Remove \(repository.shortName(ofBlocklist: groupID))?", isPresented: $confirmDelete, titleVisibility: .visible) {
-            Button("Remove Blocklist", role: .destructive) { remove() }
-            Button("Cancel", role: .cancel) {}
+            if let online {
+                ListRemovalChoices(info: online, remove: remove)
+            } else {
+                Button("Remove Blocklist", role: .destructive) { remove(withEntries: true) }
+                Button("Cancel", role: .cancel) {}
+            }
         } message: {
-            if noWayBack == .partlyLoaded {
+            if let online {
+                Text(verbatim: ListRemovalChoices.message(online))
+            } else if noWayBack == .partlyLoaded {
                 Text("Only part of this list is loaded here, so Undo cannot bring it back.")
             } else {
                 Text("This removes its \(repository.rules(inGroup: groupID).count) entries.")
@@ -285,8 +303,13 @@ struct BlocklistInspector: View {
     private func reload(_ item: BuiltInBlocklist) {
         run(tr("Reload from File"), saying: tr("List read again")) { try repository.installBuiltIn(item) }
     }
-    private func remove() {
-        run(tr("Remove Blocklist"), saying: tr("Blocklist removed")) { try repository.deleteGroup(groupID, deleteRules: true) }
+    private func remove(withEntries: Bool) {
+        Task {
+            do {
+                try await BlocklistChanges.remove(
+                    groupID, withRules: withEntries, as: tr("Remove Blocklist"), saying: tr("Blocklist removed"), from: mirror, history: history)
+            } catch { self.error = errorText(error) }
+        }
     }
     private func run(_ name: String, saying: String? = nil, _ change: () throws -> Void) {
         do {
@@ -297,7 +320,7 @@ struct BlocklistInspector: View {
     private func facts(_ entries: RuleList) -> [(String, String)] {
         BlocklistFacts.rows(
             entries: entries, meta: meta, builtIn: builtIn, notLoaded: mirror.partialBlocklists[groupID],
-            isPaused: mirror.pausedLists.contains(groupID), metadata: repository.ruleMetadata)
+            isPaused: mirror.pausedLists.contains(groupID), online: mirror.subscription(forGroup: groupID), metadata: repository.ruleMetadata)
     }
 
     private func update() async {
@@ -305,12 +328,7 @@ struct BlocklistInspector: View {
             updating = true
             defer { updating = false }
             do {
-                let r = try await mirror.updateSubscription(info, force: false)
-                repository.updateGroupMetadata(groupID) {
-                    $0.lastChecked = repository.now
-                    $0.lastError = r.outcome == .failed ? SubscriptionText.outcome(r) : nil
-                }
-                history.say(SubscriptionText.outcome(r))
+                history.say(SubscriptionText.outcome(try await mirror.updateSubscription(info, force: false)))
             } catch { self.error = errorText(error) }
             return
         }
@@ -364,12 +382,14 @@ struct ProfileInspector: View {
                     Toggle(
                         "Active", isOn: Binding(get: { repository.activeProfileID == profileID }, set: { on in controls.activateProfile(on ? profileID : nil) })
                     )
+                    .disabled(!settingsStore.settings.security.allowProfileSwitching)
                     Picker(
                         "Apps you have not decided about",
                         selection: Binding(get: { profile.mode }, set: { m in run(tr("Change Profile")) { try profiles.setMode(m, for: profileID) } })
                     ) {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                     }
+                    .disabled(settingsStore.editingLocked)
                 }
                 Section("Turns On by Itself on These Networks") {
                     if profile.networks.isEmpty { Text("No networks assigned.").foregroundStyle(.secondary) }
@@ -383,15 +403,19 @@ struct ProfileInspector: View {
                             } label: {
                                 Image(systemName: "minus.circle")
                             }.buttonStyle(.borderless).named(tr("Remove Network"), for: SettingsText.networkMatchLine(n))
+                                .disabled(settingsStore.editingLocked)
                         }
                     }
-                    HStack {
-                        TextField("Wi-Fi name", text: $newSSID).onSubmit(addWiFi)
-                        Button("Add Wi-Fi", action: addWiFi).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                    Group {
+                        HStack {
+                            TextField("Wi-Fi name", text: $newSSID).onSubmit(addWiFi)
+                            Button("Add Wi-Fi", action: addWiFi).disabled(newSSID.trimmingCharacters(in: .whitespaces).isEmpty)
+                        }
+                        ProfileVPNFields { vpn in
+                            run(tr("Add Network")) { try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: vpn), to: profileID) }
+                        }
                     }
-                    ProfileVPNFields { vpn in
-                        run(tr("Add Network")) { try profiles.addNetwork(NetworkMatch(vpnRemoteHostname: vpn), to: profileID) }
-                    }
+                    .disabled(settingsStore.editingLocked)
                     Text("Automatic switching needs Location Services for Wi-Fi names and is controlled in Settings under Profiles.").font(.caption)
                         .foregroundStyle(.secondary)
                     Button("Profile Settings…") { navigator.showSettings(.profiles) }.buttonStyle(.link)

@@ -168,7 +168,7 @@ struct DoHSessionCacheTests {
         #expect(sessions.count == 2, "the idle session was invalidated, so its connection is closed")
     }
 
-    @Test("a session that slept and one from before a network change are replaced", arguments: ["sleep", "network change"])
+    @Test("a session that slept and one from before a network change are replaced", arguments: ["sleep", "sleep, then the clock set back", "network change"])
     func anOutdatedSessionIsReplaced(event: String) async throws {
         CountingURLProtocol.reset(answer)
         let sessions = SessionCounter()
@@ -176,7 +176,11 @@ struct DoHSessionCacheTests {
         defer { transport.closeConnections() }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         await clock.waitForSleepers(1)  // the session's idle timer
-        if event == "sleep" { clock.setWallClock(to: clock.now().addingTimeInterval(3600)) } else { transport.networkChanged() }
+        switch event {
+        case "network change": transport.networkChanged()
+        case "sleep": clock.setWallClock(to: clock.now().addingTimeInterval(3600))
+        default: clock.setWallClock(to: clock.now().addingTimeInterval(-3600))
+        }
         _ = try await transport.exchange(queryPacket(), endpoint: try endpoint(), timeout: 5)
         #expect(sessions.count == 2)
     }
@@ -213,5 +217,30 @@ struct DoHSessionCacheTests {
         held.signal()
         #expect(try await transport.exchange(queryPacket(id: 2), endpoint: try endpoint(), timeout: 5) == queryPacket(id: 2, response: true))
         #expect(sessions.count == 1)
+    }
+
+    /// Until TCP gave the dead connection up, every lookup failed after its full time.
+    @Test("a session on which nothing came back for a whole query is replaced, one that is only slow is not", arguments: [5, 2])
+    func aSilentSessionIsReplaced(wait: TimeInterval) async throws {
+        let held = DispatchSemaphore(value: 0)
+        CountingURLProtocol.reset { number in
+            if number == 2 { _ = held.wait(timeout: .now() + 10) }
+            return queryPacket(id: 0, response: true)
+        }
+        let sessions = SessionCounter()
+        let transport = transport(sessions: sessions)
+        defer { transport.closeConnections() }
+        let shared = try endpoint()
+        _ = try await transport.exchange(queryPacket(id: 1), endpoint: shared, timeout: 5)
+        let second = Task { try await transport.exchange(queryPacket(id: 2), endpoint: shared, timeout: wait) }
+        await until("the second query to reach the server") { CountingURLProtocol.requests == 2 }
+        clock.advance(by: wait)
+        await #expect(throws: ResolverError.timeout) { try await second.value }
+        held.signal()
+        _ = try await transport.exchange(queryPacket(id: 3), endpoint: shared, timeout: 5)
+        #expect(sessions.count == (wait == 5 ? 2 : 1))
+        clock.advance(by: 5)
+        _ = try await transport.exchange(queryPacket(id: 4), endpoint: shared, timeout: 5)
+        #expect(sessions.count == (wait == 5 ? 2 : 1), "it answered, so time alone does not end it")
     }
 }

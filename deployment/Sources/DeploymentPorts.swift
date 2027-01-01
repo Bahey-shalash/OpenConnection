@@ -111,6 +111,8 @@ struct DNSProxyConfiguration {
     /// Whether the job was registered from another description than the one in this app. macOS reads the description when the daemon is
     /// registered and never again, so an update of the app does not bring a new one into force.
     var isOutdated: Bool { get }
+    /// Keeps this app's description as the one the job was registered from. For a registration that macOS has just taken.
+    func rememberRegisteredJob()
     /// Set while the job is taken out of macOS's list to be put in again, and kept over launches: an app that ends in between finishes it.
     var isBeingRenewed: Bool { get set }
     func unregister() async throws

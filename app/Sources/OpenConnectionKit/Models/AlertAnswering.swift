@@ -16,6 +16,10 @@ struct AlertAnswer: Equatable {
     /// The rule covers the app with every helper, not only the one that asked (the deny-any-connection panel).
     var everyHelper = false
     var origin = Origin.person
+    /// What the answer counts for, when that is not what is chosen in the question: the timer has its own.
+    var choice: AlertChoice?
+    /// Whom the answer is about.
+    func subject(of request: AlertRequest) -> String { everyHelper ? request.processName : request.whoAsks }
     var isAutomatic: Bool { origin != .person }
     var sendsRule: Bool { if case .timer(let sends) = origin { sends } else { true } }
 }
@@ -29,7 +33,8 @@ struct AlertAnswer: Equatable {
         /// The source no longer knows this alert, and it left the queue.
         case stale(String)
         /// The alert was answered and left the queue. `storedID` is the saved rule's, which the service may have named itself.
-        case answered(String, rule: Rule?, storedID: String?)
+        /// `unsaved` says why a rule that was to be saved was not.
+        case answered(String, rule: Rule?, storedID: String?, unsaved: String? = nil)
     }
     private let context: AlertContext
     private let queue: AlertQueue
@@ -40,27 +45,35 @@ struct AlertAnswer: Equatable {
 
     func send(_ answer: AlertAnswer, for request: AlertRequest, pathOnly: Bool) async -> Outcome {
         var rule: Rule?
+        // What is chosen may change while the answer is on its way, and what counts is what was sent.
+        let choice = answer.choice ?? queue.choice
         do {
             if answer.sendsRule {
                 rule = try AlertRuleBuilder.rule(
-                    for: request, action: answer.action, choice: queue.choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
+                    for: request, action: answer.action, choice: choice, activeProfileID: context.activeProfileID(), now: context.clock.now(),
                     priority: answer.priority, pathOnly: pathOnly, automatic: answer.isAutomatic, ownerUserID: context.sessionUserID(),
                     everyHelper: answer.everyHelper)
+                if let asking = request.askRuleID.flatMap({ (context.authoring as? RuleRepository)?.rule($0) }) {
+                    rule = rule.map { AlertRuleBuilder.named($0, like: asking) }
+                }
             }
         } catch {
             return .kept(tr("%@ Choose another duration, or change what your answer counts for.", errorText(error)))
         }
-        return request.isLate ? sendLate(answer, for: request, rule: rule) : await sendNow(answer, for: request, rule: rule, pathOnly: pathOnly)
+        let approved = AlertRuleBuilder.approval(for: choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
+        return request.isLate
+            ? sendLate(answer, for: request, rule: rule, approved: approved)
+            : await sendNow(answer, for: request, rule: rule, approved: approved, pathOnly: pathOnly)
     }
     /// The program waits: the answer goes to the service, with the rule when it keeps rules itself.
-    private func sendNow(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, pathOnly: Bool) async -> Outcome {
+    private func sendNow(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, approved: Bool, pathOnly: Bool) async -> Outcome {
         let source = context.source
         let serviceStores = await source?.storesRules(for: request) ?? false
         var outcome = PromptOutcome()
         do {
             if let source {
                 // An app known by its location only has no signature to check later.
-                let stored = serviceStores ? rule : nil
+                let stored = serviceStores && !context.editingLocked ? rule : nil
                 outcome = try await source.respond(to: request, action: answer.action, rule: stored, rememberIdentity: stored.map { _ in !pathOnly })
             }
         } catch {
@@ -72,49 +85,64 @@ struct AlertAnswer: Equatable {
             return .kept(Self.describe(error, serviceStores: serviceStores && rule != nil))
         }
         queue.remove([request.id])
-        var message =
-            answer.action == .allow
-            ? tr("Allowed %@ to %@.", request.processName, request.displayHost)
-            : tr("Blocked %@ from connecting to %@.", request.processName, request.displayHost)
+        var message = Self.said(answer, about: request)
         var storedID: String?
+        var unsaved: String?
         if let rule {
-            let kept = keep(rule, of: answer, serviceStores: serviceStores, outcome: outcome)
+            let kept = keep(rule, from: request, approved: approved, serviceStores: serviceStores, outcome: outcome)
             message += " " + kept.text
             storedID = kept.ruleID
+            if !kept.saved { unsaved = kept.text }
         }
-        return .answered(message, rule: rule, storedID: storedID)
+        return .answered(message, rule: rule, storedID: storedID, unsaved: unsaved)
     }
     /// Nobody waits for this answer any more, so all it can be is a rule.
-    private func sendLate(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?) -> Outcome {
+    private func sendLate(_ answer: AlertAnswer, for request: AlertRequest, rule: Rule?, approved: Bool) -> Outcome {
         guard let rule, let authoring = context.authoring else { return .kept(tr("The app gave up waiting. Choose how long your answer should last.")) }
-        let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
         do {
             var saved: Rule?
-            try context.recording(tr("Answer")) { saved = try authoring.add(rule, approved: approved) }
+            try context.recording(tr("Answer")) { saved = try authoring.add(Self.rules(for: rule, from: request), approved: approved).first }
             queue.remove([request.id])
-            let text =
-                answer.action == .allow
-                ? tr("%@ can connect to %@ from its next try on.", request.processName, request.displayHost)
-                : tr("%@ stays blocked from connecting to %@.", request.processName, request.displayHost)
-            return .answered(text, rule: rule, storedID: saved?.id)
+            return .answered(Self.said(answer, about: request), rule: rule, storedID: saved?.id)
         } catch { return .kept(tr("The rule was not saved: %@", errorText(error))) }
     }
+    /// What an answer that counted did.
+    private static func said(_ answer: AlertAnswer, about request: AlertRequest) -> String {
+        let (app, place) = (answer.subject(of: request), request.displayHost)
+        return switch (request.direction == .incoming, request.isLate, answer.action == .allow) {
+        case (false, false, true): tr("Allowed %@ to %@.", app, place)
+        case (false, false, false): tr("Blocked %@ from connecting to %@.", app, place)
+        case (false, true, true): tr("%@ can connect to %@ from its next try on.", app, place)
+        case (false, true, false): tr("%@ stays blocked from connecting to %@.", app, place)
+        case (true, false, true): tr("Allowed %@ to accept a connection from %@.", app, place)
+        case (true, false, false): tr("Blocked %@ from accepting a connection from %@.", app, place)
+        case (true, true, true): tr("%@ can accept connections from %@ from the next try on.", app, place)
+        case (true, true, false): tr("%@ stays blocked from accepting connections from %@.", app, place)
+        }
+    }
+    /// A block of a developer's program is two rules, here as in the service.
+    private static func rules(for rule: Rule, from request: AlertRequest) -> [Rule] {
+        RulePair.rules(for: rule, path: request.processPath, helperPath: request.helperPath)
+    }
     /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text, and the saved rule's ID.
-    private func keep(_ rule: Rule, of answer: AlertAnswer, serviceStores: Bool, outcome: PromptOutcome) -> (text: String, ruleID: String?) {
-        let approved = AlertRuleBuilder.approval(for: queue.choice, automatic: answer.isAutomatic, markNewRulesUnapproved: context.markNewRulesUnapproved())
-        guard serviceStores else {
+    private func keep(_ rule: Rule, from request: AlertRequest, approved: Bool, serviceStores: Bool, outcome: PromptOutcome)
+        -> (text: String, ruleID: String?, saved: Bool)
+    {
+        guard serviceStores, !context.editingLocked else {
             do {
                 var saved: Rule?
-                try context.recording(tr("Answer")) { saved = try context.authoring?.add(rule, approved: approved) }
-                return (approved ? tr("Rule saved.") : tr("Rule saved. It waits under New until you have looked at it."), saved?.id)
-            } catch { return (tr("Your answer was applied once, but the rule was not saved: %@", errorText(error)), nil) }
+                try context.recording(tr("Answer")) {
+                    saved = try context.authoring?.add(Self.rules(for: rule, from: request), approved: approved).first
+                }
+                return (approved ? tr("Rule saved.") : tr("Rule saved. It waits under New until you have looked at it."), saved?.id, true)
+            } catch { return (tr("Your answer was applied once, but the rule was not saved: %@", errorText(error)), nil, false) }
         }
         var message =
             outcome.ruleStored
             ? tr("Rule saved by the service.") : tr("The service answered but did not store the rule: %@.", outcome.ruleError ?? tr("unknown reason"))
         if outcome.ruleStored, let id = outcome.ruleID, !approved { context.authoring?.markUnapprovedWhenSeen(id) }
         if outcome.ruleStored, let kept = outcome.codeRequirementsStored, !kept.isEmpty { message += " " + tr("The app's signature was remembered.") }
-        return (message, outcome.ruleStored ? outcome.ruleID : nil)
+        return (message, outcome.ruleStored ? outcome.ruleID : nil, outcome.ruleStored)
     }
     /// A readable message for a failed answer. A rejected rule leaves the prompt pending, so say so.
     static func describe(_ error: any Error, serviceStores: Bool) -> String {

@@ -38,7 +38,7 @@ struct PolicyFileCommandTests {
 
         write("ads.example\n")
         let less = await run("f/policy.json", "--diff")
-        #expect(less.out.contains("1 names no longer blocked by any list"), "\(less.out)")
+        #expect(less.out.contains("1 name no longer blocked by any list"), "\(less.out)")
         #expect(less.out.contains("--allow-unblocking"))
         let refused = await run("f/policy.json", "--apply", code(less))
         #expect(refused.status == 1 && refused.err.contains("--allow-unblocking"), "\(refused.err)")
@@ -104,12 +104,26 @@ struct PolicyFileCommandTests {
         #expect(json.out.contains("\"newlyBlocked\"") && json.out.contains("\"unblocks\" : false"), "\(json.out)")
     }
 
+    @Test("a history too long to read whole is not reported as holding nothing that would be blocked")
+    func aLongHistoryIsNotSaidToBeReadWhole() async {
+        write()
+        func row(_ host: String, seen: Int64) -> TrafficDestinationRow {
+            TrafficDestinationRow(
+                process: "/usr/bin/curl", host: host, firstSeen: seen, lastSeen: seen, connections: 1, allowed: 1, denied: 0, bytesIn: 0, bytesOut: 0)
+        }
+        service.destinations = (0..<5_000).map { row("h\($0).fine.example", seen: 1_799_999_000) }
+        #expect(await run("f/policy.json", "--diff").out.contains("Nothing in the last 7 days of history would have been blocked"))
+        service.destinations?.append(row("x.tracker.example", seen: 1_799_990_000))
+        let diff = await run("f/policy.json", "--diff")
+        #expect(!diff.out.contains("Nothing in the last 7 days") && diff.out.contains("only the latest 5000"), "\(diff.out)\(diff.err)")
+    }
+
     @Test("names that an allow rule covers too are said, with the rule")
     func namesAnAllowRuleCoversAreSaid() async {
         write()
         service.configuration.policy.rules.append(Rule(id: "mine", action: .allow, destination: Destination(.host, "ok.ads.example")))
         let diff = await run("f/policy.json", "--diff")
-        #expect(diff.out.contains("1 names that an allow rule covers too") && diff.out.contains("ok.ads.example (rule mine)"), "\(diff.out)\(diff.err)")
+        #expect(diff.out.contains("1 name that an allow rule covers too") && diff.out.contains("ok.ads.example (rule mine)"), "\(diff.out)\(diff.err)")
         #expect(await run("f/policy.json", "--diff", "--json").out.contains("\"alsoAllowedByRules\""))
     }
 
@@ -137,6 +151,20 @@ struct PolicyFileCommandTests {
         #expect(twice.status == 0 && files["twice/ads.txt"] != nil, "a list named twice is written once: \(twice.err)")
     }
 
+    @Test("an exported list holds no public suffix, which a list file refuses")
+    func anExportLeavesPublicSuffixesOut() async {
+        service.configuration.policy.groups?.append(RuleGroup(id: "imported", isBlocklist: true, name: "Imported"))
+        for (id, name) in [("s1", "co.uk"), ("s2", "tracker.example")] {
+            var rule = Rule(id: id, action: .deny, destination: Destination(.domain, name))
+            rule.groupID = "imported"
+            service.configuration.policy.rules.append(rule)
+        }
+        let export = await run("out/policy.json", "--export", "--list", "imported")
+        #expect(export.status == 0 && export.err.contains("1 name that a list file cannot hold"), "\(export.err)")
+        #expect(await run("out/policy.json").status == 0, "the folder just written can be read")
+        #expect(await run("out/policy.json", "--name", "shop.co.uk").out.contains("No list of the folder blocks"))
+    }
+
     @Test("a name that gets through only in a profile needs the same agreement")
     func aNameThatGetsThroughInAProfileNeedsAgreement() async {
         write()
@@ -147,7 +175,7 @@ struct PolicyFileCommandTests {
         service.configuration.policy.rules += BlocklistParser.rules(for: ["tracker.example"], groupID: "other")
         write("ads.example\n")
         let diff = await run("f/policy.json", "--diff")
-        #expect(diff.out.contains("1 names that get through where the lists that still have them are off"), "\(diff.out)\(diff.err)")
+        #expect(diff.out.contains("1 name that gets through where the lists that still have it are off"), "\(diff.out)\(diff.err)")
         #expect(!diff.out.contains("no longer blocked by any list"), "\(diff.out)")
         #expect(await run("f/policy.json", "--apply", code(diff)).err.contains("--allow-unblocking"))
         #expect(names.count == 2)
@@ -158,7 +186,7 @@ struct PolicyFileCommandTests {
     func aPublicSuffixIsNamedBeforeAnythingIsApproved() async {
         write("ads.example\nco.uk\n")
         let check = await run("f/policy.json")
-        #expect(check.out.contains("1 names") && check.out.contains("line 2: co.uk would block every site under it"), "\(check.out)")
+        #expect(check.out.contains("1 name") && check.out.contains("line 2: co.uk would block every site under it"), "\(check.out)")
         let diff = await run("f/policy.json", "--diff")
         #expect(diff.out.contains("line 2: co.uk would block every site under it"), "\(diff.out)")
         #expect(await run("f/policy.json", "--apply", code(diff)).status == 0)

@@ -80,6 +80,24 @@ import Testing
         #expect(repository.rule("a")?.enabled != false)
     }
 
+    @Test("a new group that something else has changed meanwhile keeps its name when it stays")
+    func aGroupThatStaysKeepsItsName() throws {
+        let group = try history.perform("New Rule Group") { try repository.addGroup(name: "Work") }
+        try repository.setGroupEnabled(false, groupID: group.id)
+        history.undo()
+        #expect(repository.groups.map(\.id) == [group.id])
+        #expect(repository.groupMetadata[group.id]?.name == "Work")
+    }
+
+    @Test("the name of a list that undo takes away is free again, also when the list was looked at since")
+    func aListThatGoesFreesItsName() throws {
+        func importAds() throws -> String { try repository.importList(Data("ads.example.com".utf8), fileName: "Ads.txt").groupID }
+        let id = try history.perform("Import List File", importAds)
+        repository.updateGroupMetadata(id) { $0.lastError = "offline" }
+        history.undo()
+        #expect(try repository.groups.isEmpty && repository.groupName(importAds()) == "Ads")
+    }
+
     @Test("a profile comes back and is active again when it was")
     func profileComesBackAndIsActiveAgain() throws {
         try repository.addProfile(Profile(id: "p", name: "Travel"))
@@ -89,6 +107,30 @@ import Testing
         history.undo()
         #expect(repository.profiles.map(\.name) == ["Travel"])
         #expect(repository.activeProfileID == "p")
+    }
+
+    @Test("taking back a new profile that was turned on since leaves no profile on")
+    func takingBackANewProfileTurnsItOff() throws {
+        let profiles = ProfileController(store: graph.store)
+        let work = try history.perform("New Profile") { try profiles.create(name: "Work") }
+        try profiles.activate(work.id)
+        history.undo()
+        #expect(repository.profiles.isEmpty)
+        #expect(repository.activeProfileID == nil)
+    }
+
+    @Test("a rule that says it is on is the one that says nothing, and one switched off meanwhile is not", arguments: [true, false])
+    func aRuleThatSaysItIsOnIsTheSame(on: Bool) throws {
+        try history.perform("Edit Rule") {
+            var rule = try #require(repository.rule("a"))
+            rule.action = .allow
+            try repository.update(rule)
+        }
+        var stored = try #require(repository.rule("a"))
+        stored.enabled = on
+        try repository.update(stored)
+        history.undo()
+        #expect(repository.rule("a")?.action == (on ? .deny : .allow))
     }
 
     @Test("what others changed in the meantime stays")
@@ -180,8 +222,12 @@ import Testing
     @Test("after the whole configuration was replaced nothing old can come back")
     func nothingOldComesBackAfterAReplacement() throws {
         let backup = try repository.exportBackup()
+        let options = LSBackupExportOptions(exportDate: repository.now, includeCloneExtensions: true, additionalUserIDs: [getuid()])
+        let file = try LSBackup.export(repository.configuration, options: options).data
+        let restored = try LSBackup.import(file, options: LSBackupImportOptions(now: repository.now))
         let replacements: [() throws -> Void] = [
-            { try repository.replace(with: Policy(rules: [Rule(id: "strict", action: .deny)])) }, { try repository.importBackup(backup) }
+            { try repository.replace(with: Policy(rules: [Rule(id: "strict", action: .deny)])) }, { try repository.importBackup(backup) },
+            { try repository.restoreBackup(restored) }
         ]
         for replace in replacements {
             let id = try #require(ids().first)

@@ -43,11 +43,12 @@ struct PolicyFileSheet: View {
                 }
             }
             .transition(.opacity)
+            // A file that cannot be read may name several lists and what is wrong with each.
             if let problem = model.problem { ProblemText(problem) }
             Spacer(minLength: 0)
             HStack { buttons }
         }
-        .padding(Theme.Spacing.pt20).frame(width: 540, height: model.page == .review ? 560 : 170)
+        .padding(Theme.Spacing.pt20).frame(width: 540).frame(minHeight: 170).frame(height: model.page == .review ? 560 : nil)
         .motion(.standard, value: model.page).motion(.standard, value: model.problem)
         .interactiveDismissDisabled(model.approving)
         .onAppear {
@@ -114,7 +115,11 @@ struct PolicyFileReviewView: View {
                 } else {
                     NameSection("Newly blocked", plan.newlyBlocked)
                     NameSection("Used in the last week and blocked from now on", review.recentlyUsed ?? [], tint: Theme.ask)
-                    if review.recentlyUsed == nil { Note("There is no history to show which sites you use would be blocked.") }
+                    if review.recentlyUsed == nil {
+                        Note("There is no history to show which sites you use would be blocked.")
+                    } else if !review.readWholeHistory {
+                        Note("The last week's history is too long to read whole, so only its latest part was looked at.")
+                    }
                     NameSection("No longer blocked", plan.newlyUnblocked, tint: Theme.deny)
                     NameSection("No longer blocked in some profiles", plan.partlyUnblocked, tint: Theme.deny)
                     NameSection("Also allowed by one of your rules", review.alsoAllowed)
@@ -275,8 +280,8 @@ struct RuleImportSheet: View {
                 ValueRow("Into") {
                     Picker("Into", selection: $target.moving(.standard)) {
                         Text("A New Group").tag(String?.none)
-                        ForEach(repository.shownRuleGroups, id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
-                    }.labelsHidden().fixedSize()
+                        ForEach(repository.groupsTakingRules(), id: \.id) { Text(repository.groupName($0.id)).tag(String?.some($0.id)) }
+                    }.fitsItsRow().labelsHidden()
                 }
                 if target != nil {
                     ValueRow("Rules that are there already") {
@@ -297,8 +302,8 @@ struct RuleImportSheet: View {
     }
     private func take() {
         do {
-            let group = try history.perform(tr("Import Rules"), saying: tr("%lld rules imported", count: rules.count)) {
-                try screen.importRules(rules, into: target, named: name, strategy: strategy)
+            let group = try history.performImport { told in
+                try screen.importRules(rules, into: target, named: name, strategy: strategy, told: told)
             }
             onImported(group)
             dismiss()

@@ -3,6 +3,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PortsTestSupport
 import ProcessIdentityBoundary
 import Testing
 
@@ -55,7 +56,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func sourceFollowsTheServiceAcrossSwitchesWithoutARestart() async throws {
         let rig = try await profileRig()
         defer { rig.listener.invalidate() }
-        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { source.invalidate() }
         let none = try await source.currentState().activeProfile
         #expect(none == nil)
@@ -71,7 +72,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func theServiceSaysWhenItsSettingsChanged() async throws {
         let rig = try await profileRig()
         defer { rig.listener.invalidate() }
-        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { source.invalidate() }
         #expect(try await source.currentState().settingsRevision == nil)
         rig.profiles.settingsChanged(to: 7)
@@ -91,7 +92,7 @@ extension XPCDNSObservationSinkIntegrationTests {
             dns: nil, proxySettings: { slot.value })
         listener.activate()
         defer { listener.invalidate() }
-        let source = XPCDNSObservationSink(endpoint: listener.listener.endpoint, daemonPin: pin, requestTimeout: 2)
+        let source = XPCDNSObservationSink(endpoint: listener.listener.endpoint, daemonPin: pin, clock: ManualClock())
         defer { source.invalidate() }
         await #expect(throws: (any Error).self, "nothing stored yet must not look like settings") { _ = try await source.storedProxySettings() }
         slot.value = json
@@ -103,7 +104,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func watcherSwitchesTheRunningRouterWhenTheServiceProfileChanges() async throws {
         let rig = try await profileRig()
         defer { rig.listener.invalidate() }
-        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { source.invalidate() }
         let router = DNSRoutedUpstream(table: DNSRoutingTable(base: .system), activeProfile: "home", systemResolvers: nil) { _, _ in
             throw DNSRoutingError.noSystemResolver
@@ -126,7 +127,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func unavailableServiceKeepsTheLastProfileInsteadOfClearingIt() async throws {
         let rig = try await profileRig(withProvider: false)
         defer { rig.listener.invalidate() }
-        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let source = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { source.invalidate() }
         await #expect(throws: DNSProxyError.serviceUnavailable, "a service without a profile source must not answer 'no profile'") {
             _ = try await source.currentState()

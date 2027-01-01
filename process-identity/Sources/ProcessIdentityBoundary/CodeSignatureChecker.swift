@@ -238,7 +238,8 @@ public final class CodeSignatureChecker: @unchecked Sendable {
             size: (attributes[.size] as? NSNumber)?.uint64Value ?? 0, modified: attributes[.modificationDate] as? Date,
             inode: (attributes[.systemFileNumber] as? NSNumber)?.uint64Value ?? 0)
     }
-    private func fresh(_ computedAt: Date) -> Bool { clock.now().timeIntervalSince(computedAt) < timeToLive }
+    /// A clock that was set back makes an entry old, not eternal.
+    private func fresh(_ computedAt: Date) -> Bool { (0..<timeToLive).contains(clock.now().timeIntervalSince(computedAt)) }
 
     /// The cached outcome for `key` while the file at `path` is unchanged and the entry fresh, else `compute()`, remembered.
     private func memoized(key: String, path: String, _ compute: () -> RequirementOutcome) -> RequirementOutcome {

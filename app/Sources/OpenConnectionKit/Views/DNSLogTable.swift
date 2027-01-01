@@ -16,7 +16,7 @@ struct DNSLogTable: View {
     var body: some View {
         list.accessibilityLabel("Lookups")
             .contextMenu(forSelectionType: UInt64.self) { menu($0) }
-            .onCopyCommand { dns.selection.isEmpty ? [] : [NSItemProvider(object: dns.copyLines(dns.selection) as NSString)] }
+            .onCopyCommand { dns.copied.map { [NSItemProvider(object: $0 as NSString)] } ?? [] }
             .onHover { pointerOnList = $0 }
             .replaced(when: rows.isEmpty) { nothingToShow }
             .overlay(alignment: .top) { newEntries }
@@ -55,8 +55,8 @@ struct DNSLogTable: View {
 
     @TableColumnBuilder<DNSLogRow, KeyPathComparator<DNSLogRow>> private var columns: some TableColumnContent<DNSLogRow, KeyPathComparator<DNSLogRow>> {
         TableColumn("Time", value: \.time) { r in
-            Text(r.time.formatted(.dateTime.hour().minute().second())).monospacedDigit()
-        }.width(64)
+            Text(verbatim: Self.timeText(r.time)).monospacedDigit().lineLimit(1).help(Text(verbatim: r.time.formatted(date: .abbreviated, time: .standard)))
+        }.width(min: 64, ideal: 64, max: 150)
         TableColumn("Site", value: \.name) { r in
             let e = r.entry
             Text(verbatim: e.name).lineLimit(1).truncationMode(.middle).help(Text(verbatim: "\(e.name) (\(e.queryType))"))
@@ -82,7 +82,7 @@ struct DNSLogTable: View {
         }.width(min: 90, ideal: 130)
         TableColumn("Details") { r in
             let e = r.entry
-            let text = blockedText(e) ?? e.message ?? e.answerSummary ?? ""
+            let text = Self.blockedText(e, in: repository) ?? e.details
             Text(verbatim: text).lineLimit(1).help(text)
         }
     }
@@ -128,10 +128,15 @@ struct DNSLogTable: View {
         dns.showNew()
         scrollToNewest += 1
     }
+    /// The log goes back further than today when the page was open before, and then the day matters more than the second.
+    static func timeText(_ time: Date) -> String {
+        guard Calendar.current.isDateInToday(time) else { return time.formatted(date: .numeric, time: .shortened) }
+        return time.formatted(.dateTime.hour().minute().second())
+    }
     /// "Blocked by Analytics SDKs (*.google-analytics.com)": the list and rule, by name where they still exist.
-    private func blockedText(_ e: DNSLogEntry) -> String? {
+    static func blockedText(_ e: DNSLogEntry, in repository: RuleRepository) -> String? {
         guard e.outcome == .blocked else { return nil }
-        let group = e.groupID.flatMap { id in repository.groups.first { $0.id == id }?.name }
+        let group = e.groupID.flatMap { id in repository.groups.contains { $0.id == id } ? repository.groupName(id) : nil }
         let rule = e.ruleID.flatMap { repository.rule($0) }.map(RuleSummary.describe)
         return tr("Blocked by %@", [group, rule].compactMap { $0 }.joined(separator: ": ").nonEmptyOr(tr("a block rule")))
     }

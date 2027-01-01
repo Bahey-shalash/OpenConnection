@@ -54,15 +54,19 @@ public struct ChartWindow: Codable, Equatable, Sendable {
         let gaps = zip(pts, pts.dropFirst()).map { $1.date.timeIntervalSince($0.date) }.filter { $0 > 0 }
         return gaps.min() ?? 60
     }
-    /// "Last 1 hour, 16 minutes": the time the visible bars cover.
-    public static func spanText(_ pts: [ChartPoint], range: MonitorRange) -> String {
+    /// "Last 1 hour, 16 minutes": the time the visible bars cover. Paged back they are not the last ones, so their dates stand there. All bars
+    /// together are the range: it begins inside the first one, so their widths add up to a little more.
+    public static func spanText(_ pts: [ChartPoint], range: MonitorRange, atNewest: Bool = true) -> String {
         guard let first = pts.first, let last = pts.last else { return range.title }
         let step = step(pts)
+        if !atNewest { return (first.date..<last.date.addingTimeInterval(step)).formatted(date: .abbreviated, time: .shortened) }
+        let span = last.date.timeIntervalSince(first.date) + step
+        if span >= range.seconds ?? MonitorAggregator.longestSeries { return range.title }
         let f = DateComponentsFormatter()
         f.unitsStyle = .full
         f.allowedUnits = [.day, .hour, .minute, .second]
         f.maximumUnitCount = 2
-        guard let text = f.string(from: max(step, last.date.timeIntervalSince(first.date) + step)) else { return range.title }
+        guard let text = f.string(from: span) else { return range.title }
         return tr("Last %@", text)
     }
 }

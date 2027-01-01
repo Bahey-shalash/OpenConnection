@@ -142,4 +142,17 @@ struct ServiceTickerTests {
         #expect(await hub.secondsUntilDue() == TrafficStatsHub.buildSaveDelay)
         await ticker.stop()
     }
+
+    @Test("a build that waits is written with the next tick after the clock was set back, not when it has caught up")
+    func aClockSetBack() async throws {
+        let clock = MutableClock()
+        let scratch = ScratchFolder("builds")
+        let hub = try TrafficStatsHub(
+            directory: try scratch.privateDirectory(), key: SymmetricKey(size: .bits256), durable: false, clock: clock.clock)
+        #expect(hub.builds.note(program: "/bin/a", codeHash: Data([1]), at: Int64(clock.now.timeIntervalSince1970)))
+        clock.manual.setWallClock(to: clock.now.addingTimeInterval(-86_400))
+        #expect(await hub.secondsUntilDue() == TrafficStatsHub.buildSaveDelay)
+        await hub.saveBuilds(at: clock.now)
+        #expect(await hub.secondsUntilDue() == nil, "nothing wakes the service any more")
+    }
 }

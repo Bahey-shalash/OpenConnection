@@ -15,6 +15,9 @@ struct RulesSection: View {
     /// Search text asked for from elsewhere, for the rules list to take.
     @Binding var searchRequest: String?
     var newGroup: () -> Void
+    /// Shows all rules instead of what is gone. Not through `scope`: that is a step the person took, and Back would lead to the gone page again.
+    var leave: () -> Void
+    @State private var counts = KeptCounts()
     /// Whether the list on screen has its own capsule.
     private var hasCapsule: Bool { RuleSidebarItem.everyday.contains(scope) || scope == .proposed }
 
@@ -23,28 +26,13 @@ struct RulesSection: View {
             HStack(spacing: 6) {
                 ForEach(RuleSidebarItem.everyday) { item in scopeButton(item) }
                 if scope == .proposed || !repository.proposals.isEmpty { scopeButton(.proposed).transition(.card) }
-                Menu {
-                    Section("Show") {
-                        ForEach(RuleSidebarItem.furtherViews) { item in Button(item.title) { scope = item } }
-                    }
-                    Section("Rule Groups") {
-                        ForEach(repository.shownRuleGroups, id: \.id) { g in Button(repository.groupName(g.id)) { scope = .group(g.id) } }
-                        Button("New Rule Group…", action: newGroup).disabled(settingsStore.editingLocked)
-                    }
-                    Section("Review") {
-                        ForEach(MaintenanceKind.allCases) { k in Button(RuleSidebarItem.maintenance(k).title) { scope = .maintenance(k) } }
-                    }
-                    Section("Suggestions from Questions") {
-                        ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
-                    }
-                } label: {
-                    Text(verbatim: hasCapsule ? tr("More") : rulesScreen.title(scope))
+                // Whole while there is room. A name longer than that is shortened: it would squeeze the buttons beside it to nothing.
+                ViewThatFits(in: .horizontal) {
+                    more.fixedSize()
+                    more
                 }
-                .menuStyle(.button).fixedSize().help("Active and recent rules, rule groups and rules to review")
-                .accessibilityAddTraits(hasCapsule ? [] : .isSelected)
-                Spacer()
             }
-            .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt8)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt8)
             Divider()
             if scope == .proposed {
                 SuggestedRulesView()
@@ -55,7 +43,28 @@ struct RulesSection: View {
         // Each list says its own title over this one. Without one that stays, the window kept the title of the list before (macOS 27.3).
         .navigationTitle(tr("Rules"))
         .motion(.standard, value: repository.proposals.isEmpty)
-        .onChange(of: gone, initial: true) { if gone { scope = .all } }
+        .onChange(of: gone, initial: true) { if gone { leave() } }
+    }
+    private var more: some View {
+        Menu {
+            Section("Show") {
+                ForEach(RuleSidebarItem.furtherViews) { item in Button(item.title) { scope = item } }
+            }
+            Section("Rule Groups") {
+                ForEach(repository.shownRuleGroups, id: \.id) { g in Button(repository.groupName(g.id)) { scope = .group(g.id) } }
+                Button("New Rule Group…", action: newGroup).disabled(settingsStore.editingLocked)
+            }
+            Section("Review") {
+                ForEach(MaintenanceKind.allCases) { k in Button(RuleSidebarItem.maintenance(k).title) { scope = .maintenance(k) } }
+            }
+            Section("Suggestions from Questions") {
+                ForEach(SuggestionKind.allCases) { k in Button(RuleSidebarItem.suggestion(k).title) { scope = .suggestion(k) } }
+            }
+        } label: {
+            Text(verbatim: hasCapsule ? tr("More") : rulesScreen.title(scope)).lineLimit(1)
+        }
+        .menuStyle(.button).help("Active and recent rules, rule groups and rules to review")
+        .accessibilityAddTraits(hasCapsule ? [] : .isSelected)
     }
     /// The group, list or profile on screen was deleted.
     private var gone: Bool {
@@ -68,7 +77,8 @@ struct RulesSection: View {
     private func scopeButton(_ item: RuleSidebarItem) -> some View {
         let on = scope == item
         // The counts follow what is typed in the search field. Suggested rules are not searched.
-        let count = RuleQuery.count(in: repository, item: item, search: item == .proposed ? "" : rulesScreen.search)
+        let count = counts.count(
+            item, in: repository, search: item == .proposed ? "" : rulesScreen.search, programs: rulesScreen.programsFound)
         return Button {
             scope = item
         } label: {
@@ -78,7 +88,7 @@ struct RulesSection: View {
                     .motion(.quick, value: count)
             }
             .font(.callout.weight(on ? .semibold : .regular)).padding(.horizontal, Theme.Spacing.pt10).padding(.vertical, Theme.Spacing.pt4)
-            .foregroundStyle(on ? .white : .primary)
+            .fixedSize().foregroundStyle(on ? .white : .primary)
             .background(on ? AnyShapeStyle(Color.accentColor) : AnyShapeStyle(Theme.panelBackground), in: Capsule())
         }
         .buttonStyle(.plain).help(Text(verbatim: item.explanation)).accessibilityAddTraits(on ? .isSelected : [])

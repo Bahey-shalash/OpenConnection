@@ -22,6 +22,14 @@ import Testing
         #expect(WindowFitting.frame(low, for: CGSize(width: 480, height: 1000), bars: 30, on: screen).minY == 0)
         #expect(WindowFitting.frame(low, for: CGSize(width: 480, height: 670), bars: 30, on: nil).minY == -200)
     }
+    @Test("a window has the room before its content grows, and closes behind content that shrinks")
+    func roomComesFirst() {
+        let before = CGRect(x: 500, y: 400, width: 340, height: 529)
+        #expect(WindowFitting.needsRoom(before, for: CGRect(x: 500, y: 370, width: 340, height: 559)))
+        #expect(WindowFitting.needsRoom(before, for: CGRect(x: 480, y: 500, width: 380, height: 429)))
+        #expect(!WindowFitting.needsRoom(before, for: CGRect(x: 500, y: 430, width: 340, height: 499)))
+        #expect(!WindowFitting.needsRoom(before, for: before))
+    }
     @Test("the Tab key stops at the picked row, and at the first one when the picked one is gone")
     func tabStopsAtThePickedRow() {
         let rows = ["a", "b"].map { ChoiceRows.Row(id: $0, title: $0) }

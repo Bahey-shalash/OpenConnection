@@ -25,9 +25,24 @@ public enum Format {
         f.locale = Locale(identifier: "en_US_POSIX")
         f.timeZone = zone
         f.isLenient = false
-        for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd"] {
+        let trimmed = text.trimmingCharacters(in: .whitespaces)
+        // Fewer digits are read as written: `26` is the year 26.
+        guard trimmed.prefix(while: \.isNumber).count == 4 else { throw CLIError.usage("cannot read date '\(text)'; use YYYY-MM-DD HH:MM:SS") }
+        for pattern in ["yyyy-MM-dd HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss"] {
             f.dateFormat = pattern
-            if let d = f.date(from: text.trimmingCharacters(in: .whitespaces)) { return d }
+            if let d = f.date(from: trimmed) { return d }
+        }
+        // A date alone is read where every day has a midnight, then taken as the start of that day here: summer time that begins at
+        // midnight leaves a day without one.
+        f.dateFormat = "yyyy-MM-dd"
+        f.timeZone = .gmt
+        if let day = f.date(from: trimmed) {
+            var calendar = Calendar(identifier: .gregorian)
+            calendar.timeZone = .gmt
+            var parts = calendar.dateComponents([.year, .month, .day], from: day)
+            parts.hour = 12
+            calendar.timeZone = zone
+            if let noon = calendar.date(from: parts) { return calendar.startOfDay(for: noon) }
         }
         throw CLIError.usage("cannot read date '\(text)'; use YYYY-MM-DD HH:MM:SS")
     }
@@ -44,6 +59,15 @@ public enum Format {
         }
         return n * unit
     }
+    /// "1 rule", "2 rules". `many` is the plural where an s does not make it.
+    static func count(_ number: some BinaryInteger, _ one: String, _ many: String? = nil) -> String {
+        "\(number) \(number == 1 ? one : many ?? one + "s")"
+    }
+    /// "in=… out=…". Two question marks for something let through without a byte counted: macOS often reports no amount for a very short
+    /// connection.
+    static func amounts(in received: UInt64, out sent: UInt64, wasAllowed: Bool) -> String {
+        wasAllowed && received == 0 && sent == 0 ? "in=? out=?" : "in=\(bytes(received)) out=\(bytes(sent))"
+    }
     public static func bytes(_ n: UInt64) -> String {
         if n < 1024 { return "\(n) B" }
         var value = Double(n)
@@ -55,11 +79,23 @@ public enum Format {
         }
         return String(format: "%.1f %@", value, unit)
     }
+    /// Text from outside this tool (a program's path, a name) as it is safe to print within a line. A control character, or a mark that
+    /// reorders the text, is shown as `?`: it could otherwise start a line of its own, erase one or drive the terminal.
+    public static func printable(_ text: String) -> String {
+        var safe = String.UnicodeScalarView()
+        for scalar in text.unicodeScalars {
+            let reorders = (0x2028...0x202E).contains(scalar.value) || (0x2066...0x2069).contains(scalar.value)
+            safe.append(reorders || scalar.properties.generalCategory == .control ? "?" : scalar)
+        }
+        return String(safe)
+    }
     public static func table(_ header: [String], _ rows: [[String]]) -> String {
+        let rows = rows.map { $0.map(printable) }
         var widths = header.map(\.count)
         for row in rows { for (i, cell) in row.enumerated() where i < widths.count { widths[i] = max(widths[i], cell.count) } }
         func line(_ cells: [String]) -> String {
-            cells.enumerated().map { i, c in i == cells.count - 1 ? c : c.padding(toLength: widths[i], withPad: " ", startingAt: 0) }.joined(separator: "  ")
+            // Padded by the count the widths were taken with: `padding(toLength:)` counts code units and cuts a cell that has more of them.
+            cells.enumerated().map { i, c in i == cells.count - 1 ? c : c + String(repeating: " ", count: widths[i] - c.count) }.joined(separator: "  ")
         }
         return ([line(header)] + rows.map(line)).joined(separator: "\n")
     }

@@ -4,12 +4,13 @@ import Foundation
 ///
 /// An event's tag is a base for its form plus the event kind (1 open, 2 data, 3 close). The plain forms are 16 (user 0) and 32
 /// (a user ID follows the tag); an open event with a helper is 48 and 64, and an open event with connection detail is 80 and 96,
-/// which also carries the helper. The other operations are 1 (advance), 2 and 3 (rule match), and 4 and 5 (report state). Every
-/// number keeps its meaning, so earlier journals still read, and an operation is written in the oldest form that can hold it.
+/// which also carries the helper; 112 and 128 are the same for a connection that was counted before. The other operations are
+/// 1 (advance), 2 and 3 (rule match), and 4 and 5 (report state). Every number keeps its meaning, so earlier journals still
+/// read, and an operation is written in the oldest form that can hold it.
 struct JournalTag: Equatable, Sendable {
     enum Operation: Equatable, Sendable { case advance, ruleMatch, report, event(TrafficEvent.Kind) }
     /// What an open event carries after its outcome.
-    enum Tail: Equatable, Sendable { case none, via, detail }
+    enum Tail: Equatable, Sendable { case none, via, detail, countedDetail }
 
     let operation: Operation
     let hasUser: Bool
@@ -24,6 +25,7 @@ struct JournalTag: Equatable, Sendable {
             for kind in [TrafficEvent.Kind.open, .data, .close] { tags.append(JournalTag(operation: .event(kind), hasUser: hasUser, tail: .none)) }
             tags.append(JournalTag(operation: .event(.open), hasUser: hasUser, tail: .via))
             tags.append(JournalTag(operation: .event(.open), hasUser: hasUser, tail: .detail))
+            tags.append(JournalTag(operation: .event(.open), hasUser: hasUser, tail: .countedDetail))
         }
         return tags
     }()
@@ -39,6 +41,7 @@ struct JournalTag: Equatable, Sendable {
             case .none: base = 16
             case .via: base = 48
             case .detail: base = 80
+            case .countedDetail: base = 112
             }
             return base + (hasUser ? 16 : 0) + kind.rawValue
         }
@@ -63,7 +66,7 @@ struct JournalTag: Equatable, Sendable {
         case .ruleMatch(_, _, let user): return JournalTag(operation: .ruleMatch, hasUser: user != 0, tail: .none)
         case .report(_, _, let user): return JournalTag(operation: .report, hasUser: user != 0, tail: .none)
         case .event(let e):
-            let tail: Tail = e.kind != .open ? .none : e.detail != nil ? .detail : e.via != nil ? .via : .none
+            let tail: Tail = e.kind != .open ? .none : e.detail != nil ? (e.wasCounted ? .countedDetail : .detail) : e.via != nil ? .via : .none
             return JournalTag(operation: .event(e.kind), hasUser: e.userID != 0, tail: tail)
         }
     }
@@ -110,7 +113,7 @@ extension HistoryOperation {
                 switch tag.tail {
                 case .none: break
                 case .via: w.string(e.via ?? "")
-                case .detail:
+                case .detail, .countedDetail:
                     w.optString(e.via)
                     e.detail?.encode(into: &w)
                 }
@@ -156,7 +159,8 @@ extension HistoryOperation {
                 switch tag.tail {
                 case .none: break
                 case .via: event.via = try r.string()
-                case .detail:
+                case .detail, .countedDetail:
+                    event.wasCounted = tag.tail == .countedDetail
                     event.via = try r.optString()
                     event.detail = try ConnectionDetail.decode(from: &r)
                 }

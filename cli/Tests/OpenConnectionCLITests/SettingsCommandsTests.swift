@@ -65,6 +65,140 @@ struct SettingsCommandsTests {
         #expect(both2.status == 2)
     }
 
+    private static let stored =
+        ##"{"schema":1,"settings":{"general":{"blockAllTraffic":false,"filterFailMode":"allow"},"##
+        + ##""alert":{"timeoutSeconds":20},"monitor":{"myLocation":{"latitude":47}},"apps":["a"]}}"##
+
+    /// The app reads a setting only in its own kind: with another one it cannot read the settings at all, and the service ignores the value.
+    @Test(
+        "a value of another kind than the stored one is refused",
+        arguments: [
+            ["settings.general.blockAllTraffic", "yes"], ["-s", "settings.general.blockAllTraffic", "true"],
+            ["settings.general.blockAllTraffic", "1"], ["settings.general.filterFailMode", "true"], ["settings.alert.timeoutSeconds", "2.5"],
+            ["settings.alert.timeoutSeconds", "soon"], ["settings.apps", "a"], ["settings.apps", #"{"a":1}"#], ["settings.general", "true"]
+        ])
+    func aValueOfAnotherKindIsRefused(arguments: [String]) async {
+        let s = service()
+        s.settingsData = Data(Self.stored.utf8)
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 1, "\(run.out)")
+        #expect(run.err.contains("nothing changed"), "\(run.err)")
+        #expect(s.settingsRevision == 0)
+    }
+
+    @Test(
+        "a value of the stored kind, null and a key with nothing stored are written",
+        arguments: [
+            ["settings.general.blockAllTraffic", "true"], ["settings.general.blockAllTraffic", "null"],
+            ["settings.general.filterFailMode", "denyOnOverload"], ["settings.alert.timeoutSeconds", "45"],
+            ["settings.monitor.myLocation.latitude", "47.3"], ["settings.apps", #"["b","c"]"#], ["settings.general.filterResumesAt", "2026-07-01T10:00:00Z"]
+        ])
+    func aValueOfTheStoredKindIsWritten(arguments: [String]) async {
+        let s = service()
+        s.settingsData = Data(Self.stored.utf8)
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 0, "\(run.err)")
+        #expect(s.settingsRevision == 1)
+    }
+
+    /// What is stored may itself be wrong, from an earlier version or a hand-made file: it has to be correctable.
+    @Test(
+        "a stored value of the wrong kind is corrected by the right one and by nothing else",
+        arguments: [
+            ("settings.general.blockAllTraffic", #""yes""#, "true", "no"), ("settings.alert.timeoutSeconds", "2.5", "20", "3.5"),
+            ("settings.monitor.additionalLocalRanges", #""10.0.0.0/8""#, #"["10.0.0.0/8"]"#, "192.0.2.0/24"),
+            ("settings.general.filterResumesAt", #""soon""#, "2026-07-01T10:00:00Z", "later"),
+            ("settings.general", "true", #"{"blockAllTraffic":false}"#, #"{"blockAllTraffic":"no"}"#)
+        ])
+    func aStoredValueOfTheWrongKindIsCorrected(key: String, stored: String, right: String, wrong: String) async throws {
+        let s = service()
+        var settings = OpenConnectionCLI.JSONValue.object([:])
+        settings.set(key, to: try JSONValue.parse(Data(stored.utf8)))
+        s.settingsData = settings.encoded()
+        let refused = await invoke(["write-preference", key, wrong], service: s)
+        #expect(refused.status == 1 && refused.err.contains("nothing changed"), "\(refused.out)\(refused.err)")
+        #expect(s.settingsRevision == 0)
+        let corrected = await invoke(["write-preference", key, right], service: s)
+        #expect(corrected.status == 0, "\(corrected.err)")
+        #expect(try JSONValue.parse(s.settingsData).lookup(key) == OpenConnectionCLI.JSONValue.fromCommandLine(right, forceString: false))
+    }
+
+    @Test(
+        "a setting of the app takes only its own kind while nothing is stored",
+        arguments: [["settings.general.blockAllTraffic", "yes"], ["settings.dns.dnsBlocking", "0"], ["settings.alert.timeoutSeconds", "1.5"]])
+    func aSettingWithNothingStoredTakesItsOwnKind(arguments: [String]) async {
+        let s = service()
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 1, "\(run.out)")
+        #expect(s.settingsData.isEmpty)
+    }
+
+    /// The app reads all settings or none, so a wrong value deep inside costs them all.
+    @Test(
+        "a wrong part of a setting, a number out of range and a group without what the app needs are refused",
+        arguments: [
+            ["settings.dns.primary", #"{"port":"x"}"#], ["settings.dns.primary.port", "70000"], ["settings.dns.disabledInProfiles", "[1]"],
+            ["settings.dns.exceptions", #"[{"domain":"a.b"}]"#], ["settings.dns.profileResolvers.p", "{}"], ["settings.dns.profileResolvers", #"{"p":null}"#],
+            ["settings.monitor.myLocation", "{}"], ["settings.monitor.myLocation.latitude", "47"], ["settings.monitor.myLocation.latitude", "abc"],
+            ["settings.monitor.additionalLocalRanges", "[null]"], ["settings.alert.timeoutSeconds", "1e30"], ["settings.hotKeys.monitor", #"{"key":"x"}"#],
+            ["settings.hotKeys.monitor", #"{"keyCode":-1,"modifiers":768}"#], ["settings", "null"]
+        ])
+    func aWrongPartIsRefused(arguments: [String]) async {
+        let s = service()
+        let run = await invoke(["write-preference"] + arguments, service: s)
+        #expect(run.status == 1 && run.err.contains("nothing changed"), "\(run.out)\(run.err)")
+        #expect(s.settingsData.isEmpty)
+    }
+
+    @Test(
+        "a whole group, its parts and a part that is not needed are written",
+        arguments: [
+            ["settings.dns.primary.port", "853"], ["settings.dns.secondary", "null"], ["settings.dns.primary", #"{"host":"dns.example.net","port":null}"#],
+            ["settings.dns.exceptions", #"[{"id":"1","domain":"a.example.com","plainServer":""}]"#], ["settings.dns.disabledInProfiles", #"["p"]"#],
+            ["settings.dns.profileResolvers.p", #"{"primary":{"preset":"Quad9"}}"#], ["settings.monitor.additionalLocalRanges", "[]"],
+            ["settings.monitor.myLocation", #"{"latitude":47.3,"longitude":8.5,"name":"Home"}"#], ["-r", "settings.monitor.myLocation"],
+            ["settings.monitor.myLocation.name", "Work"], ["settings.hotKeys.monitor", #"{"keyCode":46,"modifiers":768}"#]
+        ])
+    func aRightPartIsWritten(arguments: [String]) async {
+        let s = service()
+        s.settingsData = Data(#"{"settings":{"monitor":{"myLocation":{"latitude":1,"longitude":2,"name":"Here"}}}}"#.utf8)
+        #expect(await invoke(["write-preference"] + arguments, service: s).status == 0)
+        let run = await invoke(["write-preference", "-r", "settings.monitor.myLocation.name"], service: s)
+        #expect(run.status == 1, "the place cannot be read without its name")
+    }
+
+    /// The app's tests read the same file: `PreferenceKindsTests` holds it against the app's own type.
+    @Test("the kinds are those the app's tests check")
+    func theKindsAreThoseTheAppChecks() throws {
+        struct Table: Encodable {
+            var kinds: [String: String]
+            var required: [String]
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        let table = Table(kinds: PreferenceKinds.known.mapValues { "\($0)" }, required: PreferenceKinds.required.sorted())
+        try GoldenFile.expectBytes(encoder.encode(table), "PreferenceKinds", "kinds.json")
+    }
+
+    @Test("a key the app does not have is judged by its value, and the refusal says how to clear it")
+    func anUnknownKeySaysHowToClearIt() async {
+        let s = service()
+        s.settingsData = Data(#"{"note":"yes"}"#.utf8)
+        let run = await invoke(["write-preference", "note", "true"], service: s)
+        #expect(run.status == 1)
+        #expect(run.err.contains("write-preference --remove note"), "\(run.err)")
+    }
+
+    /// The app keeps its settings close under the service's limit, so one long value can be enough.
+    @Test("a value that makes the settings too large is refused by name")
+    func tooLargeSettingsAreRefusedByName() async {
+        let s = service()
+        let run = await invoke(["write-preference", "note", String(repeating: "a", count: ConfigurationWire.maximumSettingsBytes)], service: s)
+        #expect(run.status == 1)
+        #expect(run.err.contains("\(ConfigurationWire.maximumSettingsBytes)") && run.err.contains("nothing changed"), "\(run.err)")
+        #expect(s.settingsData.isEmpty)
+    }
+
     /// The fail mode (owner decision 1) is a preference like any other: `settings.general.filterFailMode`, read by the service.
     @Test("the fail mode is written and read as a preference")
     func theFailModeIsWrittenAndReadAsAPreference() async throws {

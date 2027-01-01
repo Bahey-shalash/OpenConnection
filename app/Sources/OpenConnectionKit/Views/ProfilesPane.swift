@@ -34,10 +34,15 @@ struct ProfilesPane: View {
                     }
                     if store.settings.profiles.unknownNetwork == .activate {
                         ValueRow("Profile") {
-                            Picker("Profile", selection: $store.settings.profiles.unknownNetworkProfileID) {
+                            Picker(
+                                "Profile",
+                                selection: Binding(
+                                    get: { store.settings.profiles.profileForUnknownNetworks(among: repository.shownProfiles) },
+                                    set: { store.settings.profiles.unknownNetworkProfileID = $0 })
+                            ) {
                                 Text("None").tag(String?.none)
                                 ForEach(repository.shownProfiles, id: \.id) { Text($0.name).tag(String?.some($0.id)) }
-                            }.labelsHidden().fixedSize().disabled(!on)
+                            }.fitsItsRow().labelsHidden().disabled(!on)
                         }
                     }
                 }
@@ -148,7 +153,7 @@ struct NetworkStatusSection: View {
                 value: SettingsText.activeProfileLine(name: controls.activeProfileName, source: mirror.status.activeProfileState?.source))
             // Without either there is nothing the choice goes before.
             if mirror.status.activeProfileState?.chosenByHand == true, settings.settings.profiles.automaticSwitching || mirror.status.focus?.changedAt != nil {
-                Note("Your choice goes first, until you join another network you have decided on.")
+                Note(SettingsText.choiceByHand(networksChoose: settings.settings.profiles.automaticSwitching))
                 Button("Let Focus and Network Choose") { Task { await mirror.releaseProfileChoice() } }
             }
             if mirror.status.activeProfileState?.persisted == false {

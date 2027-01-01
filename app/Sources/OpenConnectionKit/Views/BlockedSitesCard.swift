@@ -24,7 +24,7 @@ struct BlockedSitesCard: View {
 
     var body: some View {
         let rules = repository.myBlockedRules
-        let problemText = SiteEntry.problem(in: newSite, covering: repository.blockedSite)
+        let problemText = SiteEntry.problem(in: newSite, covering: repository.settledSite)
         return PageCard("Sites You Blocked") {
             field(problemText)
             EmptyRow("Blocks the site and everything under it, for every app. Connections that are already open end too.")
@@ -69,9 +69,17 @@ struct BlockedSitesCard: View {
     private func siteLine(_ rule: Rule) -> some View {
         let name = rule.destination?.value ?? ""
         let row = "blocked:" + name
+        let pause = SiteRows.whyNotBlocked(rule, in: repository)
         return HStack {
-            Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(name)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(verbatim: name).lineLimit(1).truncationMode(.middle).help(name)
+                if let pause { Text(verbatim: pause).font(.callout).foregroundStyle(.secondary).lineLimit(2) }
+            }
+            .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
+            if pause != nil, repository.blockedSite(covering: name.lowercased()) == nil {
+                Button("Block") { changes.block([name]) }.controlSize(.small).disabled(locked).named(tr("Block"), for: name)
+            }
             Button("Unblock") { unblock(rule) }.controlSize(.small).disabled(locked).named(tr("Unblock"), for: name)
         }
         .siteRow(row, mark: .blocked, focus: focusedRow, lit: page.lit.contains(row), name: name, delete: locked ? nil : { unblock(rule) }) { down in
@@ -85,13 +93,13 @@ struct BlockedSitesCard: View {
         .id(row)
     }
     /// The sites named in the field that are not blocked yet: people paste whole web addresses, and several at once.
-    private var toBlock: [String] { SiteEntry.severalToBlock(in: newSite).hosts.filter { repository.blockedSite(covering: $0) == nil } }
+    private var toBlock: [String] { repository.leftToBlock(SiteEntry.severalToBlock(in: newSite).hosts) }
     private func blockTyped() {
         fieldFocused = true
         let (hosts, others) = SiteEntry.severalToBlock(in: newSite)
         if toBlock.isEmpty {
             // Shows where the site already is.
-            page.show(hosts.compactMap(repository.blockedSite).map { "blocked:" + $0 })
+            changes.showBlocked(hosts)
         } else if changes.block(toBlock) {
             newSite = others.joined(separator: " ")
         }

@@ -3,7 +3,7 @@
 # --------------------
 # Layer: Tests
 # Description: Counts the tests and the assertion calls of every Swift package, for XCTest and Swift Testing alike,
-#              so a conversion between the two can prove that no test and no check was dropped (TST-ARCH-01).
+#              so a conversion between the two can prove that no test and no check was dropped.
 #              Fails while any file still imports XCTest.
 #
 # Authors: Bahey Shalash

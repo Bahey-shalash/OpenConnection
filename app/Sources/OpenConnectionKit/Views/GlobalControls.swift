@@ -16,7 +16,7 @@ struct GlobalControls: ToolbarContent {
 private struct ProtectionMenu: View {
     @Environment(QuickControls.self) private var controls
     var body: some View {
-        let blockingAll = controls.everythingBlocked
+        let blockingAll = controls.showsBlocked
         Menu {
             ProtectionMenuItems()
         } label: {
@@ -60,8 +60,8 @@ struct NewAppsPicker: View {
                 if let profile = repository.profiles.first(where: { $0.id == repository.activeProfileID }) {
                     Text(verbatim: tr("Holds while the profile “%@” is on.", profile.name)).font(.caption).foregroundStyle(.secondary)
                 }
-                // Otherwise it reads as if Allow let a new app's telemetry through.
-                if repository.blocklists.contains(where: \.enabled) {
+                // Otherwise it reads as if Allow let a new app's telemetry through. With protection off it does.
+                if controls.listsApply, repository.blocklists.contains(where: \.enabled) {
                     Text("Trackers on your blocklists are always blocked.").font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -69,9 +69,9 @@ struct NewAppsPicker: View {
                 "Apps you have not decided about", selection: Binding(get: { controls.knownMode }, set: { if let mode = $0 { controls.operationMode = mode } }),
                 options: OperationMode.allCases.map { ($0, $0.shortTitle) }
             )
-            .fixedSize()
+            .fixedSize().disabled(!controls.canChooseMode)
         }
-        .help(Text(verbatim: controls.knownMode?.promise ?? ""))
+        .help(Text(verbatim: controls.canChooseMode ? controls.knownMode?.promise ?? "" : StoreError.locked.description))
     }
 }
 
@@ -82,11 +82,18 @@ struct ProfileMenu: View {
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         if !repository.profiles.isEmpty {
-            Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
-                Text("No Profile").tag(String?.none)
-                ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+            // Whole while there is room. A name longer than that is shortened: it would push the panel wider than it is.
+            ViewThatFits(in: .horizontal) {
+                picker.fixedSize()
+                picker
             }
-            .fixedSize().disabled(!settingsStore.settings.security.allowProfileSwitching).help("The profile adds its own rules while it is active")
+            .disabled(!settingsStore.settings.security.allowProfileSwitching).help("The profile adds its own rules while it is active")
+        }
+    }
+    private var picker: some View {
+        Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
+            Text("No Profile").tag(String?.none)
+            ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
         }
     }
 }
@@ -100,11 +107,13 @@ struct BlockEverythingButton: View {
             controls.blockAllTraffic.toggle()
         } label: {
             Label {
-                // As wide as the longer of the two, so the button does not move when the word changes.
-                ZStack {
+                // As wide as the longer of the two, so the button does not move when the word changes. Both start beside the symbol: from
+                // the middle, the shorter one would jump before its letters move.
+                ZStack(alignment: .leading) {
                     Text(verbatim: tr("Block Everything")).hidden()
                     Text(verbatim: tr("Unblock Everything")).hidden()
-                    MorphingText(isOn ? tr("Unblock Everything") : tr("Block Everything"))
+                    // With a colour of its own: on the glass of the menu bar panel, letters drawn in a button without one do not show.
+                    MorphingText(isOn ? tr("Unblock Everything") : tr("Block Everything")).foregroundStyle(Color.primary)
                 }
             } icon: {
                 Image(systemName: isOn ? "play.fill" : "hand.raised.fill").contentTransition(.symbolEffect(.replace))

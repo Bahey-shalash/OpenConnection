@@ -40,10 +40,13 @@ struct FeedRig {
         return FeedRig(directory: directory, clock: clock, coordinator: coordinator, hub: hub, verifier: verifier, session: session, user: user)
     }
 
-    func admit(_ id: UUID, asserted: String? = nil, running: RunningFlow? = nil, over other: ProviderFlowSession? = nil) async throws {
+    func admit(
+        _ id: UUID, asserted: String? = nil, running: RunningFlow? = nil, over other: ProviderFlowSession? = nil,
+        address: String = "203.0.113.10"
+    ) async throws {
         let envelope = ProviderFlowEnvelope(
             id: id, sourceAppAuditToken: try AuditProcessIdentity.currentProcessAuditToken(), direction: .outgoing, transport: .udp,
-            remoteAddress: "203.0.113.10", remotePort: 443, assertedHostname: asserted, observedAt: clock.now(), running: running)
+            remoteAddress: address, remotePort: 443, assertedHostname: asserted, observedAt: clock.now(), running: running)
         _ = try await (other ?? session).evaluate(envelope)
     }
 

@@ -9,7 +9,7 @@ struct MonitorInspector: View {
     /// Clears the row selection.
     let showSummary: () -> Void
     /// Selects the row of this name in the list.
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
 
     var body: some View {
         if let row {
@@ -47,14 +47,14 @@ private struct InspectorSection<Content: View>: View {
 private struct MonitorTopRow: View {
     @Environment(SettingsStore.self) private var settingsStore
     let row: MonitorRow
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
     @State private var isHovered = false
     @FocusState private var rowFocused: Bool
     @FocusState private var menuFocused: Bool
     var body: some View {
         HStack(spacing: 6) {
             Button {
-                open(row.title)
+                open(row)
             } label: {
                 figures.contentShape(Rectangle())
             }
@@ -70,15 +70,17 @@ private struct MonitorTopRow: View {
         }
         .contextMenu { MonitorRowMenu(row: row) }.onHover { isHovered = $0 }
     }
+    private func amount(bits: Bool) -> String {
+        if row.isAmountUnknown { return tr("Amount not known") }
+        return String(format: tr("%@ down, %@ up"), ByteFormat.string(row.received, bits: bits), ByteFormat.string(row.sent, bits: bits))
+    }
     private var figures: some View {
         let bits = settingsStore.settings.controlCenter.rateUnit == .bits
         return HStack(spacing: 10) {
             EntityIcon(level: row.level, path: row.subtitle, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text(row.title).font(.body).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: String(format: tr("%@ down, %@ up"), ByteFormat.string(row.received, bits: bits), ByteFormat.string(row.sent, bits: bits))).font(
-                    .callout
-                ).foregroundStyle(.quiet).lineLimit(1)
+                Text(verbatim: amount(bits: bits)).font(.callout).foregroundStyle(.quiet).lineLimit(1)
             }
             Spacer(minLength: 0)
         }.accessibilityElement(children: .combine)
@@ -89,7 +91,7 @@ private struct MonitorTopRow: View {
 private struct MonitorSummaryInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Binding var collapsed: Set<String>
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
 
     var body: some View {
         let t = monitor.totals
@@ -103,18 +105,7 @@ private struct MonitorSummaryInspector: View {
                     TrafficCapsule(direction: .sent, bytes: t.sent)
                     TrafficCapsule(direction: .received, bytes: t.received)
                 }
-                InspectorSection("Connections", collapsed: $collapsed) {
-                    statLine("xmark.rectangle", tr("%lld blocked", t.denied), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
-                    if facts.unconfirmed > 0 {
-                        statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
-                    }
-                    statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
-                        monitor.toggleFilter(.incoming)
-                    }
-                    if monitor.feed.hiddenConnections > 0 {
-                        statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
-                    }
-                }
+                connections(blocked: t.denied, facts)
                 if !monitor.geo.markers.isEmpty {
                     InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
                 }
@@ -130,6 +121,22 @@ private struct MonitorSummaryInspector: View {
                 }
             }.padding(Theme.Spacing.pt14)
         }.alive()
+    }
+
+    private func connections(blocked: Int, _ facts: MonitorSummaryFacts) -> some View {
+        InspectorSection("Connections", collapsed: $collapsed) {
+            statLine("xmark.rectangle", tr("%lld blocked", blocked), active: monitor.filter == .denied) { monitor.toggleFilter(.denied) }
+            if facts.unconfirmed > 0 {
+                statLine("questionmark.square", tr("%lld with no result yet", facts.unconfirmed), active: false, action: nil)
+            }
+            statLine("arrow.down.left.circle", tr("%lld incoming", facts.incoming), active: monitor.filter == .incoming) {
+                monitor.toggleFilter(.incoming)
+            }
+            if monitor.feed.hiddenConnections > 0 {
+                statLine("eye.slash", tr("%lld hidden", monitor.feed.hiddenConnections), active: false, action: nil)
+            }
+            if monitor.listIsCut { CutNote() }
+        }
     }
 
     @ViewBuilder private func statLine(_ symbol: String, _ text: String, active: Bool, action: (() -> Void)?) -> some View {
@@ -153,7 +160,7 @@ private struct MonitorSummaryInspector: View {
 private struct MonitorPlaceInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Binding var collapsed: Set<String>
-    let open: (String) -> Void
+    let open: (MonitorRow) -> Void
 
     var body: some View {
         let geo = monitor.geo
@@ -171,6 +178,7 @@ private struct MonitorPlaceInspector: View {
                     TrafficCapsule(direction: .sent, bytes: facts.sent)
                     TrafficCapsule(direction: .received, bytes: facts.received)
                 }
+                EarlierBytesNote(records: monitor.records)
                 InspectorSection("Place", collapsed: $collapsed) {
                     ForEach(chosen) { m in
                         VStack(alignment: .leading, spacing: 4) {
@@ -193,6 +201,30 @@ private struct MonitorPlaceInspector: View {
     }
 }
 
+/// Under byte counts that say more than the chart beside them.
+private struct EarlierBytesNote: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    let records: [MonitorConnection]
+    var body: some View {
+        if records.beganBefore(monitor.range, now: monitor.feed.moment) {
+            Text("Bytes are counted from when each connection began, also before this time range.").font(.callout).foregroundStyle(.quiet)
+        }
+    }
+}
+
+/// Under what is counted in a list that does not hold every connection.
+private struct CutNote: View {
+    var body: some View { Text("Only the most recent connections were examined.").font(.callout).foregroundStyle(.quiet) }
+}
+
+/// Under a list that stops before its end: how many are missing.
+private struct MoreNote: View {
+    let count: Int
+    var body: some View {
+        if count > 0 { Text("\(count) more…").font(.caption).foregroundStyle(.quiet) }
+    }
+}
+
 /// One row of the list: its program or server, the rules, the signature, its connections and where they went.
 private struct MonitorRowInspector: View {
     @Environment(MonitorScreenModel.self) private var monitor
@@ -203,11 +235,11 @@ private struct MonitorRowInspector: View {
     let row: MonitorRow
     @Binding var collapsed: Set<String>
     let showSummary: () -> Void
+    /// The signatures of the app and the helper by path, which many rules name them by.
+    @State private var signatures: [String: CodeSignatureInfo] = [:]
 
     var body: some View {
         let facts = MonitorRowFacts(row: row, records: monitor.records(for: row))
-        let records = facts.records
-        let shown = facts.shown
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 Button(monitor.geo.hasSelection ? "Show Place" : "Show Summary", action: showSummary).buttonStyle(.link)
@@ -224,6 +256,8 @@ private struct MonitorRowInspector: View {
                     TrafficCapsule(direction: .sent, bytes: row.sent)
                     TrafficCapsule(direction: .received, bytes: row.received)
                 }
+                EarlierBytesNote(records: monitor.records(for: row))
+                if monitor.listIsCut { CutNote() }
                 if row.level == .process, let path = facts.processPath ?? row.subtitle {
                     InspectorSection("App", collapsed: $collapsed) { ProcessFacts(path: path, via: row.via, userIDs: facts.userIDs) }
                 } else {
@@ -237,26 +271,7 @@ private struct MonitorRowInspector: View {
                 }
                 InspectorSection("Rules", collapsed: $collapsed) { rulesSection(facts) }
                 if let signed = facts.signedPath { InspectorSection("Code Signature", collapsed: $collapsed) { CodeSignatureFacts(path: signed) } }
-                InspectorSection("Connection Details", collapsed: $collapsed) {
-                    Fact("Allowed / blocked", "\(row.allowed) / \(row.denied)")
-                    if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
-                    ForEach(Array(shown)) { r in
-                        VStack(alignment: .leading, spacing: 1) {
-                            VStack(alignment: .leading, spacing: 1) {
-                                Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
-                                Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
-                                    r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
-                            }.accessibilityElement(children: .combine)
-                            WhyButton(connection: r).buttonStyle(.link).font(.caption)
-                            if r.host == nil, let a = r.assertedHostname {
-                                Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
-                            }
-                        }.padding(.top, Theme.Spacing.pt2)
-                    }
-                    if records.count > shown.count {
-                        Text("\(records.count - shown.count) more in the connection log.").font(.caption).foregroundStyle(.quiet)
-                    }
-                }
+                details(facts)
                 InspectorSection("Geographic Information", collapsed: $collapsed) {
                     if facts.places.isEmpty { Text("No location is known for these places.").font(.caption).foregroundStyle(.quiet) }
                     ForEach(facts.places.prefix(MonitorRowFacts.shownPlaces), id: \.name) { place in
@@ -266,26 +281,56 @@ private struct MonitorRowInspector: View {
                             Text("\(place.count)").font(.callout.monospacedDigit()).foregroundStyle(.quiet)
                         }.accessibilityElement(children: .combine)
                     }
+                    MoreNote(count: facts.places.count - MonitorRowFacts.shownPlaces)
                 }
                 Divider()
                 Button("Hide Identifying Details…", role: .destructive) { monitor.pendingHide = row }.disabled(monitor.feed.busy)
                 Text("Forgets the app and the sites. Only the amount of data stays.").font(.caption).foregroundStyle(.quiet)
             }.padding(Theme.Spacing.pt14)
         }.alive()
+            .task(id: facts.processPath) {
+                signatures = [:]
+                for path in [facts.processPath, row.via].compactMap({ $0 }) { signatures[path] = await CodeSignatureInfo.load(path: path) }
+            }
+    }
+
+    private func details(_ facts: MonitorRowFacts) -> some View {
+        InspectorSection("Connection Details", collapsed: $collapsed) {
+            Fact("Allowed / blocked", "\(row.allowed) / \(row.denied)")
+            if let last = row.lastActivity { Fact("Last activity", last.formatted(date: .abbreviated, time: .standard)) }
+            ForEach(Array(facts.shown)) { r in
+                VStack(alignment: .leading, spacing: 1) {
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(verbatim: r.place).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
+                        Text(verbatim: MonitorRowFacts.detailLine(r)).font(.caption).foregroundStyle(
+                            r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
+                    }.accessibilityElement(children: .combine)
+                    WhyButton(connection: r).buttonStyle(.link).font(.caption)
+                    if r.host == nil || r.host == r.remoteAddress, let a = r.assertedHostname {
+                        Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
+                    }
+                }.padding(.top, Theme.Spacing.pt2)
+            }
+            if facts.records.count > facts.shown.count {
+                Text("\(facts.records.count - facts.shown.count) more in the connection log.").font(.caption).foregroundStyle(.quiet)
+            }
+        }
     }
 
     /// The rules that decided these connections and the rules written for this program, each with a verdict dot, then the
     /// allow and deny menus.
     @ViewBuilder private func rulesSection(_ facts: MonitorRowFacts) -> some View {
-        let found = facts.rules(from: repository.rules)
+        let found = facts.rules(from: repository.rules, signatures: signatures, seen: repository.seenPrograms)
         if found.rules.isEmpty && found.missing.isEmpty { Text("No rules for these connections").font(.callout).foregroundStyle(.quiet) }
         ForEach(found.rules.prefix(MonitorRowFacts.shownRules), id: \.id) { r in
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Circle().fill(r.action.tint).frame(width: 8, height: 8)
+                // A rule that only notifies or hides decides nothing, whatever action it carries.
+                Circle().fill(r.presentation == nil ? r.action.tint : .secondary).frame(width: 8, height: 8)
                 Text(verbatim: RuleSummary.describe(r)).font(.callout).lineLimit(2).opacity(r.enabled == false ? 0.5 : 1)
                     .accessibilityLabel(Text(verbatim: RuleSummary.describe(r) + (r.enabled == false ? ", " + tr("Off") : "")))
             }
         }
+        MoreNote(count: found.rules.count - MonitorRowFacts.shownRules)
         if !found.missing.isEmpty {
             Text(verbatim: tr("%lld rules that no longer exist", count: found.missing.count)).font(.caption).foregroundStyle(.quiet)
         }
@@ -293,9 +338,9 @@ private struct MonitorRowInspector: View {
             HStack {
                 Menu("Allow") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.allow, to: row, for: d) } } }
                 Menu("Block") { ForEach(VerdictDuration.allCases) { d in Button(d.title) { actions.apply(.deny, to: row, for: d) } } }
-            }.fixedSize()
-            Button("Show Rules") { navigator.showRules(for: row.title) }.buttonStyle(.link).fixedSize()
-        }.disabled(settingsStore.editingLocked)
+            }.fixedSize().disabled(settingsStore.editingLocked)
+            Button("Show Rules") { navigator.showRules(for: row.rulesSearch) }.buttonStyle(.link).fixedSize()
+        }
     }
 }
 

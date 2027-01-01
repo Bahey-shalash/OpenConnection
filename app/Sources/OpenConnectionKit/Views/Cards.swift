@@ -4,10 +4,13 @@ import PolicyCore
 /// A titled block of a page: what it is about, an optional action on the right, and its content on a panel.
 struct PageCard<Content: View, Accessory: View>: View {
     let title: String
+    /// Rows are made when they are scrolled to. For a card with many of them.
+    let lazy: Bool
     @ViewBuilder let accessory: () -> Accessory
     @ViewBuilder let content: () -> Content
-    init(_ title: String, @ViewBuilder accessory: @escaping () -> Accessory, @ViewBuilder content: @escaping () -> Content) {
+    init(_ title: String, lazy: Bool = false, @ViewBuilder accessory: @escaping () -> Accessory, @ViewBuilder content: @escaping () -> Content) {
         self.title = title
+        self.lazy = lazy
         self.accessory = accessory
         self.content = content
     }
@@ -18,13 +21,11 @@ struct PageCard<Content: View, Accessory: View>: View {
                 Spacer(minLength: 8)
                 accessory()
             }.frame(minHeight: 24)  // a card with a button and one without start at the same height
-            VStack(alignment: .leading, spacing: 0) {
-                Group(subviews: content()) { rows in
-                    // By the row's own identity: by its place, the row below one that leaves took that row's name and stood there twice while it left.
-                    ForEach(rows) { row in
-                        if row.id != rows.first?.id { Divider() }
-                        row.padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
-                    }
+            Group {
+                if lazy {
+                    LazyVStack(alignment: .leading, spacing: 0) { rows }
+                } else {
+                    VStack(alignment: .leading, spacing: 0) { rows }
                 }
             }
             .padding(.horizontal, Theme.Spacing.pt14).padding(.vertical, Theme.Spacing.pt4)
@@ -32,9 +33,20 @@ struct PageCard<Content: View, Accessory: View>: View {
         }
         .onePart()
     }
+    private var rows: some View {
+        Group(subviews: content()) { rows in
+            // By the row's own identity: by its place, the row below one that leaves took that row's name and stood there twice while it left.
+            ForEach(rows) { row in
+                if row.id != rows.first?.id { Divider() }
+                row.padding(.vertical, Theme.Spacing.pt8).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
 }
 extension PageCard where Accessory == EmptyView {
-    init(_ title: String, @ViewBuilder content: @escaping () -> Content) { self.init(title, accessory: { EmptyView() }, content: content) }
+    init(_ title: String, lazy: Bool = false, @ViewBuilder content: @escaping () -> Content) {
+        self.init(title, lazy: lazy, accessory: { EmptyView() }, content: content)
+    }
 }
 
 /// What a card says when it has nothing to list.
@@ -50,7 +62,8 @@ struct AppIcon: View {
     var size: CGFloat = 28
     var body: some View {
         Group {
-            if AppName.isApp(path), let icon = IconCache.icon(forExecutable: path) {
+            // A part of macOS with a plain name has no icon of its own: Apple's mark says more than the empty one.
+            if AppName.isApp(path), AppName.fileBehindPlainName(path) == nil, let icon = IconCache.icon(forExecutable: path) {
                 Image(nsImage: icon).resizable().interpolation(.high)
             } else {
                 Image(systemName: AppName.kind(path) == .partOfMacOS ? "apple.logo" : AppName.kind(path) == .tool ? "terminal.fill" : "app.fill")
@@ -111,6 +124,49 @@ struct AsManyColumns: Layout {
         return stride(from: 0, to: cards.count, by: count).map { first in
             cards.dropFirst(first).prefix(count).map { $0.sizeThatFits(ProposedViewSize(width: each, height: nil)).height }.max() ?? 0
         }
+    }
+}
+
+/// Buttons at their full width, the last one at the right edge. What does not fit beside the others goes to the next line, so that no title is
+/// cut. Each button is there once, as its keyboard shortcut must be.
+struct ButtonLines: Layout {
+    var spacing: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        let width = proposal.width ?? sizes.reduce(0) { $0 + $1.width } + spacing * CGFloat(max(sizes.count - 1, 0))
+        let lines = lines(of: sizes, width: width)
+        return CGSize(width: width, height: lines.reduce(0) { $0 + height($1, sizes) } + spacing * CGFloat(max(lines.count - 1, 0)))
+    }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        var top = bounds.minY
+        for line in lines(of: sizes, width: bounds.width) {
+            var left = bounds.minX
+            for i in line {
+                let width = min(sizes[i].width, bounds.width)
+                let x = i == sizes.count - 1 ? bounds.maxX - width : left
+                subviews[i].place(at: CGPoint(x: x, y: top), proposal: ProposedViewSize(width: width, height: sizes[i].height))
+                left += width + spacing
+            }
+            top += height(line, sizes) + spacing
+        }
+    }
+    private func height(_ line: Range<Int>, _ sizes: [CGSize]) -> CGFloat { line.map { sizes[$0].height }.max() ?? 0 }
+    private func lines(of sizes: [CGSize], width: CGFloat) -> [Range<Int>] {
+        var lines: [Range<Int>] = []
+        var used: CGFloat = 0
+        for (i, size) in sizes.enumerated() {
+            // Widths are sums of fractions: a hair too wide still fits.
+            if let last = lines.last, used + spacing + size.width <= width + 0.5 {
+                lines[lines.count - 1] = last.lowerBound..<i + 1
+                used += spacing + size.width
+            } else {
+                lines.append(i..<i + 1)
+                used = size.width
+            }
+        }
+        return lines
     }
 }
 

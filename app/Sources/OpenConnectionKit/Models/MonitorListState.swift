@@ -20,19 +20,27 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     /// A click on a map pin opens the list down to the servers only when it is this short, and this deep.
     static let openOnPlaceRowLimit = 40, openOnPlaceDepth = 3
 
-    public var selection: String?
+    public var selection: String? {
+        // Who picked a row has gone on from the one a link asked for. That one must not take its place when it arrives.
+        didSet { if selection != nil { pendingSelect = nil } }
+    }
     public private(set) var expanded: Set<String> = []
     /// Parents whose full child list is shown ("N more…" was clicked). The empty id stands for the top level.
     public private(set) var showAll: Set<String> = []
     private var seeded = false
     /// Row names to select once the rows have arrived, the parent first: a link from another page, screenshots and checks.
     public private(set) var pendingSelect: [String]?
+    /// The program of the first of them, where it is an app: two apps can have the same name.
+    private var pendingProgram: String?
 
     public init(pendingSelect: String? = nil) { self.pendingSelect = pendingSelect.map { [$0] } }
     /// Asks for a row by name before the rows are there.
-    public mutating func selectWhenThere(_ title: String) { pendingSelect = [title] }
+    public mutating func selectWhenThere(_ title: String) { selectWhenThere([title]) }
     /// The same for a row under another one, such as a site under its app. The last name counts when the first is not there.
-    public mutating func selectWhenThere(_ titles: [String]) { pendingSelect = titles.isEmpty ? nil : titles }
+    public mutating func selectWhenThere(_ titles: [String], program: String? = nil) {
+        pendingSelect = titles.isEmpty ? nil : titles
+        pendingProgram = program
+    }
 
     /// The rows as they stood when `held` was taken, each brought up to date (`SteadyLines`): nothing moves, and new rows wait.
     public static func steady(_ fresh: [MonitorRow], held: [MonitorRow]?) -> [MonitorRow] {
@@ -89,10 +97,10 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     }
 
     /// Ids from the top level down to the first row titled `title`.
-    public static func path(to title: String, in rows: [MonitorRow]) -> [String]? {
+    public static func path(to title: String, of program: String? = nil, in rows: [MonitorRow]) -> [String]? {
         for r in rows {
-            if r.title == title { return [r.id] }
-            if let c = r.children, let rest = path(to: title, in: c) { return [r.id] + rest }
+            if r.title == title, program == nil || r.program == program { return [r.id] }
+            if let c = r.children, let rest = path(to: title, of: program, in: c) { return [r.id] + rest }
         }
         return nil
     }
@@ -114,6 +122,7 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     public mutating func placesPicked(_ places: Set<String>, rows: [MonitorRow]) {
         guard !places.isEmpty else { return }
         selection = nil
+        pendingSelect = nil
         var open = expanded
         func openAll(_ rs: [MonitorRow], depth: Int) {
             for r in rs where depth < Self.openOnPlaceDepth {
@@ -126,9 +135,9 @@ public struct MonitorListState: Codable, Equatable, Sendable {
         if rows.count <= Self.openOnPlaceRowLimit { openAll(rows, depth: 0) }
         expanded = open
     }
-    /// Selects the first row titled `title` with its parents open. False when the list has none.
-    @discardableResult public mutating func show(_ title: String, in rows: [MonitorRow]) -> Bool {
-        guard let path = Self.path(to: title, in: rows) else { return false }
+    /// Selects the first row titled `title`, of `program` when that is known, with its parents open. False when the list has none.
+    @discardableResult public mutating func show(_ title: String, of program: String? = nil, in rows: [MonitorRow]) -> Bool {
+        guard let path = Self.path(to: title, of: program, in: rows) else { return false }
         expanded.formUnion(path.dropLast())
         // A row past the first few of its parent, or of the list, is only there once all of them show.
         showAll.formUnion([""] + path.dropLast())
@@ -156,12 +165,12 @@ public struct MonitorListState: Codable, Equatable, Sendable {
     public mutating func selectPending(in rows: [MonitorRow]) {
         guard let names = pendingSelect, let last = names.last else { return }
         var under: [String]?
-        if names.count > 1, let above = Self.path(to: names[0], in: rows), let row = Self.find(above.last, in: rows),
+        if names.count > 1, let above = Self.path(to: names[0], of: pendingProgram, in: rows), let row = Self.find(above.last, in: rows),
             let below = Self.path(to: last, in: row.children ?? [])
         {
             under = above + below
         }
-        guard let path = under ?? Self.path(to: last, in: rows) else { return }
+        guard let path = under ?? Self.path(to: last, of: names.count > 1 ? nil : pendingProgram, in: rows) else { return }
         pendingSelect = nil
         expanded.formUnion(path.dropLast())
         showAll.formUnion([""] + path.dropLast())

@@ -72,7 +72,7 @@ extension XPCDecisionBridgeIntegrationTests {
         next.activate()
         defer { next.invalidate() }
         let endpoint = LockedBox(f.listener.listener.endpoint)
-        let provider = LiveBridgeProvider { [pin] in try XPCDecisionBridge(endpoint: endpoint.value, daemonPin: pin) }
+        let provider = LiveBridgeProvider { [pin] in try XPCDecisionBridge(endpoint: endpoint.value, daemonPin: pin, clock: ManualClock()) }
         try await provider.startAndWaitForBridge()
         #expect(VerdictKind.of(provider.handleNewFlow(StubSocketFlow(token: token))) == .pause)
         _ = try await waitForPrompt(f)

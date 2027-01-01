@@ -11,6 +11,7 @@ struct NewProfileSheet: View {
     @Environment(\.dismiss) private var dismiss
     @FocusState private var nameFocused: Bool
     @State private var form = NewProfileForm()
+    @State private var blank = NewProfileForm()
     @State private var resumed = false
     @State private var error: String?
     var onCreated: (Profile) -> Void
@@ -28,14 +29,14 @@ struct NewProfileSheet: View {
                         ForEach(OperationMode.allCases, id: \.self) { Text(verbatim: $0.shortTitle).tag($0) }
                     }.pickerStyle(.segmented).labelsHidden().fixedSize()
                 }
-                RowSwitch("Turn it on now", isOn: $form.active)
+                RowSwitch("Turn it on now", isOn: Binding(get: { form.active && maySwitch }, set: { form.active = $0 })).disabled(!maySwitch)
             }
             networkCard
         } buttons: {
             if resumed {
                 StartOverButton {
                     screen.newProfileDraft.clear()
-                    Motion.run(.standard) { (form, resumed) = (NewProfileForm(), false) }
+                    Motion.run(.standard) { (form, resumed) = (blank, false) }
                 }
             }
             Spacer()
@@ -43,11 +44,13 @@ struct NewProfileSheet: View {
             Button("Create Profile") { create() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction).disabled(!valid)
         }
         .onAppear {
-            if let kept = screen.newProfileDraft.kept { (form, resumed) = (kept, true) }
+            blank = controls.newProfileForm
+            (form, resumed) = screen.newProfileDraft.kept.map { ($0, true) } ?? (blank, false)
             nameFocused = true
         }
-        .onChange(of: form) { screen.newProfileDraft.keep(form, isBlank: form == NewProfileForm()) }
+        .onChange(of: form) { screen.newProfileDraft.keep(form, isBlank: form == blank) }
     }
+    private var maySwitch: Bool { settingsStore.settings.security.allowProfileSwitching }
     private var networkCard: some View {
         CardSection("Turns On by Itself on These Networks") {
             ForEach(form.networks, id: \.self) { ssid in
@@ -75,23 +78,19 @@ struct NewProfileSheet: View {
                     Text("Switching with the network is off.").font(.callout).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     Button("Turn On") { Motion.run(.standard) { settingsStore.settings.profiles.automaticSwitching = true } }.controlSize(.small)
-                        .disabled(settingsStore.editingLocked)
+                        .changesSettings()
                 }
             }
         }
     }
-    private func addSSID() {
-        let s = form.newSSID.trimmingCharacters(in: .whitespaces)
-        guard !s.isEmpty else { return }
-        if !form.networks.contains(s) { Motion.run(.standard) { form.networks.append(s) } }
-        form.newSSID = ""
-    }
+    private func addSSID() { Motion.run(.standard) { form.addTypedNetwork() } }
     private func create() {
+        form.addTypedNetwork()
         do {
             // Turning it on belongs to the same step, so that Undo does not leave a profile that is gone switched on.
             let profile = try history.perform(tr("New Profile")) {
                 let profile = try profiles.create(name: form.name, mode: form.mode, networks: form.networks.map { NetworkMatch(wifiSSID: $0) })
-                if form.active { controls.activateProfile(profile.id) }
+                if form.active && maySwitch { controls.activateProfile(profile.id) }
                 return profile
             }
             screen.newProfileDraft.clear()

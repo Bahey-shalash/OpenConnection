@@ -9,12 +9,12 @@ struct DNSHostnameCacheTests {
         try DNSObservationScope(processInstanceID: process, userID: user, networkID: network)
     }
     func resolver(_ ip: String = "192.0.2.53") throws -> DNSResolverEndpoint { try DNSResolverEndpoint(address: ip) }
-    func observe(_ cache: DNSHostnameCache, query: Data = DNSFixture.query(), response: Data, scope: DNSObservationScope, at date: Date) async throws
-        -> DNSObservationOutcome
+    func observe(_ cache: DNSHostnameCache, query: Data = DNSFixture.query(), response: Data, scope: DNSObservationScope, at date: Date, isRetold: Bool = false)
+        async throws -> DNSObservationOutcome
     {
         let server = try resolver()
         let token = try await cache.registerQuery(query, scope: scope, resolver: server, at: date)
-        return try await cache.observeResponse(response, for: token, scope: scope, resolver: server, at: date)
+        return try await cache.observeResponse(response, for: token, scope: scope, resolver: server, at: date, isRetold: isRetold)
     }
     @Test("an answer is kept with its CNAME chain, provenance and TTL and only for its own scope")
     func anAnswerIsKeptWithItsCNAMEChainProvenanceAndTTLAndOnlyForItsOwnScope() async throws {
@@ -30,8 +30,7 @@ struct DNSHostnameCacheTests {
         let names = try await cache.names(for: "203.0.113.10", scope: owner, at: now)
         #expect(names.map(\.hostname) == ["app.example", "edge.example"])
         #expect(names[0].expiresAt == now.addingTimeInterval(10))
-        #expect(names[0].provenance.querySHA256.count == 64)
-        #expect(names[0].provenance.responseSHA256.count == 64)
+        #expect(names[0].provenance.transactionID == 0x1234)
         #expect(names[0].cnameChain == ["app.example", "edge.example"])
         for otherScope in [try scope("other-process"), try scope(network: "other-network"), try scope(user: 502)] {
             let absent = try await cache.names(for: "203.0.113.10", scope: otherScope, at: now)
@@ -161,6 +160,25 @@ struct DNSHostnameCacheTests {
         let names = try await cache.names(for: "2001:0db8:0:0:0:0:0:1", scope: owner, at: now)
         #expect(names.first?.hostname == "app.example")
         #expect(names.first?.expiresAt == now.addingTimeInterval(5))
+    }
+    /// Some servers answer with an alias such as `edge-.cdn.example`. macOS connects all the same, so the address still belongs to the name asked for.
+    @Test("an alias that is no usable hostname is left out of the names, and the address keeps the name that was asked for")
+    func anAliasThatIsNoHostnameDoesNotLoseTheNameAskedFor() async throws {
+        let cache = try DNSHostnameCache()
+        let owner = try scope()
+        let alias = DNSFixture.Record(owner: "app.example", ttl: 60, value: .cname("edge-.cdn.example"))
+        let response = DNSFixture.response(answers: [
+            alias, .init(owner: "edge-.cdn.example", ttl: 60, value: .cname("node.cdn.example")),
+            .init(owner: "node.cdn.example", ttl: 60, value: .a([192, 0, 2, 5])), .init(owner: "other-.cdn.example", ttl: 60, value: .a([192, 0, 2, 6]))
+        ])
+        _ = try await observe(cache, response: response, scope: owner, at: now)
+        let names = try await cache.names(for: "192.0.2.5", scope: owner, at: now)
+        #expect(names.map(\.hostname) == ["app.example", "node.cdn.example"])
+        #expect(names.first?.cnameChain == ["app.example", "node.cdn.example"])
+        let outside = try await cache.names(for: "192.0.2.6", scope: owner, at: now)
+        #expect(outside.isEmpty, "an address of a name outside the chain")
+        let loop = DNSFixture.response(answers: [alias, .init(owner: "edge-.cdn.example", ttl: 60, value: .cname("app.example"))])
+        await #expect(throws: DNSCacheError.cnameLoop) { _ = try await observe(cache, response: loop, scope: owner, at: now) }
     }
     /// A hostname with an underscore (a query name, a CNAME target) becomes a verified hostname like any other.
     @Test("a hostname with an underscore is attributed")

@@ -51,6 +51,16 @@ how far the design rules are met.
 - On the very first start, or if the saved DNS settings cannot be read, a proxy with the service down uses cleartext system DNS until the service answers.
   Accepted, against blocking DNS.
 - After the extension crashes or is killed, macOS can take up to about 70 seconds to restart the DNS proxy, and lookups fail in that gap.
+- A rule by signature holds a program only while the filter can check it against the running program. When that fails later, for example for an app
+  that runs on while its file is replaced, a rule by signature alone does not match until the app starts again, and the mode decides. This is so for
+  rules made by hand, for an older Block from a question, and for Allow, where the person is asked again. Block names the program by path as well
+ ; pressing Block again adds the path to an older one.
+- The Wi-Fi login page behind an encrypted system resolver (a configuration profile) has not been tried on a real login network. Before the login the
+  network's own servers are asked for the login names, unencrypted. The tests cover the routing, not the reading of those servers from the settings
+  macOS keeps (`DNSProxySystemResolvers.ofNetwork`). Needs a run in the test VM with such a profile and a network that has a login page.
+- While protection is off or paused, the filter is told to let connections through when the service is away, and keeps that on disk. When the service is
+  away at the very moment a pause ends, connections go through until it is back, also with "Block the connection" chosen for that case and in Block
+  mode. The filter would have to know when the pause ends.
 
 ### Data
 
@@ -99,3 +109,46 @@ None changes behaviour.
 - Typed errors in place of string errors, and one `Codable` settings document instead of `[String: Any]`.
 - Capability protocols for the large interfaces (`AgentRPC`, `ConfigurationBackend`, `ServiceAPI`).
 - Named constants for the remaining literals with units.
+
+## Left from the bug hunt
+
+Added 1 January 2027, after 490 fixes. Items marked "read" were found by
+reading the code and have no test yet; look first whether a later fix covers them.
+
+### Owner decisions
+
+- The History page shows a bare address for a connection whose name was only reported by the program, which is every one while another app holds
+  the DNS proxy. The live list and the command line show the reported name as "not confirmed"; the history stores none and needs a new field.
+- A new rule with nothing chosen but Block can be created without a question, and then blocks every app. A test says this is a choice.
+- A temporary rule is stored with its end date, so it lasts longer when the clock is set back. Pauses and program access are measured instead.
+- Whether a settings lock also covers the question about a damaged startup file and "Do Nothing" on a new network.
+- "Sites" are domains on the Map and hosts on Home, History and Apps, so the numbers differ. These three pages also ignore "All users".
+- "Hide" on a list that was cut hides only the connections listed.
+- The command line cannot make a rule for a tool inside another program (`--via` is missing), and `--destinations` does not name the tool.
+
+### Seen or measured
+
+- macOS often reports no amount for a connection shorter than about 0.1 s. Two builds on one Mac, twice in turn: 38 to 78 % of such connections
+  got no report on the older, 38 to 88 % on the newer, so it is not ours. Rows without any amount say so now (issue 512). A site whose other
+  connections were counted still shows too little, and nothing says so.
+- One run of the `dns-resolver` tests hung for six minutes. 440 later runs did not, so the test and the cause are unknown.
+- With 10,000 connections really open at once, further ones still get the fail mode's verdict.
+- A silent connection of a program that still runs stays "active" until it makes room.
+- After large changes of the window's width, the table on the History page stays wider than the window.
+- A connection to the service lost within 0.4 s of "remove the list, keep its entries" can lose the app's note of it.
+- A rule pair (path and signature) loses its pairing when it is exported for other apps, and a block given as an answer to a question is no pair.
+- While the history is off, a connection hidden by hand is listed again after the filter reconnects.
+
+### Read, not proven
+
+- Adding a local range has no Undo. The DNS log's menu judges for one's own account only.
+- A name typed for an online rule group may be lost when the service is away during its update.
+- The tour leaves an ad list switched on that was ticked, added and then unticked after going back.
+- A list can still block a site whose row says "Allowed" when a second list blocks the same site.
+- After an administrator logs out during a Focus that holds questions, the Mac's profile may go on following that person's Focus.
+
+### Needs a virtual machine or another setting
+
+- Whether the DNS proxy comes back by itself after its extension was disallowed and allowed again in System Settings.
+- A pause and program access over a real sleep and a real change of the clock.
+- Larger text and increased contrast were not looked at.

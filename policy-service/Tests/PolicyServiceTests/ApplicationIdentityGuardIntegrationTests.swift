@@ -183,6 +183,65 @@ struct ApplicationIdentityGuardIntegrationTests {
         #expect(after.evaluation.decision?.ruleID == ruleID)
     }
 
+    @Test("Block This App after a change also closes a place that a rule of the same rank keeps open")
+    func blockingAChangedProgramClosesItsPlaces() async throws {
+        let programs = ScriptedPrograms()
+        let (path, other) = (programs.build("changing-app", variant: "v1"), programs.build("other-app", variant: "v1"))
+        let token1 = try programs.launch(path)
+        let h = try await ServiceHarness.make(identityGuard: try await makeGuard(programs), codeSigning: programs.signing)
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let agent = h.connectAgent()
+        let first = try await h.admit(provider, address: "198.51.100.10", token: token1)
+        _ = try await answerWithRule(h, agent, flow: first.id, path: path)
+        for (id, program) in [("open", path), ("other", other)] {
+            var place = Rule(id: id, action: .allow, priority: RulePriority.extraHigh, destination: Destination(.ip, "198.51.100.11"))
+            place.process = IdentityPattern(path: program)
+            let revision = await h.configuration.snapshot().revision
+            _ = try await h.configuration.apply(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(place)]))
+        }
+        programs.stop(token1)
+        programs.build("changing-app", variant: "v2")
+        let token2 = try programs.launch(path)
+        let changed = try await h.admit(provider, address: "198.51.100.12", token: token2)
+        let prompt = try #require(try await h.prompts(agent).first { $0.flow.id == changed.id.uuidString })
+        let denied = try await resolve(h, agent, prompt.token, .denyAnyConnection)
+        let after = try await h.admit(provider, address: "198.51.100.11", token: token2)
+        #expect(after.evaluation.decision?.action == .deny)
+        #expect(after.evaluation.decision?.ruleID == denied.ruleID)
+        let rules = await h.configuration.snapshot().configuration.policy.rules
+        #expect(rules.rule("open")?.priority == RulePriority.regular)
+        #expect(rules.rule("other")?.priority == RulePriority.extraHigh, "another program's rule stays as it is")
+    }
+
+    @Test("only an answer stores a requirement: seeing the program does not, nor does a rule made without a question")
+    func onlyAnAnswerStoresARequirement() async throws {
+        let programs = ScriptedPrograms()
+        let path = programs.build("some-app", variant: "v1")
+        let token = try programs.launch(path)
+        let guardian = try await makeGuard(programs)
+        let h = try await ServiceHarness.make(identityGuard: guardian, codeSigning: programs.signing)
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let agent = h.connectAgent()
+        let first = try await h.admit(provider, address: "198.51.100.10", token: token)
+        #expect(await guardian.store.count == 0)
+        let answered = try await answerWithRule(h, agent, flow: first.id, path: path)
+        #expect(await guardian.store.count == 1)
+        _ = try await guardian.store.remove(key: ExecutableKey.key(forPath: path))
+        var rule = allowRule(for: path)
+        rule.id = "made-by-hand"
+        let change = ConfigurationChange(
+            expectedRevision: await h.configuration.snapshot().revision, operations: [.deleteRule(id: try #require(answered.ruleID)), .upsertRule(rule)])
+        let revision = try await h.configuration.apply(change).revision
+        _ = try await h.admit(provider, address: "198.51.100.11", token: token)
+        #expect(await guardian.store.count == 0)
+        _ = try await h.configuration.apply(ConfigurationChange(expectedRevision: revision, operations: [.deleteRule(id: rule.id)]))
+        let asked = try await h.admit(provider, address: "198.51.100.12", token: token)
+        _ = try await answerWithRule(h, agent, flow: asked.id, path: path)
+        #expect(await guardian.store.count == 1)
+    }
+
     @Test("disable identity check forgets the requirement and falls back to the ordinary prompt")
     func disableIdentityCheckForgetsTheRequirementAndFallsBackToTheOrdinaryPrompt() async throws {
         let programs = ScriptedPrograms()
@@ -311,7 +370,7 @@ struct ApplicationIdentityGuardIntegrationTests {
                     observedAt: clock.now()))
             return id.uuidString
         }
-        let stored = try await guardian.remember(flowID: try await connect(first))
+        let stored = try await guardian.remember(await guardian.requirements(flowID: try await connect(first)))
         #expect(Set(stored.map { "\($0.path) \($0.identifier ?? "")" }) == ["\(paths[0]) terminal-v1.bin", "\(paths[1]) first-tool-v1.bin"])
         let other = await guardian.assessment(forFlow: try await connect(second))
         #expect(other == ApplicationIdentityGuard.Assessment(process: .satisfied))

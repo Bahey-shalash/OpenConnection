@@ -148,3 +148,46 @@ import Testing
         #expect(await !SystemNameLookup().finds(String(repeating: "a", count: 300)))
     }
 }
+
+/// The Details of a lookup in the DNS log.
+@MainActor struct DNSLogEntryTests {
+    private func entry(_ outcome: String, _ message: String?, answer: String? = nil, code: Int? = nil) throws -> DNSLogEntry {
+        var entry = try FakeDNS.entry(1, outcome: outcome)
+        (entry.message, entry.answerSummary, entry.responseCode) = (message, answer, code)
+        return entry
+    }
+
+    @Test("an answered lookup shows the answer, not the code it came with")
+    func answers() throws {
+        #expect(try entry("answered", "NOERROR, 1 answer", answer: "A 192.0.2.1", code: 0).details == "A 192.0.2.1")
+        #expect(try entry("answered", "NXDOMAIN", code: 3).details == "This name does not exist")
+        #expect(try entry("answered", "NOERROR", code: 0).details == "No entry of this kind")
+        #expect(try entry("answered", "REFUSED", code: 5).details == "REFUSED")
+    }
+
+    @Test("a failed lookup says in the person's language why it failed", .shippedCatalogue("de"))
+    func reasonsInGerman() throws {
+        let failed = try entry("serverFailure", "resolver unreachable")
+        #expect(failed.details == "Der Server war nicht erreichbar")
+        #expect(DNSTestRunner.describe(failed, isMissing: true).contains("Der Server war nicht erreichbar"))
+        #expect(DNSLogEntry.words(for: "resolver timed out") == "Der Server hat nicht rechtzeitig geantwortet", "the card of a server says it too")
+        let silent = try entry("dropped", nil)
+        #expect(DNSTestRunner.describe(silent, isMissing: true).contains(silent.outcome.title))
+        #expect(try entry("serverFailure", "HTTP status 503").details == "HTTP status 503")
+    }
+}
+
+/// The card of a DNS server.
+@MainActor struct DNSResolverCardTests {
+    /// The proxy remembers a server's last error for as long as it runs, and the card counts two minutes.
+    @Test("a card shows an error only while one of the lookups it counts failed")
+    func anErrorOfLongAgoIsNotShown() throws {
+        var snapshot = try FakeDNS.snapshot(queries: 10)
+        snapshot.report?.primaryResolverMetrics?.lastError = "resolver unreachable"
+        snapshot.report?.secondaryResolverMetrics?.lastError = "resolver unreachable"
+        let model = DNSDashboardModel()
+        model.apply(snapshot)
+        #expect(model.cards.map(\.failed) == [0, 1])
+        #expect(model.cards.map(\.lastError) == [nil, "The server could not be reached"])
+    }
+}

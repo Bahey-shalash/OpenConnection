@@ -4,6 +4,7 @@ import Network
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PortsTestSupport
 import ProcessIdentityBoundary
 import SharedTestSupport
 import Testing
@@ -20,7 +21,7 @@ extension XPCDecisionBridgeIntegrationTests {
     func runningBridge() async throws -> (XPCDecisionBridge, AuthenticatedProviderListener) {
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: try PolicyCoordinator(policy: Policy(rules: [])))
         listener.activate()
-        let bridge = try XPCDecisionBridge(endpoint: listener.listener.endpoint, daemonPin: pin, handshakeDuration: 1, udpDuration: 1, tcpDuration: 1)
+        let bridge = try XPCDecisionBridge(endpoint: listener.listener.endpoint, daemonPin: pin, clock: ManualClock())
         try await start(bridge)
         return (bridge, listener)
     }
@@ -32,7 +33,7 @@ extension XPCDecisionBridgeIntegrationTests {
         bridge.stop()  // Runs on the bridge queue before the handler below is stored.
         let reported = Occurrence()
         bridge.setFailureHandler { _ in reported.fulfill() }
-        await reported.wait(timeout: .seconds(1), "failure reaches a handler set after it")
+        await reported.wait("failure reaches a handler set after it")
         let again = LockedBox(0)
         bridge.setFailureHandler { _ in again.value += 1 }
         _ = bridge.unbuildableEnvelopeCount  // a read on the bridge queue: the handler above has been handled by now
@@ -47,7 +48,7 @@ extension XPCDecisionBridgeIntegrationTests {
         bridge.decide(claimedFlow(token)) { _ in }
         let reported = Occurrence()
         bridge.setFailureHandler { _ in reported.fulfill() }
-        await reported.wait(timeout: .seconds(2), "service loss reaches a handler set after it")
+        await reported.wait("service loss reaches a handler set after it")
     }
 
     // MARK: Failure handling
@@ -71,7 +72,7 @@ extension XPCDecisionBridgeIntegrationTests {
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator)
         listener.activate()
         defer { listener.invalidate() }
-        let bridge = try XPCDecisionBridge(endpoint: listener.listener.endpoint, daemonPin: pin, handshakeDuration: 1, udpDuration: 1, tcpDuration: 1)
+        let bridge = try XPCDecisionBridge(endpoint: listener.listener.endpoint, daemonPin: pin, clock: ManualClock())
         defer { bridge.stop() }
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             bridge.start { error in if let error { continuation.resume(throwing: error) } else { continuation.resume() } }

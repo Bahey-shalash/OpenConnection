@@ -45,6 +45,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Has VoiceOver say what is on screen already and so is not news to it.
     var announce: @MainActor (String) -> Void = SpokenNews.say
     public init(clock: any WallClock) { self.clock = clock }
+    /// Rule editing is turned off (Settings > Security): an answer counts once. The service does not read that setting, so the app holds the rule back.
+    var editingLocked: Bool { (authoring as? RuleRepository)?.settings.security.allowRuleEditing == false }
 }
 
 /// The alerts waiting for an answer, which one is in front and what is chosen for it.
@@ -55,7 +57,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// Alert shrunk to a corner badge. Cleared when a new alert arrives unless `keepMinimized` is on.
     public private(set) var isMinimized = false
     public var keepMinimized = false
-    public private(set) var shownAt: Date?
+    /// By the clock that only runs forward (`uptime`): how long the question has stood must not change when the time of day is set.
+    public private(set) var shownAt: TimeInterval?
     /// Whether "More About This Connection" and "More Options" are open. They stay so for the next question.
     public var detailsOpen = false
     public var moreScopes = false
@@ -63,13 +66,13 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     static let remembersPick: TimeInterval = 600
     @ObservationIgnored private var picked: (lifetime: LifetimeOption, app: String, at: Date)?
     private var lastCurrent: UUID?
-    /// The answer to the question in front counts for longer than it did a moment ago.
+    /// The answer to the question in front lasts for another time than it did a moment ago.
     @ObservationIgnored private var offerChanged = false
     /// Questions that left here while the service may still name them: answered a moment ago, or dismissed.
     private var gone: Set<UUID> = []
-    /// The answers saved as rules lately, which the app's own rules may not hold yet, and the questions they settled.
-    @ObservationIgnored private var answers: [(rule: Rule, at: Date)] = []
-    private var settled: [UUID: Date] = [:]
+    /// The answers saved as rules lately, which the app's own rules may not hold yet, and the questions they settled. In uptime.
+    @ObservationIgnored private var answers: [(rule: Rule, at: TimeInterval)] = []
+    private var settled: [UUID: TimeInterval] = [:]
     /// The question whose answer is on its way. The service drops it before its reply is here, which is not the end of its connection.
     var answering: UUID? { didSet { if answering != nil { leftWhileAnswering = false } } }
     private(set) var leftWhileAnswering = false
@@ -168,12 +171,12 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         rule.lifetime?.token = token
         return rule
     }
-    private func hasCaughtUp(since date: Date) -> Bool { context.clock.now().timeIntervalSince(date) >= Self.catchUp }
+    private func hasCaughtUp(since time: TimeInterval) -> Bool { context.clock.uptime() - time >= Self.catchUp }
     /// An answer became a rule. Programs often open several connections at once: the others it decides go too. The service lets them through or
     /// refuses them at that moment, and what is left of them must not look as if the answer had come too late.
     func answerSaved(_ rule: Rule, to answered: AlertRequest) {
         guard let rule = Self.asSaved(rule, to: answered) else { return }
-        let now = context.clock.now()
+        let now = context.clock.uptime()
         answers.removeAll { hasCaughtUp(since: $0.at) }
         answers.append((rule, now))
         let open = pending.filter { !$0.isLate && $0.signatureIssue == nil }
@@ -193,9 +196,14 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         offerWhatHolds()
         return true
     }
-    /// A late answer cannot count for the one connection only.
+    /// How long an answer to `request` can last, as the menu has it.
+    func lifetimes(for request: AlertRequest) -> [[LifetimeOption]] { AlertRuleBuilder.lifetimeGroups(for: request, editingLocked: context.editingLocked) }
+    func offers(_ lifetime: LifetimeOption, for request: AlertRequest) -> Bool {
+        AlertRuleBuilder.lifetimes(for: request, editingLocked: context.editingLocked).contains(lifetime)
+    }
+    /// A late answer cannot count for the one connection only, and no rule ends with an app that has quit.
     private func offerWhatHolds() {
-        guard let current, current.id == lastCurrent, current.isLate, !AlertRuleBuilder.lifetimes(for: current).contains(choice.lifetime) else { return }
+        guard let current, current.id == lastCurrent, !offers(choice.lifetime, for: current) else { return }
         choice.lifetime = AlertRuleBuilder.fallbackLifetime(for: current)
         offerChanged = true
     }
@@ -220,6 +228,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         gone.formUnion(drop)
         pending.removeAll { drop.contains($0.id) }
     }
+    /// Lets questions that were closed without an answer come back, while the service still asks them.
+    func reopen(_ ids: some Sequence<UUID>) { gone.subtract(ids) }
     func replace(_ id: UUID, with next: AlertRequest) -> Bool {
         guard let i = pending.firstIndex(where: { $0.id == id }) else { return false }
         pending[i] = next
@@ -228,7 +238,8 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     func announce(_ r: AlertRequest) {
         guard !context.appIsActive(), context.notificationsEnabled(.connectionAlert) else { return }
         context.notifier?.post(
-            kind: .connectionAlert, title: tr("An app wants to connect"), body: "\(r.processName) → \(r.displayHost)",
+            kind: .connectionAlert, title: r.direction == .incoming ? tr("An app wants to accept a connection") : tr("An app wants to connect"),
+            body: r.route,
             target: .question(r.id, app: r.processPath))
     }
     func post(_ alert: GeneralAlert) { generalAlerts.append(alert) }
@@ -237,7 +248,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
     /// What changed in front of the queue.
     enum FrontChange {
         case unchanged, emptied
-        /// The same question, but its answer counts for longer now: a click on its way was meant for less.
+        /// The same question, but its answer lasts for another time now, and a click on its way was not meant for that.
         case offerChanged
         case shown(AlertRequest)
     }
@@ -246,7 +257,7 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
         defer { offerChanged = false }
         guard lastCurrent != current?.id else {
             guard offerChanged else { return .unchanged }
-            shownAt = context.clock.now()
+            shownAt = context.clock.uptime()
             return .offerChanged
         }
         lastCurrent = current?.id
@@ -255,18 +266,17 @@ public enum AlertKind: Equatable, Sendable { case connection, general, newNetwor
             shownAt = nil
             return .emptied
         }
-        shownAt = context.clock.now()
+        shownAt = context.clock.uptime()
         var next = AlertChoice(defaults: context.settings())
         let token = AlertRuleBuilder.defaultToken(for: current, choice: next)
         next.scope = token.scope
         next.portDetail = token.detail
-        let offered = AlertRuleBuilder.lifetimes(for: current)
-        if let picked, picked.app == current.processPath, context.clock.now().timeIntervalSince(picked.at) < Self.remembersPick,
-            offered.contains(picked.lifetime)
+        if let picked, picked.app == current.processPath, (0..<Self.remembersPick).contains(context.clock.now().timeIntervalSince(picked.at)),
+            offers(picked.lifetime, for: current)
         {
             next.lifetime = picked.lifetime
         }
-        if !offered.contains(next.lifetime) { next.lifetime = AlertRuleBuilder.fallbackLifetime(for: current) }
+        if !offers(next.lifetime, for: current) { next.lifetime = AlertRuleBuilder.fallbackLifetime(for: current) }
         choice = next
         return .shown(current)
     }

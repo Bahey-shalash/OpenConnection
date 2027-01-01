@@ -191,16 +191,14 @@ struct NewBlocklistSheet: View {
         }
     }
     private func importFiles(_ urls: [URL]) {
+        var failures: [String] = []
         for file in urls {
             do {
                 let result = try repository.importListFile(file, history: history)
                 history.say(result.notice, offersUndo: true)
                 if let group = repository.groups.first(where: { $0.id == result.groupID }) { onCreated(group) }
-            } catch {
-                self.error = tr("Could not import %@: %@", file.lastPathComponent, errorText(error))
-                return
-            }
+            } catch { failures.append(tr("Could not import %@: %@", file.lastPathComponent, errorText(error))) }
         }
-        dismiss()
+        if failures.isEmpty { dismiss() } else { error = failures.joined(separator: "\n") }
     }
 }

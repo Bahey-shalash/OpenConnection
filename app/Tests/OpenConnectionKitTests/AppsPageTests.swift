@@ -31,6 +31,18 @@ import Testing
         #expect(apps.rows(of: entries).map(\.name) == ["a", "b"])
     }
 
+    @Test("an app from the Finder that is dropped on the sidebar is the one the page shows")
+    func appDroppedOnTheSidebarIsShown() throws {
+        var location = MainLocation()
+        location.go(apps.page(forDropped: "/System/Library/CoreServices/Finder.app"))
+        let shown = try #require(location.selectedApp)
+        #expect(location.section == .apps && apps.entry(shown) != nil)
+        location.go(.home)
+        location.go(apps.page(forDropped: "/oc-test/Broken.app"))
+        #expect(location.section == .apps && location.selectedApp == shown)
+        #expect(apps.problem == AppsScreenModel.notAnApp("/oc-test/Broken.app"))
+    }
+
     @Test("an app from the Finder shows in the list, ready to be blocked, and the search gives way to it")
     func appFromTheFinderShows() throws {
         apps.search = "nothing"

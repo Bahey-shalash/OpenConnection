@@ -73,6 +73,9 @@ public struct TrafficEvent: Sendable, Equatable {
     public var via: String? = nil
     /// Open events only: the row's detail fields for the `history` reply. Metadata only, like `via`.
     public var detail: ConnectionDetail? = nil
+    /// Open events with detail only: the connection was counted before, without a row or in one that is gone. It gets a row and adds nothing to
+    /// the counters or to its rule.
+    public var wasCounted = false
 
     public static func open(
         at: Int64, connectionID: String, codeIdentity: String, host: String? = nil, domain: String? = nil,
@@ -212,6 +215,11 @@ public struct HistoryConfiguration: Sendable, Equatable {
     public var maxDestinations = 0
     /// Closed (or stale) connection detail and hidden digests older than this are dropped.
     public var connectionRetentionSeconds: Int64 = 259_200
+    /// The same for connections not known to be closed and for hidden digests, when it differs: a quiet connection may go on.
+    public var openRetentionSeconds: Int64?
+    /// A writer that reports even silent connections says here how often at the latest. A longer time without any operation then means that
+    /// the Mac slept, and connections not known to be closed get that time to report before they count as stale. The default knows no sleep.
+    public var longestSilence: Int64 = .max
     /// `PersistentTrafficHistory` refuses events more than this many seconds ahead of its wall clock, so one bogus
     /// timestamp cannot roll the clock forward and evict history. The pure core does not look at wall time.
     public var maxFutureSkew: Int64 = 300
@@ -238,7 +246,8 @@ public struct HistoryConfiguration: Sendable, Equatable {
             }
         }
         guard maxKeysPerKind >= 2, maxKeysPerKind < 1 << 28, maxKeysPerBucket >= 4, maxConnections > 0, maxHiddenDigests > 0,
-            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
+            maxRules > 0, maxDestinations >= 0, connectionRetentionSeconds > 0, openRetentionSeconds ?? 1 > 0, longestSilence > 0,
+            maxFutureSkew >= 0, maxUsers > 0, maxUsers <= 1 << 20
         else { throw TrafficStatsError.invalidConfiguration("limits") }
     }
 }
@@ -313,9 +322,13 @@ public struct ConnectionSummary: Sendable, Equatable {
 public struct ConnectionFilter: Sendable {
     public var codeIdentity: String?
     public var hostContains: String?
+    /// Part of anything a row is known by: its program, the helper it went through, its site and its address.
+    public var text: String?
     public var domain: String?
     public var ruleID: String?
     public var outcome: Outcome?
+    /// A row of an old version has no direction and matches neither.
+    public var direction: FlowDirection?
     public var activeOnly: Bool?
     public var seenSince: Int64?
     public var seenUntil: Int64?

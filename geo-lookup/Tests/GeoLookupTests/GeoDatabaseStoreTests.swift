@@ -194,10 +194,30 @@ struct GeoDatabaseStoreTests {
         let seed = try scratch.directory().appendingPathComponent("seed.ocgeo")
         try Fixture.build(Fixture.small).0.write(to: seed)
         let store = try GeoDatabaseStore(directory: directory, seed: seed, clock: ManualClock(), fileSystem: files, log: { _ in })
-        files.failNext(.replace, at: store.currentURL)
+        // The first replace is that of the copy.
+        files.failNext(.replace)
         #expect(store.openCurrent()?.lookup("8.8.8.8") != nil)
         #expect(!files.exists(store.currentURL))
         #expect(store.state().installed == nil)
+        #expect(try names() == [], "no half copy is left behind")
+    }
+
+    @Test("a damaged seed is not installed, and no copy of it is left", arguments: ["trailer", "cut", "empty"])
+    func aDamagedSeedIsNotInstalled(damage: String) throws {
+        let dir = try scratch.directory()
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        var bytes = try Fixture.build(Fixture.small).0
+        switch damage {
+        case "trailer": bytes[bytes.count - 1] ^= 1
+        case "cut": bytes = bytes.prefix(bytes.count / 2)
+        default: bytes = Data()
+        }
+        try bytes.write(to: seed)
+        let logged = LockedBox<[String]>([])
+        let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed, clock: ManualClock()) { logged.value.append($0) }
+        #expect(store.openCurrent() == nil)
+        #expect(try LiveFileSystem().list(store.directory) == [])
+        #expect(logged.value.count == 1 && logged.value.allSatisfy { $0.hasPrefix("The shipped database cannot be used") }, "\(logged.value)")
     }
 
     @Test("the store falls back to the previous database when the current one is damaged, and to the seed")
@@ -217,6 +237,50 @@ struct GeoDatabaseStoreTests {
         // nothing usable and no seed
         let empty = try GeoDatabaseStore(directory: dir.appendingPathComponent("empty"))
         #expect(empty.openCurrent() == nil)
+    }
+
+    @Test("a shipped database of a later month takes the place of the installed one, an earlier one does not")
+    func aNewerShippedDatabaseTakesThePlaceOfTheInstalledOne() throws {
+        let dir = try scratch.directory()
+        let seed = dir.appendingPathComponent("seed.ocgeo")
+        func ship(_ month: String, city: String) throws { try Fixture.build(Fixture.csv(city: city), month: month).0.write(to: seed) }
+        func open() throws -> (String?, String?) {
+            let store = try GeoDatabaseStore(directory: dir.appendingPathComponent("geo"), seed: seed, clock: ManualClock())
+            return (store.openCurrent()?.lookup("8.8.8.8")?.city, store.state().installed?.datasetMonth)
+        }
+        try ship("2026-08", city: "First")
+        #expect(try open() == ("First", "2026-08"))
+        try ship("2026-10", city: "Updated app")
+        #expect(try open() == ("Updated app", "2026-10"))
+        try ship("2026-09", city: "Downgraded app")
+        #expect(try open() == ("Updated app", "2026-10"))
+    }
+
+    @Test("after a fallback the record names the database in use, and the damaged file is not kept")
+    func theRecordNamesTheDatabaseInUseAfterAFallback() throws {
+        let store = try GeoDatabaseStore(directory: try scratch.directory().appendingPathComponent("geo"))
+        func install(_ month: String, city: String) throws {
+            let staged = store.stagingURL()
+            let (data, _) = try Fixture.build(Fixture.csv(city: city), month: month)
+            try data.write(to: staged)
+            let record = GeoInstallRecord(
+                datasetMonth: month, sourceURL: "u", sourceSHA256: "s", fileSHA256: try GeoDatabase(data: data).contentSHA256,
+                installedAt: Date(timeIntervalSince1970: 1_790_000_000), ipv4Ranges: 1, ipv6Ranges: 1)
+            try store.install(staged: staged, record: record)
+        }
+        try install("2026-09", city: "Old")
+        try install("2026-10", city: "New")
+        try Data("garbage".utf8).write(to: store.currentURL)
+        #expect(store.openCurrent()?.lookup("8.8.8.8")?.city == "Old")
+        #expect(store.state().installed?.datasetMonth == "2026-09", "or the updater thinks it has this month and never fetches it again")
+        #expect(store.state().previous == nil)
+        try install("2026-10", city: "Again")
+        #expect(try GeoDatabase(contentsOf: store.previousURL).lookup("8.8.8.8")?.city == "Old")
+        // Nothing left to use: the record goes, so the month is fetched again.
+        try Data("garbage".utf8).write(to: store.currentURL)
+        try Data("garbage".utf8).write(to: store.previousURL)
+        #expect(store.openCurrent() == nil)
+        #expect(store.state().installed == nil)
     }
 
     @Test("an install swaps the database atomically for readers, and a corrupt state file is set aside")

@@ -41,6 +41,8 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
     public var isBroken: Bool { isAlarm || self == .notSetUp }
     /// Something that was set up does not work. That is said in red.
     public var isAlarm: Bool { self == .noService || self == .filterMissing }
+    /// A part is missing, so there is something to put right. Said together with the button that leads there.
+    var needsRepair: Bool { isBroken || self == .namesUnchecked }
     /// The button that leads to the parts, where they are turned on or started again.
     var repairTitle: String { self == .notSetUp ? tr("Set Up…") : tr("Fix It…") }
 
@@ -75,7 +77,10 @@ public enum ProtectionState: Equatable, Sendable, CaseIterable {
         case .notSetUp: tr("OpenConnection is not set up on this Mac, so nothing is checked.")
         case .noService: tr("The background service is not answering, so your rules are not applied.")
         case .filterMissing: tr("The network filter is not connected to the service, so your rules are not applied.")
-        case .namesUnchecked: tr("Connections are checked. The DNS proxy is not connected, so blocked names still resolve and encrypted DNS is off.")
+        case .namesUnchecked:
+            tr(
+                "Connections are checked. Without the DNS proxy, blocked names still resolve, sites allowed by name can stay blocked and encrypted DNS is off."
+            )
         case .protected: tr("Every connection is checked. Switch off to let everything through.")
         }
     }

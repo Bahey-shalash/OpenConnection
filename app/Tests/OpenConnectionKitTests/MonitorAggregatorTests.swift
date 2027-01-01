@@ -105,3 +105,66 @@ import Testing
         return try! decoder.decode(UserHistorySnapshot.self, from: JSONSerialization.data(withJSONObject: object))
     }
 }
+
+/// The lists call a part of macOS by what it does, "Background Downloads" for `nsurlsessiond`, and their search fields have to know that name.
+@MainActor struct PlainNameSearchTests {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+    private let path = "/usr/libexec/nsurlsessiond"
+
+    @Test("the Map, History and the DNS log find a part of macOS by the name they show for it")
+    func searchFindsAPartOfMacOSByItsShownName() async throws {
+        let connection = MonitorConnection(id: "1", processPath: path, remoteAddress: "203.0.113.1", firstSeen: now)
+        let found = MonitorAggregator.visible([connection], filter: .all, search: "background down", range: .all, now: now)
+        #expect(found.map(\.id) == ["1"])
+
+        var state = DestinationsScreenState()
+        state.search = "background down"
+        let record = DestinationRecord(key: "k", processPath: path, destination: "example.com", firstSeen: now, lastSeen: now)
+        #expect(state.visible(state.rows(of: [record]), now: now).count == 1)
+
+        let fake = try FakeDNS()
+        var entry = try FakeDNS.entry(1)
+        entry.process = path
+        fake.set([entry])
+        let dns = DNSDashboardModel()
+        dns.source = fake
+        await dns.acquire()
+        dns.filterText = "background down"
+        #expect(dns.visibleEntries.map(\.sequence) == [1])
+        dns.filterText = "iCloud Drive"
+        #expect(dns.visibleEntries.isEmpty)
+        await dns.release()
+    }
+}
+
+/// "Show Rules" on a row of the Map searches the rules for the row.
+@MainActor struct MonitorRowRulesSearchTests {
+    @Test("the rules of an app that goes online through a helper are searched by the app, not by the row's words")
+    func aHelperRowSearchesTheRulesByTheApp() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let c = MonitorConnection(id: "1", processPath: "/usr/local/bin/editor", remoteAddress: "203.0.113.1", firstSeen: now, via: "/usr/bin/ssh")
+        let app = try #require(MonitorAggregator.rows([c], hierarchy: .process).first)
+        let helper = try #require(app.children?.first)
+        #expect(helper.title != "editor")
+        #expect(helper.rulesSearch == "editor")
+        #expect(app.rulesSearch == "editor")
+        let site = try #require(MonitorAggregator.rows([c], hierarchy: .domain).first)
+        #expect(site.rulesSearch == site.title)
+    }
+}
+
+/// Two programs of one name are two rows that read alike.
+@MainActor struct SameNameRowOrderTests {
+    @Test("programs of one name keep their places when one passes the other in traffic", arguments: [MonitorSort.name, .connections, .denied])
+    func sameNamesKeepTheirPlaces(sort: MonitorSort) {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func order(_ first: UInt64, _ second: UInt64) -> [String] {
+            var a = MonitorConnection(id: "a", processPath: "/opt/one/node", remoteAddress: "203.0.113.1", firstSeen: now)
+            var b = MonitorConnection(id: "b", processPath: "/opt/two/node", remoteAddress: "203.0.113.2", firstSeen: now)
+            a.sent = first
+            b.sent = second
+            return MonitorAggregator.sorted(MonitorAggregator.rows([a, b], hierarchy: .process), by: sort).map(\.id)
+        }
+        #expect(order(10, 20) == order(20, 10))
+    }
+}

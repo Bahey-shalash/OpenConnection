@@ -19,6 +19,7 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
         if flags.contains(.shift) { m |= UInt32(shiftKey) }
         return m
     }
+    /// The keys that are called the same on every keyboard, and what the others carry on an American one, for a layout macOS says nothing about.
     private static let keyNames: [UInt32: String] = [
         0: "A", 1: "S", 2: "D", 3: "F", 4: "H", 5: "G", 6: "Z", 7: "X", 8: "C", 9: "V", 11: "B", 12: "Q", 13: "W", 14: "E", 15: "R", 16: "Y", 17: "T",
         18: "1", 19: "2", 20: "3", 21: "4", 22: "6", 23: "5", 24: "=", 25: "9", 26: "7", 27: "-", 28: "8", 29: "0", 30: "]", 31: "O", 32: "U", 33: "[", 34: "I",
@@ -28,12 +29,58 @@ public struct HotKeyCombo: Codable, Equatable, Sendable {
         122: "F1", 120: "F2", 99: "F3", 118: "F4", 96: "F5", 97: "F6", 98: "F7", 100: "F8", 101: "F9", 109: "F10", 103: "F11", 111: "F12",
         123: "←", 124: "→", 125: "↓", 126: "↑"
     ]
-    public var keyName: String { Self.keyNames[keyCode].map(tr) ?? tr("Key %lld", Int(keyCode)) }
-    /// Like ⌃⌥⌘M, in the order the system shows modifiers.
-    public var display: String {
-        (modifiers & UInt32(controlKey) != 0 ? "⌃" : "") + (modifiers & UInt32(optionKey) != 0 ? "⌥" : "")
-            + (modifiers & UInt32(shiftKey) != 0 ? "⇧" : "") + (modifiers & UInt32(cmdKey) != 0 ? "⌘" : "") + keyName
+    /// What stands on the key of the keyboard in use: a shortcut is kept by the place of its key.
+    @MainActor func keyName(on keyboard: KeyboardLayout) -> String {
+        keyboard.character(on: keyCode, withCommand: modifiers & UInt32(cmdKey) != 0) ?? Self.keyNames[keyCode].map(tr) ?? tr("Key %lld", Int(keyCode))
     }
+    /// Like ⌃⌥⌘M, in the order the system shows modifiers.
+    @MainActor func display(on keyboard: KeyboardLayout) -> String {
+        (modifiers & UInt32(controlKey) != 0 ? "⌃" : "") + (modifiers & UInt32(optionKey) != 0 ? "⌥" : "")
+            + (modifiers & UInt32(shiftKey) != 0 ? "⇧" : "") + (modifiers & UInt32(cmdKey) != 0 ? "⌘" : "") + keyName(on: keyboard)
+    }
+}
+
+/// The keyboard layout in use. The person can change it at any time, and then the same key carries another letter.
+@MainActor @Observable public final class KeyboardLayout {
+    static let inUse = KeyboardLayout(source: current(), follows: true)
+    private var source: TISInputSource?
+    /// Another layout is in use now.
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    /// One that writes no Latin letters gives way to the one macOS takes for shortcuts then.
+    private static func current() -> TISInputSource? { TISCopyCurrentASCIICapableKeyboardLayoutInputSource()?.takeRetainedValue() }
+    init(source: TISInputSource?, follows: Bool = false) {
+        self.source = source
+        guard follows else { return }
+        let changed = Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String)
+        DistributedNotificationCenter.default().addObserver(forName: changed, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.use(Self.current()) }
+        }
+    }
+    func use(_ source: TISInputSource?) {
+        self.source = source
+        onChange?()
+    }
+    /// The character the key writes, as a capital, or nil for one that writes none. Some keyboards carry other letters while Command is held.
+    func character(on keyCode: UInt32, withCommand: Bool) -> String? {
+        guard Self.writes(keyCode), let source, let property = TISGetInputSourceProperty(source, kTISPropertyUnicodeKeyLayoutData) else { return nil }
+        let data = Unmanaged<CFData>.fromOpaque(property).takeUnretainedValue() as Data
+        var written = [UniChar](repeating: 0, count: 4)
+        var count = 0
+        var deadKeys: UInt32 = 0
+        let status = data.withUnsafeBytes { bytes in
+            UCKeyTranslate(
+                bytes.assumingMemoryBound(to: UCKeyboardLayout.self).baseAddress, UInt16(keyCode), UInt16(kUCKeyActionDisplay),
+                withCommand ? UInt32(cmdKey >> 8) : 0, UInt32(LMGetKbdType()),
+                OptionBits(kUCKeyTranslateNoDeadKeysMask), &deadKeys, written.count, &count, &written)
+        }
+        let text = String(decoding: written.prefix(count), as: UTF16.self)
+        guard status == noErr, text.contains(where: { !$0.isWhitespace && $0.unicodeScalars.allSatisfy { $0.value >= 32 } }) else { return nil }
+        let capital = text.uppercased()
+        return capital.count == text.count ? capital : text
+    }
+    /// The keys for letters, digits and signs. Those of the number pad write the same signs and are told apart by their number.
+    private static func writes(_ keyCode: UInt32) -> Bool { keyCode <= 50 && ![36, 48, 49].contains(Int(keyCode)) }
 }
 
 public enum HotKeyAction: String, CaseIterable, Identifiable, Sendable {
@@ -52,15 +99,17 @@ public enum HotKeyValidation: Error, Equatable, CustomStringConvertible, Sendabl
         case .unavailable: tr("Another app already holds that combination.")
         }
     }
-    private static let reservedCombos: [(UInt32, UInt32, String)] = [
-        (12, UInt32(cmdKey), "⌘Q"), (49, UInt32(cmdKey), "⌘Space"), (48, UInt32(cmdKey), "⌘Tab"), (4, UInt32(cmdKey), "⌘H"),
-        (13, UInt32(cmdKey), "⌘W"),
-        (46, UInt32(cmdKey), "⌘M"), (43, UInt32(cmdKey), "⌘,")
-    ]
+    /// With Command alone, by what stands on the key, and by their place for the two that write nothing.
+    private static let reservedSigns: Set<String> = ["Q", "H", "W", "M", ","], reservedKeys: [UInt32: String] = [49: "⌘Space", 48: "⌘Tab"]
     /// Checks a combination before it is registered.
-    public static func check(_ combo: HotKeyCombo, action: HotKeyAction, existing: [HotKeyAction: HotKeyCombo]) -> HotKeyValidation? {
+    @MainActor static func check(
+        _ combo: HotKeyCombo, action: HotKeyAction, existing: [HotKeyAction: HotKeyCombo], on keyboard: KeyboardLayout
+    ) -> HotKeyValidation? {
         if combo.modifiers & UInt32(cmdKey | controlKey | optionKey) == 0 { return .needsModifier }
-        if let r = reservedCombos.first(where: { $0.0 == combo.keyCode && $0.1 == combo.modifiers }) { return .reserved(r.2) }
+        if combo.modifiers == UInt32(cmdKey) {
+            if let name = reservedKeys[combo.keyCode] { return .reserved(name) }
+            if reservedSigns.contains(combo.keyName(on: keyboard)) { return .reserved(combo.display(on: keyboard)) }
+        }
         if let other = existing.first(where: { $0.key != action && $0.value == combo })?.key { return .duplicate(other) }
         return nil
     }
@@ -73,13 +122,14 @@ public enum HotKeyPress: Equatable, Sendable {
     /// It cannot be used; recording goes on and the reason stands beside the field.
     case refuse(HotKeyValidation)
 
-    public init(keyCode: UInt32, modifiers: UInt32, action: HotKeyAction, existing: [HotKeyAction: HotKeyCombo]) {
+    @MainActor init(keyCode: UInt32, modifiers: UInt32, action: HotKeyAction, existing: [HotKeyAction: HotKeyCombo], on keyboard: KeyboardLayout) {
         switch (keyCode, modifiers) {
         case (53, 0): self = .cancel  // Escape
         case (51, 0), (117, 0): self = .clear  // Delete
         default:
             let combo = HotKeyCombo(keyCode: keyCode, modifiers: modifiers)
-            if let problem = HotKeyValidation.check(combo, action: action, existing: existing) { self = .refuse(problem) } else { self = .take(combo) }
+            let problem = HotKeyValidation.check(combo, action: action, existing: existing, on: keyboard)
+            self = problem.map { .refuse($0) } ?? .take(combo)
         }
     }
 }
@@ -149,7 +199,13 @@ public enum HotKeyPress: Equatable, Sendable {
     @ObservationIgnored public private(set) var errors: [HotKeyAction: HotKeyValidation] = [:]
     @ObservationIgnored private let registrar: any HotKeyRegistering
     @ObservationIgnored public var perform: ((HotKeyAction) -> Void)? { didSet { registrar.onTrigger = perform } }
-    public init(registrar: any HotKeyRegistering) { self.registrar = registrar }
+    let keyboard: KeyboardLayout
+    init(registrar: any HotKeyRegistering, keyboard: KeyboardLayout = .inUse) {
+        self.registrar = registrar
+        self.keyboard = keyboard
+        // The same key can be one of the system's shortcuts on another keyboard.
+        keyboard.onChange = { [weak self] in if let self, let saved { apply(saved) } }
+    }
 
     public func apply(_ settings: AppSettings.HotKeys) {
         saved = settings
@@ -161,7 +217,7 @@ public enum HotKeyPress: Equatable, Sendable {
                 registrar.unregister(action)
                 continue
             }
-            if let problem = HotKeyValidation.check(combo, action: action, existing: wanted) {
+            if let problem = HotKeyValidation.check(combo, action: action, existing: wanted, on: keyboard) {
                 errors[action] = problem
                 registrar.unregister(action)
                 continue

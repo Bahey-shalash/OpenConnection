@@ -51,16 +51,23 @@ import PolicyCore
         let listsNeedNames = dns.dnsBlocking && store.repository.blocklists.contains { $0.enabled }
         let now = ProtectionState(
             filterEnabled: filterEnabled, connected: store.mirror.isRemote && !store.mirror.serviceAway, status: store.mirror.status.filterVerification,
-            needsDNSProxy: dns.enabled || listsNeedNames, isSetUp: isSetUp(), isStarting: isStarting)
+            needsDNSProxy: dns.enabled || listsNeedNames || (store.mirror.status.filterVerification?.dnsProxyConnected != true && allowsByName),
+            isSetUp: isSetUp(), isStarting: isStarting)
         guard let beforeLoss, now != .off, now != .notSetUp, now != .protected else { return now }
         return beforeLoss
     }
+    /// Only a rule in force: one of another profile or of a group that is off opens nothing with the proxy either.
+    private var allowsByName: Bool {
+        let repository = store.repository
+        return repository.rules.individual.contains { $0.allowsByName && repository.isActive($0) }
+    }
     /// The service went away a moment ago and is expected back at once.
     var isReturning: Bool { beforeLoss != nil }
-    /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left. The switches
-    /// here cannot change that, because the service carries them out.
+    /// The filter keeps everything blocked although the service is away: Block Everything or Block mode was in force when it left, or whatever
+    /// nobody can decide is to be blocked. The switches here cannot change that, because the service carries them out.
     public var isHeldClosed: Bool {
-        state(filterEnabled: true) == .noService && filterRuns() && (blockAllTraffic || filterEnabled && operationMode == .silentDeny)
+        let blocksWithoutService = operationMode == .silentDeny || store.settings.general.filterFailMode == .denyAll
+        return state(filterEnabled: true) == .noService && filterRuns() && (blockAllTraffic || filterEnabled && blocksWithoutService)
     }
     /// The switches do something now. The service carries them out, so while it is away they would only say what is not so.
     public var canSwitch: Bool { !store.mirror.serviceAway && !isHeldClosed && !isReading }
@@ -74,14 +81,21 @@ import PolicyCore
     @ObservationIgnored var isSetUp: () -> Bool = { true }
     /// What is wrong with the protection, or what it does.
     public var protectionDetail: String {
-        isHeldClosed ? tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") : protection.detail
+        if isHeldClosed { return tr("The background service is not answering. Until it is back, new connections stay blocked, as you had chosen.") }
+        let now = protection
+        return [now.detail, now == .namesUnchecked ? whyProxyIsOff() : nil].compactMap(\.self).joined(separator: " ")
     }
+    /// Why the DNS proxy is off, where that is known: another app's can have taken its place. Set by the graph.
+    @ObservationIgnored var whyProxyIsOff: () -> String? = { nil }
     /// macOS lists the filter as switched on. Set by the graph.
     @ObservationIgnored var filterRuns: () -> Bool = { false }
     /// Switches the filter off at macOS. Set by the graph.
     @ObservationIgnored var switchFilterOff: () async -> Void = {}
     /// The way back online when the service does not answer. The filter is switched on again under System.
-    public func letEverythingThrough() async { await switchFilterOff() }
+    public func letEverythingThrough() async {
+        notice = nil
+        await switchFilterOff()
+    }
     /// The app or the service has just started.
     func beginStart() {
         isStarting = true
@@ -116,11 +130,27 @@ import PolicyCore
     }
     /// "Block Everything" is on and something enforces it. With the filter missing nothing is blocked, whatever the switch says.
     public var everythingBlocked: Bool { blockAllTraffic && state(filterEnabled: true).isFiltering }
+    /// Nothing new gets through: "Block Everything" is enforced, or the filter keeps it so without the service. Every mark of the state shows it.
+    var showsBlocked: Bool { everythingBlocked || isHeldClosed }
+    /// What the lists name is blocked now. Not with protection off or its parts away, when nothing is; a start takes only a moment.
+    var listsApply: Bool { protection.isFiltering || protection == .starting || showsBlocked }
     public var operationMode: OperationMode {
         get { store.mode }
         set {
-            do { try profiles.setModeInForce(newValue) } catch { notice = errorText(error) }
+            do {
+                try profiles.setModeInForce(newValue)
+                notice = nil
+            } catch { notice = errorText(error) }
         }
+    }
+    /// The mode of a profile is part of it, and profiles are locked together with the rules (Settings > Security).
+    public var canChooseMode: Bool { profiles.active == nil || !store.editingLocked }
+    /// New apps are decided without a question from now on, and the questions that wait are closed. A reason when the mode cannot be changed: then
+    /// apps go on asking, and the questions stay.
+    func stopAsking(_ mode: OperationMode, closing alerts: AlertCoordinator) -> String? {
+        do { try profiles.setModeInForce(mode) } catch { return errorText(error) }
+        alerts.stopAsking()
+        return nil
     }
     /// The service took a change, or refused it. A refusal stays in the panel until the next change goes through.
     func serviceAnswered(_ problem: String?) {

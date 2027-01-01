@@ -27,7 +27,12 @@ struct RuleLine: View {
                 .help(row.active ? "Active" : "Inactive: disabled, in an inactive group or profile, or the filter is off").frame(width: 20)
                 // Neither on nor off.
                 .opacity(row.expired ? 0 : 1)
-            VerdictGlyph(action: row.rule.action)
+            if let kind = row.rule.presentation {
+                // The sentence says what it does.
+                Image(systemName: kind.symbol).font(.system(size: Theme.FontSize.pt13)).foregroundStyle(.secondary).frame(width: 16).accessibilityHidden(true)
+            } else {
+                VerdictGlyph(action: row.rule.action)
+            }
             Image(systemName: directionSymbol).font(.callout).foregroundStyle(.secondary).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 8) {
@@ -38,7 +43,7 @@ struct RuleLine: View {
                     if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).fixedSize().transition(.card) }
                     extras
                 }
-                if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let n = row.rule.shownNotes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }.help(row.status)
         }
         .opacity(row.active || row.expired ? 1 : 0.5)

@@ -8,6 +8,7 @@ struct MonitorPane: View {
     @Environment(DestinationLog.self) private var destinations
     @Environment(ConfigurationMirror.self) private var mirror
     @Environment(DNSDashboardModel.self) private var dns
+    @Environment(MonitorScreenModel.self) private var monitor
     @Environment(Navigator.self) private var navigator
     @Environment(ChangeHistory.self) private var history
     @State private var confirmEraseHistory = false
@@ -69,7 +70,7 @@ struct MonitorPane: View {
     }
     private func eraseHistory() {
         Task {
-            guard let result = await HistoryEraser(mirror: mirror, destinations: destinations, dns: dns).erase() else {
+            guard let result = await HistoryEraser(mirror: mirror, destinations: destinations, dns: dns, feed: monitor.feed).erase() else {
                 eraseMessage = mirror.syncMessage
                 return
             }

@@ -123,13 +123,15 @@ public enum AlertRuleBuilder {
 
     /// The `PolicyCore` menu in Little Snitch's order (Forever | Until Quit, Until Logout, Until Restart | durations | Once),
     /// limited to what the connecting process can support. A service prompt supports all: the service fills the tokens.
-    public static func lifetimeGroups(for request: AlertRequest) -> [[LifetimeOption]] {
-        LifetimeOption.alertGroups.map { group in
+    /// While rules are locked an answer counts once. A late one could only be a rule, and answering it says why it is not saved.
+    public static func lifetimeGroups(for request: AlertRequest, editingLocked: Bool = false) -> [[LifetimeOption]] {
+        if editingLocked && !request.isLate { return [[.once]] }
+        return LifetimeOption.alertGroups.map { group in
             group.filter { option in
                 switch option {
                 case .once: !request.isLate
                 // A program that gave up has often quit already, and such a rule would never count.
-                case .untilQuit: !request.isLate && (request.serviceFillsTokens || request.processInstanceID != nil)
+                case .untilQuit: !request.isLate && request.processEnded != true && (request.serviceFillsTokens || request.processInstanceID != nil)
                 case .untilLogout: request.serviceFillsTokens || request.loginSessionID != nil
                 case .untilRestart: request.serviceFillsTokens || request.bootID != nil
                 default: true
@@ -137,7 +139,9 @@ public enum AlertRuleBuilder {
             }
         }.filter { !$0.isEmpty }
     }
-    public static func lifetimes(for request: AlertRequest) -> [LifetimeOption] { lifetimeGroups(for: request).flatMap { $0 } }
+    public static func lifetimes(for request: AlertRequest, editingLocked: Bool = false) -> [LifetimeOption] {
+        lifetimeGroups(for: request, editingLocked: editingLocked).flatMap { $0 }
+    }
     /// What an answer lasts when the wanted time is not on offer: this connection only, or two hours when nobody waits for it any more.
     static func fallbackLifetime(for request: AlertRequest) -> LifetimeOption { request.isLate ? .duration(7200) : .once }
     /// Why an item of the pop-up is greyed out, or nil when it can be chosen. Forever needs permission to edit rules and a
@@ -158,7 +162,7 @@ public enum AlertRuleBuilder {
     /// Domain suffix of a hostname from the Public Suffix List when the app can find it, else the last two labels.
     public static func registrableDomain(_ host: String) -> String? { RegistrableDomain.of(host) }
     public static func summary(for request: AlertRequest) -> String {
-        let name = request.processName
+        let name = request.whoAsks
         let host = request.displayHost
         let port = request.remotePort.map(String.init)
         if request.direction == .incoming {
@@ -248,6 +252,17 @@ public enum AlertRuleBuilder {
             tr("Created from a question on %@: %@ to %@.", df.string(from: now), request.processName, request.displayHost) + (extra.isEmpty ? "" : " " + extra)
             + (automatic ? " " + RuleRepository.alertTimeoutMarker : "")
         return rule
+    }
+    /// The answer to a question that a rule of one's own raised. That rule stays, and two rules about the same place are told apart by how they
+    /// name the app. An answer that names it in other words would not win for certain, and the app would go on asking.
+    static func named(_ answer: Rule, like asking: Rule) -> Rule {
+        guard asking.action == .ask, answer.destination == asking.destination, let process = asking.process,
+            process.path != nil || process.codeIdentifier != nil
+        else { return answer }
+        var answer = answer
+        answer.process = process
+        if answer.helper != nil, let helper = asking.helper { answer.helper = helper }
+        return answer
     }
     /// Approval of a rule made in an alert: approved when the user clicked, except a Forever rule while "mark new rules as
     /// unapproved" is on; never approved when the alert answered itself.

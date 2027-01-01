@@ -13,6 +13,7 @@ public struct MenuBarContent: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(RuleRepository.self) private var repository
     @Environment(ChangeHistory.self) private var history
+    @Environment(MenuBarModel.self) private var menuBar
     @Environment(\.dismiss) private var dismiss
     /// The line the arrow keys picked; Return opens it.
     @State private var selected: String?
@@ -64,12 +65,15 @@ public struct MenuBarContent: View {
             held = nil
             if !isUnderItem { navigator.panelCloser = { dismiss() } }
             monitor.feed.watch()
+            monitor.recentApps.isWanted = true
             Task { await monitor.refresh() }
         }
-        .onDisappear {
-            if !isUnderItem { navigator.panelCloser = nil }
-            monitor.feed.unwatch()
-        }
+        .onDisappear(perform: leave)
+    }
+    private func leave() {
+        if !isUnderItem { navigator.panelCloser = nil }
+        monitor.feed.unwatch()
+        monitor.recentApps.isWanted = false
     }
 
     /// What the panel shows, without the figures: the panel makes room with a movement when a line comes or goes.
@@ -130,7 +134,7 @@ public struct MenuBarContent: View {
                 NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).help("Turn all checking on or off").disabled(!controls.canSwitch)
                     .frame(height: 34)
             }
-            if controls.protection.isBroken {
+            if controls.protection.needsRepair {
                 repairs.padding(.top, Theme.Spacing.pt8).padding(.leading, Self.markWidth + Self.markGap).transition(.card)
             }
             PauseChoice()
@@ -199,40 +203,41 @@ public struct MenuBarContent: View {
 
     private var talking: some View {
         let apps = apps
-        let rate = MenuBarRates.current(monitor.feed.recent, now: repository.now)
         return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
                 heading("Last 5 Minutes")
                 Spacer(minLength: 8)
-                Text(verbatim: "↑ " + ByteFormat.string(rate.sent, bits: bits) + "/s  ↓ " + ByteFormat.string(rate.received, bits: bits) + "/s")
-                    .font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                    .accessibilityLabel(
-                        Text(
-                            verbatim: tr(
-                                "Sending %@ and receiving %@ per second", ByteFormat.string(rate.sent, bits: bits), ByteFormat.string(rate.received, bits: bits)
-                            )))
+                if let rate = menuBar.rate {
+                    let (sent, received) = (ByteFormat.string(rate.sent, bits: bits), ByteFormat.string(rate.received, bits: bits))
+                    Text(verbatim: "↑ " + sent + "/s  ↓ " + received + "/s").font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        .accessibilityLabel(Text(verbatim: tr("Sending %@ and receiving %@ per second", sent, received)))
+                }
             }
             if apps.isEmpty { EmptyRow("No app used the network in the last 5 minutes.") }
             ForEach(apps) { app($0).transition(.card) }
         }
     }
     private func app(_ row: MonitorRow) -> some View {
-        let path = monitor.records(for: row).first?.processPath
-        let block = path.flatMap(verdicts.block)
+        let block = row.program.flatMap(verdicts.block)
         return PanelAppRow(
             row: row, bits: bits, isBlocked: block != nil, isSelected: selected == "app:" + row.id,
             open: { navigator.open(.apps(row.subtitle)) }
         ) {
-            if let block {
-                Button("End Block") { end(block.id) }
-            } else if let path {
-                Button("Block for 5 Minutes") { deny(path) }
-            }
+            Group {
+                if let block {
+                    Button("End Block") { end(block.id) }
+                } else if let path = row.program {
+                    Button("Block for 5 Minutes") { deny(path, monitor.recentConnections(of: row)) }
+                }
+            }.disabled(settingsStore.editingLocked)
         }
         .motion(.standard, value: block?.id)
     }
-    private func deny(_ path: String) {
-        history.perform(tr("Block for 5 Minutes"), saying: tr("Blocked %@.", AppName.of(path))) { _ = verdicts.denyTemporarily(processPath: path) }
+    private func deny(_ path: String, _ connections: [MonitorConnection]) {
+        let said = tr("Blocked %@.", AppName.of(path))
+        let made = history.perform(tr("Block for 5 Minutes"), saying: said) { verdicts.denyTemporarily(processPath: path, connections: connections) }
+        // What does not hold is said in the panel's notice; the strip must not say the opposite.
+        if !made, history.said?.text == said { history.hush() }
     }
     private func end(_ id: String) {
         history.perform(tr("End"), saying: tr("The usual rules apply again")) { verdicts.cancel(id) }
@@ -275,7 +280,8 @@ public struct MenuBarContent: View {
                         Text(verbatim: (v.action == .deny ? tr("Blocked") : tr("Allowed")) + " · " + v.title).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Text(verbatim: Self.countdown(v.remaining(at: time))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again").named(tr("End"), for: v.title)
+                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again").disabled(settingsStore.editingLocked)
+                            .named(tr("End"), for: v.title)
                     }
                     .transition(.card)
                 }
@@ -368,7 +374,7 @@ struct OctopusMark: View {
     var body: some View {
         let pose = menuBar.look.status.face
         ZStack { OctopusShape(pose: pose).id(pose).transition(.opacity) }
-            .foregroundStyle(controls.everythingBlocked ? Theme.deny : controls.protection.tint).motion(.quick, value: pose).accessibilityHidden(true)
+            .foregroundStyle(controls.showsBlocked ? Theme.deny : controls.protection.tint).motion(.quick, value: pose).accessibilityHidden(true)
     }
 }
 
@@ -377,7 +383,7 @@ struct ProtectionSymbol: View {
     @Environment(QuickControls.self) private var controls
     let size: CGFloat
     var body: some View {
-        let blocking = controls.everythingBlocked
+        let blocking = controls.showsBlocked
         let symbol = blocking ? "hand.raised.fill" : controls.protection.symbol
         Image(systemName: symbol).font(.system(size: size, weight: .semibold)).contentTransition(.symbolEffect(.replace))
             .foregroundStyle(blocking ? Theme.deny : controls.protection.tint).motion(.standard, value: symbol).accessibilityHidden(true)

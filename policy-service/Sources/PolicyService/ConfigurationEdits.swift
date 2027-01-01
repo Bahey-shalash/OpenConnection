@@ -59,9 +59,12 @@ enum ConfigurationEdits {
     }
 
     /// The configuration with the rules of one group replaced, for subscription updates. An existing group keeps its own flags; a
-    /// missing one is created from `creating`. A rule the user disabled stays disabled when the same rule ID comes back.
+    /// missing one is created from `creating`. A rule that is switched off stays off when the same rule ID comes back. With `base`, the
+    /// group as it was when the new rules were worked out from it, that holds for a switch changed since, in either direction; one still
+    /// as it was there is the caller's to set, so that a publisher can switch its own rule on again.
     static func replacingGroupRules(
-        of groupID: String, with rules: some Sequence<Rule>, creating group: RuleGroup?, in configuration: Configuration
+        of groupID: String, with rules: some Sequence<Rule>, creating group: RuleGroup?, since base: RuleList? = nil,
+        in configuration: Configuration
     ) throws -> Configuration {
         var candidate = configuration
         var groups = candidate.policy.groups ?? []
@@ -71,7 +74,13 @@ enum ConfigurationEdits {
         }
         candidate.policy.groups = groups
         var replacement = RuleList(rules, inGroup: groupID)
-        replacement.switchOff(candidate.policy.rules.rules(inGroup: groupID).switchedOffIDs)
+        let current = candidate.policy.rules.rules(inGroup: groupID)
+        let off = current.switchedOffIDs
+        let wasOff = base?.switchedOffIDs ?? []
+        replacement.switchOff(off.subtracting(wasOff))
+        let switchedOn = wasOff.subtracting(off)
+        // Only what is still there: every entry of a long list makes a rule here, so it is asked for when something was switched on.
+        if !switchedOn.isEmpty { replacement.setEnabled(true, of: switchedOn.intersection(current.map(\.id))) }
         candidate.policy.rules.removeRules(inGroup: groupID)
         candidate.policy.rules.append(replacement)
         try PolicyValidator.validateNewIDs(of: rules, besides: configuration.policy.rules)
@@ -96,7 +105,7 @@ enum ConfigurationEdits {
                 switch lifetime.kind.tokenBinding {
                 case nil: return lifetime.hasExpired(at: now)
                 case .boot: return lifetime.token != bootID
-                case .loginSession: return !sameBoot
+                case .loginSession: return !sameBoot || lifetime.token == LoginSessionRules.ended
                 case .processInstance: return !sameBoot || lifetime.token.map(processHasEnded) ?? true
                 }
             }.map(\.id))
@@ -135,6 +144,14 @@ enum ConfigurationEdits {
         return (rule, lifetime.kind != .once)
     }
 
+    /// The rules to store for a reply's rule: a block that names the asking programs by their signatures alone holds by their paths as well.
+    static func rules(for rule: Rule, answering flow: Flow) -> [Rule] {
+        func path(_ process: ProcessIdentity?, _ name: IdentityPattern?) -> String? {
+            process?.codeIdentifier == name?.codeIdentifier && process?.teamIdentifier == name?.teamIdentifier ? process?.path : nil
+        }
+        return RulePair.rules(for: rule, path: path(flow.process, rule.process), helperPath: path(flow.helper, rule.helper))
+    }
+
     /// The configuration with a reply's rule added. Its ID must be new.
     static func adding(_ rule: Rule, to configuration: Configuration) throws -> Configuration {
         guard configuration.policy.rules.position(ofID: rule.id) == nil else {
@@ -144,6 +161,16 @@ enum ConfigurationEdits {
         var candidate = configuration
         candidate.policy.rules.append(rule)
         return candidate
+    }
+
+    /// The allows that name one of `paths` as macOS ran it from another folder. One for a developer's signed program is not among them: it follows
+    /// the program.
+    static func allows(forEarlierFoldersOf paths: Set<String>, in rules: RuleList) -> [Rule] {
+        func isOutlived(_ pattern: IdentityPattern?) -> Bool {
+            guard let pattern, let path = pattern.path, pattern.teamIdentifier == nil || pattern.codeIdentifier == nil else { return false }
+            return paths.contains { $0 != path && StablePathKey.isSameProgram(path, $0) }
+        }
+        return rules.individual.filter { $0.action == .allow && (isOutlived($0.process) || isOutlived($0.helper)) }
     }
 
     /// The deny rule of "Deny Any Connection" after an application change: the changed program, for this user unless a writer
@@ -158,12 +185,31 @@ enum ConfigurationEdits {
         return rule
     }
 
+    /// The allows that a block of the whole program would not win over, one rank lower. Such a rule keeps a single place of the program open.
+    static func placesToClose(of program: ProcessIdentity, as role: IdentityRole, in rules: RuleList) -> [Rule] {
+        rules.individual.filter { rule in
+            guard rule.action == .allow, rule.presentation == nil, (rule.priority ?? RulePriority.regular) >= RulePriority.extraHigh,
+                let pattern = role == .process ? rule.process : rule.helper, pattern.path != nil || pattern.codeIdentifier != nil
+            else { return false }
+            return pattern.path.map { StablePathKey.isSameProgram($0, program.path) } != false
+                && pattern.codeIdentifier.map { $0 == program.codeIdentifier } != false
+                && pattern.teamIdentifier.map { $0 == program.teamIdentifier } != false
+        }.map { rule in
+            var rule = rule
+            rule.priority = rule.lifetime == nil ? RulePriority.regular : RulePriority.high
+            return rule
+        }
+    }
+
     /// The configuration with `group` stored as it is given and `names` as its entries. A name the user switched off stays off.
     private static func replacing(_ group: RuleGroup, names: [String], in configuration: Configuration) throws -> Configuration {
         guard group.isBlocklist, !group.id.isEmpty else { throw ServiceError.invalidConfiguration("Only a blocklist holds a list of names") }
         // An empty list would switch the protection off without saying so; `deleteGroup` says it.
         guard !names.isEmpty else { throw ServiceError.invalidConfiguration("The list is empty") }
-        let suffixes = names.filter { PublicSuffixList.bundled?.isPublicSuffix($0) == true }
+        // In the spelling the rules are made of: "CO.UK" blocks as much as "co.uk".
+        let suffixes = names.filter { name in
+            PublicSuffixList.bundled?.isPublicSuffix(HostnameNormalizer.aceName(name, trailingDot: .stripOne) ?? name) == true
+        }
         guard suffixes.isEmpty else {
             throw ServiceError.invalidConfiguration("These would block every site under them: " + suffixes.prefix(5).joined(separator: ", "))
         }
@@ -192,7 +238,8 @@ enum ConfigurationEdits {
             configuration.policy.rules.remove(at: index)
         case .setRuleEnabled(let id, let enabled):
             guard let index = configuration.policy.rules.position(ofID: id) else { throw ServiceError.invalidConfiguration("Unknown rule") }
-            configuration.policy.rules[index].enabled = enabled
+            // As the app writes it: a rule that is on says nothing about it.
+            configuration.policy.rules[index].enabled = enabled ? nil : false
         case .upsertGroup(let group): upsert(group, in: &configuration)
         case .deleteGroup(let id, let deleteRules):
             guard (configuration.policy.groups ?? []).contains(where: { $0.id == id }) else { throw ServiceError.invalidConfiguration("Unknown group") }
@@ -213,7 +260,43 @@ enum ConfigurationEdits {
         case .setActiveProfile(let id): active = id
         case .replaceConfiguration(let replacement):
             configuration = replacement
+            configuration.policy.filterEnabled = nil
             if let id = active, !replacement.profiles.contains(where: { $0.id == id }) { active = nil }
         }
+    }
+}
+
+/// The rules of this boot that end with a login session. A file from before a restart can bring one back whose session number is taken again by
+/// now, and nothing in the rule tells: so one that comes with a whole configuration counts only if it was here since the restart.
+struct LoginSessionRules {
+    /// No session has this name, so such a rule matches nothing until `endedRuleIDs` finds it.
+    static let ended = "ended"
+    /// So many deleted ones are kept over a restart of the service, for the size of its state file.
+    private static let maximumDeleted = 500
+    private var tokens: [String: String]
+
+    /// - Parameter deleted: what `deleted(from:)` gave before the service restarted in this boot.
+    init(deleted: [String: String] = [:]) { tokens = deleted }
+
+    /// The rules seen that `rules` no longer has. Those it has are found there again.
+    func deleted(from rules: RuleList) -> [String: String] {
+        let gone = tokens.filter { rules.position(ofID: $0.key) == nil }
+        guard gone.count > Self.maximumDeleted else { return gone }
+        return Dictionary(uniqueKeysWithValues: gone.sorted { $0.key < $1.key }.prefix(Self.maximumDeleted).map { ($0.key, $0.value) })
+    }
+
+    private static func token(of rule: Rule) -> String? { rule.lifetime?.kind.tokenBinding == .loginSession ? rule.lifetime?.token : nil }
+
+    private mutating func note(_ rules: [Rule]) {
+        for rule in rules { if let token = Self.token(of: rule) { tokens[rule.id] = token } }
+    }
+    /// - Parameter rules: what `operations` made of `saved`.
+    mutating func endOthers(in rules: inout RuleList, after operations: [ConfigurationOperation], on saved: RuleList) {
+        note(saved.individual)
+        // A client puts what it saves shortly after one another into one change.
+        note(operations.compactMap { if case .upsertRule(let rule) = $0 { rule } else { nil } })
+        guard operations.contains(where: { if case .replaceConfiguration = $0 { true } else { false } }) else { return }
+        let others = rules.individual.filter { rule in Self.token(of: rule).map { $0 != tokens[rule.id] } ?? false }
+        for rule in others { if let index = rules.position(ofID: rule.id) { rules[index].lifetime?.token = Self.ended } }
     }
 }

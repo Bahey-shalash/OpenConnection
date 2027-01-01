@@ -23,6 +23,15 @@ struct RuleSummaryTests {
         #expect(RuleSummary.processName(IdentityPattern(path: "/Applications/Safari.app")) == "Safari")
     }
 
+    @Test("several ports, or a range of them, are called ports")
+    func severalPortsAreCalledPorts() {
+        var r = rule(.deny, nil)
+        r.ports = [PortRange(80), PortRange(443)]
+        #expect(RuleSummary.describe(r) == "Block all connections on ports 80, 443")
+        r.ports = [PortRange(8000, 8100)]
+        #expect(RuleSummary.describe(r) == "Block all connections on ports 8000-8100")
+    }
+
     @Test(
         "a rule about any place says which direction it covers",
         arguments: [

@@ -1,7 +1,7 @@
 import Foundation
 
 /// A name of the file's lists that an allow rule of the user names too, so it may get through although a list has it.
-public struct AllowedListName: Codable, Equatable, Sendable {
+public struct AllowedListName: Codable, Hashable, Sendable {
     /// The listed name, or a name below one that the rule allows by itself.
     public let name: String
     public let ruleID: String
@@ -32,6 +32,7 @@ extension PolicyFilePlan {
                 }
             }
         }
-        return found.sorted { ($0.name, $0.ruleID) < ($1.name, $1.ruleID) }
+        // A rule for `example.com` and `ads.example.com` covers a name twice.
+        return Set(found).sorted { ($0.name, $0.ruleID) < ($1.name, $1.ruleID) }
     }
 }

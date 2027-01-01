@@ -122,6 +122,7 @@ public struct AppPorts {
         network = NetworkFollower(store: store, profiles: profiles, notifier: ports.notifier)
         focus = FocusFollower(store: store, alerts: alerts, clock: clock)
         activation = ActivationModel(activator: ports.activator)
+        activation.clock = clock
         activation.eraser = UninstallEraser(
             history: HistoryEraser(mirror: store.mirror, destinations: destinations, dns: dns), traces: ports.traces)
         dnsSettings = DNSSettingsFollower(activation: activation, clock: clock, hasServiceSettings: { [store] in store.isRemote })
@@ -146,7 +147,10 @@ public struct AppPorts {
             verdicts: verdicts, monitor: monitor, repository: store.repository, history: history, apps: appsScreen)
         rulesScreen = RulesScreenModel(
             repository: store.repository, settings: store.settingsStore, currentUserID: getuid())
-        rulesScreen.seenPrograms = { [destinations] in destinations.programs }
+        rulesScreen.seenPrograms = { [destinations] in
+            await destinations.load()
+            return destinations.programs
+        }
         destinationsScreen = DestinationsScreenModel(
             log: destinations, repository: store.repository, settings: store.settingsStore, monitor: monitor, navigator: navigator,
             history: history, clock: clock)
@@ -190,15 +194,33 @@ public struct AppPorts {
         store.onPromptsChanged = { [alerts] in Task { await alerts.refresh() } }
         store.onActiveProfileChange = { [activation] in activation.activeProfileDidChange($0) }
         store.mirror.onStrictBeforeService = { [history, store] in history.use(.strict, in: store.repository) }
-        store.mirror.onAnswer = { [controls, history] problem in
+        store.mirror.onAnswer = { [alerts, controls, history, store] problem in
             controls.serviceAnswered(problem)
-            if let problem { history.say(problem) }
+            guard let problem else {
+                // An earlier batch can be taken while the one that stops the asking is still to go.
+                if store.mirror.pendingOps.isEmpty { alerts.changesTaken() }
+                return
+            }
+            history.say(problem)
+            // Only once the rules are read again: until then the mode still says not to ask, and a late question would go for good.
+            Task {
+                await store.mirror.flushRemote()
+                alerts.changeRefused()
+            }
         }
+        store.mirror.status.onVerification = { [activation, controls] in activation.hear(silent: controls.protection.silentPart) }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         controls.isSetUp = { [activation] in activation.isSetUp }
         activation.onSetUp = { [controls] in controls.beginStart() }
+        controls.whyProxyIsOff = { [activation] in
+            if case .unavailable(let reason) = activation.state(.dnsProxy) { reason } else { nil }
+        }
         controls.filterRuns = { [activation] in activation.state(.filterExtension).isActive }
+        activation.onRefusal = { [controls, history] in
+            controls.notice = $0
+            history.say($0)
+        }
         controls.switchFilterOff = { [activation] in await activation.deactivate(.filterExtension) }
         store.settingsStore.onDNSChange = { [dnsSettings] in dnsSettings.settingsMayHaveChanged() }
         history.onChange = { [alerts] in alerts.rulesChanged() }
@@ -255,12 +277,17 @@ public struct AppPorts {
         monitor.feed.showsRate = { [store] in store.settings.controlCenter.showsRate }
         destinations.source = { [monitor] in monitor.feed.trafficSource }
         monitor.feed.onConnections = { [weak self, destinations, ruleActions] list in
-            // The service records the places; this only reads its list again, at most once a minute while the monitor is watched.
-            Task { await destinations.refreshIfDue() }
+            // The service records the places; this only reads its list again, at most once a minute, and only while someone can see it.
+            if self?.needsDestinations == true { Task { await destinations.refreshIfDue() } }
             let seen = self?.connectionsSeenUntil ?? .distantPast
             for c in list where c.firstSeen >= seen {
-                ruleActions.connectionSeen(id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue)
+                ruleActions.connectionSeen(
+                    id: c.id, ruleID: c.ruleID, process: c.processName, host: c.displayHost, outcome: c.outcome.rawValue,
+                    isIncoming: c.direction == .incoming)
             }
+        }
+        monitor.feed.seenPrograms.onChange = { [store] programs in
+            store.repository.seenPrograms = Dictionary(programs.map { ($0.identity.path, $0) }, uniquingKeysWith: { $1 })
         }
         monitor.feed.listedRules = { [store] in store.repository.listedRules }
         monitor.feed.onRuleUse = { [store] used in for (id, date) in used { store.recordUse(ruleID: id, at: date) } }
@@ -297,7 +324,7 @@ public struct AppPorts {
             self.dns.source = client
             if let client {
                 Task {
-                    await self.destinations.refresh()
+                    if self.needsDestinations { await self.destinations.refresh() }
                     await self.store.attach(client)
                     await self.focus.attached()
                     self.dnsSettings.settingsMayHaveChanged()
@@ -315,8 +342,8 @@ public struct AppPorts {
         controls.expectsService = { [service, activation] in service.configured && activation.mayHaveService }
         monitor.feed.onWatch = { [service] in service.pollSoon() }
         service.pollInterval = { [weak self] in self?.pollInterval ?? 2 }
-        service.onPoll = { [alerts, monitor, store, listFailures] in
-            await alerts.refresh()
+        service.onPoll = { [alerts, monitor, store, listFailures] asked in
+            alerts.take(asked)
             if monitor.feed.scheduledRefreshIsDue() { await monitor.refresh(background: true) }
             await store.poll()
             listFailures.check(store.mirror.status.subscriptions)

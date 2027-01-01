@@ -84,6 +84,26 @@ struct DeploymentActivatorTests {
         #expect(activator.state(of: .filterExtension) == .turnedOff && activator.state(of: .dnsProxy) == .turnedOff)
     }
 
+    /// macOS runs one DNS proxy at a time, so another app's takes the place of a proxy the person had turned on.
+    @Test("a proxy that was turned on and that macOS no longer has on is said to have lost its place, and is not turned on again by itself")
+    func aProxyThatLostItsPlaceSaysWhy() async throws {
+        extensions.installed[ServiceNames.filterBundleIdentifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]
+        try await proxyFromAnEarlierLaunch()
+        dnsProxy.isEnabled = false
+        await activator.refreshState()
+        await activator.refreshState()
+        #expect(activator.state(of: .dnsProxy) == .unavailable(tr(DeploymentActivator.displacedProxy)))
+        #expect(dnsProxy.saved.isEmpty)
+    }
+
+    @Test("a proxy that the person turned off here, or never turned on, is only turned off")
+    func aProxyThatIsOffOnPurposeIsTurnedOff() async throws {
+        extensions.installed[ServiceNames.filterBundleIdentifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]
+        dnsProxy.isConfigured = true
+        await activator.refreshState()
+        #expect(activator.state(of: .dnsProxy) == .turnedOff)
+    }
+
     @Test("a restart of the DNS proxy switches it off and on, and its stored settings are never taken away")
     func restartingTheProxyKeepsItsSettings() async throws {
         extensions.installed[ServiceNames.filterBundleIdentifier] = [ExtensionState(isEnabled: true, isUninstalling: false, isAwaitingUserApproval: false)]

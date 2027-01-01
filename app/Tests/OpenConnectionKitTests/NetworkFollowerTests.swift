@@ -266,6 +266,23 @@ import Testing
             ])
     }
 
+    @Test("an entry stored with a hardware address many routers share is asked about at each join, and stays")
+    func anEntryWithASharedRouterIsAskedAbout() throws {
+        let entry = NetworkMatch(networkFingerprint: "gw:10.0.0.1", routerHardwareAddress: "00:00:0c:9f:f0:01")
+        let work = try model.profiles.create(name: "Work", networks: [entry])
+        model.store.settings.profiles.unknownNetwork = .deactivate
+        report(snapshot(nil, gateway: "10.0.0.2"), .unknownNetworkProfile)
+        #expect(network.question == nil, "no entry fits")
+        for _ in 1...2 {
+            report(snapshot(nil, gateway: "10.0.0.1"), .unknownNetworkProfile)
+            #expect(network.question != nil)
+            try network.turnOn(profileID: work.id)
+            #expect(network.question == nil && model.store.activeProfileID == work.id)
+            #expect(model.store.profiles.first?.networks == [entry], "nothing new to know the network by")
+            report(snapshot(nil, satisfied: false), .offline)
+        }
+    }
+
     @Test("an answer that is refused keeps the question")
     func aRefusedAnswerKeepsTheQuestion() {
         report(snapshot("Library"))
@@ -319,5 +336,33 @@ import Testing
         model.store.settings.notifications.profileSwitching = true
         report(snapshot("Airport"), .unknownNetworkProfile, switched: 20)
         #expect(notifier.posted.isEmpty, "a switch that came while the setting was off is not said later")
+    }
+}
+
+/// Answers and notices where a lock or a changed clock is in the way.
+extension NetworkFollowerTests {
+    @Test("with rule editing locked, a refused answer does not turn the profile on")
+    func aLockedAnswerChangesNothing() throws {
+        let home = try model.profiles.create(name: "Home")
+        report(snapshot("Library"))
+        model.store.settings.security.allowRuleEditing = false
+        #expect(throws: StoreError.self) { try network.turnOn(profileID: home.id) }
+        #expect(model.store.activeProfileID == nil)
+        #expect(network.question != nil)
+    }
+
+    @Test("a switch is said although an earlier one carries a later time because the clock was set back")
+    func aSwitchIsSaidAfterTheClockWasSetBack() throws {
+        let cafe = try model.profiles.create(name: "Café")
+        let now = model.store.now.timeIntervalSince(start)
+        report(snapshot("Library"), switched: nil)
+        // Made while the clock ran a day ahead.
+        report(snapshot("Airport"), .unknownNetworkProfile, switched: now + 86_400)
+        report(snapshot("Airport"), .unknownNetworkProfile, switched: now + 86_400)
+        #expect(notifier.posted.count == 1)
+        report(snapshot("CafeNet"), .switched, profile: cafe.id, switched: now - 5)
+        #expect(notifier.posted.last?.body == "Profile Café is active.")
+        report(snapshot("CafeNet"), .switched, profile: cafe.id, switched: now - 5)
+        #expect(notifier.posted.count == 2, "the same switch again")
     }
 }

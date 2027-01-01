@@ -50,8 +50,13 @@ import PolicyWire
     /// Turns a profile on, now and at each join.
     public func turnOn(profileID: String) throws {
         guard let network = question, let identity = network.identity else { return }
+        // Linked first: with rule editing locked that is refused, and then the profile must not have been turned on.
+        if remembersAnswer {
+            guard store.settings.security.allowProfileSwitching else { throw ProfileError.switchingNotAllowed }
+            try profiles.addNetwork(identity, to: profileID, confirming: network.context)
+        }
         try profiles.activate(profileID)
-        if remembersAnswer { try profiles.addNetwork(identity, to: profileID, confirming: network.context) } else { decideLater() }
+        if !remembersAnswer { decideLater() }
     }
     /// Turns the active profile off, now and at each join.
     public func turnProfileOff() throws {
@@ -75,8 +80,10 @@ import PolicyWire
     func follow(_ status: NetworkStatus) {
         if let left = decidedLater { decidedLater = status.snapshot?.stay.flatMap { $0.isSameStay(as: left) ? $0 : nil } }
         let switchedAt = status.switchedAt ?? .distantPast
-        defer { lastSwitch = max(switchedAt, lastSwitch ?? .distantPast) }
-        guard let lastSwitch, switchedAt > lastSwitch, store.settings.notifications.profileSwitching else { return }
+        // One dated after now was made before the clock was set back, and one dated before now that is reported now came later.
+        let last = lastSwitch.flatMap { $0 > store.now && status.switchedAt != nil && switchedAt <= store.now ? .distantPast : $0 }
+        defer { lastSwitch = max(switchedAt, last ?? .distantPast) }
+        guard let last, switchedAt > last, store.settings.notifications.profileSwitching else { return }
         let wanted =
             switch status.outcome {
             case .switched, .unchanged, .unknownNetworkProfile: status.matchedProfileID

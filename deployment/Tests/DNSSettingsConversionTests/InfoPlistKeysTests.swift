@@ -74,6 +74,12 @@ struct InfoPlistKeysTests {
         #expect(app["NSSystemExtensionUsageDescription"] as? String != nil)
     }
 
+    /// The app waits in the menu bar all day, so it runs with the allocator mode that keeps its memory small.
+    @Test("the app is started with the space-saving allocator")
+    func appStartsWithTheSpaceSavingAllocator() throws {
+        #expect(try DeploymentFiles.plist("Config/AppInfo.plist")["LSEnvironment"] as? [String: String] == ["MallocSpaceEfficient": "1"])
+    }
+
     /// Pins invariants.md D58: every shipped plist carries the same build number, so macOS compares one number.
     @Test("every shipped plist carries the same build number")
     func everyPlistCarriesTheSameBuildNumber() throws {

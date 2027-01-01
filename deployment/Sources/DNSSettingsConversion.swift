@@ -64,7 +64,9 @@ extension DNSProxySettings {
             guard let parsed = URL(string: text) else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
             url = parsed
         }
-        let pinText = choice.spkiBase64.trimmingCharacters(in: .whitespaces)
+        // A public server is used as published. The port, pin and extra address are for a server of one's own, and a stored choice can still
+        // hold them from one that was chosen before, where nothing shows them.
+        let pinText = preset == nil ? choice.spkiBase64.trimmingCharacters(in: .whitespaces) : ""
         let pin = pinText.isEmpty ? nil : Data(base64Encoded: pinText)
         // A pin that cannot be read is refused, never dropped: without it the resolver would be trusted on its certificate alone.
         guard pin != nil || pinText.isEmpty else { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
@@ -76,13 +78,13 @@ extension DNSProxySettings {
         // A bootstrap IP lets a named resolver be reached without system DNS while its name is still authenticated.
         // DoT/DoQ take the address as the connection host plus the server name; DoH keeps the URL's host name and
         // carries the address separately (the resolver connects to it and authenticates the URL's host).
-        let bootstrap = choice.effectiveBootstrap
+        let bootstrap = preset.map(\.bootstrap) ?? choice.effectiveBootstrap
         let connectHost = kind == .https ? (url?.host ?? host) : (bootstrap ?? host)
         let dohBootstrap = kind == .https ? bootstrap : nil
+        let port = kind == .https ? urlPort.flatMap { $0 } : preset == nil ? choice.port : nil
         do {
             return try ResolverEndpoint(
-                kind: kind, host: connectHost, port: kind == .https ? urlPort.flatMap { $0 } : choice.port, serverName: serverName, url: url,
-                spkiSHA256: pin, bootstrapAddress: dohBootstrap)
+                kind: kind, host: connectHost, port: port, serverName: serverName, url: url, spkiSHA256: pin, bootstrapAddress: dohBootstrap)
         } catch { throw DNSSettingsConversionError.invalidResolver(choice.displayName) }
     }
 }

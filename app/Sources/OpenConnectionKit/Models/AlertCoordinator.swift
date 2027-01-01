@@ -25,11 +25,14 @@ import PolicyWire
     /// The pointer is on that line: it may not go away under it.
     @ObservationIgnored var holdsParting = false
     static let partingTime: TimeInterval = 4
+    @ObservationIgnored private var partings = 0
     /// Counts the questions that came, so that a window the person closed opens again for a new one.
     private(set) var arrivals = 0
     /// When the last answers were given, for `isFlooded`.
     @ObservationIgnored private var answeredAt: [Date] = []
     private(set) var isFlooded = false
+    /// The questions that were closed when apps were to stop asking, until the service took that.
+    @ObservationIgnored private var closedUnanswered: [AlertRequest] = []
     /// Tells two answers apart that did the same.
     private(set) var answersGiven = 0
     /// How many answers did not go through. The same reason twice is still news: without it a second press would seem to do nothing.
@@ -60,14 +63,16 @@ import PolicyWire
     /// Fetches prompts from the source and merges them. Local-only requests stay pending.
     public func refresh() async {
         guard let source = context.source else { return }
-        do {
-            let wasIdle = queue.current == nil
-            let added = queue.merge(try await source.fetchRequests())
-            came(added.count, afterNone: wasIdle)
-            status = tr("%lld waiting", queue.pending.count)
-            for r in added { queue.announce(r) }
-            syncFront()
-        } catch { status = tr("The questions could not be read. %@", errorText(error)) }
+        do { take(try await source.fetchRequests()) } catch { status = tr("The questions could not be read. %@", errorText(error)) }
+    }
+    /// Merges all the questions that wait at the source now. The poll hands in what it fetched itself.
+    func take(_ waiting: [AlertRequest]) {
+        let wasIdle = queue.current == nil
+        let added = queue.merge(waiting)
+        came(added.count, afterNone: wasIdle)
+        status = tr("%lld waiting", queue.pending.count)
+        for r in added { queue.announce(r) }
+        syncFront()
     }
     public func enqueue(_ request: AlertRequest) {
         let wasIdle = queue.current == nil
@@ -101,7 +106,11 @@ import PolicyWire
     /// Keeps the line about the last answer for a moment. Returns when the window may close.
     func part() async {
         guard parting != nil else { return }
+        partings += 1
+        let mine = partings
         repeat { try? await context.clock.sleep(for: Self.partingTime) } while holdsParting && queue.nextKind == nil
+        // A later answer's line has its own time, which this one must not cut short.
+        guard mine == partings else { return }
         parting = nil
     }
     /// The rules changed: late questions they answer by now go.
@@ -118,16 +127,17 @@ import PolicyWire
             keyboard.leave()
         case .offerChanged: isSettling = true
         case .shown(let request):
+            problem = nil
             countdown.restart(for: request, settings: context.settings(), now: context.clock.now())
             isSettling = true
         }
     }
     /// Whether the question in front has stood long enough for a click to be meant for it.
-    private var takesClicks: Bool { queue.shownAt.map { context.clock.now().timeIntervalSince($0) >= Self.settle } ?? false }
+    private var takesClicks: Bool { queue.shownAt.map { context.clock.uptime() - $0 >= Self.settle } ?? false }
     /// Waits until the question in front takes clicks, then stops dimming its buttons.
     public func settle() async {
         while isSettling, let shownAt = queue.shownAt {
-            let left = shownAt.addingTimeInterval(Self.settle).timeIntervalSince(context.clock.now())
+            let left = shownAt + Self.settle - context.clock.uptime()
             if left <= 0 {
                 isSettling = false
             } else if (try? await context.clock.sleep(for: left)) == nil {
@@ -156,7 +166,7 @@ import PolicyWire
 
     /// Keyboard confirmation is ignored for the first second so a key pressed for something else cannot answer an alert.
     public func keyboardConfirm(_ action: Action, by press: AnswerPress) async {
-        guard let shownAt = queue.shownAt, context.clock.now().timeIntervalSince(shownAt) >= 1 else { return }
+        guard let shownAt = queue.shownAt, context.clock.uptime() - shownAt >= 1 else { return }
         guard action == .deny || counts(press) else { return }
         await submit(action)
     }
@@ -183,8 +193,9 @@ import PolicyWire
         return false
     }
     public func submit(_ action: Action) async { await submit(AlertAnswer(action: action)) }
-    private func submit(_ answer: AlertAnswer) async {
-        guard let request = queue.current, !busy, answer.action == .allow || answer.action == .deny else { return }
+    /// True when the answer counted.
+    @discardableResult private func submit(_ answer: AlertAnswer) async -> Bool {
+        guard let request = queue.current, !busy, answer.action == .allow || answer.action == .deny else { return false }
         busy = true
         problem = nil
         queue.answering = request.id
@@ -202,34 +213,53 @@ import PolicyWire
         case .stale(let message):
             frontLeft()
             status = message
-        case .answered(let message, let rule, let storedID):
+        case .answered(let message, let rule, let storedID, let unsaved):
             status = message
             if let rule, storedID != nil { queue.answerSaved(rule, to: request) }
             queue.dropSettled()
             frontLeft()
             receipt = AlertReceipt(
-                app: request.processName, processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
-                reversible: answer.priority == 0)
-            if queue.current == nil { parting = receipt }
+                app: answer.subject(of: request), processPath: request.processPath, place: request.displayHost, answered: answer.action, ruleID: storedID,
+                reversible: answer.priority == 0, unsaved: unsaved)
+            // The pointer may have left the line before this one unseen, when a question took its place.
+            if queue.current == nil { (parting, holdsParting) = (receipt, false) }
             answersGiven += 1
             countAnswer()
             onAnswered?(request, answer.action, rule)
+            return true
         }
+        return false
     }
     /// Five answers within a few minutes, or as many questions waiting at once, are too many: then the question offers to stop asking.
     static let flood = 5, floodTime: TimeInterval = 300
     var offersToStopAsking: Bool { isFlooded || queue.pending.count >= Self.flood }
     private func countAnswer() {
         let now = context.clock.now()
-        answeredAt = answeredAt.filter { now.timeIntervalSince($0) < Self.floodTime } + [now]
+        // Not what lies in the future, after the clock was set back.
+        answeredAt = answeredAt.filter { (0..<Self.floodTime).contains(now.timeIntervalSince($0)) } + [now]
         isFlooded = answeredAt.count >= Self.flood
     }
     /// New apps are decided without a question from now on. What waits is closed: the apps try again by themselves. A failed identity check stays.
     func stopAsking() {
-        queue.remove(queue.pending.filter { $0.signatureIssue == nil }.map(\.id))
+        let closed = queue.pending.filter { $0.signatureIssue == nil }
+        closedUnanswered += closed
+        queue.remove(closed.map(\.id))
         (answeredAt, isFlooded) = ([], false)
         frontLeft()
     }
+    /// The service refused a change. It may have been the one that stopped the asking, so what was closed for it is read again.
+    func changeRefused() {
+        guard !closedUnanswered.isEmpty else { return }
+        let wasIdle = queue.current == nil
+        queue.reopen(closedUnanswered.map(\.id))
+        // A late one was handed over once and no read lists it again.
+        came(closedUnanswered.filter { $0.isLate && queue.add($0) }.count, afterNone: wasIdle)
+        closedUnanswered = []
+        syncFront()
+        Task { await refresh() }
+    }
+    /// The service took everything that was changed here: what was closed for it stays closed.
+    func changesTaken() { closedUnanswered = [] }
     /// Closes the alert locally without an answer. The service applies its own expiry.
     public func dismissCurrent() {
         guard let request = queue.current else { return }
@@ -245,29 +275,32 @@ import PolicyWire
 
     /// Advances the countdown by one second. Call once per second from a timer.
     public func tick() async {
-        guard let request = queue.current, countdown.advance() else { return }
+        // An answer on its way is the person's. The last second waits for it.
+        guard let request = queue.current, !busy else { return }
         let settings = context.settings()
+        // Switched off while it ran: the question stays. A failed identity check is counted down whatever the setting says.
+        guard AlertCountdown.isWanted(for: request, settings: settings) else { return countdown.cancel() }
+        guard countdown.advance() else { return }
         let action = AlertPresentation.automaticAction(for: request, configured: settings.timeoutAction)
         // The automatic answer saves an Until Quit rule when it can, as the timer's own origin.
         var automatic = AlertChoice(defaults: settings)
         let token = AlertRuleBuilder.defaultToken(for: request, choice: automatic)
         automatic.scope = token.scope
         automatic.portDetail = token.detail
-        automatic.lifetime = AlertRuleBuilder.lifetimes(for: request).contains(.untilQuit) ? .untilQuit : .once
-        queue.choice = automatic
+        automatic.lifetime = queue.offers(.untilQuit, for: request) ? .untilQuit : .once
         switch action {
         case .allow, .deny:
             let verdict: Action = action == .allow ? .allow : .deny
-            await submit(AlertAnswer(action: verdict, origin: .timer(sendsRule: countdown.failures == 0)))
+            let answered = await submit(AlertAnswer(action: verdict, origin: .timer(sendsRule: countdown.failures == 0), choice: automatic))
             if queue.current?.id == request.id {
                 // The answer did not go through (busy, no rule, rejected or no connection). `submit` has put the reason in `status`.
                 countdown.retryNextTick()
-            } else if !queue.pending.contains(where: { $0.id == request.id }) {
+            } else if answered {
                 autoDecisions.append((request, verdict))
                 if context.notificationsEnabled(.alertTimeout) {
                     context.notifier?.post(
                         kind: .alertTimeout, title: verdict == .allow ? tr("Connection allowed automatically") : tr("Connection blocked automatically"),
-                        body: "\(request.processName) → \(request.displayHost)", target: .app(path: request.processPath))
+                        body: request.route, target: .app(path: request.processPath))
                 }
             }
         case .cancel: dismissCurrent()
@@ -304,6 +337,8 @@ import PolicyWire
         let outcome = await identity.resolve(request, action: action, source: source)
         if let message = outcome.status { status = message }
         problem = outcome.status
+        // The question is gone, and the line under it with it.
+        if outcome.unsaved { queue.post(GeneralAlert(title: tr("The block was not saved"), message: status)) }
         if outcome.queueChanged {
             receipt = nil
             frontLeft()
@@ -315,10 +350,10 @@ import PolicyWire
     /// Extra-high priority deny rule for every connection of this process, then the verdict.
     public func denyAnyConnection() async {
         guard queue.current != nil else { return }
-        queue.choice.scope = .anyServer
-        queue.choice.portDetail = .anyPortAndProtocol
-        queue.choice.lifetime = .forever
-        await submit(AlertAnswer(action: .deny, priority: 2, everyHelper: true))
+        // Beside what is chosen: a failed try must not leave "any server, for good" picked for an Allow.
+        var block = queue.choice
+        (block.scope, block.portDetail, block.lifetime) = (.anyServer, .anyPortAndProtocol, .forever)
+        await submit(AlertAnswer(action: .deny, priority: 2, everyHelper: true, choice: block))
     }
     public func disableIdentityCheck(by press: AnswerPress) {
         guard let request = queue.current, counts(press) else { return }

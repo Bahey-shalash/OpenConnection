@@ -16,7 +16,6 @@ public struct ClientService: ServiceAPI {
     public func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { try await client.updateConfiguration(change) }
     public func settings() async throws -> SettingsSnapshot { try await client.settings() }
     public func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { try await client.updateSettings(change) }
-    public func history() async throws -> UserHistorySnapshot { try await client.fetchHistory() }
     public func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] { try await client.trafficConnections(query) }
     public func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] { try await client.trafficTop(query) }
     public func trafficOverview() async throws -> TrafficOverview { try await client.trafficOverview() }

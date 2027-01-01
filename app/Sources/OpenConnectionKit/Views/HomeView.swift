@@ -104,9 +104,8 @@ private struct HomeMapCard: View {
                 HomeDaySummary()
             }
             ZStack(alignment: .topTrailing) {
-                GeoMapView(preview: true)
-                    // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
-                    .overlay { Color.clear.contentShape(Rectangle()).onTapGesture { open(.activity) }.pointerStyle(.link).accessibilityHidden(true) }
+                // A picture of the map: a click anywhere on it opens the real one. "Open Map" says the same to the keyboard and VoiceOver.
+                GeoMapView(preview: true, clicked: { open(.activity) })
                 Button {
                     open(.activity)
                 } label: {
@@ -154,7 +153,7 @@ private struct HomeBlockedCard: View {
                     AppAndPlace(path: c.processPath, place: c.displayHost)
                         .carries(.site(c.displayHost))
                         .contextMenu {
-                            SiteMenu([SiteTarget(host: c.displayHost, app: c.processPath, ruleID: c.ruleID)]) {
+                            SiteMenu([SiteTarget(host: c.displayHost, app: c.processPath, ruleID: c.ruleID, connections: [c])]) {
                                 Divider()
                                 AppMenu(path: c.processPath, open: open)
                             }
@@ -184,7 +183,7 @@ private struct HomeRecentCard: View {
             Button("Show All") { open(.apps()) }.buttonStyle(.link)
                 .accessibilityLabel(Text(verbatim: tr("Show All") + ", " + (new.isEmpty ? tr("Active Apps") : tr("New Apps Today"))))
         } content: {
-            if list.isEmpty { EmptyRow("Apps show up here as soon as they connect.") }
+            if list.isEmpty, !apps.isAwaitingPlaces { EmptyRow("Apps show up here as soon as they connect.") }
             ForEach(list) { e in
                 Button {
                     open(.apps(e.path))
@@ -227,37 +226,38 @@ struct AllowMenu: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(ChangeHistory.self) private var history
     let connection: MonitorConnection
-    @State private var isListed = false
     /// Clicked here just now: the word turns from "Allow" into what it did.
     @State private var justAllowed = false
     /// Written when the minutes that are left change, and read below, so that they count down and "End" leaves in time.
     @State private var now = Date.distantPast
 
     var body: some View {
-        let allowance = verdicts.allowance(for: connection, listed: isListed)
+        let standing = verdicts.standing(of: connection)
         Group {
-            if let allowance {
-                HStack(spacing: 8) {
-                    AllowedWord(arrives: justAllowed, minutes: allowance.minutesLeft(at: max(now, repository.now)))
-                    Button("End") { end(allowance) }.help("The usual rules apply again").disabled(settingsStore.editingLocked)
-                        .named(tr("End"), for: connection.displayHost)
-                }
-                .transition(.opacity)
-                // Only while something with an end is shown.
-                .task(id: allowance.deadline) {
-                    while let wait = allowance.untilNextMinute(at: repository.now) {
-                        guard (try? await monitor.feed.clock.sleep(for: wait)) != nil else { return }
-                        now = repository.now
-                    }
-                }
-            } else {
-                menu.transition(.opacity)
+            switch standing {
+            case .allowed(let allowance): allowed(allowance).transition(.opacity)
+            case .blocked(let isListed): menu(isListed: isListed).transition(.opacity)
             }
         }
-        .motion(.standard, value: allowance == nil)
-        .task(id: connection.ruleID) { isListed = connection.host != nil && repository.isOnBlocklist(connection) }
+        .motion(.standard, value: standing)
     }
-    private var menu: some View {
+    private func allowed(_ allowance: Allowance?) -> some View {
+        HStack(spacing: 8) {
+            AllowedWord(arrives: justAllowed, minutes: allowance?.minutesLeft(at: max(now, repository.now)))
+            if let allowance {
+                Button("End") { end(allowance) }.help("The usual rules apply again").disabled(settingsStore.editingLocked)
+                    .named(tr("End"), for: connection.displayHost)
+            }
+        }
+        // Only while something with an end is shown.
+        .task(id: allowance?.deadline) {
+            while let wait = allowance?.untilNextMinute(at: repository.now) {
+                guard (try? await monitor.feed.clock.sleep(for: wait)) != nil else { return }
+                now = repository.now
+            }
+        }
+    }
+    private func menu(isListed: Bool) -> some View {
         Menu("Allow") {
             // The lists hold for every app, so an exception from them does too. The menu says so before the click.
             Section(isListed ? tr("For Every App, Because a List Blocks It") : tr("For This App")) {
@@ -271,7 +271,9 @@ struct AllowMenu: View {
     }
     private func allow(_ duration: VerdictDuration) {
         justAllowed = true
-        history.perform(tr("Allow"), saying: tr("Allowed %@.", connection.displayHost)) { _ = verdicts.allowBlocked(connection, duration: duration) }
+        let said = tr("Allowed %@.", connection.displayHost)
+        let made = history.perform(tr("Allow"), saying: said) { verdicts.allowBlocked(connection, duration: duration) }
+        if !made, history.said?.text == said { history.hush() }
     }
     private func end(_ allowance: Allowance) {
         justAllowed = false
@@ -313,7 +315,9 @@ struct ProtectionCard: View {
                 .motion(.word, value: home.headline)
                 Spacer(minLength: 16)
                 if controls.isHeldClosed { LetEverythingThroughButton().controlSize(.large) }
-                if controls.protection.isBroken { Button(controls.protection.repairTitle, action: repair).buttonStyle(.borderedProminent).controlSize(.large) }
+                if controls.protection.needsRepair {
+                    Button(controls.protection.repairTitle, action: repair).buttonStyle(.borderedProminent).controlSize(.large)
+                }
                 NamedSwitch(tr("Protection"), isOn: $controls.filterEnabled).controlSize(.large)
                     .help("Turn all checking on or off").disabled(!controls.canSwitch)
             }

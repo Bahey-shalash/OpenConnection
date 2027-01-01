@@ -1,3 +1,4 @@
+import AgentClient
 import Foundation
 import PolicyCore
 import PolicyWire
@@ -69,8 +70,9 @@ enum ModelCommands {
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, Data(text.utf8), args.flag("force"))
             ctx.err(
-                "Exported revision \(snapshot.revision): \(snapshot.configuration.policy.rules.count) rules, "
-                    + "\((snapshot.configuration.policy.groups ?? []).count) groups, \(snapshot.configuration.profiles.count) profiles -> \(path)"
+                "Exported revision \(snapshot.revision): \(Format.count(snapshot.configuration.policy.rules.count, "rule")), "
+                    + "\(Format.count((snapshot.configuration.policy.groups ?? []).count, "group")), "
+                    + "\(Format.count(snapshot.configuration.profiles.count, "profile")) -> \(path)"
             )
         } else {
             ctx.env.stdout.write(text)
@@ -166,19 +168,29 @@ enum ModelCommands {
                 throw CLIError.failure("the service's settings are not a JSON object")
             }
             defaults = members
+            if let stored = try JSONValue.parse(settings.data).lookup("settings") {
+                defaults[BackupSettings.appKey] = try PolicyCore.JSONValue(parsing: BackupSettings.forApp(stored).encoded())
+            }
         }
         let options = LSBackupExportOptions(
             exportDate: ctx.env.now(), includeCloneExtensions: args.flag("openconnection-extensions"), additionalUserIDs: [userID],
             globalDefaults: defaults, failOnLoss: args.flag("strict"))
+        var configuration = snapshot.configuration
+        try BackupSettings.markUnapproved(in: &configuration, settings: settings.data)
+        let names = try GroupNames(settings: settings.data, groups: configuration.policy.groups ?? [])
+        configuration.policy.groups = configuration.policy.groups?.map(names.described)
         let result: LSBackupExportResult
-        do { result = try LSBackup.export(snapshot.configuration, options: options) } catch let error as LSBackupError {
+        do { result = try LSBackup.export(configuration, options: options) } catch LSBackupError.lossy(let findings) {
+            throw CLIError.failure("not exported: information would be lost (\(findings.count)):", lines: findings.map { "  - \($0)" })
+        } catch let error as LSBackupError {
             throw CLIError.failure("not exported: \(error)")
         }
         if let path = args.positionals.first {
             try ctx.env.writeFile(path, result.data, args.flag("force"))
             ctx.err(
-                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of \(result.report.sourceRuleCount) rules, "
-                    + "\(result.document.groups.count) groups, \(result.document.profiles.count) profiles -> \(path)"
+                "Exported revision \(snapshot.revision) as .lsbackup: \(result.report.carriedRuleCount) of "
+                    + "\(Format.count(result.report.sourceRuleCount, "rule")), \(Format.count(result.document.groups.count, "group")), "
+                    + "\(Format.count(result.document.profiles.count, "profile")) -> \(path)"
             )
         } else {
             ctx.env.stdout.write(String(decoding: result.data, as: UTF8.self))
@@ -202,7 +214,7 @@ enum ModelCommands {
             if entries > 0 { counts[nil, default: 0] += entries }
             ctx.out("Exported by user \(model.userID) at revision \(model.revision)")
             for key in counts.keys.sorted(by: { ($0 ?? .max) < ($1 ?? .max) }) {
-                ctx.out("  \(key.map { "user \($0)" } ?? "all users (global rules)"): \(counts[key]!) rules")
+                ctx.out("  \(key.map { "user \($0)" } ?? "all users (global rules)"): \(Format.count(counts[key]!, "rule"))")
             }
             return nil
         }
@@ -239,7 +251,7 @@ enum ModelCommands {
             do { document = try LSBackup.decode(data).document } catch { throw CLIError.failure("this is not a readable .lsbackup file (\(error))") }
             ctx.out("Backup written by build \(document.bundleVersion.map(String.init) ?? "unknown")")
             for user in LSBackup.users(in: document) {
-                ctx.out(String(format: "%6d: %@ %@ (%ld rules)", user.uid, user.name ?? "", user.fullName ?? "", user.ruleCount))
+                ctx.out(String(format: "%6d: %@ %@ (%@)", user.uid, user.name ?? "", user.fullName ?? "", Format.count(user.ruleCount, "rule")))
             }
             let shared = document.rules.filter { $0.uid == nil }.count
             if shared > 0 { ctx.out("       rules of all users (no uid): \(shared)") }
@@ -264,19 +276,49 @@ enum ModelCommands {
         return Prepared(configuration: result.configuration, settings: settings, mergeSettings: true, sourceText: built, dropped: dropped)
     }
 
-    /// What programs may do is given in the app, so a file cannot widen it and the service would refuse the settings that try. The current
-    /// permissions stay; a switch stays on when the file has it on too, or, for the terminal, when asked for.
-    private static func keepProgramAccess(of current: JSONValue, in restored: inout JSONValue, terminalStaysOn: Bool) {
-        let security = "settings.security."
-        for key in ["programAccess", "programAccessUntil", "allowProgramAnswers"] { restored.set(security + key, to: current.lookup(security + key)) }
-        let now = ServiceSettings(json: current.encoded())
-        let file = ServiceSettings(json: restored.encoded())
-        func setSwitch(_ name: String, flat: String, _ on: Bool) {
-            for key in [flat, security + name] where restored.lookup(key) != nil { restored.set(key, to: .bool(on)) }
-            if on { restored.set(security + name, to: .bool(true)) }
+    /// On a new Mac or another account a person has another number, and rules for a number nobody there has apply to nobody.
+    private static func noteRulesOfAnotherUser(_ configuration: Configuration, me: UInt32, _ ctx: CommandContext) {
+        let people = Set(configuration.policy.rules.compactMap(\.userID).filter { (500...UInt32(Int32.max)).contains($0) })
+        guard me >= 500, let first = people.min(), !people.contains(me) else { return }
+        let numbers = people.sorted().map { "user \($0)" }.joined(separator: ", ")
+        ctx.err("note: the file has no rules for you (user \(me)), only for \(numbers); --map-users '\(first) > \(me)' makes those of \(first) yours")
+    }
+
+    /// The service goes on updating a subscribed list whatever a restore brings. Without its rules, what the list blocks would get through until
+    /// the next update makes its group again. So a list the file lacks stays, as in a restore in the app. Returns the names of those kept.
+    private static func keepSubscribedLists(in configuration: inout Configuration, service: any ServiceAPI) async throws -> [String] {
+        let restored = Set((configuration.policy.groups ?? []).map(\.id))
+        let subscribed: [SubscriptionInfo]
+        // A service that has no online lists has nothing to bring back.
+        do { subscribed = try await service.subscriptions() } catch AgentClientError.service(.unavailable) { return [] }
+        let missing = Set(subscribed.map(\.descriptor.groupID)).subtracting(restored)
+        guard !missing.isEmpty else { return [] }
+        let current = try await service.completeConfiguration().configuration.policy
+        let groups = (current.groups ?? []).filter { missing.contains($0.id) }
+        guard !groups.isEmpty else { return [] }
+        let kept = Set(groups.map(\.id))
+        let profiles = Set(configuration.profiles.map(\.id))
+        configuration.policy.groups = (configuration.policy.groups ?? []) + groups.map { fitting($0, profiles) }
+        // A rule for a profile that goes with this restore could never apply, and the service refuses it.
+        let held = current.rules.filter { $0.groupID.map(kept.contains) == true && $0.profileID.map(profiles.contains) != false }
+        // A rule moved into the list after the file was written is also in the file, where it was then. The file's stays.
+        let twice = Set(configuration.policy.rules.rules(withIDs: Set(held.map(\.id))).map(\.id))
+        configuration.policy.rules.append(contentsOf: held.filter { !twice.contains($0.id) })
+        return groups.map { $0.name ?? $0.id }
+    }
+    /// The list without the profiles that go with the restore. A site allowed in those alone is allowed nowhere now: without any profile it would
+    /// be allowed everywhere.
+    private static func fitting(_ list: RuleGroup, _ profiles: Set<String>) -> RuleGroup {
+        var list = list
+        let off = list.disabledInProfiles?.filter(profiles.contains) ?? []
+        list.disabledInProfiles = off.isEmpty ? nil : off
+        let exceptions = (list.exceptions ?? []).compactMap { exception in
+            var exception = exception
+            exception.profiles?.removeAll { !profiles.contains($0) }
+            return exception.profiles?.isEmpty == true ? nil : exception
         }
-        setSwitch("allowTerminalAccess", flat: "allowCommandLineAccess", now.allowTerminalAccess && (file.allowTerminalAccess || terminalStaysOn))
-        setSwitch("allowGUIScripting", flat: "allowGUIScripting", now.allowGUIScripting && file.allowGUIScripting)
+        list.exceptions = exceptions.isEmpty ? nil : exceptions
+        return list
     }
 
     static func restore(_ args: ParsedArguments, _ ctx: CommandContext) async throws {
@@ -293,27 +335,39 @@ enum ModelCommands {
                 ? prepareBackup(data, userMap: userMap, list: args.flag("list-users"), args: args, ctx)
                 : prepareModel(data, userMap: userMap, list: args.flag("list-users"), ctx)
         else { return }
-        let configuration = prepared.configuration
+        // A file does not switch the filter off. The policy has a switch of its own, which the app never shows and no command sets: left off,
+        // every connection gets through while protection reads as on.
+        var configuration = prepared.configuration
+        if configuration.policy.filterEnabled == false {
+            ctx.err("note: the file has the filter switched off in its rules, which is not carried over; 'openconnection pause' switches protection off")
+        }
+        configuration.policy.filterEnabled = nil
 
         let service = try ctx.service()
+        if userMap.isEmpty { noteRulesOfAnotherUser(configuration, me: service.principal.userID, ctx) }
         let current = try await service.revisions()
         if let expected = args.value("expect-revision") {
             guard let n = UInt64(expected) else { throw CLIError.usage("--expect-revision needs a number") }
             guard n == current.revision else { throw CLIError.failure("the service is at revision \(current.revision), not \(n); nothing changed") }
         }
+        let lists = try await keepSubscribedLists(in: &configuration, service: service)
+        if !lists.isEmpty {
+            ctx.err("note: kept the online lists this Mac is subscribed to that the file does not have: \(lists.joined(separator: ", "))")
+        }
         var settingsToWrite: JSONValue?
-        if !args.flag("no-settings"), var restored = prepared.settings {
-            let live = try await service.settings().data
-            let current = live.isEmpty ? JSONValue.object([:]) : try JSONValue.parse(live)
-            if prepared.mergeSettings, case .object(let incoming) = restored, case .object(let base) = current {
-                restored = .object(base.merging(incoming) { _, new in new })
-            }
-            keepProgramAccess(of: current, in: &restored, terminalStaysOn: args.flag("preserve-terminal-access"))
-            settingsToWrite = restored
+        if !args.flag("no-settings"), let restored = prepared.settings {
+            settingsToWrite = try await BackupSettings.toRestore(
+                restored, merged: prepared.mergeSettings, terminalStaysOn: args.flag("preserve-terminal-access"), service: service)
+        }
+        let restoresSettings = settingsToWrite != nil
+        // A model file has the notes among its settings.
+        if prepared.mergeSettings {
+            settingsToWrite = try await BackupSettings.approvalNoted(configuration, over: settingsToWrite, service: service, at: ctx.env.now())
         }
         let summary =
-            "\(configuration.policy.rules.count) rules, \((configuration.policy.groups ?? []).count) groups, \(configuration.profiles.count) profiles"
-            + (prepared.dropped > 0 ? " (\(prepared.dropped) rules of unmapped users dropped)" : "") + (settingsToWrite != nil ? ", settings" : "")
+            "\(Format.count(configuration.policy.rules.count, "rule")), \(Format.count((configuration.policy.groups ?? []).count, "group")), "
+            + Format.count(configuration.profiles.count, "profile")
+            + (prepared.dropped > 0 ? " (\(Format.count(prepared.dropped, "rule")) of unmapped users dropped)" : "") + (restoresSettings ? ", settings" : "")
         if args.flag("dry-run") {
             ctx.out("Dry run: would replace revision \(current.revision) with \(summary) from \(prepared.sourceText).")
             return

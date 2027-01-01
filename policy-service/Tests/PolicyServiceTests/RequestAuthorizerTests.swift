@@ -116,6 +116,20 @@ struct RequestAuthorizerTests {
         #expect(allows(everything, [.changeRules, .changeSettings, .reduceProtection]))
     }
 
+    /// Reading the history is for what the caller's own programs connected to.
+    @Test("no program shows other people's connections")
+    func noProgramShowsOtherPeoplesConnections() {
+        let hiding = permitting(Set(ProgramAccess.allCases))
+        var showing = hiding
+        showing.hideConnectionsFromOtherUsers = false
+        func saves(_ proposed: ServiceSettings, over current: ServiceSettings, as actor: ConfigurationActor) -> Bool {
+            (try? RequestAuthorizer(settings: current, now: now).authorizeSettings(proposed, as: actor)) != nil
+        }
+        #expect(!saves(showing, over: hiding, as: terminal))
+        #expect(saves(hiding, over: showing, as: terminal), "hiding them is fine")
+        #expect(saves(showing, over: hiding, as: writer), "the app")
+    }
+
     /// The invariant of the automation mode: no program extends its own reach, whatever it was permitted.
     @Test("no program can permit programs more")
     func noProgramCanPermitProgramsMore() {

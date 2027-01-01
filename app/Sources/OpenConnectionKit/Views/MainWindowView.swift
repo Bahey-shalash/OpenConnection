@@ -8,14 +8,15 @@ public struct MainWindowView: View {
     @Environment(ActivationModel.self) private var activation
     @Environment(AlertCoordinator.self) private var alerts
     @Environment(MonitorActions.self) private var actions
+    @Environment(AppsScreenModel.self) private var apps
+    @Environment(QuickControls.self) private var controls
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
     @State private var location: MainLocation
     @State private var sheet: Sheet?
     @State private var explainsPage = false
-    /// The row that a click has just chosen. The same click ends as a tap on it, which is not a second one.
-    @State private var justSelected: MainSection?
+    @State private var clicks = SidebarClicks()
     enum Sheet: Identifiable, Hashable {
         case group, blocklist(name: String, url: String), profile
         var id: Self { self }
@@ -94,7 +95,10 @@ public struct MainWindowView: View {
         case .apps: AppsView(selection: $location.selectedApp, open: { go($0) })
         case .destinations: DestinationsView()
         case .alerts: AlertQueueView()
-        case .rules: RulesSection(scope: visiting(location.ruleScope) { .rules($0) }, searchRequest: $location.ruleSearch, newGroup: { sheet = .group })
+        case .rules:
+            RulesSection(
+                scope: visiting(location.ruleScope) { .rules($0) }, searchRequest: $location.ruleSearch, newGroup: { sheet = .group },
+                leave: { location.ruleScope = .all })
         case .blocklists: BlockingView(open: { go($0) }, addList: { sheet = .blocklist(name: $0, url: $1) })
         case .subscriptions: SubscriptionsView()
         case .dns: DNSPage()
@@ -111,17 +115,17 @@ public struct MainWindowView: View {
             get: { location.sidebarRow },
             set: { new in
                 guard let new else { return }
-                justSelected = new
+                clicks.chose(new, withKeys: NSApp.currentEvent?.type == .keyDown)
                 go(.page(new))
             })
     }
 
     /// A click on the row that is chosen already leads from a page under it, or from what a link picked there, back to its first page.
     private func choose(_ row: MainSection) {
-        defer { justSelected = nil }
-        if justSelected != row, location.sidebarRow == row { go(.top(of: row)) }
+        if clicks.ended(on: row, current: location.sidebarRow) { go(.top(of: row)) }
     }
 
+    private var partsRun: Bool { activation.allRun(protection: controls.protection) }
     /// Five places for every day, and below them the four for people who want to see how it works.
     private var sidebar: some View {
         List(selection: sidebarSelection) {
@@ -135,12 +139,15 @@ public struct MainWindowView: View {
             Label("Map", systemImage: "globe.europe.africa").again(.activity, choose).tag(MainSection.activity).help("Where apps connect right now")
             Label("Apps", systemImage: "square.grid.2x2").again(.apps, choose).tag(MainSection.apps).help("What each app may do, and where it goes")
                 .opensUnderDrag(for: [.app], open: { go(.page(.apps)) }, takes: [.app]) { items in
-                    if let app = items.compactMap(\.app).first { go(.apps(app)) }
+                    if let app = items.compactMap(\.app).first { go(apps.page(forDropped: app)) }
                 }
             Label("Blocking", systemImage: "hand.raised").again(.blocklists, choose).tag(MainSection.blocklists).help(
                 "Lists and sites that are blocked for every app"
             )
-            .opensUnderDrag(for: [.file], open: { go(.blocklists) }, takes: [.site], isOff: settingsStore.editingLocked) { items in
+            .opensUnderDrag(
+                for: [.file], open: { go(.blocklists) }, takes: [.site], isOff: settingsStore.editingLocked,
+                address: .list { sheet = .blocklist(name: "", url: $0) }
+            ) { items in
                 actions.blockForEveryApp(items.flatMap(\.sites))
             }
             Label("Profiles", systemImage: "person.crop.square").again(.profiles, choose).tag(MainSection.profiles).help(
@@ -153,11 +160,11 @@ public struct MainWindowView: View {
                 Label("History", systemImage: "clock.arrow.circlepath").again(.destinations, choose).tag(MainSection.destinations).help(
                     "Every site each app has connected to")
                 Label("DNS", systemImage: "character.book.closed").again(.dns, choose).tag(MainSection.dns).help("How names are looked up, and through whom")
-                Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").again(.status, choose).tag(
+                Label("System", systemImage: partsRun ? "gearshape.2" : "exclamationmark.triangle").again(.status, choose).tag(
                     MainSection.status
                 )
                 .help("What OpenConnection installed on this Mac, and whether it runs")
-                .accessibilityLabel(Text(verbatim: activation.canRunFilter ? tr("System") : tr("System") + ", " + tr("Warning")))
+                .accessibilityLabel(Text(verbatim: partsRun ? tr("System") : tr("System") + ", " + tr("Warning")))
             }
         }
         // A sidebar draws its sections as folds. Our own fold would give them arrows and another inset.
@@ -214,8 +221,11 @@ private struct DamagedStateQuestion: ViewModifier {
                 Button("Block Them") { settingsStore.settings.general.filterDamagedStateDefault = .block }
             } message: {
                 Text(
-                    "It is repaired, and nothing else was lost. Connections passed for a moment, until protection was running. If it happens "
-                        + "again, should they pass or be blocked for that moment?")
+                    """
+                    It is repaired, and nothing else was lost. Connections passed for a moment, until protection was running. If it happens \
+                    again, should they pass or be blocked for that moment?
+                    """
+                )
             }
             .onChange(of: DamagedStatePrompt.isPending(settings: settingsStore.settings, filter: mirror.status.filterVerification), initial: true) {
                 _, pending in

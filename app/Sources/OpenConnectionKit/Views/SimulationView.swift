@@ -45,7 +45,7 @@ private struct SimulationForm: View {
                 guard let path = items.compactMap(\.app).first else { return }
                 sim.use(app: path)
             }
-            ValueRow("Site") { field("Site", $sim.hostname, .site) }
+            checked(sim.siteProblem) { ValueRow("Site") { field("Site", $sim.hostname, .site) } }
                 .takes("Use This Site", accepting: [.site], cornerRadius: Theme.Radius.pt8) { items in
                     guard let name = items.flatMap(\.sites).first else { return }
                     sim.use(site: name)
@@ -72,10 +72,13 @@ private struct SimulationForm: View {
         ForEach([Action.deny, .allow, .ask], id: \.self) { action in Button(action.title) { keep(action, forEveryApp: forEveryApp) } }
     }
     private func keep(_ action: Action, forEveryApp: Bool) {
-        let blocked = forEveryApp && action == .deny ? sim.site.map { tr("%@ is blocked for every app", SiteEntry.toBlock($0)) } : nil
+        let repository = sim.store.repository
+        let site = forEveryApp && action == .deny ? sim.site.map(SiteEntry.toBlock) : nil
+        let blocked = site.map { repository.saying(tr("%@ is blocked for every app", $0), blocking: [$0]) }
         Motion.run(.lively) {
             do {
-                try history.perform(tr("Make This a Rule"), saying: blocked ?? tr("Rule saved")) { try sim.keep(action, forEveryApp: forEveryApp) }
+                let told = { site.flatMap { site in blocked.map { repository.told($0, blocked: [site]) } } ?? tr("Rule saved") }
+                try history.perform(tr("Make This a Rule"), telling: { _ in told() }) { try sim.keep(action, forEveryApp: forEveryApp) }
                 sim.simulate()
             } catch { sim.failed(error) }
         }
@@ -135,7 +138,7 @@ private struct SimulationResults: View {
                     Image(systemName: e.decision.action.symbol)
                 }
                 .foregroundStyle(e.decision.action.tint)
-                Text(verbatim: e.why).font(.callout).foregroundStyle(.secondary)
+                Text(verbatim: e.why).font(.callout).foregroundStyle(.secondary).multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
             }
         }
         .accessibilityElement(children: .combine)
@@ -150,5 +153,4 @@ extension Simulation.Entry {
         case .ask: tr("Would ask you")
         }
     }
-    fileprivate var why: String { decision.ruleID == nil ? tr("The choice for apps without a rule applies") : tr("One of your rules decided this") }
 }

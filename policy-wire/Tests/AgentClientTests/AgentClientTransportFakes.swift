@@ -114,6 +114,7 @@ final class HoldingEndpoint: NSObject, AgentRPC, @unchecked Sendable {
     func subscriptionStoreStatus(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("subscriptionStoreStatus", nil, reply) }
     func explain(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("explain", payload, reply) }
     func trafficNewActivity(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("trafficNewActivity", payload, reply) }
+    func seenPrograms(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("seenPrograms", payload, reply) }
     func programAccessLog(withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("programAccessLog", nil, reply) }
     func setErasesOnRemoval(_ erases: Bool, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("setErasesOnRemoval", nil, reply) }
     func setFocus(payload: Data, withReply reply: @escaping @Sendable (Data?, String?) -> Void) { answer("setFocus", payload, reply) }

@@ -19,7 +19,9 @@ struct RulesContentView: View {
     /// The blocklist a file is being imported into.
     @State private var importingInto: String?
     @State private var importingFile: ImportedFile?
+    @State private var dropped = RuleFileDrop()
     @FocusState private var searching: Bool
+    @State private var kept = KeptRows()
 
     /// The sheet for a new rule, with what was dropped to make it.
     private struct NewRule: Identifiable {
@@ -41,11 +43,11 @@ struct RulesContentView: View {
     }
 
     var body: some View {
-        let list = screen.list(item)
-        let selection = screen.selection(item, list: list)
+        let list = kept.rows(item, of: screen)
+        let selection = screen.selection(item, rows: list)
         page(list, selection)
             .sheet(item: $newRule) { new in newRuleSheet(new) }
-            .sheet(item: $importingFile) { file in ruleFileSheet(file) }
+            .sheet(item: $importingFile, onDismiss: takeNextFile) { file in ruleFileSheet(file) }
             .confirmationDialog(
                 "Delete \(confirmDelete?.count ?? 0) rules?", isPresented: Binding(get: { confirmDelete != nil }, set: { if !$0 { confirmDelete = nil } }),
                 titleVisibility: .visible
@@ -75,7 +77,7 @@ struct RulesContentView: View {
     }
 
     /// The list, the column beside it, and what stands in the window's title bar for them.
-    private func page(_ list: [RuleRow], _ selection: Set<String>) -> some View {
+    private func page(_ list: RuleRows, _ selection: Set<String>) -> some View {
         @Bindable var screen = screen
         // The inspector is a plain column: the system `.inspector` drew its own title-bar glass across the top of this view,
         // which blurred the sort row under the Rules scope bar.
@@ -97,18 +99,20 @@ struct RulesContentView: View {
         }
         .toolbar { toolbar(selection) }
     }
-    private func listColumn(_ list: [RuleRow], _ selection: Set<String>) -> some View {
-        VStack(spacing: 8) {
+    private func listColumn(_ list: RuleRows, _ selection: Set<String>) -> some View {
+        // No control over a blocklist reads its rows, so none is made for them.
+        let made = item.isBlocklist ? [] : list.made
+        return VStack(spacing: 8) {
             if named { RulesScopeHeader(actions: actions, importing: startImport) }
-            if item.hasControls(count: list.count) { RulesControlBar(actions: actions, list: list, selection: selection) }
+            if item.hasControls(count: list.count) { RulesControlBar(actions: actions, list: made, selection: selection) }
             RulesNotices()
-            if !item.isBlocklist && item != .suggestion(.expiredTemporary) && !(repository.ruleGroups.isEmpty && repository.profiles.isEmpty) {
+            if !item.isBlocklist && item != .suggestion(.expiredTemporary) && !(repository.groupsTakingRules().isEmpty && repository.profiles.isEmpty) {
                 RuleShelf(actions: actions)
             }
             if case .blocklist(let id) = item {
                 BlocklistTableView(actions: actions, groupID: id, list: list, selection: selection) { empty }
             } else {
-                RuleListView(actions: actions, list: list, selection: selection, drop: drop) { empty }
+                RuleListView(actions: actions, list: made, selection: selection, drop: drop) { empty }
             }
         }
         .padding([.horizontal, .top], Theme.Spacing.pt12)
@@ -131,7 +135,7 @@ struct RulesContentView: View {
                     actions.approve(selection)
                 } label: {
                     Label("Approve", systemImage: "checkmark.seal")
-                }.disabled(selection.isEmpty).help("Approve selected rules")
+                }.disabled(!screen.hasUnapproved(selection)).help("Approve selected rules")
             }
             Button(role: .destructive) {
                 actions.delete(selection)
@@ -161,9 +165,11 @@ struct RulesContentView: View {
     }
     private func startImport() { if case .blocklist(let id) = item { importingInto = id } }
 
+    /// The group on the page, when it takes rules of the person's own.
+    private var groupForNewRules: String? { item.groupForNewRule.flatMap { repository.takesRules($0) ? $0 : nil } }
     private func newRuleSheet(_ new: NewRule) -> some View {
         RuleEditorView(
-            now: repository.now, rule: nil, group: item.groupForNewRule, profile: item.profileForNewRule, prefill: new.prefill, style: .sheet,
+            now: repository.now, rule: nil, group: groupForNewRules, profile: item.profileForNewRule, prefill: new.prefill, style: .sheet,
             onDone: { id in
                 newRule = nil
                 if let id { actions.reveal(id) }
@@ -172,20 +178,25 @@ struct RulesContentView: View {
     }
     @ViewBuilder private func ruleFileSheet(_ file: ImportedFile) -> some View {
         if let rules = file.rules {
-            RuleImportSheet(name: file.url.deletingPathExtension().lastPathComponent, rules: rules, group: item.groupForNewRule) {
+            RuleImportSheet(name: file.url.deletingPathExtension().lastPathComponent, rules: rules, group: groupForNewRules) {
                 showScope(.group($0))
             }
         } else {
             PolicyFileSheet(file: file.url)
         }
     }
+    private func takeNextFile() {
+        if let url = dropped.next() {
+            importingFile = ImportedFile(url: url, rules: RuleFile.rules(at: url))
+        } else if let problem = dropped.problem() {
+            error = problem
+        }
+    }
     private func drop(_ items: [Carried]) {
-        if let url = items.compactMap(\.file).first {
-            if url.pathExtension.lowercased() == "json" {
-                importingFile = ImportedFile(url: url, rules: RuleFile.rules(at: url))
-            } else {
-                error = tr("This file holds no rules.")
-            }
+        let files = items.compactMap(\.file)
+        if !files.isEmpty {
+            dropped.add(files)
+            if importingFile == nil { takeNextFile() }
         } else if items.contains(where: { $0.app != nil || !$0.sites.isEmpty }) {
             newRule = NewRule(prefill: items)
         }

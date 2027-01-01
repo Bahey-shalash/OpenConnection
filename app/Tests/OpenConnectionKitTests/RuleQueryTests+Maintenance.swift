@@ -31,4 +31,17 @@ extension RuleQueryTests {
         #expect(ids(.unused, period: .threeMonths) == [])
         #expect(RuleQuery.count(in: store.repository, item: .maintenance(.redundant), fileExists: { _ in true }) == 1)
     }
+
+    @Test("a rule whose helper is gone is invalid, although its app is there")
+    func aRuleWhoseHelperIsGoneIsInvalid() throws {
+        let store = makeStore(ManualClock())
+        var rule = domainRule(.allow, "a.example.com", process: "/Applications/Present.app/Contents/MacOS/Present", id: "helper")
+        rule.helper = IdentityPattern(path: "/usr/local/bin/gone")
+        try store.add(rule)
+        rule.id = "whole"
+        rule.helper = IdentityPattern(path: "/usr/local/bin/Present")
+        try store.add(rule)
+        let found = RuleQuery.rules(in: store.repository, item: .maintenance(.invalid), fileExists: { $0.contains("Present") })
+        #expect(found.map(\.id) == ["helper"])
+    }
 }

@@ -52,19 +52,10 @@ public actor SubscriptionManager: SubscriptionManaging {
 
     public func remove(id: String, deleteRules: Bool) async throws {
         guard let record = try store.load().first(where: { $0.config.id == id }) else { throw PolicyError.invalid("Unknown online list") }
-        // The rules go first: if that fails, nothing has changed and the list is still there to try again. The configuration is read once.
+        // The rules go first: if that fails, nothing has changed and the list is still there to try again.
         var rulesDeleted = false
         do {
-            if deleteRules {
-                let current = await configuration.currentConfiguration()
-                if (current.configuration.policy.groups ?? []).contains(where: { $0.id == record.config.groupID }) {
-                    // The agent endpoint authorized the caller for `removeSubscription`; the group goes as the service's own change.
-                    try await configuration.apply(
-                        ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: record.config.groupID, deleteRules: true)]),
-                        as: .internal)
-                    rulesDeleted = true
-                }
-            }
+            if deleteRules { rulesDeleted = try await deleteGroup(record.config.groupID) }
             try await updater.remove(id: id)
         } catch {
             // The rules are already gone but the list is still registered: agents must hear that the lists changed.
@@ -76,6 +67,21 @@ public actor SubscriptionManager: SubscriptionManaging {
         }
         await scheduler.poke()
         changes?.publish(.subscriptions)
+    }
+
+    /// Deletes the group with its rules, whatever else changes the configuration meanwhile, such as an update of another list. Returns whether
+    /// it was there. The agent endpoint authorized the caller for `removeSubscription`; the group goes as the service's own change.
+    private func deleteGroup(_ id: String) async throws -> Bool {
+        var attempts = 10
+        while true {
+            let current = await configuration.currentConfiguration()
+            guard (current.configuration.policy.groups ?? []).contains(where: { $0.id == id }) else { return false }
+            let deletion = ConfigurationChange(expectedRevision: current.revision, operations: [.deleteGroup(id: id, deleteRules: true)])
+            do {
+                try await configuration.apply(deletion, as: .internal)
+                return true
+            } catch ServiceError.revisionConflict where attempts > 1 { attempts -= 1 }
+        }
     }
 
     public func setActive(id: String, active: Bool) async throws -> SubscriptionInfo {

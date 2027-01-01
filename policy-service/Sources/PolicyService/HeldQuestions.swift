@@ -17,14 +17,14 @@ struct HeldQuestions {
     }
     /// The questions kept for one person, as many as the app keeps of questions that came too late. Past it, one of the program with the most goes.
     static let maximum = 20
-    /// Who holds questions now, and whether that person is an administrator.
+    /// Who holds questions now, and whether also those of macOS's own services (`ProfileInputs.questionHolders`).
     private(set) var holders: [UInt32: Bool] = [:]
     /// Oldest first.
     private var entries: [UInt32: [Entry]] = [:]
 
     mutating func setHolders(_ new: [UInt32: Bool]) { holders = new }
 
-    /// Who holds the questions about `flow`: its owner, or for a service of macOS an administrator.
+    /// Who holds the questions about `flow`: its owner, or for a service of macOS an administrator who is logged in.
     func holder(of flow: Flow) -> UInt32? {
         if holders[flow.userID] != nil { return flow.userID }
         guard SystemAccounts.contains(flow.userID) else { return nil }
@@ -59,7 +59,7 @@ struct HeldQuestions {
 }
 
 extension PolicyCoordinator {
-    /// Whose Focus holds questions from now on, with whether that person is an administrator. Questions already on screen stay.
+    /// Whose Focus holds questions from now on, with whether those of macOS's own services wait too. Questions already on screen stay.
     func setQuestionHolders(_ holders: [UInt32: Bool]) { held.setHolders(holders) }
     func heldQuestionCount(for userID: UInt32) -> Int { held.count(for: userID) }
 

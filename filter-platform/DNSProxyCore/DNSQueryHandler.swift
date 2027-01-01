@@ -232,18 +232,14 @@ struct DNSQueryHandler: Sendable {
             return
         }
         let observation = DNSExchangeObservation(appAuditToken: token, query: query, response: response, resolver: endpoint)
-        let clock = self.clock
         let deadline = clock.uptime() + sinkTimeout
-        let accepted = await withTaskGroup(of: Bool.self) { group -> Bool in
-            group.addTask { await sink.record(observation) }
-            group.addTask {
-                try? await clock.sleep(untilUptime: deadline)
-                return false
-            }
-            let first = await group.next() ?? false
-            group.cancelAll()
-            return first
+        let record = Task { await sink.record(observation) }
+        let accepted = await withTaskCancellationHandler {
+            await firstAnswer(of: record, by: deadline, clock: clock, else: false)
+        } onCancel: {
+            record.cancel()
         }
+        record.cancel()
         statistics.update { if accepted { $0.observationsRecorded += 1 } else { $0.observationsFailed += 1 } }
     }
 }

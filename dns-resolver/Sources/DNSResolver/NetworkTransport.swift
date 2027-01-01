@@ -48,8 +48,9 @@ public struct NetworkDNSTransport: DNSExchangeTransport {
             case .tls, .quic: try await pool.exchange(wire, endpoint: endpoint, timeout: timeout)
             default: try await NetworkExchange(query: wire, endpoint: endpoint, timeout: timeout, clock: clock).run()
             }
-        let parsed = try DNSValidation.response(response, for: wire, permitTruncated: endpoint.kind == .udp)
-        if parsed.isTruncated {
+        let isTruncated = endpoint.kind == .udp && DNSValidation.isTruncatedAnswer(response, for: wire)
+        if !isTruncated { try DNSValidation.response(response, for: wire) }
+        if isTruncated {
             let tcp = try ResolverEndpoint(kind: .tcp, host: endpoint.host, port: endpoint.port)
             let remaining = timeout - (clock.uptime() - started)
             let fallback = try await exchangeWithEvidence(query, endpoint: tcp, timeout: remaining)
@@ -99,6 +100,7 @@ final class NetworkExchange {
             switch state {
             case .ready: self.send()
             case .failed(let error): self.finish(.failure(ResolverError.transport(String(describing: error))))
+            case .waiting(let error) where error.isConnectionRefused: self.finish(.failure(ResolverError.transport(String(describing: error))))
             case .cancelled: self.finish(.failure(ResolverError.cancelled))
             default: break
             }
@@ -152,7 +154,7 @@ final class NetworkExchange {
                 }
                 // A datagram that is not the answer to this query (wrong ID or question, not a response) is dropped and the
                 // exchange keeps waiting until its deadline, as stub resolvers do.
-                guard (try? DNSValidation.response(data, for: self.query, permitTruncated: true)) != nil else {
+                guard DNSValidation.isTruncatedAnswer(data, for: self.query) || (try? DNSValidation.response(data, for: self.query)) != nil else {
                     self.receive()
                     return
                 }

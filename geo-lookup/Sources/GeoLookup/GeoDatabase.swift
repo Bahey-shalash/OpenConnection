@@ -72,7 +72,7 @@ public final class GeoDatabase: Sendable {
 
     // MARK: Lookup
 
-    /// Location of a textual IPv4 or IPv6 address (IPv4-mapped IPv6 addresses count as IPv4). nil when the address is
+    /// Location of a textual IPv4 or IPv6 address (IPv4-mapped and NAT64 IPv6 addresses count as IPv4). nil when the address is
     /// invalid, has no entry, or the source marks it unknown.
     public func lookup(_ address: String) -> GeoLocation? {
         guard let parsed = GeoAddress.parse(address) else { return nil }

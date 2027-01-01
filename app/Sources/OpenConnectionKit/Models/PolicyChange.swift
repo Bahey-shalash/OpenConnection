@@ -130,13 +130,15 @@ struct PolicyChange {
         let (nowProfiles, nowExpired) = (
             current(now.profiles, profiles.map(\.id), id: \.id), current(now.expiredTemporary, expired.map(\.id), id: \.id)
         )
-        c.rules = rules.filter { fits($0, nowRules[$0.id]) }
+        c.rules = rules.filter { Self.same(Self.plain($0.old), Self.plain(nowRules[$0.id])) }
         c.groups = groups.filter { fits($0, nowGroups[$0.id]) }
         c.profiles = profiles.filter { fits($0, nowProfiles[$0.id]) }
         c.expired = expired.filter { fits($0, nowExpired[$0.id]) }
         let kept = Set(c.rules.map(\.id))
         c.ruleMetadata = ruleMetadata.filter { kept.contains($0.id) }
-        c.groupMetadata = groupMetadata.filter { fits($0, now.groupMetadata[$0.id]) }
+        // A group that stays as it is keeps its name too.
+        let left = Set(groups.map(\.id)).subtracting(c.groups.map(\.id))
+        c.groupMetadata = groupMetadata.filter { !left.contains($0.id) && fits($0, now.groupMetadata[$0.id]) }
         if !switchesProfile || activeProfile.map({ $0.old != now.activeProfileID }) == true { c.activeProfile = nil }
         if let mode, mode.old != now.policy.mode { c.mode = nil }
         if let strictness, strictness.old != now.strictness { c.strictness = nil }
@@ -144,6 +146,13 @@ struct PolicyChange {
     }
     var size: Int {
         rules.count + groups.count + profiles.count + groupMetadata.count + expired.count + (activeProfile == nil ? 0 : 1) + (strictness == nil ? 0 : 1)
+    }
+
+    /// A rule that is on may say so or say nothing, as in a policy file written by hand. Both are the same rule.
+    private static func plain(_ rule: Rule?) -> Rule? {
+        guard var rule, rule.enabled == true else { return rule }
+        rule.enabled = nil
+        return rule
     }
 
     /// Whether two values are the same after a round trip to the service, which keeps dates in whole seconds.
@@ -200,6 +209,8 @@ extension RuleRepository {
             ruleMetadata[e.id] = next
         }
         for e in change.groupMetadata { groupMetadata[e.id] = e.new }
+        // Its name is free again, whatever was noted about it since.
+        for e in change.groups where e.new == nil { groupMetadata[e.id] = nil }
         PolicyChange.apply(change.expired, to: &expiredTemporary, id: \.id)
         // What others refer to comes first and goes last.
         emit(
@@ -208,6 +219,8 @@ extension RuleRepository {
                 + change.groups.filter { $0.new == nil }.map { .deleteGroup(id: $0.id, deleteRules: false) }
                 + change.profiles.filter { $0.new == nil }.map { .deleteProfile(id: $0.id) })
         if let active = change.activeProfile { activeProfileID = active.new }
+        // One that was made and turned on in two steps goes with the first of them.
+        if let id = activeProfileID, !profiles.contains(where: { $0.id == id }) { activeProfileID = nil }
         // Without the service the app applies the mode itself.
         if !isRemote, let mode = change.mode, let new = mode.new { self.mode = new }
         if let new = change.strictness?.new {

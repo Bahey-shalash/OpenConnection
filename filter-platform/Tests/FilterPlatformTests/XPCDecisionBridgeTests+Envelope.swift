@@ -48,6 +48,19 @@ extension XPCDecisionBridgeTests {
         #expect(valid.assertedHostname == "asserted-only.example")
     }
 
+    @Test("a name that no host can have is left out, the longest one is kept, with and without its final dot")
+    func aNameNoHostCanHaveIsLeftOut() throws {
+        let longest = String(repeating: "a", count: 253)
+        let names: [(String, String?)] = [(longest, longest), (longest + ".", longest + "."), (longest + "a", nil), (longest + "a.", nil), ("", nil)]
+        for (name, sent) in names {
+            let named = CapturedFlow(
+                id: UUID(), sourceAppAuditToken: token, sourceProcessAuditToken: token, direction: .outgoing, transport: .tcp, socketFamily: AF_INET,
+                socketType: SOCK_STREAM, socketProtocol: IPPROTO_TCP, remote: CapturedEndpoint(host: "192.0.2.7", port: 443), assertedHostname: name,
+                observedAt: testObservedAt)
+            #expect(try #require(XPCDecisionBridge.envelope(named)).assertedHostname == sent)
+        }
+    }
+
     @Test("an incoming connection says which port of this Mac it arrived at, an outgoing one does not")
     func anIncomingConnectionSaysWhichPortItArrivedAt() throws {
         func port(_ direction: CapturedFlow.Direction) throws -> UInt16? {
