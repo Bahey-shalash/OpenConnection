@@ -265,21 +265,17 @@ struct AppDetailView: View {
 
     private var access: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 12) {
-                Text("When this app connects").font(.headline).accessibilityAddTraits(.isHeader)
-                if let access = standing?.access {
-                    HStack(spacing: 4) {
-                        Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
-                        MorphingText(access.title)
-                    }
-                    .font(.callout.weight(.medium)).foregroundStyle(access.action.tint).motion(.word, value: access.title)
+            // In the smallest window both do not fit beside each other.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    accessTitle
+                    Spacer(minLength: 8)
+                    accessChoice
                 }
-                Spacer(minLength: 8)
-                SegmentedChoice(
-                    "When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } }),
-                    options: [(.ask, tr("Ask")), (.allow, tr("Allow")), (.block, tr("Block"))]
-                )
-                .fixedSize().disabled(settingsStore.editingLocked || standing == nil)
+                VStack(alignment: .leading, spacing: 10) {
+                    accessTitle
+                    accessChoice
+                }
             }
             HStack(alignment: .firstTextBaseline) {
                 Text(verbatim: reason).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -292,6 +288,25 @@ struct AppDetailView: View {
             }
         }
         .padding(Theme.Spacing.pt16).background(Theme.panelBackground, in: RoundedRectangle(cornerRadius: Theme.Radius.pt12))
+    }
+    private var accessTitle: some View {
+        HStack(spacing: 12) {
+            Text("When this app connects").font(.headline).accessibilityAddTraits(.isHeader)
+            if let access = standing?.access {
+                HStack(spacing: 4) {
+                    Image(systemName: access.action.symbol).contentTransition(.symbolEffect(.replace)).accessibilityHidden(true)
+                    MorphingText(access.title)
+                }
+                .font(.callout.weight(.medium)).foregroundStyle(access.action.tint).motion(.word, value: access.title)
+            }
+        }
+    }
+    private var accessChoice: some View {
+        SegmentedChoice(
+            "When this app connects", selection: Binding(get: { standing?.access }, set: { if let a = $0 { set(a) } }),
+            options: [(.ask, tr("Ask")), (.allow, tr("Allow")), (.block, tr("Block"))]
+        )
+        .fixedSize().disabled(settingsStore.editingLocked || standing == nil)
     }
     /// Nobody decided about it, and it is allowed because Apple made it, which is a setting.
     private var allowedAsApple: Bool {
@@ -317,13 +332,15 @@ struct AppDetailView: View {
     private func place(_ r: DestinationRecord) -> some View {
         let status = apps.placeStatuses[r.key]
         let withApp = standing?.stopsWholeApp(status?.kind) == true
-        let facts = [DestinationsScreenModel.place(r), r.lastSeen.formatted(.relative(presentation: .named))]
+        let origin = r.country?.isEmpty == false ? [DestinationsScreenModel.place(r)] : []
+        let facts = origin + [r.lastSeen.formatted(.relative(presentation: .named))]
         return HStack(spacing: 10) {
             Text(verbatim: r.country.map(DestinationsScreenModel.flag) ?? "").frame(width: 24).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(verbatim: r.destination).lineLimit(1).truncationMode(.middle).help(r.destination)
+                // Never cut: the last words say why the site is stopped.
                 Text(verbatim: (facts + (withApp ? [tr("stopped with the whole app")] : [])).joined(separator: " · ")).font(.callout)
-                    .foregroundStyle(.secondary).lineLimit(1)
+                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .accessibilityElement(children: .combine)
             Spacer(minLength: 8)
