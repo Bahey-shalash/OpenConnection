@@ -561,6 +561,17 @@
         }
       }
     },
+    "Answer forgotten. The choice for apps without a rule applies again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Antwort vergessen. Die Einstellung für Apps ohne Entscheidung gilt wieder."
+          }
+        }
+      }
+    },
     "Answers and Timing": {
       "extractionState": "manual",
       "localizations": {

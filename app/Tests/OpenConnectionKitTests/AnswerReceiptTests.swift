@@ -40,6 +40,20 @@ import Testing
         #expect(repository.policy.rules.count == 1)
     }
 
+    @Test("a forgotten answer is said to come back as a question only where questions are asked", arguments: OperationMode.allCases)
+    func whatFollowsAForgottenAnswer(mode: OperationMode) async throws {
+        // A question about a changed signature comes in every mode.
+        await ask([sampleRequest(), sampleRequest(host: "b.example.org")])
+        alerts.queue.pick(.forever)
+        await alerts.submit(.allow)
+        let receipt = try #require(alerts.receipt)
+        repository.mode = mode
+        try receipt.forget(in: repository, history: graph.history)
+        let said = try #require(graph.history.said?.text)
+        #expect(said.hasPrefix("Answer forgotten."))
+        #expect(said.contains("You are asked again") == (mode == .interactive), "\(said)")
+    }
+
     @Test(
         "an answer for any server holds for an app that is set to ask, however its signature names it", arguments: [Action.allow, .deny],
         [nil, "ABCDE12345"] as [String?])

@@ -27,10 +27,13 @@ public struct AlertReceipt: Equatable, Sendable {
         rule.action = rule.action == .allow ? .deny : .allow
         try history.perform(tr("Change Answer")) { try repository.update(rule) }
     }
-    /// Takes the rule away, so that the app asks again the next time.
+    /// Takes the rule away. The next time the app is asked about again, or what was chosen for apps without a rule happens.
     @MainActor func forget(in repository: RuleRepository, history: ChangeHistory) throws {
         guard let rule = rule(in: repository) else { return }
-        try history.perform(tr("Forget Answer"), saying: tr("Answer forgotten. You are asked again next time.")) {
+        let next =
+            repository.mode == .interactive
+            ? tr("Answer forgotten. You are asked again next time.") : tr("Answer forgotten. The choice for apps without a rule applies again.")
+        try history.perform(tr("Forget Answer"), saying: next) {
             try repository.delete(ruleIDs: [rule.id])
         }
     }
