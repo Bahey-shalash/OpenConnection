@@ -186,7 +186,9 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     }
 
     /// The picked places among the listed ones. What a search or a filter hides is not acted on.
-    public func listedSelection(_ rows: [DestinationRow]) -> [DestinationRecord] { rows.filter { selection.contains($0.id) }.map(\.record) }
+    public func listedSelection(_ rows: [DestinationRow]) -> [DestinationRecord] { Self.picked(selection, of: rows) }
+    /// The places with these keys, in the order of the list.
+    static func picked(_ ids: Set<String>, of rows: [DestinationRow]) -> [DestinationRecord] { rows.filter { ids.contains($0.id) }.map(\.record) }
 
     // MARK: what the list shows
 

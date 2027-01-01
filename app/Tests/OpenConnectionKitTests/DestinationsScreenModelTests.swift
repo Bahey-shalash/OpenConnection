@@ -59,6 +59,13 @@ struct DestinationsScreenModelTests {
         #expect(screen.subtitle(servers: 2, programs: 2).hasSuffix(tr("recording is off")))
     }
 
+    @Test("what the row menu copies stands in the order of the list")
+    func menuKeepsTheOrderOfTheList() {
+        let rows = ["c.example.com", "a.example.com", "b.example.com"].map { DestinationRow(record: record($0), status: nil) }
+        let picked = DestinationsScreenModel.picked([rows[1].id, rows[0].id], of: rows)
+        #expect(DestinationsScreenModel.programAndServerLines(picked) == ["app → c.example.com", "app → a.example.com"])
+    }
+
     @Test("only the picked places that are listed are acted on")
     func onlyListedPicksAreActedOn() {
         let screen = AppGraph.testing(notifier: RecordingNotifier()).destinationsScreen

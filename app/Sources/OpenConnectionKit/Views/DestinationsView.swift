@@ -115,7 +115,7 @@ struct DestinationsView: View {
     private func table(_ rows: [DestinationRow]) -> some View {
         columnsAndRows(rows).accessibilityLabel("Sites")
             .contextMenu(forSelectionType: String.self) { ids in
-                actionMenu(records: records(for: ids))
+                actionMenu(records: DestinationsScreenModel.picked(ids, of: screen.shown))
             } primaryAction: { _ in
                 Motion.run(.standard) { screen.showsInspector = true }
             }
@@ -198,7 +198,6 @@ struct DestinationsView: View {
             ContentUnavailableView.search(text: state.search)
         }
     }
-    private func records(for ids: Set<String>) -> [DestinationRecord] { log.records.filter { ids.contains($0.key) } }
     private func bytes(_ n: UInt64) -> String { Theme.bytes(n) }
     private static func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).hour().minute()) }
 
