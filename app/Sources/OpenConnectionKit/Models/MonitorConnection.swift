@@ -5,7 +5,15 @@ import PolicyWire
 public enum MonitorFilter: String, CaseIterable, Identifiable, Sendable {
     case all, allowed, denied, incoming, outgoing
     public var id: String { rawValue }
-    var title: String { tr(rawValue.capitalized) }
+    var title: String {
+        switch self {
+        case .all: tr("All")
+        case .allowed: tr("Allowed")
+        case .denied: tr("Blocked")
+        case .incoming: tr("Incoming")
+        case .outgoing: tr("Outgoing")
+        }
+    }
 }
 public enum MonitorLevel: String, Sendable { case process, domain, host, address }
 public enum MonitorOutcome: String, Sendable { case allowed, denied, unknown }

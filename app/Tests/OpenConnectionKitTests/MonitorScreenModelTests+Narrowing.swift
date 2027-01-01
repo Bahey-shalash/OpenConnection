@@ -30,6 +30,13 @@ extension MonitorScreenModelTests {
         #expect(!model.canWiden)
     }
 
+    @Test("the filter for blocked connections is named as its button and every page name it", .shippedCatalogue("de"))
+    func theBlockedFilterIsNamedInWords() {
+        let model = narrowingModel()
+        model.filter = .denied
+        #expect(model.narrowedBy == ["Blockiert"])
+    }
+
     @Test("a longer time range than the usual one does not count as narrowing")
     func aLongerRangeIsNotNarrowing() {
         let model = narrowingModel()
