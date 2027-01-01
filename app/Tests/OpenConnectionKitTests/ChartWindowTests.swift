@@ -111,9 +111,25 @@ struct ChartWindowTests {
     @Test("the span counts the last bucket and an empty chart names the range")
     func spanCountsTheLastBucketAndAnEmptyChartNamesTheRange() {
         #expect(ChartWindow.spanText([], range: .hour) == MonitorRange.hour.title)
-        let text = ChartWindow.spanText(points(60), range: .hour)
+        #expect(ChartWindow.spanText(points(60), range: .hour) == MonitorRange.hour.title, "59 gaps and one bucket are one hour")
+        let text = ChartWindow.spanText(points(17), range: .hour)
         #expect(text.hasPrefix(tr("Last") + " "))
-        #expect(text.contains("1"), "\(text): 59 gaps and one bucket are one hour")
+        #expect(text.contains("17"), "\(text): 16 gaps and one bucket")
+    }
+
+    /// The bars start at whole steps, so the time range begins inside the first one: an hour has 61 bars of a minute.
+    @Test("the whole chart is called what the time range is called", arguments: MonitorRange.allCases)
+    func theWholeChartHasTheNameOfItsRange(range: MonitorRange) {
+        let query = MonitorAggregator.seriesQuery(range: range, now: start.addingTimeInterval(1_000_000_037))
+        let first = query.from / query.step * query.step
+        let bars = stride(from: first, through: query.to, by: Int64.Stride(query.step)).map {
+            ChartPoint(date: Date(timeIntervalSince1970: TimeInterval($0)), sent: 1, received: 1)
+        }
+        #expect(ChartWindow.spanText(bars, range: range) == range.title)
+        var window = ChartWindow()
+        window.zoomIn()
+        let half = ChartWindow.spanText(window.visible(of: bars), range: range)
+        #expect(half.hasPrefix(tr("Last") + " ") && half != range.title)
     }
 
     @Test("paged back, the label gives the dates of the bars and does not call them the last ones")

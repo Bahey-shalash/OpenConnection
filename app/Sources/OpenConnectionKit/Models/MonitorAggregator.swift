@@ -213,6 +213,8 @@ public enum MonitorAggregator {
         }
     }
     private static let mostBars = 2_000
+    /// What the chart shows of all time.
+    static let longestSeries: TimeInterval = 3650 * 86_400
     /// Series window for a range: step sized to give about 30 to 170 points, up to all time as the last ten years in 30-day steps (the
     /// service's last tier).
     public static func seriesQuery(range: MonitorRange, now: Date, userScope: MonitorUserScope = .own) -> TrafficSeriesQuery {
@@ -225,7 +227,7 @@ public enum MonitorAggregator {
             case .week: (7 * 86_400, 3600)
             case .month: (30 * 86_400, 6 * 3600)
             case .year: (365 * 86_400, 3 * 86_400)
-            case .all: (3650 * 86_400, 30 * 86_400)
+            case .all: (Int64(longestSeries), 30 * 86_400)
             }
         }()
         var query = TrafficSeriesQuery(dimension: .all, from: to - span, to: to, step: step)
