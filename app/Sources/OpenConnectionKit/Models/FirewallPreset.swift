@@ -87,6 +87,11 @@ extension RuleRepository {
         if preset == .strict { settings.general.allowApplePrograms = true }
         mode = preset.mode
     }
+    /// What to say once `preset` is chosen. An active profile has a choice for new apps of its own, which stays in force.
+    fileprivate func news(of preset: FirewallPreset) -> String {
+        guard mode != preset.mode, let profile = profiles.first(where: { $0.id == activeProfileID }) else { return preset.news }
+        return tr("%@ holds once the profile “%@” is off", preset.title, profile.name)
+    }
 }
 
 extension AppSettings {
@@ -106,7 +111,7 @@ extension ChangeHistory {
     /// Chooses a preset, as one step that Undo takes back.
     func use(_ preset: FirewallPreset, in repository: RuleRepository) {
         do {
-            try perform(preset.stepName, saying: preset.news) { try repository.use(preset) }
+            try perform(preset.stepName, telling: { repository.news(of: preset) }) { try repository.use(preset) }
             onChange()
         } catch { say(errorText(error)) }
     }
