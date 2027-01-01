@@ -56,13 +56,15 @@ import PolicyCore
         blockForEveryApp(items.flatMap(\.sites))
         let dropped = items.compactMap(\.app)
         let programs = dropped.compactMap(AppsScreenModel.program)
+        // One that cannot be blocked is named, also beside others that are.
+        let refused = dropped.filter { AppsScreenModel.program(of: $0) == nil }.map(AppsScreenModel.notAnApp).joined(separator: " ")
         guard let first = programs.first else {
-            if let app = dropped.first { history.say(AppsScreenModel.notAnApp(app)) }
+            if !refused.isEmpty { history.say(refused) }
             return
         }
         do {
             let text = programs.count == 1 ? Self.said(.deny, AppName.of(first), .permanent) : tr("%lld apps are blocked from now on", count: programs.count)
-            try history.perform(Self.name(.deny), saying: text) { try apps.block(programs) }
+            try history.perform(Self.name(.deny), saying: refused.isEmpty ? text : text + ". " + refused) { try apps.block(programs) }
         } catch { history.say(errorText(error)) }
     }
     /// Puts sites on the person's own list, which holds for every app.

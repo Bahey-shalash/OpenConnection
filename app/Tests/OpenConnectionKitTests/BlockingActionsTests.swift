@@ -107,6 +107,17 @@ import Testing
         #expect(page.problem?.contains("198.51.100.7") == true)
     }
 
+    @Test("an app that cannot be blocked is named, also beside one that is")
+    func appThatCannotBeBlockedIsNamed() {
+        let broken = "/oc-test/Broken.app"
+        graph.monitorActions.block([.app(broken), .app("/bin/ls")])
+        #expect(repository.rules.count == 1)
+        #expect(history.said?.text.contains("Broken") == true)
+        #expect(history.said?.offersUndo == true)
+        graph.monitorActions.block([.app(broken)])
+        #expect(history.said?.text == AppsScreenModel.notAnApp(broken))
+    }
+
     @Test("the shipped lists come first, the others by name, and a removed list returns to its place")
     func listsKeepTheirPlace() throws {
         for name in ["Trackers", "ads"] { _ = try repository.addGroup(name: name, isBlocklist: true) }
