@@ -228,7 +228,7 @@ enum LogCommands {
             let limit = try args.value("limit").map { try count($0, "--limit") } ?? 10
             let window = begin.map { Int64(ctx.env.now().timeIntervalSince($0)) }
             guard window == nil || window! > 0 else { throw CLIError.usage("--begin-date is in the future") }
-            let ranks = try await service.trafficTop(TrafficTopQuery(dimension: dim, windowSeconds: window, metric: .totalBytes, limit: limit))
+            let ranks = try await ranking(dim, window: window, limit: limit, service)
             if json {
                 ctx.raw(try Format.json(ranks))
             } else if ranks.isEmpty {
@@ -296,6 +296,19 @@ enum LogCommands {
             if ctx.env.stdout.failure != nil || (maxPolls.map { polls >= $0 } ?? false) { break }
             do { try await ctx.env.sleep(interval) } catch is CancellationError { break }
         } while true
+    }
+
+    /// The biggest by bytes, then by connections those that moved none: a blocking rule or a program that was only refused has no bytes.
+    static func ranking(_ dimension: TrafficDimension, window: Int64?, limit: Int, _ service: any ServiceAPI) async throws -> [TrafficRank] {
+        // Asked for first, and twice as many: enough to fill the list however many of them also have bytes.
+        let counted = try await service.trafficTop(
+            TrafficTopQuery(dimension: dimension, windowSeconds: window, metric: .connections, limit: min(limit, 500) * 2))
+        var ranks = try await service.trafficTop(TrafficTopQuery(dimension: dimension, windowSeconds: window, metric: .totalBytes, limit: limit))
+        guard ranks.count < limit else { return ranks }
+        // The ranking by bytes holds everything that has any, so what this adds has none.
+        let named = Set(ranks.map(\.name))
+        ranks += counted.filter { !named.contains($0.name) }.prefix(limit - ranks.count)
+        return ranks
     }
 
     /// A list that ends at the default limit looks complete. Someone who gave a limit knows of it.

@@ -128,4 +128,18 @@ extension LogCommandsTests {
         let stream = await invoke(["log", "-s", "--count", "2", "-l", "1d"], service: s, now: now)
         #expect(stream.out.split(separator: "\n").count == 12_345, "each connection once")
     }
+
+    @Test("a ranking lists the rules and programs that were only refused, behind those with traffic")
+    func aRankingListsWhatWasOnlyRefused() async {
+        let s = service()
+        s.ranks = [
+            Wire.make(["name": "blocking-rule", "totals": Wire.totals(0, 0, 40, 0, 40)] as [String: Any]),
+            Wire.make(["name": "allowing-rule", "totals": Wire.totals(2048, 100, 5, 5, 0)] as [String: Any])
+        ]
+        let both = await invoke(["log-traffic", "--top", "rule"], service: s).out.split(separator: "\n")
+        #expect(both.count == 3, "\(both)")
+        #expect(both.dropFirst().first?.contains("allowing-rule") == true && both.last?.contains("blocking-rule") == true, "\(both)")
+        let one = await invoke(["log-traffic", "--top", "rule", "--limit", "1"], service: s).out
+        #expect(one.contains("allowing-rule") && !one.contains("blocking-rule"), "\(one)")
+    }
 }
