@@ -374,7 +374,9 @@ public actor ConfigurationService: ActiveProfileProviding {
     /// Answers a prompt, optionally storing the rule that came with the answer. The user's answer for this flow is
     /// final even when the rule cannot be saved (`ruleError`). An invalid rule rejects the whole reply and the
     /// prompt stays pending, so the person can correct it.
-    public func respond(_ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor) async throws -> PromptReplyResult {
+    public func respond(
+        _ reply: PromptReply, principal: AgentPrincipal, as actor: ConfigurationActor, closingPlacesOf role: IdentityRole? = nil
+    ) async throws -> PromptReplyResult {
         guard reply.action != .ask else { throw ServiceError.invalidResponse }
         guard let offered = reply.rule else {
             // A bare answer is the prompt owner's (the coordinator checks the owner).
@@ -391,6 +393,7 @@ public actor ConfigurationService: ActiveProfileProviding {
         var candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
         let outlived = storeIt ? await outlivedAllows(answered: prompt.flow, with: rule, as: actor) : []
         candidate.policy.rules.removeRules(withIDs: outlived)
+        if storeIt, let role { closePlaces(of: role, in: prompt.flow, as: actor, in: &candidate) }
         let projected = try project(candidate, profiles.activeProfileID)
         // Taken while the flow's guard state exists: the provider retires it soon after the answer.
         let requirements = storeIt && reply.rememberIdentity != false ? await requirements(of: prompt.flow, under: candidate) : nil

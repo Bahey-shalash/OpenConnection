@@ -26,10 +26,19 @@ extension ConfigurationService {
         case .denyAnyConnection:
             let rule = try ConfigurationEdits.identityDenyRule(for: change, as: actor)
             let answered = try await respond(
-                PromptReply(token: reply.token, action: .deny, rule: rule, rememberIdentity: false), principal: principal, as: actor)
+                PromptReply(token: reply.token, action: .deny, rule: rule, rememberIdentity: false), principal: principal, as: actor,
+                closingPlacesOf: change.subjects.first?.role)
             return IdentityChangeResult(
                 action: reply.action, decision: answered.decision, prompt: nil, records: [], removedKeys: [],
                 ruleID: answered.ruleStored ? answered.ruleID : nil, ruleError: answered.ruleError)
+        }
+    }
+
+    /// "Block This App" means every connection, so no place that was allowed above the ordinary rank stays open. What the caller may not change stays.
+    func closePlaces(of role: IdentityRole, in flow: Flow, as actor: ConfigurationActor, in configuration: inout Configuration) {
+        guard let program = role == .process ? flow.process : flow.helper else { return }
+        for rule in ConfigurationEdits.placesToClose(of: program, as: role, in: configuration.policy.rules) where authorizer.mayEdit(rule, actor) {
+            if let position = configuration.policy.rules.position(ofID: rule.id) { configuration.policy.rules[position] = rule }
         }
     }
 

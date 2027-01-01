@@ -183,6 +183,37 @@ struct ApplicationIdentityGuardIntegrationTests {
         #expect(after.evaluation.decision?.ruleID == ruleID)
     }
 
+    @Test("Block This App after a change also closes a place that a rule of the same rank keeps open")
+    func blockingAChangedProgramClosesItsPlaces() async throws {
+        let programs = ScriptedPrograms()
+        let (path, other) = (programs.build("changing-app", variant: "v1"), programs.build("other-app", variant: "v1"))
+        let token1 = try programs.launch(path)
+        let h = try await ServiceHarness.make(identityGuard: try await makeGuard(programs), codeSigning: programs.signing)
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let agent = h.connectAgent()
+        let first = try await h.admit(provider, address: "198.51.100.10", token: token1)
+        _ = try await answerWithRule(h, agent, flow: first.id, path: path)
+        for (id, program) in [("open", path), ("other", other)] {
+            var place = Rule(id: id, action: .allow, priority: RulePriority.extraHigh, destination: Destination(.ip, "198.51.100.11"))
+            place.process = IdentityPattern(path: program)
+            let revision = await h.configuration.snapshot().revision
+            _ = try await h.configuration.apply(ConfigurationChange(expectedRevision: revision, operations: [.upsertRule(place)]))
+        }
+        programs.stop(token1)
+        programs.build("changing-app", variant: "v2")
+        let token2 = try programs.launch(path)
+        let changed = try await h.admit(provider, address: "198.51.100.12", token: token2)
+        let prompt = try #require(try await h.prompts(agent).first { $0.flow.id == changed.id.uuidString })
+        let denied = try await resolve(h, agent, prompt.token, .denyAnyConnection)
+        let after = try await h.admit(provider, address: "198.51.100.11", token: token2)
+        #expect(after.evaluation.decision?.action == .deny)
+        #expect(after.evaluation.decision?.ruleID == denied.ruleID)
+        let rules = await h.configuration.snapshot().configuration.policy.rules
+        #expect(rules.rule("open")?.priority == RulePriority.regular)
+        #expect(rules.rule("other")?.priority == RulePriority.extraHigh, "another program's rule stays as it is")
+    }
+
     @Test("disable identity check forgets the requirement and falls back to the ordinary prompt")
     func disableIdentityCheckForgetsTheRequirementAndFallsBackToTheOrdinaryPrompt() async throws {
         let programs = ScriptedPrograms()

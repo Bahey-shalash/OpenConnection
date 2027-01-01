@@ -177,6 +177,22 @@ enum ConfigurationEdits {
         return rule
     }
 
+    /// The allows that a block of the whole program would not win over, one rank lower. Such a rule keeps a single place of the program open.
+    static func placesToClose(of program: ProcessIdentity, as role: IdentityRole, in rules: RuleList) -> [Rule] {
+        rules.individual.filter { rule in
+            guard rule.action == .allow, rule.presentation == nil, (rule.priority ?? RulePriority.regular) >= RulePriority.extraHigh,
+                let pattern = role == .process ? rule.process : rule.helper, pattern.path != nil || pattern.codeIdentifier != nil
+            else { return false }
+            return pattern.path.map { StablePathKey.isSameProgram($0, program.path) } != false
+                && pattern.codeIdentifier.map { $0 == program.codeIdentifier } != false
+                && pattern.teamIdentifier.map { $0 == program.teamIdentifier } != false
+        }.map { rule in
+            var rule = rule
+            rule.priority = rule.lifetime == nil ? RulePriority.regular : RulePriority.high
+            return rule
+        }
+    }
+
     /// The configuration with `group` stored as it is given and `names` as its entries. A name the user switched off stays off.
     private static func replacing(_ group: RuleGroup, names: [String], in configuration: Configuration) throws -> Configuration {
         guard group.isBlocklist, !group.id.isEmpty else { throw ServiceError.invalidConfiguration("Only a blocklist holds a list of names") }
