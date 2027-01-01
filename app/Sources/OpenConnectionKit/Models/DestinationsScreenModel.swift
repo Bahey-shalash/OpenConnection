@@ -314,11 +314,12 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     /// Makes a change that can be taken back and says what was done, also when everything was that way already.
     private func run(_ name: String, _ success: String, blocking sites: [String] = [], _ work: () throws -> Void) -> DestinationActionOutcome {
         do {
-            var said = success
+            var said = sites.isEmpty ? success : repository.saying(success, blocking: sites)
+            let blocked = said
             try history.perform(
                 name,
                 telling: { _ in
-                    if !sites.isEmpty { said = repository.told(success, blocked: sites) }
+                    if !sites.isEmpty { said = repository.told(blocked, blocked: sites) }
                     return said
                 }, work)
             if history.said?.text != said { history.say(said) }

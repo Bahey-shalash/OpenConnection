@@ -152,7 +152,7 @@ import Testing
         #expect(try decision("example.com") == .deny)
         #expect(try decision("shop.example.com") != .deny, "that exception was not about the picked site")
         #expect(repository.allowedSites.contains { $0.name == "shop.example.com" })
-        if place < 6, place != 2 { #expect(history.said?.text.contains("shop.example.com") == true, "the answer names what still gets through") }
+        if place < 6 { #expect(history.said?.text.contains("shop.example.com") == true, "the answer names what still gets through") }
     }
 
     @Test("an allowed www address is still to block although its domain is blocked, and one of a public suffix is a site of its own")
