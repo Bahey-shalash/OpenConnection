@@ -189,6 +189,17 @@ struct DestinationsScreenModelTests {
         #expect(pairs == .done(String(format: tr("Blocked %d sites for their apps."), 2)))
     }
 
+    @Test("blocking a site for every app says when a stronger rule still lets one reach it")
+    func blockingForEveryAppSaysWhoStillGetsThrough() throws {
+        let graph = AppGraph.testing(notifier: RecordingNotifier())
+        var rule = domainRule(.allow, "mail.example.org", process: "/bin/app")
+        rule.priority = RulePriority.extraHigh
+        try graph.store.repository.add(rule)
+        let problem = tr("Another rule still allows %@.", "mail.example.org")
+        #expect(graph.destinationsScreen.blockForEveryApp([record("mail.example.org")]) == .done(problem))
+        #expect(graph.history.said?.text == problem)
+    }
+
     @Test("allowing names the profile or every profile")
     func allowingNamesTheProfileOrEveryProfile() throws {
         let graph = AppGraph.testing(notifier: RecordingNotifier())

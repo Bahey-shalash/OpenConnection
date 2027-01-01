@@ -308,11 +308,17 @@ public enum DestinationActionOutcome: Equatable, Sendable {
     // MARK: actions
 
     /// Makes a change that can be taken back and says what was done, also when everything was that way already.
-    private func run(_ name: String, _ success: String, _ work: () throws -> Void) -> DestinationActionOutcome {
+    private func run(_ name: String, _ success: String, blocking sites: [String] = [], _ work: () throws -> Void) -> DestinationActionOutcome {
         do {
-            try history.perform(name, saying: success) { try work() }
-            if history.said?.text != success { history.say(success) }
-            return .done(success)
+            var said = success
+            try history.perform(
+                name,
+                telling: { _ in
+                    if !sites.isEmpty { said = repository.told(success, blocked: sites) }
+                    return said
+                }, work)
+            if history.said?.text != said { history.say(said) }
+            return .done(said)
         } catch { return .failed(errorText(error)) }
     }
     public func blockForEveryApp(_ records: [DestinationRecord]) -> DestinationActionOutcome {
@@ -321,7 +327,8 @@ public enum DestinationActionOutcome: Equatable, Sendable {
             tr("Block for Every App"),
             servers.count == 1
                 ? String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), servers[0])
-                : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), servers.count)
+                : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), servers.count),
+            blocking: servers
         ) {
             for s in servers { try repository.blockSite(s) }
         }

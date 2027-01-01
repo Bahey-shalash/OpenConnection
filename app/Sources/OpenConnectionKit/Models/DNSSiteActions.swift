@@ -32,13 +32,28 @@ extension RuleRepository {
         return onIt == true ? .blocked : .open
     }
     func siteAccess(of entry: DNSLogEntry) -> DNSSiteAccess { siteAccess(of: entry.name, blockedBy: entry.ruleID) }
+
+    /// What to say once `sites` are on Sites You Blocked: `said`, unless a stronger rule still lets an app reach one of them.
+    func told(_ said: String, blocked sites: [String]) -> String {
+        let names = Set(sites.map { $0.lowercased() })
+        let entries = myBlockedRules.filter { $0.destination?.value.map { names.contains($0.lowercased()) } == true }
+        guard let ranking = ranking(inProfile: activeProfileID, readSignature: { CodeSignatureInfo.read(path: $0) }) else { return said }
+        let reached = entries.filter { entry in
+            var asked = entry
+            asked.groupID = nil
+            return !ranking.isUnopposed(asked, for: [])
+        }.compactMap { $0.destination?.value }
+        guard !reached.isEmpty else { return said }
+        let problem = tr("Another rule still allows %@.", reached.joined(separator: ", "))
+        return sites.count == 1 ? problem : said + " " + problem
+    }
 }
 
 /// "Allow" and "Block" for names the DNS pages show. Both can be taken back, and both say what they did.
 @MainActor enum DNSSiteActions {
     static func allow(_ names: [String], in repository: RuleRepository, history: ChangeHistory) throws {
         let said = names.count == 1 ? tr("Allowed %@.", names[0]) : tr("Allowed %lld sites.", count: names.count)
-        try act(tr("Allow Site"), saying: said, history: history) { for name in names { try repository.allowSite(name) } }
+        try act(tr("Allow Site"), saying: { said }, history: history) { for name in names { try repository.allowSite(name) } }
     }
     static func block(_ names: [String], in repository: RuleRepository, history: ChangeHistory) throws {
         let said =
@@ -47,7 +62,9 @@ extension RuleRepository {
             : String(format: tr("Blocked %d sites for every app. They are in Sites You Blocked."), names.count)
         // Asked before blocking, which changes what there is to say.
         let saying = repository.saying(said, blocking: names)
-        try act(tr("Block Site"), saying: saying, history: history) { for name in names { try repository.blockSite(name) } }
+        try act(tr("Block Site"), saying: { repository.told(saying, blocked: names) }, history: history) {
+            for name in names { try repository.blockSite(name) }
+        }
     }
     /// The names of these log entries that "Allow" or "Block" would change. None while editing is locked.
     static func changeable(_ entries: [DNSLogEntry], block: Bool, in repository: RuleRepository, locked: Bool) -> [String] {
@@ -68,8 +85,14 @@ extension RuleRepository {
             try allow(names, in: repository, history: history)
         }
     }
-    private static func act(_ name: String, saying said: String, history: ChangeHistory, _ change: () throws -> Void) throws {
-        try history.perform(name, saying: said, change)
+    private static func act(_ name: String, saying text: () -> String, history: ChangeHistory, _ change: () throws -> Void) throws {
+        var said = ""
+        try history.perform(
+            name,
+            telling: { _ in
+                said = text()
+                return said
+            }, change)
         // Answered also when everything was that way already.
         if history.said?.text != said { history.say(said) }
     }

@@ -61,6 +61,26 @@ struct DNSPagesTests {
         #expect(repository.siteAccess(of: "tracker.example.org") == .open)
     }
 
+    @Test("a site is not said to be blocked for every app while a stronger rule lets one reach it")
+    func blockingSaysWhenAnAppStillGetsThrough() throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        var mail = domainRule(.allow, "mail.example.org", process: "/Applications/Mail.app/Contents/MacOS/Mail")
+        mail.priority = RulePriority.extraHigh
+        try repository.add(mail)
+        let problem = tr("Another rule still allows %@.", "mail.example.org")
+        try DNSSiteActions.block(["mail.example.org"], in: repository, history: graph.history)
+        #expect(graph.history.said?.text == problem)
+        #expect(graph.history.said?.offersUndo == true)
+        try DNSSiteActions.block(["mail.example.org"], in: repository, history: graph.history)
+        #expect(graph.history.said?.text == problem, "the same when nothing was left to change")
+        try DNSSiteActions.block(["mail.example.org", "other.example.org"], in: repository, history: graph.history)
+        #expect(graph.history.said?.text.hasSuffix(problem) == true)
+        try DNSSiteActions.block(["other.example.org"], in: repository, history: graph.history)
+        let plain = String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), "other.example.org")
+        #expect(graph.history.said?.text == plain)
+    }
+
     @Test("Allow and Block on log entries change only what they would, and nothing while editing is locked")
     func logEntriesChangeOnlyWhatTheyWould() throws {
         let graph = try graph()

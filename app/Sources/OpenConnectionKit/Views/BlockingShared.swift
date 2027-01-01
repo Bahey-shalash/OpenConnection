@@ -16,8 +16,11 @@ import PolicyCore
     let page: BlockingPageState
 
     @discardableResult func act(_ name: String, saying text: String? = nil, _ change: () throws -> Void) -> Bool {
+        act(name, telling: { text }, change)
+    }
+    private func act(_ name: String, telling text: () -> String?, _ change: () throws -> Void) -> Bool {
         do {
-            try history.perform(name, saying: text, change)
+            try history.perform(name, telling: { _ in text() }, change)
             return true
         } catch {
             page.problem = errorText(error)
@@ -31,7 +34,7 @@ import PolicyCore
         var added: [String] = []
         let blocked = new.count == 1 ? tr("%@ is blocked for every app", new[0]) : tr("%lld sites blocked", count: new.count)
         let saying = repository.saying(blocked, blocking: new)
-        let done = act(tr("Block Site"), saying: saying) { added = try repository.blockInstead(new) }
+        let done = act(tr("Block Site"), telling: { repository.told(saying, blocked: new) }) { added = try repository.blockInstead(new) }
         if done { page.show(added.map { "blocked:" + $0 }) }
         return done
     }
