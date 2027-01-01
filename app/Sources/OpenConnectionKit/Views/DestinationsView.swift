@@ -113,7 +113,7 @@ struct DestinationsView: View {
     // MARK: table
 
     private func table(_ rows: [DestinationRow]) -> some View {
-        columnsAndRows(rows).accessibilityLabel("Sites")
+        GeometryReader { box in columnsAndRows(rows, room: box.size.width) }.accessibilityLabel("Sites")
             .contextMenu(forSelectionType: String.self) { ids in
                 actionMenu(records: DestinationsScreenModel.picked(ids, of: screen.shown))
             } primaryAction: { _ in
@@ -126,37 +126,52 @@ struct DestinationsView: View {
             .onHover { pointerOnList = $0 }
             .replaced(when: rows.isEmpty) { nothingFound }
     }
-    private func columnsAndRows(_ rows: [DestinationRow]) -> some View {
+    /// The columns the person has chosen: the usual ones, and the two that start hidden.
+    private var chosenColumns: Set<String> {
+        let hidden: Set = ["blocked", "firstSeen"]
+        return Set(HistoryColumns.opening.keys.filter { columns[visibility: $0] == .visible || columns[visibility: $0] != .hidden && !hidden.contains($0) })
+    }
+    private func columnsAndRows(_ rows: [DestinationRow], room: Double) -> some View {
         @Bindable var screen = screen
-        return Table(
-            of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: $columns
-        ) {
-            // The columns whose text has a known length take what it needs and no more, so that the rest goes to the names. Together they fit
-            // the smallest window: a table does not make its columns narrower than `ideal` when it opens.
+        let chosen = chosenColumns
+        let leftOut = HistoryColumns.leftOut(of: chosen, room: room)
+        let fitting = Binding(
+            get: { HistoryColumns.fitting(columns, shown: chosen.subtracting(leftOut), room: room) }, set: { columns = $0 })
+        return Table(of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: fitting) {
+            // The columns whose text has a known length take what it needs and no more, so that the rest goes to the names. Each `ideal`
+            // is in `HistoryColumns` too: a table does not make its columns narrower than that when it opens.
             TableColumn("") { row in verdict(row.record.lastOutcome) }.width(18).customizationID("verdict")
             TableColumn("App", value: \.program) { row in
                 HStack(spacing: 6) {
                     AppIcon(path: row.record.processPath, size: 18)
                     Text(verbatim: row.program).lineLimit(1)
                 }.help(row.record.processPath)
-            }.width(min: 80, ideal: 106).customizationID("app")
+            }.width(min: 80, ideal: 86).customizationID("app")
             TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
-                min: 100, ideal: 110
+                min: 100, ideal: 108
             ).customizationID("site")
-            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 60, ideal: 68, max: 130).customizationID("location")
-            TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
-                min: 96, ideal: 96, max: 100
-            ).customizationID("connections")
+            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 72, ideal: 72, max: 130).customizationID("location")
+            if !leftOut.contains("connections") {
+                TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
+                    min: 96, ideal: 96, max: 100
+                ).customizationID("connections")
+            }
             TableColumn("Blocked", value: \.denied) { row in
                 Text(value: row.denied.formatted(), of: "Blocked").monospacedDigit().foregroundStyle(row.denied > 0 ? Theme.deny : .secondary)
             }.width(min: 44, ideal: 56, max: 80).customizationID("blocked").defaultVisibility(.hidden)
-            TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 148, ideal: 148, max: 152).customizationID("data")
-            TableColumn("First seen", value: \.firstSeen) { row in
-                Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 114, ideal: 114, max: 118).customizationID("firstSeen").defaultVisibility(.hidden)
-            TableColumn("Last seen", value: \.lastSeen) { row in
-                Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
-            }.width(min: 114, ideal: 114, max: 118).customizationID("lastSeen")
+            if !leftOut.contains("data") {
+                TableColumn("Data", value: \.data) { row in traffic(row) }.width(min: 148, ideal: 148, max: 152).customizationID("data")
+            }
+            if !leftOut.contains("firstSeen") {
+                TableColumn("First seen", value: \.firstSeen) { row in
+                    Text(verbatim: Self.short(row.firstSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }.width(min: 114, ideal: 114, max: 118).customizationID("firstSeen").defaultVisibility(.hidden)
+            }
+            if !leftOut.contains("lastSeen") {
+                TableColumn("Last seen", value: \.lastSeen) { row in
+                    Text(verbatim: Self.short(row.lastSeen)).font(.callout).foregroundStyle(.secondary).lineLimit(1)
+                }.width(min: 114, ideal: 114, max: 118).customizationID("lastSeen")
+            }
             TableColumn("Your Rules", value: \.statusRank) { row in statusLabel(row.status).help(row.status?.detail ?? "") }.width(min: 78, ideal: 78, max: 82)
                 .customizationID("rules")
         } rows: {
