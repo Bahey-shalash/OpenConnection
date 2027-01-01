@@ -82,7 +82,7 @@ struct DNSLogTable: View {
         }.width(min: 90, ideal: 130)
         TableColumn("Details") { r in
             let e = r.entry
-            let text = Self.blockedText(e, in: repository) ?? e.message ?? e.answerSummary ?? ""
+            let text = Self.blockedText(e, in: repository) ?? e.details
             Text(verbatim: text).lineLimit(1).help(text)
         }
     }

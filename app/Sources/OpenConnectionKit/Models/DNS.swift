@@ -93,6 +93,37 @@ extension DNSLogOutcome {
     }
 }
 
+extension DNSLogEntry {
+    /// What came back, or why nothing did.
+    var details: String {
+        if let message, let reason = Self.reason(message) { return reason }
+        if let answerSummary, !answerSummary.isEmpty { return answerSummary }
+        switch (outcome, responseCode) {
+        case (.answered, 0): return tr("No entry of this kind")
+        case (.answered, 3): return tr("This name does not exist")
+        default: return message ?? ""
+        }
+    }
+    /// A reason of the proxy as a person reads it.
+    static func words(for phrase: String) -> String { reason(phrase) ?? phrase }
+    /// The proxy gives its reasons as fixed technical phrases. A phrase without words here is shown as it came.
+    private static func reason(_ phrase: String) -> String? {
+        switch phrase {
+        case "resolver timed out": tr("The server did not answer in time")
+        case "resolver unreachable": tr("The server could not be reached")
+        case "resolver authentication failed": tr("The server could not prove who it is")
+        case "invalid answer from the resolver": tr("The server's answer was not valid")
+        case "redirect refused": tr("The server pointed to another address, which is not followed")
+        case "resolver configuration invalid": tr("The server is not set up correctly")
+        case "all resolvers failed": tr("No server answered")
+        case "no system resolver available": tr("macOS has no DNS server at the moment")
+        case "answered by the DNS proxy, so that lookups stay with it": tr("Answered by OpenConnection, so that lookups stay with it")
+        case "answered by the DNS proxy: onion names belong to Tor, not to DNS": tr("Answered by OpenConnection: onion names belong to Tor, not to DNS")
+        default: nil
+        }
+    }
+}
+
 @MainActor @Observable public final class DNSDashboardModel {
     /// A window that opened before the service connected subscribes as soon as the source arrives.
     public var source: (any DNSSource)? {
@@ -352,7 +383,7 @@ extension DNSLogOutcome {
     public func copyLines(_ ids: Set<UInt64>) -> String {
         logRows.filter { ids.contains($0.id) }.map(\.entry).map {
             "\($0.time.formatted(.iso8601))\t\($0.name) \($0.queryType)\t\($0.resolver ?? "")\t\($0.dnsProtocol?.rawValue ?? "")"
-                + "\t\($0.outcome.rawValue)\t\($0.message ?? "")"
+                + "\t\($0.outcome.rawValue)\t\($0.details)"
         }.joined(separator: "\n")
     }
     public func refreshMetrics() async {
@@ -369,10 +400,13 @@ extension DNSLogOutcome {
             if blockedOnly && e.outcome != .blocked { return false }
             if q.isEmpty { return true }
             let app = e.process.map(AppName.of) ?? ""
-            return [e.name, app, e.process ?? "", e.resolver ?? "", e.dnsProtocol?.rawValue ?? "", e.message ?? "", e.answerSummary ?? "", e.outcome.rawValue]
-                .contains {
-                    $0.lowercased().contains(q)
-                }
+            return [
+                e.name, app, e.process ?? "", e.resolver ?? "", e.dnsProtocol?.rawValue ?? "", e.message ?? "", e.answerSummary ?? "",
+                e.outcome.rawValue, e.outcome.title, e.details
+            ]
+            .contains {
+                $0.lowercased().contains(q)
+            }
         }
     }
     public var summary: DNSSummaryMetrics? { snapshot?.report?.summaryMetrics }
@@ -402,7 +436,7 @@ extension DNSLogOutcome {
                 kind: kind, endpoint: m.serverName ?? m.endpoint, dnsProtocol: m.dnsProtocol?.rawValue, completed: m.completionCount, succeeded: m.successCount,
                 failed: m.failureCount, failovers: m.secondaryUsageCount,
                 averageMilliseconds: m.averageResponseTime.map { $0 * 1000 }, maximumMilliseconds: m.maximumResponseTime.map { $0 * 1000 },
-                running: m.runningCount, aborted: m.abortionCount, lastError: m.lastError)
+                running: m.runningCount, aborted: m.abortionCount, lastError: m.lastError.map(DNSLogEntry.words(for:)))
         }
         return [card(.primary, r.primaryResolverMetrics), card(.secondary, r.secondaryResolverMetrics), card(.exception, r.exceptionResolverMetrics)].compactMap
         { $0 }
