@@ -159,4 +159,13 @@ extension LogCommandsTests {
             #expect(lines.count == 3_000 && Set(lines).count == 3_000, "\(command): \(lines.count) \(out.err)")
         }
     }
+
+    @Test("a ranking says how many rows it can have")
+    func aRankingNamesItsLimit() async {
+        let s = service()
+        let over = await invoke(["log-traffic", "--top", "host", "--limit", "1001"], service: s)
+        #expect(over.status == 2 && over.err.contains("--limit for --top is at most 1000"), "\(over.err)")
+        #expect(s.topQueries.isEmpty)
+        #expect(await invoke(["log-traffic", "--top", "host", "--limit", "1000"], service: s).status == 0)
+    }
 }

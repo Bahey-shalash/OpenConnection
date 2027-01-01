@@ -251,6 +251,7 @@ enum LogCommands {
             }
             try refuse(args, ["process", "host", "outcome", "rule", "min-bytes", "end-date", "stream", "interval", "count"], for: "--top")
             let limit = try args.value("limit").map { try count($0, "--limit") } ?? 10
+            guard limit <= 1000 else { throw CLIError.usage("--limit for --top is at most 1000") }
             let window = begin.map { Int64(ctx.env.now().timeIntervalSince($0)) }
             guard window == nil || window! > 0 else { throw CLIError.usage("--begin-date is in the future") }
             let ranks = try await ranking(dim, window: window, limit: limit, service)
