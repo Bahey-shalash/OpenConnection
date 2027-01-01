@@ -118,11 +118,33 @@ import Testing
         #expect(history.said?.text == AppsScreenModel.notAnApp(broken))
     }
 
+    @Test("an app that lies in Applications as a link is blocked and shown as the program that runs")
+    func linkedAppIsBlockedAsTheProgramThatRuns() throws {
+        let files = FileManager.default
+        let folder = files.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? files.removeItem(at: folder) }
+        let real = folder.appendingPathComponent("elsewhere/Browser.app")
+        try files.createDirectory(at: real.appendingPathComponent("Contents/MacOS"), withIntermediateDirectories: true)
+        let info = try PropertyListSerialization.data(fromPropertyList: ["CFBundleExecutable": "Browser"], format: .xml, options: 0)
+        try info.write(to: real.appendingPathComponent("Contents/Info.plist"))
+        let program = real.appendingPathComponent("Contents/MacOS/Browser").path
+        #expect(files.createFile(atPath: program, contents: Data(), attributes: [.posixPermissions: 0o755]))
+        let link = folder.appendingPathComponent("Browser.app")
+        try files.createSymbolicLink(at: link, withDestinationURL: real)
+        let resolved = try #require(realpath(program, nil))
+        defer { free(resolved) }
+        let running = String(cString: resolved)
+        graph.monitorActions.block([.app(link.path)])
+        #expect(try decision("example.com", by: running) == .deny)
+        #expect(try decision("example.com", by: "/bin/app") != .deny)
+        #expect(graph.appsScreen.show(app: link.path) == running)
+    }
+
     /// What the list matcher of the filter answers for a connection to `host`.
-    private func decision(_ host: String) throws -> Action {
+    private func decision(_ host: String, by program: String = "/bin/app") throws -> Action {
         var engine = try PolicyEngine(policy: repository.configuration.policy(forProfile: repository.activeProfileID))
         let flow = Flow(
-            id: "f", process: ProcessIdentity(path: "/bin/app"), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
+            id: "f", process: ProcessIdentity(path: program), userID: 501, direction: .outgoing, transport: .tcp, remoteAddress: "192.0.2.1",
             remotePort: 443, verifiedHostnames: [host], timestamp: repository.now)
         return engine.evaluate(flow).action
     }

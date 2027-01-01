@@ -153,8 +153,9 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         return path
     }
     /// The program inside an app from the Finder, or the program itself. nil for an app without one.
+    /// By its real file, which is how a running one is reported: Safari in Applications is a link to another place.
     static func program(of app: String) -> String? {
-        app.hasSuffix(".app") ? Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path : app
+        (app.hasSuffix(".app") ? Bundle(url: URL(fileURLWithPath: app))?.executableURL?.path : app).map(RuleDraft.programPath)
     }
     static func notAnApp(_ app: String) -> String { tr("%@ is not an app that can be run.", AppName.file(app)) }
     /// Blocks programs, whatever was allowed for single places of theirs.
