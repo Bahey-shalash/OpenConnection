@@ -6,14 +6,17 @@ import TrafficStats
 /// What the monitor, the statistics and the map ask of the history. Every query is scoped to one user unless the caller has been authorized
 /// for more: with the system accounts, or with everyone.
 extension TrafficStatsHub {
-    public func top(userID: UInt32, systemAccounts: Bool = false, _ query: TrafficTopQuery) async throws -> [TrafficRank] {
+    /// The sums of the users whose rows `connections` lists for the same arguments.
+    public func top(
+        userID: UInt32, includeOtherUsers: Bool = false, systemAccounts: Bool = false, _ query: TrafficTopQuery
+    ) async throws -> [TrafficRank] {
         guard let kind = TrafficQueryMapping.counterKind(query.dimension), kind != .all, kind != .hidden,
             query.windowSeconds.map(TrafficQueryMapping.isValid(window:)) ?? true, (1...1000).contains(query.limit)
         else { throw ServiceError.invalidConfiguration("Invalid top-list query") }
         let (store, live) = try await settled()
         return TrafficQueryMapping.top(
             store, live: live, kind: kind, windowSeconds: query.windowSeconds, metric: TrafficQueryMapping.metric(query.metric), limit: query.limit,
-            now: nowSeconds, scope: .visible(to: userID, systemAccounts: systemAccounts, in: store, live)
+            now: nowSeconds, scope: includeOtherUsers ? .all : .visible(to: userID, systemAccounts: systemAccounts, in: store, live)
         ).map { TrafficRank(name: $0.name, totals: TrafficQueryMapping.totals($0.counters)) }
     }
 

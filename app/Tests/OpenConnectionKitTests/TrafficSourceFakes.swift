@@ -91,6 +91,16 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             try FakeBackend.decode(["start": start + query.step, "totals": totals([], conns: 1, bytesIn: 700, bytesOut: 70)])
         ]
     }
+    /// The answer to `top`, nil for a service that refuses.
+    var ranks: [TrafficRank]?
+    var topQueries: [TrafficTopQuery] = []
+    func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
+        try lock.withLock {
+            topQueries.append(query)
+            guard let ranks else { throw StoreError.invalid("no sums") }
+            return ranks
+        }
+    }
     func hide(flowIDs: [String]) async throws -> HideResult {
         lock.withLock {
             hidden += flowIDs

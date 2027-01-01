@@ -506,6 +506,8 @@ public protocol TrafficSource: Sendable {
     func overview() async throws -> TrafficOverview
     func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow]
     func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint]
+    /// What moved most in a time. Sources without the sums use the default, which refuses.
+    func top(_ query: TrafficTopQuery) async throws -> [TrafficRank]
     func hide(flowIDs: [String]) async throws -> HideResult
     /// Connections and bytes per place. Sources without locations use the default, which refuses.
     func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary
@@ -515,6 +517,9 @@ public protocol TrafficSource: Sendable {
     func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity
 }
 extension TrafficSource {
+    public func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] {
+        throw StoreError.invalid(tr("The service does not offer this."))
+    }
     public func newActivity(_ query: TrafficNewActivityQuery) async throws -> TrafficNewActivity {
         throw StoreError.invalid(tr("The service does not offer this."))
     }
@@ -526,6 +531,7 @@ extension AgentClient: TrafficSource {
     public func overview() async throws -> TrafficOverview { try await trafficOverview() }
     public func connections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] { try await trafficConnections(query) }
     public func series(_ query: TrafficSeriesQuery) async throws -> [TrafficSeriesPoint] { try await trafficSeries(query) }
+    public func top(_ query: TrafficTopQuery) async throws -> [TrafficRank] { try await trafficTop(query) }
     public func hide(flowIDs: [String]) async throws -> HideResult { try await hideConnections(flowIDs: flowIDs) }
     public func geoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary { try await trafficGeoSummary(query) }
     public func destinations(_ query: TrafficDestinationsQuery) async throws -> [TrafficDestinationRow] { try await trafficDestinations(query) }

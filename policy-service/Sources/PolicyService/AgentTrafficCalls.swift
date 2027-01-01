@@ -14,8 +14,9 @@ struct AgentTrafficCalls: Sendable {
     private var system: Bool { authority.seesSystemAccounts }
 
     func top(_ payload: Data) async throws -> Data {
-        let hub = try available(traffic)
-        return try AgentPayload.encode(try await hub.top(userID: viewer, systemAccounts: system, try AgentPayload.decode(TrafficTopQuery.self, payload)))
+        let query = try AgentPayload.decode(TrafficTopQuery.self, payload)
+        let others = await authority.mayShowOthers(query.includeOtherUsers)
+        return try AgentPayload.encode(try await available(traffic).top(userID: viewer, includeOtherUsers: others, systemAccounts: system, query))
     }
     func series(_ payload: Data) async throws -> Data {
         let query = try AgentPayload.decode(TrafficSeriesQuery.self, payload)

@@ -24,6 +24,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     @ObservationIgnored public var camera: MapCameraMemory?
     /// Home shows its small map, which needs the places also while the Map page shows no map.
     public var mapOnHome = false
+    let recentApps = RecentApps()
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
     public var search = "" { didSet { if search != oldValue { narrowingChanged() } } }
@@ -206,8 +207,9 @@ public enum MonitorCentre: Sendable { case map, log, none }
     }
     /// The five most active applications in the last five minutes by traffic.
     public func topApps(now: Date, limit: Int = 5) -> [MonitorRow] {
-        let recentConnections = feed.connections.filter { now.timeIntervalSince($0.lastSeen) <= 300 }
-        return Array(MonitorAggregator.sorted(MonitorAggregator.rows(recentConnections, hierarchy: .process), by: .traffic).prefix(limit))
+        let recentConnections = feed.connections.filter { now.timeIntervalSince($0.lastSeen) <= TimeInterval(RecentApps.seconds) }
+        let apps = MonitorAggregator.rows(recentConnections, hierarchy: .process).map(recentApps.withItsTraffic)
+        return Array(MonitorAggregator.sorted(apps, by: .traffic).prefix(limit))
     }
     /// The connections behind a row of `topApps`. What the Map is narrowed to has no say in the menu bar panel.
     func recentConnections(of row: MonitorRow) -> [MonitorConnection] {
@@ -258,6 +260,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     }
     private func load(background: Bool) async {
         guard !feed.refreshing else { return }
+        await recentApps.refresh(from: feed.trafficSource, userScope: userScope)
         await feed.refresh(background: background)
         if geo.visible || mapOnHome, !feed.isLight(background: background) {
             // Home speaks of the last day, whatever range the Map page is set to.

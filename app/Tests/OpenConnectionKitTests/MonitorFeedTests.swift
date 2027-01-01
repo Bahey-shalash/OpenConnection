@@ -1,4 +1,5 @@
 import Foundation
+import PolicyWire
 import PortsTestSupport
 import Testing
 
@@ -56,6 +57,31 @@ import Testing
         #expect(traffic.seriesQueries.count == 4, "the speed, then the range, the speed and the day")
         #expect(traffic.seriesQueries.allSatisfy { $0.includeOtherUsers == traffic.lastQuery?.includeOtherUsers })
         #expect(traffic.lastQuery?.includeOtherUsers == (scope == .all ? true : nil))
+    }
+
+    @Test("the menu bar panel counts what the apps moved in its five minutes, not since their connections were opened")
+    func thePanelCountsItsFiveMinutes() async throws {
+        func rank(_ path: String, bytes: UInt64) throws -> TrafficRank {
+            TrafficRank(name: path, totals: try FakeBackend.decode(traffic.totals([], conns: 1, bytesIn: bytes, bytesOut: 1)))
+        }
+        let model = MonitorScreenModel(clock: clock)
+        model.feed.trafficSource = traffic
+        // A backup that began days ago and rests, and a page that loads now.
+        traffic.rows = [
+            try FakeTraffic.row("1", process: "/bin/backup", host: "a.example.com", domain: nil, lastSeen: 999_990, bytesIn: 9_000_000),
+            try FakeTraffic.row("2", process: "/bin/browser", host: "b.example.com", domain: nil, lastSeen: 999_995, bytesIn: 5_000)
+        ]
+        traffic.ranks = [try rank("/bin/browser", bytes: 5_000), try rank("/bin/backup", bytes: 20)]
+        await model.refresh()
+        #expect(traffic.topQueries.isEmpty, "nothing shows the sums while the panel is closed")
+        model.recentApps.isWanted = true
+        await model.refresh()
+        #expect(traffic.topQueries.map(\.windowSeconds) == [300])
+        #expect(model.topApps(now: clock.now()).map(\.title) == ["browser", "backup"])
+        #expect(model.topApps(now: clock.now()).map(\.received) == [5_000, 20])
+        traffic.ranks = []
+        await model.refresh()
+        #expect(model.topApps(now: clock.now()).map(\.total) == [0, 0], "both were seen, and moved nothing")
     }
 
     @Test("a gap between two quiet polls is read in full, so no connection is missed")

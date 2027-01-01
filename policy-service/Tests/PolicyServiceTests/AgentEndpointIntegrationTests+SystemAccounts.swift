@@ -41,9 +41,9 @@ extension AgentEndpointIntegrationTests {
         pairsQuery.includeOtherUsers = others
         let rows = try await read([TrafficConnectionRow].self, connectionsQuery, h, agent) { $0.trafficConnections(payload: $1, withReply: $2) }
         let pairs = try await read([TrafficDestinationRow].self, pairsQuery, h, agent) { $0.trafficDestinations?(payload: $1, withReply: $2) }
-        let top = try await read([TrafficRank].self, TrafficTopQuery(dimension: .process, windowSeconds: nil), h, agent) {
-            $0.trafficTop(payload: $1, withReply: $2)
-        }
+        var topQuery = TrafficTopQuery(dimension: .process, windowSeconds: nil)
+        topQuery.includeOtherUsers = others
+        let top = try await read([TrafficRank].self, topQuery, h, agent) { $0.trafficTop(payload: $1, withReply: $2) }
         // The map reads the rows for a short window and the pairs for a long one.
         var maps: [TrafficGeoSummary] = []
         for days in [1, 60] as [Int64] {
@@ -119,6 +119,7 @@ extension AgentEndpointIntegrationTests {
         let seen = try await seen(h, others: true)
         #expect(seen.bytes["rows"] == 1_111)
         #expect(seen.bytes["pairs"] == 1_111)
+        #expect(seen.bytes["top"] == 1_111)
         #expect(seen.bytes["series"] == 1_111, "the chart is of the same users as the list above it")
         #expect(seen.owners["rows"] == [0, 65, me, person])
         #expect(seen.bytes["overview"] == 111, "the totals stay the caller's")

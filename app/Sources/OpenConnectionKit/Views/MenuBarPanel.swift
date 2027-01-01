@@ -65,11 +65,13 @@ public struct MenuBarContent: View {
             held = nil
             if !isUnderItem { navigator.panelCloser = { dismiss() } }
             monitor.feed.watch()
+            monitor.recentApps.isWanted = true
             Task { await monitor.refresh() }
         }
         .onDisappear {
             if !isUnderItem { navigator.panelCloser = nil }
             monitor.feed.unwatch()
+            monitor.recentApps.isWanted = false
         }
     }
 

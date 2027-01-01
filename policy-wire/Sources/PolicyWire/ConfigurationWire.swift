@@ -271,6 +271,8 @@ public struct TrafficTopQuery: Codable, Sendable {
     public var windowSeconds: Int64?
     public var metric: TrafficMetric
     public var limit: Int
+    /// The same view as `TrafficConnectionsQuery.includeOtherUsers`, under the same conditions. Default false.
+    public var includeOtherUsers: Bool? = nil
     public init(dimension: TrafficDimension, windowSeconds: Int64? = 3600, metric: TrafficMetric = .totalBytes, limit: Int = 10) {
         self.dimension = dimension
         self.windowSeconds = windowSeconds
