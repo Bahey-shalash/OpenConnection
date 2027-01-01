@@ -2,7 +2,8 @@
 
 The other tools are described by what people use them for. **Tests** means automated tests in this repository. **VM** means also
 seen working in the test virtual machine (macOS 27, December 2026), with System Integrity Protection and code-signing enforcement
-off. **Nothing here has been checked on a normally secured Mac.**
+off. Release 0.1.0 was also installed, used to block a list, updated and removed in a virtual Mac with macOS's normal protections on
+(January 2027). **Nothing else here has been checked on a normally secured Mac.**
 
 | Use | Tool | Covered here | How checked | Still needs the other tool |
 | --- | --- | --- | --- | --- |
@@ -20,7 +21,8 @@ off. **Nothing here has been checked on a normally secured Mac.**
 
 ## What is missing, most important first
 
-1. A check on a normally secured Mac, and a signed, notarised release.
+1. A longer check on normally secured Macs, and on macOS 15 and 26. The signed release 0.1.0 was installed, updated and removed
+   on one (macOS 27, in a VM).
 2. Some connections pass when they should not: while the service is away (by default), and when the program or the connection
    cannot be identified.
 3. Anything about programs that install themselves to start (KnockKnock, BlockBlock).

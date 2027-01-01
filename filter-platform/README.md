@@ -1,7 +1,7 @@
 # macOS network filter and DNS proxy
 
 The network filter and DNS proxy system extension, connected to `PolicyService` over code-pinned XPC. The app installs it and turns it on.
-It has run only in a test VM with System Integrity Protection and code-signing enforcement off, never on a normally secured Mac.
+Most tests ran in a VM with System Integrity Protection and code-signing enforcement off. Release 0.1.0 also ran in a VM with both on.
 
 ## Layout
 
@@ -81,7 +81,7 @@ The tests cover readiness and allow decisions, pending-prompt polling, cancellat
 
 ## Limits of the filter
 
-The provider uses an 8 second UDP and a 30 second TCP deadline (the SDK documents a 10 second limit for a paused UDP flow), and the bridge 7 and 29 seconds. Not tested: a release signed with Developer ID on a normally secured Mac, VPN coexistence, report delivery and performance in production.
+The provider uses an 8 second UDP and a 30 second TCP deadline (the SDK documents a 10 second limit for a paused UDP flow), and the bridge 7 and 29 seconds. Not tested: VPN coexistence, report delivery and performance in production.
 
 ## DNS proxy provider
 

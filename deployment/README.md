@@ -108,7 +108,7 @@ notarise, checks the app with `verify.py` and makes the zip:
 python3 release.py --xcode --team TEAM --derived-data <folder outside iCloud> --output <folder>
 ```
 
-No release has been made yet.
+Release 0.1.0 was made with `--xcode`.
 
 ## App icon
 

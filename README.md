@@ -8,13 +8,17 @@
   A free, native firewall for macOS that shows every connection your apps make, blocks the ones you don't want,
   and stops ads and trackers as soon as their names are looked up.
 
+  ```bash
+  brew install --cask bahey-shalash/tap/openconnection
+  ```
+
   ![macOS 15.4+](https://img.shields.io/badge/macOS-15.4%2B-1B3056)
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-1B3056)
   ![Swift 6](https://img.shields.io/badge/Swift-6-E3242B)
   ![No third-party packages](https://img.shields.io/badge/third--party%20packages-0-E3242B)
   ![GPLv3 licence](https://img.shields.io/badge/licence-GPLv3-1B3056)
 
-  [What it does](#what-it-does) · [Memory](#made-to-run-all-day) · [Get it running](#get-it-running) · [How it works](#how-it-works) · [Privacy](#what-leaves-your-mac) · [Know the limits](#know-the-limits)
+  [What it does](#what-it-does) · [Memory](#made-to-run-all-day) · [Install](#install) · [How it works](#how-it-works) · [Privacy](#what-leaves-your-mac) · [Know the limits](#know-the-limits)
 </div>
 
 <div align="center">
@@ -36,8 +40,7 @@ It works in the background. Set it up once, close the window, and the octopus in
 - **English and German**, light and dark, with VoiceOver and full keyboard use in mind.
 
 > [!NOTE]
-> OpenConnection is young. There is no ready-made download yet, so for now you build it yourself, and it has only been run
-> in a virtual test Mac. Please read [Know the limits](#know-the-limits) before you rely on it.
+> OpenConnection is young: this is its first release. Please read [Know the limits](#know-the-limits) before you rely on it.
 
 ## One app for everything your Mac sends
 
@@ -303,7 +306,48 @@ And when it is worse than that:
 More than 4,000 automatic tests stand behind this, many of them with damaged files and broken network data. What it does *not* cover, such as the
 moments when connections go through unchecked, is in [Know the limits](#know-the-limits).
 
-## Get it running
+## Install
+
+You need macOS 15.4 or later on a Mac with Apple silicon. With [Homebrew](https://brew.sh):
+
+```bash
+brew install --cask bahey-shalash/tap/openconnection
+```
+
+Without Homebrew, take the zip from the [latest release](https://github.com/Bahey-shalash/OpenConnection/releases/latest) and move the app to your
+Applications folder. Both are the same app, signed and checked by Apple (notarised).
+
+To update, run `brew upgrade --cask openconnection`. Your rules and what you allowed in macOS stay as they are. Without
+Homebrew, download the new zip and replace the app.
+
+### First start
+
+Open the app and follow the three steps of the welcome. macOS then asks you to approve two things:
+
+1. **The background service**, which holds your rules and history.
+2. **The network filter and DNS proxy**, under System Settings > General > Login Items & Extensions. Until you allow it, nothing is filtered.
+
+**If something goes wrong:** switch the filter off in System Settings > Network > Filters. That alone brings your connections back.
+
+<details>
+<summary><b>Removing it completely</b></summary>
+
+In the app, open **System** and choose **Uninstall OpenConnection**. macOS asks you to approve each removal.
+
+- *Uninstall* keeps your rules, settings, history and backups for later.
+- *Uninstall and Erase Everything* deletes those too, with the service's folder and its keys.
+
+Then run `brew uninstall --cask openconnection`, or move the app to the Trash if you installed it without Homebrew. The step in the app comes first
+because macOS only lets an app remove its own network filter. If the app is already gone, an administrator can clean up from this repository:
+
+```bash
+sudo deployment/uninstall-local.sh
+```
+
+It shows what it will delete and asks first. The app's own files in `~/Library/Application Support/OpenConnection` stay.
+</details>
+
+## Build it yourself
 
 You need a Mac with Apple silicon, Xcode 27 or later, [XcodeGen](https://github.com/yonaskolb/XcodeGen) and Python 3.
 
@@ -347,32 +391,6 @@ python3 deployment/generate.py --signing development --team <TEAM ID> --no-endpo
 `--no-endpoint-security` leaves out an optional, unused extension whose permission Apple grants separately.
 </details>
 
-### First start
-
-Open the app and follow the three steps of the welcome. macOS then asks you to approve two things:
-
-1. **The background service**, which holds your rules and history.
-2. **The network filter and DNS proxy**, under System Settings > General > Login Items & Extensions. Until you allow it, nothing is filtered.
-
-**If something goes wrong:** switch the filter off in System Settings > Network > Filters. That alone brings your connections back.
-
-<details>
-<summary><b>Removing it completely</b></summary>
-
-In the app, open **System** and choose **Uninstall OpenConnection**. macOS asks you to approve each removal.
-
-- *Uninstall* keeps your rules, settings, history and backups for later.
-- *Uninstall and Erase Everything* deletes those too, with the service's folder and its keys.
-
-Then move the app to the Trash. If the app is already gone, an administrator can clean up from this repository:
-
-```bash
-sudo deployment/uninstall-local.sh
-```
-
-It shows what it will delete and asks first. The app's own files in `~/Library/Application Support/OpenConnection` stay.
-</details>
-
 ## How it works
 
 <img alt="How a connection is decided. An app looks up a name, and the DNS proxy asks the background service whether it is blocked. The app then opens a connection, and the network filter asks the service who the program is and which rule fits. If no rule fits, the service asks you. Rules and history are stored encrypted on disk." src="docs/images/how-it-works.svg" width="900">
@@ -410,7 +428,7 @@ The behaviour everything is tested against is written down in [invariants.md](do
 | [`geo-lookup/`](geo-lookup/) | Where an address is, looked up on your Mac |
 | [`subscription-updater/`](subscription-updater/), [`blocklists/`](blocklists/) | Online lists and the built-in ones |
 | [`cli/`](cli/) | The `openconnection` command |
-| [`app-updater/`](app-updater/) | Signed updates; switched off until there are releases |
+| [`app-updater/`](app-updater/) | Signed updates inside the app; switched off, Homebrew does the updates |
 | [`endpoint-security/`](endpoint-security/) | An optional extension that is not used yet |
 | [`ports/`](ports/) | Clock, files and network behind small interfaces, so tests can replace them |
 | [`deployment/`](deployment/) | Building, checking, packaging and removing |
@@ -432,7 +450,8 @@ Who gets what, when, and how to switch it off, together with where everything is
 
 A firewall is only useful if you know what it does not do. The important ones:
 
-- **It has not been tried on an ordinary Mac yet.** It was tested in a virtual machine on macOS 27 with some of macOS's own protections switched off. A signed, notarised release comes after that check.
+- **It is new.** Installing, updating, blocking and removing were checked on macOS 27 with all of macOS's protections on, in a virtual Mac. Earlier
+  versions of macOS have not been tried.
 - **Fresh out of the box it allows everything that is not on a list.** Choose *Strict* or *Ask* if you want more.
 - **If the background service is away, connections go through** unless you changed that in Settings > Security, or are in Block mode or Block Everything. DNS blocking lets names
   through too in that case. This keeps a fault from cutting you off. An update of the filter itself is such a moment: about 22 seconds in our test.
@@ -446,8 +465,6 @@ The full list, with how each thing was checked: [docs/coverage.md](docs/coverage
 
 Ideas, bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](CONTRIBUTING.md). If you found a way *past* the firewall, please report it
 [privately](SECURITY.md).
-
-**Next up:** a check on a normally protected Mac, a signed download, and `brew install`.
 
 ## Credits and licence
 

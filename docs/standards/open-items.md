@@ -21,7 +21,7 @@ how far the design rules are met.
 
 ## Not working yet
 
-- No release has been made. The update feed address and key are empty, so there are no updates.
+- Release 0.1.0 is out through GitHub and Homebrew. The update feed address and key of the built-in updater are empty, so updates come only through Homebrew.
 - The Endpoint Security extension is not wired to anything: its entitlement has to be granted by Apple.
 - Downloading a blocklist from the app itself is stubbed: the service downloads the lists, and the app hides the control.
 - Clustering of nearby places on the map, and the per-profile view of the DNS dashboard.
