@@ -46,6 +46,7 @@ public struct MainWindowView: View {
             .frame(minHeight: 0, maxHeight: .infinity, alignment: .top)
             // Counts for every list, table and page in here.
             .alive()
+            .givesRoomToSidebar()
         }
         .toolbar {
             ToolbarItem(placement: .navigation) { BackAndForward(trail: navigator.trail, go: go) }
@@ -53,7 +54,7 @@ public struct MainWindowView: View {
         }
         .focusedSceneValue(\.explainsPage, $explainsPage)
         .sheet(item: $sheet, content: making)
-        .frame(minWidth: WindowLayout.main, minHeight: 640)
+        .frame(minWidth: WindowLayout.main, minHeight: WindowLayout.mainHeight)
         .sheet(isPresented: $location.showTour) { WelcomeTourView() }
         .modifier(DamagedStateQuestion()).modifier(SetupContinues())
         .onChange(of: navigator.pending) { _, _ in navigator.deliverPending(to: &location) }

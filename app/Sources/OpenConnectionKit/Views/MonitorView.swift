@@ -99,7 +99,8 @@ public struct MonitorWindowView: View {
             monitor.prepareForOpen(switches: .current)
             await monitor.refresh()
         }
-        .frame(minWidth: WindowLayout.monitor, idealWidth: 1300, minHeight: 560, idealHeight: 800)
+        // In the main window a notice can stand above the page, and the two together may not be higher than the window.
+        .frame(minWidth: WindowLayout.monitor, idealWidth: 1300, minHeight: embedded ? 0 : WindowLayout.mainHeight, idealHeight: 800)
         .whileSeen({ monitor.feed.watch() }, stop: { monitor.feed.unwatch() })
     }
 

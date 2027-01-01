@@ -1,3 +1,4 @@
+import CoreGraphics
 import Testing
 
 @testable import OpenConnectionKit
@@ -10,6 +11,15 @@ struct WindowLayoutTests {
         #expect(WindowLayout.monitorList + WindowLayout.monitorLog + WindowLayout.monitorInspector <= WindowLayout.monitor)
         #expect(WindowLayout.sidebar.upperBound + WindowLayout.monitor <= WindowLayout.main)
         #expect(WindowLayout.main <= 1280, "still fits the smallest Mac screen in use")
+    }
+
+    /// The window could not be lower than 692 points, and its end was under the Dock of a MacBook Neo.
+    @Test("the lowest window fits between the menu bar and the Dock of a 13-inch screen")
+    func lowestWindowFitsA13InchScreen() {
+        let toolbar: CGFloat = 52
+        let menuBar: CGFloat = 30
+        let dock: CGFloat = 80
+        #expect(WindowLayout.mainHeight + toolbar <= 753 - menuBar - dock)
     }
 
     /// Coming back from the log to the map, the list stayed at its minimum and cut its names to "Pri…lay".

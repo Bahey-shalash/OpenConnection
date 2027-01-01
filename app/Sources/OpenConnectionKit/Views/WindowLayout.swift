@@ -18,6 +18,8 @@ enum WindowLayout {
     /// The Activity page with the map (its inspector floats over the map) or with the log and the inspector beside it.
     static let monitor = monitorList + max(monitorMap, monitorLog + monitorInspector) + dividers
     static let main = sidebar.upperBound + monitor
+    /// With the toolbar on top it stays between the menu bar and the Dock of a 13-inch screen (753 points high).
+    static let mainHeight: CGFloat = 560
 
     /// Whether a page of this width can give the list its ideal width and still show enough of the map.
     static func listHasRoomBesideMap(in page: CGFloat) -> Bool { page >= monitorListIdeal + monitorMap + dividers }
