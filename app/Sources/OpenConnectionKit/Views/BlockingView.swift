@@ -5,6 +5,7 @@ import PolicyCore
 struct BlockingView: View {
     @Environment(MonitorScreenModel.self) private var monitor
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(RuleRepository.self) private var repository
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ConfigurationMirror.self) private var mirror
@@ -57,8 +58,10 @@ struct BlockingView: View {
     /// What stands on the page. A row that comes or goes is seen moving; the figures in the rows are not part of it.
     private var arrangement: [String] {
         repository.blocklists.map(\.id) + repository.myBlockedRules.map(\.id) + repository.allowedSites.map { "allowed:" + $0.name }
-            + [String(activation.state(.dnsProxy).isActive)] + mirror.status.listsOff
+            + [String(proxyRuns)] + mirror.status.listsOff
     }
+
+    private var proxyRuns: Bool { activation.shownState(.dnsProxy, protection: controls.protection).isActive }
 
     // MARK: the day in one line
 
@@ -71,7 +74,7 @@ struct BlockingView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            if on, !activation.state(.dnsProxy).isActive {
+            if on, !proxyRuns {
                 HStack(spacing: 8) {
                     Label("Some sites can still get through, because one part of OpenConnection is not running.", systemImage: "exclamationmark.triangle.fill")
                         .foregroundStyle(Theme.ask)

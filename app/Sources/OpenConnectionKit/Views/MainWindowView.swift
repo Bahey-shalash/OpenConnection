@@ -8,6 +8,7 @@ public struct MainWindowView: View {
     @Environment(ActivationModel.self) private var activation
     @Environment(AlertCoordinator.self) private var alerts
     @Environment(MonitorActions.self) private var actions
+    @Environment(QuickControls.self) private var controls
     @Environment(\.openWindow) private var openWindow
     @Environment(\.dismissWindow) private var dismissWindow
     @Environment(\.openSettings) private var openSettings
@@ -123,6 +124,7 @@ public struct MainWindowView: View {
         if clicks.ended(on: row, current: location.sidebarRow) { go(.top(of: row)) }
     }
 
+    private var partsRun: Bool { activation.allRun(protection: controls.protection) }
     /// Five places for every day, and below them the four for people who want to see how it works.
     private var sidebar: some View {
         List(selection: sidebarSelection) {
@@ -154,11 +156,11 @@ public struct MainWindowView: View {
                 Label("History", systemImage: "clock.arrow.circlepath").again(.destinations, choose).tag(MainSection.destinations).help(
                     "Every site each app has connected to")
                 Label("DNS", systemImage: "character.book.closed").again(.dns, choose).tag(MainSection.dns).help("How names are looked up, and through whom")
-                Label("System", systemImage: activation.canRunFilter ? "gearshape.2" : "exclamationmark.triangle").again(.status, choose).tag(
+                Label("System", systemImage: partsRun ? "gearshape.2" : "exclamationmark.triangle").again(.status, choose).tag(
                     MainSection.status
                 )
                 .help("What OpenConnection installed on this Mac, and whether it runs")
-                .accessibilityLabel(Text(verbatim: activation.canRunFilter ? tr("System") : tr("System") + ", " + tr("Warning")))
+                .accessibilityLabel(Text(verbatim: partsRun ? tr("System") : tr("System") + ", " + tr("Warning")))
             }
         }
         // A sidebar draws its sections as folds. Our own fold would give them arrows and another inset.

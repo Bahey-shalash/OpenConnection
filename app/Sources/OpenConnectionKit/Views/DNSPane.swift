@@ -5,6 +5,7 @@ import PolicyWire
 struct DNSPane: View {
     @Environment(SettingsStore.self) private var settingsStore
     @Environment(ActivationModel.self) private var activation
+    @Environment(QuickControls.self) private var controls
     @Environment(DNSTestRunner.self) private var dnsTest
     @Environment(DNSSettingsFollower.self) private var dnsSettings
     @Environment(RuleRepository.self) private var repository
@@ -19,7 +20,7 @@ struct DNSPane: View {
         let encrypting = dns.isEncrypting(activeProfileID: repository.activeProfileID)
         PaneScaffold(.dns) {
             VStack(alignment: .leading, spacing: 22) {
-                if !activation.state(.dnsProxy).isActive {
+                if !activation.shownState(.dnsProxy, protection: controls.protection).isActive {
                     BannerWithLink(text: "The DNS proxy is not running. What you set here is kept until it runs.", button: "Open System…") {
                         navigator.open(.status())
                     }

@@ -268,6 +268,16 @@ public enum ProfileError: Error, CustomStringConvertible, Equatable, Sendable {
         await activator.refreshState()
         readStates()
     }
+    @ObservationIgnored private var heardSilent: ActivationComponent?
+    /// A part that stops or comes back while the app runs: macOS tells nothing of it, so it is asked when the service says so. Every page that
+    /// names the parts then says the same.
+    func hear(silent: ActivationComponent?) {
+        guard silent != heardSilent else { return }
+        heardSilent = silent
+        Task { await refreshFromSystem() }
+    }
+    /// Whether every needed part is on and answers.
+    func allRun(protection: ProtectionState) -> Bool { ActivationComponent.allCases.allSatisfy { shownState($0, protection: protection).isActive } }
     /// The state to show for a part. macOS can list a part as on that is not there, so what the service and the filter say counts more.
     func shownState(_ c: ActivationComponent, protection: ProtectionState) -> ActivationState {
         let own = state(c)

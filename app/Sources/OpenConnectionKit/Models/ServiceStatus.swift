@@ -17,7 +17,10 @@ import PolicyWire
     func take(verification: FilterVerificationStatus?) {
         if verification != nil || lostVerification { filterVerification = verification }
         lostVerification = verification == nil
+        onVerification?()
     }
+    /// Hears of each report about the parts.
+    @ObservationIgnored var onVerification: (() -> Void)?
     /// The service is gone, and what it said about the filter says nothing about the one that comes back.
     func forgetVerification() { (filterVerification, lostVerification) = (nil, false) }
     public internal(set) var trafficStatus: TrafficStoreStatus?

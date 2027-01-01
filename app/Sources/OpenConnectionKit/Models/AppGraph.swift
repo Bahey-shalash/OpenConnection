@@ -204,6 +204,7 @@ public struct AppPorts {
             history.say(problem)
             alerts.changeRefused()
         }
+        store.mirror.status.onVerification = { [activation, controls] in activation.hear(silent: controls.protection.silentPart) }
         store.mirror.status.onNetworkStatus = { [network] in network.follow($0) }
         activation.waitForAnswer = { [weak self] component in await self?.waitForAnswer(of: component) }
         controls.isSetUp = { [activation] in activation.isSetUp }
