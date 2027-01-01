@@ -2554,6 +2554,28 @@
         }
       }
     },
+    "Answered by OpenConnection, so that lookups stay with it": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von OpenConnection beantwortet, damit die Abfragen bei ihm bleiben"
+          }
+        }
+      }
+    },
+    "Answered by OpenConnection: onion names belong to Tor, not to DNS": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Von OpenConnection beantwortet: Onion-Namen gehören zu Tor, nicht zum DNS"
+          }
+        }
+      }
+    },
     "Answered by the Countdown": {
       "extractionState": "manual",
       "localizations": {
@@ -17279,6 +17301,17 @@
         }
       }
     },
+    "No entry of this kind": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Eintrag dieser Art"
+          }
+        }
+      }
+    },
     "No entry of this list is checked.": {
       "extractionState": "manual",
       "localizations": {
@@ -17517,6 +17550,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Woche wurde keine Regel geändert"
+          }
+        }
+      }
+    },
+    "No server answered": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Server hat geantwortet"
           }
         }
       }
@@ -19689,6 +19733,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Diese Blocklisten waren beschädigt und blockieren nichts, bis Sie sie aktualisieren oder erneut importieren: %@."
+          }
+        }
+      }
+    },
+    "The server could not be reached": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server war nicht erreichbar"
+          }
+        }
+      }
+    },
+    "The server is not set up correctly": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server ist nicht richtig eingerichtet"
+          }
+        }
+      }
+    },
+    "The server pointed to another address, which is not followed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat auf eine andere Adresse verwiesen, der nicht gefolgt wird"
+          }
+        }
+      }
+    },
+    "The server's answer was not valid": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Antwort des Servers war ungültig"
+          }
+        }
+      }
+    },
+    "The server could not prove who it is": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server konnte seine Identität nicht nachweisen"
+          }
+        }
+      }
+    },
+    "The server did not answer in time": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Server hat nicht rechtzeitig geantwortet"
           }
         }
       }
@@ -26829,6 +26939,17 @@
         }
       }
     },
+    "This name does not exist": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Namen gibt es nicht"
+          }
+        }
+      }
+    },
     "This number is not the one of %@. Clear it, or choose Any as the protocol.": {
       "extractionState": "manual",
       "localizations": {
@@ -28050,6 +28171,17 @@
         }
       }
     },
+    "macOS has no DNS server at the moment": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat im Moment keinen DNS-Server"
+          }
+        }
+      }
+    },
     "macOS holds a connection back for less than half a minute, and some for a few seconds only. Those are answered sooner.": {
       "localizations": {
         "de": {
@@ -28218,6 +28350,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ihre Antwort kam einen Moment zu spät. Antworten Sie noch einmal, dann gilt sie ab dem nächsten Versuch."
+          }
+        }
+      }
+    },
+    "Only the %lld places with the most traffic are shown.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier stehen nur die %lld Orte mit dem meisten Datenverkehr."
           }
         }
       }
