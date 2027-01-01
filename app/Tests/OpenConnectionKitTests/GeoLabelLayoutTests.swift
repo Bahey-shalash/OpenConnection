@@ -69,5 +69,7 @@ struct GeoLabelLayoutTests {
         #expect(frame.contains(CGRect(x: 114, y: 88, width: 55, height: 14)), "the printed name starts beside the pin and stands a little higher")
         let hidden = [pin("a", 100, 100), pin("under", 140, 100)]
         #expect(layout.sides(for: Array(hidden.reversed()), among: hidden.map(disc), limit: 8) == ["under": .printed], "no name hides another pin")
+        layout.namesFirstAlways = false
+        #expect(layout.sides(for: hidden, among: hidden.map(disc), limit: 8) == ["under": .printed], "nor does the first one, where nobody clicked")
     }
 }

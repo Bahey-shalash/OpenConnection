@@ -42,6 +42,27 @@ struct StillMapTests {
         #expect(world.minY >= 0 && world.maxY <= MKMapRect.world.maxY && world.width <= MKMapRect.world.width)
     }
 
+    @Test("no picture shows more than half of the world from west to east, which is all MapKit draws", arguments: [600.0, 912, 992, 1_400])
+    func halfTheWorldAtMost(width: Double) {
+        let card = CGSize(width: width, height: 297)
+        let shown = StillMapFrame.rect(showing: .world, on: card)
+        #expect(shown.width <= MKMapRect.world.width / 2)
+        #expect(abs(shown.width / shown.height - width / 297) < 1e-6)
+        // Places picked for this room are all on the picture.
+        let room = StillMapFrame.room(on: card)
+        #expect(room.width / StillMapFrame.narrowestWorld <= 0.5 && room.width <= card.width)
+        #expect(abs(room.width / room.height - width / 297) < 1e-6)
+    }
+
+    @Test("Apple prints the names of cities on a picture of Europe, and none on one of half the world on Home's card")
+    func printedCities() {
+        let world = MKMapRect.world
+        let europe = MKMapRect(x: world.midX, y: world.midY, width: world.width / 3, height: world.width / 10)
+        let half = MKMapRect(x: 0, y: 0, width: world.width / 2, height: world.width / 7)
+        #expect(StillMapFrame.printsCities(europe, on: CGSize(width: 992, height: 297)))
+        #expect(!StillMapFrame.printsCities(half, on: CGSize(width: 992, height: 297)))
+    }
+
     @Test("a picture stays while its places are in view, and goes when one is outside or the area is much smaller")
     func whenAPictureStillDoes() {
         let shown = MKMapRect(x: 1e8, y: 6e7, width: 8e7, height: 3e7)

@@ -446,7 +446,8 @@ struct GeoMapView: View, @preconcurrency Equatable {
             // A selection with nothing on the map (Local Network, Unknown Location) leaves the camera where it is, as in the reference.
             if focus.hasFocus && places.isEmpty { return }
             let coordinates = Self.together(
-                focus.hasFocus ? places + [me.coordinate] : [me.coordinate] + places, in: size, trailingInset: trailingInset)
+                focus.hasFocus ? places + [me.coordinate] : [me.coordinate] + places, in: preview ? StillMapFrame.room(on: size) : size,
+                trailingInset: trailingInset)
             guard places.count > 0 else {
                 placeDock(in: .world)
                 move(to: .region(Self.world), flying: flying)
@@ -498,14 +499,12 @@ struct GeoMapView: View, @preconcurrency Equatable {
         MKMapPoint(x: rect.midX + (point.x - rect.midX).remainder(dividingBy: MKMapRect.world.width), y: point.y)
     }
 
-    /// MapKit never draws the world narrower than this many points, so a narrow map cannot show all of it.
-    private static let narrowestWorld: Double = 1500
     /// The coordinates that fit on the uncovered part of the map together, taking them in order: with more, the camera would show the ocean
     /// between them and none of them.
     static func together(_ coordinates: [CLLocationCoordinate2D], in size: CGSize, trailingInset: CGFloat) -> [CLLocationCoordinate2D] {
         let open = Double(size.width - trailingInset)
         guard open > 0, size.height > 0 else { return coordinates }
-        let scale = MKMapRect.world.width / narrowestWorld
+        let scale = MKMapRect.world.width / StillMapFrame.narrowestWorld
         var kept: [CLLocationCoordinate2D] = []
         var bounds = MKMapRect.null
         for c in coordinates {
@@ -527,7 +526,7 @@ struct GeoMapView: View, @preconcurrency Equatable {
         let aspect = open / Double(size.height)
         var r = rect
         // More than MapKit can show: the margins go, the middle stays.
-        let widest = open * MKMapRect.world.width / narrowestWorld
+        let widest = open * MKMapRect.world.width / StillMapFrame.narrowestWorld
         if r.width > widest { r = MKMapRect(x: r.midX - widest / 2, y: r.minY, width: widest, height: r.height) }
         if r.width / r.height < aspect {
             let w = r.height * aspect
@@ -574,19 +573,19 @@ struct GeoMapView: View, @preconcurrency Equatable {
     }
     private func picture(_ focus: GeoMapFocus) -> some View {
         let scene = scene(focus)
-        return ZStack {
-            Color.black
+        // The ground takes all the room there is. A picture that gave the card its size kept it from growing with the window.
+        return Color.black.overlay {
             if let still = stills.still, let point = StillPins.projection(of: still.request.rect, on: still.request.size) {
                 ZStack {
                     Image(decorative: still.image, scale: 1).resizable()
                     StillLines(scene: scene, point: point)
                     StillPins(scene: scene, monitor: monitor, isInteractive: false, size: still.request.size, point: point)
                 }
-                // While the window changes its size the last picture stays as it is.
-                .frame(width: still.request.size.width, height: still.request.size.height).transition(.opacity)
+                // While the window changes its size the last picture stays as it is, or grows to cover the card.
+                .frame(width: still.request.size.width, height: still.request.size.height)
+                .scaleEffect(max(1, size.width / still.request.size.width, size.height / still.request.size.height)).transition(.opacity)
             }
         }
-        .frame(width: size.width, height: size.height)
         .overlay { if geo.placed.isEmpty, monitor.feed.hasData { emptyNote } }
         .onAppear(perform: askForPicture)
         .onChange(of: StillMapKeeper.Wish(request: wantedStill, area: position.rect)) { askForPicture() }
@@ -680,13 +679,17 @@ struct GeoMapView: View, @preconcurrency Equatable {
                 let digits = String(geo.place(pill.id)?.connections ?? 1_000).count
                 return scene.pillMark(pill, count: String(repeating: "0", count: digits), project)
             }
-            if !preview { taken.append(AppleMapsCredit.strip(on: area)) }
+            taken.append(AppleMapsCredit.strip(on: area))
         }
         let pins = focus.nameCandidates.map { m in
             GeoLabelLayout.Pin(id: m.id, centre: point(m), radius: radius(m), label: PinName.size(GeoPlaceText.pillCaption(m), style: .caption1))
         }
         var layout = GeoLabelLayout(bounds: CGRect(x: 0, y: 0, width: area.width - trailingInset, height: area.height).insetBy(dx: 6, dy: 6), taken: taken)
-        if preview { layout.choices = [.printed] }
+        if preview {
+            // Nobody clicks a pin here.
+            layout.namesFirstAlways = false
+            if let visibleRect, StillMapFrame.printsCities(visibleRect, on: area) { layout.choices = [.printed] }
+        }
         let others = focus.placed.prefix(GeoMapFocus.thinArcLimit).map { CGRect.square(around: point($0), half: radius($0)) }
         return layout.sides(for: pins, among: others, limit: focus.nameLimit)
     }
