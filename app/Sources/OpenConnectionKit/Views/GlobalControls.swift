@@ -82,11 +82,18 @@ struct ProfileMenu: View {
     @Environment(SettingsStore.self) private var settingsStore
     var body: some View {
         if !repository.profiles.isEmpty {
-            Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
-                Text("No Profile").tag(String?.none)
-                ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
+            // Whole while there is room. A name longer than that is shortened: it would push the panel wider than it is.
+            ViewThatFits(in: .horizontal) {
+                picker.fixedSize()
+                picker
             }
-            .fixedSize().disabled(!settingsStore.settings.security.allowProfileSwitching).help("The profile adds its own rules while it is active")
+            .disabled(!settingsStore.settings.security.allowProfileSwitching).help("The profile adds its own rules while it is active")
+        }
+    }
+    private var picker: some View {
+        Picker("Profile", selection: Binding(get: { repository.activeProfileID }, set: { controls.activateProfile($0) })) {
+            Text("No Profile").tag(String?.none)
+            ForEach(repository.shownProfiles, id: \.id) { Text(verbatim: $0.name).tag(Optional($0.id)) }
         }
     }
 }
