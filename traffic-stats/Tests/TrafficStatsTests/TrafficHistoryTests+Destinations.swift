@@ -205,6 +205,20 @@ extension TrafficHistoryTests {
         #expect(pair.ruleID == nil)
     }
 
+    @Test("a pair does not tell when a hidden connection was there")
+    func aPairDoesNotTellWhenAHiddenConnectionWasThere() throws {
+        var h = try TrafficHistory(configuration: .allTime)
+        for (id, at) in [("first", t0), ("a", t0 + 100), ("b", t0 + 200), ("last", t0 + 900)] {
+            #expect(h.apply(.event(.open(at: at, connectionID: id, codeIdentity: "/p", host: "h.example", outcome: .allowed))) == nil)
+        }
+        #expect(h.hide(connectionIDs: ["last"]) == 1)
+        #expect(h.destinations().map(\.lastSeen) == [t0 + 200])
+        #expect(h.destinations().map(\.firstSeen) == [t0])
+        #expect(h.hide(connectionIDs: ["first"]) == 1)
+        #expect(h.destinations().map(\.firstSeen) == [t0 + 100])
+        #expect(h.destinations().map(\.lastSeen) == [t0 + 200])
+    }
+
     @Test("a store without a destination table has no rows")
     func aStoreWithoutADestinationTableHasNoRows() throws {
         var h = try TrafficHistory()

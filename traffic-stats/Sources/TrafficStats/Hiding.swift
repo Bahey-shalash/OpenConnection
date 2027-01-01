@@ -9,6 +9,7 @@ extension UserTrafficHistory {
     public mutating func hide(connectionIDs: [String]) -> Int {
         var n = 0
         var emptyPairs = Set<DestinationTable.Key>()
+        var touchedPairs = Set<DestinationTable.Key>()
         var emptyKeys = Set<UInt32>()
         var hiddenFacts = Set<RowFacts>()
         for id in connectionIDs {
@@ -24,6 +25,7 @@ extension UserTrafficHistory {
             }
             if conn.hostKey != Self.none {
                 let pair = DestinationTable.Key(process: conn.processKey, host: conn.hostKey)
+                touchedPairs.insert(pair)
                 if destinations.subtract(pair, counters: conn.totals, address: conn.address, ruleKey: conn.ruleKey) { emptyPairs.insert(pair) }
             }
             for k in keys {
@@ -36,9 +38,27 @@ extension UserTrafficHistory {
             hiddenDigests[digest(id)] = conn.closedAt >= 0 ? conn.closedAt : conn.lastSeen
         }
         forget(pairs: emptyPairs, keys: emptyKeys)
+        forgetTimes(of: touchedPairs)
         // Nothing of a hidden connection stays in memory either.
         stopSharing(hiddenFacts)
         return n
+    }
+
+    /// These pairs were seen when the rows that are left were, and not when a hidden connection was. A pair may be older than the rows: it keeps
+    /// its first time then, and both when no row of it is left.
+    private mutating func forgetTimes(of pairs: Set<DestinationTable.Key>) {
+        guard !pairs.isEmpty else { return }
+        var left: [DestinationTable.Key: (first: Int64, last: Int64, connections: UInt64)] = [:]
+        for row in connections.values {
+            let pair = DestinationTable.Key(process: row.processKey, host: row.hostKey)
+            guard pairs.contains(pair) else { continue }
+            let known = left[pair] ?? (row.firstSeen, row.lastSeen, 0)
+            left[pair] = (min(known.first, row.firstSeen), max(known.last, row.lastSeen), known.connections &+ row.totals.connections)
+        }
+        for (pair, times) in left {
+            destinations.entries[pair]?.lastSeen = times.last
+            if destinations.entries[pair]?.counters.connections == times.connections { destinations.entries[pair]?.firstSeen = times.first }
+        }
     }
 
     /// Forgets the names and pairs that hold no traffic any more. A row that counts no connection keeps its own all the same: it was
