@@ -9,6 +9,14 @@ import Testing
         MonitorFakes.connection(id, host: host, at: offset)
     }
 
+    @Test("copying takes the places of the picked rows, and nothing when none of them is in the list any more")
+    func copyingTakesThePickedRowsOfTheList() {
+        let entries = [c("1", host: "b.example.com"), c("2", host: "a.example.com"), c("3", host: "b.example.com")]
+        #expect(MonitorLogPane.copied(["1", "2", "3"], of: entries) == [entries[0].place, entries[1].place].joined(separator: "\n"))
+        #expect(MonitorLogPane.copied(["gone"], of: entries) == nil)
+        #expect(MonitorLogPane.copied([], of: entries) == nil)
+    }
+
     @Test("the log groups neighbours by day and counts domains")
     func logGroupsNeighboursByDayAndCountsDomains() throws {
         var calendar = Calendar(identifier: .gregorian)
