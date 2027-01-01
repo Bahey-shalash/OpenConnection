@@ -103,6 +103,16 @@ import Testing
         #expect(SpokenTree.lockedButtons(in: pane.disabled(true)) == ["Change"])
     }
 
+    @Test("with rule editing off, the Map still leads to the rules of a row")
+    func theMapLeadsToTheRulesWhileEditingIsOff() {
+        let graph = graph()
+        graph.store.settings.security.allowRuleEditing = false
+        let row = MonitorRow(id: "r", level: .domain, title: "example.com")
+        let inspector = MonitorInspector(row: row, collapsed: .constant([]), showSummary: {}, open: { _ in }).appParts(graph)
+        #expect(SpokenTree.names(in: inspector).contains(tr("Show Rules")))
+        #expect(!SpokenTree.lockedButtons(in: inspector).contains(tr("Show Rules")))
+    }
+
     /// A Mac on which macOS lists every part as on.
     private final class AllOn: SystemExtensionActivating {
         func state(of component: ActivationComponent) -> ActivationState { .active }
@@ -224,7 +234,7 @@ import Testing
         guard depth < 60 else { return [] }
         let children = (ask(element, "accessibilityChildren") as? [NSObject]) ?? []
         let isLocked =
-            text(element, "accessibilityRole") == "AXButton" && text(element, "accessibilitySubrole").isEmpty
+            ["AXButton", "AXLink"].contains(text(element, "accessibilityRole")) && text(element, "accessibilitySubrole").isEmpty
             && element.responds(to: NSSelectorFromString("isAccessibilityEnabled")) && element.value(forKey: "accessibilityEnabled") as? Bool == false
         return (isLocked ? [text(element, "accessibilityLabel")] : []) + children.flatMap { lockedButtons(of: $0, depth: depth + 1) }
     }
