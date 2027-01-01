@@ -285,15 +285,41 @@ extension AppAccessTests {
         #expect(repository.rules.count == 1, "one choice takes both away")
     }
 
-    @Test("an app that a rule by signature blocks is shown as blocked once the filter could check it, and not before")
+    @Test("an app that only a rule by signature blocks is shown as blocked where the filter checks it every time, and blocking it again helps")
     func blockedIsSaidOfTheCheckedProgram() throws {
         let repository = repository(.silentAllow)
         var answered = Rule(id: "answered", action: .deny, priority: RulePriority.regular)
         answered.process = signed.signed
         try repository.add(answered, approved: true)
+        let record = DestinationRecord(
+            key: "r", processPath: signed.path, destination: "a.example", addresses: ["192.0.2.9"], firstSeen: .distantPast, lastSeen: .distantPast)
+        func status(_ subject: AppSubject) -> DestinationStatus.Kind? {
+            DestinationStatus.evaluate(
+                [record], configuration: repository.configuration, profileID: nil, groupNames: [:], subjects: [signed.path: subject], at: repository.now)[
+                    record.key]?.kind
+        }
         #expect(standing(signed.recognised(as: checked), in: repository)?.access == .block)
-        #expect(standing(signed.recognised(as: seen(.both)), in: repository)?.access == .block)
-        #expect(standing(signed.recognised(as: seen(.unchecked)), in: repository)?.access == .allow)
+        #expect(status(signed.recognised(as: checked)) == .blocked)
+        for report in [Report.both, .unchecked] {
+            #expect(standing(signed.recognised(as: seen(report)), in: repository)?.access == .allow, "it connected while the filter could not check it")
+            #expect(status(signed.recognised(as: seen(report))) == .unknown)
+        }
+        let updated = signed.recognised(as: seen(.both))
+        try repository.setAccess(.block, for: updated, pathOnly: false)
+        #expect(standing(updated, in: repository)?.access == .block && status(updated) == .blocked)
+        #expect(repository.rules.firsts.count == 1 && repository.rules.count == 2)
+    }
+
+    @Test("allowing a changed copy that never connected leaves the real app blocked")
+    func aChangedCopyTakesNoBlockAway() throws {
+        let repository = repository()
+        try repository.setAccess(.block, for: signed.recognised(as: checked), pathOnly: false)
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try Data("changed".utf8).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try repository.setAccess(.allow, for: AppSubject(path: file.path, signature: signature), pathOnly: false)
+        #expect(try answer(signature, in: repository) == .deny)
+        #expect(try answer(nil, file.path, in: repository) == .allow)
     }
 
     @Test("allowing a program that the filter did not recognise as the real app leaves the real app blocked")

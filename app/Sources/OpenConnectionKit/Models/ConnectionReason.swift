@@ -133,12 +133,20 @@ extension ConfigurationMirror {
         var helper: AppSubject?
         if let via = c.via { helper = await subject(via) }
         let address = PolicyValidator.isValid(Destination(.ip, c.remoteAddress)) ? c.remoteAddress : nil
-        let request = ExplainRequest(
+        var request = ExplainRequest(
             host: c.host.flatMap { HostnameNormalizer.aceName($0, trailingDot: .stripOne) }, address: address, port: c.remotePort,
             transport: c.transport.flatMap(Transport.init(rawValue:)) ?? .tcp, direction: c.direction == .incoming ? .incoming : nil,
             process: program.process, isAppleProgram: program.isApple, helper: helper?.process, isAppleHelper: helper?.isApple)
-        let reply = try await backend.explain(request)
+        var reply = try await backend.explain(request)
         var reason = ConnectionReason(reply, names: ConnectionReason.Names(repository))
+        // Blocked is only what is blocked also where the filter could not check the signature.
+        let vias: [ProcessIdentity?] = helper.map { [$0.process, $0.unchecked].compactMap { $0 } } ?? [nil]
+        let ways = [program.process, program.unchecked].compactMap { $0 }.flatMap { process in vias.map { (process, $0) } }
+        for (process, via) in ways.dropFirst() where reason.access == .block {
+            (request.process, request.helper) = (process, via)
+            reply = try await backend.explain(request)
+            reason = ConnectionReason(reply, names: ConnectionReason.Names(repository))
+        }
         if request.host != nil, reply.lookup?.blockedBy == nil, let note = reply.connection.rule.flatMap({ unheardName($0.ruleID) }) {
             reason.details.append(note)
         }

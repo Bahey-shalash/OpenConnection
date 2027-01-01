@@ -84,6 +84,8 @@ public struct AppSubject: Equatable, Sendable {
             ?? ProcessIdentity(
                 path: path, codeIdentifier: codeIdentifier, teamIdentifier: teamIdentifier, signatureTrusted: teamIdentifier != nil || isApple ? true : nil)
     }
+    /// The process as the filter reports it where it cannot check it, as after an update in place. nil where it always could, or never.
+    var unchecked: ProcessIdentity? { seen?.varies == true && seen?.identity.codeIdentifier != nil ? ProcessIdentity(path: path) : nil }
     /// Whether the filter knows the program and never saw it in another way, so that `process` is all there is to ask about.
     var isSettled: Bool { seen.map { $0.varies != true } ?? false }
     /// Whether a rule names this program. A rule for any process names none.
@@ -134,6 +136,7 @@ extension AppStanding {
     ) -> [String: AppStanding] {
         guard let policy = try? configuration.policy(forProfile: profileID), var engine = try? PolicyEngine(policy: policy) else { return [:] }
         let lists = Set((policy.groups ?? []).filter(\.isBlocklist).map(\.id))
+        let seconds = policy.rules.secondIDs
         let named = policy.rules.individual.filter {
             $0.process != nil && $0.presentation == nil && $0.enabled != false && ($0.userID == nil || $0.userID == getuid())
                 && !($0.groupID.map(lists.contains) ?? false)
@@ -141,15 +144,20 @@ extension AppStanding {
         var result: [String: AppStanding] = [:]
         for subject in subjects {
             // 192.0.2.1 is reserved for documentation (RFC 5737), and `.invalid` never resolves (RFC 2606).
-            let decision = engine.evaluate(
-                Flow(
-                    id: "standing-" + subject.path, process: subject.process, userID: getuid(), direction: .outgoing, transport: .tcp,
-                    remoteAddress: "192.0.2.1", remotePort: 443, verifiedHostnames: ["a-new-place.invalid"], profileID: profileID, timestamp: now))
+            func answer(to process: ProcessIdentity) -> Decision {
+                engine.evaluate(
+                    Flow(
+                        id: "standing-" + subject.path, process: process, userID: getuid(), direction: .outgoing, transport: .tcp,
+                        remoteAddress: "192.0.2.1", remotePort: 443, verifiedHostnames: ["a-new-place.invalid"], profileID: profileID, timestamp: now))
+            }
+            var decision = answer(to: subject.process)
+            // "Blocked" has to hold for every connection, also for those whose signature the filter could not check.
+            if decision.action == .deny, let unchecked = subject.unchecked { decision = answer(to: unchecked) }
             let own = named.filter { subject.isNamed(by: $0.process) }
             let decided = decision.ruleID.flatMap { id in own.first { $0.id == id } }
             var access = AppAccess(decision.action)
             if decision.noRuleMatched == true, allowApplePrograms, subject.isApple, !subject.process.isScriptingTool, access != .allow { access = .allow }
-            let places = own.filter { !coversWholeApp($0) && $0.direction != .incoming && !policy.rules.isSecond($0.id) }
+            let places = own.filter { !coversWholeApp($0) && $0.direction != .incoming && !seconds.contains($0.id) }
             result[subject.path] = AppStanding(access: access, ruleID: decided?.id, exceptions: places.count)
         }
         return result
@@ -166,14 +174,19 @@ extension RuleRepository {
     }
     /// The program as a choice about it has to take it. Where the filter could not check it, as after an update in place, its file is read after
     /// all. If that is what its developer signed, the filter will know the program by it from the next start on, so what is chosen has to hold
-    /// both ways, and the rules by that signature are this program's too. A file that only carries somebody's signature gets no rule of theirs.
+    /// both ways, and the rules by that signature are this program's too. A file that only carries somebody's signature gets no rule of theirs,
+    /// whether it connected yet or not.
     func chosen(
         _ subject: AppSubject, signature: (String) -> CodeSignatureInfo? = { CodeSignatureInfo.known(path: $0) },
         isIntact: (String) -> Bool = CodeSignatureInfo.isIntact
     ) -> AppSubject {
         guard subject.seen?.hasDeveloper != true else { return subject }
         let read = subject.claim == nil ? AppSubject(path: subject.path, signature: signature(subject.path)) : subject
-        guard let seen = subject.seen else { return read }
+        guard let seen = subject.seen else {
+            // Nothing can be wrong with a file that is gone.
+            let isGenuine = read.claim == nil || !FileManager.default.fileExists(atPath: subject.path) || isIntact(subject.path)
+            return isGenuine ? read : AppSubject(path: subject.path)
+        }
         guard let claim = read.claim, isIntact(subject.path) else { return AppSubject(path: subject.path).recognised(as: seen) }
         let identity = ProcessIdentity(
             path: subject.path, codeIdentifier: claim.codeIdentifier, teamIdentifier: claim.teamIdentifier, signatureTrusted: true)

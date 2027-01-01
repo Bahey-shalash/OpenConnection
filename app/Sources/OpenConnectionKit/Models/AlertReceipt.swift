@@ -25,7 +25,13 @@ public struct AlertReceipt: Equatable, Sendable {
     @MainActor func reverse(in repository: RuleRepository, history: ChangeHistory) throws {
         guard reversible, var rule = rule(in: repository) else { return }
         rule.action = rule.action == .allow ? .deny : .allow
-        try history.perform(tr("Change Answer")) { try repository.update(rule) }
+        // A block holds by path as well, so that an update in place does not get past it.
+        let helperPath = rule.helper.flatMap(KnownPrograms.shared.path)
+        let rules = RulePair.rules(for: rule, path: processPath, helperPath: helperPath)
+        try history.perform(tr("Change Answer")) {
+            try repository.update(rules[0])
+            try repository.add(Array(rules.dropFirst()), approved: true)
+        }
     }
     /// Takes the rule away. The next time the app is asked about again, or what was chosen for apps without a rule happens.
     @MainActor func forget(in repository: RuleRepository, history: ChangeHistory) throws {

@@ -134,7 +134,7 @@ import Testing
         #expect(c.queue.pending.isEmpty)
         let denied = await source.answers.map(\.1)
         #expect(denied == [.deny])
-        #expect(store.rules.count == 1, "an automatic answer saves an Until Quit rule, like the timer's origin")
+        #expect(store.rules.shownCount == 1, "an automatic answer saves an Until Quit rule, like the timer's origin")
         #expect(store.rules.first?.lifetime?.kind == .untilProcessExit)
         #expect(store.rules.first?.action == .deny)
     }

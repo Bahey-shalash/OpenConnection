@@ -139,14 +139,28 @@ extension RuleRepository {
         var copies = copies(inGroup: id, besides: Set(rules.map(\.id)))
         var incoming: [Rule] = []
         var strays: [Rule] = []
+        func livesElsewhere(_ rule: String) -> Bool { policy.rules.rule(rule).map { $0.groupID != id } ?? false }
+        let seconds = rules.contains { $0.id.hasSuffix(RulePair.suffix) } ? RuleList(rules).secondIDs : []
+        // The new ID of the first of two: the second follows it, wherever it stands in the file.
+        var renamed: [String: String] = [:]
         for var rule in rules {
             if let moved = owners.moved, rule.userID == moved { rule.userID = getuid() }
             let isStray = rule.profileID.map(known.contains) == false
             if isStray { (rule.profileID, rule.enabled) = (nil, false) }
+            let isSecond = seconds.contains(rule.id)
+            let isPaired = isSecond || !seconds.isEmpty && seconds.contains(rule.id + RulePair.suffix)
             // The rule this one is a copy of lives elsewhere: it was exported from another group, or taken out of this one. It stays as it is.
-            if let there = policy.rules.rule(rule.id), there.groupID != id {
+            if livesElsewhere(rule.id) || isPaired && livesElsewhere(RulePair.partner(of: rule.id)) {
                 let copy = copies[rule.destination?.value ?? ""]?.firstIndex { Self.content(of: $0) == Self.content(of: rule) }
-                rule.id = copy.flatMap { copies[rule.destination?.value ?? ""]?.remove(at: $0).id } ?? UUID().uuidString
+                let found = copy.flatMap { copies[rule.destination?.value ?? ""]?.remove(at: $0).id }
+                if isPaired {
+                    let first = RulePair.first(of: rule.id)
+                    let new = renamed[first] ?? found.map(RulePair.first) ?? UUID().uuidString
+                    renamed[first] = new
+                    rule.id = isSecond ? new + RulePair.suffix : new
+                } else {
+                    rule.id = found ?? UUID().uuidString
+                }
             }
             if isStray { strays.append(rule) } else { incoming.append(rule) }
         }
@@ -168,7 +182,9 @@ extension RuleRepository {
         emit(before.subtracting(after).sorted().map { .deleteRule(id: $0) } + changed.map { .upsertRule($0) })
         persist()
         // Rules that were there already did not come from the file, unless it took the place of all of them.
-        return ImportedRules(count: strategy == .replaceGroup ? self.rules(inGroup: id).count : changed.count, notes: owners.notes)
+        let halves = policy.rules.secondIDs
+        let count = Set(changed.map { halves.contains($0.id) ? RulePair.first(of: $0.id) : $0.id }).count
+        return ImportedRules(count: strategy == .replaceGroup ? self.rules(inGroup: id).shownCount : count, notes: owners.notes)
     }
     /// The rules an earlier import may have made as copies of rules that live elsewhere, by where they lead. One that the file names itself
     /// stands for itself.

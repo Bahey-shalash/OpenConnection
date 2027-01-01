@@ -6,7 +6,7 @@ import PolicyWire
 
 /// Where rules created from alerts and monitor actions go. `RuleRepository` is the local implementation.
 @MainActor public protocol RuleAuthoring: AnyObject {
-    @discardableResult func add(_ rule: Rule, approved: Bool?) throws -> Rule
+    @discardableResult func add(_ rules: [Rule], approved: Bool?) throws -> [Rule]
     /// A rule the service stored may not be on screen yet. When it appears it starts out unapproved.
     func markUnapprovedWhenSeen(_ ruleID: String)
 }
@@ -178,9 +178,10 @@ import PolicyWire
         try guardEditing()
         guard let index = policy.rules.position(ofID: rule.id) else { throw StoreError.notFound }
         var candidate = policy
+        let rule = policy.rules.turned(rule)
         candidate.rules[index] = rule
         let second = policy.rules.second(after: rule)
-        let dropped = second == nil && !policy.rules.isSecond(rule.id) ? self.rule(rule.id + RulePair.suffix)?.id : nil
+        let dropped = second == nil && policy.rules.isSecond(rule.id + RulePair.suffix) ? rule.id + RulePair.suffix : nil
         if let second, let place = candidate.rules.position(ofID: second.id) { candidate.rules[place] = second }
         if let dropped { candidate.rules.removeRules(withIDs: [dropped]) }
         try commit(candidate)
@@ -345,6 +346,7 @@ extension RuleRepository {
     /// was off it would begin to hold.
     @discardableResult public func makeExpiredPermanent(_ ruleID: String) throws -> Rule {
         guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
+        let ids = RuleList(expiredTemporary).withPartners([ruleID])
         rule.lifetime = nil
         rule.id = UUID().uuidString
         rule.notes = ((rule.notes ?? "") + tr(" Made permanent after it expired.")).trimmingCharacters(in: .whitespaces)
@@ -353,19 +355,19 @@ extension RuleRepository {
         if lostProfile { rule.profileID = nil }
         let isStray = lostGroup || lostProfile
         if isStray { rule.enabled = false }
-        let (firstID, secondID) = (rule.id, ruleID + RulePair.suffix)
         var pair = [rule]
-        if let old = expiredTemporary.first(where: { $0.id == secondID }) {
+        if ids.count > 1, let old = expiredTemporary.first(where: { $0.id == ids[1] }) {
             var second = rule
-            (second.id, second.process, second.helper) = (firstID + RulePair.suffix, old.process, old.helper)
+            (second.id, second.process, second.helper) = (rule.id + RulePair.suffix, old.process, old.helper)
             pair.append(second)
         }
         try add(pair, approved: !isStray)
-        expiredTemporary.removeAll { $0.id == ruleID || $0.id == secondID }
+        expiredTemporary.removeAll { ids.contains($0.id) }
         return rule
     }
     public func dismissExpired(_ ruleID: String) {
-        expiredTemporary.removeAll { $0.id == ruleID || $0.id == ruleID + RulePair.suffix }
+        let ids = RuleList(expiredTemporary).withPartners([ruleID])
+        expiredTemporary.removeAll { ids.contains($0.id) }
         persist()
     }
 }

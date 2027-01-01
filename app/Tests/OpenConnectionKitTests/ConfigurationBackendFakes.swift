@@ -37,6 +37,7 @@ actor FakeBackend: ConfigurationBackend {
     private(set) var focusCalls: [FocusChange] = []
     private var heldPrompts: [Prompt] = []
     private(set) var subscriptionCalls: [String] = []
+    var explained: (@Sendable (ExplainRequest) -> ExplainReply)?
     func setPush(_ on: Bool) { supportsPush = on }
     func push(_ note: ChangeNotification) { handler?(note) }
     nonisolated func setChangeHandler(_ h: (@Sendable (ChangeNotification) -> Void)?) { Task { await self.storeHandler(h) } }

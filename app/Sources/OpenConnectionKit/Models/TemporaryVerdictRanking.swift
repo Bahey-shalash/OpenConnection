@@ -43,7 +43,7 @@ struct TemporaryVerdictRanking {
         var taken = Set(removing)
         let old = (replaced(by: verdict) + (signed.map(replaced) ?? [])).filter { taken.insert($0.id).inserted }
         let ranked = rank(verdict, signed, over: connections, without: taken)
-        let (add, second) = (ranked.rule, ranked.second)
+        let (add, second) = ranked.second.map { Self.alike(ranked.rule, $0) } ?? (ranked.rule, nil)
         // One that holds the program in every folder stays where the new ones do not.
         let isHeldEverywhere = second.map { $0.process?.path == nil } ?? false
         let remove =
@@ -58,6 +58,16 @@ struct TemporaryVerdictRanking {
             closes = subject(path(of: process))
         }
         return Change(add: add, second: second, remove: rules.withPartners(remove), closes: closes, isProven: ranked.isProven)
+    }
+
+    /// Two rules that are one choice are equally strong and hold for the same connections. Otherwise they are two to a person too (`RulePair`).
+    private static func alike(_ first: Rule, _ second: Rule) -> (Rule, Rule?) {
+        var (first, second) = (first, second)
+        let rank = max(first.priority ?? RulePriority.regular, second.priority ?? RulePriority.regular)
+        (first.priority, second.priority) = (rank, rank)
+        second.userID = first.userID ?? second.userID
+        second.direction = first.direction ?? second.direction
+        return (first, second)
     }
 
     /// Lists count where a place is allowed: nothing else can be undone by them.

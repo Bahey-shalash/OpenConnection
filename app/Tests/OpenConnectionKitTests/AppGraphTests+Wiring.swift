@@ -61,7 +61,7 @@ extension AppGraphTests {
         try model.store.addProfile(Profile(id: "p", name: "Work"))
         model.store.activeProfileID = "p"
         #expect(model.alerts.context.activeProfileID() == "p")
-        _ = try #require(model.alerts.context.authoring).add(domainRule(.allow, "a.example.com", id: "from-alert"), approved: false)
+        _ = try #require(model.alerts.context.authoring).add([domainRule(.allow, "a.example.com", id: "from-alert")], approved: false)
         #expect(model.store.rule("from-alert") != nil)
         #expect(!model.store.metadata(for: "from-alert").approved)
     }

@@ -30,7 +30,7 @@ import Testing
         #expect(graph.history.undoName != nil, "Command-Z takes an answer back")
         try receipt.reverse(in: repository, history: graph.history)
         #expect(receipt.action(in: repository) == .deny)
-        #expect(repository.policy.rules.map(\.action) == [.deny])
+        #expect(repository.policy.rules.map(\.action) == [.deny, .deny] && repository.policy.rules.shownCount == 1)
         graph.history.undo()
         #expect(receipt.action(in: repository) == .allow)
         try receipt.forget(in: repository, history: graph.history)
@@ -103,6 +103,29 @@ import Testing
         let receipt = try #require(alerts.receipt)
         #expect(receipt.rule(in: repository) != nil)
         #expect(!receipt.canReverse(in: repository))
+    }
+
+    @Test("an app that is blocked in a question stays blocked when it is updated in place", arguments: [true, false])
+    func aBlockedAppStaysBlocked(isWhole: Bool) async throws {
+        repository.mode = .silentAllow
+        let request = sampleRequest()
+        await ask([request])
+        alerts.queue.pick(.forever)
+        if isWhole { await alerts.denyAnyConnection() } else { await alerts.submit(.deny) }
+        func answer(_ process: ProcessIdentity) throws -> Action {
+            var engine = try PolicyEngine(policy: repository.policy)
+            return engine.evaluate(
+                Flow(
+                    id: "next", process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: request.remoteAddress,
+                    remotePort: request.remotePort, verifiedHostnames: request.verifiedHostnames, timestamp: repository.now)
+            ).action
+        }
+        #expect(try answer(ProcessIdentity(path: request.processPath)) == .deny)
+        let signed = ProcessIdentity(
+            path: "/opt/moved/curl", codeIdentifier: request.processCodeID, teamIdentifier: request.processTeam, signatureTrusted: true)
+        #expect(try answer(signed) == .deny)
+        #expect(try answer(ProcessIdentity(path: "/opt/other")) == .allow)
+        #expect(repository.rules.shownCount == 1)
     }
 
     @Test("what was answered is forgotten when questions start again")

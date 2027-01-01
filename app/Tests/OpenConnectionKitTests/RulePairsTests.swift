@@ -13,8 +13,8 @@ import Testing
     private let signed = IdentityPattern(codeIdentifier: "com.example.app", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
 
     /// Returns the id of the first.
-    private func block(lifetime: Lifetime? = nil) throws -> String {
-        var rule = Rule(id: "block", action: .deny, priority: RulePriority.extraHigh)
+    private func block(id: String = "block", lifetime: Lifetime? = nil) throws -> String {
+        var rule = Rule(id: id, action: .deny, priority: RulePriority.extraHigh)
         (rule.process, rule.lifetime) = (IdentityPattern(path: "/opt/app"), lifetime)
         var second = rule
         (second.id, second.process) = (RulePair.partner(of: rule.id), signed)
@@ -77,13 +77,67 @@ import Testing
     @Test("an edit holds for both, and one that names another app ends the second")
     func anEditHoldsForBoth() throws {
         var rule = try #require(repository.rule(try block()))
-        (rule.action, rule.destination, rule.profileID) = (.allow, Destination(.host, "a.example"), nil)
+        (rule.destination, rule.profileID) = (Destination(.host, "a.example"), nil)
         try repository.update(rule)
         let second = try #require(repository.rule(RulePair.partner(of: rule.id)))
-        #expect(second.action == .allow && second.destination == rule.destination && second.process == signed)
+        #expect(second.action == .deny && second.destination == rule.destination && second.process == signed)
         rule.process = IdentityPattern(path: "/opt/other")
         try repository.update(rule)
         #expect(repository.rules.map(\.id) == [rule.id])
+    }
+
+    @Test("a block that is turned around names the app by its signature, as any other allow does", arguments: [Action.allow, .ask])
+    func aBlockTurnedAround(action: Action) throws {
+        var rule = try #require(repository.rule(try block()))
+        rule.action = action
+        try repository.update(rule)
+        #expect(repository.rules.map(\.id) == [rule.id] && repository.rules.first?.process == signed && repository.rules.first?.action == action)
+        let id = try block(id: "other")
+        var renamed = try #require(repository.rule(id))
+        (renamed.action, renamed.process) = (action, IdentityPattern(path: "/opt/other"))
+        try repository.update(renamed)
+        #expect(repository.rule(id) == renamed, "it was given another app at the same time")
+    }
+
+    @Test("a rule that only has the ID of a second is left alone")
+    func aStrangerWithTheIDIsLeftAlone() throws {
+        var rule = Rule(id: "mine", action: .allow)
+        rule.process = IdentityPattern(path: "/opt/app")
+        let other = Rule(id: RulePair.partner(of: rule.id), action: .allow)
+        try repository.add([rule, other], approved: false)
+        #expect(Set(RuleQuery.rules(in: repository, item: .all).map(\.id)) == [rule.id, other.id])
+        repository.approve(ruleIDs: [rule.id])
+        #expect(!repository.metadata(for: other.id).approved)
+        try repository.setEnabled(false, ruleIDs: [rule.id])
+        rule.notes = "changed"
+        try repository.update(rule)
+        rule.process = IdentityPattern(path: "/opt/other")
+        try repository.update(rule)
+        try repository.delete(ruleIDs: [rule.id])
+        #expect(Array(repository.rules) == [other])
+    }
+
+    @Test(
+        "a pair from a file stays one, whatever lives here under its IDs, and counts once",
+        arguments: ["retainExisting", "preferImported", "replaceGroup"], [nil, 0, 1] as [Int?])
+    func anImportKeepsThePair(named: String, taken: Int?) throws {
+        let strategy = try #require(RuleImportStrategy(rawValue: named))
+        _ = try block()
+        let file = Array(repository.rules)
+        let other = makeStore(ManualClock()).repository
+        let group = try other.addGroup(name: "G").id
+        if let taken {
+            var elsewhere = Rule(id: file[taken].id, action: .allow)
+            elsewhere.process = IdentityPattern(path: "/opt/elsewhere")
+            try other.add(elsewhere, approved: true)
+        }
+        for round in 1...2 {
+            let result = try other.importRules(file, intoGroup: group, strategy: strategy)
+            let rules = other.rules(inGroup: group)
+            #expect(rules.count == 2 && rules.shownCount == 1)
+            #expect(result.count == (round == 1 || strategy == .replaceGroup ? 1 : 0))
+        }
+        #expect(other.rules.count == (taken == nil ? 2 : 3))
     }
 
     @Test("the rule that is shown has the use of both, so a block that works is not among those never used")

@@ -37,11 +37,15 @@ public struct DestinationStatus: Equatable, Sendable {
         for record in records {
             let address = record.addresses.first ?? (IPAddressSyntax.isValid(record.destination) ? record.destination : "0.0.0.0")
             let named = !IPAddressSyntax.isValid(record.destination)
-            let d = engine.evaluate(
-                Flow(
-                    id: "destination-" + record.key, process: (subjects[record.processPath] ?? AppSubject(path: record.processPath)).process,
-                    userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: address, remotePort: record.ports.first ?? 443,
-                    verifiedHostnames: named ? [record.destination] : nil, profileID: profileID, timestamp: now))
+            let subject = subjects[record.processPath] ?? AppSubject(path: record.processPath)
+            func answer(to process: ProcessIdentity) -> Decision {
+                engine.evaluate(
+                    Flow(
+                        id: "destination-" + record.key, process: process, userID: getuid(), direction: .outgoing, transport: .tcp, remoteAddress: address,
+                        remotePort: record.ports.first ?? 443, verifiedHostnames: named ? [record.destination] : nil, profileID: profileID, timestamp: now))
+            }
+            var d = answer(to: subject.process)
+            if d.action == .deny, let unchecked = subject.unchecked { d = answer(to: unchecked) }
             let decided = d.selectionStatus != .operationMode && d.selectionStatus != .filterDisabled && d.selectionStatus != .unresolved
             guard decided, d.action != .ask else {
                 result[record.key] = .unknown
@@ -367,8 +371,7 @@ extension RuleRepository {
             second?.id = RulePair.partner(of: existing.id)
             let rank = max(first.priority ?? RulePriority.regular, existing.priority ?? RulePriority.regular)
             first.priority = rank
-            let secondRank = max(second?.priority ?? RulePriority.regular, rank)
-            second?.priority = secondRank
+            second?.priority = rank
             replaced.removeAll { RulePair.first(of: $0) == existing.id }
         }
         for rule in [first, second].compactMap({ $0 }) where self.rule(rule.id) != rule {

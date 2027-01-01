@@ -144,6 +144,14 @@ enum ConfigurationEdits {
         return (rule, lifetime.kind != .once)
     }
 
+    /// The rules to store for a reply's rule: a block that names the asking programs by their signatures alone holds by their paths as well.
+    static func rules(for rule: Rule, answering flow: Flow) -> [Rule] {
+        func path(_ process: ProcessIdentity?, _ name: IdentityPattern?) -> String? {
+            process?.codeIdentifier == name?.codeIdentifier && process?.teamIdentifier == name?.teamIdentifier ? process?.path : nil
+        }
+        return RulePair.rules(for: rule, path: path(flow.process, rule.process), helperPath: path(flow.helper, rule.helper))
+    }
+
     /// The configuration with a reply's rule added. Its ID must be new.
     static func adding(_ rule: Rule, to configuration: Configuration) throws -> Configuration {
         guard configuration.policy.rules.position(ofID: rule.id) == nil else {

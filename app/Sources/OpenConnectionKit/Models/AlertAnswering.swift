@@ -89,7 +89,7 @@ struct AlertAnswer: Equatable {
         var storedID: String?
         var unsaved: String?
         if let rule {
-            let kept = keep(rule, approved: approved, serviceStores: serviceStores, outcome: outcome)
+            let kept = keep(rule, from: request, approved: approved, serviceStores: serviceStores, outcome: outcome)
             message += " " + kept.text
             storedID = kept.ruleID
             if !kept.saved { unsaved = kept.text }
@@ -101,7 +101,7 @@ struct AlertAnswer: Equatable {
         guard let rule, let authoring = context.authoring else { return .kept(tr("The app gave up waiting. Choose how long your answer should last.")) }
         do {
             var saved: Rule?
-            try context.recording(tr("Answer")) { saved = try authoring.add(rule, approved: approved) }
+            try context.recording(tr("Answer")) { saved = try authoring.add(Self.rules(for: rule, from: request), approved: approved).first }
             queue.remove([request.id])
             return .answered(Self.said(answer, about: request), rule: rule, storedID: saved?.id)
         } catch { return .kept(tr("The rule was not saved: %@", errorText(error))) }
@@ -120,12 +120,20 @@ struct AlertAnswer: Equatable {
         case (true, true, false): tr("%@ stays blocked from accepting connections from %@.", app, place)
         }
     }
+    /// A block of a developer's program is two rules, here as in the service.
+    private static func rules(for rule: Rule, from request: AlertRequest) -> [Rule] {
+        RulePair.rules(for: rule, path: request.processPath, helperPath: request.helperPath)
+    }
     /// The rule goes to the service with the answer, or to the local repository. Returns what to add to the status text, and the saved rule's ID.
-    private func keep(_ rule: Rule, approved: Bool, serviceStores: Bool, outcome: PromptOutcome) -> (text: String, ruleID: String?, saved: Bool) {
+    private func keep(_ rule: Rule, from request: AlertRequest, approved: Bool, serviceStores: Bool, outcome: PromptOutcome)
+        -> (text: String, ruleID: String?, saved: Bool)
+    {
         guard serviceStores, !context.editingLocked else {
             do {
                 var saved: Rule?
-                try context.recording(tr("Answer")) { saved = try context.authoring?.add(rule, approved: approved) }
+                try context.recording(tr("Answer")) {
+                    saved = try context.authoring?.add(Self.rules(for: rule, from: request), approved: approved).first
+                }
                 return (approved ? tr("Rule saved.") : tr("Rule saved. It waits under New until you have looked at it."), saved?.id, true)
             } catch { return (tr("Your answer was applied once, but the rule was not saved: %@", errorText(error)), nil, false) }
         }

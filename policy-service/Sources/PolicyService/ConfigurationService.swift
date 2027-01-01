@@ -392,8 +392,9 @@ public actor ConfigurationService: ActiveProfileProviding {
         try authorizer.authorizeReply(rule: offered, as: actor)
         let prompt = try await coordinator.pendingPrompt(token: reply.token, principal: principal, administrator: actor.isAdministrator)
         let (rule, storeIt) = try ConfigurationEdits.replyRule(offered, for: prompt, action: reply.action)
-        var candidate = try storeIt ? ConfigurationEdits.adding(rule, to: configuration) : configuration
-        let outlived = storeIt ? await outlivedAllows(answered: prompt.flow, with: rule, as: actor) : []
+        let rules = ConfigurationEdits.rules(for: rule, answering: prompt.flow)
+        var candidate = try storeIt ? rules.reduce(configuration) { try ConfigurationEdits.adding($1, to: $0) } : configuration
+        let outlived = storeIt ? await outlivedAllows(answered: prompt.flow, with: rules[0], as: actor) : []
         candidate.policy.rules.removeRules(withIDs: outlived)
         if storeIt, let role { closePlaces(of: role, in: prompt.flow, as: actor, in: &candidate) }
         let projected = try project(candidate, profiles.activeProfileID)
