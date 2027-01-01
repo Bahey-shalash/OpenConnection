@@ -107,4 +107,25 @@ extension LogCommandsTests {
             #expect(err.text.components(separatedBy: "left out").count == 2, "said once, for the poll that lost some: \(err.text)")
         }
     }
+
+    /// A busy Mac keeps more connections than one reply can carry, so the log reads them in pages.
+    @Test("log lists a history of many thousand connections")
+    func logListsManyThousandConnections() async throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let s = service()
+        s.rows = (0..<12_345).map { (i: Int) -> TrafficConnectionRow in
+            let time = 1_799_980_000 + Int64(i)
+            return Wire.row("f\(i)", host: "h\(i % 7).example", outcome: i % 5 == 0 ? "denied" : "allowed", first: time, last: time)
+        }
+        let all = await invoke(["log", "-l", "1d", "-j"], service: s, now: now)
+        #expect(all.status == 0, "\(all.err)")
+        let entries = try WireCoding.decoder.decode([LogCommands.LogEntry].self, from: Data(all.out.utf8))
+        #expect(entries.count == 12_345)
+        #expect(entries.first?.flowID == "f0" && entries.last?.flowID == "f12344")
+        #expect(s.queries.allSatisfy { $0.limit <= 500 })
+        let denied = await invoke(["log", "-l", "1d", "--outcome", "denied", "--host", "h0."], service: s, now: now)
+        #expect(denied.out.split(separator: "\n").count == (0..<12_345).filter { $0 % 35 == 0 }.count)
+        let stream = await invoke(["log", "-s", "--count", "2", "-l", "1d"], service: s, now: now)
+        #expect(stream.out.split(separator: "\n").count == 12_345, "each connection once")
+    }
 }

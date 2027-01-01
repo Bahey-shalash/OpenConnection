@@ -42,13 +42,28 @@ enum LogCommands {
         public var time: Date, flowID: String, process: String, remote: String, port: UInt16?, host: String?
         public var outcome: String, rule: String?, direction: String, transport: String, bytesSent: UInt64, bytesReceived: UInt64, user: UInt32
     }
-    static func entry(_ r: ConnectionRecord) -> LogEntry {
-        let d = r.descriptor
-        return LogEntry(
-            time: d.startedAt, flowID: d.flowID, process: d.executablePath, remote: d.remoteAddress, port: d.remotePort,
-            host: d.verifiedHostnames.first ?? d.assertedHostname, outcome: d.historicalVerdict.rawValue, rule: d.historicalRuleID,
-            direction: d.direction.rawValue, transport: d.transport.rawValue,
-            bytesSent: r.latest?.cumulative.sent ?? 0, bytesReceived: r.latest?.cumulative.received ?? 0, user: d.userID)
+    static func entry(_ r: TrafficConnectionRow) -> LogEntry {
+        LogEntry(
+            time: Date(timeIntervalSince1970: TimeInterval(r.firstSeen)), flowID: r.connectionID, process: r.process,
+            remote: r.remoteAddress ?? r.host ?? "", port: r.remotePort == 0 ? nil : r.remotePort, host: r.host, outcome: r.outcome.rawValue,
+            rule: r.ruleID, direction: (r.direction ?? .outgoing).rawValue, transport: (r.transport ?? .tcp).rawValue,
+            bytesSent: r.bytesOut, bytesReceived: r.bytesIn, user: r.userID ?? 0)
+    }
+    /// The connections seen since `since`, asked for in pages: the whole history of a busy Mac is more than one reply can hold.
+    static func entries(since: Date, _ filters: Filters, _ service: any ServiceAPI) async throws -> [LogEntry] {
+        var entries: [LogEntry] = []
+        var offset = 0
+        while true {
+            // Oldest first: what starts while the pages are read comes after them and shifts none.
+            var query = TrafficConnectionsQuery(sort: .firstSeenAscending, limit: 500, offset: offset)
+            query.seenSince = Int64(since.timeIntervalSince1970)
+            query.ruleID = filters.rule
+            query.outcome = filters.outcome.map(TrafficOutcome.init(rawValue:))
+            let page = try await service.trafficConnections(query)
+            entries += page.map(entry).filter { matches($0, filters) }
+            offset += page.count
+            if page.count < query.limit { return entries }
+        }
     }
     /// Whether the program's path holds the `--process` text and the host name or the address holds the `--host` text.
     static func matches(process: String, host: String?, address: String?, _ f: Filters) -> Bool {
@@ -84,12 +99,15 @@ enum LogCommands {
         var polls = 0
         // Fixed when the command starts: a cutoff that moved with each poll would skip what lies between two polls further apart than it.
         let cutoff = ctx.env.now().addingTimeInterval(-window)
+        var from = cutoff
         repeat {
-            let snapshot = try await service.history()
-            let entries = snapshot.connections.map(entry).filter { $0.time >= cutoff && matches($0, filters) && !seen.contains($0.flowID) }.sorted {
-                $0.time < $1.time
+            let asked = ctx.env.now()
+            var entries: [LogEntry] = []
+            for e in try await self.entries(since: from, filters, service) where e.time >= cutoff && seen.insert(e.flowID).inserted {
+                entries.append(e)
             }
-            seen.formUnion(entries.map(\.flowID))
+            // The next poll asks only for what was active since a minute before this one; the minute covers late recording.
+            from = max(cutoff, asked.addingTimeInterval(-60))
             if json && !stream {
                 ctx.raw(try Format.json(entries))
             } else if json {

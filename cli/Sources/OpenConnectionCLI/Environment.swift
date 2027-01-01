@@ -12,7 +12,6 @@ public protocol ServiceAPI: Sendable {
     func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult
     func settings() async throws -> SettingsSnapshot
     func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions
-    func history() async throws -> UserHistorySnapshot
     func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow]
     func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank]
     func trafficOverview() async throws -> TrafficOverview

@@ -177,7 +177,6 @@ struct DNSCommandsTests {
             func updateConfiguration(_ change: ConfigurationChange) async throws -> ConfigurationChangeResult { throw CLIError.failure("x") }
             func settings() async throws -> SettingsSnapshot { throw CLIError.failure("x") }
             func updateSettings(_ change: SettingsChange) async throws -> ConfigurationRevisions { throw CLIError.failure("x") }
-            func history() async throws -> UserHistorySnapshot { throw CLIError.failure("x") }
             func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] { [] }
             func trafficTop(_ query: TrafficTopQuery) async throws -> [TrafficRank] { [] }
             func trafficOverview() async throws -> TrafficOverview { throw CLIError.failure("x") }

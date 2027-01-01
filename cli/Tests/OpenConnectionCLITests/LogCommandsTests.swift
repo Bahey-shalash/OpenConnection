@@ -202,7 +202,6 @@ struct LogCommandsTests {
         let now = Date(timeIntervalSince1970: 1_793_200_000)
         let path = "/tmp/a\n2026-10-27  allowed  /bin/safe\r\u{1b}[2K\u{202E}x"
         let s = service()
-        s.records = [Wire.record("f", path: path, host: "a.example", verdict: .denied, rule: nil, at: now.addingTimeInterval(-5))]
         s.rows = [Wire.row("f", process: path, first: 1_793_199_990, last: 1_793_199_995)]
         s.destinations = [
             TrafficDestinationRow(

@@ -67,17 +67,14 @@ enum Wire {
         ]
         return try! dec.decode(ConnectionRecord.self, from: JSONSerialization.data(withJSONObject: obj))
     }
-    static func history(_ records: [ConnectionRecord]) -> UserHistorySnapshot {
-        let enc = JSONEncoder()
-        let recs = records.map { try! JSONSerialization.jsonObject(with: enc.encode($0)) }
-        let zero: [String: Any] = ["sent": 0, "received": 0]
-        return try! JSONDecoder().decode(
-            UserHistorySnapshot.self,
-            from: JSONSerialization.data(
-                withJSONObject: [
-                    "userID": 501, "totalTraffic": zero, "hiddenTraffic": zero, "connectionsOpened": records.count, "hiddenConnections": 0,
-                    "connections": recs, "timeline": [], "hiddenTimeline": []
-                ] as [String: Any]))
+    /// A record as the connection list of the statistics has it.
+    static func row(of record: ConnectionRecord) -> TrafficConnectionRow {
+        let d = record.descriptor
+        let time = Int64(d.startedAt.timeIntervalSince1970)
+        return TrafficConnectionRow(
+            connectionID: d.flowID, process: d.executablePath, host: d.verifiedHostnames.first ?? d.assertedHostname, remoteAddress: d.remoteAddress,
+            remotePort: d.remotePort ?? 0, ruleID: d.historicalRuleID, outcome: d.historicalVerdict == .allowed ? .allowed : .denied, firstSeen: time,
+            lastSeen: time, bytesIn: record.latest?.cumulative.received ?? 0, bytesOut: record.latest?.cumulative.sent ?? 0, userID: d.userID)
     }
 }
 
@@ -197,11 +194,10 @@ final class FakeService: ServiceAPI, @unchecked Sendable {
             return Wire.revisions(revision, settingsRevision)
         }
     }
-    func history() async throws -> UserHistorySnapshot { lock.withLock { Wire.history(records) } }
     func trafficConnections(_ query: TrafficConnectionsQuery) async throws -> [TrafficConnectionRow] {
         lock.withLock {
             queries.append(query)
-            return answer(rows, to: query)
+            return answer(rows + records.map(Wire.row(of:)), to: query)
         }
     }
     func trafficGeoSummary(_ query: TrafficGeoSummaryQuery) async throws -> TrafficGeoSummary {
