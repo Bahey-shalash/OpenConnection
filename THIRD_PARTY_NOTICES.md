@@ -1,6 +1,6 @@
 # Third-party notices
 
-OpenConnection's own code is under the [MIT licence](LICENSE). It uses no third-party Swift packages. These data sets are not ours:
+OpenConnection's own code is under the [GNU General Public License, version 3](LICENSE) only. It uses no third-party Swift packages. These data sets are not ours:
 
 | What | Where | Licence |
 | --- | --- | --- |
@@ -13,5 +13,5 @@ An app that contains the DB-IP data must keep the line "IP Geolocation by DB-IP"
 of the app. The suggested ones come from StevenBlack, OISD, HaGeZi, Peter Lowe and Phishing Army.
 
 **Maps** in the app are Apple's and come through MapKit. The map visible in the pictures `docs/images/home-*` and `docs/images/map-*` belongs to Apple
-and its data providers. It is **not** under OpenConnection's MIT licence, and that licence gives you no right to reuse it. Apple's mark and the "Legal"
+and its data providers. It is **not** under OpenConnection's licence, the GPLv3, and that licence gives you no right to reuse it. Apple's mark and the "Legal"
 link in these pictures must stay visible.

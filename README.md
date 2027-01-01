@@ -12,7 +12,7 @@
   ![Apple silicon](https://img.shields.io/badge/Apple%20silicon-arm64-1B3056)
   ![Swift 6](https://img.shields.io/badge/Swift-6-E3242B)
   ![No third-party packages](https://img.shields.io/badge/third--party%20packages-0-E3242B)
-  ![MIT licence](https://img.shields.io/badge/licence-MIT-1B3056)
+  ![GPLv3 licence](https://img.shields.io/badge/licence-GPLv3-1B3056)
 
   [What it does](#what-it-does) · [Memory](#made-to-run-all-day) · [Get it running](#get-it-running) · [How it works](#how-it-works) · [Privacy](#what-leaves-your-mac) · [Know the limits](#know-the-limits)
 </div>
@@ -31,7 +31,7 @@ puts all of it on a map, says it in plain words, and gives you one simple choice
 It works in the background. Set it up once, close the window, and the octopus in your menu bar tells you by its face how things are.
 
 - **No account, no telemetry, no servers of ours.** Everything stays on your Mac.
-- **Nothing to pay, nothing locked.** Every feature is in this repository, under the MIT licence.
+- **Nothing to pay, nothing locked.** Every feature is in this repository, free and open source under the GPLv3.
 - **Native through and through.** SwiftUI and Apple's own frameworks, with no third-party packages at all.
 - **English and German**, light and dark, with VoiceOver and full keyboard use in mind.
 
@@ -449,9 +449,17 @@ Ideas, bug reports and pull requests are welcome. Start with [CONTRIBUTING.md](C
 
 ## Credits and licence
 
-OpenConnection is released under the [MIT licence](LICENSE).
+Copyright © 2026-2027 Bahey Shalash. OpenConnection is free and open source under the [GNU General Public License, version 3](LICENSE) only
+(GPL-3.0-only).
 
-- The map in the pictures and in the app belongs to Apple and its data providers. It is not covered by the MIT licence.
+- You may use it for anything, study it, change it and pass it on. If you pass it on, changed or not, the people who get it must get the source
+  code too, under the same licence.
+- Want to use the code in a closed product? Ask for a separate licence by opening an
+  [issue](https://github.com/Bahey-shalash/OpenConnection/issues/new/choose).
+
+Not everything you see is ours:
+
+- The map in the pictures and in the app belongs to Apple and its data providers. It is not covered by OpenConnection's licence.
 - Locations: [IP Geolocation by DB-IP](https://db-ip.com), CC BY 4.0.
 - Domain endings: the [Public Suffix List](https://publicsuffix.org), MPL 2.0.
 - The online lists belong to their authors and are downloaded from them, never copied into this project.

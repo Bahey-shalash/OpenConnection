@@ -29,4 +29,13 @@ A few things we hold on to:
 - **A decision about a connection has a test**, and its behaviour has a line in [invariants.md](docs/standards/invariants.md).
 - **No third-party packages**, and no connection that is not listed in [privacy.md](docs/privacy.md).
 
-What is still open: [open-items.md](docs/standards/open-items.md). By contributing you agree that your work is published under the [MIT licence](LICENSE).
+What is still open: [open-items.md](docs/standards/open-items.md).
+
+## The licence of your work
+
+By contributing you agree to two things:
+
+1. Your work is published under the [GNU General Public License, version 3](LICENSE), like the rest of OpenConnection.
+2. Bahey Shalash may also license it to others under different terms, for example to someone who wants to use the code in a closed product.
+
+It stays your work, and you can use it elsewhere as you like. If you don't want the second point, please don't send code. An issue is just as welcome.
