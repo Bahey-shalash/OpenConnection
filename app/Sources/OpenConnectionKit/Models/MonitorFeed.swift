@@ -44,6 +44,8 @@ import PolicyWire
     /// Display preferences live in `AppSettings.Monitor`, so the Monitor pane in Settings and the window stay one state. What a fetch asks
     /// the service for depends on them.
     public var readPreferences: () -> AppSettings.Monitor = { AppSettings.Monitor() }
+    /// The Map's filter and search, which leave only part of the list on screen.
+    var readNarrowing: () -> (filter: MonitorFilter, search: String) = { (.all, "") }
     /// Which rules belong to blocklists, so blocked connections can be counted apart from other denials.
     var listedRules: () -> ListedRules = { ListedRules() }
     /// Receives rule IDs that decided connections (local history only; the service counts usage itself).
@@ -164,8 +166,9 @@ import PolicyWire
             async let recentSeries = traffic.series(MonitorAggregator.seriesQuery(range: .fiveMinutes, now: now))
             async let daySeries = traffic.series(MonitorAggregator.seriesQuery(range: .day, now: now))
             let (r, o, s, rs, ds) = try await (rows, overview, series, recentSeries, daySeries)
+            let older = try await NarrowedList.behindTheCut(r, like: query, narrowing: readNarrowing(), from: traffic)
             guard before == hides else { return }
-            await adopt(rows: r, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
+            await adopt(rows: r, older: older, overview: o, series: s, recent: rs, day: ds, from: traffic, now: now, mayReuse: !busy)
         } catch {
             recent = []
             failed(error)
@@ -221,8 +224,8 @@ import PolicyWire
     }
     /// A full fetch came back: fills everything the views read from it.
     private func adopt(
-        rows: [TrafficConnectionRow], overview: TrafficOverview, series: [TrafficSeriesPoint], recent recentSeries: [TrafficSeriesPoint],
-        day daySeries: [TrafficSeriesPoint], from traffic: any TrafficSource, now: Date, mayReuse: Bool
+        rows: [TrafficConnectionRow], older: [TrafficConnectionRow], overview: TrafficOverview, series: [TrafficSeriesPoint],
+        recent recentSeries: [TrafficSeriesPoint], day daySeries: [TrafficSeriesPoint], from traffic: any TrafficSource, now: Date, mayReuse: Bool
     ) async {
         recent = MonitorAggregator.chart(recentSeries)
         var day = DailySummary()
@@ -231,9 +234,11 @@ import PolicyWire
             day.received += p.totals.bytesIn
             day.denied += Int(p.totals.denied)
         }
-        take(rows.map(MonitorConnection.init(traffic:)))
+        let newest = rows.map(MonitorConnection.init(traffic:))
+        take(older.isEmpty ? newest : (newest + older.map(MonitorConnection.init(traffic:))).sorted { $0.lastSeen > $1.lastSeen })
         connectionsReadAt = now
-        onConnections?(connections)
+        // Only the newest: what was fetched for the page's sake is no news.
+        onConnections?(newest)
         // Written once: a day without its blocked count first would be two changes for the views, even with the same numbers as before.
         let before = hides
         let blocked = await dayDenials(from: traffic, deniedInADay: day.denied, now: now, mayReuse: mayReuse)
@@ -366,5 +371,31 @@ import PolicyWire
             say(tr("This may not have been hidden. Refresh before you try again. (%@)", errorText(error)))
             if let source, trafficSource == nil, let s = try? await source.fetchHistory() { apply(s) }
         }
+    }
+}
+
+/// What lies behind the cut of the Map's list.
+@MainActor private enum NarrowedList {
+    /// The list is cut to the newest connections, and what it is narrowed to may be older than all of them: of hundreds blocked in a day the page
+    /// showed a handful. The service is asked for those by themselves, as far as its query can say what is wanted.
+    static func behindTheCut(
+        _ newest: [TrafficConnectionRow], like query: TrafficConnectionsQuery, narrowing: (filter: MonitorFilter, search: String),
+        from traffic: any TrafficSource
+    ) async throws -> [TrafficConnectionRow] {
+        guard newest.count >= query.limit else { return [] }
+        var wanted = query
+        switch narrowing.filter {
+        case .allowed: wanted.outcome = .allowed
+        case .denied: wanted.outcome = .denied
+        case .all, .incoming, .outgoing: break
+        }
+        var found = wanted.outcome == nil ? [] : try await traffic.connections(wanted)
+        let text = narrowing.search.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !text.isEmpty {
+            wanted.hostContains = text
+            found += try await traffic.connections(wanted)
+        }
+        var seen = Set(newest.map(\.connectionID))
+        return found.filter { seen.insert($0.connectionID).inserted }
     }
 }

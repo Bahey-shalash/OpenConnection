@@ -64,8 +64,14 @@ final class FakeTraffic: TrafficSource, @unchecked Sendable {
             return failure
         }
         if let f { throw f }
-        return rows
+        guard narrowsAndCuts else { return rows }
+        let wanted = rows.filter { row in
+            (query.outcome.map { row.outcome == $0 } ?? true) && (query.hostContains.map { row.host?.localizedCaseInsensitiveContains($0) ?? false } ?? true)
+        }
+        return Array(wanted.sorted { $0.lastSeen > $1.lastSeen }.dropFirst(query.offset).prefix(query.limit))
     }
+    /// Answers `connections` as the service does: what the query asks for, newest first, one page.
+    var narrowsAndCuts = false
     var seriesCalls = 0
     var seriesFailure: (any Error)?
     /// Periods start at multiples of their length, as the service's do, and not at the moment that was asked for.

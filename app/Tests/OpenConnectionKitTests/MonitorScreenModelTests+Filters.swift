@@ -152,3 +152,43 @@ extension MonitorScreenModelTests {
         #expect(model.records.isEmpty, "the pick still holds")
     }
 }
+
+/// The list holds the newest connections only, and a busy day has far more than that.
+@MainActor struct MonitorNarrowedCutListTests {
+    private func model() throws -> MonitorScreenModel {
+        let now = GeoMapFakes.now
+        let at = Int64(now.timeIntervalSince1970)
+        let model = MonitorScreenModel(clock: ManualClock(now: now))
+        let traffic = FakeTraffic()
+        traffic.narrowsAndCuts = true
+        traffic.rows = try (0..<1000).map { try FakeTraffic.row("new\($0)", process: "/bin/a", host: "a.example.com", domain: nil, lastSeen: at - 1) }
+        traffic.rows.append(
+            try FakeTraffic.row("old blocked", process: "/bin/b", host: "ads.example.net", domain: nil, outcome: .denied, lastSeen: at - 600))
+        traffic.rows.append(try FakeTraffic.row("old", process: "/bin/c", host: "quiet.example.org", domain: nil, lastSeen: at - 700))
+        model.feed.trafficSource = traffic
+        var prefs = AppSettings.Monitor()
+        prefs.range = .day
+        model.feed.readPreferences = { prefs }
+        return model
+    }
+
+    @Test("Denied shows the blocked connections that are older than the newest thousand")
+    func deniedReachesBehindTheCut() async throws {
+        let model = try model()
+        await model.refresh()
+        model.filter = .denied
+        await model.refresh()
+        #expect(model.records.map(\.id) == ["old blocked"])
+        model.filter = .all
+        await model.refresh()
+        #expect(model.records.count == 1000)
+    }
+
+    @Test("a search for a site finds it behind the newest thousand")
+    func siteSearchReachesBehindTheCut() async throws {
+        let model = try model()
+        model.search = "Quiet.example"
+        await model.refresh()
+        #expect(model.records.map(\.id) == ["old"])
+    }
+}

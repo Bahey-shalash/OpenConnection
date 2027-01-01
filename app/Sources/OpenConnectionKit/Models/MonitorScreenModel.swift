@@ -11,7 +11,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
 @MainActor @Observable public final class MonitorScreenModel {
     public let feed: MonitorFeed
     public var writePreferences: (AppSettings.Monitor) -> Void = { _ in }
-    public var filter: MonitorFilter = .all
+    public var filter: MonitorFilter = .all { didSet { if filter != oldValue { fetchBehindTheCut() } } }
     /// Only connections through iCloud Private Relay (the map's Private Relay pill).
     public var onlyPrivateRelay = false
     /// The world map and the places selected on it.
@@ -26,7 +26,7 @@ public enum MonitorCentre: Sendable { case map, log, none }
     public var mapOnHome = false
     /// Where this Mac is, for the map: a place set by hand, else the time zone.
     public let here = MyLocationProvider()
-    public var search = ""
+    public var search = "" { didSet { if search != oldValue { fetchBehindTheCut() } } }
     public var pendingHide: MonitorRow?
     #if OPENCONNECTION_DEVELOPMENT
         /// Fills the monitor with made-up connections, for the empty state's button. Set by the composition root.
@@ -43,6 +43,11 @@ public enum MonitorCentre: Sendable { case map, log, none }
         here.manual = { [unowned self] in self.myLocation }
         geo.narrowed = { [unowned self] in self.isNarrowed && !self.mapOnHome ? self.beforePlaces : nil }
         geo.isCut = { [feed] in feed.isCut }
+        feed.readNarrowing = { [unowned self] in (self.filter, self.search) }
+    }
+    /// A list that was cut does not hold everything it may now be narrowed to.
+    private func fetchBehindTheCut() {
+        if feed.isCut { Task { await refresh() } }
     }
 
     // MARK: preferences
