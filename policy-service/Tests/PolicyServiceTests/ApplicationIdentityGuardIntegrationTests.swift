@@ -214,6 +214,34 @@ struct ApplicationIdentityGuardIntegrationTests {
         #expect(rules.rule("other")?.priority == RulePriority.extraHigh, "another program's rule stays as it is")
     }
 
+    @Test("only an answer stores a requirement: seeing the program does not, nor does a rule made without a question")
+    func onlyAnAnswerStoresARequirement() async throws {
+        let programs = ScriptedPrograms()
+        let path = programs.build("some-app", variant: "v1")
+        let token = try programs.launch(path)
+        let guardian = try await makeGuard(programs)
+        let h = try await ServiceHarness.make(identityGuard: guardian, codeSigning: programs.signing)
+        defer { Task { await h.shutdown() } }
+        let provider = h.connectProvider()
+        let agent = h.connectAgent()
+        let first = try await h.admit(provider, address: "198.51.100.10", token: token)
+        #expect(await guardian.store.count == 0)
+        let answered = try await answerWithRule(h, agent, flow: first.id, path: path)
+        #expect(await guardian.store.count == 1)
+        _ = try await guardian.store.remove(key: ExecutableKey.key(forPath: path))
+        var rule = allowRule(for: path)
+        rule.id = "made-by-hand"
+        let change = ConfigurationChange(
+            expectedRevision: await h.configuration.snapshot().revision, operations: [.deleteRule(id: try #require(answered.ruleID)), .upsertRule(rule)])
+        let revision = try await h.configuration.apply(change).revision
+        _ = try await h.admit(provider, address: "198.51.100.11", token: token)
+        #expect(await guardian.store.count == 0)
+        _ = try await h.configuration.apply(ConfigurationChange(expectedRevision: revision, operations: [.deleteRule(id: rule.id)]))
+        let asked = try await h.admit(provider, address: "198.51.100.12", token: token)
+        _ = try await answerWithRule(h, agent, flow: asked.id, path: path)
+        #expect(await guardian.store.count == 1)
+    }
+
     @Test("disable identity check forgets the requirement and falls back to the ordinary prompt")
     func disableIdentityCheckForgetsTheRequirementAndFallsBackToTheOrdinaryPrompt() async throws {
         let programs = ScriptedPrograms()

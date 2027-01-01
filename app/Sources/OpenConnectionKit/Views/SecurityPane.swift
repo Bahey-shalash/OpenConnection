@@ -130,7 +130,11 @@ struct CodeRequirementsSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             if !mirror.isRemote {
-                Note("The background service remembers the signature of each app it has seen. Connect it to see the list.")
+                Note(
+                    """
+                    The background service remembers the signature of an app when you answer a question about it, unless the answer \
+                    counts only once. Connect it to see the list.
+                    """)
             } else {
                 if mirror.status.codeRequirements.isEmpty { Note("No app has been remembered yet.") }
                 ForEach(mirror.status.codeRequirements, id: \.key) { r in
@@ -150,7 +154,11 @@ struct CodeRequirementsSection: View {
                     Button("Refresh") { Task { await mirror.refreshCodeRequirements() } }
                     Spacer()
                 }
-                Note("Removing one stops the check for that app until you make another rule for it.")
+                Note(
+                    """
+                    Removing one stops the check for that app until you next answer a question about it. A rule you make \
+                    yourself does not bring it back.
+                    """)
             }
         }
         .confirmationDialog(

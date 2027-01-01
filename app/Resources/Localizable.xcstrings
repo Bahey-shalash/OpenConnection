@@ -1391,6 +1391,17 @@
         }
       }
     },
+    "Removing one stops the check for that app until you next answer a question about it. A rule you make yourself does not bring it back.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernen Sie einen Eintrag, wird diese App nicht mehr geprüft, bis Sie wieder eine Frage zu ihr beantworten. Eine Regel, die Sie selbst erstellen, bringt ihn nicht zurück."
+          }
+        }
+      }
+    },
     "Rules decide which apps may connect to which sites. Make one or answer a question.": {
       "extractionState": "manual",
       "localizations": {
@@ -1904,6 +1915,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ausgeschaltet und daher nicht blockiert"
+          }
+        }
+      }
+    },
+    "The background service remembers the signature of an app when you answer a question about it, unless the answer counts only once. Connect it to see the list.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Hintergrunddienst merkt sich die Signatur einer App, wenn Sie eine Frage zu ihr beantworten, außer die Antwort gilt nur einmal. Verbinden Sie ihn, um die Liste zu sehen."
           }
         }
       }
@@ -8386,17 +8408,6 @@
         }
       }
     },
-    "Removing one stops the check for that app until you make another rule for it.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Entfernen Sie einen Eintrag, wird diese App nicht mehr geprüft, bis Sie wieder eine Regel dafür erstellen."
-          }
-        }
-      }
-    },
     "Rename": {
       "extractionState": "manual",
       "localizations": {
@@ -9963,17 +9974,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Karte zeigt, wohin Verbindungen gingen, sobald der Hintergrunddienst verbunden ist."
-          }
-        }
-      }
-    },
-    "The background service remembers the signature of each app it has seen. Connect it to see the list.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Der Hintergrunddienst merkt sich die Signatur jeder App, die er gesehen hat. Verbinden Sie ihn, um die Liste zu sehen."
           }
         }
       }
