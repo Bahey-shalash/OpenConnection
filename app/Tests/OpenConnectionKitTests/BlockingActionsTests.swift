@@ -97,6 +97,16 @@ import Testing
         #expect(blocked == ["example.com"])
     }
 
+    @Test("only the sites that were really allowed are counted")
+    func onlyAllowedSitesAreCounted() throws {
+        try repository.blockSites(["one.example", "two.example"])
+        try repository.allowSite("there.example")
+        let page = BlockingPageState()
+        try changes(on: page).allowInstead(["one.example", "there.example", "198.51.100.7"])
+        #expect(history.said?.text == tr("%@ allowed", "one.example"))
+        #expect(page.problem?.contains("198.51.100.7") == true)
+    }
+
     @Test("the shipped lists come first, the others by name, and a removed list returns to its place")
     func listsKeepTheirPlace() throws {
         for name in ["Trackers", "ads"] { _ = try repository.addGroup(name: name, isBlocklist: true) }

@@ -45,8 +45,9 @@ import PolicyCore
     /// Sites moved to "Allowed Anyway".
     func allowInstead(_ names: [String]) {
         var result: (allowed: [String], addresses: [String]) = ([], [])
-        let saying = names.count == 1 ? tr("%@ allowed", names[0]) : tr("%lld sites allowed", count: names.count)
-        guard act(tr("Allow Site"), saying: saying, { result = try repository.allowInstead(names) }) else { return }
+        // Addresses, and sites that are allowed already, stay as they are.
+        func saying() -> String { result.allowed.count == 1 ? tr("%@ allowed", result.allowed[0]) : tr("%lld sites allowed", count: result.allowed.count) }
+        guard act(tr("Allow Site"), telling: saying, { result = try repository.allowInstead(names) }) else { return }
         showAllowed(names)
         if !result.addresses.isEmpty { page.problem = tr("A list cannot leave out an address: %@", result.addresses.joined(separator: ", ")) }
     }

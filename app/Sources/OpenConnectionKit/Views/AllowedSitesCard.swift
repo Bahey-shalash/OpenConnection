@@ -18,16 +18,18 @@ struct AllowedSitesCard: View {
         self.add = add
     }
     private var locked: Bool { settingsStore.editingLocked }
+    /// Without a blocklist there is nothing to leave a site out of.
+    private var cannotAdd: Bool { locked || repository.blocklists.isEmpty }
 
     var body: some View {
         let sites = repository.allowedSites
         return PageCard("Allowed Anyway") {
-            Button("Add…", action: add).disabled(locked || repository.blocklists.isEmpty).named(tr("Add…"), for: tr("Allowed Anyway"))
+            Button("Add…", action: add).disabled(cannotAdd).named(tr("Add…"), for: tr("Allowed Anyway"))
         } content: {
             if sites.isEmpty { EmptyRow("A list can block a site by mistake. Allow it here, and the lists leave it alone. Your own rules still count.") }
             ForEach(sites) { siteLine($0) }
         }
-        .takes("Allow Anyway", accepting: [.site], own: .allowed, isOff: locked) { items in
+        .takes("Allow Anyway", accepting: [.site], own: .allowed, isOff: cannotAdd) { items in
             let names = items.flatMap(\.sites).compactMap(SiteEntry.host)
             changes.allowInstead(names)
         }
