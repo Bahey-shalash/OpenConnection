@@ -15,16 +15,19 @@ extension TemporaryVerdictRanking {
     func replaced(by verdict: Rule) -> [Rule] {
         // A rule of one profile takes nothing away that holds in every profile.
         guard verdict.profileID == nil else { return [] }
-        let subject = verdict.process?.path.map(subject)
+        let subject = verdict.process.map { self.subject(path(of: $0)) }
+        let helper = verdict.helper.map { self.subject(path(of: $0)) }
+        // Through the same helper, or neither through one.
+        func isThroughTheSame(_ old: Rule) -> Bool { helper.map { $0.isNamed(by: old.helper) } ?? (old.helper == nil) }
         return rules.individual.filter { old in
             guard old.presentation == nil, old.enabled != false, old.groupID == nil, old.profileID == nil,
                 old.userID == nil || old.userID == getuid(), subject.map({ $0.isNamed(by: old.process) }) ?? (old.process == nil)
             else { return false }
             let isTimer = old.lifetime != nil && old.id.hasPrefix(TemporaryVerdicts.originPrefix)
             if let end = verdict.lifetime { guard isTimer, Self.ends(old.lifetime, noLaterThan: end) else { return false } }
-            if old.action == verdict.action { return Self.saysTheSame(old, verdict, asTimer: isTimer) }
+            if old.action == verdict.action { return isThroughTheSame(old) && Self.saysTheSame(old, verdict, asTimer: isTimer) }
             if verdict.action == .deny, verdict.destination == nil, verdict.helper == nil, isTimer, old.direction != .incoming { return true }
-            guard (old.helper == nil) == (verdict.helper == nil), AppSubject.isSame(old.helper?.path, verdict.helper?.path) else { return false }
+            guard isThroughTheSame(old) else { return false }
             if let place = verdict.destination {
                 return old.destination == place && old.direction != .incoming && old.ports == nil && old.transport == nil && old.protocolNumber == nil
             }
@@ -33,13 +36,16 @@ extension TemporaryVerdictRanking {
             return AppStanding.coversWholeApp(whole)
         }
     }
-    /// The same program, place and everything else, for good in the same words: a rule that names the program more closely says less. A verdict
-    /// with an end may have been narrowed to fit under other rules, and is still the same choice made before.
+    /// The same program, place and everything else. For good, a rule that holds the program to a signature this one does not is kept: it says
+    /// less. A verdict with an end may have been narrowed to fit under other rules, and is still the same choice made before.
     private static func saysTheSame(_ old: Rule, _ verdict: Rule, asTimer: Bool) -> Bool {
-        let isNamedAlike = asTimer || old.process == verdict.process && old.helper == verdict.helper
-        return isNamedAlike && (old.helper == nil) == (verdict.helper == nil) && AppSubject.isSame(old.helper?.path, verdict.helper?.path)
-            && old.destination == verdict.destination && (old.direction == nil || old.direction == verdict.direction || asTimer && verdict.direction == nil)
+        let isNamedAlike = asTimer || isNoCloser(old.process, than: verdict.process) && isNoCloser(old.helper, than: verdict.helper)
+        return isNamedAlike && old.destination == verdict.destination
+            && (old.direction == nil || old.direction == verdict.direction || asTimer && verdict.direction == nil)
             && old.ports == nil && old.transport == nil && old.protocolNumber == nil
+    }
+    private static func isNoCloser(_ old: IdentityPattern?, than new: IdentityPattern?) -> Bool {
+        old == new || old?.codeIdentifier == nil && old?.teamIdentifier == nil
     }
     private static func ends(_ old: Lifetime?, noLaterThan new: Lifetime) -> Bool {
         guard let old, old.kind == new.kind else { return false }

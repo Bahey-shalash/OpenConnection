@@ -55,6 +55,10 @@ private struct Claim {
 @MainActor private struct RandomWorld {
     private static let programs = ["/bin/app", "/usr/bin/tool"]
     private static let helper = "/usr/bin/ssh"
+    /// One program is signed by a developer, so verdicts and some rules name it by that and not by its path.
+    private static let signed = "/usr/bin/tool"
+    private static let signature = CodeSignatureInfo(identifier: "com.example.tool", teamIdentifier: "ABCDE12345")
+    private static func read(_ path: String) -> CodeSignatureInfo? { path == signed ? signature : nil }
     private static let hosts = ["mail.example.com", "www.example.com", "example.com", "ads.other.net"]
     private static let addresses = ["203.0.113.4", "192.168.1.5"]
     private static let ports: [UInt16] = [443, 993, 5000]
@@ -71,7 +75,7 @@ private struct Claim {
         store = makeStore(clock)
         verdicts = TemporaryVerdicts(store: store)
         verdicts.loginSessionID = { "s1" }
-        verdicts.readSignature = { _ in nil }
+        verdicts.readSignature = Self.read
         history = ChangeHistory(repository: store.repository, clock: clock)
         try store.repository.addProfile(Profile(id: "work", name: "Work", mode: .interactive))
         try addLists()
@@ -94,6 +98,9 @@ private struct Claim {
     private mutating func addRule() throws {
         var rule = Rule(id: UUID().uuidString, action: dice.one([.allow, .deny]), priority: dice.one([0, 0, 0, 1, 2]))
         rule.process = dice.chance(85) ? IdentityPattern(path: dice.one(Self.programs)) : nil
+        if rule.process?.path == Self.signed, dice.chance(40) {
+            rule.process = IdentityPattern(codeIdentifier: "com.example.tool", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
+        }
         if rule.process != nil, dice.chance(15) { rule.helper = IdentityPattern(path: Self.helper) }
         switch Int.random(in: 0..<4, using: &dice) {
         case 0 where rule.process != nil: break
@@ -135,7 +142,9 @@ private struct Claim {
         // History's actions switch on a rule that says just what they would add, and its Block is for every profile, so it takes away what one of
         // them allowed at the same place.
         let isTheSame = { (rule: Rule) in
-            guard kind == 7, rule.process?.path == claim.program, rule.destination?.value == claim.title else { return false }
+            guard kind == 7, rule.process?.path == claim.program || rule.process?.path == nil && claim.program == Self.signed,
+                rule.destination?.value == claim.title
+            else { return false }
             return rule.enabled == false && rule.action == claim.action || rule.profileID != nil && rule.action == .allow && claim.action == .deny
         }
         if kept.contains(where: { store.repository.rule($0.id) != $0 && !isTheSame($0) }) { problems.append("kind \(kind) changed a rule that is not its own") }
@@ -230,14 +239,18 @@ private struct Claim {
         claim.outgoingOnly = true
         let click: @MainActor () -> Bool = { [history, store] in
             (try? history.perform("click") {
-                if action == .allow { try store.repository.allow(record, inProfile: nil) } else { try store.repository.blockForProgram(record) }
+                if action == .allow {
+                    try store.repository.allow(record, inProfile: nil, readSignature: Self.read)
+                } else {
+                    try store.repository.blockForProgram(record, readSignature: Self.read)
+                }
             }) != nil
         }
         return (claim, click(), { _ = click() })
     }
 
     private static func described(_ rule: Rule) -> String {
-        let who = [rule.process?.path, rule.helper?.path].map { $0 ?? "*" }.joined(separator: " via ")
+        let who = [rule.process.map { $0.path ?? "signed" }, rule.helper?.path].map { $0 ?? "*" }.joined(separator: " via ")
         let place = rule.destination?.value ?? "*"
         let narrowed = [rule.direction?.rawValue, rule.transport?.rawValue, rule.ports?.first.map { "\($0.lower)" }].compactMap { $0 }
         return "\(rule.action) \(rule.priority ?? 0) \(who) \(place) \(narrowed) \(rule.groupID ?? "") \(rule.userID.map(String.init) ?? "")"
@@ -283,8 +296,12 @@ private struct Claim {
         return asked.compactMap { c in
             // Allowing a whole program lifts no list.
             if claim.action == .allow, claim.level == .process, c.host.map(isListed) == true || isListed(c.remoteAddress) { return nil }
+            let signature = Self.read(c.processPath)
+            let process = ProcessIdentity(
+                path: c.processPath, codeIdentifier: signature?.identifier, teamIdentifier: signature?.teamIdentifier,
+                signatureTrusted: signature.map { _ in true })
             var flow = Flow(
-                id: "f", process: ProcessIdentity(path: c.processPath), userID: getuid(), direction: c.direction == .incoming ? .incoming : .outgoing,
+                id: "f", process: process, userID: getuid(), direction: c.direction == .incoming ? .incoming : .outgoing,
                 transport: c.transport == "udp" ? .udp : .tcp, remoteAddress: c.remoteAddress,
                 remotePort: c.direction == .incoming ? 50_000 : c.remotePort, timestamp: store.now)
             if c.direction == .incoming { flow.localPort = c.remotePort }

@@ -24,7 +24,7 @@ extension TemporaryVerdictRanking {
     func question(about verdict: Rule, _ connections: [MonitorConnection], aiming: Bool, lists asksLists: Bool, without replaced: Set<String> = [])
         -> (probes: [Probe], rules: [Rule], isWhole: Bool)
     {
-        let paths = verdict.process?.path.map { [$0] } ?? Set(connections.map(\.processPath)).sorted()
+        let paths = verdict.process.map { [path(of: $0)] } ?? Set(connections.map(\.processPath)).sorted()
         let programs = paths.map(identity)
         let individual = rules.individual
         var others = individual.filter { old in
@@ -92,7 +92,7 @@ extension TemporaryVerdictRanking {
     /// Nil for a connection that the click does not reach: another helper's on a row "App via helper", and an incoming one of an action that is
     /// only about what goes out.
     private func probe(of c: MonitorConnection, under verdict: Rule) -> Probe? {
-        guard !c.remoteAddress.isEmpty, verdict.helper == nil || AppSubject.isSame(c.via, verdict.helper?.path),
+        guard !c.remoteAddress.isEmpty, verdict.helper == nil || AppSubject.isSame(c.via, verdict.helper.map { path(of: $0) }),
             verdict.direction == nil || verdict.direction == (c.direction == .incoming ? .incoming : .outgoing)
         else { return nil }
         let isAddress = IPAddressSyntax.isValid(c.remoteAddress)
@@ -112,7 +112,7 @@ extension TemporaryVerdictRanking {
 
     /// A connection to the place clicked, about which nothing else is known.
     private func place(of verdict: Rule, from path: String, user: UInt32) -> Probe {
-        var probe = Probe(path: path, via: verdict.helper?.path, user: user)
+        var probe = Probe(path: path, via: verdict.helper.map { self.path(of: $0) }, user: user)
         probe.direction = verdict.direction ?? .outgoing
         let value = verdict.destination?.value ?? ""
         switch verdict.destination?.kind {
@@ -128,8 +128,9 @@ extension TemporaryVerdictRanking {
     private func scoped(_ other: Rule, under verdict: Rule, _ paths: [String], _ users: [UInt32]) -> [Probe] {
         guard other.userID.map(users.contains) != false, verdict.direction == nil || other.direction == nil || verdict.direction == other.direction
         else { return [] }
-        if let theirs = other.helper, let own = verdict.helper?.path, !Self.couldName(theirs, identity(own)) { return [] }
-        let via = verdict.helper?.path ?? other.helper.map { path(of: $0) }
+        let own = verdict.helper.map { path(of: $0) }
+        if let theirs = other.helper, let own, !Self.couldName(theirs, identity(own)) { return [] }
+        let via = own ?? other.helper.map { path(of: $0) }
         var programs = paths
         if verdict.process == nil { programs = other.process.map { [path(of: $0)] } ?? (paths.isEmpty ? ["/a-new-program"] : paths) }
         // A rule for both directions is asked in both.
@@ -199,9 +200,9 @@ extension TemporaryVerdictRanking {
 
     // MARK: programs
 
-    /// The path of the program a pattern names, or one made up for a signature alone.
-    private func path(of pattern: IdentityPattern) -> String {
-        if let path = pattern.path { return path }
+    /// The path of the program a pattern names. For a signature alone that of the one clicked that has it, else one made up.
+    func path(of pattern: IdentityPattern) -> String {
+        if let path = pattern.path ?? programs.first(where: { Self.couldName(pattern, identity($0)) }) { return path }
         let made = "/signed/\(pattern.teamIdentifier ?? "-")/\(pattern.codeIdentifier ?? "-")"
         var identity = identity(made)
         (identity.codeIdentifier, identity.teamIdentifier) = (pattern.codeIdentifier, pattern.teamIdentifier)

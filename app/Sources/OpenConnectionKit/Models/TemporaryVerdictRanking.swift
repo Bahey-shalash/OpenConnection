@@ -10,6 +10,8 @@ struct TemporaryVerdictRanking {
     var lists: Set<String>
     var profileID: String?
     var now: Date
+    /// The paths of the programs and helpers that were clicked, by which a rule that names one by its signature is known as theirs.
+    var programs: [String] = []
     /// Reads a program's signature, by which some rules name it.
     var readSignature: (String) -> CodeSignatureInfo?
     var work = Work()
@@ -35,7 +37,9 @@ struct TemporaryVerdictRanking {
         let (add, isProven) = rank(verdict, over: connections, without: Set(remove))
         var closes: AppSubject?
         // "Blocked" has to mean blocked: the places of a program that is blocked for good do not stay open.
-        if add.lifetime == nil, add.action == .deny, add.destination == nil, add.helper == nil, let path = add.process?.path { closes = subject(path) }
+        if add.lifetime == nil, add.action == .deny, add.destination == nil, add.helper == nil, let process = add.process {
+            closes = subject(path(of: process))
+        }
         return Change(add: add, remove: remove, closes: closes, isProven: isProven)
     }
 
@@ -173,14 +177,16 @@ struct TemporaryVerdictRanking {
     private func namings(of rule: Rule, beside others: [Rule]) -> (named: [Rule], copied: [Rule]) {
         var named = [rule]
         var copied: [Rule] = []
+        let clicked = rule.process.map { path(of: $0) }
+        let via = rule.helper.map { path(of: $0) }
         for other in others where other.action != rule.action && other.presentation == nil {
             var shaped = rule
-            if var process = other.process, let path = rule.process?.path {
-                process.path = path
+            if var process = other.process, let clicked {
+                process.path = clicked
                 shaped.process = process
             }
-            if var helper = other.helper, let path = rule.helper?.path, AppSubject.isSame(helper.path ?? path, path) {
-                helper.path = path
+            if var helper = other.helper, let via, AppSubject.isSame(helper.path ?? via, via) {
+                helper.path = via
                 shaped.helper = helper
             }
             if !named.contains(shaped) { named.append(shaped) }

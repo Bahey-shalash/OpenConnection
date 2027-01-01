@@ -98,11 +98,19 @@ extension RuleRepository {
         return a.value?.lowercased() == b.value?.lowercased()
     }
 
-    /// The rules that oppose each other for one program and server: ungrouped, naming only that program's path and that destination.
-    private static func pair(_ record: DestinationRecord, _ target: Destination) -> (Rule) -> Bool {
+    /// The rules that oppose each other for one program and server: ungrouped, naming only that program, by its path or its signature, and that
+    /// destination. The signature is read only for a rule that names one.
+    private static func pair(
+        _ record: DestinationRecord, _ target: Destination,
+        readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+    ) -> (Rule) -> Bool {
         { r in
-            r.presentation == nil && r.groupID == nil && AppSubject.isSame(r.process?.path, record.processPath) && r.process?.codeIdentifier == nil
-                && same(r.destination, target) && r.ports == nil && r.helper == nil
+            guard r.presentation == nil, r.groupID == nil, same(r.destination, target), r.ports == nil, r.helper == nil, let process = r.process else {
+                return false
+            }
+            if process.codeIdentifier == nil { return AppSubject.isSame(process.path, record.processPath) }
+            let signed = AppSubject(path: record.processPath, signature: readSignature(record.processPath)).pattern(pathOnly: false)
+            return signed.path == nil && process == signed
         }
     }
 
@@ -256,32 +264,38 @@ extension RuleRepository {
     }
 
     /// Denies one program's connections to one server, in every profile. Allow rules this list made for the same pair are removed so the block holds.
-    @discardableResult public func blockForProgram(_ record: DestinationRecord) throws -> Rule {
+    @discardableResult public func blockForProgram(
+        _ record: DestinationRecord, readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+    ) throws -> Rule {
         try guardEditing()
         let target = Self.exactDestination(record.destination)
-        let pair = Self.pair(record, target)
+        let pair = Self.pair(record, target, readSignature: readSignature)
         let opposing = rules.filter { $0.action == .allow && $0.enabled != false && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id)
         let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) }
-        return try decide(Self.rule(.deny, record, target), for: record, existing: existing, removing: opposing)
+        let rule = rule(.deny, record, target, readSignature: readSignature)
+        return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
     }
 
     /// Lets one program reach one server. With a profile it applies only while that profile is active; without, in every profile (and a block
     /// made by `blockForProgram` for the pair is removed). Its priority is at least High, so it overrides blocklists.
-    @discardableResult public func allow(_ record: DestinationRecord, inProfile profileID: String?) throws -> Rule {
+    @discardableResult public func allow(
+        _ record: DestinationRecord, inProfile profileID: String?,
+        readSignature: @escaping (String) -> CodeSignatureInfo? = { CodeSignatureInfo.read(path: $0) }
+    ) throws -> Rule {
         try guardEditing()
         if let profileID, !profiles.contains(where: { $0.id == profileID }) { throw StoreError.notFound }
         let target = Self.exactDestination(record.destination)
-        let pair = Self.pair(record, target)
+        let pair = Self.pair(record, target, readSignature: readSignature)
         let opposing =
             profileID == nil
             ? rules.filter { $0.action == .deny && $0.enabled != false && $0.profileID == nil && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id) : []
         let existing = rules.first {
             $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
         }
-        var rule = Self.rule(.allow, record, target)
+        var rule = rule(.allow, record, target, readSignature: readSignature)
         rule.priority = Self.destinationAllowPriority
         rule.profileID = profileID
-        return try decide(rule, for: record, existing: existing, removing: opposing)
+        return try decide(rule, for: record, existing: existing, removing: opposing, readSignature: readSignature)
     }
 
     /// About what this person's programs send: only such a rule is an action's to take away.
@@ -291,9 +305,11 @@ extension RuleRepository {
         isAboutWhatGoesOut(r) && r.lifetime == nil && r.transport == nil && r.protocolNumber == nil
     }
 
-    private static func rule(_ action: Action, _ record: DestinationRecord, _ target: Destination) -> Rule {
+    private func rule(
+        _ action: Action, _ record: DestinationRecord, _ target: Destination, readSignature: (String) -> CodeSignatureInfo?
+    ) -> Rule {
         var rule = Rule(id: UUID().uuidString, action: action, priority: RulePriority.regular, destination: target)
-        rule.process = IdentityPattern(path: record.processPath)
+        rule.process = pattern(of: record.processPath, readSignature: readSignature)
         rule.direction = .outgoing
         rule.notes = "Created from History: \(record.processName) to \(record.destination)."
         return rule
@@ -301,10 +317,16 @@ extension RuleRepository {
 
     /// Ranks `rule` against the rules in force, as the menu bar and the Map do, and saves it, or `existing` at that rank where there is one.
     /// Says so when a rule that is not this action's to touch still decides.
-    private func decide(_ rule: Rule, for record: DestinationRecord, existing: Rule?, removing: [String]) throws -> Rule {
+    private func decide(
+        _ rule: Rule, for record: DestinationRecord, existing: Rule?, removing: [String], readSignature: @escaping (String) -> CodeSignatureInfo?
+    ) throws -> Rule {
         let profile = rule.profileID ?? activeProfileID
         let connections = Self.connections(of: record, at: now)
-        func ranking() -> TemporaryVerdictRanking? { self.ranking(inProfile: profile) { CodeSignatureInfo.read(path: $0) } }
+        func ranking() -> TemporaryVerdictRanking? {
+            var ranking = self.ranking(inProfile: profile, readSignature: readSignature)
+            ranking?.programs = [record.processPath]
+            return ranking
+        }
         let change = ranking()?.change(for: rule, over: connections, removing: removing, keeping: existing?.id)
         let ranked = change?.add ?? rule
         var kept = ranked

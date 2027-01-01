@@ -282,7 +282,7 @@ extension TemporaryVerdictsTests {
         for action in [Action.deny, .allow, .deny, .allow, .deny, .allow] {
             #expect(v.apply(action: action, connections: [c], level: .host, title: "files.example.org", duration: .permanent))
             #expect(try verdict(toolFlow(to: "files.example.org", store), store) == action)
-            let own = store.rules.individual.filter { $0.process?.path == tool }
+            let own = store.rules.individual.filter { $0.destination?.value == "files.example.org" }
             #expect(own.map(\.priority) == [0])
         }
     }
@@ -306,6 +306,8 @@ extension TemporaryVerdictsTests {
         let group = try store.addGroup(name: "Mine", isBlocklist: false)
         var block = place(.deny, "files.example.org", priority: 2, id: "group-block")
         block.groupID = group.id
+        // Named as the verdict names it: else the verdict names it more closely and wins.
+        block.process = IdentityPattern(codeIdentifier: "com.example.tool", teamIdentifier: "ABCDE12345", requireTrustedSignature: true)
         try store.add(block)
         let c = decided(by: "group-block", host: "files.example.org")
         #expect(!v.apply(action: .allow, connections: [c], level: .host, title: "files.example.org", duration: .permanent))

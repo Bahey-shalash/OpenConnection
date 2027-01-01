@@ -78,10 +78,10 @@ public struct Allowance: Equatable, Sendable {
         let place = c.host.map { Destination(.host, $0) } ?? Destination(.ip, c.remoteAddress)
         let now = store.now
         let rules = store.rules.individual.filter { r in
-            r.action == .allow && r.presentation == nil && r.destination == place
-                && AppSubject.isSame(r.process?.path, c.processPath) && (r.helper == nil || AppSubject.isSame(r.helper?.path, c.via)) && r.enabled != false
+            r.action == .allow && r.presentation == nil && r.destination == place && r.enabled != false
                 && r.ports == nil && r.lifetime?.hasExpired(at: now) != true
                 && repository.metadata(for: r.id).createdAt >= c.lastSeen
+                && isNamed(c.processPath, by: r.process) && (r.helper == nil || c.via.map { isNamed($0, by: r.helper) } ?? false)
         }
         guard !rules.isEmpty else { return nil }
         let forGood = rules.contains { $0.lifetime?.deadline == nil }
@@ -98,10 +98,16 @@ public struct Allowance: Equatable, Sendable {
     /// The rule that blocks the whole app for now, if one does.
     public func block(of processPath: String) -> TemporaryVerdict? {
         let whole = store.rules.individual.filter {
-            $0.action == .deny && $0.destination == nil && AppSubject.isSame($0.process?.path, processPath) && $0.helper == nil
+            $0.action == .deny && $0.destination == nil && $0.helper == nil && isNamed(processPath, by: $0.process)
         }
         let ids = Set(whole.map(\.id))
         return active.first { ids.contains($0.id) }
+    }
+    /// The signature is read only for a rule that does not name a path.
+    private func isNamed(_ path: String, by pattern: IdentityPattern?) -> Bool {
+        if let named = pattern?.path, !AppSubject.isSame(named, path) { return false }
+        if pattern?.path != nil, pattern?.codeIdentifier == nil { return true }
+        return AppSubject(path: path, signature: readSignature(path)).isNamed(by: pattern)
     }
     static func title(_ r: Rule) -> String {
         var who = r.process.map { RuleSummary.processName($0) }
@@ -117,6 +123,15 @@ public struct Allowance: Equatable, Sendable {
 
     /// Ranks against the rules as they stand now.
     var ranking: TemporaryVerdictRanking? { store.repository.ranking(inProfile: store.activeProfileID, readSignature: readSignature) }
+    /// The same, knowing what was clicked.
+    private func ranking(for request: VerdictRequest) -> TemporaryVerdictRanking? {
+        var ranking = ranking
+        ranking?.programs = [request.program, request.via].compactMap { $0 } + request.connections.flatMap { [$0.processPath, $0.via].compactMap { $0 } }
+        return ranking
+    }
+    func draft(_ request: VerdictRequest) throws -> Rule {
+        try request.draft(at: store.now, session: loginSessionID) { store.repository.pattern(of: $0, readSignature: readSignature) }
+    }
     @discardableResult public func apply(action: Action, row: MonitorRow, in monitor: MonitorScreenModel, duration: VerdictDuration) -> Bool {
         let connections = monitor.records(for: row)
         // What the row stood for may have left the list while its menu was open. A row of one program still names it; for a server's own row
@@ -159,19 +174,20 @@ public struct Allowance: Equatable, Sendable {
     @discardableResult func apply(_ request: VerdictRequest) -> Bool {
         made = nil
         do {
-            var verdict = try request.draft(at: store.now, session: loginSessionID)
+            var verdict = try draft(request)
             // Only a rank above the regular one passes a list, and a long list of addresses may not be here to be asked.
             let isListed = request.isListed || request.connections.contains { store.repository.isOnBlocklist($0) }
             if isListed, verdict.action == .allow, verdict.destination?.kind == .ip {
                 verdict.priority = max(verdict.priority ?? RulePriority.regular, RulePriority.overridesBlocklist)
             }
-            let change = ranking?.change(for: verdict, over: request.connections) ?? TemporaryVerdictRanking.Change(add: verdict)
+            let change = ranking(for: request)?.change(for: verdict, over: request.connections) ?? TemporaryVerdictRanking.Change(add: verdict)
             // The new rule first: if it cannot be saved, the old decision still stands.
             _ = try store.add(change.add, approved: true)
             if !change.remove.isEmpty { try store.delete(ruleIDs: change.remove) }
             if let subject = change.closes { try store.repository.closePlaces(of: subject, comingInToo: true) }
-            if !change.isProven, let shortfall = ranking?.shortfall(of: change.add, for: request.connections) {
-                lastError = Self.problem(shortfall, change.add)
+            // Asked about what was clicked: the rule that was added may have had to be narrower than that.
+            if !change.isProven, let shortfall = ranking(for: request)?.shortfall(of: verdict, for: request.connections) {
+                lastError = Self.problem(shortfall, verdict, program: request.program)
                 return false
             }
             (lastError, made) = (nil, change.add.id)
@@ -183,7 +199,7 @@ public struct Allowance: Equatable, Sendable {
     }
     /// Whether an entry of a list names what is asked about, left out by an exception or not.
     func isNamedByList(_ request: VerdictRequest) -> Bool {
-        guard let ranking, let draft = try? request.draft(at: store.now, session: loginSessionID) else { return false }
+        guard let ranking = ranking(for: request), let draft = try? draft(request) else { return false }
         return ranking.isNamedByList(draft)
     }
     /// Whether no app still reaches a site that went on the person's own list, past it. `entry` is that list's.
@@ -191,7 +207,7 @@ public struct Allowance: Equatable, Sendable {
         var asked = entry
         asked.groupID = nil
         guard ranking?.isUnopposed(asked, for: []) != false else {
-            lastError = Self.problem(.rule, asked)
+            lastError = Self.problem(.rule, asked, program: nil)
             return false
         }
         (lastError, made) = (nil, entry.id)
@@ -199,8 +215,8 @@ public struct Allowance: Equatable, Sendable {
     }
     /// A choice of several parts holds only as a whole.
     func forgetChoice() { made = nil }
-    private static func problem(_ shortfall: TemporaryVerdictRanking.Shortfall, _ rule: Rule) -> String {
-        let who = rule.process?.path.map { AppName.ofProcess($0) } ?? rule.destination?.value ?? ""
+    private static func problem(_ shortfall: TemporaryVerdictRanking.Shortfall, _ rule: Rule, program: String?) -> String {
+        let who = program.map { AppName.ofProcess($0) } ?? rule.destination?.value ?? ""
         if shortfall == .lists { return tr("Sites on a blocklist stay blocked for %@.", who) }
         return rule.action == .allow ? tr("Another rule still blocks %@.", who) : tr("Another rule still allows %@.", who)
     }
@@ -210,14 +226,14 @@ public struct Allowance: Equatable, Sendable {
         made = nil
         do {
             try leaveOut(request)
-            guard let draft = try? request.draft(at: store.now, session: loginSessionID), let ranking else { return false }
+            guard let draft = try? draft(request), let ranking = ranking(for: request) else { return false }
             // The exception grants nothing, so what would be asked about is as it should be: only what still says no is left to answer.
             if ranking.isUnopposed(draft, for: request.connections) {
                 lastError = nil
                 return true
             }
             if request.program != nil { return apply(request) }
-            lastError = Self.problem(.rule, draft)
+            lastError = Self.problem(.rule, draft, program: request.program)
             return false
         } catch {
             lastError = errorText(error)

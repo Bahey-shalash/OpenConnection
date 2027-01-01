@@ -23,12 +23,12 @@ struct VerdictRequest {
         return level == .process || paths.count == 1 ? connections.first?.processPath : nil
     }
 
-    /// The rule as asked for, before it is ranked against the rules in force.
-    func draft(at now: Date, session: () -> String?) throws -> Rule {
+    /// The rule as asked for, before it is ranked against the rules in force. `naming` says how it names the program and its helper.
+    func draft(at now: Date, session: () -> String?, naming: (String) -> IdentityPattern = { IdentityPattern(path: $0) }) throws -> Rule {
         let priority = duration == .permanent ? RulePriority.regular : RulePriority.high
         var rule = Rule(id: TemporaryVerdicts.originPrefix + UUID().uuidString, action: action, priority: priority)
-        rule.process = program.map { IdentityPattern(path: $0) }
-        if let via, rule.process != nil { rule.helper = IdentityPattern(path: via) }
+        rule.process = program.map(naming)
+        if let via, rule.process != nil { rule.helper = naming(via) }
         switch level {
         case .process: break
         case .domain: rule.destination = Destination(.domain, title)
