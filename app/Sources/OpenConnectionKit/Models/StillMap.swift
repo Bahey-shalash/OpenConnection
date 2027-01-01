@@ -44,15 +44,25 @@ struct StillMapRequest: Codable, Equatable, Sendable {
 
 /// Which part of the world a still map shows.
 enum StillMapFrame {
-    /// MapKit never draws the world narrower than this many points.
+    /// MapKit never draws the world narrower than this many points, so a narrow map cannot show all of it.
     static let narrowestWorld: Double = 1_500
+    /// Asked for more than half of the world from west to east, MapKit draws a picture of half of it and does not say so. The pins then stood
+    /// beside their places.
+    static let widest: Double = MKMapRect.world.width / 2
+    /// Whether Apple prints the names of cities on a picture. It does where the whole world would be at least 2,048 points wide.
+    static func printsCities(_ rect: MKMapRect, on size: CGSize) -> Bool { Double(size.width) * MKMapRect.world.width / rect.width >= 2_000 }
+    /// `size`, or a smaller one of the same shape on which MapKit's narrowest world shows no more than a picture can.
+    static func room(on size: CGSize) -> CGSize {
+        let scale = min(1, narrowestWorld / 2 / max(1, Double(size.width)))
+        return CGSize(width: size.width * scale, height: size.height * scale)
+    }
 
     /// `rect` whole, in the shape of `size`, and no more of the world than MapKit would show there.
     static func rect(showing rect: MKMapRect, on size: CGSize) -> MKMapRect {
         guard size.width > 0, size.height > 0, rect.width > 0, rect.height > 0 else { return rect }
         let shape = Double(size.width / size.height)
         let world = MKMapRect.world
-        let widest = min(Double(size.width) * world.width / narrowestWorld, world.height * shape)
+        let widest = min(Double(size.width) * world.width / narrowestWorld, world.height * shape, Self.widest)
         let width = min(max(rect.width, rect.height * shape), widest)
         let height = width / shape
         // North and south of the world there is nothing. To the east and west it goes on.

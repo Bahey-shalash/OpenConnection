@@ -24,9 +24,10 @@ struct GeoLabelLayout {
     /// Where a name may go, the best side first. On a picture of the map, whose printed names cannot be asked to give way, that is over the
     /// printed one or nowhere: it stands there and says the same.
     var choices: [Side] = [.above, .below, .trailing, .leading]
+    /// The first pin gets its name wherever that lies, because it is the one that somebody just clicked.
+    var namesFirstAlways = true
 
-    /// Where the names go, for at most `limit` pins. `pins` come most important first; the first one always gets its name, because it is the
-    /// one that somebody just clicked.
+    /// Where the names go, for at most `limit` pins. `pins` come most important first.
     func sides(for pins: [Pin], among others: [CGRect], limit: Int) -> [String: Side] {
         var placed: [String: Side] = [:]
         var names: [CGRect] = []
@@ -41,7 +42,7 @@ struct GeoLabelLayout {
                     (side == .printed ? frame.contains(CGPoint(x: $0.midX, y: $0.midY)) : $0.intersects(frame)) && !$0.contains(pin.centre)
                 }
             }
-            guard let side = choices.first(where: isFree) ?? (pin.id == pins.first?.id ? choices.first : nil) else { continue }
+            guard let side = choices.first(where: isFree) ?? (namesFirstAlways && pin.id == pins.first?.id ? choices.first : nil) else { continue }
             placed[pin.id] = side
             names.append(Self.frame(of: pin, side: side))
         }
