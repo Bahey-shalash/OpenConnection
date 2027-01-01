@@ -121,11 +121,8 @@ import PolicyCore
         apply {
             let data = try BlocklistChanges.data(from: items)
             guard !data.isEmpty else { return }
-            var added = 0
-            try history.perform(tr("Add to This List")) {
-                for data in data { added += try repository.addEntries(data, to: id) }
-            }
-            history.say(tr("%lld sites added.", count: added), offersUndo: added > 0 && history.undoName == tr("Add to This List"))
+            let (added, rejected) = try history.perform(tr("Add to This List")) { try repository.addEntries(of: data, to: id) }
+            history.say(ImportNotice.added(added, rejected: rejected), offersUndo: added > 0 && history.undoName == tr("Add to This List"))
         }
     }
 }

@@ -384,6 +384,28 @@ extension RulesInteractionTests {
         #expect(repository.rules(inGroup: list.id).count == 3)
     }
 
+    @Test("what a blocklist cannot use of a drop is counted, and a useless file beside good ones takes nothing away")
+    func unusablePartsOfADropAreCounted() throws {
+        let list = try repository.addGroup(name: "Mine", isBlocklist: true)
+        let folder = try scratch.directory()
+        let files = try ["one.example.com\nhttps://two.example.com/path only\n", "no name here\n", "three.example.com\n"].enumerated().map { place, text in
+            let file = folder.appending(path: "\(place).txt")
+            try Data(text.utf8).write(to: file)
+            return Carried.file(file)
+        }
+        var problem: String?
+        let actions = RuleActions(
+            screen: screen, repository: repository, history: graph.history, item: .blocklist(list.id), report: { problem = $0 }, ask: { _ in }, showScope: { _ in }
+        )
+        actions.addSites(files, toBlocklist: list.id)
+        #expect(Set(repository.rules(inGroup: list.id).compactMap { $0.destination?.value }) == ["one.example.com", "three.example.com"])
+        #expect(graph.history.said?.text == ImportNotice.text(imported: 2, rejected: 2) && problem == nil)
+        graph.history.undo()
+        #expect(repository.rules(inGroup: list.id).isEmpty, "one step")
+        actions.addSites([files[1]], toBlocklist: list.id)
+        #expect(problem != nil)
+    }
+
     @Test("a list that is read from an address takes no drop")
     func aSubscribedListTakesNoDrop() throws {
         let list = try repository.addGroup(name: "Online", kind: .subscribed, isBlocklist: true, subscriptionURL: "https://example.org/list.txt")

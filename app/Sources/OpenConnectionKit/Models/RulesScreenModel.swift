@@ -393,4 +393,8 @@ enum ImportNotice {
             ? tr("Imported %lld entries.", count: imported)
             : tr("%@; skipped %@.", tr("Imported %lld entries", count: imported), tr("%lld invalid lines", count: rejected))
     }
+    /// The same for entries that joined the ones the list has.
+    static func added(_ new: Int, rejected: Int) -> String {
+        rejected == 0 ? tr("%lld sites added.", count: new) : text(imported: new, rejected: rejected)
+    }
 }
