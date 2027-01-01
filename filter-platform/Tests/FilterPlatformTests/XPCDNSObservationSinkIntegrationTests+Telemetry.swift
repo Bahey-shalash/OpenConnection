@@ -4,6 +4,7 @@ import Foundation
 import PolicyCore
 import PolicyService
 import PolicyWire
+import PortsTestSupport
 import ProcessIdentityBoundary
 import Synchronization
 import Testing
@@ -44,7 +45,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func collectorReporterAndSinkFeedTheServiceHub() async throws {
         let rig = try await hubRig()
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { sink.invalidate() }
         let collector = DNSTelemetryCollector()
         collector.setConfigured(primary: dot, secondary: dot2)
@@ -90,7 +91,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func longNamesDoNotKeepOtherLookupsOutOfTheLog() async throws {
         let rig = try await hubRig()
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: ManualClock())
         defer { sink.invalidate() }
         _ = try rig.hub.query(DNSLogFilter(), limit: 1, viewer: geteuid(), includeOthers: false)
         let odd = String(repeating: "\\001", count: 250)
@@ -109,10 +110,12 @@ extension XPCDNSObservationSinkIntegrationTests {
     func aQuestionCallsTheRunningProxy() async throws {
         let rig = try await hubRig(following: ServiceChangeHub())
         defer { rig.listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, requestTimeout: 2)
+        // Nothing here moves the clock, so the report was called for and did not come by itself.
+        let clock = ManualClock()
+        let sink = XPCDNSObservationSink(endpoint: rig.listener.listener.endpoint, daemonPin: rig.pin, clock: clock)
         defer { sink.invalidate() }
         let settings = DNSProxySettings(source: .system)
-        let graph = DNSProxyComposition.make(settings: settings, channel: sink, systemResolvers: nil, clock: SystemClock())
+        let graph = DNSProxyComposition.make(settings: settings, channel: sink, systemResolvers: nil, clock: clock)
         graph.watcher?.start()
         graph.reporter?.start()
         defer {
@@ -131,7 +134,7 @@ extension XPCDNSObservationSinkIntegrationTests {
             let push = try? WireCoding.decoder.decode(DNSPush.self, from: data)
             received.withLock { $0 = max($0, push?.metrics?.report?.summaryMetrics.queryCount ?? 0) }
         }
-        await until("the report arrives", limit: 1.5) { received.withLock { $0 } == 1 }
+        await until("the report arrives") { received.withLock { $0 } == 1 }
     }
 
     @Test("a wrong pin or a dead service returns nil without hanging the proxy")

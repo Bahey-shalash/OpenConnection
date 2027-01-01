@@ -21,7 +21,11 @@ import TrafficStats
 /// flow without an envelope writes to that log. The decision tables of the bridge are in `XPCDecisionBridgeIntegrationTests+FailOpen`
 /// and `XPCDecisionBridgeIntegrationTests+DenyModes`; the bridge's envelope and limit rules, which need no service, are in
 /// `XPCDecisionBridgeTests`.
-@Suite(.tags(.integration), .serialized)
+///
+/// A bridge here runs on a `ManualClock` unless its test is about a peer that never answers: on a busy Mac a round trip may take longer than
+/// any deadline, and a test would then see the deadline instead of the answer. An answer that got lost is a wait without end, which the
+/// time limit reports.
+@Suite(.tags(.integration), .serialized, .timeLimit(.minutes(1)))
 struct XPCDecisionBridgeIntegrationTests {
     let token: Data
     let identity: ResolvedProcessIdentity
@@ -44,7 +48,7 @@ struct XPCDecisionBridgeIntegrationTests {
         let bridge: XPCDecisionBridge
     }
     func fixture(
-        policy: Policy = Policy(rules: []), timeout: TimeInterval = 1, traffic: TrafficStatsHub? = nil, clock: any WallClock = SystemClock()
+        policy: Policy = Policy(rules: []), timeout: TimeInterval = 1, traffic: TrafficStatsHub? = nil, clock: any WallClock = ManualClock()
     ) throws -> Fixture {
         let coordinator = try PolicyCoordinator(policy: policy, observer: traffic)
         let listener = AuthenticatedProviderListener(listener: .anonymous(), pin: pin, coordinator: coordinator, traffic: traffic)
@@ -250,20 +254,24 @@ struct XPCDecisionBridgeIntegrationTests {
         #expect(entry.descriptor.historicalRuleID == "deny-test")
     }
 
-    /// Real time, on purpose: the bridge dates its own denial report with its clock, and the history refuses a report dated in the past,
-    /// so this one test cannot run on a `ManualClock`.
+    /// The bridge dates its own denial report with its clock, and the history refuses a report dated before the flow, so the clock shows the
+    /// live time when the deadline passes.
     @Test("an unanswered alert's denial reaches the history")
     func anUnansweredAlertsDenialReachesTheHistory() async throws {
         let history = try statistics()
-        let f = try fixture(timeout: 0.3, traffic: history)
+        let clock = ManualClock()
+        let f = try fixture(timeout: 0.3, traffic: history, clock: clock)
         defer {
             f.bridge.stop()
             f.listener.invalidate()
         }
         try await start(f.bridge)
         let input = claimedFlow(f.token)
-        let result = await decide(f.bridge, input)
-        #expect(result == .deny)
+        let decided = Task { await self.decide(f.bridge, input) }
+        await until("the service said that the question is open") { f.bridge.openQuestionCount == 1 }
+        clock.setWallClock(to: testObservedAt.addingTimeInterval(-0.3))
+        clock.advance(by: 0.3)
+        #expect(await decided.value == .deny)
         // The bridge reports this denial itself; the provider's own report that follows is a no-op.
         f.bridge.report(flowID: input.id, disposition: .deny, sent: 0, received: 0, closed: true, observedAt: testObservedAt)
         let entry = try await waitForClosedEntry(history, viewer: f.principal.userID)

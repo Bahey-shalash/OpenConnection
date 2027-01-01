@@ -137,7 +137,7 @@ extension XPCDecisionBridgeIntegrationTests {
     func flowsThatRunAlreadyAreAskedAboutOneByOne() async throws {
         let service = ScriptedProviderService()
         defer { service.invalidate() }
-        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin)
+        let bridge = try XPCDecisionBridge(endpoint: service.endpoint, daemonPin: pin, clock: ManualClock())
         defer { bridge.stop() }
         try await start(bridge)
         let answers = LockedBox<[FlowAnswer]>([])

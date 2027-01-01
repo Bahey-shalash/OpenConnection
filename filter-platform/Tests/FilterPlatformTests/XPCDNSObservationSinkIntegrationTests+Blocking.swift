@@ -38,7 +38,8 @@ extension XPCDNSObservationSinkIntegrationTests {
             listener: .anonymous(), pin: pin, coordinator: coordinator, dns: nil, dnsBlockingEnabled: { enabled.value })
         listener.activate()
         defer { listener.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: listener.listener.endpoint, daemonPin: pin, requestTimeout: 2)
+        let clock = ManualClock()
+        let sink = XPCDNSObservationSink(endpoint: listener.listener.endpoint, daemonPin: pin, clock: clock)
         defer { sink.invalidate() }
 
         let results = await sink.check([
@@ -59,7 +60,7 @@ extension XPCDNSObservationSinkIntegrationTests {
         #expect(none.isEmpty)
         // End to end through the gate and handler.
         enabled.value = true
-        let handler = DNSQueryHandler(upstream: ScriptedUpstream.answering(), blocker: DNSBlockGate(checker: sink, timeout: 2))
+        let handler = DNSQueryHandler(upstream: ScriptedUpstream.answering(), blocker: DNSBlockGate(checker: sink, clock: clock))
         let reply = try #require(await handler.handle(DNS.query("x.ads.example"), channel: .datagram, appAuditToken: myToken))
         #expect(try DNSWireParser.parse(reply).answers.first?.ttl == 60)
         #expect(handler.statistics.snapshot.blocked == 1)

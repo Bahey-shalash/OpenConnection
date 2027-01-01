@@ -17,7 +17,7 @@ import Testing
 extension XPCDecisionBridgeIntegrationTests {
     private func bridge(
         _ endpoint: NSXPCListenerEndpoint, handshake: TimeInterval = 1, poll: TimeInterval = 0.02, udp: TimeInterval = 1, tcp: TimeInterval = 1,
-        clock: any WallClock = SystemClock()
+        clock: any WallClock = ManualClock()
     ) throws -> XPCDecisionBridge {
         try XPCDecisionBridge(
             endpoint: endpoint, daemonPin: pin, handshakeDuration: handshake, pollInterval: poll, udpDuration: udp, tcpDuration: tcp, clock: clock)
@@ -271,6 +271,7 @@ extension XPCDecisionBridgeIntegrationTests {
         #expect(logged.allSatisfy { $0.hasPrefix("error: flow allowed without a policy decision") }, "\(logged)")
         #expect(logged.last?.contains("4 so far; family \(AF_INET6), tcp") ?? false, "\(logged)")
         #expect(logged.last?.contains("remote 192.0.2.7") ?? false, "the address goes in the private detail")
+        service.evaluate = .reply(nil, "refused")
         _ = await decide(bridge, flow(id: UUID(), host: "192.0.2.8"))
         #expect(bridge.unbuildableEnvelopeCount == 5, "a flow with an envelope is not counted")
     }

@@ -31,7 +31,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     @Test("an observation over the cap is dropped without a call")
     func anObservationOverTheCapIsDroppedWithoutACall() async throws {
         let service = ScriptedProviderService()
-        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: ManualClock())
         defer { sink.invalidate() }
         let small = await sink.record(try observation(responseBytes: 100))
         #expect(small)
@@ -48,7 +48,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     func requestsThatComeWhileTheConnectionIsMadeGoOutAfterIt() async throws {
         let service = ScriptedProviderService()
         defer { service.invalidate() }
-        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: ManualClock())
         defer { sink.invalidate() }
         let lookup = try observation(responseBytes: 100)
         let accepted = await withTaskGroup(of: Bool.self) { group in
@@ -85,7 +85,7 @@ extension XPCDNSObservationSinkIntegrationTests {
     @Test("stored settings are accepted up to the size the service stores and refused above")
     func storedSettingsAreCappedAtTheSizeTheServiceStores() async throws {
         let service = ScriptedProviderService()
-        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), requestTimeout: 2)
+        let sink = XPCDNSObservationSink(endpoint: service.endpoint, daemonPin: try pin(), clock: ManualClock())
         defer { sink.invalidate() }
         service.settings = .reply(settingsJSON(totalBytes: 262_144), nil)
         let accepted = try await sink.storedProxySettings()

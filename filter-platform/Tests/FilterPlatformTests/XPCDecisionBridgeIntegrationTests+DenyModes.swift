@@ -20,7 +20,7 @@ extension XPCDecisionBridgeIntegrationTests {
     }
     private func modeBridge(
         _ endpoint: NSXPCListenerEndpoint, _ state: FailModeState, udp: TimeInterval = 1, tcp: TimeInterval = 1, interval: TimeInterval = 5,
-        clock: any WallClock = SystemClock()
+        clock: any WallClock = ManualClock()
     ) throws -> XPCDecisionBridge {
         try XPCDecisionBridge(
             endpoint: endpoint, daemonPin: pin, handshakeDuration: 1, pollInterval: 0.02, udpDuration: udp, tcpDuration: tcp, clock: clock,
