@@ -287,7 +287,7 @@ import PolicyWire
         let token = AlertRuleBuilder.defaultToken(for: request, choice: automatic)
         automatic.scope = token.scope
         automatic.portDetail = token.detail
-        automatic.lifetime = AlertRuleBuilder.lifetimes(for: request).contains(.untilQuit) ? .untilQuit : .once
+        automatic.lifetime = queue.lifetimes(for: request).joined().contains(.untilQuit) ? .untilQuit : .once
         switch action {
         case .allow, .deny:
             let verdict: Action = action == .allow ? .allow : .deny

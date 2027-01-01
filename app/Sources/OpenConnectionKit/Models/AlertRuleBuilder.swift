@@ -123,13 +123,15 @@ public enum AlertRuleBuilder {
 
     /// The clone package's menu in vendor order (Forever | Until Quit, Until Logout, Until Restart | durations | Once),
     /// limited to what the connecting process can support. A service prompt supports all: the service fills the tokens.
-    public static func lifetimeGroups(for request: AlertRequest) -> [[LifetimeOption]] {
-        LifetimeOption.alertGroups.map { group in
+    /// While rules are locked an answer counts once. A late one could only be a rule, and answering it says why it is not saved.
+    public static func lifetimeGroups(for request: AlertRequest, editingLocked: Bool = false) -> [[LifetimeOption]] {
+        if editingLocked && !request.isLate { return [[.once]] }
+        return LifetimeOption.alertGroups.map { group in
             group.filter { option in
                 switch option {
                 case .once: !request.isLate
                 // A program that gave up has often quit already, and such a rule would never count.
-                case .untilQuit: !request.isLate && (request.serviceFillsTokens || request.processInstanceID != nil)
+                case .untilQuit: !request.isLate && request.processEnded != true && (request.serviceFillsTokens || request.processInstanceID != nil)
                 case .untilLogout: request.serviceFillsTokens || request.loginSessionID != nil
                 case .untilRestart: request.serviceFillsTokens || request.bootID != nil
                 default: true

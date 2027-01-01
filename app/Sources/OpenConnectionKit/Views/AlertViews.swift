@@ -110,7 +110,7 @@ struct AlertCardView: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 8) {
                 Picker("How long the answer lasts", selection: Binding(get: { alerts.queue.choice.lifetime }, set: { alerts.queue.pick($0) })) {
-                    ForEach(Array(AlertRuleBuilder.lifetimeGroups(for: request).enumerated()), id: \.offset) { index, group in
+                    ForEach(Array(alerts.queue.lifetimes(for: request).enumerated()), id: \.offset) { index, group in
                         if index > 0 { Divider() }
                         ForEach(group) { option in Text(option.appTitle).tag(option) }
                     }

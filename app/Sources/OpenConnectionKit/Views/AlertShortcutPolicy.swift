@@ -94,7 +94,7 @@ extension AlertShortcut {
         case .answer(let action): await alerts.keyboardConfirm(action, by: press)
         case .lifetime(let option):
             // Only what the menu offers: a question that came too late cannot be answered once.
-            guard let request = alerts.queue.current, AlertRuleBuilder.lifetimes(for: request).contains(option) else { return }
+            guard let request = alerts.queue.current, alerts.queue.lifetimes(for: request).joined().contains(option) else { return }
             alerts.queue.pick(option)
         case .toggleProfile: if hasActiveProfile { alerts.queue.choice.onlyInActiveProfile.toggle() }
         }
