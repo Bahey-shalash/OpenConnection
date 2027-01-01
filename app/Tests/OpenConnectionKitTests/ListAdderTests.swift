@@ -133,4 +133,21 @@ private actor HeldFetcher: SubscriptionFetching {
         pasteboard.setString("ads.example.com", forType: .string)
         #expect(Carried.webAddress(on: pasteboard) == nil)
     }
+
+    @Test("the address of a list is offered as a list, and that of a site is left to be blocked")
+    func addressOfAListIsOffered() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("openconnection-test-" + UUID().uuidString))
+        defer { pasteboard.releaseGlobally() }
+        var offered: [String] = []
+        let drop = AddressDrop.list { offered.append($0) }
+        pasteboard.clearContents()
+        pasteboard.setString("https://lists.example.org/ads.txt", forType: .string)
+        #expect(Carried.items(on: pasteboard) == [.site("lists.example.org")], "read as a site, it would block where the list comes from")
+        drop.take(try #require(drop.wanted(on: pasteboard)))
+        #expect(offered == ["https://lists.example.org/ads.txt"])
+        pasteboard.clearContents()
+        pasteboard.setString("https://ads.example.org/", forType: .string)
+        #expect(drop.wanted(on: pasteboard) == nil)
+        #expect(Carried.items(on: pasteboard) == [.site("ads.example.org")])
+    }
 }

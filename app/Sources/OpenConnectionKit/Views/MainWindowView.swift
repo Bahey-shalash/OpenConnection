@@ -144,7 +144,10 @@ public struct MainWindowView: View {
             Label("Blocking", systemImage: "hand.raised").again(.blocklists, choose).tag(MainSection.blocklists).help(
                 "Lists and sites that are blocked for every app"
             )
-            .opensUnderDrag(for: [.file], open: { go(.blocklists) }, takes: [.site], isOff: settingsStore.editingLocked) { items in
+            .opensUnderDrag(
+                for: [.file], open: { go(.blocklists) }, takes: [.site], isOff: settingsStore.editingLocked,
+                address: .list { sheet = .blocklist(name: "", url: $0) }
+            ) { items in
                 actions.blockForEveryApp(items.flatMap(\.sites))
             }
             Label("Profiles", systemImage: "person.crop.square").again(.profiles, choose).tag(MainSection.profiles).help(

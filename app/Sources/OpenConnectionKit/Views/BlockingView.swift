@@ -21,7 +21,7 @@ struct BlockingView: View {
                 .alive()
                 .takes(
                     "Add as a List", accepting: [], isOff: settingsStore.editingLocked,
-                    address: AddressDrop(matches: ListAddress.isList, take: { addList("", $0.absoluteString) }), { _ in }
+                    address: .list { addList("", $0) }, { _ in }
                 )
                 .task(id: page.lit) {
                     guard let first = page.lit.sorted().first else { return }
