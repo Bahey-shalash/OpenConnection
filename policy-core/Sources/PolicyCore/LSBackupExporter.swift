@@ -243,10 +243,7 @@ struct LSBackupExporter {
         out.action = action
 
         // Processes
-        let trustedOnly =
-            rule.process.map {
-                $0.requireTrustedSignature == true && $0.path == nil && $0.codeIdentifier == nil && $0.teamIdentifier == nil && $0.identifyingProperty == nil
-            } ?? false
+        let trustedOnly = rule.process?.isAnyTrustedProgram == true
         if trustedOnly, action == .allow {
             out.requiresTrustedSignatureForAnyProcess = true
         } else {

@@ -94,8 +94,10 @@ struct CandidateRanking: Sendable {
         }
         return orders
     }
-    /// The pattern classes each side can have. A verified developer and identifier is more specific than a path, which any file can take.
+    /// The pattern classes each side can have. A verified developer and identifier is more specific than a path, which any file can take, and a
+    /// certain program, however it is recognised, more than any program with a trusted signature.
     private static func classes(_ lhs: IdentityPattern?, _ rhs: IdentityPattern?, comparable: Bool) -> (left: [UInt8], right: [UInt8]) {
+        if comparable, let lhs, let rhs, lhs.isAnyTrustedProgram != rhs.isAnyTrustedProgram { return lhs.isAnyTrustedProgram ? ([1], [2]) : ([2], [1]) }
         let (left, right) = (ExecutableIdentifyingProperty.rank(lhs), ExecutableIdentifyingProperty.rank(rhs))
         if comparable, let left = left ?? lhs?.ownClass, let right = right ?? rhs?.ownClass { return ([left], [right]) }
         return (left.map { [$0] } ?? [1, 2, 3], right.map { [$0] } ?? [1, 2, 3])

@@ -22,6 +22,11 @@ extension PolicyEngineTests {
         rule.process = IdentityPattern(codeIdentifier: "org.example.app", teamIdentifier: "TEAM123456", requireTrustedSignature: true)
         return rule
     }
+    private func byAnyTrustedSignature(_ action: Action) -> Rule {
+        var rule = Rule(id: "any trusted", action: action)
+        rule.process = IdentityPattern(requireTrustedSignature: true)
+        return rule
+    }
     private func decision(_ rules: [Rule], _ mode: OperationMode, _ flow: Flow? = nil) throws -> Decision {
         var engine = try makeEngine(rules, mode: mode)
         let result = engine.evaluate(flow ?? rowFlow())
@@ -76,6 +81,25 @@ extension PolicyEngineTests {
         replaced.process.teamIdentifier = nil
         #expect(try decision([byDeveloper(.allow), byPath(.deny)], mode, replaced).action == .deny)
     }
+    @Test("a rule for one program ranks above one for any trusted app", arguments: OperationMode.allCases)
+    func aRuleForOneProgramRanksAboveOneForAnyTrustedApp(mode: OperationMode) throws {
+        var imported = byPath(.deny)
+        imported.process?.identifyingProperty = rowFlow().process.path
+        for program in [byPath(.deny), byIdentifier(.deny), byDeveloper(.deny), imported] {
+            for (own, other) in [(Action.allow, Action.deny), (.deny, .allow)] {
+                var program = program
+                program.action = own
+                let result = try decision([program, byAnyTrustedSignature(other)], mode)
+                #expect(result.action == own)
+                #expect(result.ruleID == program.id)
+            }
+        }
+        // Any other trusted app goes by the general rule, which still counts for more than one without any app.
+        var other = rowFlow()
+        other.process = ProcessIdentity(path: "/usr/bin/curl", signatureTrusted: true)
+        #expect(try decision([byPath(.deny), byAnyTrustedSignature(.allow)], mode, other).action == .allow)
+        #expect(try decision([Rule(id: "all", action: .deny), byAnyTrustedSignature(.allow)], mode).action == .allow)
+    }
     @Test("a rule about one helper is never outranked by how a wider rule recognises the program")
     func aRuleAboutOneHelperIsNeverOutrankedByAWiderRule() throws {
         var helper = byPath(.deny)
@@ -84,5 +108,9 @@ extension PolicyEngineTests {
         flow.helper = ProcessIdentity(path: "/usr/bin/curl")
         #expect(try decision([byDeveloper(.allow), helper], .interactive, flow).action == .ask)
         #expect(try decision([byDeveloper(.allow), helper], .silentAllow, flow).action == .deny)
+        var anyTrusted = byAnyTrustedSignature(.deny)
+        anyTrusted.helper = helper.helper
+        #expect(try decision([byPath(.allow), anyTrusted], .interactive, flow).action == .ask)
+        #expect(try decision([byPath(.allow), anyTrusted], .silentAllow, flow).action == .deny)
     }
 }

@@ -51,6 +51,10 @@ enum ExecutableIdentifyingProperty {
 }
 
 extension IdentityPattern {
+    /// Whether it is about every program with a trusted signature and names none.
+    var isAnyTrustedProgram: Bool {
+        requireTrustedSignature == true && path == nil && codeIdentifier == nil && teamIdentifier == nil && identifyingProperty == nil
+    }
     /// The class of a pattern without an identifying property, as the app writes it: 1 for a path alone, 2 for a developer and an identifier whose
     /// signature has to be trusted. nil for everything between, such as an identifier anyone can sign with.
     var ownClass: UInt8? {
