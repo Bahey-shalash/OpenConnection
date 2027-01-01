@@ -113,6 +113,18 @@ import Testing
         #expect(!SpokenTree.lockedButtons(in: inspector).contains(tr("Show Rules")))
     }
 
+    /// "End" could be pressed there and did nothing but show an error, while the same button on Home was greyed out.
+    @Test("an answer for now cannot be ended from the menu bar panel while rule editing is off")
+    func thePanelRespectsTheLockOfTheRules() {
+        let graph = graph()
+        #expect(graph.verdicts.denyTemporarily(processPath: "/usr/bin/curl"))
+        let end = tr("End") + ", curl"
+        #expect(SpokenTree.names(in: MenuBarContent().appParts(graph)).contains(end))
+        #expect(!SpokenTree.lockedButtons(in: MenuBarContent().appParts(graph)).contains(end))
+        graph.store.settings.security.allowRuleEditing = false
+        #expect(SpokenTree.lockedButtons(in: MenuBarContent().appParts(graph)).contains(end))
+    }
+
     @Test("a page cannot change a setting while the settings are locked or the service is away", arguments: [true, false])
     func pagesRespectTheLockOfTheSettings(isLocked: Bool) async {
         let graph = AppGraph.testing()

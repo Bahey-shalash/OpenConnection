@@ -223,11 +223,13 @@ public struct MenuBarContent: View {
             row: row, bits: bits, isBlocked: block != nil, isSelected: selected == "app:" + row.id,
             open: { navigator.open(.apps(row.subtitle)) }
         ) {
-            if let block {
-                Button("End Block") { end(block.id) }
-            } else if let path = row.program {
-                Button("Block for 5 Minutes") { deny(path, monitor.recentConnections(of: row)) }
-            }
+            Group {
+                if let block {
+                    Button("End Block") { end(block.id) }
+                } else if let path = row.program {
+                    Button("Block for 5 Minutes") { deny(path, monitor.recentConnections(of: row)) }
+                }
+            }.disabled(settingsStore.editingLocked)
         }
         .motion(.standard, value: block?.id)
     }
@@ -278,7 +280,8 @@ public struct MenuBarContent: View {
                         Text(verbatim: (v.action == .deny ? tr("Blocked") : tr("Allowed")) + " · " + v.title).lineLimit(1).truncationMode(.middle)
                         Spacer(minLength: 4)
                         Text(verbatim: Self.countdown(v.remaining(at: time))).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
-                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again").named(tr("End"), for: v.title)
+                        Button("End") { end(v.id) }.controlSize(.small).help("The usual rules apply again").disabled(settingsStore.editingLocked)
+                            .named(tr("End"), for: v.title)
                     }
                     .transition(.card)
                 }
