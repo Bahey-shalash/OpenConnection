@@ -217,6 +217,14 @@ public actor PolicyCoordinator {
         return true
     }
 
+    /// Lets go of allowed flows whose process is gone and that never reported (`TrafficStatsHub.closeEndedConnections`). The filter asks again
+    /// about one that is open after all.
+    public func forgetEnded(_ flowIDs: [String]) async {
+        let ended = flowIDs.filter { ledger.decision(for: $0)?.action == .allow }
+        for flowID in ended { _ = ledger.retire(flowID) }
+        for flowID in ended { await identityGuard?.forget(flowID: flowID) }
+    }
+
     // MARK: running connections
 
     /// The connections of `owner` that must end, as soon as there are any. Empty when the provider connection closes or asks again.

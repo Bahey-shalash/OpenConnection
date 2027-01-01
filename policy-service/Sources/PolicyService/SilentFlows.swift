@@ -5,8 +5,8 @@ import TrafficStats
 /// The allowed connections the filter has not reported anything about. macOS never reports the close of one that ended while it waited for its
 /// verdict, so its row would stay open. Once the process that opened the socket is gone, such a connection is over: `close` says so.
 ///
-/// A value the recorder owns. Nothing else changes: the filter and the policy still know the connection, and if it reports after all, because
-/// the process had handed its socket to another one, its row opens again.
+/// A value the recorder owns. The connection is not cut: if it reports after all, because the process had handed its socket to another one,
+/// its row opens again.
 struct SilentFlows {
     private struct Entry {
         /// The process that opened the socket.
@@ -36,6 +36,7 @@ struct SilentFlows {
         row.wasCounted = true
         return row
     }
+    func isClosed(_ flowID: String) -> Bool { entries[flowID]?.isClosed == true }
     mutating func remove(_ flowID: String) { entries.removeValue(forKey: flowID) }
     mutating func removeAll() { entries.removeAll() }
 

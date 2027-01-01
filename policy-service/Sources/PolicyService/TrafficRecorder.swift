@@ -195,14 +195,6 @@ actor TrafficRecorder {
         }
     }
 
-    /// Closes the rows of the connections that never reported and whose process is gone. Cheap to call on every tick.
-    func closeEnded(isAlive: @Sendable (String) -> Bool?) async {
-        await drain()
-        let ended = silent.ended(at: clock.uptime(), isAlive: isAlive)
-        // In order with the reports that wait.
-        if !ended.isEmpty { enqueue(.closeSilent(flowIDs: ended)) }
-    }
-
     /// Erases the history of every user in `store` (`PersistentTrafficHistory.eraseHistory`) and clears the memory-only view, after
     /// everything queued so far, together with what the recorder remembers of flows. The recording switch stays as it was.
     func erase(in store: PersistentTrafficHistory, includingRuleUsage: Bool) async throws -> ErasedHistory {
@@ -404,6 +396,17 @@ actor TrafficRecorder {
 }
 
 extension TrafficRecorder {
+    /// Closes the rows of the connections that never reported and whose process is gone, and returns them. Cheap to call on every tick.
+    func closeEnded(isAlive: @Sendable (String) -> Bool?) async -> [String] {
+        await drain()
+        let ended = silent.ended(at: clock.uptime(), isAlive: isAlive)
+        guard !ended.isEmpty else { return [] }
+        // In order with the reports that wait.
+        enqueue(.closeSilent(flowIDs: ended))
+        await drain()
+        return ended.filter(silent.isClosed)
+    }
+
     /// The live store while recording is off: today's first three tiers (1 s for 5 minutes, 10 s for an hour, 1 minute for a day)
     /// and closed rows kept 5 minutes. A connection that is open and quiet stays, or what it transfers later would show nowhere.
     static var liveConfiguration: HistoryConfiguration {

@@ -128,7 +128,7 @@ struct HostWiring {
         return ServiceTicker.expiry(
             of: coordinator, interval: settings.resolvedExpiryInterval, clock: environment.clock, alarm: core.alarm,
             also: { now in
-                await traffic.closeEndedConnections(liveness: liveness)
+                await coordinator.forgetEnded(await traffic.closeEndedConnections(liveness: liveness))
                 await traffic.settle()
                 await traffic.saveBuilds(at: now)
                 accessLog.saveDue()

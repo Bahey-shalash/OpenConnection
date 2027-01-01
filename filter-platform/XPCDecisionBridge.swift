@@ -29,6 +29,7 @@ final class XPCDecisionBridge: DecisionBridge {
     /// A failure of the started bridge that came before its handler was set; the handler gets it once set (BUG-PLAT-02).
     private var unreportedFailure: Set<UUID>?
     private var endHandler: (@Sendable ([UUID]) -> Void)?
+    private var forgottenHandler: (@Sendable (UUID) -> Void)?
     private struct Active {
         let verdict: BridgeVerdict
         var sequence: UInt64 = 0
@@ -37,6 +38,8 @@ final class XPCDecisionBridge: DecisionBridge {
         var inFlight = false
         var queued: ProviderReport?
         var closing = false
+        /// The service took a report of it.
+        var isAcknowledged = false
         /// The policy forbids it now and the adapter dropped it, so its last OS report may name either verdict.
         var isEnding = false
         var retirement: ClockTimer?
@@ -335,6 +338,7 @@ final class XPCDecisionBridge: DecisionBridge {
         failMode.learn(reply.failMode, protection: reply.protection, damagedDefault: reply.damagedStateDefault)
     }
     func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void) { queue.async { self.endHandler = handler } }
+    func setForgottenHandler(_ handler: @escaping @Sendable (UUID) -> Void) { queue.async { self.forgottenHandler = handler } }
     /// `ProviderRPC.flowsToEnd`: leaves one call open with the service, which answers it when running flows must end. Runs on the bridge queue.
     private func askForFlowsToEnd() {
         guard phase == .running else { return }
@@ -509,13 +513,17 @@ final class XPCDecisionBridge: DecisionBridge {
             retire(report.flowID)
             return
         }
-        proxy()?.report(payload: data) { [weak self] _ in
+        proxy()?.report(payload: data) { [weak self] accepted in
             self?.queue.async { [self] in
                 guard let self, var record = self.active[report.flowID] else { return }
+                if accepted { record.isAcknowledged = true }
                 if report.observation.closed {
                     record.retirement?.cancel()
                     self.active.removeValue(forKey: report.flowID)
                     self.retire(report.flowID)
+                } else if !accepted, !record.isAcknowledged, !record.closing, !record.isEnding, record.verdict == .allow {
+                    self.active.removeValue(forKey: report.flowID)
+                    self.forgottenHandler?(report.flowID)
                 } else if let queued = record.queued {
                     record.queued = nil
                     self.active[report.flowID] = record
@@ -559,6 +567,7 @@ final class XPCDecisionBridge: DecisionBridge {
             failMode.restore(lost.report)
         }
         endHandler = nil
+        forgottenHandler = nil
         initial?(error)
         // A running bridge that loses its service tells the provider, which drops it and reconnects later.
         // One that fails before the provider set its handler reports when the handler is set, or it is never reconnected.

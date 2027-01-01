@@ -32,6 +32,9 @@ protocol DecisionBridge: AnyObject, Sendable {
     func setFailureHandler(_ handler: @escaping @Sendable (_ openQuestions: Set<UUID>) -> Void)
     /// Called with running flows the policy allowed before and forbids now: the adapter drops them. Set before `start`.
     func setEndHandler(_ handler: @escaping @Sendable ([UUID]) -> Void)
+    /// Called with a running flow whose first report the service refused, because it let go of a connection that had never reported: the
+    /// adapter asks about it again. Set before `start`.
+    func setForgottenHandler(_ handler: @escaping @Sendable (UUID) -> Void)
 }
 
 extension DecisionBridge {

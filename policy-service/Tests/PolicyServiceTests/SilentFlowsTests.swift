@@ -1,6 +1,7 @@
 import Foundation
 import PolicyCore
 import PolicyWire
+import ProcessIdentityBoundary
 import SharedTestSupport
 import Testing
 import TrafficStats
@@ -82,5 +83,73 @@ struct SilentFlowsTests {
         await hub.closeEndedConnections(liveness: ScriptedLiveness(["ended": false]))
         #expect(try await hub.overview(userID: rig.user).activeConnections == 0)
         #expect(try await rig.rows().allSatisfy { $0.closedAt != nil })
+    }
+
+    // MARK: room for new connections
+
+    private func session(_ rig: FeedRig, room: Int) -> ProviderFlowSession {
+        ProviderFlowSession(admission: rig.coordinator, flowResolver: .ownProcess, traffic: rig.hub, maximumFlows: room)
+    }
+
+    /// A program that opens and drops connections filled the table, and then every new connection got the filter's fail mode.
+    @Test("a full table lets go of the oldest allowed connection that never reported, and of no other")
+    func aFullTableLetsGoOfTheOldestSilentConnection() async throws {
+        let block = Rule(id: "block", action: .deny, destination: Destination(.ip, "203.0.113.66"))
+        let rig = try FeedRig.make(scratch: scratch, rules: [block])
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let session = session(rig, room: 5)
+        let (denied, before, reported, first, second) = (UUID(), UUID(), UUID(), UUID(), UUID())
+        try await rig.admit(denied, over: session, address: "203.0.113.66")
+        try await rig.admit(before, running: .allowed, over: session)
+        try await rig.admit(reported, over: session)
+        try await rig.report(reported, sequence: 1, sent: 1, received: 1, over: session)
+        try await rig.admit(first, over: session)
+        try await rig.admit(second, over: session)
+        for _ in 0..<2 { try await rig.admit(UUID(), over: session) }
+        for gone in [first, second] { #expect(await rig.coordinator.decision(for: gone.uuidString) == nil) }
+        for kept in [denied, before, reported] { #expect(await rig.coordinator.decision(for: kept.uuidString) != nil) }
+        #expect(try await closedAt(rig).filter { $0.value != nil }.keys.sorted() == [first, second].map(\.uuidString).sorted())
+        // Open after all: the filter asks about it again, and it goes on.
+        await #expect(throws: ServiceError.self) { try await rig.report(first, sequence: 1, sent: 9, received: 9, over: session) }
+        try await rig.admit(first, running: .allowed, over: session)
+        try await rig.report(first, sequence: 1, sent: 0, received: 0, over: session)
+        try await rig.report(first, sequence: 2, sent: 9, received: 90, over: session)
+        #expect(try await rig.rows().first { $0.connectionID == first.uuidString }.map { [$0.bytesIn, $0.bytesOut] } == [90, 9])
+        #expect(try await closedAt(rig)[first.uuidString] == .some(nil))
+        await session.close()
+    }
+
+    @Test("a connection that waits for an answer never makes room")
+    func aWaitingConnectionNeverMakesRoom() async throws {
+        let rig = try FeedRig.make(scratch: scratch, mode: .interactive)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let session = session(rig, room: 2)
+        for _ in 0..<2 { try await rig.admit(UUID(), over: session) }
+        await #expect(throws: ServiceError.self) { try await rig.admit(UUID(), over: session) }
+        #expect(await rig.coordinator.pendingCount == 1, "both wait behind one question")
+        await session.close()
+    }
+
+    @Test("the policy forgets a silent connection whose process is gone, and takes it up again when the filter asks")
+    func thePolicyForgetsAnEndedSilentConnection() async throws {
+        let rig = try FeedRig.make(scratch: scratch)
+        defer { try? FileManager.default.removeItem(at: rig.directory) }
+        let id = UUID()
+        try await rig.admit(id)
+        await rig.hub?.drain()
+        rig.clock.advance(by: 600)
+        let instance = try AuditProcessIdentity.inspectToken(AuditProcessIdentity.currentProcessAuditToken()).instanceID
+        let ended = try await #require(rig.hub).closeEndedConnections(liveness: ScriptedLiveness([instance: false]))
+        #expect(ended == [id.uuidString])
+        await rig.coordinator.forgetEnded(ended)
+        #expect(await rig.coordinator.decision(for: id.uuidString) == nil)
+        await #expect(throws: ServiceError.self) { try await rig.report(id, sequence: 1, sent: 5, received: 5) }
+        try await rig.admit(id, running: .allowed)
+        try await rig.report(id, sequence: 1, sent: 0, received: 0)
+        try await rig.report(id, sequence: 2, sent: 5, received: 50)
+        let row = try #require(try await rig.rows().first)
+        #expect([row.bytesIn, row.bytesOut] == [50, 5])
+        #expect(row.closedAt == nil)
+        #expect(try await #require(rig.hub?.wholeHistory()).counters(.all).connections == 1)
     }
 }

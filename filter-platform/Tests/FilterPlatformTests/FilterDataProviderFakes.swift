@@ -102,6 +102,7 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
     private var _startCount = 0
     private var _failureHandler: ((Set<UUID>) -> Void)?
     private var _endHandler: (([UUID]) -> Void)?
+    private var _forgottenHandler: ((UUID) -> Void)?
     private var _failAtOnce: Bool
     init(answer: Answer = .silent, startError: Error? = nil, failAtOnce: Bool = false) {
         _answer = answer
@@ -127,6 +128,9 @@ final class FakeDecisionBridge: DecisionBridge, @unchecked Sendable {
     /// The service ends running flows.
     func end(_ ids: [UUID]) { lock.withLock { _endHandler }?(ids) }
     func setEndHandler(_ handler: @escaping ([UUID]) -> Void) { lock.withLock { _endHandler = handler } }
+    /// The service refused the first report of a flow it let go of.
+    func forget(_ id: UUID) { lock.withLock { _forgottenHandler }?(id) }
+    func setForgottenHandler(_ handler: @escaping (UUID) -> Void) { lock.withLock { _forgottenHandler = handler } }
 
     func start(completion: @escaping (Error?) -> Void) {
         let error = lock.withLock { () -> Error? in

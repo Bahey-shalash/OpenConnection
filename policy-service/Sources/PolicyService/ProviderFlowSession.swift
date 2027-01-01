@@ -35,6 +35,12 @@ actor ProviderFlowSession {
     /// Per reported flow, its last accepted report: the order and the byte deltas of the next one are checked against it.
     private var reported: [String: ReportedFlow] = [:]
     private var admitted = Set<String>()
+    /// The allowed flows that never reported, with the order in which they were allowed. macOS reports nothing about one that closed while it
+    /// waited, so at `maximumFlows` the oldest of them makes room. One that an earlier connection allowed may have reported to that one and
+    /// is not among them.
+    private var silent: [String: UInt64] = [:]
+    private var allowedCount: UInt64 = 0
+    private let maximumFlows: Int
     /// Flows whose traffic an earlier connection of the filter counted, until their first report here, which only sets where counting goes on.
     private var countedBefore = Set<String>()
     /// The one close in progress or done; later closers wait for it.
@@ -47,8 +53,9 @@ actor ProviderFlowSession {
         traffic: TrafficStatsHub? = nil, bootID: String? = nil, verifier: FilterVerifier? = nil,
         failMode: (@Sendable () async -> FilterFailMode)? = nil, protection: (@Sendable () async -> FilterProtection)? = nil,
         damagedStateDefault: (@Sendable () async -> FilterDamagedDefault?)? = nil, gate: ListenerOperationGate = ListenerOperationGate(),
-        dnsNews: ChangeSignal? = nil
+        dnsNews: ChangeSignal? = nil, maximumFlows: Int = 10_000
     ) {
+        self.maximumFlows = maximumFlows
         self.damagedStateDefault = damagedStateDefault
         self.admission = admission
         self.flowResolver = flowResolver
@@ -68,12 +75,13 @@ actor ProviderFlowSession {
         guard gate.begin() else { throw ServiceError.stopped }
         defer { gate.end() }
         let id = envelope.id.uuidString
-        guard admitted.contains(id) || admitted.count < 10_000 else { throw ServiceError.promptLimit }
         // Rule lifetimes are judged against the service's clock, never the filter's claim. The filter's time stays a measurement.
         let times = admissionTimes[id] ?? (observed: envelope.observedAt, trusted: admission.currentTime)
         guard times.observed == envelope.observedAt else { throw ServiceError.flowIdentityConflict }
         let firstAdmission = admissionTimes[id] == nil
+        let dropped = firstAdmission ? try makeRoom() : nil
         admissionTimes[id] = times
+        if let dropped { await admission.retireProvider(flowID: dropped, owner: owner) }
         var resolved: ResolvedFlow
         do {
             resolved = try flowResolver.resolve(
@@ -92,6 +100,7 @@ actor ProviderFlowSession {
         admitted.insert(id)
         if firstAdmission, envelope.running == .allowed { countedBefore.insert(id) }
         resolvedFlows[id] = resolved
+        if case .decided(let result) = evaluation, envelope.running != .allowed { noteDecision(result, of: id) }
         switch evaluation {
         case .pending:
             if firstAdmission { traffic?.programSeen(resolved.primaryEvidence, at: times.trusted) }
@@ -100,6 +109,19 @@ actor ProviderFlowSession {
             if firstAdmission, !result.hideFromMonitor { traffic?.programSeen(resolved.primaryEvidence, at: times.trusted) }
             return ProviderEvaluation(state: .decided, decision: result)
         }
+    }
+    /// Lets go of the oldest silent flow when there is no room for another one. Returns the flow to retire, whose place is free at once.
+    private func makeRoom() throws -> String? {
+        guard admissionTimes.count >= maximumFlows else { return nil }
+        guard let oldest = silent.min(by: { $0.value < $1.value })?.key else { throw ServiceError.promptLimit }
+        if let user = resolvedFlows[oldest]?.flow.userID { traffic?.closeFlows([oldest], userID: user) }
+        forget(oldest)
+        return oldest
+    }
+    private func noteDecision(_ decision: ServiceDecision, of id: String) {
+        guard decision.action == .allow, admitted.contains(id), reported[id] == nil, silent[id] == nil else { return }
+        allowedCount += 1
+        silent[id] = allowedCount
     }
     /// The coordinator's verdict for a resolved flow. A refused admission of a flow this connection never admitted leaves nothing
     /// behind; when the connection closed in the meantime, the flow is retired again and the call fails with `stopped`.
@@ -166,12 +188,13 @@ actor ProviderFlowSession {
         guard admitted.contains(id) else { throw ServiceError.unauthorized }
         let result = try await admission.nextProviderDecision(for: id, owner: owner) { [gate] in !gate.isClosed }
         guard !gate.isClosed else { throw ServiceError.stopped }
+        if let result { noteDecision(result, of: id) }
         return ProviderEvaluation(state: result == nil ? .pending : .decided, decision: result)
     }
     func retire(_ id: String) async -> Bool {
         guard gate.begin() else { return false }
         defer { gate.end() }
-        guard admitted.remove(id) != nil else { return false }
+        guard admitted.contains(id) else { return false }
         // Nothing more is reported for a retired flow, so its row is closed now unless a report closed it.
         if reported[id]?.latest.closed != true, let user = resolvedFlows[id]?.flow.userID { traffic?.closeFlows([id], userID: user) }
         forget(id)
@@ -195,7 +218,12 @@ actor ProviderFlowSession {
             throw ServiceError.unauthorized
         }
         guard report.disposition != .ask else { throw ServiceError.unauthorized }
-        let decision = try await admission.providerDecision(for: id, owner: owner)
+        let decision: ServiceDecision?
+        do { decision = try await admission.providerDecision(for: id, owner: owner) } catch {
+            // The coordinator let go of it (`forgetEnded`). The filter asks about it anew.
+            forget(id)
+            throw error
+        }
         // Filter verification (setting): compare what the provider says it did with what the service decided.
         verifier?.check(flowID: id, admitted: true, decided: decision?.action, reported: report.disposition, at: now)
         // An allow report requires an actual allow decision; provider-side timeout/failure may deny.
@@ -205,6 +233,7 @@ actor ProviderFlowSession {
         }
         guard var delta = try Self.accept(report, after: reported[id]) else { return }
         if countedBefore.remove(id) != nil { delta = TrafficCounter(sent: 0, received: 0) }
+        silent[id] = nil
         reported[id] = ReportedFlow(disposition: report.disposition, latest: report.observation)
         traffic?.recordReport(
             FlowReport(
@@ -276,6 +305,7 @@ actor ProviderFlowSession {
             if let user = resolvedFlows[id]?.flow.userID { open[user, default: []].append(id) }
         }
         admitted.removeAll()
+        silent.removeAll()
         resolvedFlows.removeAll()
         admissionTimes.removeAll()
         reported.removeAll()
@@ -284,6 +314,8 @@ actor ProviderFlowSession {
         for id in ids { await admission.retireProvider(flowID: id, owner: owner) }
     }
     private func forget(_ id: String) {
+        admitted.remove(id)
+        silent[id] = nil
         resolvedFlows.removeValue(forKey: id)
         admissionTimes.removeValue(forKey: id)
         reported.removeValue(forKey: id)
