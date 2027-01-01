@@ -67,12 +67,15 @@ public enum SubscriptionText {
 }
 
 extension ConfigurationMirror {
+    /// What was changed here a moment ago goes to the service first. A list changes its rules, and an edit made before that would be refused.
+    private func sendEdits() async { await flushOperations() }
     /// Subscribes through the service. The group's name and description are app metadata, saved with the settings.
     @discardableResult public func addSubscription(
         url: String, name: String, kind: SubscriptionKindWire, interval: SubscriptionInterval = .manual, disableNewAllowRules: Bool = true
     ) async throws -> SubscriptionInfo {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Online lists are managed by the background service. Connect it first.")) }
         try repository.guardEditing()
+        await sendEdits()
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw StoreError.invalid(tr("Enter a name for the list.")) }
         guard !repository.groupMetadata.values.contains(where: { $0.name.caseInsensitiveCompare(trimmed) == .orderedSame }) else {
@@ -108,6 +111,7 @@ extension ConfigurationMirror {
     public func removeSubscription(_ info: SubscriptionInfo, deleteRules: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
+        await sendEdits()
         do { _ = try await backend.removeSubscription(id: info.descriptor.id, deleteRules: deleteRules) } catch {
             throw StoreError.invalid(errorText(error))
         }
@@ -126,6 +130,7 @@ extension ConfigurationMirror {
     public func setSubscriptionActive(_ info: SubscriptionInfo, active: Bool) async throws {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
         try repository.guardEditing()
+        await sendEdits()
         do { _ = try await backend.setSubscriptionActive(id: info.descriptor.id, active: active) } catch { throw StoreError.invalid(errorText(error)) }
         await reloadConfiguration()
         status.subscriptions = (try? await backend.subscriptions()) ?? status.subscriptions
@@ -142,6 +147,7 @@ extension ConfigurationMirror {
     /// Update Now (`force` false: only when due) and Update Now Without Cache (`force` true).
     @discardableResult public func updateSubscription(_ info: SubscriptionInfo, force: Bool) async throws -> SubscriptionUpdateResult {
         guard let backend, isRemote else { throw StoreError.invalid(tr("Connect the background service first.")) }
+        await sendEdits()
         let result: SubscriptionUpdateResult
         do { result = try await backend.updateSubscription(id: info.descriptor.id, force: force) } catch { throw StoreError.invalid(errorText(error)) }
         if result.applied { await reloadConfiguration() }

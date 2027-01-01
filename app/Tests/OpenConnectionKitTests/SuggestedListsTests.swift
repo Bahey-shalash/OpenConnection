@@ -46,6 +46,28 @@ import Testing
         #expect(store.mirror.status.subscriptions.isEmpty, "a list the person deleted stays deleted")
     }
 
+    @Test("what was chosen a moment before a list is added, updated or removed is saved and not refused")
+    func aChoiceOnItsWayIsNotLost() async throws {
+        let backend = FakeBackend()
+        let store = makeStore()
+        await store.attach(backend)
+        // The welcome chooses how strict the firewall is and asks for the ad list in one step.
+        try store.repository.use(.strict)
+        store.settings.general.adListWanted = true
+        try await store.mirror.addWantedAdList()
+        await store.flushRemote()
+        #expect(store.repository.preset == .strict && !store.lastChangeFailed && store.syncMessage == nil)
+        #expect(await backend.configuration.policy.mode == store.repository.policy.mode)
+        let added = try #require(store.mirror.status.subscriptions.first)
+        let first = try store.repository.addGroup(name: "First").id
+        try await store.mirror.updateSubscription(added, force: false)
+        let second = try store.repository.addGroup(name: "Second").id
+        try await store.mirror.removeSubscription(added, deleteRules: true)
+        await store.flushRemote()
+        #expect(Set(await backend.configuration.policy.groups?.map(\.id) ?? []) == [first, second])
+        #expect(!store.lastChangeFailed && store.syncMessage == nil)
+    }
+
     @Test("a wish made again for a list that is here adds no second one")
     func aSecondWishAddsNothing() async throws {
         let store = makeStore()
