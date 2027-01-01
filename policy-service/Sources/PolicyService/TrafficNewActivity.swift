@@ -15,7 +15,12 @@ extension TrafficStatsHub {
         if builds.note(program: path, codeHash: hash, at: Int64(time.timeIntervalSince1970)) { onWork() }
     }
     /// Writes new builds that have waited long enough at `now`. The host calls it with its regular tick.
-    public func saveBuilds(at now: Date) { saveBuilds(notedUpTo: Int64((now.timeIntervalSince1970 - Self.buildSaveDelay).rounded(.down))) }
+    public func saveBuilds(at now: Date) {
+        let seconds = now.timeIntervalSince1970
+        // No build waits this long, unless the clock was set back since.
+        if let noted = builds.unsavedSince, Double(noted) > seconds + Self.buildSaveDelay { return saveBuilds(notedUpTo: noted) }
+        saveBuilds(notedUpTo: Int64((seconds - Self.buildSaveDelay).rounded(.down)))
+    }
     /// Writes every new build, for a host that stops.
     public func saveBuilds() { saveBuilds(notedUpTo: .max) }
     func saveBuilds(notedUpTo time: Int64) {

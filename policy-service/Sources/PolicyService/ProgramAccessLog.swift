@@ -82,7 +82,8 @@ public final class ProgramAccessLog: Sendable {
     private var seconds: Int64 { Int64(clock.now().timeIntervalSince1970) }
     private func save(dueAt time: Int64) {
         let due = state.withLock { state -> [ProgramAccessEntry]? in
-            guard let saveAt = state.saveAt, saveAt <= time else { return nil }
+            // Nothing waits longer than the delay, unless the clock was set back since.
+            guard let saveAt = state.saveAt, saveAt <= time || saveAt - Self.countDelay > time else { return nil }
             state.saveAt = nil
             return state.entries
         }

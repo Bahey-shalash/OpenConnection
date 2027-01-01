@@ -73,6 +73,20 @@ struct ProgramAccessLogTests {
         #expect(log.secondsUntilDue == 35)
     }
 
+    @Test("a count that waits is written with the next tick after the clock was set back, not when it has caught up")
+    func aClockSetBack() throws {
+        try files.createDirectory(url.deletingLastPathComponent(), mode: 0o700)
+        let log = log()
+        log.note(.history, by: terminal, outcome: .done)
+        log.saveDue()
+        log.note(.history, by: terminal, outcome: .done)
+        clock.setWallClock(to: clock.now().addingTimeInterval(-86_400))
+        #expect(log.secondsUntilDue == 60)
+        log.saveDue()
+        #expect(self.log().entries.first?.count == 2)
+        #expect(log.secondsUntilDue == nil, "nothing wakes the service any more")
+    }
+
     @Test("the oldest lines leave a full record, and a damaged file begins anew")
     func theBounds() throws {
         let log = log()
