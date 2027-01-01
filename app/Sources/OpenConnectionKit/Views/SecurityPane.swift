@@ -83,8 +83,10 @@ private struct UndecidedSection: View {
                     }.labelsHidden().fixedSize()
                 }
                 Text(
-                    "OpenConnection remembers between restarts whether everything was blocked. If that note is damaged, this applies for the "
-                        + "moment until protection runs."
+                    """
+                    OpenConnection remembers between restarts whether everything was blocked. If that note is damaged, this applies for the \
+                    moment until protection runs.
+                    """
                 ).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }

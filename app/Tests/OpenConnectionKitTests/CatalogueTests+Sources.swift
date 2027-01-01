@@ -145,17 +145,30 @@ extension CatalogueTests {
         #expect(missing.sorted() == [])
     }
 
+    /// SwiftUI looks up a literal. Two joined with `+` are a `String`, which it shows as it is: in English, whatever the catalogue holds.
+    @Test("no text that SwiftUI is to look up is joined from two literals")
+    func noLookedUpTextIsJoined() throws {
+        let call = "(?:\\b(?:" + Self.views.joined(separator: "|") + ")|\\.(?:" + Self.modifiers.joined(separator: "|") + "))"
+        let joined = try NSRegularExpression(pattern: call + #"\(\s*"(?:[^"\\]|\\.)*"\s*\+\s*""#)
+        let found = try sources().flatMap { file in
+            joined.matches(in: file.text, range: NSRange(file.text.startIndex..., in: file.text)).map { m in
+                "\(file.name): \(file.text[Range(m.range, in: file.text)!])"
+            }
+        }
+        #expect(found == [])
+    }
+
+    private static let views = [
+        "Text", "Button", "Label", "Toggle", "Picker", "Section", "TextField", "LabeledContent", "Menu", "Link", "ProgressView", "Stepper",
+        "ContentUnavailableView"
+    ]
+    private static let modifiers = ["help", "navigationTitle", "accessibilityLabel", "confirmationDialog", "alert"]
     /// What stands before a text that a view shows: the view, the component or the modifier that takes it, or the name of the parameter.
     private static let beforeText: String = {
-        let views = [
-            "Text", "Button", "Label", "Toggle", "Picker", "Section", "TextField", "LabeledContent", "Menu", "Link", "ProgressView", "Stepper",
-            "ContentUnavailableView"
-        ]
         let components = [
             "Note", "ToolNote", "CardSection", "CheckBlock", "OnOffSwitch", "StatusDot", "Banner", "CategoryHeader", "ToolCard", "InfoPanel", "PageCard",
             "EmptyRow", "ValueRow", "SheetPage", "RowField", "RowSwitch", "ProblemText", "WindowStrip"
         ]
-        let modifiers = ["help", "navigationTitle", "accessibilityLabel", "confirmationDialog", "alert"]
         let call = "(?:\\b(?:" + (views + components).joined(separator: "|") + ")\\(|\\.(?:" + modifiers.joined(separator: "|") + ")\\()"
         let named = #"(?:\b(?:label|title|detail|text|subtitle|caption|prompt|button): )"#
         return "(?:\(call)|\(named))\\s*"

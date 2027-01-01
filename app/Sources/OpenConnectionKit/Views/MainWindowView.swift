@@ -217,8 +217,11 @@ private struct DamagedStateQuestion: ViewModifier {
                 Button("Block Them") { settingsStore.settings.general.filterDamagedStateDefault = .block }
             } message: {
                 Text(
-                    "It is repaired, and nothing else was lost. Connections passed for a moment, until protection was running. If it happens "
-                        + "again, should they pass or be blocked for that moment?")
+                    """
+                    It is repaired, and nothing else was lost. Connections passed for a moment, until protection was running. If it happens \
+                    again, should they pass or be blocked for that moment?
+                    """
+                )
             }
             .onChange(of: DamagedStatePrompt.isPending(settings: settingsStore.settings, filter: mirror.status.filterVerification), initial: true) {
                 _, pending in
