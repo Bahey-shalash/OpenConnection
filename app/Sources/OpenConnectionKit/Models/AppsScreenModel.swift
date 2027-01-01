@@ -284,7 +284,10 @@ public enum AppsSort: String, CaseIterable, Identifiable, Sendable {
         guard let rule = decision(on: place) else { return }
         act { try repository.delete(ruleIDs: [rule.id]) }
     }
-    public func blockForEveryApp(_ place: DestinationRecord) { act { try repository.blockSite(place.destination) } }
+    /// What was done is said by the strip, also when a rule still lets an app reach the site.
+    public func blockForEveryApp(_ place: DestinationRecord, history: ChangeHistory) {
+        act { try DNSSiteActions.block([place.destination], in: repository, history: history) }
+    }
     private func act(_ change: () throws -> Void) {
         do {
             try change()

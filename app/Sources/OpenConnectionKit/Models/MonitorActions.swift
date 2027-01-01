@@ -66,7 +66,8 @@ import PolicyCore
         } catch { history.say(errorText(error)) }
     }
     /// Puts sites on the person's own list, which holds for every app.
-    public func blockForEveryApp(_ sites: [String]) {
+    public func blockForEveryApp(_ dropped: [String]) {
+        let sites = Set(dropped.map { SiteEntry.toBlock($0.lowercased()) }).sorted()
         guard let first = sites.first else { return }
         do {
             let text = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
@@ -79,6 +80,9 @@ import PolicyCore
             if let problem {
                 verdicts.lastError = problem
                 if history.said?.text == said { history.hush() }
+            } else if history.said?.text != said {
+                // Answered also when everything was that way already.
+                history.say(said)
             }
         } catch { verdicts.lastError = errorText(error) }
     }

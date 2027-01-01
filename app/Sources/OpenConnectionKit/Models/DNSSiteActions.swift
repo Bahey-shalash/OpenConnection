@@ -55,7 +55,9 @@ extension RuleRepository {
         let said = names.count == 1 ? tr("Allowed %@.", names[0]) : tr("Allowed %lld sites.", count: names.count)
         try act(tr("Allow Site"), saying: { said }, history: history) { for name in names { try repository.allowSite(name) } }
     }
-    static func block(_ names: [String], in repository: RuleRepository, history: ChangeHistory) throws {
+    static func block(_ picked: [String], in repository: RuleRepository, history: ChangeHistory) throws {
+        let names = Set(picked.map { SiteEntry.toBlock($0.lowercased()) }).sorted()
+        guard !names.isEmpty else { return }
         let said =
             names.count == 1
             ? String(format: tr("Blocked %@ for every app. It is in Sites You Blocked."), names[0])

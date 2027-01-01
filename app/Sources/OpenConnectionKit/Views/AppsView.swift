@@ -406,8 +406,6 @@ struct AppDetailView: View {
             }
         }
         Divider()
-        Button("Block for Every App") {
-            history.perform(tr("Block for Every App"), saying: tr("%@ is blocked for every app", r.destination)) { apps.blockForEveryApp(r) }
-        }
+        Button("Block for Every App") { apps.blockForEveryApp(r, history: history) }
     }
 }

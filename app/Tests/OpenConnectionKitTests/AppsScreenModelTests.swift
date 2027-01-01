@@ -43,7 +43,7 @@ import Testing
         let graph = graph([site, other])
         let screen = graph.appsScreen
         screen.block(site)
-        screen.blockForEveryApp(other)
+        screen.blockForEveryApp(other, history: graph.history)
         await screen.evaluate(showing: "/bin/one")
         #expect(screen.placeStatuses[site.key]?.kind == .blocked && screen.placeStatuses[other.key]?.kind == .blocked)
         #expect(screen.decision(on: site) != nil && screen.decision(on: other) == nil)

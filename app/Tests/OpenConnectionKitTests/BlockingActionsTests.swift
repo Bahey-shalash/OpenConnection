@@ -6,7 +6,7 @@ import Testing
 @testable import OpenConnectionKit
 
 /// The Blocking page: what may be typed or dropped, moving a site from one card to the other, and lists from files.
-@MainActor struct BlockingActionsTests {
+@MainActor @Suite(.publicSuffixList) struct BlockingActionsTests {
     private let graph = AppGraph.testing(notifier: RecordingNotifier(), clock: ManualClock())
     private var repository: RuleRepository { graph.store.repository }
     private var history: ChangeHistory { graph.history }
@@ -29,6 +29,29 @@ import Testing
         #expect(SiteEntry.problem(in: "ads.example.com", covering: repository.blockedSite) != nil)
         #expect(SiteEntry.problem(in: "ads.example.com other.example", covering: repository.blockedSite) == nil)
         #expect(repository.blockedSite(covering: "badexample.com") == nil)
+    }
+
+    /// Whether a page blocks the whole site, or only the one name that was shown, must not depend on where "Block for Every App" was picked.
+    @Test("a www address is blocked as its whole site, wherever it is picked or dropped, and every place answers", arguments: 0..<4)
+    func wwwIsBlockedAsTheWholeSite(place: Int) throws {
+        let record = DestinationRecord(
+            key: DestinationRecord.key(process: "/bin/app", destination: "www.example.com"), processPath: "/bin/app", destination: "www.example.com",
+            firstSeen: graph.store.now, lastSeen: graph.store.now)
+        func block() throws {
+            switch place {
+            case 0: graph.monitorActions.blockForEveryApp(["www.example.com"])
+            case 1: graph.appsScreen.blockForEveryApp(record, history: history)
+            case 2: _ = graph.destinationsScreen.blockForEveryApp([record])
+            default: try DNSSiteActions.block(["www.example.com"], in: repository, history: history)
+            }
+        }
+        try block()
+        #expect(blocked == ["example.com"])
+        #expect(history.said?.text.contains("example.com") == true)
+        history.hush()
+        try block()
+        #expect(history.said?.text.contains("example.com") == true, "it was blocked already, and the click is answered all the same")
+        #expect(blocked == ["example.com"])
     }
 
     @Test("the shipped lists come first, the others by name, and a removed list returns to its place")
