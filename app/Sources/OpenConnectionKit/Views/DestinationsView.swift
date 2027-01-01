@@ -135,6 +135,7 @@ struct DestinationsView: View {
         @Bindable var screen = screen
         let chosen = chosenColumns
         let leftOut = HistoryColumns.leftOut(of: chosen, room: room)
+        let place = HistoryColumns.place(shown: chosen.subtracting(leftOut), room: room)
         let fitting = Binding(
             get: { HistoryColumns.fitting(columns, shown: chosen.subtracting(leftOut), room: room) }, set: { columns = $0 })
         return Table(of: DestinationRow.self, selection: $screen.selection, sortOrder: $screen.state.sortOrder, columnCustomization: fitting) {
@@ -145,7 +146,8 @@ struct DestinationsView: View {
             TableColumn("Site", value: \.server) { row in Text(verbatim: row.server).lineLimit(1).truncationMode(.middle).help(row.server) }.width(
                 min: 100, ideal: 108
             ).customizationID("site")
-            TableColumn("Location", value: \.place) { row in location(row) }.width(min: 72, ideal: 72, max: 130).customizationID("location")
+            TableColumn("Location", value: \.place) { row in location(row) }.width(min: place, ideal: place, max: HistoryColumns.widestPlace)
+                .customizationID("location")
             if !leftOut.contains("connections") {
                 TableColumn("Connections", value: \.connections) { row in Text(value: row.connections.formatted(), of: "Connections").monospacedDigit() }.width(
                     min: 96, ideal: 96, max: 100

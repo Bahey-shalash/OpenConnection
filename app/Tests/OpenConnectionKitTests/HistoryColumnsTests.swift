@@ -29,6 +29,19 @@ struct HistoryColumnsTests {
         }
     }
 
+    /// At 1800 points the table was half empty and the place still read "Frankf…".
+    @Test("a place gets its share of the spare room, up to what a city and a country need, and never too much")
+    func placesGrowWithTheRoom() {
+        #expect(HistoryColumns.place(shown: usual, room: 872) == 72)
+        #expect(HistoryColumns.place(shown: usual, room: 1_500) == 180)
+        for room in stride(from: 480.0, through: 1_800, by: 20) {
+            let shown = usual.subtracting(HistoryColumns.leftOut(of: usual, room: room))
+            let place = HistoryColumns.place(shown: shown, room: room)
+            #expect((72...180).contains(place))
+            #expect(HistoryColumns.total(shown.compactMap { $0 == "location" ? place : HistoryColumns.opening[$0] }) <= room)
+        }
+    }
+
     @Test("widths saved in a wider window are forgotten in a smaller one, and the choice of columns stays")
     func widthsThatDoNotFitAreForgotten() throws {
         let wide = try saved(app: 250, site: 254, rules: 82)

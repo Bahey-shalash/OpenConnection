@@ -25,6 +25,14 @@ enum HistoryColumns {
         return left
     }
 
+    /// The width of a place. The table gives all spare room to the names of apps and sites, so this column takes its share by itself.
+    static func place(shown: Set<String>, room: Double) -> Double {
+        let spare = room - total(shown.compactMap { opening[$0] })
+        return min(widestPlace, max(0, spare) / 3 + (opening["location"] ?? 0))
+    }
+    /// A city and its country.
+    static let widestPlace = 180.0
+
     /// The saved order and choice of columns. The table saves its widths with them and opens with those, also in a smaller window. When the ones
     /// of the `shown` columns do not fit, they are forgotten here, and the columns share the room there is.
     static func fitting<Saved: Codable>(_ saved: Saved, shown: Set<String>, room: Double) -> Saved {
