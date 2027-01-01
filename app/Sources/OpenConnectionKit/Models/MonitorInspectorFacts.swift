@@ -20,6 +20,14 @@ public struct MonitorSummaryFacts {
     }
 }
 
+extension Sequence where Element == MonitorConnection {
+    /// Whether some of them were open before `range` began. The chart counts what was sent inside the range, and the inspectors all that these
+    /// connections sent, so the two differ and the inspector has to say why.
+    func beganBefore(_ range: MonitorRange, now: Date) -> Bool {
+        range.seconds.map { seconds in contains { now.timeIntervalSince($0.firstSeen) > seconds } } ?? false
+    }
+}
+
 /// What the monitor's place inspector adds up for the places clicked on the map.
 public struct MonitorPlaceFacts {
     public let chosen: [GeoMarker]

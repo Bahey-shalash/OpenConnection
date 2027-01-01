@@ -171,6 +171,7 @@ private struct MonitorPlaceInspector: View {
                     TrafficCapsule(direction: .sent, bytes: facts.sent)
                     TrafficCapsule(direction: .received, bytes: facts.received)
                 }
+                EarlierBytesNote(records: monitor.records)
                 InspectorSection("Place", collapsed: $collapsed) {
                     ForEach(chosen) { m in
                         VStack(alignment: .leading, spacing: 4) {
@@ -190,6 +191,17 @@ private struct MonitorPlaceInspector: View {
                 InspectorSection("Places", collapsed: $collapsed) { GeoPlacesList() }
             }.padding(Theme.Spacing.pt14)
         }.alive()
+    }
+}
+
+/// Under byte counts that say more than the chart beside them.
+private struct EarlierBytesNote: View {
+    @Environment(MonitorScreenModel.self) private var monitor
+    let records: [MonitorConnection]
+    var body: some View {
+        if records.beganBefore(monitor.range, now: monitor.feed.moment) {
+            Text("Bytes are counted from when each connection began, also before this time range.").font(.callout).foregroundStyle(.quiet)
+        }
     }
 }
 
@@ -226,6 +238,7 @@ private struct MonitorRowInspector: View {
                     TrafficCapsule(direction: .sent, bytes: row.sent)
                     TrafficCapsule(direction: .received, bytes: row.received)
                 }
+                EarlierBytesNote(records: monitor.records(for: row))
                 if row.level == .process, let path = facts.processPath ?? row.subtitle {
                     InspectorSection("App", collapsed: $collapsed) { ProcessFacts(path: path, via: row.via, userIDs: facts.userIDs) }
                 } else {

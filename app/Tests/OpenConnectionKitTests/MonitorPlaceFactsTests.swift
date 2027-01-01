@@ -1,3 +1,4 @@
+import Foundation
 import PolicyWire
 import Testing
 @testable import OpenConnectionKit
@@ -30,5 +31,16 @@ import Testing
         let facts = MonitorPlaceFacts(markers: [marker("a", location: .local)], selection: ["a"], records: [])
         #expect(facts.title == "place-a")
         #expect(facts.isLocalNetwork)
+    }
+
+    @Test("the inspector says when its bytes reach back before the chosen time range")
+    func bytesFromBeforeTheRangeAreSaid() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        func connection(openSince seconds: TimeInterval) -> MonitorConnection {
+            MonitorConnection(id: "a", processPath: "/bin/a", remoteAddress: "192.168.1.1", firstSeen: now.addingTimeInterval(-seconds))
+        }
+        #expect([connection(openSince: 900)].beganBefore(.fiveMinutes, now: now))
+        #expect(![connection(openSince: 100)].beganBefore(.fiveMinutes, now: now))
+        #expect(![connection(openSince: 900)].beganBefore(.all, now: now))
     }
 }
