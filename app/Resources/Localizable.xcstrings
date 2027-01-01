@@ -11680,6 +11680,28 @@
         }
       }
     },
+    "Created automatically after the alert timed out.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatisch angelegt, weil die Frage nicht rechtzeitig beantwortet wurde."
+          }
+        }
+      }
+    },
+    "Created from History: %@ to %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus dem Verlauf angelegt: %@ zu %@."
+          }
+        }
+      }
+    },
     "Created from a question on %@: %@ to %@.": {
       "extractionState": "manual",
       "localizations": {
@@ -13342,6 +13364,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@, kein Entwicklerteam"
+          }
+        }
+      }
+    },
+    "%@, not confirmed": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, unbestätigt"
           }
         }
       }

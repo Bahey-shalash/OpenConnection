@@ -43,7 +43,7 @@ struct RuleLine: View {
                     if unsaved { PillBadge(text: tr("Not saved"), tint: Theme.ask).fixedSize().transition(.card) }
                     extras
                 }
-                if let n = row.rule.notes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+                if let n = row.rule.shownNotes { Text(verbatim: n).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
             }.help(row.status)
         }
         .opacity(row.active || row.expired ? 1 : 0.5)

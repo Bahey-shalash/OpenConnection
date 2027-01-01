@@ -161,7 +161,7 @@ public struct RuleDraft: Codable, Equatable, Sendable {
         direction = rule.direction
         transport = rule.transport
         customProtocolNumber = rule.protocolNumber.map(String.init) ?? ""
-        notes = rule.notes ?? ""
+        notes = rule.shownNotes ?? ""
         requiresLocalIdentityBaseline = rule.requiresLocalIdentityBaseline == true
         ports = Self.formatPorts(rule.ports)
         if let destination = rule.destination {
@@ -332,6 +332,7 @@ public struct RuleDraft: Codable, Equatable, Sendable {
         rule.transport = transport
         rule.protocolNumber = customProtocolNumber.isEmpty ? nil : UInt32(customProtocolNumber)
         let trimmedNotes = notes.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: RuleRepository.shownTimeoutMarker, with: RuleRepository.alertTimeoutMarker)
         rule.notes = trimmedNotes.isEmpty ? nil : trimmedNotes
         rule.requiresLocalIdentityBaseline = requiresLocalIdentityBaseline ? true : nil
         let portList = try Self.parsePorts(ports)

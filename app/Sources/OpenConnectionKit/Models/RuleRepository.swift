@@ -72,6 +72,8 @@ import PolicyWire
 
     /// Text that marks a rule made by an alert that answered itself.
     nonisolated public static let alertTimeoutMarker = "Created automatically after the alert timed out."
+    /// The same in the app's language. Notes are stored with the marker and shown and edited with this.
+    nonisolated static var shownTimeoutMarker: String { tr("Created automatically after the alert timed out.") }
     var settings: AppSettings {
         get { settingsStore.settings }
         set { settingsStore.settings = newValue }
@@ -345,7 +347,7 @@ extension RuleRepository {
         guard var rule = expiredTemporary.first(where: { $0.id == ruleID }) else { throw StoreError.notFound }
         rule.lifetime = nil
         rule.id = UUID().uuidString
-        rule.notes = ((rule.notes ?? "") + " Made permanent after it expired.").trimmingCharacters(in: .whitespaces)
+        rule.notes = ((rule.notes ?? "") + tr(" Made permanent after it expired.")).trimmingCharacters(in: .whitespaces)
         let (lostGroup, lostProfile) = (hasLostGroup(rule), rule.profileID.map { id in !profiles.contains { $0.id == id } } ?? false)
         if lostGroup { rule.groupID = nil }
         if lostProfile { rule.profileID = nil }

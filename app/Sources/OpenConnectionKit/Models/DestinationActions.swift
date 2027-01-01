@@ -343,7 +343,7 @@ extension RuleRepository {
         var rule = Rule(id: UUID().uuidString, action: action, priority: RulePriority.regular, destination: target)
         rule.process = process
         rule.direction = .outgoing
-        rule.notes = "Created from History: \(record.processName) to \(record.destination)."
+        rule.notes = tr("Created from History: %@ to %@.", record.processName, record.destination)
         return rule
     }
 

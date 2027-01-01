@@ -30,7 +30,7 @@ public struct RuleRow: Identifiable, Sendable {
         if rule.userID != nil { facts.append(tr("User") + ": " + owner) }
         if let profileName { facts.append(tr("Profile") + ": " + profileName) }
         if showGroup, let groupName { facts.append(tr("Group") + ": " + groupName) }
-        if let notes = rule.notes, !notes.isEmpty { facts.append(notes) }
+        if let notes = rule.shownNotes, !notes.isEmpty { facts.append(notes) }
         return facts
     }
     /// The server text of a rule ("doubleclick.net"), used by blocklist entries.

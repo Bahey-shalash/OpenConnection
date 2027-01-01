@@ -202,7 +202,7 @@ public enum RecentChangeKind: String, CaseIterable, Identifiable, Sendable {
         // The sentence names only the first few of several sites.
         let sites = rule.destination.map { $0.values ?? [$0.value ?? ""] } ?? []
         return
-            ([RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.notes ?? "", rule.process?.path ?? "", groupName(rule.groupID ?? "")]
+            ([RuleSummary.processName(rule.process), RuleSummary.describe(rule), rule.shownNotes ?? "", rule.process?.path ?? "", groupName(rule.groupID ?? "")]
             + sites)
             .contains { $0.lowercased().contains(query) }
     }

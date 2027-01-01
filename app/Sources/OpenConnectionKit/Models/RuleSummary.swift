@@ -20,6 +20,11 @@ extension PresentationKind {
     }
 }
 
+extension Rule {
+    /// The notes as a person reads them.
+    var shownNotes: String? { notes?.replacingOccurrences(of: RuleRepository.alertTimeoutMarker, with: RuleRepository.shownTimeoutMarker) }
+}
+
 /// A rule in plain words: "Block connections to example.com on port 443".
 public enum RuleSummary {
     public static func processName(_ pattern: IdentityPattern?) -> String {

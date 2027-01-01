@@ -147,7 +147,7 @@ public enum BlockedStanding: Equatable, Sendable {
         case let (w?, d?): return "\(w) → \(d)"
         case let (w?, nil): return w
         case let (nil, d?): return d
-        default: return "Any connection"
+        default: return tr("Any connection")
         }
     }
 
