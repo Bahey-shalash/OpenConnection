@@ -133,6 +133,10 @@ public enum MonitorAggregator {
             return tree(connections, [host, processWithViaLevel], parent: nil, via: nil, window: window)
         }
     }
+    private static func reported(by members: [MonitorConnection], for address: String) -> String? {
+        let claims = Set(members.map { $0.remoteAddress == address && ($0.host ?? address) == address ? $0.assertedHostname : nil })
+        return claims.count == 1 ? claims.first ?? nil : nil
+    }
     private static func tree(
         _ connections: [MonitorConnection], _ levels: ArraySlice<Level>, parent: String?, via: String?, program: String? = nil,
         server: MonitorRow.Server? = nil, window: ActivityWindow?
@@ -161,6 +165,7 @@ public enum MonitorAggregator {
         var rows = order.map { local -> MonitorRow in
             let group = groups[local]!
             var row = group.row
+            if row.level != .process { row.reported = reported(by: group.members, for: row.title) }
             let below = row.level == .process ? server : MonitorRow.Server(level: row.level, title: row.title)
             let children = tree(
                 group.members, levels.dropFirst(), parent: row.id, via: row.via, program: row.program, server: below, window: window)

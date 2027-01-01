@@ -96,7 +96,7 @@ public struct MonitorConnection: Identifiable, Equatable, Sendable {
         sent = row.bytesOut
         received = row.bytesIn
         closed = row.closedAt != nil
-        assertedHostname = nil
+        assertedHostname = row.reportedHost
         userID = row.userID
         location = row.location
         via = row.via.flatMap { $0 == row.process ? nil : $0 }
@@ -171,6 +171,8 @@ public struct MonitorRow: Identifiable, Equatable, Sendable {
         var level: MonitorLevel
         var title: String
     }
+    /// The name the programs gave for the address this row stands for, when they all gave one and the same. Nothing confirms it.
+    var reported: String?
     /// Bytes sent and received per bucket of the activity window, each connection spread evenly over the time it was open.
     public var activitySent: [UInt64] = []
     public var activityReceived: [UInt64] = []

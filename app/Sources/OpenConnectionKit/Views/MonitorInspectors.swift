@@ -304,7 +304,7 @@ private struct MonitorRowInspector: View {
                             r.outcome == .denied ? AnyShapeStyle(Theme.deny) : AnyShapeStyle(.quiet))
                     }.accessibilityElement(children: .combine)
                     WhyButton(connection: r).buttonStyle(.link).font(.caption)
-                    if r.host == nil, let a = r.assertedHostname {
+                    if r.host == nil || r.host == r.remoteAddress, let a = r.assertedHostname {
                         Text("The app says it goes to \(a). That is not checked.").font(.caption).foregroundStyle(Theme.ask)
                     }
                 }.padding(.top, Theme.Spacing.pt2)

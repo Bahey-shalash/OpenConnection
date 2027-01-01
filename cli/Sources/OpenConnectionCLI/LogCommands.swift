@@ -41,13 +41,15 @@ enum LogCommands {
     public struct LogEntry: Codable, Equatable {
         public var time: Date, flowID: String, process: String, remote: String, port: UInt16?, host: String?
         public var outcome: String, rule: String?, direction: String, transport: String, bytesSent: UInt64, bytesReceived: UInt64, user: UInt32
+        /// The name the program gave, which nothing confirms.
+        public var reportedHost: String?
     }
     static func entry(_ r: TrafficConnectionRow) -> LogEntry {
         LogEntry(
             time: Date(timeIntervalSince1970: TimeInterval(r.firstSeen)), flowID: r.connectionID, process: r.process,
             remote: r.remoteAddress ?? r.host ?? "", port: r.remotePort == 0 ? nil : r.remotePort, host: r.host, outcome: r.outcome.rawValue,
             rule: r.ruleID, direction: (r.direction ?? .outgoing).rawValue, transport: (r.transport ?? .tcp).rawValue,
-            bytesSent: r.bytesOut, bytesReceived: r.bytesIn, user: r.userID ?? 0)
+            bytesSent: r.bytesOut, bytesReceived: r.bytesIn, user: r.userID ?? 0, reportedHost: r.reportedHost)
     }
     /// The connections seen since `since`, asked for in pages: the whole history of a busy Mac is more than one reply can hold.
     static func entries(since: Date, _ filters: Filters, _ service: any ServiceAPI) async throws -> [LogEntry] {
@@ -98,17 +100,18 @@ enum LogCommands {
         return true
     }
     static func matches(_ e: LogEntry, _ f: Filters) -> Bool {
-        if !matches(process: e.process, host: e.host, address: e.remote, f) { return false }
+        if !matches(process: e.process, host: e.reportedHost ?? e.host, address: e.remote, f) { return false }
         if let o = f.outcome, e.outcome != o { return false }
         if let r = f.rule, e.rule != r { return false }
         return true
     }
+    private static func claim(_ name: String?) -> String { name.map { " (the program says \($0), not confirmed)" } ?? "" }
     static func text(_ e: LogEntry, zone: TimeZone) -> String {
         let target = Format.target(e.host ?? e.remote, port: e.port, incoming: e.direction == "incoming")
         return
             "\(Format.timestamp(e.time, zone: zone))  \(e.outcome.padding(toLength: 7, withPad: " ", startingAt: 0))  \(e.process)  "
             + "\(e.transport) \(target)"
-            + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "")
+            + (e.host != nil && e.host != e.remote ? " [\(e.remote)]" : "") + claim(e.reportedHost)
             + "  rule=\(e.rule ?? "-")  sent=\(Format.bytes(e.bytesSent)) recv=\(Format.bytes(e.bytesReceived))" + Format.systemAccount(e.user)
     }
 
@@ -204,7 +207,9 @@ enum LogCommands {
         while rows.count < limit {
             let wanted = sifting ? 500 : min(500, limit - rows.count)
             let page = try await pages.next(query(args, filters: filters, since: since, sort: sort, limit: wanted, offset: 0), service)
-            rows += page.rows.filter { $0.lastSeen <= last && matches(process: $0.process, host: $0.host, address: $0.remoteAddress, filters) }
+            rows += page.rows.filter {
+                $0.lastSeen <= last && matches(process: $0.process, host: $0.reportedHost ?? $0.host, address: $0.remoteAddress, filters)
+            }
             if page.isLast { break }
         }
         return Array(rows.prefix(limit))
@@ -219,7 +224,7 @@ enum LogCommands {
         let target = Format.target(r.host ?? r.remoteAddress ?? "?", port: r.remotePort, incoming: r.direction == .incoming)
         return
             "\(Format.timestamp(unix: r.firstSeen, zone: zone))  \(r.outcome.rawValue.padding(toLength: 7, withPad: " ", startingAt: 0))  \(r.process)  "
-            + "\(target)  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
+            + "\(target)\(claim(r.reportedHost))  in=\(Format.bytes(r.bytesIn)) out=\(Format.bytes(r.bytesOut))  "
             + "rule=\(r.ruleID ?? "-")\(r.closedAt == nil ? "  (open)" : "")" + Format.systemAccount(r.userID)
     }
 

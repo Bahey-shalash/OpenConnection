@@ -128,6 +128,7 @@ struct ConnectionListRow: View, @preconcurrency Equatable {
     private var spokenFold: String { expandable ? ", " + (expanded ? tr("Expanded") : tr("Collapsed")) : "" }
     /// The verdict given here, else what happened at the time: all allowed, all denied, or mixed (neither half lit).
     private var allowed: Bool? { given.map { $0 == .allow } ?? row.uniformOutcome }
+    private var claim: String { row.reported.map { tr("%@, not confirmed", $0) + ", " } ?? "" }
     var body: some View {
         HStack(spacing: 6) {
             Color.clear.frame(width: CGFloat(depth) * Self.indent, height: 1)
@@ -140,6 +141,9 @@ struct ConnectionListRow: View, @preconcurrency Equatable {
             HStack(spacing: 4) {
                 Text(row.title).font(.system(size: depth == 0 ? Theme.FontSize.pt13_5 : Theme.FontSize.pt12_5, weight: depth == 0 ? .semibold : .regular))
                     .lineLimit(1).truncationMode(.middle)
+                if let name = row.reported {
+                    Text(verbatim: tr("%@, not confirmed", name)).font(.caption).foregroundStyle(Theme.ask).lineLimit(1).truncationMode(.middle)
+                }
                 if row.connections > 1 { Text("(\(row.connections))").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
                 if onMap {
                     Image(systemName: "binoculars.fill").font(.caption).foregroundStyle(.secondary).help("The map shows where these connections went")
@@ -159,7 +163,7 @@ struct ConnectionListRow: View, @preconcurrency Equatable {
         // One element: read piece by piece, the row said its traffic twice and "Expand, button" between the name and the numbers.
         .accessibilityElement(children: .ignore)
         // All of it is the label: of a table cell VoiceOver does not say the value.
-        .accessibilityLabel(Text(verbatim: row.title + ", " + row.spokenFacts(outcome: allowed, isOnMap: onMap, bits: bits) + spokenFold))
+        .accessibilityLabel(Text(verbatim: row.title + ", " + claim + row.spokenFacts(outcome: allowed, isOnMap: onMap, bits: bits) + spokenFold))
         .accessibilityActions {
             if expandable { Button(expanded ? "Collapse" : "Expand", action: toggle) }
             if canDecide {

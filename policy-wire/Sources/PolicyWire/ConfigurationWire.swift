@@ -378,6 +378,9 @@ public struct TrafficConnectionRow: Codable, Equatable, Sendable {
     /// port of this Mac. Absent when the store does not know, and from older services.
     public var direction: HistoryDirection? = nil
     public var transport: HistoryTransport? = nil
+    /// The name the program gave for a connection that has none of its own (added 1 January 2027). No lookup confirms it and a program can
+    /// claim any name: it is shown as its claim, and nothing decides or counts by it.
+    public var reportedHost: String? = nil
     public init(
         connectionID: String, process: String, host: String? = nil, domain: String? = nil, remoteAddress: String? = nil, remotePort: UInt16,
         ruleID: String? = nil, outcome: TrafficOutcome, firstSeen: Int64, lastSeen: Int64, closedAt: Int64? = nil, bytesIn: UInt64, bytesOut: UInt64,
