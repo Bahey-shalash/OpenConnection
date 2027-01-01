@@ -1,4 +1,5 @@
 import Foundation
+import PolicyCore
 import PolicyWire
 
 /// What a name in the DNS log or on the dashboard can still be told: the lists can leave it out, or it can go on Sites You Blocked.
@@ -16,7 +17,7 @@ enum DNSSiteAccess: Equatable {
 extension RuleRepository {
     func siteAccess(of name: String, blockedBy ruleID: String? = nil) -> DNSSiteAccess {
         let name = name.lowercased()
-        let covered = { (site: String) in name == site || name.hasSuffix("." + site) }
+        let covered = { (site: String) in Self.isCovered(name, by: site) }
         let deciding = ruleID.flatMap { rule($0) }
         let list = blocklists.first { $0.id == deciding?.groupID }?.id
         let allowed = allowedSites.contains { site in
@@ -26,15 +27,25 @@ extension RuleRepository {
         }
         if allowed { return .allowed }
         if deciding?.action == .deny, list == nil { return .ownRule }
-        let mine = blocklists.first { $0.enabled && groupMetadata[$0.id]?.name == Self.myBlocklistName && groupMetadata[$0.id]?.kind == .local }
-        let onIt = mine.map { list in rules(inGroup: list.id).contains { $0.enabled != false && $0.destination?.value.map { covered($0.lowercased()) } == true }
-        }
-        return onIt == true ? .blocked : .open
+        let mine = ownBlocklist.flatMap { group($0.id, appliesIn: activeProfileID) ? $0 : nil }
+        return mine.map { names(name, $0) } == true ? .blocked : .open
+    }
+    private static func isCovered(_ name: String, by site: String) -> Bool { name == site || name.hasSuffix("." + site) }
+    /// Whether an entry of `list` that is switched on is about `name` or a domain above it.
+    private func names(_ name: String, _ list: RuleGroup) -> Bool {
+        rules(inGroup: list.id).contains { $0.enabled != false && $0.destination?.value.map { Self.isCovered(name, by: $0.lowercased()) } == true }
     }
     func siteAccess(of entry: DNSLogEntry) -> DNSSiteAccess { siteAccess(of: entry.name, blockedBy: entry.ruleID) }
 
-    /// What to say once `sites` are on Sites You Blocked: `said`, unless a stronger rule still lets an app reach one of them.
+    /// What to say once `sites` are on Sites You Blocked: `said`, unless the list does not count in this profile or a stronger rule still lets an
+    /// app reach one of them.
     func told(_ said: String, blocked sites: [String]) -> String {
+        let others = blocklists.filter { $0.id != ownBlocklist?.id && group($0.id, appliesIn: activeProfileID) }
+        if let list = ownBlocklist, list.enabled, !group(list.id, appliesIn: activeProfileID),
+            sites.contains(where: { site in !others.contains { names(site.lowercased(), $0) } })
+        {
+            return tr("Not blocked while the profile “%@” is on", profiles.first { $0.id == activeProfileID }?.name ?? "")
+        }
         let names = Set(sites.map { $0.lowercased() })
         let entries = myBlockedRules.filter { $0.destination?.value.map { names.contains($0.lowercased()) } == true }
         guard let ranking = ranking(inProfile: activeProfileID, readSignature: { CodeSignatureInfo.read(path: $0) }) else { return said }

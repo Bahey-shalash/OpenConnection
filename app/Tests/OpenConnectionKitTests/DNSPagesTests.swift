@@ -61,6 +61,24 @@ struct DNSPagesTests {
         #expect(repository.siteAccess(of: "tracker.example.org") == .open)
     }
 
+    @Test("blocking a site in a profile that leaves My Blocklist out does not say that it is blocked", arguments: ["tracker.example.org", "ads.example.com"])
+    func blockingWhileTheProfileLeavesTheListOut(site: String) throws {
+        let graph = try graph()
+        let repository = graph.store.repository
+        let list = try repository.myBlocklist().id
+        let travel = try graph.profiles.create(name: "Travel", mode: .silentAllow, networks: [])
+        try repository.setGroup(list, disabled: true, inProfile: travel.id)
+        try DNSSiteActions.block([site], in: repository, history: graph.history)
+        let blocked = try #require(graph.history.said?.text)
+        #expect(blocked.contains(site) && repository.siteAccess(of: site) == .blocked, "the profile is not on")
+        graph.history.undo()
+        repository.activeProfileID = travel.id
+        try DNSSiteActions.block([site], in: repository, history: graph.history)
+        let onAnotherList = site == "ads.example.com"
+        #expect(graph.history.said?.text == (onAnotherList ? blocked : tr("Not blocked while the profile “%@” is on", "Travel")))
+        #expect(repository.siteAccess(of: site) == .open)
+    }
+
     @Test("a site is not said to be blocked for every app while a stronger rule lets one reach it")
     func blockingSaysWhenAnAppStillGetsThrough() throws {
         let graph = try graph()
