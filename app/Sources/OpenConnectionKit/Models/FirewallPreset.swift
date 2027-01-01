@@ -84,7 +84,13 @@ extension RuleRepository {
     /// Lists, the history, the filter switch and Block Everything stay as they are.
     func use(_ preset: FirewallPreset) throws {
         try guardEditing()
-        if preset == .strict { settings.general.allowApplePrograms = true }
+        // "Allow Apple's programs" is a setting, so a lock on the settings holds for it here as well.
+        if preset == .strict, !settings.general.allowApplePrograms {
+            guard settings.security.allowSettingsEditing else {
+                throw StoreError.invalid(tr("Settings editing is turned off in Security. Re-enable it there."))
+            }
+            settings.general.allowApplePrograms = true
+        }
         mode = preset.mode
     }
     /// What to say once `preset` is chosen. An active profile has a choice for new apps of its own, which stays in force.

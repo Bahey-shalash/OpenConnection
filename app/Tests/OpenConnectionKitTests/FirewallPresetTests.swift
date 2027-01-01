@@ -92,6 +92,17 @@ import Testing
         #expect(history.said?.text == errorText(StoreError.locked))
     }
 
+    @Test("with settings locked, Strict does not switch a locked setting, and Balanced, which touches none, is chosen")
+    func lockedSettingsRefuseStrict() {
+        graph.store.settings.general.allowApplePrograms = false
+        graph.store.settings.security.allowSettingsEditing = false
+        graph.history.use(.strict, in: graph.store.repository)
+        #expect(!graph.store.settings.general.allowApplePrograms)
+        #expect(graph.store.mode != FirewallPreset.strict.mode)
+        graph.history.use(.balanced, in: graph.store.repository)
+        #expect(graph.store.mode == FirewallPreset.balanced.mode)
+    }
+
     @Test("the lists that come with the app leave a Mac unused; a rule, a profile, a mode or a setting does not")
     func whatMakesAnInstallationUsed() throws {
         #expect(repository.isUnused)
