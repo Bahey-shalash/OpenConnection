@@ -260,7 +260,7 @@ extension RuleRepository {
         try guardEditing()
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
-        let opposing = rules.filter { $0.action == .allow && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id)
+        let opposing = rules.filter { $0.action == .allow && $0.enabled != false && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id)
         let existing = rules.first { $0.action == .deny && $0.profileID == nil && pair($0) && Self.coversAll($0) }
         return try decide(Self.rule(.deny, record, target), for: record, existing: existing, removing: opposing)
     }
@@ -273,7 +273,8 @@ extension RuleRepository {
         let target = Self.exactDestination(record.destination)
         let pair = Self.pair(record, target)
         let opposing =
-            profileID == nil ? rules.filter { $0.action == .deny && $0.profileID == nil && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id) : []
+            profileID == nil
+            ? rules.filter { $0.action == .deny && $0.enabled != false && $0.profileID == nil && pair($0) && Self.isAboutWhatGoesOut($0) }.map(\.id) : []
         let existing = rules.first {
             $0.action == .allow && $0.profileID == profileID && pair($0) && Self.coversAll($0) && ($0.priority ?? 0) >= Self.destinationAllowPriority
         }
@@ -304,7 +305,7 @@ extension RuleRepository {
         let profile = rule.profileID ?? activeProfileID
         let connections = Self.connections(of: record, at: now)
         func ranking() -> TemporaryVerdictRanking? { self.ranking(inProfile: profile) { CodeSignatureInfo.read(path: $0) } }
-        let change = ranking()?.change(for: rule, over: connections, removing: removing)
+        let change = ranking()?.change(for: rule, over: connections, removing: removing, keeping: existing?.id)
         let ranked = change?.add ?? rule
         var kept = ranked
         if var old = existing {

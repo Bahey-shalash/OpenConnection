@@ -144,7 +144,7 @@ extension RuleRepository {
         if access == .block { try closePlaces(of: subject) }
     }
     /// "Allow" on a blocked connection lifts one place to the priority of the block, where the narrower rule wins. Blocked was chosen after it.
-    func closePlaces(of subject: AppSubject) throws {
-        for rule in TemporaryVerdictRanking.closed(Array(rules.individual), of: subject) { try update(rule) }
+    func closePlaces(of subject: AppSubject, comingInToo: Bool = false) throws {
+        for rule in TemporaryVerdictRanking.closed(Array(rules.individual), of: subject, comingInToo: comingInToo) { try update(rule) }
     }
 }

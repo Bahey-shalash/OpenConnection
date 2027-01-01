@@ -32,9 +32,11 @@ import Testing
         graph.monitor.feed.readPreferences = { [preferences] in preferences }
         await graph.monitor.loadDemoHistory()
         let row = try #require(graph.monitor.rows.first { $0.level == .process })
-        graph.monitorActions.remember(.deny, for: row)
-        #expect(graph.monitorActions.verdict(for: row) == nil)
         _ = try graph.store.repository.add(Rule(id: "r", action: .deny, destination: Destination(.host, "a.example.com")))
+        graph.monitorActions.remember(.deny, for: row)
+        #expect(graph.monitorActions.verdict(for: row) == nil, "no choice was made, so no rule is its verdict")
+        SiteActions(repository: graph.store.repository, verdicts: graph.verdicts, history: graph.history)
+            .blockForApp([SiteTarget(host: "a.example.com", app: "/bin/app")])
         graph.monitorActions.remember(.deny, for: row)
         #expect(graph.monitorActions.verdict(for: row) == .deny)
     }

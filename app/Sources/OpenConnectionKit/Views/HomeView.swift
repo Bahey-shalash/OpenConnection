@@ -153,7 +153,7 @@ private struct HomeBlockedCard: View {
                     AppAndPlace(path: c.processPath, place: c.displayHost)
                         .carries(.site(c.displayHost))
                         .contextMenu {
-                            SiteMenu([SiteTarget(host: c.displayHost, app: c.processPath, ruleID: c.ruleID)]) {
+                            SiteMenu([SiteTarget(host: c.displayHost, app: c.processPath, ruleID: c.ruleID, connections: [c])]) {
                                 Divider()
                                 AppMenu(path: c.processPath, open: open)
                             }

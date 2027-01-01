@@ -124,8 +124,7 @@ extension TemporaryVerdictsTests {
             rules: RuleList(rules), policy: Policy(rules: [Rule](), mode: .interactive), lists: [], profileID: nil, now: Date(timeIntervalSince1970: 1),
             readSignature: { _ in CodeSignatureInfo(identifier: "com.example.first", teamIdentifier: "ABCDE12345") })
         let row = [connections(to: "place-1.example.org")[0]]
-        let verdict = try TemporaryVerdictRanking.draft(
-            action: .deny, connections: row, level: .process, title: "First", via: nil, duration: .fiveMinutes, at: ranking.now, session: { nil })
+        let verdict = try VerdictRequest.of(.deny, row, .process, "First", nil, .fiveMinutes).draft(at: ranking.now, session: { nil })
         let change = ranking.change(for: verdict, over: row)
         #expect(change.add.priority == RulePriority.high)
         #expect(ranking.work.engines <= 2, "\(ranking.work.engines) engines")

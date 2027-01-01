@@ -28,9 +28,9 @@ import PolicyCore
         return given.action
     }
 
-    /// The row was allowed or blocked from a menu: the rule made last is its verdict.
+    /// The row was allowed or blocked from a menu: what was made is its verdict, if it holds.
     public func remember(_ action: Action, for row: MonitorRow) {
-        if let rule = repository.rules.last, rule.action == action { given[row.id] = (rule.id, action) }
+        if let id = verdicts.made, repository.rule(id)?.action == action { given[row.id] = (id, action) }
     }
 
     public func apply(_ action: Action, to row: MonitorRow, for duration: VerdictDuration) {
@@ -49,7 +49,7 @@ import PolicyCore
         }
         // A rule that another one overrules is saved all the same. The strip must not say the opposite of the warning.
         if !made, history.said?.text == said { history.hush() }
-        if made, let rule = repository.rules.last { given[row.id] = (rule.id, action) }
+        if made { remember(action, for: row) }
     }
     /// Blocks what was dropped on Blocking: sites for every app, and apps altogether.
     public func block(_ items: [Carried]) {
@@ -71,7 +71,15 @@ import PolicyCore
         do {
             let text = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
             let said = repository.saying(text, blocking: sites)
-            try history.perform(Self.name(.deny), saying: said) { for site in sites { try repository.blockSite(site) } }
+            var problem: String?
+            try history.perform(Self.name(.deny), saying: said) {
+                for site in sites where !verdicts.isBlockedForEveryApp(try repository.blockSite(site)) { problem = verdicts.lastError }
+            }
+            // An app that a rule still lets through is named; the strip must not say the opposite.
+            if let problem {
+                verdicts.lastError = problem
+                if history.said?.text == said { history.hush() }
+            }
         } catch { verdicts.lastError = errorText(error) }
     }
     private static func name(_ action: Action) -> String { action == .allow ? tr("Allow") : tr("Block") }

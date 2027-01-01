@@ -10,11 +10,14 @@ public struct SiteTarget: Equatable, Sendable {
     public var ruleID: String?
     /// `.domain` covers everything under the name, `.host` the name alone.
     public var level: MonitorLevel
-    public init(host: String, app: String? = nil, ruleID: String? = nil, level: MonitorLevel = .host) {
+    /// The connections the menu was opened on; none where only a name is at hand.
+    public var connections: [MonitorConnection]
+    public init(host: String, app: String? = nil, ruleID: String? = nil, level: MonitorLevel = .host, connections: [MonitorConnection] = []) {
         self.host = host
         self.app = app
         self.ruleID = ruleID
         self.level = level
+        self.connections = connections
     }
 }
 
@@ -42,60 +45,75 @@ public struct SiteTarget: Equatable, Sendable {
         return !repository.blocklists.contains { $0.id == rule.groupID }
     }
 
-    /// `.fiveMinutes` or `.permanent`: for the app where one is known, else for every app.
-    func allow(_ targets: [SiteTarget], for duration: VerdictDuration) {
+    /// `.fiveMinutes` or `.permanent`: for the app where one is known, else for every app. Says whether it holds as said.
+    @discardableResult func allow(_ targets: [SiteTarget], for duration: VerdictDuration) -> Bool {
         let targets = targets.filter(isAllowable)
-        guard let first = targets.first else { return }
+        guard let first = targets.first else { return false }
         let said = targets.count == 1 ? MonitorActions.said(.allow, first.host, duration) : tr("%lld sites are allowed", count: targets.count)
-        perform(tr("Allow"), saying: said) {
-            for target in targets {
-                if target.app == nil || isListed(target) && !IPAddressSyntax.isValid(target.host) {
-                    let end = duration == .permanent ? nil : repository.now.addingTimeInterval(TemporaryVerdicts.duration)
-                    try repository.allowSite(target.host, includesSubdomains: target.level == .domain, until: end)
-                } else {
-                    give(.allow, target, duration: duration)
-                }
+        return perform(tr("Allow"), saying: said) {
+            targets.map { target in
+                // A list holds for every app, and without an app nothing but the lists' word can be taken away. A listed site that was left out
+                // before has its exception renewed rather than be given a rule beside it.
+                let request = request(.allow, target, duration)
+                let isLeftOut = repository.siteAccess(of: target.host, blockedBy: target.ruleID) == .allowed && verdicts.isNamedByList(request)
+                let listed = target.app == nil || (isListed(target) || isLeftOut) && !IPAddressSyntax.isValid(target.host)
+                return listed ? verdicts.allowListed(request) : verdicts.apply(request)
             }
         }
     }
-    func blockForApp(_ targets: [SiteTarget]) {
-        guard let first = targets.first else { return }
+    @discardableResult func blockForApp(_ targets: [SiteTarget]) -> Bool {
+        guard let first = targets.first else { return false }
         let said =
             targets.count == 1
             ? String(format: tr("Blocked %@ for %@."), first.host, AppName.of(first.app ?? ""))
             : String(format: tr("Blocked %d sites for their apps."), targets.count)
-        perform(tr("Block for This App"), saying: said) {
-            for target in targets where target.app != nil { give(.deny, target, duration: .permanent) }
+        return perform(tr("Block for This App"), saying: said) {
+            targets.filter { $0.app != nil }.map { verdicts.apply(request(.deny, $0, .permanent)) }
         }
     }
     /// Exactly the sites named, with what is under them, never the domain above.
-    func blockEveryApp(_ targets: [SiteTarget]) {
+    @discardableResult func blockEveryApp(_ targets: [SiteTarget]) -> Bool {
         let sites = Set(targets.map { SiteEntry.toBlock($0.host.lowercased()) }).sorted()
-        guard let first = sites.first else { return }
+        guard let first = sites.first else { return false }
         let said = sites.count == 1 ? tr("%@ is blocked for every app", first) : tr("%lld sites are blocked for every app", count: sites.count)
-        perform(tr("Block for Every App"), saying: repository.saying(said, blocking: sites)) { for site in sites { try repository.blockSite(site) } }
+        return perform(tr("Block for Every App"), saying: repository.saying(said, blocking: sites)) {
+            try sites.map { site in
+                let entry = try repository.blockSite(site)
+                return verdicts.isBlockedForEveryApp(entry)
+            }
+        }
     }
 
-    private func perform(_ name: String, saying said: String, _ change: () throws -> Void) {
+    /// Runs the change as one step and says in the strip what did not hold. No alert repeats that later.
+    private func perform(_ name: String, saying said: String, _ change: () throws -> [Bool]) -> Bool {
         do {
             verdicts.lastError = nil
-            try history.perform(name, saying: said, change)
-            if let problem = verdicts.lastError {
-                // The strip says what did not hold, and can still take back what was saved. No alert repeats it later.
-                verdicts.lastError = nil
+            var problem: String?
+            let held = try history.perform(name, saying: said) {
+                try change().map { held in
+                    if !held { problem = verdicts.lastError ?? problem }
+                    return held
+                }.allSatisfy { $0 }
+            }
+            verdicts.lastError = nil
+            if let problem {
+                // It can still take back what was saved.
                 history.say(problem, offersUndo: history.said?.offersUndo ?? false)
             } else if history.said?.text != said {
                 // Answered also when everything was that way already.
                 history.say(said)
             }
-        } catch { history.say(errorText(error)) }
+            if !held { verdicts.forgetChoice() }
+            return held
+        } catch {
+            history.say(errorText(error))
+            verdicts.forgetChoice()
+            return false
+        }
     }
-    /// A verdict as the Map gives one: ranked so that it holds, in the place of what said otherwise. What does not hold is left in
-    /// `verdicts.lastError`.
-    private func give(_ action: Action, _ target: SiteTarget, duration: VerdictDuration) {
-        let level: MonitorLevel = IPAddressSyntax.isValid(target.host) ? .address : target.level
-        let site = MonitorConnection(id: "site", processPath: target.app ?? "", remoteAddress: target.host, firstSeen: repository.now)
-        let problem = verdicts.lastError
-        if verdicts.apply(action: action, connections: [site], level: level, title: target.host, duration: duration) { verdicts.lastError = problem }
+    private func request(_ action: Action, _ target: SiteTarget, _ duration: VerdictDuration) -> VerdictRequest {
+        VerdictRequest(
+            action: action, duration: duration, level: IPAddressSyntax.isValid(target.host) ? .address : target.level, title: target.host,
+            program: target.app, connections: target.connections, isListed: isListed(target))
     }
 }

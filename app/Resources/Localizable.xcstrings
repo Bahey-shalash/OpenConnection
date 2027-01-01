@@ -3464,6 +3464,17 @@
         }
       }
     },
+    "Bytes are counted from when each connection began, also before this time range.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Bytes zählen ab Beginn jeder Verbindung, auch vor diesem Zeitraum."
+          }
+        }
+      }
+    },
     "Bytes per second": {
       "extractionState": "manual",
       "localizations": {

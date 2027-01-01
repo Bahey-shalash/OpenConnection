@@ -224,13 +224,16 @@ public struct MenuBarContent: View {
             if let block {
                 Button("End Block") { end(block.id) }
             } else if let path {
-                Button("Block for 5 Minutes") { deny(path) }
+                Button("Block for 5 Minutes") { deny(path, monitor.records(for: row)) }
             }
         }
         .motion(.standard, value: block?.id)
     }
-    private func deny(_ path: String) {
-        history.perform(tr("Block for 5 Minutes"), saying: tr("Blocked %@.", AppName.of(path))) { _ = verdicts.denyTemporarily(processPath: path) }
+    private func deny(_ path: String, _ connections: [MonitorConnection]) {
+        let said = tr("Blocked %@.", AppName.of(path))
+        let made = history.perform(tr("Block for 5 Minutes"), saying: said) { verdicts.denyTemporarily(processPath: path, connections: connections) }
+        // What does not hold is said in the panel's notice; the strip must not say the opposite.
+        if !made, history.said?.text == said { history.hush() }
     }
     private func end(_ id: String) {
         history.perform(tr("End"), saying: tr("The usual rules apply again")) { verdicts.cancel(id) }

@@ -82,6 +82,16 @@ struct SiteActionsTests {
         #expect(engine.evaluate(named).action == .allow)
     }
 
+    @Test("\"Allow\" for an app on a listed site also undoes the app's own block", arguments: [VerdictDuration.permanent, .fiveMinutes])
+    func allowOnAListedSiteUndoesTheAppsBlockToo(duration: VerdictDuration) throws {
+        let target = SiteTarget(host: "ads.example.com", app: "/bin/app")
+        actions.blockForApp([target])
+        _ = try graph.store.repository.blockSite("ads.example.com")
+        actions.allow([target], for: duration)
+        #expect(!blocked("ads.example.com"))
+        #expect(graph.verdicts.lastError == nil)
+    }
+
     private func blocked(_ host: String) -> Bool {
         let repository = graph.store.repository
         let record = DestinationRecord(
