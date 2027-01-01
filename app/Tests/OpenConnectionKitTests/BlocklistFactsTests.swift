@@ -110,9 +110,22 @@ struct BlocklistFactsTests {
 
     @Test("a list with one entry says so in the singular", .shippedCatalogue("de"))
     func oneEntryIsSingular() {
-        func text(_ count: Int, enabled: Bool = true) -> String { BlocklistFacts.blockingText(entries: count, enabled: enabled, isPaused: false) }
+        func text(_ count: Int, enabled: Bool = true) -> String {
+            BlocklistFacts.blockingText(entries: RuleList(entries(count)), enabled: enabled, isPaused: false)
+        }
         #expect(text(1).hasPrefix("1 Eintrag wird in jedem Profil blockiert"))
         #expect(text(2).hasPrefix("2 Einträge werden in jedem Profil blockiert"))
         #expect(text(2, enabled: false) == "Kein Eintrag dieser Liste wird geprüft.")
+    }
+
+    @Test("only entries that are switched on are said to be blocked")
+    func entriesSwitchedOffAreNotSaidToBeBlocked() {
+        func text(_ count: Int, disabled: Set<Int> = [], notLoaded: Int = 0) -> String {
+            BlocklistFacts.blockingText(entries: RuleList(entries(count, disabled: disabled)), notLoaded: notLoaded, enabled: true, isPaused: false)
+        }
+        #expect(text(5).hasPrefix("5 entries are blocked"))
+        #expect(text(5, disabled: [1, 3]).hasPrefix("3 entries are blocked"))
+        #expect(text(5, disabled: [1, 3], notLoaded: 7).hasPrefix("10 entries are blocked"), "the service checks what is not loaded here")
+        #expect(text(2, disabled: [0, 1]) == "No entry of this list is checked.")
     }
 }

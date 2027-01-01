@@ -206,7 +206,7 @@ struct BlocklistInspector: View {
 
     var body: some View {
         let entries = repository.rules(inGroup: groupID)
-        let count = entries.count + (mirror.partialBlocklists[groupID] ?? 0)
+        let notLoaded = mirror.partialBlocklists[groupID] ?? 0
         let isPaused = mirror.pausedLists.contains(groupID)
         Form {
             Section {
@@ -231,7 +231,7 @@ struct BlocklistInspector: View {
                 ) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(enabled && !isPaused ? "On: these sites are blocked" : "Off: this list is ignored").font(.headline)
-                        Text(verbatim: BlocklistFacts.blockingText(entries: count, enabled: enabled, isPaused: isPaused))
+                        Text(verbatim: BlocklistFacts.blockingText(entries: entries, notLoaded: notLoaded, enabled: enabled, isPaused: isPaused))
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }.toggleStyle(.switch).disabled(settingsStore.editingLocked)

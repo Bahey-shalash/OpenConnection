@@ -12,14 +12,16 @@ enum BlocklistFacts {
     static func sizeText(sites: Int, isPaused: Bool) -> String { isPaused ? pausedText : tr("%lld sites", count: sites) }
     static var pausedText: String { tr("Off until you update it or restart the Mac") }
 
-    /// What the switch of a list does now, below it.
-    static func blockingText(entries: Int, enabled: Bool, isPaused: Bool) -> String {
+    /// What the switch of a list does now, below it. Entries switched off one by one block nothing and are not counted. `notLoaded` is how many
+    /// more entries only the service has.
+    static func blockingText(entries: RuleList, notLoaded: Int = 0, enabled: Bool, isPaused: Bool) -> String {
         if isPaused {
             return tr("The background service kept stopping, so it left this list out. It comes back when you restart the Mac or update the list.")
         }
-        guard enabled else { return tr("No entry of this list is checked.") }
+        let blocking = entries.count - entries.switchedOffIDs.count + notLoaded
+        guard enabled, blocking > 0 else { return tr("No entry of this list is checked.") }
         return tr(
-            count: entries, one: "1 entry is blocked in every profile, except those below that switch it off.",
+            count: blocking, one: "1 entry is blocked in every profile, except those below that switch it off.",
             other: "%@ entries are blocked in every profile, except those below that switch it off.")
     }
 
